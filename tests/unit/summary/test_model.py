@@ -268,3 +268,18 @@ def test_paper_and_login_come_from_the_notes(store):
     r = s.groups[0][1][0]
     assert (r.paper, r.login) == ("Steel cupboard", "Mobile number")
     assert r.rel_path == "Ravi Kumar Rao/Insurance/d.pdf"
+
+
+def test_amounts_and_dates_read_the_way_answers_write_them(store):
+    add_doc(
+        store,
+        "inv",
+        "tax_invoice",
+        {"seller": "Croma", "product": "Fridge", "amount": "1,00,000"},
+        ["x"],
+    )
+    add_doc(store, "pol", "health_policy", {"insurer": "Star", "end_date": "2028-01-10"}, ["x"])
+    s = summarise(store, "p1", TODAY, SummarySettings())
+    got = {r.document_id: dict(r.key_details) for g in s.groups for r in g[1]}
+    assert got["inv"]["amount"] == "Rs 1,00,000"
+    assert got["pol"]["end date"] == "10 Jan 2028"

@@ -11,8 +11,9 @@ from household_vault.doctypes import AREA, Area, DocType
 from household_vault.reminders.compute import due_of
 from household_vault.reminders.rules import RULES_BY_NAME
 from household_vault.schemas import SCHEMAS
-from household_vault.schemas._coerce import field_kind
+from household_vault.schemas._coerce import field_kind, parse_amount, parse_date
 from household_vault.schemas.parse import mask_card_shapes
+from household_vault.search.answer import format_amount, format_date
 from household_vault.search.vocab import FIELD_LABELS, KEY_FIELDS, TYPE_LABELS
 from household_vault.summary.checklist import DEFAULT_WINDOW, load_checklist, load_window
 
@@ -87,6 +88,23 @@ def _show(doc: DocumentRow, name: str, value: object) -> str | None:
         return None
     if contains_card_number(text) or _is_identifier(doc, name):
         return last_four(text)
+    return _as_written(doc, name, text)
+
+
+def _as_written(doc: DocumentRow, name: str, text: str) -> str:
+    """Amounts and dates as answers write them ("Rs 1,00,000", "10 Jan 2028"); anything that
+    does not read as one stays as stored."""
+    schema = SCHEMAS.get(doc.doc_type)
+    if schema is None or name not in schema.model_fields:
+        return text
+    kind = field_kind(schema, name)
+    try:
+        if kind == "amount":
+            return format_amount(parse_amount(text))
+        if kind == "date":
+            return format_date(parse_date(text))
+    except ValueError:
+        pass
     return text
 
 

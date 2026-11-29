@@ -23,6 +23,7 @@ dependencies = [
     "uvicorn>=0.54.0",
     "python-multipart>=0.0.34",
     "numpy",
+    "reportlab>=5.1.0",
 ]
 
 [project.scripts]

@@ -151,14 +151,16 @@ def filed_name(doc_date: date, description: str, ext: str) -> str:
     return check_component(f"{prefix}{text}{suffix}")
 
 
+def person_folder(person_id: str, household: Household) -> str:
+    """The top folder of a person's documents: `Home`, or the person's name made safe."""
+    if person_id == "home":
+        return "Home"
+    return clean_component(household.by_id(person_id).name, max_bytes=MAX_NAME_BYTES)
+
+
 def folder_for(doc_type: DocType, owner: str, household: Household) -> str:
     """`Home` or the person's name, then the area folder, then the subfolder if the type has one."""
-    first = (
-        "Home"
-        if owner == "home"
-        else clean_component(household.by_id(owner).name, max_bytes=MAX_NAME_BYTES)
-    )
-    parts = [first, AREA_FOLDER[AREA[doc_type]]]
+    parts = [person_folder(owner, household), AREA_FOLDER[AREA[doc_type]]]
     if doc_type in SUBFOLDER:
         parts.append(SUBFOLDER[doc_type])
     return "/".join(parts)
