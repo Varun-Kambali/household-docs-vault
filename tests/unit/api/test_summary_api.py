@@ -103,3 +103,89 @@ def test_an_unreadable_date_does_not_break_the_page(client, search_state):
     assert r.status_code == 200
     row = next(x for g in r.json()["groups"] for x in g["rows"] if x["document_id"] == "bad")
     assert row["status"] == "on file" and row["due"] is None
+
+
+def test_a_row_says_when_its_date_was_not_found(client, search_state):
+    add_doc(search_state.store, "bad", "driving_licence", {"expiry_date": "junk"}, ["x"])
+    body = client.get("/v1/people/p1/what-we-have").json()
+    rows = {x["document_id"]: x for g in body["groups"] for x in g["rows"]}
+    assert rows["bad"]["date_missing"] is True and rows["pp"]["date_missing"] is False
+
+
+def _no_page(client, person="p1", **kw):
+    return client.post(f"/v1/people/{person}/what-we-have/reveal", **kw)
+
+
+def test_show_the_pdf_reveals_the_written_page(client, search_state, fake_revealer):
+    from household_vault.summary.pdf import summary_path
+
+    rel = summary_path("p1", search_state.store.household())
+    target = search_state.vault.path(rel)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"%PDF-1.4 x")
+    r = _no_page(client, headers={"host": "127.0.0.1"})
+    assert r.status_code == 204 and fake_revealer.paths == [target]
+
+
+def test_show_the_pdf_says_when_no_page_is_written_yet(client, fake_revealer):
+    r = _no_page(client)
+    assert r.status_code == 404
+    assert r.json()["detail"] == (
+        "No What we have page yet. It is written after the next filing or tonight."
+    )
+    assert fake_revealer.paths == []
+
+
+def test_show_the_pdf_refuses_an_unknown_person(client, fake_revealer):
+    r = _no_page(client, "nobody")
+    assert r.status_code == 404 and r.json()["detail"] == "That person is not in the household."
+    assert fake_revealer.paths == []
+
+
+def test_show_the_pdf_runs_on_the_mac_only(settings, tmp_path, clock, fake_revealer):
+    from fastapi.testclient import TestClient
+
+    from household_vault.api.app import create_app
+    from tests.unit.api.conftest import _build
+
+    wide = settings.model_copy(update={"host": "0.0.0.0"})
+    s = _build(wide, tmp_path, clock, revealer=fake_revealer)
+    try:
+        c = TestClient(create_app(s, start_worker=False), base_url="http://vault.example.ts.net")
+        r = c.post("/v1/people/p1/what-we-have/reveal")
+        assert r.status_code == 409 and r.json()["detail"].startswith("Show in folder works")
+        assert fake_revealer.paths == []
+    finally:
+        s.gate.lock()
+        s.store.conn.close()
+
+
+def test_show_the_pdf_says_when_the_mac_could_not_open_it(
+    client, search_state, fake_revealer, monkeypatch
+):
+    from household_vault.reveal import RevealFailed
+    from household_vault.summary.pdf import summary_path
+
+    target = search_state.vault.path(summary_path("p1", search_state.store.household()))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"%PDF-1.4 x")
+
+    def boom(path):
+        raise RevealFailed("no")
+
+    monkeypatch.setattr(fake_revealer, "reveal", boom)
+    r = _no_page(client)
+    assert r.status_code == 409 and r.json()["detail"] == (
+        "Show in folder did not work. Open the Drive path instead."
+    )
+
+
+def test_show_the_pdf_maps_a_bad_vault_path_to_404(client, search_state, monkeypatch):
+    from household_vault.vaultroot import VaultPathError
+
+    def bad(rel):
+        raise VaultPathError("x")
+
+    monkeypatch.setattr(search_state.vault, "exists", bad)
+    r = _no_page(client)
+    assert r.status_code == 404

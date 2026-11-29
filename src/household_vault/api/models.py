@@ -398,6 +398,7 @@ class SummaryRowOut(BaseModel):
     login: str
     rel_path: str | None
     reason: str | None
+    date_missing: bool
 
 
 class SummaryGroupOut(BaseModel):

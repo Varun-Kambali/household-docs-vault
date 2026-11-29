@@ -15,7 +15,7 @@ from household_vault.schemas import SCHEMAS
 from household_vault.schemas._coerce import field_kind, parse_amount, parse_date
 from household_vault.schemas.parse import mask_card_shapes
 from household_vault.search.answer import format_amount, format_date
-from household_vault.search.vocab import FIELD_LABELS, KEY_FIELDS, TYPE_LABELS
+from household_vault.search.vocab import DATE_ROLES, FIELD_LABELS, KEY_FIELDS, TYPE_LABELS
 from household_vault.summary.checklist import DEFAULT_WINDOW, load_checklist, load_window
 
 Status = Literal["on file", "running out", "expired", "missing"]
@@ -56,6 +56,7 @@ class Row:
     login: str
     rel_path: str | None
     reason: str | None = None
+    date_missing: bool = False
 
 
 @dataclass(frozen=True)
@@ -151,6 +152,15 @@ def _key_details(doc: DocumentRow) -> list[tuple[str, str]]:
     return out
 
 
+def _has_date_role(kind: DocType) -> bool:
+    """True when `due_of` looks for a date on this type: warranty parts, a card's expiry, or an
+    expiry or renewal role."""
+    roles = DATE_ROLES.get(kind, {})
+    return kind in (DocType.warranty_card, DocType.card_front) or bool(
+        roles.get("expiry") or roles.get("renewal")
+    )
+
+
 def _status(due: date | None, today: date, window: int) -> tuple[Status, str | None]:
     if due is None:
         return "on file", None
@@ -188,7 +198,8 @@ def summarise(store: Store, person_id: str, today: date, settings: SummarySettin
         notes = store.notes_of(doc.id)
         rows.append(
             Row(doc.id, doc.doc_type, Area(doc.area), status, _key_details(doc), due,
-                mask_text(notes.paper, doc), mask_text(notes.login, doc), doc.rel_path, reason)
+                mask_text(notes.paper, doc), mask_text(notes.login, doc), doc.rel_path, reason,
+                due is None and _has_date_role(doc.doc_type))
         )  # fmt: skip
     have = {r.doc_type for r in rows}
     for kind in settings.checklist.get(person_id, []):
