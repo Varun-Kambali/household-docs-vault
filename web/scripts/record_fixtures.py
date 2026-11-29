@@ -6,6 +6,7 @@ repo root:
 
     uv run python web/scripts/record_fixtures.py          # everything
     uv run python web/scripts/record_fixtures.py --inbox  # only the Inbox replies
+    uv run python web/scripts/record_fixtures.py --what-we-have  # only What we have
 
 The replies carry the real shape of the API. Document ids are random, so they are replaced by
 `doc-photo` and `doc-pdf` in every file the app's tests and the fixture API read.
@@ -189,9 +190,129 @@ def inbox() -> None:
     print(f"wrote web/fixtures/item-page-0.png ({len(png)} bytes)")
 
 
+def what_we_have() -> None:
+    """What we have for each person and Home, from synthetic documents stored directly (no files,
+    no model) on a fixed day, 20 November 2026, so every status word is the same whenever the
+    fixtures are recorded. Ravi has an expired passport, a licence running out, a policy with no
+    nominee found, a policy whose date was not found and a PAN card missing from his checklist.
+    Kavita has everything on file. Kiran has nothing. Home has a rent agreement."""
+    from datetime import datetime
+
+    from tests.conftest import add_doc
+
+    with tempfile.TemporaryDirectory(prefix="vault-fixtures-") as tmp:
+        folder = Path(tmp)
+        household = folder / "household.json"
+        household.write_text(HOUSEHOLD.model_dump_json())
+        settings = Settings(
+            mode="dev",
+            vault_root=folder / "vault",
+            db_path=folder / "vault.db",
+            household_path=household,
+            log_dir=folder / "logs",
+            reader="stand-in",
+            settle_seconds=0.0,
+        )
+        today = datetime(2026, 11, 20, 9, 0).astimezone()
+        state = build_app_state(
+            settings,
+            engines=Engines(TruthPages(), TruthModels()),
+            prompt_reader=_Reader(),
+            clock=lambda: today,
+        )
+        try:
+            store = state.store
+            docs = [
+                ("pp", "passport", {"expiry_date": "2026-10-01", "number": "K1234567"}, "p1"),
+                (
+                    "dl",
+                    "driving_licence",
+                    {"expiry_date": "2026-12-15", "number": "KA0120230045678"},
+                    "p1",
+                ),
+                ("aa", "aadhaar", {"number": "234567891234"}, "p1"),
+                (
+                    "hp",
+                    "health_policy",
+                    {
+                        "insurer": "Care Health",
+                        "policy_number": "P/21/2138/5675525",
+                        "end_date": "2028-01-10",
+                        "nominee": "Kavita Rao",
+                    },
+                    "p1",
+                ),
+                (
+                    "lp",
+                    "life_policy",
+                    {
+                        "insurer": "Star Union",
+                        "policy_number": "L/77/4509182",
+                        "end_date": "2030-03-01",
+                    },
+                    "p1",
+                ),
+                (
+                    "vp",
+                    "vehicle_policy",
+                    {
+                        "insurer": "Tata AIG",
+                        "policy_number": "V/11/9921045",
+                        "end_date": "next April",
+                        "nominee": "Kavita Rao",
+                    },
+                    "p1",
+                ),
+                ("kp", "passport", {"expiry_date": "2031-06-30", "number": "M7654321"}, "p2"),
+                ("ka", "aadhaar", {"number": "345678912345"}, "p2"),
+                (
+                    "ra",
+                    "rent_agreement",
+                    {
+                        "expiry_date": "2027-04-30",
+                        "person_name": "Meena Iyer",
+                        "rent_amount": "42000",
+                    },
+                    "home",
+                ),
+            ]
+            for doc_id, kind, fields, owner in docs:
+                add_doc(store, doc_id, kind, fields, ["x"], owner=owner)
+            store.set_notes("pp", "Steel cupboard, top shelf", "Use the mobile number")
+            store.set_notes("hp", "Blue file, second drawer", "")
+            store.set_notes("ka", "Locker at the bank", "")
+            client = TestClient(
+                create_app(state, start_worker=False, web_dist=folder / "none"),
+                base_url="http://localhost",
+            )
+            assert client.put(
+                "/v1/settings/checklist",
+                json={"checklist": {"p1": ["passport", "pan", "aadhaar"], "p2": ["passport"]}},
+            ).is_success
+            replies: dict[str, Any] = {
+                "settings-checklist.json": client.get("/v1/settings/checklist").json(),
+                "settings-summary.json": client.get("/v1/settings/summary").json(),
+                "notes-doc-pdf.json": {"paper": "Steel cupboard, top shelf", "login": ""},
+                "notes-doc-photo.json": {"paper": "", "login": ""},
+            }
+            for person in ("p1", "p2", "p3", "p4", "home"):
+                replies[f"what-we-have-{person}.json"] = client.get(
+                    f"/v1/people/{person}/what-we-have"
+                ).json()
+        finally:
+            state.gate.lock()
+            state.store.conn.close()
+    OUT.mkdir(exist_ok=True)
+    for file, body in replies.items():
+        (OUT / file).write_text(json.dumps(body, indent=2, sort_keys=True) + "\n")
+        print(f"wrote web/fixtures/{file}")
+
+
 def main() -> None:
     if "--inbox" in sys.argv:
         return inbox()
+    if "--what-we-have" in sys.argv:
+        return what_we_have()
     manifest = json.loads((EVAL_V1 / "manifest.json").read_text())
     names = [n for d in manifest["documents"] if d["split"] == "val" for n in d["files"]][:LIMIT]
     # The other copies of the photographed policy would be filed as duplicates of it.

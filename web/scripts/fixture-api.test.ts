@@ -219,4 +219,38 @@ describe('the fixture API', () => {
     expect((await send('DELETE', '/v1/reminders/custom/3')).status).toBe(204)
     expect((await send('PUT', '/v1/settings/reminders')).status).toBe(200)
   })
+
+  test('answers What we have for each person, the settings behind it and a viewer note', async () => {
+    const base = await start()
+    const ravi = (await (await fetch(`${base}/v1/people/p1/what-we-have`)).json()) as {
+      name: string
+      attention: { status: string }[]
+    }
+    expect(ravi.name).toBe('Ravi Kumar Rao')
+    expect(ravi.attention.map((row) => row.status)).toContain('expired')
+    expect(
+      ((await (await fetch(`${base}/v1/people/home/what-we-have`)).json()) as { name: string })
+        .name,
+    ).toBe('Home')
+    expect((await fetch(`${base}/v1/people/nobody/what-we-have`)).status).toBe(404)
+    expect(await (await fetch(`${base}/v1/settings/summary`)).json()).toEqual({ window_days: 60 })
+    const saved = await fetch(`${base}/v1/settings/checklist`, {
+      method: 'PUT',
+      body: JSON.stringify({ checklist: { p1: ['pan'] } }),
+    })
+    expect(saved.status).toBe(200)
+    const note = await fetch(`${base}/v1/documents/doc-pdf/notes`, {
+      method: 'PUT',
+      body: JSON.stringify({ paper: 'Shelf', login: '' }),
+    })
+    expect(await note.json()).toEqual({ paper: 'Shelf', login: '' })
+    const reveal = await fetch(`${base}/v1/people/p1/what-we-have/reveal`, { method: 'POST' })
+    expect(reveal.status).toBe(409)
+  })
+
+  test('the havedown scenario refuses a person page', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/havedown?to=/`, { redirect: 'manual' })
+    expect((await fetch(`${base}/v1/people/p1/what-we-have`)).status).toBe(500)
+  })
 })

@@ -1,0 +1,38 @@
+{
+  "attention": [],
+  "generated": "2026-11-20",
+  "groups": [
+    {
+      "area": "rent",
+      "rows": [
+        {
+          "area": "rent",
+          "date_missing": false,
+          "doc_type": "rent_agreement",
+          "document_id": "ra",
+          "due": "2027-04-30",
+          "key_details": [
+            {
+              "label": "person name",
+              "value": "Meena Iyer"
+            },
+            {
+              "label": "rent amount",
+              "value": "Rs 42,000"
+            }
+          ],
+          "login": "",
+          "paper": "",
+          "reason": null,
+          "rel_path": "Ravi Kumar Rao/Insurance/ra.pdf",
+          "status": "on file",
+          "type_label": "rent agreement"
+        }
+      ]
+    }
+  ],
+  "name": "Home",
+  "pdf_path": "Home/Home - What we have.pdf",
+  "person_id": "home",
+  "window_days": 60
+}
