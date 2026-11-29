@@ -345,7 +345,7 @@ export function summaryRow(over: Partial<SummaryRowOut> = {}): SummaryRowOut {
   return {
     document_id: 'doc-a',
     doc_type: 'health_policy',
-    type_label: 'Health policy',
+    type_label: 'health insurance policy',
     area: 'insurance',
     status: 'on file',
     key_details: [
@@ -365,7 +365,7 @@ export function summaryRow(over: Partial<SummaryRowOut> = {}): SummaryRowOut {
 export const PASSPORT = summaryRow({
   document_id: 'doc-pp',
   doc_type: 'passport',
-  type_label: 'Passport',
+  type_label: 'passport',
   area: 'identity',
   status: 'expired',
   due: '2026-10-01',
@@ -378,7 +378,7 @@ export const PASSPORT = summaryRow({
 export const LICENCE = summaryRow({
   document_id: 'doc-dl',
   doc_type: 'driving_licence',
-  type_label: 'Driving licence',
+  type_label: 'driving licence',
   area: 'identity',
   status: 'running out',
   due: '2026-12-15',
@@ -400,7 +400,7 @@ export const PAN_MISSING = summaryRow({
 export const NO_NOMINEE = summaryRow({
   document_id: 'doc-lp',
   doc_type: 'life_policy',
-  type_label: 'Life policy',
+  type_label: 'life insurance policy',
   status: 'on file',
   due: '2030-03-01',
   reason: 'No nominee found',
@@ -411,7 +411,7 @@ export const ON_FILE = summaryRow()
 export const UNDATED = summaryRow({
   document_id: 'doc-ud',
   doc_type: 'vehicle_policy',
-  type_label: 'Vehicle policy',
+  type_label: 'vehicle insurance policy',
   due: null,
   date_missing: true,
   key_details: [],

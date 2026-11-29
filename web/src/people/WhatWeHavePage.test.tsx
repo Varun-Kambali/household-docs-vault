@@ -8,7 +8,6 @@ import {
   PAN_MISSING,
   PASSPORT,
   PEOPLE,
-  UNDATED,
   stubApi,
   summary,
   type Call,
@@ -64,7 +63,7 @@ describe('Needs attention', () => {
     expect(list[1]).toHaveTextContent('Runs out in 25 days')
     expect(list[2]).toHaveTextContent('PAN card')
     expect(list[2]).toHaveTextContent('Not on file')
-    expect(list[3]).toHaveTextContent('Life policy')
+    expect(list[3]).toHaveTextContent('Life insurance policy')
     expect(list[3]).toHaveTextContent('No nominee found')
     expect(list[3]?.querySelector('[data-icon="user-round-x"]')).not.toBeNull()
   })
@@ -107,7 +106,7 @@ describe('the areas', () => {
     const insurance = await screen.findByRole('region', { name: 'Insurance' })
     const rows = within(insurance).getAllByRole('listitem')
     expect(rows).toHaveLength(3)
-    expect(rows[0]).toHaveTextContent('Health policy')
+    expect(rows[0]).toHaveTextContent('Health insurance policy')
     expect(rows[0]).toHaveTextContent(
       'Ravi Kumar Rao/Insurance/2026-09-20 Health policy - Care Health.pdf',
     )
@@ -137,9 +136,13 @@ describe('the areas', () => {
   test('a row without a date says Date not found', async () => {
     show('p1')
     const insurance = await screen.findByRole('region', { name: 'Insurance' })
-    const row = within(insurance).getByRole('link', { name: UNDATED.type_label }).closest('li')!
+    const row = within(insurance)
+      .getByRole('link', { name: 'Vehicle insurance policy' })
+      .closest('li')!
     expect(row).toHaveTextContent('Date not found')
-    const healthy = within(insurance).getByRole('link', { name: 'Health policy' }).closest('li')!
+    const healthy = within(insurance)
+      .getByRole('link', { name: 'Health insurance policy' })
+      .closest('li')!
     expect(healthy).not.toHaveTextContent('Date not found')
   })
 

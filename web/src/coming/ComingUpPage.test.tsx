@@ -92,6 +92,17 @@ describe('the list', () => {
     ])
   })
 
+  test('draws each status with the shared status line: an icon and its words', async () => {
+    show()
+    await screen.findByRole('heading', { name: 'Overdue' })
+    const past = rowOf('Renew health policy, Care Health')
+    expect(past.querySelector('.status.status-expired [data-icon="circle-x"]')).not.toBeNull()
+    expect(past).toHaveTextContent('Expired on 20 Nov 2026')
+    const coming = rowOf('Renew passport')
+    expect(coming.querySelector('.status.status-running [data-icon="clock"]')).not.toBeNull()
+    expect(coming).toHaveTextContent('Runs out in 21 days')
+  })
+
   test('says what it covers, with a Change link', async () => {
     show()
     expect(await screen.findByText('4 to deal with in the next 60 days')).toBeInTheDocument()

@@ -37,12 +37,18 @@ export function Status({ row, today }: { row: SummaryRowOut; today: string }) {
   )
 }
 
+// The API names a kind in the middle of a sentence ("passport"); a row starts with it.
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 export function KindLink({ row }: { row: SummaryRowOut }) {
-  if (row.document_id === null) return <span className="have-kind">{row.type_label}</span>
+  const name = capital(row.type_label)
+  if (row.document_id === null) return <span className="have-kind">{name}</span>
   const href = hrefFor({ name: 'doc', id: row.document_id, page: 0, lines: null })
   return (
     <a className="have-kind" href={href} onClick={(event) => open(event, href)}>
-      {row.type_label}
+      {name}
     </a>
   )
 }
@@ -65,10 +71,6 @@ function Pair({
       </dd>
     </div>
   )
-}
-
-function capital(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 export function HaveRow({ row, today }: { row: SummaryRowOut; today: string }) {
