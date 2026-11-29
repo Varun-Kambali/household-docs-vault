@@ -57,7 +57,7 @@ def _row(r: Row) -> SummaryRowOut:
     )
 
 
-def summary_out(s: Summary) -> SummaryOut:
+def summary_out(s: Summary, pdf_path: str) -> SummaryOut:
     return SummaryOut(
         person_id=s.person_id,
         name=s.name,
@@ -65,6 +65,7 @@ def summary_out(s: Summary) -> SummaryOut:
         groups=[SummaryGroupOut(area=a.value, rows=[_row(r) for r in rs]) for a, rs in s.groups],
         window_days=s.window_days,
         generated=s.generated,
+        pdf_path=pdf_path,
     )
 
 
@@ -78,7 +79,8 @@ def add_summary_routes(app: FastAPI, state: AppState) -> None:
     def what_we_have(person_id: str) -> SummaryOut:
         if person_id not in valid_owner_ids(store):
             raise HTTPException(404, NO_PERSON)
-        return summary_out(summarise(store, person_id, today(), load_summary_settings(store)))
+        summary = summarise(store, person_id, today(), load_summary_settings(store))
+        return summary_out(summary, summary_path(person_id, store.household()))
 
     @app.post("/v1/people/{person_id}/what-we-have/reveal", response_model=None)
     def reveal_what_we_have(person_id: str, request: Request) -> Response:

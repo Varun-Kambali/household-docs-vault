@@ -189,3 +189,13 @@ def test_show_the_pdf_maps_a_bad_vault_path_to_404(client, search_state, monkeyp
     monkeypatch.setattr(search_state.vault, "exists", bad)
     r = _no_page(client)
     assert r.status_code == 404
+
+
+def test_the_page_names_its_pdf(client, search_state):
+    from household_vault.summary.pdf import summary_path
+
+    body = client.get("/v1/people/p1/what-we-have").json()
+    assert body["pdf_path"] == summary_path("p1", search_state.store.household())
+    assert body["pdf_path"].endswith(" - What we have.pdf")
+    home = client.get("/v1/people/home/what-we-have").json()
+    assert home["pdf_path"] == summary_path("home", search_state.store.household())

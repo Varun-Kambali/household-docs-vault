@@ -1331,6 +1331,8 @@ export interface components {
       groups: components['schemas']['SummaryGroupOut'][]
       /** Name */
       name: string
+      /** Pdf Path */
+      pdf_path: string
       /** Person Id */
       person_id: string
       /** Window Days */

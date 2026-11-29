@@ -413,6 +413,7 @@ class SummaryOut(BaseModel):
     groups: list[SummaryGroupOut]
     window_days: int
     generated: date
+    pdf_path: str
 
 
 class ChecklistIO(Strict):
