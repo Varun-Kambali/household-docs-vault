@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
+from household_vault import nightly
 from household_vault.activity import Activity, Step
 from household_vault.config import Settings
 from household_vault.db import Item, ItemState, Job, Store
@@ -392,6 +393,13 @@ class Worker:
             if not self.store.has_open_job(item_id, "embed"):
                 self.store.enqueue(item_id, "embed")
 
+    def tick_nightly(self) -> None:
+        """The backup and the pages, when the day's run is due (see `nightly`)."""
+        try:
+            nightly.tick(self.vault, self.store, self.clock(), self.activity)
+        except Exception as exc:  # the loop stays alive; the type is all that is logged
+            log.warning("the nightly run failed: %s", type(exc).__name__)
+
     def run_forever(self, stop: threading.Event) -> None:
         self.start_up()
         while not stop.is_set():
@@ -399,6 +407,7 @@ class Worker:
                 self.drain(stop=stop)
             except Exception as exc:  # keep the loop alive; the type is all that is logged
                 log.warning("the worker pass failed: %s", type(exc).__name__)
+            self.tick_nightly()
             stop.wait(self.settings.poll_seconds)
 
     # -- progress ------------------------------------------------------------------------------
