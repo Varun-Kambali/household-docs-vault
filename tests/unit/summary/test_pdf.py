@@ -91,7 +91,7 @@ def test_the_metadata_names_only_the_title(store):
     meta = doc.get_metadata_dict()
     doc.close()
     assert meta["Title"] == f"{NAME} - What we have"
-    for key in ("Author", "Subject", "Keywords"):
+    for key in ("Author", "Subject", "Keywords", "Creator", "Producer"):
         assert meta.get(key, "") == ""
     assert "Star" not in " ".join(meta.values())
 

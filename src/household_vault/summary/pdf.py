@@ -174,6 +174,12 @@ def _area(rows: list[Row], width: float) -> Table:
     return _table(["Type", "Status", "Details", "Paper", "Login", "Path"], body, widths)
 
 
+def _neutral(canvas, _doc) -> None:
+    """The library names itself as Producer by default; the page carries the title only."""
+    canvas.setProducer("")
+    canvas.setCreator("")
+
+
 def render_pdf(summary: Summary) -> bytes:
     """The page as A4 PDF bytes. The same summary gives the same bytes. The only metadata is
     the title."""
@@ -209,7 +215,7 @@ def render_pdf(summary: Summary) -> bytes:
         for area, rows in summary.groups:
             story += [CondPageBreak(_ROOM), Paragraph(_markup(AREA_FOLDER[area]), _H2)]
             story.append(_area(rows, width))
-    doc.build(story)
+    doc.build(story, onFirstPage=_neutral, onLaterPages=_neutral)
     return buffer.getvalue()
 
 
