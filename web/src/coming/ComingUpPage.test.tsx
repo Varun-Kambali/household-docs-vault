@@ -36,7 +36,7 @@ const CUSTOM = reminder({
   rule: 'custom',
   document_id: 'doc-c',
   due: '2027-01-10',
-  title: 'Remember Lease deed',
+  title: 'Check Lease deed',
   custom: true,
   calendar_link: null,
 })
@@ -83,12 +83,12 @@ describe('the list', () => {
       'January 2027',
     ])
     expect(
-      screen.getAllByRole('link', { name: /^(Renew|Remember)/ }).map((a) => a.textContent),
+      screen.getAllByRole('link', { name: /^(Renew|Check)/ }).map((a) => a.textContent),
     ).toEqual([
       'Renew health policy, Care Health',
       'Renew vehicle insurance policy, Tata AIG',
       'Renew passport',
-      'Remember Lease deed',
+      'Check Lease deed',
     ])
   })
 
@@ -116,7 +116,7 @@ describe('the list', () => {
     expect(
       within(rowOf('Renew health policy, Care Health')).getByText('Expired on 20 Nov 2026'),
     ).toBeInTheDocument()
-    expect(within(rowOf('Remember Lease deed')).getByText('Due in 42 days')).toBeInTheDocument()
+    expect(within(rowOf('Check Lease deed')).getByText('Due in 42 days')).toBeInTheDocument()
   })
 
   test('is empty with one sentence', async () => {
@@ -272,20 +272,20 @@ describe('Remove', () => {
   test('a reminder you added has Remove, not Done, and Undo makes it again', async () => {
     const { calls } = show()
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    await screen.findByRole('link', { name: 'Remember Lease deed' })
-    const row = within(rowOf('Remember Lease deed'))
+    await screen.findByRole('link', { name: 'Check Lease deed' })
+    const row = within(rowOf('Check Lease deed'))
     expect(row.queryByRole('button', { name: /^Done/ })).not.toBeInTheDocument()
     await user.click(row.getByRole('button', { name: /^Remove/ }))
     expect(writes(calls)[0]).toMatchObject({ method: 'DELETE', path: '/v1/reminders/custom/3' })
-    expect(await screen.findByText('Removed: Remember Lease deed')).toBeInTheDocument()
+    expect(await screen.findByText('Removed: Check Lease deed')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(writes(calls)[1]).toMatchObject({
       method: 'POST',
       path: '/v1/reminders',
       body: { document_id: 'doc-c', due: '2027-01-10' },
     })
-    expect(await screen.findByRole('link', { name: 'Remember Lease deed' })).toBeInTheDocument()
-    expect(screen.queryByText('Removed: Remember Lease deed')).not.toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Check Lease deed' })).toBeInTheDocument()
+    expect(screen.queryByText('Removed: Check Lease deed')).not.toBeInTheDocument()
   })
 })
 
@@ -338,7 +338,7 @@ describe('the keyboard', () => {
     screen.getByRole('link', { name: 'Renew passport' }).focus()
     await user.keyboard('d')
     expect(writes(calls)[0]?.path).toBe(`/v1/reminders/${encodeURIComponent(DEC.key)}/done`)
-    screen.getByRole('link', { name: 'Remember Lease deed' }).focus()
+    screen.getByRole('link', { name: 'Check Lease deed' }).focus()
     await user.keyboard('d')
     expect(writes(calls)[1]).toMatchObject({ method: 'DELETE', path: '/v1/reminders/custom/3' })
   })

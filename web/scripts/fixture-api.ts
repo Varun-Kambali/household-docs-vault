@@ -162,7 +162,7 @@ function comingUp(): object {
       'custom',
       'doc-pdf',
       ['p1'],
-      'Remember Lease deed',
+      'Check Lease deed',
       45,
       45,
       false,
