@@ -211,7 +211,14 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
           </button>
         )}
       </div>
-      <LeadSettings open={settings} onClose={() => setSettings(false)} onSaved={reload} />
+      <LeadSettings
+        open={settings}
+        onClose={() => setSettings(false)}
+        onSaved={() => {
+          reload()
+          onChanged()
+        }}
+      />
     </>
   )
 }

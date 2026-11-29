@@ -40,7 +40,7 @@ beforeEach(() => answerWith(0))
 afterEach(() => open('/'))
 
 describe('the shell', () => {
-  test('has Search and Inbox and then the twelve areas, in order', async () => {
+  test('has Search, Inbox and Coming up and then the twelve areas, in order', async () => {
     open('/')
     render(<App />)
     const nav = screen.getByRole('navigation', { name: 'Vault' })
@@ -48,11 +48,13 @@ describe('the shell', () => {
     expect(links.map((link) => link.textContent)).toEqual([
       'Search',
       'Inbox',
+      'Coming up',
       ...AREAS.map((area) => area.label),
     ])
     expect(links[0]).toHaveAttribute('href', '/')
     expect(links[1]).toHaveAttribute('href', '/inbox')
-    expect(links[8]).toHaveAttribute('href', '/area/tax')
+    expect(links[2]).toHaveAttribute('href', '/coming-up')
+    expect(links[9]).toHaveAttribute('href', '/area/tax')
   })
 
   test('focuses the search box on /', () => {
@@ -184,6 +186,60 @@ describe('the Inbox count', () => {
     render(<App />)
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
     expect(screen.getByRole('link', { name: 'Inbox' })).toBeInTheDocument()
+  })
+})
+
+describe('the Coming up count', () => {
+  function answerComing(due: number): void {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(
+              url === '/v1/coming-up'
+                ? { reminders: [], count_due_now: due }
+                : url === '/v1/settings/reminders'
+                  ? { horizon_days: 60, leads: {} }
+                  : [],
+            ),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        ),
+      ),
+    )
+  }
+
+  test('is plain text beside Coming up when something needs acting on today', async () => {
+    answerComing(2)
+    open('/')
+    render(<App />)
+    expect(await screen.findByRole('link', { name: 'Coming up 2' })).toBeInTheDocument()
+  })
+
+  test('shows no number when nothing needs acting on', async () => {
+    answerComing(0)
+    open('/')
+    render(<App />)
+    await vi.waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === '/v1/coming-up')).toBe(
+        true,
+      ),
+    )
+    expect(screen.getByRole('link', { name: 'Coming up' })).toBeInTheDocument()
+  })
+
+  test('the screen is at /coming-up, and the tab says so', async () => {
+    answerComing(2)
+    open('/coming-up')
+    render(<App />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Coming up' })).toBeInTheDocument()
+    expect(await screen.findByText('Nothing due in the next 60 days.')).toBeInTheDocument()
+    await vi.waitFor(() => expect(document.title).toBe('Coming up (2) - Household vault'))
+    expect(screen.getByRole('link', { name: 'Coming up 2' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   })
 })
 

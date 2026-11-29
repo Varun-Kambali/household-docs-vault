@@ -8,6 +8,7 @@ export type Route =
   // `field` is the stored field an answer came from, marked in the viewer's list.
   | { name: 'doc'; id: string; page: number; lines: string | null; field?: string }
   | { name: 'inbox' }
+  | { name: 'coming' }
   | { name: 'area'; area: AreaId; list?: ListQuery }
   | { name: 'notfound' }
 
@@ -20,6 +21,7 @@ export function parseRoute(pathname: string, search: string): Route {
     return { name: 'search', q: params.get('q') ?? '', ...(list !== null && { list }) }
   }
   if (parts.length === 1 && head === 'inbox') return { name: 'inbox' }
+  if (parts.length === 1 && head === 'coming-up') return { name: 'coming' }
   if (parts.length === 2 && head === 'doc' && tail !== undefined) {
     const page = Number(params.get('page'))
     const field = params.get('field')
@@ -47,6 +49,8 @@ export function hrefFor(route: Route): string {
     }
     case 'inbox':
       return '/inbox'
+    case 'coming':
+      return '/coming-up'
     case 'area':
       return route.list !== undefined
         ? `/area/${route.area}?${listParams(route.list).toString()}`

@@ -337,7 +337,9 @@ describe('the search screen', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     const paths = new Set(calls.map((c) => c.path))
     expect(
-      [...paths].every((p) => ['/v1/search', '/v1/people', '/v1/needs-a-look'].includes(p)),
+      [...paths].every((p) =>
+        ['/v1/search', '/v1/people', '/v1/needs-a-look', '/v1/coming-up'].includes(p),
+      ),
     ).toBe(true)
     expect(calls.some((c) => c.path.includes('/lines'))).toBe(false)
   })
