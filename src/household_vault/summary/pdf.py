@@ -3,8 +3,7 @@ file in that person's folder of the vault.
 
 The PDF draws the `Summary` it is given and never reads a stored field itself, so every value
 in it was already masked by the model (identifiers keep their last four, card numbers never
-reach a row). Notes are typed text, so they get one more pass here that hides any identifier
-shape a person may have typed into them.
+reach a row). Notes are masked by the model too, so the web page and the PDF agree.
 
 Known limit: the font is Helvetica, which holds Latin-1 only. A character outside it (Devanagari,
 Kannada, an emoji) is written as "?" and the page still comes out. The page is made from the
@@ -36,14 +35,12 @@ from household_vault.db import Store
 from household_vault.doctypes import AREA_FOLDER
 from household_vault.filing.names import clean_component, person_folder
 from household_vault.people import Household
-from household_vault.schemas.parse import mask_card_shapes
 from household_vault.search.answer import format_amount, format_date
 from household_vault.search.vocab import TYPE_LABELS
 from household_vault.summary.model import (
     Row,
     Summary,
     SummarySettings,
-    last_four,
     load_summary_settings,
     summarise,
 )
@@ -69,13 +66,6 @@ _H2 = ParagraphStyle("h2", parent=_BASE, fontName="Helvetica-Bold", fontSize=12,
                      spaceBefore=12, spaceAfter=4)  # fmt: skip
 _SMALL = ParagraphStyle("small", parent=_BASE, fontSize=9, leading=12)
 
-# What a person may have typed into a note that looks like an identifier: a PAN, a GSTIN, or
-# nine or more digits with single spaces or hyphens between them (an Aadhaar, a policy number).
-_NOTE_SHAPES = (
-    re.compile(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]{3}\b", re.IGNORECASE),
-    re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.IGNORECASE),
-    re.compile(r"\d(?:[ \-]?\d){8,}"),
-)
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 
@@ -95,12 +85,6 @@ def _markup(text: str) -> str:
     line breaks kept, and anything Helvetica cannot draw written as "?"."""
     cleaned = _CONTROL.sub(" ", _latin1(text.replace("\r\n", "\n").replace("\r", "\n")))
     return escape(cleaned).replace("\n", "<br/>")
-
-
-def _note(text: str) -> str:
-    for shape in _NOTE_SHAPES:
-        text = shape.sub(lambda m: last_four(m.group()), text)
-    return mask_card_shapes(text)
 
 
 def _cell(text: str, style: ParagraphStyle = _CELL) -> Paragraph:
@@ -167,8 +151,8 @@ def _area(rows: list[Row], width: float) -> Table:
                 _cell(label),
                 _cell(status),
                 _cell(_details(row)),
-                _cell(_note(row.paper)),
-                _cell(_note(row.login)),
+                _cell(row.paper),
+                _cell(row.login),
                 _cell(row.rel_path or ""),
             ]
         )

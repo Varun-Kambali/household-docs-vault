@@ -177,3 +177,14 @@ def test_a_missing_vault_raises_and_leaves_nothing(store, tmp_path):
     with pytest.raises(VaultGone):
         write_summary(gone, store, "p1", TODAY)
     assert not Path(tmp_path / "no-such-vault").exists()
+
+
+def test_identifier_shapes_typed_in_notes_never_reach_the_pdf(store):
+    add_doc(store, "pol", "health_policy", {"insurer": "Star"}, [])
+    add_doc(store, "inv", "tax_invoice", {"seller": "Croma"}, [])
+    store.set_notes("pol", "firm 22AAAAA0000A1Z5 filed", "aadhaar 2345 6789 0123 of Kavita")
+    store.set_notes("inv", "ref 987654321098 stapled", "")
+    flat = pdf_text(render_pdf(make(store))).replace(" ", "")
+    for secret in ("22AAAAA0000A1Z5", "234567890123", "987654321098"):
+        assert secret not in flat
+    assert "•••• 0123" in pdf_text(render_pdf(make(store)))

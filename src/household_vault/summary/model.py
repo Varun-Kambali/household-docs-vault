@@ -1,6 +1,7 @@
 """What we have: one person's documents, what needs attention and what is missing. Worked out
 from the stored fields on every read. Identifier values keep only their last four characters."""
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Literal
@@ -26,6 +27,14 @@ _IDENTIFIER_KINDS = frozenset({"identifier", "aadhaar", "gstin"})
 # range, and `last4` already is the last four digits of a card.
 _SHOWN_WHOLE = frozenset({"assessment_year", "last4"})
 _POLICIES = RULES_BY_NAME["policy_renewal"].types
+# What a person may have typed into a note that looks like an identifier: a GSTIN, a PAN, or
+# nine or more digits with single spaces, hyphens, dots or slashes between them (an Aadhaar, a
+# policy number). A phone number or a "date time" of ten digits is over-masked on purpose.
+_NOTE_SHAPES = (
+    re.compile(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]{3}\b", re.IGNORECASE),
+    re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.IGNORECASE),
+    re.compile(r"\d(?:[ \-./]?\d){8,}"),
+)
 _AREA_ORDER = {a: i for i, a in enumerate(Area)}
 
 
@@ -121,11 +130,16 @@ def _is_identifier(doc: DocumentRow, name: str) -> bool:
 
 def mask_text(text: str, doc: DocumentRow) -> str:
     """A note as typed, except that this document's own identifier values become their
-    last-four form and any card-shaped run keeps only its last four digits."""
+    last-four form, any card-shaped run keeps only its last four digits (run first, so a CVV
+    after the number goes with it), and any other identifier shape (GSTIN, PAN, nine or more
+    digits in a row) shows its last four. The web page and the PDF both show this string."""
     for name, value in doc.fields.items():
         if _is_identifier(doc, name) and isinstance(value, str) and len(value.strip()) > 4:
             text = text.replace(value.strip(), last_four(value))
-    return mask_card_shapes(text) if contains_card_number(text) else text
+    text = mask_card_shapes(text)
+    for shape in _NOTE_SHAPES:
+        text = shape.sub(lambda m: last_four(m.group()), text)
+    return text
 
 
 def _key_details(doc: DocumentRow) -> list[tuple[str, str]]:

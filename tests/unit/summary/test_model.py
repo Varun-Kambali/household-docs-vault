@@ -283,3 +283,41 @@ def test_amounts_and_dates_read_the_way_answers_write_them(store):
     got = {r.document_id: dict(r.key_details) for g in s.groups for r in g[1]}
     assert got["inv"]["amount"] == "Rs 1,00,000"
     assert got["pol"]["end date"] == "10 Jan 2028"
+
+
+def _paper(store, text):
+    if not store.documents_of_type(DocType.health_policy):
+        add_doc(store, "pol", "health_policy", {"insurer": "Star"}, ["x"])
+    store.set_notes("pol", text, "")
+    return next(
+        r for g in summarise(store, "p1", TODAY, SummarySettings()).groups for r in g[1]
+    ).paper
+
+
+def test_a_gstin_typed_in_a_note_is_masked(store):
+    assert "22AAAAA0000A1Z5" not in _paper(store, "firm 22AAAAA0000A1Z5 filed")
+    assert _paper(store, "firm 22AAAAA0000A1Z5 filed").startswith("firm ")
+
+
+def test_a_pan_typed_in_a_note_is_masked(store):
+    assert "ABCDE1234F" not in _paper(store, "pan ABCDE1234F")
+
+
+def test_an_aadhaar_typed_in_a_note_is_masked(store):
+    for typed in ("2345 6789 0123", "2345-6789-0123", "2345.6789.0123", "2345/6789/0123"):
+        paper = _paper(store, f"id {typed} ok")
+        assert "6789" not in paper and "0123" in paper
+
+
+def test_a_long_digit_run_in_a_note_is_masked(store):
+    paper = _paper(store, "ref 123456789012 here")
+    assert "123456789" not in paper and paper.endswith("here")
+
+
+def test_a_cvv_after_a_card_number_is_masked_with_it(store):
+    paper = _paper(store, "card 4111 1111 1111 1111 123 done")
+    assert "4111" not in paper and "1111 1111" not in paper
+
+
+def test_a_short_number_in_a_note_stays(store):
+    assert _paper(store, "shelf 2, room 14") == "shelf 2, room 14"
