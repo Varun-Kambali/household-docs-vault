@@ -5,7 +5,8 @@ import type { MouseEvent } from 'react'
 import type { SummaryRowOut } from '../api/types.ts'
 import { navigate } from '../app/location.ts'
 import { hrefFor } from '../app/route.ts'
-import { StatusLine, dueWords } from '../common/StatusLine.tsx'
+import { dueWords } from '../common/dueWords.ts'
+import { StatusLine } from '../common/StatusLine.tsx'
 
 const DOTS = '••••'
 const NO_NOMINEE = /no nominee found/i

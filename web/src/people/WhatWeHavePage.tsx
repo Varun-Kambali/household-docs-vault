@@ -2,7 +2,7 @@
 // for each area with a row for each document. The page is for reading: notes are changed in the
 // viewer, and there is no primary button. The address is the state (/what-we-have/<person>), so
 // each page can be bookmarked and Back works.
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 
 import { api } from '../api/client.ts'
 import { AREAS } from '../app/areas.ts'
@@ -40,8 +40,7 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
   const current = person ?? first
   const { summary, error, reload } = useSummary(current)
   const [checklist, setChecklist] = useState(false)
-  const [pdf, setPdf] = useState<{ ok: boolean; text: string } | null>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
+  const [pdfNote, setPdf] = useState<{ person: string; ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
     if (person === null && first !== null) {
@@ -50,14 +49,15 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
   }, [person, first])
 
   // A line about the last Show the PDF belongs to the page it was for.
-  useEffect(() => setPdf(null), [current])
+  const pdf = pdfNote !== null && pdfNote.person === current ? pdfNote : null
 
-  const order = [...(people ?? []).map((p) => p.id), HOME]
   useEffect(() => {
     if (current === null || people === null) return
+    const ids = people.map((p) => p.id)
     function onKey(event: KeyboardEvent): void {
       if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return
       if (event.key !== '[' && event.key !== ']') return
+      const order = [...ids, HOME]
       const at = order.indexOf(current ?? '')
       const next = order[at + (event.key === ']' ? 1 : -1)]
       if (at === -1 || next === undefined) return
@@ -66,8 +66,6 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-    // `order` is rebuilt on each render from `people`, which is what this depends on.
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [current, people])
 
   // Arrow keys move through the rows' links, as on Coming up.
@@ -96,9 +94,9 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
       await api<void>(`/v1/people/${encodeURIComponent(id)}/what-we-have/reveal`, {
         method: 'POST',
       })
-      setPdf({ ok: true, text: 'Opened the folder.' })
+      setPdf({ person: id, ok: true, text: 'Opened the folder.' })
     } catch (reason) {
-      setPdf({ ok: false, text: (reason as Error).message })
+      setPdf({ person: id, ok: false, text: (reason as Error).message })
     }
   }
 
@@ -116,9 +114,7 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
   return (
     <>
       <div className="have-title">
-        <h1 tabIndex={-1} ref={heading}>
-          What we have
-        </h1>
+        <h1 tabIndex={-1}>What we have</h1>
         {summary !== null && (
           <button type="button" className="link-button" onClick={() => setChecklist(true)}>
             Edit checklist

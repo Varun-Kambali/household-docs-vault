@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
 
-import { StatusLine, dueWords } from './StatusLine.tsx'
+import { dueWords } from './dueWords.ts'
+import { StatusLine } from './StatusLine.tsx'
 
 describe('StatusLine', () => {
   test.each([

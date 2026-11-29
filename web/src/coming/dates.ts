@@ -2,7 +2,7 @@
 // counts from. Nothing here uses a time of day, so no time zone can move a date.
 import type { ReminderOut } from '../api/types.ts'
 import { daysBetween } from '../common/days.ts'
-import { dueWords } from '../common/StatusLine.tsx'
+import { dueWords } from '../common/dueWords.ts'
 
 export { daysBetween }
 
