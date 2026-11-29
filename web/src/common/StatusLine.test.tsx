@@ -30,7 +30,10 @@ describe('dueWords', () => {
       kind: 'expired',
       text: 'Expired on 1 Oct 2026',
     })
-    expect(dueWords('2026-11-20', '2026-11-20')).toEqual({ kind: 'running', text: 'Runs out today' })
+    expect(dueWords('2026-11-20', '2026-11-20')).toEqual({
+      kind: 'running',
+      text: 'Runs out today',
+    })
     expect(dueWords('2026-11-21', '2026-11-20').text).toBe('Runs out in 1 day')
     expect(dueWords('2027-01-10', '2026-11-20').text).toBe('Runs out in 51 days')
   })

@@ -9,8 +9,19 @@ export type Route =
   | { name: 'doc'; id: string; page: number; lines: string | null; field?: string }
   | { name: 'inbox' }
   | { name: 'coming' }
+  // `person` is null for the bare address, which opens on the first person in the household.
+  | { name: 'what'; person: string | null }
   | { name: 'area'; area: AreaId; list?: ListQuery }
   | { name: 'notfound' }
+
+// A bad escape in the address ('%zz') is kept as it is, not thrown.
+function decoded(part: string): string {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return part
+  }
+}
 
 export function parseRoute(pathname: string, search: string): Route {
   const params = new URLSearchParams(search)
@@ -22,6 +33,10 @@ export function parseRoute(pathname: string, search: string): Route {
   }
   if (parts.length === 1 && head === 'inbox') return { name: 'inbox' }
   if (parts.length === 1 && head === 'coming-up') return { name: 'coming' }
+  if (head === 'what-we-have' && parts.length === 1) return { name: 'what', person: null }
+  if (head === 'what-we-have' && parts.length === 2 && tail !== undefined) {
+    return { name: 'what', person: decoded(tail) }
+  }
   if (parts.length === 2 && head === 'doc' && tail !== undefined) {
     const page = Number(params.get('page'))
     const field = params.get('field')
@@ -51,6 +66,10 @@ export function hrefFor(route: Route): string {
       return '/inbox'
     case 'coming':
       return '/coming-up'
+    case 'what':
+      return route.person === null
+        ? '/what-we-have'
+        : `/what-we-have/${encodeURIComponent(route.person)}`
     case 'area':
       return route.list !== undefined
         ? `/area/${route.area}?${listParams(route.list).toString()}`

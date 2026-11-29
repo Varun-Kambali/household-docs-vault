@@ -222,3 +222,21 @@ def test_a_path_traversal_serves_nothing_outside_the_build(client_with_dist, pat
     assert response.status_code in (404, 200)
     if response.status_code == 200:
         assert response.text.startswith("<!doctype html>")
+
+
+def test_the_web_apps_checklist_types_match_each_area():
+    """web/src/common/typeAreas.ts groups the document kinds a checklist can hold by area; it
+    must follow the vault's own grouping, in order."""
+    import re
+    from pathlib import Path
+
+    from household_vault.doctypes import AREA, Area
+
+    source = (Path(__file__).parents[3] / "web" / "src" / "common" / "typeAreas.ts").read_text()
+    listed = {
+        area: re.findall(r"'(\w+)'", body)
+        for area, body in re.findall(r"^  (\w+): \[([^\]]*)\],$", source, flags=re.M)
+    }
+    assert list(listed) == [a.value for a in Area]
+    for area in Area:
+        assert listed[area.value] == [t.value for t, a in AREA.items() if a is area]

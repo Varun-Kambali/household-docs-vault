@@ -94,3 +94,24 @@ describe('AREAS', () => {
     expect(AREAS[0]?.label).toBe('Insurance')
   })
 })
+
+describe('What we have', () => {
+  test('/what-we-have opens the first person, /what-we-have/<id> one person or home', () => {
+    expect(parseRoute('/what-we-have', '')).toEqual({ name: 'what', person: null })
+    expect(parseRoute('/what-we-have/', '')).toEqual({ name: 'what', person: null })
+    expect(parseRoute('/what-we-have/p2', '')).toEqual({ name: 'what', person: 'p2' })
+    expect(parseRoute('/what-we-have/home', '')).toEqual({ name: 'what', person: 'home' })
+    expect(parseRoute('/what-we-have/p%202', '')).toEqual({ name: 'what', person: 'p 2' })
+    expect(parseRoute('/what-we-have/p1/extra', '')).toEqual({ name: 'notfound' })
+  })
+
+  test('the address writes back the same route', () => {
+    expect(hrefFor({ name: 'what', person: null })).toBe('/what-we-have')
+    expect(hrefFor({ name: 'what', person: 'p2' })).toBe('/what-we-have/p2')
+    expect(hrefFor({ name: 'what', person: 'a b' })).toBe('/what-we-have/a%20b')
+  })
+})
+
+test('a bad escape in a person address does not throw', () => {
+  expect(parseRoute('/what-we-have/%zz', '')).toEqual({ name: 'what', person: '%zz' })
+})
