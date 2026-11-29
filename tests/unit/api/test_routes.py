@@ -744,6 +744,7 @@ _ROUTES_WITHOUT_BYTES = {
     ("POST", "/v1/reminders"), ("DELETE", "/v1/reminders/custom/{reminder_id}"),
     ("GET", "/v1/settings/reminders"), ("PUT", "/v1/settings/reminders"),
     ("GET", "/v1/people/{person_id}/what-we-have"), ("GET", "/v1/settings/checklist"),
+    ("POST", "/v1/people/{person_id}/what-we-have/reveal"),  # the summary PDF
     ("PUT", "/v1/settings/checklist"), ("GET", "/v1/settings/summary"),
     ("PUT", "/v1/settings/summary"),
 }  # fmt: skip
