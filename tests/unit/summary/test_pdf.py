@@ -79,8 +79,8 @@ def test_text_is_escaped_before_it_reaches_the_layout(store):
 
 
 def test_text_outside_latin1_does_not_crash_the_page(store):
-    add_doc(store, "pol", "health_policy", {"insurer": "स्टार हेल्थ Star"}, [])
-    store.set_notes("pol", "अलमारी ✨ shelf", "")
+    add_doc(store, "pol", "health_policy", {"insurer": "\u0938\u094d\u091f\u093e\u0930 Star"}, [])
+    store.set_notes("pol", "\u0905\u0932\u092e\u093e\u0930\u0940 \U0001f4da shelf", "")
     text = pdf_text(render_pdf(make(store)))
     assert "Star" in text and "shelf" in text
 
