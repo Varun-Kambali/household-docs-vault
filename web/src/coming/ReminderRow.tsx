@@ -7,8 +7,8 @@ import type { ReminderOut } from '../api/types.ts'
 import { navigate } from '../app/location.ts'
 import { hrefFor } from '../app/route.ts'
 import { formatDate } from '../common/format.ts'
+import { StatusLine } from '../common/StatusLine.tsx'
 import { addDays, addMonths, statusOf } from './dates.ts'
-import { StatusIcon } from './Icon.tsx'
 
 export type Kind = 'done' | 'snoozed' | 'removed'
 export type Note = { id: number; kind: Kind; r: ReminderOut; text: string }
@@ -92,10 +92,7 @@ export function ReminderRow({
           {r.title}
         </a>
         <p className="reminder-meta">
-          <span className={status.past ? 'status status-past' : 'status'}>
-            <StatusIcon name={status.past ? 'circle-x' : 'clock'} />
-            {status.text}
-          </span>
+          <StatusLine kind={status.past ? 'expired' : 'running'} text={status.text} />
           {names.length > 0 && <span>{names.join(', ')}</span>}
         </p>
       </div>

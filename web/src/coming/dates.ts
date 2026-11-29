@@ -1,7 +1,10 @@
 // Dates on Coming up are plain YYYY-MM-DD strings in the Mac's own day, the same day the API
 // counts from. Nothing here uses a time of day, so no time zone can move a date.
 import type { ReminderOut } from '../api/types.ts'
-import { formatDate } from '../common/format.ts'
+import { daysBetween } from '../common/days.ts'
+import { dueWords } from '../common/StatusLine.tsx'
+
+export { daysBetween }
 
 const MONTHS = [
   'January',
@@ -49,12 +52,6 @@ export function addMonths(iso: string, months: number): string {
   return fromUtc(Date.UTC(year, month, Math.min(d, last)))
 }
 
-export function daysBetween(from: string, to: string): number {
-  const [fy, fm, fd] = parts(from)
-  const [ty, tm, td] = parts(to)
-  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / DAY_MS)
-}
-
 export type Group = { id: string; heading: string; items: ReminderOut[] }
 
 // Overdue (before today), This week (today to 6 days on), then a heading for each month of the
@@ -91,11 +88,6 @@ export type Status = { text: string; past: boolean }
 
 // The words beside a row's icon (design-system pages/coming-up.md, Status words).
 export function statusOf(r: ReminderOut, today: string): Status {
-  const away = daysBetween(today, r.due)
-  if (away < 0) {
-    return { text: `${r.custom ? 'Was due on' : 'Expired on'} ${formatDate(r.due)}`, past: true }
-  }
-  const lead = r.custom ? 'Due' : 'Runs out'
-  if (away === 0) return { text: r.custom ? 'Due today' : 'Runs out today', past: false }
-  return { text: `${lead} in ${away} ${away === 1 ? 'day' : 'days'}`, past: false }
+  const words = dueWords(r.due, today, r.custom)
+  return { text: words.text, past: words.kind === 'expired' }
 }
