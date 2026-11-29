@@ -4,7 +4,7 @@ import json
 import logging
 
 from household_vault.db import Store
-from household_vault.doctypes import DocType
+from household_vault.doctypes import AREA, DocType
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ def load_checklist(store: Store) -> dict[str, list[DocType]]:
                     kind = DocType(name)
                 except ValueError:
                     continue
-                if kind not in kinds:
+                if kind in AREA and kind not in kinds:  # a type with no area has no row
                     kinds.append(kind)
             out[str(person)] = kinds
     return out

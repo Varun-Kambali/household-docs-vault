@@ -1,7 +1,7 @@
 from datetime import date
 
 from household_vault.doctypes import Area, DocType
-from household_vault.summary.model import SummarySettings, summarise
+from household_vault.summary.model import SummarySettings, summarise, valid_owner_ids
 from tests.conftest import add_doc, item_id, row
 
 TODAY = date(2026, 11, 20)
@@ -79,7 +79,7 @@ def test_a_card_shaped_number_in_any_value_is_masked(store):
     assert "4111" not in repr(s)
 
 
-def test_home_covers_household_wide_documents(store):
+def _fridge(store, links):
     store.add_document(
         row(
             "fridge",
@@ -92,20 +92,138 @@ def test_home_covers_household_wide_documents(store):
                 "product": "Fridge",
                 "purchase_date": "2026-03-14",
                 "warranty_parts": [
-                    {"part": "Compressor", "years": 10},
                     {"part": "Comprehensive", "years": 1},
+                    {"part": "Compressor", "years": 10},
                 ],
             },
         ),
-        [("p1", "linked")],
+        links,
         [],
     )
-    mine = summarise(store, "p2", TODAY, SummarySettings())
-    found = [r for g in mine.groups for r in g[1]]
-    assert [r.document_id for r in found] == ["fridge"]
-    assert found[0].due == date(2036, 3, 13)  # the latest part end
-    assert found[0].status == "on file"
-    assert mine.groups[0][0] == Area.purchases
+
+
+def _ids(store, person):
+    s = summarise(store, person, TODAY, SummarySettings())
+    return [r.document_id for g in s.groups for r in g[1]]
+
+
+def test_home_has_its_own_page(store):
+    _fridge(store, [])
+    home = summarise(store, "home", TODAY, SummarySettings())
+    found = [r for g in home.groups for r in g[1]]
+    assert home.name == "Home" and [r.document_id for r in found] == ["fridge"]
+    assert found[0].due == date(2036, 3, 13)  # the latest part end, the long part listed second
+    assert found[0].status == "on file" and home.groups[0][0] == Area.purchases
+    assert _ids(store, "p1") == [] and _ids(store, "p2") == []
+
+
+def test_a_home_document_shows_on_a_person_only_when_linked(store):
+    _fridge(store, [("p1", "linked")])
+    assert _ids(store, "p1") == ["fridge"]
+    assert _ids(store, "p2") == []
+
+
+def test_valid_owner_ids_are_the_household_and_home(store):
+    assert valid_owner_ids(store) == {p.id for p in store.household().people} | {"home"}
+    assert "nobody" not in valid_owner_ids(store)
+
+
+def test_a_type_without_a_schema_still_lists(store):
+    add_doc(store, "v", "visit_recording", {"patient": "Ravi", "doctor": "Dr Rao"}, ["x"])
+    s = summarise(store, "p1", TODAY, SummarySettings())
+    got = {r.document_id: r for g in s.groups for r in g[1]}
+    assert dict(got["v"].key_details) == {"patient": "Ravi", "doctor": "Dr Rao"}
+
+
+def test_a_card_shaped_number_in_a_schemaless_type_is_masked(store):
+    add_doc(store, "v", "visit_recording", {"patient": "4111 1111 1111 1111"}, ["x"])
+    assert "4111 1111" not in repr(summarise(store, "p1", TODAY, SummarySettings()))
+
+
+def test_a_checklist_type_with_no_area_is_skipped(store):
+    s = summarise(store, "p1", TODAY, SummarySettings(checklist={"p1": [DocType.other]}))
+    assert s.attention == []
+
+
+def test_notes_do_not_echo_the_documents_own_identifier(store):
+    add_doc(store, "pan", "pan", {"holder": "Ravi", "number": "ABCDE1234F"}, ["x"])
+    store.set_notes("pan", "PAN ABCDE1234F in the red folder", "login 4111 1111 1111 1111 ok")
+    s = summarise(store, "p1", TODAY, SummarySettings())
+    r = next(r for g in s.groups for r in g[1])
+    assert r.paper == f"PAN {BULLET} 234F in the red folder"
+    assert "4111" not in r.login and r.login.startswith("login ")
+    assert "ABCDE1234F" not in repr(s)
+
+
+def test_notes_are_shown_as_typed_otherwise(store):
+    add_doc(store, "pan", "pan", {"number": "ABCDE1234F"}, ["x"])
+    store.set_notes("pan", "Steel cupboard, shelf 2", "Mobile number")
+    r = next(r for g in summarise(store, "p1", TODAY, SummarySettings()).groups for r in g[1])
+    assert (r.paper, r.login) == ("Steel cupboard, shelf 2", "Mobile number")
+
+
+def test_non_sensitive_identifier_fields_show_whole(store):
+    add_doc(store, "f16", "form_16", {"assessment_year": "2025-26", "employer": "Searce"}, ["x"])
+    add_doc(store, "cs", "card_statement", {"last4": "1234", "bank": "HDFC"}, ["x"])
+    s = summarise(store, "p1", TODAY, SummarySettings())
+    got = {r.document_id: dict(r.key_details) for g in s.groups for r in g[1]}
+    assert "2025-26" in got["f16"].values()
+    assert "1234" in got["cs"].values() and f"{BULLET} 1234" not in got["cs"].values()
+
+
+def _status_of(store, due, window=60):
+    add_doc(store, "d", "driving_licence", {"expiry_date": due}, ["x"])
+    s = summarise(store, "p1", TODAY, SummarySettings(window_days=window))
+    return next(r for g in s.groups for r in g[1])
+
+
+def test_due_today_runs_out_today(store):
+    r = _status_of(store, "2026-11-20")
+    assert (r.status, r.reason) == ("running out", "Runs out today")
+
+
+def test_due_at_the_window_edge_is_still_running_out(store):
+    r = _status_of(store, "2026-12-20", window=30)
+    assert (r.status, r.reason) == ("running out", "Runs out in 30 days")
+
+
+def test_due_one_day_past_the_window_is_on_file(store):
+    assert _status_of(store, "2026-12-21", window=30).status == "on file"
+
+
+def test_due_yesterday_is_expired(store):
+    r = _status_of(store, "2026-11-19")
+    assert (r.status, r.reason) == ("expired", "Expired")
+
+
+def test_expired_and_no_nominee_is_one_row_ranked_expired(store):
+    add_doc(store, "p", "life_policy", {"end_date": "2026-10-01"}, ["x"])
+    add_doc(store, "q", "passport", {"expiry_date": "2026-11-25"}, ["x"])
+    s = summarise(store, "p1", TODAY, SummarySettings())
+    assert [r.document_id for r in s.attention].count("p") == 1
+    first = s.attention[0]
+    assert first.document_id == "p" and first.status == "expired"
+    assert first.reason == "Expired; no nominee found"
+    assert s.attention[1].document_id == "q"
+
+
+def test_a_checklist_type_held_by_another_person_is_still_missing(store):
+    add_doc(store, "pp", "passport", {"expiry_date": "2030-01-01"}, ["x"], owner="p2")
+    s = summarise(store, "p1", TODAY, SummarySettings(checklist={"p1": [DocType.passport]}))
+    assert [(r.status, r.document_id) for r in s.attention] == [("missing", None)]
+
+
+def test_a_warranty_with_an_unreadable_purchase_date_has_no_due(store):
+    add_doc(
+        store,
+        "w",
+        "warranty_card",
+        {"purchase_date": "junk", "warranty_parts": [{"part": "All", "years": 2}]},
+        ["x"],
+    )
+    s = summarise(store, "p1", TODAY, SummarySettings())
+    r = next(r for g in s.groups for r in g[1])
+    assert r.due is None and r.status == "on file" and s.attention == []
 
 
 def test_a_persons_own_and_linked_documents_only(store):

@@ -12,13 +12,18 @@ from household_vault.reminders.compute import due_of
 from household_vault.reminders.rules import RULES_BY_NAME
 from household_vault.schemas import SCHEMAS
 from household_vault.schemas._coerce import field_kind
+from household_vault.schemas.parse import mask_card_shapes
 from household_vault.search.vocab import FIELD_LABELS, KEY_FIELDS, TYPE_LABELS
 from household_vault.summary.checklist import DEFAULT_WINDOW, load_checklist, load_window
 
 Status = Literal["on file", "running out", "expired", "missing"]
 HOME = "home"
+HOME_NAME = "Home"
 DOTS = "••••"
 _IDENTIFIER_KINDS = frozenset({"identifier", "aadhaar", "gstin"})
+# Identifier-kind fields that are not sensitive, shown whole: the assessment year is a year
+# range, and `last4` already is the last four digits of a card.
+_SHOWN_WHOLE = frozenset({"assessment_year", "last4"})
 _POLICIES = RULES_BY_NAME["policy_renewal"].types
 _AREA_ORDER = {a: i for i, a in enumerate(Area)}
 
@@ -53,6 +58,11 @@ class Summary:
     generated: date
 
 
+def valid_owner_ids(store: Store) -> set[str]:
+    """Every id that can own a summary page: the household's people and Home."""
+    return {p.id for p in store.household().people} | {HOME}
+
+
 def load_summary_settings(store: Store) -> SummarySettings:
     return SummarySettings(load_window(store), load_checklist(store))
 
@@ -75,12 +85,29 @@ def _show(doc: DocumentRow, name: str, value: object) -> str | None:
     text = str(value).strip()
     if not text:
         return None
-    schema = SCHEMAS[doc.doc_type]
-    if (name in schema.model_fields and field_kind(schema, name) in _IDENTIFIER_KINDS) or (
-        contains_card_number(text)
-    ):
+    if contains_card_number(text) or _is_identifier(doc, name):
         return last_four(text)
     return text
+
+
+def _is_identifier(doc: DocumentRow, name: str) -> bool:
+    if name in _SHOWN_WHOLE:
+        return False
+    schema = SCHEMAS.get(doc.doc_type)  # a few types (visit_recording) have no schema
+    return (
+        schema is not None
+        and name in schema.model_fields
+        and field_kind(schema, name) in _IDENTIFIER_KINDS
+    )
+
+
+def mask_text(text: str, doc: DocumentRow) -> str:
+    """A note as typed, except that this document's own identifier values become their
+    last-four form and any card-shaped run keeps only its last four digits."""
+    for name, value in doc.fields.items():
+        if _is_identifier(doc, name) and isinstance(value, str) and len(value.strip()) > 4:
+            text = text.replace(value.strip(), last_four(value))
+    return mask_card_shapes(text) if contains_card_number(text) else text
 
 
 def _key_details(doc: DocumentRow) -> list[tuple[str, str]]:
@@ -107,15 +134,17 @@ def _mine(store: Store, person_id: str) -> list[DocumentRow]:
     found: list[DocumentRow] = []
     for kind in DocType:
         for doc in store.documents_of_type(kind):
-            if doc.owner in (person_id, HOME) or person_id in {
-                p for p, _r in store.people_of(doc.id)
-            }:
+            if doc.owner == person_id or person_id in {p for p, _r in store.people_of(doc.id)}:
                 found.append(doc)
     return found
 
 
 def summarise(store: Store, person_id: str, today: date, settings: SummarySettings) -> Summary:
-    name = next((p.name for p in store.household().people if p.id == person_id), person_id)
+    name = (
+        HOME_NAME
+        if person_id == HOME
+        else next((p.name for p in store.household().people if p.id == person_id), person_id)
+    )
     window = settings.window_days
     rows: list[Row] = []
     for doc in _mine(store, person_id):
@@ -127,11 +156,11 @@ def summarise(store: Store, person_id: str, today: date, settings: SummarySettin
         notes = store.notes_of(doc.id)
         rows.append(
             Row(doc.id, doc.doc_type, Area(doc.area), status, _key_details(doc), due,
-                notes.paper, notes.login, doc.rel_path, reason)
+                mask_text(notes.paper, doc), mask_text(notes.login, doc), doc.rel_path, reason)
         )  # fmt: skip
     have = {r.doc_type for r in rows}
     for kind in settings.checklist.get(person_id, []):
-        if kind not in have:
+        if kind not in have and kind in AREA:
             rows.append(
                 Row(None, kind, AREA[kind], "missing", [], None, "", "", None, "Not on file")
             )

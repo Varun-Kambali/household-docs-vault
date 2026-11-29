@@ -63,3 +63,43 @@ def test_the_summary_window_is_bounded_and_changes_the_summary(client):
         assert client.put("/v1/settings/summary", json={"window_days": bad}).status_code == 422
     assert client.put("/v1/settings/summary", json={"window_days": 7}).json() == {"window_days": 7}
     assert client.get("/v1/people/p1/what-we-have").json()["window_days"] == 7
+
+
+def test_home_has_its_own_page_and_checklist(client, search_state):
+    r = client.get("/v1/people/home/what-we-have")
+    assert r.status_code == 200 and r.json()["name"] == "Home"
+    put = client.put("/v1/settings/checklist", json={"checklist": {"home": ["warranty_card"]}})
+    assert put.status_code == 200, put.text
+    home = client.get("/v1/people/home/what-we-have").json()
+    assert [(x["status"], x["doc_type"]) for x in home["attention"]] == [
+        ("missing", "warranty_card")
+    ]
+    p1 = client.get("/v1/people/p1/what-we-have").json()
+    assert all(x["status"] != "missing" for x in p1["attention"])
+
+
+def test_nobody_is_404_on_get_and_422_on_put(client):
+    assert client.get("/v1/people/nobody/what-we-have").status_code == 404
+    bad = client.put("/v1/settings/checklist", json={"checklist": {"nobody": ["pan"]}})
+    assert bad.status_code == 422
+
+
+def test_the_checklist_refuses_other(client):
+    r = client.put("/v1/settings/checklist", json={"checklist": {"p1": ["pan", "other"]}})
+    assert r.status_code == 422 and "other" in r.json()["detail"]
+    assert client.get("/v1/settings/checklist").json() == {"checklist": {}}
+
+
+def test_a_stored_checklist_with_other_does_not_break_the_page(client, search_state):
+    search_state.store.set_setting("checklist", '{"p1": ["other", "pan"]}')
+    r = client.get("/v1/people/p1/what-we-have")
+    assert r.status_code == 200
+    assert client.get("/v1/settings/checklist").json() == {"checklist": {"p1": ["pan"]}}
+
+
+def test_an_unreadable_date_does_not_break_the_page(client, search_state):
+    add_doc(search_state.store, "bad", "driving_licence", {"expiry_date": "junk"}, ["x"])
+    r = client.get("/v1/people/p1/what-we-have")
+    assert r.status_code == 200
+    row = next(x for g in r.json()["groups"] for x in g["rows"] if x["document_id"] == "bad")
+    assert row["status"] == "on file" and row["due"] is None

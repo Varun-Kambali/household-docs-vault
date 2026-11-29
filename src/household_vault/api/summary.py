@@ -15,7 +15,7 @@ from household_vault.api.models import (
     SummarySettingsIO,
 )
 from household_vault.app_state import AppState
-from household_vault.doctypes import DocType
+from household_vault.doctypes import AREA, DocType
 from household_vault.search.vocab import TYPE_LABELS
 from household_vault.summary.checklist import (
     WINDOW_KEY,
@@ -23,7 +23,13 @@ from household_vault.summary.checklist import (
     load_window,
     save_checklist,
 )
-from household_vault.summary.model import Row, Summary, load_summary_settings, summarise
+from household_vault.summary.model import (
+    Row,
+    Summary,
+    load_summary_settings,
+    summarise,
+    valid_owner_ids,
+)
 
 NO_PERSON = "That person is not in the household."
 
@@ -63,7 +69,7 @@ def add_summary_routes(app: FastAPI, state: AppState) -> None:
 
     @app.get("/v1/people/{person_id}/what-we-have")
     def what_we_have(person_id: str) -> SummaryOut:
-        if person_id not in {p.id for p in store.household().people}:
+        if person_id not in valid_owner_ids(store):
             raise HTTPException(404, NO_PERSON)
         return summary_out(summarise(store, person_id, today(), load_summary_settings(store)))
 
@@ -75,17 +81,19 @@ def add_summary_routes(app: FastAPI, state: AppState) -> None:
 
     @app.put("/v1/settings/checklist")
     def put_checklist(body: ChecklistIO) -> ChecklistOut:
-        people = {p.id for p in store.household().people}
+        people = valid_owner_ids(store)
         parsed: dict[str, list[DocType]] = {}
         for person, names in body.checklist.items():
             if person not in people:
-                raise HTTPException(422, f"{person} is not a person in the household.")
+                raise HTTPException(422, f"{person} is not a person in the household or Home.")
             kinds: list[DocType] = []
             for name in names:
                 try:
                     kind = DocType(name)
                 except ValueError:
                     raise HTTPException(422, f"There is no document type called {name}.") from None
+                if kind not in AREA:
+                    raise HTTPException(422, f"{name} is not a type a checklist can hold.")
                 if kind not in kinds:
                     kinds.append(kind)
             parsed[person] = kinds
