@@ -376,3 +376,53 @@ class ReminderSettingsIn(Strict):
 class ReminderSettingsOut(BaseModel):
     leads: dict[str, list[LeadIn]]
     horizon_days: int
+
+
+# -- what we have ------------------------------------------------------------------------------
+
+
+class KeyDetailOut(BaseModel):
+    label: str
+    value: str
+
+
+class SummaryRowOut(BaseModel):
+    document_id: str | None
+    doc_type: str
+    type_label: str
+    area: str
+    status: Literal["on file", "running out", "expired", "missing"]
+    key_details: list[KeyDetailOut]
+    due: date | None
+    paper: str
+    login: str
+    rel_path: str | None
+    reason: str | None
+
+
+class SummaryGroupOut(BaseModel):
+    area: str
+    rows: list[SummaryRowOut]
+
+
+class SummaryOut(BaseModel):
+    person_id: str
+    name: str
+    attention: list[SummaryRowOut]
+    groups: list[SummaryGroupOut]
+    window_days: int
+    generated: date
+
+
+class ChecklistIO(Strict):
+    checklist: dict[
+        Annotated[str, Field(max_length=64)], Annotated[list[str], Field(max_length=60)]
+    ]
+
+
+class ChecklistOut(BaseModel):
+    checklist: dict[str, list[str]]
+
+
+class SummarySettingsIO(Strict):
+    window_days: Annotated[int, Field(ge=7, le=365)]

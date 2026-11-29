@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from household_vault.db import DocumentRow, Store
+from household_vault.doctypes import DocType
 from household_vault.periods import card_expiry_end, part_end
 from household_vault.reminders.calendar import title_of
 from household_vault.reminders.rules import (
@@ -93,17 +94,18 @@ def load_settings(store: Store) -> ReminderSettings:
     return ReminderSettings(leads, _horizon(store))
 
 
-def _as_date(value: object) -> date | None:
+def as_date(value: object) -> date | None:
+    """A readable date, or None."""
     try:
         return parse_date(value)
     except ValueError:
         return None
 
 
-def _dues(rule: Rule, doc: DocumentRow) -> list[tuple[date, str | None]]:
+def rule_dues(rule: Rule, doc: DocumentRow) -> list[tuple[date, str | None]]:
     """The (due date, part) pairs a document has for a rule; none when a date is unreadable."""
     if rule.date == "warranty_parts":
-        start = _as_date(doc.fields.get("purchase_date"))
+        start = as_date(doc.fields.get("purchase_date"))
         parts = doc.fields.get("warranty_parts")
         if start is None or not isinstance(parts, list):
             return []
@@ -124,8 +126,21 @@ def _dues(rule: Rule, doc: DocumentRow) -> list[tuple[date, str | None]]:
         end = card_expiry_end(doc.fields.get("expiry"))  # type: ignore[arg-type]
         return [] if end is None else [(end, None)]
     name = DATE_ROLES[doc.doc_type].get(rule.date)  # type: ignore[call-overload]
-    day = _as_date(doc.fields.get(name)) if name else None
+    day = as_date(doc.fields.get(name)) if name else None
     return [] if day is None else [(day, None)]
+
+
+def due_of(doc: DocumentRow) -> date | None:
+    """The date the document runs out or is renewed; the latest part end for a warranty card.
+    The warranty and card special cases live here, next to `rule_dues`."""
+    if doc.doc_type is DocType.warranty_card:
+        ends = [d for d, _p in rule_dues(RULES_BY_NAME["warranty_end"], doc)]
+        return max(ends) if ends else None
+    if doc.doc_type is DocType.card_front:
+        ends = [d for d, _p in rule_dues(RULES_BY_NAME["card_expiry"], doc)]
+        return ends[0] if ends else None
+    name = DATE_ROLES[doc.doc_type].get("expiry") or DATE_ROLES[doc.doc_type].get("renewal")
+    return as_date(doc.fields.get(name)) if name else None
 
 
 def _people(store: Store, doc_id: str) -> tuple[str, ...]:
@@ -170,7 +185,7 @@ def reminders(store: Store, today: date, settings: ReminderSettings) -> list[Rem
         leads = settings.leads_for(rule.name)
         for doc_type in sorted(rule.types, key=lambda t: t.value):
             for doc in store.documents_of_type(doc_type):
-                for due, part in _dues(rule, doc):
+                for due, part in rule_dues(rule, doc):
                     key = f"{doc.id}:{rule.name}:{part or ''}:{due.isoformat()}"
                     if due < oldest or hidden(key):
                         continue

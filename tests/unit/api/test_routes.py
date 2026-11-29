@@ -743,6 +743,9 @@ _ROUTES_WITHOUT_BYTES = {
     ("POST", "/v1/reminders/{key}/snooze"), ("DELETE", "/v1/reminders/{key}/state"),
     ("POST", "/v1/reminders"), ("DELETE", "/v1/reminders/custom/{reminder_id}"),
     ("GET", "/v1/settings/reminders"), ("PUT", "/v1/settings/reminders"),
+    ("GET", "/v1/people/{person_id}/what-we-have"), ("GET", "/v1/settings/checklist"),
+    ("PUT", "/v1/settings/checklist"), ("GET", "/v1/settings/summary"),
+    ("PUT", "/v1/settings/summary"),
 }  # fmt: skip
 _FRAMEWORK_PATHS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 _FILER_ENTRIES = {
