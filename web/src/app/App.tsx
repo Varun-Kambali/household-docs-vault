@@ -3,7 +3,15 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { AREAS } from './areas.ts'
 import { navigate, useRoute } from './location.ts'
-import { AreaScreen, DocScreen, InboxScreen, NotFoundScreen, SearchScreen } from './screens.tsx'
+import {
+  AreaScreen,
+  ComingScreen,
+  DocScreen,
+  InboxScreen,
+  NotFoundScreen,
+  SearchScreen,
+} from './screens.tsx'
+import { useComingCount } from './useComingCount.ts'
 import { useInboxCount } from './useInboxCount.ts'
 
 function isTyping(target: EventTarget | null): boolean {
@@ -43,6 +51,7 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [focusTick, setFocusTick] = useState(0)
   const { count: waiting, refresh } = useInboxCount()
+  const { count: due, refresh: refreshDue } = useComingCount()
   const main = useRef<HTMLElement>(null)
   const firstRoute = useRef(true)
 
@@ -82,14 +91,19 @@ export function App() {
       ? waiting !== null && waiting > 0
         ? `Inbox (${waiting})`
         : 'Inbox'
-      : route.name === 'area'
-        ? (AREAS.find((area) => area.id === route.area)?.label ?? route.area)
-        : route.name === 'notfound'
-          ? 'Page not found'
-          : null,
+      : route.name === 'coming'
+        ? due !== null && due > 0
+          ? `Coming up (${due})`
+          : 'Coming up'
+        : route.name === 'area'
+          ? (AREAS.find((area) => area.id === route.area)?.label ?? route.area)
+          : route.name === 'notfound'
+            ? 'Page not found'
+            : null,
   )
   const close = () => setMenuOpen(false)
   const inbox = waiting !== null && waiting > 0 ? `Inbox ${waiting}` : 'Inbox'
+  const coming = due !== null && due > 0 ? `Coming up ${due}` : 'Coming up'
 
   return (
     <div className="shell">
@@ -120,6 +134,11 @@ export function App() {
               {inbox}
             </Link>
           </li>
+          <li>
+            <Link href="/coming-up" current={route.name === 'coming'} onGo={close}>
+              {coming}
+            </Link>
+          </li>
         </ul>
         <ul className="nav-list nav-areas">
           {AREAS.map((area) => (
@@ -140,6 +159,7 @@ export function App() {
           <SearchScreen q={route.q} list={route.list} focusTick={focusTick} />
         )}
         {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
+        {route.name === 'coming' && <ComingScreen onChanged={refreshDue} />}
         {route.name === 'area' && <AreaScreen area={route.area} list={route.list} />}
         {route.name === 'doc' && (
           <DocScreen id={route.id} page={route.page} lines={route.lines} field={route.field} />

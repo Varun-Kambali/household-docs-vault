@@ -8,6 +8,7 @@ import './styles/app.css'
 import './styles/search.css'
 import './styles/list.css'
 import './styles/inbox.css'
+import './styles/coming.css'
 
 const root = document.getElementById('root')
 if (root === null) throw new Error('index.html has no #root')

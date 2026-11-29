@@ -1,0 +1,265 @@
+/* Coming up: reminders in groups, a row each. Every value is a token. */
+
+.coming-lead {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+/* The line that says what just happened is always there, so a line appearing moves nothing. */
+.coming-slot {
+  min-height: var(--control-height);
+  margin-block-end: var(--space-3);
+}
+
+.coming-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+.coming-slot .coming-refusal {
+  margin: 0;
+}
+
+.coming-note .link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  margin-inline-start: 0;
+}
+
+.coming-retry {
+  margin-block-start: var(--space-3);
+}
+
+.coming-group + .coming-group {
+  margin-block-start: var(--space-6);
+}
+
+.coming-group > h2 {
+  margin-block-end: var(--space-2);
+}
+
+.reminder-rows {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.reminder {
+  display: grid;
+  grid-template-columns: var(--list-date-width) minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-3);
+  border-block-end: 1px solid var(--color-border);
+}
+
+@media (hover: hover) {
+  .reminder:hover {
+    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+  }
+}
+
+.reminder-date {
+  font-variant-numeric: tabular-nums;
+  padding-block: var(--space-1);
+}
+
+.reminder-main {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.reminder-title {
+  justify-self: start;
+  padding-block: var(--space-1);
+  color: var(--color-text);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.reminder-title:active {
+  color: var(--color-primary);
+}
+
+.reminder-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text);
+}
+
+.status-past {
+  color: var(--color-danger);
+}
+
+.status-icon {
+  flex: none;
+}
+
+/* A text link in a row or under the title is a 40 px control (44 px on a phone). */
+.reminder-actions .link-button,
+.coming-lead .link-button,
+.lead-rule .link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
+.reminder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-4);
+  position: relative;
+  min-height: var(--control-height);
+}
+
+.reminder-actions .link-button {
+  margin-inline-start: 0;
+}
+
+.snooze {
+  position: relative;
+}
+
+.snooze-menu {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  z-index: 2;
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  min-width: max-content;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-float);
+}
+
+.snooze-menu label {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+.link-button:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* The reminder times dialog */
+
+.lead-form {
+  gap: var(--space-4);
+}
+
+.lead-rule {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lead-rule legend {
+  padding: 0;
+  margin-block-end: var(--space-2);
+  font-weight: var(--weight-strong);
+}
+
+.lead-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lead-number,
+.snooze-menu input {
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  background: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+}
+
+.lead-number {
+  width: var(--number-width);
+  font-variant-numeric: tabular-nums;
+}
+
+.lead-number:disabled,
+.snooze-menu input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.lead-number:active,
+.snooze-menu input:active {
+  background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
+}
+
+.lead-add {
+  margin-inline-start: 0;
+}
+
+/* The Floor: under 60rem a row stacks, and every control is a 44 px target. */
+@media (max-width: 60rem) {
+  .reminder {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .reminder-actions {
+    justify-content: flex-start;
+  }
+
+  .reminder-actions .link-button,
+  .coming-note .link-button,
+  .lead-rule .link-button,
+  .coming-lead .link-button,
+  .reminder-title {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--hit-target);
+  }
+
+  .lead-number,
+  .snooze-menu input {
+    min-height: var(--hit-target);
+  }
+
+  .snooze-menu {
+    inset-inline-end: auto;
+    inset-inline-start: 0;
+  }
+}

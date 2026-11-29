@@ -30,6 +30,8 @@ describe('parseRoute', () => {
   test('inbox and each area are routes, and anything else is not found', () => {
     expect(parseRoute('/inbox', '')).toEqual({ name: 'inbox' })
     expect(parseRoute('/inbox/', '')).toEqual({ name: 'inbox' })
+    expect(parseRoute('/coming-up', '')).toEqual({ name: 'coming' })
+    expect(parseRoute('/coming-up/', '')).toEqual({ name: 'coming' })
     expect(parseRoute('/area/tax', '')).toEqual({ name: 'area', area: 'tax' })
     expect(parseRoute('/area/nonsense', '')).toEqual({ name: 'notfound' })
     expect(parseRoute('/doc/', '')).toEqual({ name: 'notfound' })
@@ -66,6 +68,7 @@ describe('hrefFor', () => {
     expect(hrefFor({ name: 'search', q: 'a b' })).toBe('/?q=a+b')
     expect(hrefFor({ name: 'search', q: '' })).toBe('/')
     expect(hrefFor({ name: 'inbox' })).toBe('/inbox')
+    expect(hrefFor({ name: 'coming' })).toBe('/coming-up')
     expect(hrefFor({ name: 'area', area: 'rent' })).toBe('/area/rent')
     expect(hrefFor({ name: 'doc', id: '7', page: 1, lines: '2-4' })).toBe('/doc/7?page=1&lines=2-4')
     expect(hrefFor({ name: 'doc', id: '7', page: 0, lines: null })).toBe('/doc/7')

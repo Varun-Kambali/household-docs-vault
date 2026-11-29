@@ -11,6 +11,8 @@ import type {
   NoAnswerOut,
   ProgressOut,
   QueryOut,
+  ReminderOut,
+  ReminderSettingsOut,
   RowOut,
   SearchOut,
   SentenceOut,
@@ -302,4 +304,35 @@ export function testCard(prefix = '411111', length = 16): string {
     sum += n
   }
   return body + String((10 - (sum % 10)) % 10)
+}
+
+// A reminder as the API writes it. Dates are chosen against the fixed day 2026-11-29 the Coming up
+// tests run on.
+export function reminder(over: Partial<ReminderOut> = {}): ReminderOut {
+  return {
+    key: 'doc-a:policy_renewal::2026-12-20',
+    rule: 'policy_renewal',
+    document_id: 'doc-a',
+    person_ids: ['p2'],
+    title: 'Renew vehicle insurance policy, Tata AIG',
+    due: '2026-12-20',
+    fire: '2026-10-21',
+    part: null,
+    calendar_link:
+      'https://calendar.google.com/calendar/render?action=TEMPLATE&text=Renew+vehicle+insurance+policy%2C+Tata+AIG&dates=20261220%2F20261221',
+    custom: false,
+    ...over,
+  }
+}
+
+export function reminderSettings(over: Partial<ReminderSettingsOut> = {}): ReminderSettingsOut {
+  return {
+    horizon_days: 60,
+    leads: {
+      policy_renewal: [{ days: 60 }, { days: 30 }, { days: 7 }],
+      passport_expiry: [{ months: 9 }],
+      rent_end: [{ days: 60 }],
+    },
+    ...over,
+  }
 }

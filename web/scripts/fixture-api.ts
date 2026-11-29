@@ -21,6 +21,9 @@
 //   filing of that file as it happens now (so "Filed in ... Undo" shows after File it); failed
 //   logs a file the app could not read, with a retry. These three are built from the recorded
 //   replies here, so they hold no more than those do.
+// - GET /v1/coming-up answers reminders dated from today (overdue, this week, three months, one
+//   added by hand) and GET /v1/settings/reminders the recorded settings; comingempty answers an
+//   empty list and comingdown a refusal. Their writes get plain successes.
 // - Paths of the app answer with the app page and the CSP the API sends; any other /v1 path is 404.
 
 import { readFile } from 'node:fs/promises'
@@ -49,7 +52,17 @@ const TYPES: Record<string, string> = {
 }
 
 type Scenario =
-  'waiting' | 'one' | 'group' | 'empty' | 'down' | 'modeloff' | 'unsure' | 'filed' | 'failed'
+  | 'waiting'
+  | 'one'
+  | 'group'
+  | 'empty'
+  | 'down'
+  | 'modeloff'
+  | 'unsure'
+  | 'filed'
+  | 'failed'
+  | 'comingempty'
+  | 'comingdown'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -60,8 +73,117 @@ const SCENARIOS: Scenario[] = [
   'unsure',
   'filed',
   'failed',
+  'comingempty',
+  'comingdown',
 ]
 const DOCS = ['doc-photo', 'doc-pdf']
+const DAY_MS = 86_400_000
+const CALENDAR = 'https://calendar.google.com/calendar/render'
+
+// The Coming up list is dated from today, so its groups (Overdue, This week, a month each) look the
+// same whenever the screen is opened. Synthetic titles, people and documents only.
+function comingUp(): object {
+  const day = (away: number): string =>
+    new Date(Date.now() + away * DAY_MS).toISOString().slice(0, 10)
+  const link = (title: string, due: string): string => {
+    const next = new Date(Date.parse(due) + DAY_MS).toISOString().slice(0, 10)
+    const query = new URLSearchParams({
+      action: 'TEMPLATE',
+      text: title,
+      dates: `${due.replaceAll('-', '')}/${next.replaceAll('-', '')}`,
+    })
+    return `${CALENDAR}?${query.toString()}`
+  }
+  const make = (
+    key: string,
+    rule: string,
+    document: string,
+    people: string[],
+    title: string,
+    away: number,
+    fire: number,
+    calendar: boolean,
+    custom = false,
+  ): object => ({
+    key,
+    rule,
+    document_id: document,
+    person_ids: people,
+    title,
+    due: day(away),
+    fire: day(fire),
+    part: null,
+    calendar_link: calendar ? link(title, day(away)) : null,
+    custom,
+  })
+  const reminders = [
+    make(
+      'doc-pdf:policy_renewal::a',
+      'policy_renewal',
+      'doc-pdf',
+      ['p1'],
+      'Renew vehicle insurance policy, Tata AIG',
+      -9,
+      -39,
+      true,
+    ),
+    make(
+      'doc-photo:premium_due::b',
+      'premium_due',
+      'doc-photo',
+      ['p2'],
+      'Pay premium for Health policy, Care Health',
+      3,
+      -27,
+      false,
+    ),
+    make(
+      'doc-pdf:warranty_end:Compressor:c',
+      'warranty_end',
+      'doc-pdf',
+      ['p3', 'p4'],
+      'Warranty ends for Refrigerator, Compressor',
+      5,
+      -25,
+      true,
+    ),
+    make(
+      'doc-photo:passport_expiry::d',
+      'passport_expiry',
+      'doc-photo',
+      ['p2'],
+      'Renew passport',
+      21,
+      -40,
+      true,
+    ),
+    make(
+      'doc-pdf:custom::e:c3',
+      'custom',
+      'doc-pdf',
+      ['p1'],
+      'Check Lease deed',
+      45,
+      45,
+      false,
+      true,
+    ),
+    make(
+      'doc-photo:rent_end::f',
+      'rent_end',
+      'doc-photo',
+      ['p4'],
+      'Rent agreement ends: Flat 4B',
+      58,
+      -2,
+      true,
+    ),
+  ]
+  return {
+    reminders,
+    count_due_now: reminders.filter((r) => (r as { fire: string }).fire <= day(0)).length,
+  }
+}
 
 function send(
   response: ServerResponse,
@@ -134,6 +256,23 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (scenario === 'down') return send(response, 500, TYPES['.json']!, refusal)
       return send(response, 200, TYPES['.json']!, lists[scenario] ?? lists.waiting!)
     }
+    if (pathname === '/v1/coming-up') {
+      if (scenario === 'comingdown') return send(response, 500, TYPES['.json']!, refusal)
+      const none = { reminders: [], count_due_now: 0 }
+      return send(
+        response,
+        200,
+        TYPES['.json']!,
+        JSON.stringify(scenario === 'comingempty' ? none : comingUp()),
+      )
+    }
+    if (pathname === '/v1/settings/reminders') {
+      if (scenario === 'comingdown') return send(response, 500, TYPES['.json']!, refusal)
+      if (request.method === 'PUT') await readBody(request)
+      return send(response, 200, TYPES['.json']!, await recorded('reminder-settings.json'))
+    }
+    if (request.method === 'DELETE' && pathname.startsWith('/v1/reminders/'))
+      return send(response, 204, TYPES['.json']!, '')
     if (pathname === '/v1/activity') {
       const older = searchParams.has('before')
       if (older) return send(response, 200, TYPES['.json']!, '[]')

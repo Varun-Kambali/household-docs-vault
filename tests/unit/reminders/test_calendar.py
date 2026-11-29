@@ -52,6 +52,14 @@ def test_a_title_is_clipped_to_60_characters_on_a_word_boundary(store):
     assert title == "Renew vehicle insurance policy, The Oriental Insurance"[: len(title)]
 
 
+def test_a_custom_reminder_title_keeps_the_place(store):
+    from household_vault.api.reminders import CUSTOM_RULE
+
+    add_doc(store, "v", "vehicle_policy", {"insurer": "Tata AIG General"}, ["x"])  # fmt: skip
+    title = title_of(CUSTOM_RULE, doc_of(store, "v"), None)
+    assert title == "Check vehicle insurance policy, Tata AIG General"
+
+
 def test_the_link_is_an_all_day_event_on_the_due_date(store):
     add_doc(store, "v", "vehicle_policy", {"insurer": "Tata AIG", "end_date": "2027-03-14"}, ["x"])
     (rem,) = [

@@ -39,7 +39,7 @@ BAD_DUE = "A reminder can be set from today to one year from today."
 MAX_AHEAD_DAYS = 365
 
 # Remind me has no rule of its own; it borrows the shape of one for its title.
-CUSTOM_RULE = Rule("custom", frozenset(), "", (), True, "Remember")
+CUSTOM_RULE = Rule("custom", frozenset(), "", (), True, "Check")
 
 
 def lead_out(lead: Lead) -> LeadIn:

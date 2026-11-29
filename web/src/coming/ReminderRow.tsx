@@ -1,0 +1,190 @@
+// One reminder: its due date, its title (a link to the document), who it is about, what state it
+// is in, and its actions as quiet text links. What happened after an action is said by the page,
+// in the one line under the count, so a row has nothing to show after it leaves.
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+
+import type { ReminderOut } from '../api/types.ts'
+import { navigate } from '../app/location.ts'
+import { hrefFor } from '../app/route.ts'
+import { formatDate } from '../common/format.ts'
+import { addDays, addMonths, statusOf } from './dates.ts'
+import { StatusIcon } from './Icon.tsx'
+
+export type Kind = 'done' | 'snoozed' | 'removed'
+export type Note = { id: number; kind: Kind; r: ReminderOut; text: string }
+
+const MAX_AHEAD_DAYS = 365 // the API's furthest snooze
+
+export function ReminderRow({
+  r,
+  today,
+  names,
+  busy,
+  onAct,
+}: {
+  r: ReminderOut
+  today: string
+  names: string[]
+  busy: boolean
+  onAct: (kind: Kind, r: ReminderOut, until?: string) => void
+}) {
+  const [menu, setMenu] = useState<'closed' | 'list' | 'date'>('closed')
+  const [until, setUntil] = useState('')
+  const wrap = useRef<HTMLDivElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
+  const status = statusOf(r, today)
+  const href = hrefFor({ name: 'doc', id: r.document_id, page: 0, lines: null })
+  const primary: Kind = r.custom ? 'removed' : 'done'
+  const verb = r.custom ? 'Remove' : 'Done'
+
+  const tomorrow = addDays(today, 1)
+  const furthest = addDays(today, MAX_AHEAD_DAYS)
+  const dateOk = until >= tomorrow && until <= furthest
+
+  // The menu opens onto its first choice, and a click anywhere else closes it.
+  useEffect(() => {
+    if (menu === 'closed') return
+    function away(event: PointerEvent): void {
+      if (event.target instanceof Node && !wrap.current?.contains(event.target)) setMenu('closed')
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [menu])
+  useEffect(() => {
+    if (menu === 'closed') return
+    function onEscape(event: globalThis.KeyboardEvent): void {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setMenu('closed')
+      opener.current?.focus()
+    }
+    document.addEventListener('keydown', onEscape)
+    return () => document.removeEventListener('keydown', onEscape)
+  }, [menu])
+  useEffect(() => {
+    if (menu === 'list') wrap.current?.querySelector<HTMLElement>('.snooze-menu button')?.focus()
+    if (menu === 'date') wrap.current?.querySelector<HTMLElement>('.snooze-menu input')?.focus()
+  }, [menu])
+
+  function open(event: MouseEvent<HTMLAnchorElement>): void {
+    if (busy) {
+      event.preventDefault()
+      return
+    }
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return
+    event.preventDefault()
+    navigate(href)
+  }
+
+  function snooze(date: string): void {
+    setMenu('closed')
+    if (!busy) onAct('snoozed', r, date)
+  }
+
+  return (
+    <li className="reminder" data-reminder-row={r.key}>
+      <time className="reminder-date" dateTime={r.due}>
+        {formatDate(r.due)}
+      </time>
+      <div className="reminder-main">
+        <a className="reminder-title" href={href} aria-disabled={busy || undefined} onClick={open}>
+          {r.title}
+        </a>
+        <p className="reminder-meta">
+          <span className={status.past ? 'status status-past' : 'status'}>
+            <StatusIcon name={status.past ? 'circle-x' : 'clock'} />
+            {status.text}
+          </span>
+          {names.length > 0 && <span>{names.join(', ')}</span>}
+        </p>
+      </div>
+      <div className="reminder-actions" ref={wrap}>
+        <>
+          <button
+            type="button"
+            className="link-button"
+            aria-label={`${verb}: ${r.title}`}
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (!busy) onAct(primary, r)
+            }}
+          >
+            {verb}
+          </button>
+          <span className="snooze">
+            <button
+              type="button"
+              ref={opener}
+              className="link-button"
+              aria-label={`Snooze: ${r.title}`}
+              aria-expanded={menu !== 'closed'}
+              onClick={() => setMenu(menu === 'closed' ? 'list' : 'closed')}
+            >
+              Snooze
+            </button>
+            {menu !== 'closed' && (
+              <fieldset className="snooze-menu">
+                <legend className="visually-hidden">Snooze for</legend>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => snooze(addDays(today, 7))}
+                >
+                  1 week
+                </button>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => snooze(addMonths(today, 1))}
+                >
+                  1 month
+                </button>
+                {menu === 'list' ? (
+                  <button type="button" className="link-button" onClick={() => setMenu('date')}>
+                    Choose a date
+                  </button>
+                ) : (
+                  <>
+                    <label>
+                      Snooze until
+                      <input
+                        type="date"
+                        value={until}
+                        min={tomorrow}
+                        max={furthest}
+                        onChange={(event) => setUntil(event.target.value)}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="link-button"
+                      disabled={!dateOk}
+                      onClick={() => snooze(until)}
+                    >
+                      Snooze to this date
+                    </button>
+                  </>
+                )}
+              </fieldset>
+            )}
+          </span>
+          {r.calendar_link !== null && (
+            <a
+              className="link-button"
+              href={r.calendar_link}
+              aria-disabled={busy || undefined}
+              onClick={(event) => {
+                if (busy) event.preventDefault()
+              }}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Add to calendar <span className="visually-hidden">(opens in a new tab)</span>
+            </a>
+          )}
+        </>
+      </div>
+    </li>
+  )
+}

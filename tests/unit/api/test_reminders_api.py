@@ -110,7 +110,7 @@ def test_remind_me_adds_a_reminder_that_coming_up_shows(client):
     made = r.json()
     assert made["custom"] is True and made["rule"] == "custom" and made["document_id"] == HEALTH
     assert made["due"] == made["fire"] == "2026-12-01"
-    assert made["title"].startswith("Remember ") and not re.search(r"\d{4,}", made["title"])
+    assert made["title"].startswith("Check ") and not re.search(r"\d{4,}", made["title"])
     assert made["calendar_link"].startswith("https://calendar.google.com/calendar/render?")
     assert made["key"] in [x["key"] for x in coming(client)["reminders"]]
     assert (
