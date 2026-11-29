@@ -142,6 +142,8 @@ Every text pair is 4.5:1 or better in both themes. The lowest required pair is t
 | 14 | AI tells absent | Yes after the fix. List rows had fields joined by middle dots and the Inbox had three equal buttons on every row; rows now wrap their fields and the row actions are quiet until needed |
 | 15 | Rationale written down | Yes, this file |
 
+**Coming up (M4a).** The screen uses only colour pairs already in the table above: `--color-text` and `--color-text-muted` for dates, titles and people, `--color-danger` for "Expired on" and "Was due on", and `--color-primary` for the text links, each on `--color-bg`. axe (through pa11y) passes the full list, the empty list, the error, the reminder times dialog and the open Snooze menu at 1440 and 375 px in both themes. Keyboard: Tab reaches every row's title and actions in reading order, the arrow keys move between titles, Enter opens the document, D and S act on the row in focus, Escape closes the Snooze menu and puts focus back on Snooze, and Cmd+Z undoes the last line while it shows. Each of these is a test; the check by hand in the browser is still to do. The status words are an icon and words, so colour is never the only signal. The "Undo" link under a title is a caption-size line with a 44 px hit area drawn by a `::before`, so the reserved line stays compact and rows do not grow.
+
 ## Tried and rejected
 
 - **A first generated draft:**
