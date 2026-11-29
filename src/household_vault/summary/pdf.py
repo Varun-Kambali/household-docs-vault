@@ -51,7 +51,7 @@ __all__ = ["format_amount", "render_pdf", "summary_path", "write_summary"]
 SUFFIX = " - What we have.pdf"
 NOTHING = "Nothing on file."
 _STATUS = {"on file": "On file", "running out": "Running out", "expired": "Expired",
-           "missing": "Missing"}  # fmt: skip
+           "missing": "Not on file"}  # fmt: skip
 _MARGIN = 14 * mm
 _ROOM = 50 * mm  # a heading never ends a page: room for it and a few rows
 _INK = colors.HexColor("#1a1a1a")
@@ -105,8 +105,13 @@ def _cell(text: str, style: ParagraphStyle = _CELL) -> Paragraph:
     return Paragraph(_markup(_clip(text)) or "-", style)
 
 
+def _sentence(label: str) -> str:
+    """Only the first letter is raised, so "PAN card" and "Aadhaar card" stay as they are."""
+    return label[:1].upper() + label[1:]
+
+
 def _details(row: Row) -> str:
-    return "\n".join(f"{label}: {value}" for label, value in row.key_details)
+    return "\n".join(f"{_sentence(label)}: {value}" for label, value in row.key_details)
 
 
 def _due(row: Row) -> str:
@@ -115,7 +120,7 @@ def _due(row: Row) -> str:
 
 def _type_status(row: Row) -> tuple[str, str]:
     status = _STATUS[row.status]
-    return TYPE_LABELS[row.doc_type], f"{status}\n{_due(row)}" if row.due else status
+    return _sentence(TYPE_LABELS[row.doc_type]), f"{status}\n{_due(row)}" if row.due else status
 
 
 def _table(header: list[str], rows: list[list[Paragraph]], widths: list[float]) -> Table:

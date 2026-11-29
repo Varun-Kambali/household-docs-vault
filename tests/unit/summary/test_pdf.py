@@ -216,3 +216,20 @@ def test_a_render_error_for_one_person_leaves_their_page_untouched(store, vault,
     with pytest.raises(LayoutError):
         write_summary(vault, store, "p1", date(2026, 11, 21))
     assert vault.read_bytes(WHERE) == before
+
+
+def test_labels_start_with_a_capital_and_keep_acronyms(store):
+    add_doc(store, "pp", "passport", {"holder": NAME, "expiry_date": "2031-01-10"}, ["x"])
+    add_doc(store, "pol", "health_policy", {"insurer": "Star"}, [])
+    add_doc(store, "pan", "pan", {"holder": NAME, "number": "ABCDE1234F"}, ["x"])
+    text = pdf_text(render_pdf(make(store)))
+    assert "Passport" in text and "Health insurance policy" in text and "PAN card" in text
+    assert "Holder:" in text and "Insurer: Star" in text
+    assert "passport " not in text and "health insurance policy" not in text
+    assert "holder:" not in text and "insurer:" not in text
+
+
+def test_a_missing_checklist_row_reads_not_on_file_in_both_tables(store):
+    text = pdf_text(render_pdf(make(store, checklist={"p1": [DocType.pan]})))
+    assert text.count("Not on file") == 2
+    assert "Missing" not in text

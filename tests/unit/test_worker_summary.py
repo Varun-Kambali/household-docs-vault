@@ -36,7 +36,7 @@ def summary_jobs(world, *states):
 def test_filing_a_document_rewrites_that_persons_pdf(world):
     _doc, rel = file_policy(world)
     assert world.vault.exists(rel)
-    assert "health insurance policy" in pdf_text(world, rel)
+    assert "Health insurance policy" in pdf_text(world, rel)
     assert set(summary_jobs(world)) == {"done"}
 
 
