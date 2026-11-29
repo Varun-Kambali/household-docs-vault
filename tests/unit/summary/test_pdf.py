@@ -188,3 +188,31 @@ def test_identifier_shapes_typed_in_notes_never_reach_the_pdf(store):
     for secret in ("22AAAAA0000A1Z5", "234567890123", "987654321098"):
         assert secret not in flat
     assert "•••• 0123" in pdf_text(render_pdf(make(store)))
+
+
+def test_a_very_long_note_and_field_value_still_make_a_page(store):
+    add_doc(store, "pol", "health_policy", {"insurer": "Star", "plan": "plan " * 1000}, [])
+    add_doc(store, "inv", "tax_invoice", {"seller": "S" * 5000, "product": "word " * 1000}, [])
+    store.set_notes("pol", "paper " * 800, "x" * 5000)
+    store.set_notes("inv", "line\n" * 2000, "y" * 5000)
+    text = pdf_text(render_pdf(make(store)))
+    assert "Star" in text and "..." in text
+    assert "x" * 1000 not in text
+
+
+def test_a_render_error_for_one_person_leaves_their_page_untouched(store, vault, monkeypatch):
+    from reportlab.platypus.doctemplate import LayoutError
+
+    from household_vault.summary import pdf as pdf_module
+
+    add_doc(store, "pol", "health_policy", {"insurer": "Star"}, [])
+    write_summary(vault, store, "p1", TODAY)
+    before = vault.read_bytes(WHERE)
+
+    def boom(_summary):
+        raise LayoutError("too tall")
+
+    monkeypatch.setattr(pdf_module, "render_pdf", boom)
+    with pytest.raises(LayoutError):
+        write_summary(vault, store, "p1", date(2026, 11, 21))
+    assert vault.read_bytes(WHERE) == before

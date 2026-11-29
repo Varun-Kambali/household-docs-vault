@@ -66,6 +66,11 @@ _H2 = ParagraphStyle("h2", parent=_BASE, fontName="Helvetica-Bold", fontSize=12,
                      spaceBefore=12, spaceAfter=4)  # fmt: skip
 _SMALL = ParagraphStyle("small", parent=_BASE, fontSize=9, leading=12)
 
+# A table row cannot be taller than a page, so a cell shows at most this many characters and
+# lines and a clipped value ends in "...". 400 characters in the narrowest column (about 11
+# characters a line) is under 40 lines, a third of a page.
+_MAX_CELL_CHARS = 400
+_MAX_CELL_LINES = 12
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 
@@ -87,8 +92,17 @@ def _markup(text: str) -> str:
     return escape(cleaned).replace("\n", "<br/>")
 
 
+def _clip(text: str) -> str:
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    clipped = len(lines) > _MAX_CELL_LINES
+    text = "\n".join(lines[:_MAX_CELL_LINES])
+    if len(text) > _MAX_CELL_CHARS:
+        text, clipped = text[: _MAX_CELL_CHARS - 3].rstrip(), True
+    return text + "..." if clipped else text
+
+
 def _cell(text: str, style: ParagraphStyle = _CELL) -> Paragraph:
-    return Paragraph(_markup(text) or "-", style)
+    return Paragraph(_markup(_clip(text)) or "-", style)
 
 
 def _details(row: Row) -> str:
