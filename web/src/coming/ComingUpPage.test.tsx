@@ -145,6 +145,26 @@ describe('the list', () => {
   })
 })
 
+describe('a failed re-read', () => {
+  test('keeps the list on screen and says what failed', async () => {
+    let fail = false
+    show(ALL, (call) =>
+      fail && call.path === '/v1/coming-up'
+        ? { status: 500, body: { detail: 'The reminders could not be read.' } }
+        : undefined,
+    )
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('heading', { name: 'Overdue' })
+    fail = true
+    await user.click(screen.getByRole('button', { name: 'Change' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Reminder times' })
+    await within(dialog).findByLabelText('Passport, reminder 1: number')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The reminders could not be read.')
+    expect(screen.getByRole('heading', { name: 'Overdue' })).toBeInTheDocument()
+  })
+})
+
 describe('Done', () => {
   test('hides the row after the line, and Undo brings it back', async () => {
     const { calls, onChanged } = show()
