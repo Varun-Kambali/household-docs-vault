@@ -94,8 +94,13 @@ describe('the list', () => {
 
   test('says what it covers, with a Change link', async () => {
     show()
-    expect(await screen.findByText('4 in the next 60 days')).toBeInTheDocument()
+    expect(await screen.findByText('4 to deal with in the next 60 days')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument()
+  })
+
+  test('says it the same way for one', async () => {
+    show([DEC])
+    expect(await screen.findByText('1 to deal with in the next 60 days')).toBeInTheDocument()
   })
 
   test('groups with no rows are not shown', async () => {
@@ -121,7 +126,7 @@ describe('the list', () => {
 
   test('is empty with one sentence', async () => {
     show([])
-    expect(await screen.findByText('Nothing due in the next 60 days.')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing to deal with in the next 60 days.')).toBeInTheDocument()
   })
 
   test('says what failed and offers Try again', async () => {
@@ -163,48 +168,95 @@ describe('a failed re-read', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The reminders could not be read.')
     expect(screen.getByRole('heading', { name: 'Overdue' })).toBeInTheDocument()
   })
+
+  test('offers Try again beside the list that is still there', async () => {
+    let fail = false
+    const { calls } = show(ALL, (call) =>
+      fail && call.path === '/v1/coming-up'
+        ? { status: 500, body: { detail: 'The reminders could not be read.' } }
+        : undefined,
+    )
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('heading', { name: 'Overdue' })
+    fail = true
+    await user.click(screen.getByRole('button', { name: 'Change' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Reminder times' })
+    await within(dialog).findByLabelText('Passport, reminder 1: number')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await screen.findByRole('alert')
+    fail = false
+    const before = calls.filter((c) => c.path === '/v1/coming-up').length
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(calls.filter((c) => c.path === '/v1/coming-up').length).toBe(before + 1)
+  })
 })
 
+const VEHICLE = 'Renew vehicle insurance policy, Tata AIG'
+
 describe('Done', () => {
-  test('hides the row after the line, and Undo brings it back', async () => {
-    const { calls, onChanged } = show()
+  test('takes the row off at once, says so in the one line under the count, and Undo brings it back', async () => {
+    let reads = 0
+    const { calls, onChanged } = show(ALL, (call) => {
+      if (call.path === '/v1/coming-up' && call.method === 'GET') reads += 1
+      return undefined
+    })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    const title = 'Renew vehicle insurance policy, Tata AIG'
-    await screen.findByRole('link', { name: title })
-    await user.click(within(rowOf(title)).getByRole('button', { name: /^Done/ }))
+    await screen.findByRole('link', { name: VEHICLE })
+    await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: /^Done/ }))
     expect(writes(calls)[0]).toMatchObject({
       method: 'POST',
       path: `/v1/reminders/${encodeURIComponent(NOW.key)}/done`,
     })
     expect(onChanged).toHaveBeenCalled()
-    expect(await screen.findByText(`Marked done: ${title}`)).toBeInTheDocument()
+    expect(await screen.findByText(`Marked done: ${VEHICLE}`)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: VEHICLE })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(writes(calls)[1]).toMatchObject({
       method: 'DELETE',
       path: `/v1/reminders/${encodeURIComponent(NOW.key)}/state`,
     })
-    expect(screen.queryByText(`Marked done: ${title}`)).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: title })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: VEHICLE })).toBeInTheDocument()
+    expect(reads).toBe(2)
+    expect(screen.queryByText(`Marked done: ${VEHICLE}`)).not.toBeInTheDocument()
   })
 
-  test('the line stays for ten seconds and then the row goes', async () => {
+  test('the line is in one reserved slot under the count, in a live region, not in the row', async () => {
     show()
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    const title = 'Renew vehicle insurance policy, Tata AIG'
-    await screen.findByRole('link', { name: title })
-    await user.click(within(rowOf(title)).getByRole('button', { name: /^Done/ }))
-    await screen.findByText(`Marked done: ${title}`)
+    await screen.findByRole('link', { name: VEHICLE })
+    const slot = document.querySelector('.coming-slot')
+    expect(slot).not.toBeNull()
+    const status = within(slot as HTMLElement).getByRole('status')
+    expect(status).toBeEmptyDOMElement()
+    await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: /^Done/ }))
+    await screen.findByText(`Marked done: ${VEHICLE}`)
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status).toHaveTextContent(`Marked done: ${VEHICLE}`)
+    expect(screen.getByText('3 to deal with in the next 60 days').nextElementSibling).toBe(slot)
+    expect(document.querySelectorAll('.reminder output')).toHaveLength(0)
+  })
+
+  test('the line stays for ten seconds and then goes, and Cmd+Z does nothing after it', async () => {
+    const { calls } = show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: VEHICLE })
+    await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: /^Done/ }))
+    await screen.findByText(`Marked done: ${VEHICLE}`)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(9000)
     })
-    expect(screen.getByText(`Marked done: ${title}`)).toBeInTheDocument()
+    expect(screen.getByText(`Marked done: ${VEHICLE}`)).toBeInTheDocument()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500)
     })
-    expect(screen.queryByRole('link', { name: title })).not.toBeInTheDocument()
+    expect(screen.queryByText(`Marked done: ${VEHICLE}`)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: VEHICLE })).not.toBeInTheDocument()
+    await user.keyboard('{Meta>}z{/Meta}')
+    expect(writes(calls)).toHaveLength(1)
   })
 
-  test('a refusal is said, and the row stays', async () => {
+  test('a refusal is said in the slot, and the row stays', async () => {
     show(ALL, (call) =>
       call.path.endsWith('/done')
         ? { status: 404, body: { detail: 'That reminder is not there.' } }
@@ -213,8 +265,180 @@ describe('Done', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     await screen.findByRole('link', { name: 'Renew passport' })
     await user.click(within(rowOf('Renew passport')).getByRole('button', { name: /^Done/ }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('That reminder is not there.')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('That reminder is not there.')
+    expect(alert.closest('.coming-slot')).not.toBeNull()
     expect(screen.getByRole('link', { name: 'Renew passport' })).toBeInTheDocument()
+  })
+
+  test('a second action replaces the line, and each Undo still works, latest first', async () => {
+    const { calls } = show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: VEHICLE })
+    await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: /^Done/ }))
+    await screen.findByText(`Marked done: ${VEHICLE}`)
+    await user.click(within(rowOf('Renew passport')).getByRole('button', { name: /^Snooze/ }))
+    await user.click(screen.getByRole('button', { name: '1 week' }))
+    expect(await screen.findByText('Snoozed to 6 Dec 2026: Renew passport')).toBeInTheDocument()
+    expect(screen.queryByText(`Marked done: ${VEHICLE}`)).not.toBeInTheDocument()
+    await user.keyboard('{Meta>}z{/Meta}')
+    await waitFor(() => expect(writes(calls)).toHaveLength(3))
+    expect(writes(calls)[2]?.path).toBe(`/v1/reminders/${encodeURIComponent(DEC.key)}/state`)
+    expect(await screen.findByText(`Marked done: ${VEHICLE}`)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(writes(calls)).toHaveLength(4))
+    expect(writes(calls)[3]?.path).toBe(`/v1/reminders/${encodeURIComponent(NOW.key)}/state`)
+  })
+
+  test('a line stays when the settings are saved and the server list no longer holds the row', async () => {
+    let done = false
+    show(ALL, (call) => {
+      if (call.method === 'PUT') return { body: reminderSettings() }
+      if (call.path.endsWith('/done')) done = true
+      if (call.path === '/v1/coming-up' && call.method === 'GET')
+        return {
+          body: { reminders: done ? ALL.filter((r) => r.key !== NOW.key) : ALL, count_due_now: 1 },
+        }
+      return undefined
+    })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: VEHICLE })
+    await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: /^Done/ }))
+    await screen.findByText(`Marked done: ${VEHICLE}`)
+    await user.click(screen.getByRole('button', { name: 'Change' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Reminder times' })
+    await within(dialog).findByLabelText('Passport, reminder 1: number')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByText(`Marked done: ${VEHICLE}`)).toBeInTheDocument()
+  })
+
+  test('the timer is not restarted by a re-read', async () => {
+    show(ALL, (call) => (call.method === 'PUT' ? { body: reminderSettings() } : undefined))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: VEHICLE })
+    await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: /^Done/ }))
+    await screen.findByText(`Marked done: ${VEHICLE}`)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+    await user.click(screen.getByRole('button', { name: 'Change' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Reminder times' })
+    await within(dialog).findByLabelText('Passport, reminder 1: number')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(screen.queryByText(`Marked done: ${VEHICLE}`)).not.toBeInTheDocument()
+  })
+})
+
+describe('one request for one action', () => {
+  // A request that has not come back yet, as when a second click arrives on a slow answer.
+  function held() {
+    let release: (value: { status: number }) => void = () => undefined
+    const reply = new Promise<{ status: number }>((resolve) => {
+      release = resolve
+    })
+    return { reply, release: () => release({ status: 204 }) }
+  }
+
+  test('a double click sends one request', async () => {
+    const wait = held()
+    const { calls } = show(ALL, (call) => (call.path.endsWith('/done') ? wait.reply : undefined))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: 'Renew passport' })
+    const button = within(rowOf('Renew passport')).getByRole('button', { name: /^Done/ })
+    await user.dblClick(button)
+    wait.release()
+    await screen.findByText('Marked done: Renew passport')
+    expect(writes(calls)).toHaveLength(1)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  test('D twice sends one request', async () => {
+    const wait = held()
+    const { calls } = show(ALL, (call) => (call.method === 'DELETE' ? wait.reply : undefined))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: 'Check Lease deed' })
+    screen.getByRole('link', { name: 'Check Lease deed' }).focus()
+    await user.keyboard('dd')
+    wait.release()
+    await screen.findByText('Removed: Check Lease deed')
+    expect(writes(calls)).toHaveLength(1)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  test('Cmd+Z twice before the first Undo returns sends one request', async () => {
+    const wait = held()
+    const { calls } = show(ALL, (call) => (call.method === 'DELETE' ? wait.reply : undefined))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: 'Renew passport' })
+    await user.click(within(rowOf('Renew passport')).getByRole('button', { name: /^Done/ }))
+    await screen.findByText('Marked done: Renew passport')
+    await user.keyboard('{Meta>}z{/Meta}{Meta>}z{/Meta}')
+    wait.release()
+    await screen.findByRole('link', { name: 'Renew passport' })
+    expect(writes(calls).filter((c) => c.method === 'DELETE')).toHaveLength(1)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('where the focus goes', () => {
+  test('after Done it moves to the next row, and to the previous one from the last row', async () => {
+    show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: 'Renew passport' })
+    await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: /^Done/ }))
+    await screen.findByText(`Marked done: ${VEHICLE}`)
+    expect(screen.getByRole('link', { name: 'Renew passport' })).toHaveFocus()
+    await user.click(within(rowOf('Check Lease deed')).getByRole('button', { name: /^Remove/ }))
+    await screen.findByText('Removed: Check Lease deed')
+    expect(screen.getByRole('link', { name: 'Renew passport' })).toHaveFocus()
+  })
+
+  test('after Snooze it moves to the next row', async () => {
+    show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: 'Renew passport' })
+    await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: /^Snooze/ }))
+    await user.click(screen.getByRole('button', { name: '1 week' }))
+    await screen.findByText(/^Snoozed to/)
+    expect(screen.getByRole('link', { name: 'Renew passport' })).toHaveFocus()
+  })
+
+  test('with no rows left it moves to the page heading', async () => {
+    show([DEC])
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: 'Renew passport' })
+    await user.click(within(rowOf('Renew passport')).getByRole('button', { name: /^Done/ }))
+    await screen.findByText('Marked done: Renew passport')
+    expect(screen.getByRole('heading', { level: 1, name: 'Coming up' })).toHaveFocus()
+  })
+
+  test('after Undo it returns to the restored row', async () => {
+    show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: VEHICLE })
+    await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: /^Done/ }))
+    await screen.findByText(`Marked done: ${VEHICLE}`)
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(screen.getByRole('link', { name: VEHICLE })).toHaveFocus())
+  })
+
+  test('when the line runs out under focus, the focus goes to the first row', async () => {
+    show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: VEHICLE })
+    await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: /^Done/ }))
+    await screen.findByText(`Marked done: ${VEHICLE}`)
+    screen.getByRole('button', { name: 'Undo' }).focus()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10500)
+    })
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Renew health policy, Care Health' })).toHaveFocus()
   })
 })
 
@@ -237,6 +461,23 @@ describe('Snooze', () => {
     expect(await screen.findByText('Snoozed to 6 Dec 2026: Renew passport')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(writes(calls)[1]?.method).toBe('DELETE')
+  })
+
+  test('a date outside tomorrow to a year ahead cannot be sent', async () => {
+    const { calls } = show()
+    const user = await open('Renew passport')
+    await user.click(screen.getByRole('button', { name: 'Choose a date' }))
+    const input = screen.getByLabelText('Snooze until')
+    const send = screen.getByRole('button', { name: 'Snooze to this date' })
+    await user.type(input, '2026-11-29')
+    expect(send).toBeDisabled()
+    await user.clear(input)
+    await user.type(input, '2028-01-01')
+    expect(send).toBeDisabled()
+    await user.clear(input)
+    await user.type(input, '2026-11-30')
+    expect(send).toBeEnabled()
+    expect(writes(calls)).toHaveLength(0)
   })
 
   test('1 month snoozes by the calendar', async () => {
@@ -270,7 +511,18 @@ describe('Snooze', () => {
 
 describe('Remove', () => {
   test('a reminder you added has Remove, not Done, and Undo makes it again', async () => {
-    const { calls } = show()
+    const NEW = { ...CUSTOM, key: 'doc-c:custom::2027-01-10:c4' }
+    let reads = 0
+    const { calls } = show(ALL, (call) => {
+      if (call.path === '/v1/coming-up' && call.method === 'GET') {
+        reads += 1
+        return {
+          body: { reminders: reads === 1 ? ALL : [NEW, DEC, NOW, OVERDUE], count_due_now: 1 },
+        }
+      }
+      if (call.method === 'POST' && call.path === '/v1/reminders') return { body: NEW }
+      return undefined
+    })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     await screen.findByRole('link', { name: 'Check Lease deed' })
     const row = within(rowOf('Check Lease deed'))
@@ -278,14 +530,18 @@ describe('Remove', () => {
     await user.click(row.getByRole('button', { name: /^Remove/ }))
     expect(writes(calls)[0]).toMatchObject({ method: 'DELETE', path: '/v1/reminders/custom/3' })
     expect(await screen.findByText('Removed: Check Lease deed')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Check Lease deed' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(writes(calls)[1]).toMatchObject({
       method: 'POST',
       path: '/v1/reminders',
       body: { document_id: 'doc-c', due: '2027-01-10' },
     })
-    expect(await screen.findByRole('link', { name: 'Check Lease deed' })).toBeInTheDocument()
+    const back = await screen.findByRole('link', { name: 'Check Lease deed' })
+    expect(reads).toBe(2)
+    expect(back.closest('li')).toHaveAttribute('data-reminder-row', NEW.key)
     expect(screen.queryByText('Removed: Check Lease deed')).not.toBeInTheDocument()
+    await waitFor(() => expect(back).toHaveFocus())
   })
 })
 
@@ -338,9 +594,19 @@ describe('the keyboard', () => {
     screen.getByRole('link', { name: 'Renew passport' }).focus()
     await user.keyboard('d')
     expect(writes(calls)[0]?.path).toBe(`/v1/reminders/${encodeURIComponent(DEC.key)}/done`)
+    await screen.findByText('Marked done: Renew passport')
     screen.getByRole('link', { name: 'Check Lease deed' }).focus()
     await user.keyboard('d')
     expect(writes(calls)[1]).toMatchObject({ method: 'DELETE', path: '/v1/reminders/custom/3' })
+  })
+
+  test('D works with Caps Lock on', async () => {
+    const { calls } = show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: 'Renew passport' })
+    screen.getByRole('link', { name: 'Renew passport' }).focus()
+    await user.keyboard('D')
+    expect(writes(calls)[0]?.path).toBe(`/v1/reminders/${encodeURIComponent(DEC.key)}/done`)
   })
 
   test('S opens Snooze, and Cmd+Z undoes the last action while its line shows', async () => {

@@ -1,28 +1,38 @@
 /* Coming up: reminders in groups, a row each. Every value is a token. */
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-
 .coming-lead {
   display: flex;
   align-items: center;
-  margin-block-end: var(--space-3);
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
 }
 
-.coming-refusal {
+/* The line that says what just happened is always there, so a line appearing moves nothing. */
+.coming-slot {
+  min-height: var(--control-height);
   margin-block-end: var(--space-3);
+}
+
+.coming-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+.coming-slot .coming-refusal {
+  margin: 0;
+}
+
+.coming-note .link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  margin-inline-start: 0;
 }
 
 .coming-retry {
@@ -111,30 +121,6 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--control-height);
-}
-
-/* The line under the title is always there, so a line appearing moves nothing. */
-.reminder-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: calc(var(--text-caption) * var(--text-caption-line));
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
-}
-
-.reminder-note .link-button {
-  position: relative;
-  margin-inline-start: 0;
-}
-
-/* The Undo link sits in a caption line, so the line stays compact; its hit area is 44 px. */
-.reminder-note .link-button::before {
-  content: '';
-  position: absolute;
-  inset-block: calc((var(--text-caption) * var(--text-caption-line) - var(--hit-target)) / 2);
-  inset-inline: 0;
 }
 
 .reminder-actions {
@@ -258,7 +244,7 @@
   }
 
   .reminder-actions .link-button,
-  .reminder-note .link-button,
+  .coming-note .link-button,
   .lead-rule .link-button,
   .coming-lead .link-button,
   .reminder-title {
