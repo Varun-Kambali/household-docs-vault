@@ -21,6 +21,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
+from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import (
     CondPageBreak,
     Flowable,
@@ -179,7 +180,7 @@ def _area(rows: list[Row], width: float) -> Table:
     return _table(["Type", "Status", "Details", "Paper", "Login", "Path"], body, widths)
 
 
-def _neutral(canvas, _doc) -> None:
+def _neutral(canvas: Canvas, _doc: SimpleDocTemplate) -> None:
     """The library names itself as Producer by default; the page carries the title only."""
     canvas.setProducer("")
     canvas.setCreator("")
