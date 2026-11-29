@@ -136,7 +136,7 @@ def _two_pages(world, monkeypatch, boom):
     """Home has a checklist page; the policy's owner has one too. `boom(person_id)` is called
     before each write and may raise."""
     from household_vault.summary import checklist
-    from household_vault.worker import write_summary as real
+    from household_vault.summary.pdf import write_summary as real
 
     checklist.save_checklist(world.store, {"home": [DocType.pan]})
 
@@ -144,7 +144,7 @@ def _two_pages(world, monkeypatch, boom):
         boom(person_id)
         return real(root, store, person_id, today, settings)
 
-    monkeypatch.setattr("household_vault.worker.write_summary", wrapped)
+    monkeypatch.setattr("household_vault.summary.pdf.write_summary", wrapped)
 
 
 def test_one_owners_failure_does_not_stop_the_others(world, monkeypatch):
