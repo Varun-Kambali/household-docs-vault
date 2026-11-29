@@ -148,6 +148,18 @@ The web app needs Node 26 (`web/.nvmrc`) to build. `make web` runs its dev serve
 
 Reading needs Ollama running with the two models in `.env.example`. Without it, files wait in `Inbox` and the worker tries again.
 
+## Run at login
+
+On the Mac that holds the vault, a launch agent can start the app at login, so the worker, the reminders and the nightly backup run without a terminal. The nightly run happens once a day after 02:00 (or at the first moment the Mac is awake after that): it copies the app database to `_system/backup/vault-YYYY-MM-DD.db` in the vault, keeps the 14 newest copies, and writes every `What we have` page again. `Secrets.kdbx` is never copied.
+
+```bash
+uv run vault agent install     # write ~/Library/LaunchAgents/local.household-docs-vault.plist and load it
+uv run vault agent status      # loaded or not loaded
+uv run vault agent uninstall   # unload it and delete the plist
+```
+
+`install` needs `uv` on your `PATH`, prints the checkout it will run the app from, and refuses to run from a git worktree under `.worktrees/`: use the main checkout, and run it again after moving that checkout. If `launchctl` answers with an I/O error right after unloading an old copy, `install` retries up to three times. Logs go to `~/Library/Logs/household-docs-vault/`. Nothing installs the agent for you: the tests use a temporary home and a stand-in for `launchctl`.
+
 ## Evaluation
 
 The set is `evals/datasets/eval-v1`: 50 fictional document types (9 hand-drawn templates, 41 generic forms), each as a clean PDF, a phone photo and a scan, and a locked PDF for insurance papers and card statements. It is split by base document into `val` and `test`, both committed (187 documents each). Prompts and thresholds were tuned on `val`; `test` was scored once. Every document is synthetic: ID pages are marked `SPECIMEN` and the numbers fail their checksums or are the card networks' published test numbers. The measures and the filing eval are defined in `evals/README.md`; the choices are in [ADR 0016](docs/decisions/0016-synthetic-eval-set-v1.md).

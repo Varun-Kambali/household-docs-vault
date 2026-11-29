@@ -1,0 +1,147 @@
+"""The launch agent: starts `vault run --app` when Varun logs in, so reminders and the nightly
+backup run without a terminal. Only `vault agent install` writes the plist, and only into the
+home it is given; every launchctl call goes through one injected runner.
+
+launchd has a minimal PATH, so the plist holds the absolute path to `uv` (found when you
+install) and the checkout to run from. The plist is built with `plistlib`, never by formatting
+text. `KeepAlive` is off: a crash shows in the logs instead of looping.
+"""
+
+from __future__ import annotations
+
+import os
+import plistlib
+import shutil
+import subprocess
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+LABEL = "local.household-docs-vault"
+IO_ERROR = 5
+BOOTSTRAP_TRIES = 3
+BOOTSTRAP_WAIT = 1.0
+
+
+class AgentError(Exception):
+    """Something the owner can fix; the message says what."""
+
+
+@dataclass(frozen=True)
+class Result:
+    returncode: int
+    output: str
+
+
+Runner = Callable[[list[str]], Result]
+
+
+def run_command(argv: list[str]) -> Result:
+    """The one place a real process starts."""
+    done = subprocess.run(argv, capture_output=True, text=True, check=False)
+    return Result(done.returncode, (done.stdout + done.stderr).strip())
+
+
+def default_checkout() -> Path:
+    """The folder that holds `pyproject.toml`, found from this file (`src/household_vault`)."""
+    return Path(__file__).resolve().parents[2]
+
+
+def plist_path(home: Path) -> Path:
+    return home / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+
+
+def log_dir(home: Path) -> Path:
+    return home / "Library" / "Logs" / "household-docs-vault"
+
+
+def plist(uv: Path, checkout: Path, home: Path) -> str:
+    logs = log_dir(home)
+    data = {
+        "Label": LABEL,
+        "ProgramArguments": [str(uv), "run", "--directory", str(checkout), "vault", "run", "--app"],
+        "WorkingDirectory": str(checkout),
+        "RunAtLoad": True,
+        "KeepAlive": False,
+        "StandardOutPath": str(logs / "out.log"),
+        "StandardErrorPath": str(logs / "error.log"),
+    }
+    return plistlib.dumps(data).decode()
+
+
+def _domain(uid: int) -> str:
+    return f"gui/{uid}"
+
+
+def _loaded(runner: Runner, uid: int) -> bool:
+    return runner(["launchctl", "print", f"{_domain(uid)}/{LABEL}"]).returncode == 0
+
+
+def install(
+    home: Path,
+    uv: Path | None,
+    checkout: Path,
+    runner: Runner | None = None,
+    uid: int | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Path:
+    runner = runner or run_command
+    uid = os.getuid() if uid is None else uid
+    if uv is None:
+        raise AgentError("uv was not found on PATH; install uv first (https://docs.astral.sh/uv/)")
+    if not (checkout / "pyproject.toml").is_file():
+        raise AgentError(f"{checkout} is not a checkout of the project (no pyproject.toml)")
+    if ".worktrees" in checkout.parts:
+        raise AgentError(
+            f"{checkout} is a git worktree, which is deleted when its branch is done; "
+            "run `vault agent install` from the main checkout instead"
+        )
+    path = plist_path(home)
+    logs = log_dir(home)
+    logs.mkdir(parents=True, exist_ok=True)
+    logs.chmod(0o700)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".agent-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(plist(uv, checkout, home))
+        os.chmod(temp, 0o644)
+        os.replace(temp, path)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
+    if _loaded(runner, uid):
+        runner(["launchctl", "bootout", f"{_domain(uid)}/{LABEL}"])
+    for attempt in range(BOOTSTRAP_TRIES):
+        done = runner(["launchctl", "bootstrap", _domain(uid), str(path)])
+        # Right after bootout, some macOS versions answer exit 5 (I/O error); wait and retry.
+        if done.returncode != IO_ERROR or attempt == BOOTSTRAP_TRIES - 1:
+            break
+        sleep(BOOTSTRAP_WAIT)
+    if done.returncode != 0:
+        raise AgentError(f"launchctl could not load the agent: {done.output or done.returncode}")
+    return path
+
+
+def uninstall(home: Path, runner: Runner | None = None, uid: int | None = None) -> None:
+    runner = runner or run_command
+    uid = os.getuid() if uid is None else uid
+    runner(["launchctl", "bootout", f"{_domain(uid)}/{LABEL}"])  # "not loaded" is fine
+    plist_path(home).unlink(missing_ok=True)
+
+
+def status(home: Path, runner: Runner | None = None, uid: int | None = None) -> str:
+    runner = runner or run_command
+    uid = os.getuid() if uid is None else uid
+    state = "loaded" if _loaded(runner, uid) else "not loaded"
+    return f"{state}\n{plist_path(home)}"
+
+
+def which_uv() -> Path | None:
+    found = shutil.which("uv")
+    return Path(found) if found else None
+
+
+__all__ = ["AgentError", "Result", "install", "plist", "status", "uninstall", "which_uv"]

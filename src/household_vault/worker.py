@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
+from household_vault import nightly
 from household_vault.activity import Activity, Step
 from household_vault.config import Settings
 from household_vault.db import Item, ItemState, Job, Store
@@ -38,8 +39,8 @@ from household_vault.reading.render import DamagedFileError, LockedPdfError
 from household_vault.reading.source import DocumentSource
 from household_vault.reasons import Reason
 from household_vault.search.vectors import VectorIndex
-from household_vault.summary.model import load_summary_settings, valid_owner_ids
-from household_vault.summary.pdf import write_summary
+from household_vault.summary.model import load_summary_settings
+from household_vault.summary.pdf import write_all
 from household_vault.vaultroot import INBOX, CopyMismatch, VaultGone, VaultPathError, VaultRoot
 
 log = logging.getLogger(__name__)
@@ -329,32 +330,20 @@ class Worker:
                     log.warning("summary job %s was not running when it ended", job.id)
 
     def _write_summaries(self, job: Job) -> None:
-        """Every owner with something on file, a checklist, or a page already: a page emptied
-        by an undo reads "Nothing on file" instead of going stale. Pages that did not change
-        are left alone by `write_summary`. One owner's failure never stops the others: a page
-        that cannot be drawn is one activity line naming the owner id (never the content). A
-        vault that is gone is gone for everyone, so `VaultGone` ends the run at once; another
-        OS error is raised after the loop, so the job is tried again later."""
+        """Every What we have page that changed, by `write_all`; a page that cannot be drawn is
+        one activity line naming the owner id (never the content)."""
+
+        def record_error(person_id: str, error: str) -> None:
+            log.warning("the What we have page of %s failed: %s", person_id, error)
+            self.activity.record(
+                job.item_id,
+                Step.error,
+                "failed",
+                f"Could not write the What we have page of {person_id} ({error})",
+            )
+
         today = self.clock().astimezone().date()
-        settings = load_summary_settings(self.store)
-        later: OSError | None = None
-        for person_id in sorted(valid_owner_ids(self.store)):
-            try:
-                write_summary(self.vault, self.store, person_id, today, settings)
-            except VaultGone:
-                raise
-            except OSError as exc:
-                later = later or exc
-            except Exception as exc:
-                log.warning("the What we have page of %s failed: %s", person_id, type(exc).__name__)
-                self.activity.record(
-                    job.item_id,
-                    Step.error,
-                    "failed",
-                    f"Could not write the What we have page of {person_id} ({type(exc).__name__})",
-                )
-        if later is not None:
-            raise later
+        write_all(self.vault, self.store, today, load_summary_settings(self.store), record_error)
 
     def drain(self, max_seconds: float = 600.0, stop: threading.Event | None = None) -> None:
         """Scan and run jobs until nothing is left to do, or until `stop` is set (checked
@@ -404,6 +393,13 @@ class Worker:
             if not self.store.has_open_job(item_id, "embed"):
                 self.store.enqueue(item_id, "embed")
 
+    def tick_nightly(self) -> None:
+        """The backup and the pages, when the day's run is due (see `nightly`)."""
+        try:
+            nightly.tick(self.vault, self.store, self.clock(), self.activity)
+        except Exception as exc:  # the loop stays alive; the type is all that is logged
+            log.warning("the nightly run failed: %s", type(exc).__name__)
+
     def run_forever(self, stop: threading.Event) -> None:
         self.start_up()
         while not stop.is_set():
@@ -411,6 +407,7 @@ class Worker:
                 self.drain(stop=stop)
             except Exception as exc:  # keep the loop alive; the type is all that is logged
                 log.warning("the worker pass failed: %s", type(exc).__name__)
+            self.tick_nightly()
             stop.wait(self.settings.poll_seconds)
 
     # -- progress ------------------------------------------------------------------------------

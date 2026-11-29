@@ -56,6 +56,18 @@ def fake_homes(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Mon
     return home
 
 
+@pytest.fixture
+def no_real_commands(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make any real process start fail the test. Agent and nightly tests use this."""
+    import subprocess
+
+    def refuse(*args: object, **kwargs: object) -> NoReturn:
+        raise AssertionError("a test started a real process")
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+
+
 MASTER_PASSWORD = "synthetic-master-password"
 
 SPIKE_DIR = Path(__file__).resolve().parents[1] / "evals" / "datasets" / "spike-v0"

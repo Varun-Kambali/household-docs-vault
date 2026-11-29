@@ -13,6 +13,7 @@ nightly run (Task 44), which writes every page again.
 
 import re
 import unicodedata
+from collections.abc import Callable
 from datetime import date
 from io import BytesIO
 from xml.sax.saxutils import escape
@@ -44,10 +45,11 @@ from household_vault.summary.model import (
     SummarySettings,
     load_summary_settings,
     summarise,
+    valid_owner_ids,
 )
-from household_vault.vaultroot import MAX_NAME_BYTES, VaultRoot, check_component
+from household_vault.vaultroot import MAX_NAME_BYTES, VaultGone, VaultRoot, check_component
 
-__all__ = ["format_amount", "render_pdf", "summary_path", "write_summary"]
+__all__ = ["format_amount", "render_pdf", "summary_path", "write_all", "write_summary"]
 
 SUFFIX = " - What we have.pdf"
 NOTHING = "Nothing on file."
@@ -255,3 +257,30 @@ def write_summary(
     root.mkdirs(rel.rsplit("/", 1)[0])
     root.write_atomic(rel, data)
     return rel
+
+
+def write_all(
+    root: VaultRoot,
+    store: Store,
+    today: date,
+    settings: SummarySettings,
+    record_error: Callable[[str, str], None],
+) -> None:
+    """Every owner with something on file, a checklist, or a page already: a page emptied by
+    an undo reads "Nothing on file" instead of going stale. One owner's failure never stops
+    the others: a page that cannot be drawn is passed to `record_error` as the owner id and the
+    error's type name (never the content). A vault that is gone is gone for everyone, so
+    `VaultGone` ends the run at once; another OS error is raised after the loop, so the caller
+    tries again later."""
+    later: OSError | None = None
+    for person_id in sorted(valid_owner_ids(store)):
+        try:
+            write_summary(root, store, person_id, today, settings)
+        except VaultGone:
+            raise
+        except OSError as exc:
+            later = later or exc
+        except Exception as exc:
+            record_error(person_id, type(exc).__name__)
+    if later is not None:
+        raise later
