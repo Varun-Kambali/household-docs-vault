@@ -309,31 +309,52 @@ class Worker:
         item it carries. When the vault folder is away or a write fails, the job runs again in
         ten minutes, with one activity line for the first failure only."""
         deferred = False
+        failed = False
         try:
-            self._write_summaries()
+            self._write_summaries(job)
         except (VaultPathError, OSError) as exc:
             self.store.defer(job.id, self.clock() + timedelta(seconds=SUMMARY_RETRY_SECONDS))
             deferred = True
             if job.attempts == 0:
                 self.activity.record(job.item_id, Step.waiting, "waiting", SUMMARY_AWAY)
             log.warning("the What we have pages were not written: %s", type(exc).__name__)
-        except Exception as exc:  # a page that cannot be drawn must not stop the queue
+        except Exception as exc:  # the job must not stop the queue, and is not run again
+            failed = True
             log.warning("the What we have pages failed: %s", type(exc).__name__)
         finally:
             if not deferred:
                 try:
-                    self.store.finish(job.id, "done")
+                    self.store.finish(job.id, "failed" if failed else "done")
                 except KeyError:
                     log.warning("summary job %s was not running when it ended", job.id)
 
-    def _write_summaries(self) -> None:
+    def _write_summaries(self, job: Job) -> None:
         """Every owner with something on file, a checklist, or a page already: a page emptied
         by an undo reads "Nothing on file" instead of going stale. Pages that did not change
-        are left alone by `write_summary`."""
+        are left alone by `write_summary`. One owner's failure never stops the others: a page
+        that cannot be drawn is one activity line naming the owner id (never the content). A
+        vault that is gone is gone for everyone, so `VaultGone` ends the run at once; another
+        OS error is raised after the loop, so the job is tried again later."""
         today = self.clock().astimezone().date()
         settings = load_summary_settings(self.store)
+        later: OSError | None = None
         for person_id in sorted(valid_owner_ids(self.store)):
-            write_summary(self.vault, self.store, person_id, today, settings)
+            try:
+                write_summary(self.vault, self.store, person_id, today, settings)
+            except VaultGone:
+                raise
+            except OSError as exc:
+                later = later or exc
+            except Exception as exc:
+                log.warning("the What we have page of %s failed: %s", person_id, type(exc).__name__)
+                self.activity.record(
+                    job.item_id,
+                    Step.error,
+                    "failed",
+                    f"Could not write the What we have page of {person_id} ({type(exc).__name__})",
+                )
+        if later is not None:
+            raise later
 
     def drain(self, max_seconds: float = 600.0, stop: threading.Event | None = None) -> None:
         """Scan and run jobs until nothing is left to do, or until `stop` is set (checked
