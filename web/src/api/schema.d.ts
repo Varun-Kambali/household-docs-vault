@@ -410,6 +410,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/people/{person_id}/what-we-have/reveal': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Reveal What We Have */
+    post: operations['reveal_what_we_have_v1_people__person_id__what_we_have_reveal_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/reminders': {
     parameters: {
       query?: never
@@ -1323,6 +1340,8 @@ export interface components {
     SummaryRowOut: {
       /** Area */
       area: string
+      /** Date Missing */
+      date_missing: boolean
       /** Doc Type */
       doc_type: string
       /** Document Id */
@@ -2105,6 +2124,37 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['SummaryOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  reveal_what_we_have_v1_people__person_id__what_we_have_reveal_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        person_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
         }
       }
       /** @description Validation Error */
