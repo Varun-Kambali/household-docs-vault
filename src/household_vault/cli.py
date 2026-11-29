@@ -5,6 +5,7 @@ vault run [--app]              the API and the worker on the configured address
 vault process                  run the worker once over what is in Inbox and print counts
 vault emergency-sheet --out P  write the printable emergency sheet
 vault index --rebuild          index every filed document again for search
+vault agent install|uninstall|status  the launch agent that runs the app at login
 vault dev-vault --from DIR     fill the synthetic Inbox from a dataset (development only)
 vault openapi                  print the API description (the web app's types come from it)
 """
@@ -48,6 +49,9 @@ def _parser() -> argparse.ArgumentParser:
     index.add_argument("--rebuild", action="store_true", required=True, help="index it all again")
     index.add_argument("--app", action="store_true", help="use the real vault from the app config")
 
+    agent = sub.add_parser("agent", help="the launch agent that runs the app at login")
+    agent.add_argument("action", choices=["install", "uninstall", "status"])
+
     sub.add_parser("openapi", help="print the API description as JSON")
 
     dev = sub.add_parser("dev-vault", help="fill the synthetic Inbox from a dataset")
@@ -89,6 +93,8 @@ def main(argv: list[str] | None = None) -> None:
         _emergency_sheet(args.out, args.app)
     elif args.command == "index":
         _index(args.app)
+    elif args.command == "agent":
+        _agent(args.action)
     elif args.command == "openapi":
         _openapi()
     elif args.command == "dev-vault":
@@ -157,6 +163,23 @@ def _index(app: bool) -> None:
         print(f"Embedded {count} documents into {total} vectors.")
     finally:
         conn.close()
+
+
+def _agent(action: str) -> None:
+    from household_vault import agent
+
+    home = Path.home()
+    try:
+        if action == "install":
+            path = agent.install(home, agent.which_uv(), agent.default_checkout())
+            print(f"Installed {path}. The app now starts at login; logs: {agent.log_dir(home)}")
+        elif action == "uninstall":
+            agent.uninstall(home)
+            print("Removed the launch agent.")
+        else:
+            print(agent.status(home))
+    except agent.AgentError as exc:
+        raise _fail(str(exc)) from None
 
 
 def _openapi() -> None:
