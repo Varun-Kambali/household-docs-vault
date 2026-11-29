@@ -13,6 +13,8 @@ from household_vault.summary.pdf import summary_path
 from household_vault.vaultroot import BACKUP, SECRETS_FILE, VaultGone
 from tests.conftest import drop, fileable
 
+pytestmark = pytest.mark.usefixtures("no_real_commands")
+
 NAME = re.compile(r"vault-\d{4}-\d{2}-\d{2}\.db")
 
 
@@ -163,3 +165,42 @@ def test_run_forever_ticks_nightly_after_each_drain(world, monkeypatch):
     monkeypatch.setattr(world.worker, "tick_nightly", lambda: (calls.append(1), stop.set()))
     world.worker.run_forever(stop)
     assert calls == [1]
+
+
+def test_a_failed_page_write_is_one_activity_line_and_still_marks_the_day(
+    world, activity, monkeypatch
+):
+    def boom(*a, **k):
+        raise OSError("disk says no: /secret/path/Mum")
+
+    monkeypatch.setattr("household_vault.nightly.write_all", boom)
+    assert nightly.tick(world.vault, world.store, at(3), activity)
+    assert not nightly.due(world.store, at(4))
+    lines = [e for e in activity.entries() if e.step is Step.error]
+    assert len(lines) == 1
+    text = repr(lines[0])
+    assert "OSError" in text and "secret" not in text and "Mum" not in text
+
+
+def test_a_failure_on_a_second_day_writes_its_own_line(world, activity, monkeypatch):
+    real = world.vault.write_atomic
+
+    def down(rel, data):
+        raise VaultGone("gone")
+
+    monkeypatch.setattr(world.vault, "write_atomic", down)
+    assert not nightly.tick(world.vault, world.store, at(2, 0), activity)
+    assert not nightly.tick(world.vault, world.store, at(2, 10), activity)
+    assert not nightly.tick(world.vault, world.store, at(2, 0, day=21), activity)
+    assert not nightly.tick(world.vault, world.store, at(2, 10, day=21), activity)
+    assert len([e for e in activity.entries() if e.step is Step.waiting]) == 2
+    monkeypatch.setattr(world.vault, "write_atomic", real)
+    assert nightly.tick(world.vault, world.store, at(2, 21, day=21), activity)
+
+
+def test_a_clock_going_backwards_across_two_does_not_run_twice(world, activity):
+    assert nightly.tick(world.vault, world.store, at(2, 5), activity)
+    assert not nightly.tick(world.vault, world.store, at(1, 50), activity)  # back before 02:00
+    assert not nightly.tick(world.vault, world.store, at(2, 5), activity)  # forward again
+    assert not nightly.tick(world.vault, world.store, at(2, 30), activity)
+    assert backups(world.vault) == ["vault-2026-11-20.db"]

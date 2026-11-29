@@ -1,7 +1,6 @@
 """The launch agent: a plist written under a temporary HOME and a fake launchctl."""
 
 import plistlib
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -13,15 +12,7 @@ UID = 501
 TARGET = f"gui/{UID}/local.household-docs-vault"
 
 
-@pytest.fixture(autouse=True)
-def no_real_commands(monkeypatch):
-    """No test in this file may start a real process."""
-
-    def refuse(*args, **kwargs):
-        raise AssertionError("a test started a real process")
-
-    monkeypatch.setattr(subprocess, "run", refuse)
-    monkeypatch.setattr(subprocess, "Popen", refuse)
+pytestmark = pytest.mark.usefixtures("no_real_commands")
 
 
 class FakeLaunchctl:

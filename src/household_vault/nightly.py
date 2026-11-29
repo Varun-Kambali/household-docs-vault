@@ -96,6 +96,13 @@ def run(root: VaultRoot, store: Store, today: date, activity: Activity | None = 
         write_all(root, store, today, load_summary_settings(store), record_error)
     except (VaultPathError, OSError) as exc:
         log.warning("the What we have pages were not all written: %s", type(exc).__name__)
+        if activity is not None:
+            activity.record(
+                None,
+                Step.error,
+                "failed",
+                f"Could not write the What we have pages ({type(exc).__name__})",
+            )
     store.set_setting("nightly_last", today.isoformat())
     store.set_setting("nightly_retry_after", "")
 
