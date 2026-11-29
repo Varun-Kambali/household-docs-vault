@@ -1,0 +1,15 @@
+{
+  "horizon_days": 60,
+  "leads": {
+    "policy_renewal": [{ "days": 60 }, { "days": 30 }, { "days": 7 }],
+    "premium_due": [{ "days": 60 }, { "days": 30 }, { "days": 7 }],
+    "warranty_end": [{ "days": 30 }],
+    "period_end": [{ "days": 30 }],
+    "passport_expiry": [{ "months": 9 }],
+    "licence_rc_puc": [{ "days": 30 }],
+    "rent_end": [{ "days": 60 }],
+    "card_expiry": [{ "days": 30 }],
+    "card_payment_due": [{ "days": 5 }, { "days": 1 }],
+    "next_checkup": [{ "days": 14 }]
+  }
+}

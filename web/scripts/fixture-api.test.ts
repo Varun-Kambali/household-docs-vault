@@ -177,4 +177,46 @@ describe('the fixture API', () => {
     }[]
     expect(log.find((entry) => entry.step === 'error')?.actions).toEqual(['retry'])
   })
+
+  test('Coming up answers a list spread across the groups, dated from today', async () => {
+    const base = await start()
+    const out = (await (await fetch(`${base}/v1/coming-up`)).json()) as {
+      reminders: { key: string; due: string; custom: boolean; calendar_link: string | null }[]
+      count_due_now: number
+    }
+    const away = (due: string): number =>
+      Math.round((Date.parse(due) - Date.parse(new Date().toISOString().slice(0, 10))) / 86_400_000)
+    const days = out.reminders.map((r) => away(r.due))
+    expect(days.some((d) => d < 0)).toBe(true)
+    expect(days.some((d) => d >= 0 && d <= 6)).toBe(true)
+    expect(days.some((d) => d >= 7)).toBe(true)
+    expect(out.reminders.some((r) => r.custom && r.calendar_link === null)).toBe(true)
+    expect(out.count_due_now).toBeGreaterThan(0)
+    const settings = (await (await fetch(`${base}/v1/settings/reminders`)).json()) as {
+      horizon_days: number
+    }
+    expect(settings.horizon_days).toBe(60)
+  })
+
+  test('the Coming up scenarios empty the list or break it', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/comingempty?to=/coming-up`, { redirect: 'manual' })
+    const none = (await (await fetch(`${base}/v1/coming-up`)).json()) as {
+      reminders: unknown[]
+      count_due_now: number
+    }
+    expect(none).toEqual({ reminders: [], count_due_now: 0 })
+    await fetch(`${base}/__scenario/comingdown?to=/coming-up`, { redirect: 'manual' })
+    expect((await fetch(`${base}/v1/coming-up`)).status).toBe(500)
+  })
+
+  test('answers what Coming up and its settings send', async () => {
+    const base = await start()
+    const send = (method: string, route: string) =>
+      fetch(`${base}${route}`, { method, body: method === 'DELETE' ? undefined : '{}' })
+    expect((await send('POST', '/v1/reminders/k/done')).status).toBe(200)
+    expect((await send('DELETE', '/v1/reminders/k/state')).status).toBe(204)
+    expect((await send('DELETE', '/v1/reminders/custom/3')).status).toBe(204)
+    expect((await send('PUT', '/v1/settings/reminders')).status).toBe(200)
+  })
 })
