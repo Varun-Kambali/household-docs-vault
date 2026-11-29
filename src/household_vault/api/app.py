@@ -581,10 +581,11 @@ def create_app(
 
     @app.put("/v1/documents/{doc_id}/notes")
     def notes_put(doc_id: str, body: NotesIn) -> NotesOut:
-        known_document(doc_id)
+        doc = known_document(doc_id)
         if contains_card_number(body.paper) or contains_card_number(body.login):
             raise HTTPException(422, CARD_NOTE)
         n = state.store.set_notes(doc_id, body.paper, body.login)
+        state.store.enqueue_summary(doc.item_id)  # the page shows the notes
         # The text is never logged: only how long it was.
         log.info("notes saved: %d characters", len(body.paper) + len(body.login))
         return NotesOut(paper=n.paper, login=n.login)

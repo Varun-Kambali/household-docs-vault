@@ -148,3 +148,13 @@ def test_person_folders_share_the_byte_budget(vault):
     first = folder.split("/")[0]
     assert len(first.encode()) <= MAX_NAME_BYTES and first
     check_component(first)
+
+
+def test_person_folder_is_the_top_part_of_folder_for():
+    from household_vault.filing.names import person_folder
+
+    for owner in ("p1", "p2", "home"):
+        top = folder_for(DocType.pan, owner, HOUSEHOLD).split("/")[0]
+        assert person_folder(owner, HOUSEHOLD) == top
+    assert person_folder("home", HOUSEHOLD) == "Home"
+    assert person_folder("p1", HOUSEHOLD) == "Ravi Kumar Rao"

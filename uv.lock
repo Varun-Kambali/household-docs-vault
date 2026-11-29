@@ -1264,6 +1264,7 @@ dependencies = [
     { name = "pypdfium2" },
     { name = "python-dotenv" },
     { name = "python-multipart" },
+    { name = "reportlab" },
     { name = "uvicorn" },
 ]
 
@@ -1326,6 +1327,7 @@ requires-dist = [
     { name = "pypdfium2" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "python-multipart", specifier = ">=0.0.34" },
+    { name = "reportlab", specifier = ">=5.1.0" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
 

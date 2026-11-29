@@ -269,6 +269,7 @@ class Filer:
                 self.store.add_document(row, people, pages)
                 KeywordIndex(self.store).add(record.id)
                 self.store.enqueue(item_id, "embed")
+                self.store.enqueue_summary(item_id)
             self.store.update_item(item_id, state="filed_pending_clear", document_id=record.id)
         return record
 
@@ -510,6 +511,7 @@ class Filer:
             if doc_id:
                 KeywordIndex(self.store).remove(doc_id)
                 self.store.remove_document(doc_id)
+                self.store.enqueue_summary(item_id)
             self.store.update_item(item_id, **changes)
             if doc_id or pending["final"] == "held":
                 self.activity.record(

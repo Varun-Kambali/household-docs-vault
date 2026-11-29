@@ -38,6 +38,8 @@ from household_vault.reading.render import DamagedFileError, LockedPdfError
 from household_vault.reading.source import DocumentSource
 from household_vault.reasons import Reason
 from household_vault.search.vectors import VectorIndex
+from household_vault.summary.model import load_summary_settings, valid_owner_ids
+from household_vault.summary.pdf import write_summary
 from household_vault.vaultroot import INBOX, CopyMismatch, VaultGone, VaultPathError, VaultRoot
 
 log = logging.getLogger(__name__)
@@ -50,6 +52,8 @@ LONGEST_WAIT_SECONDS = 600
 READER_DOWN = "Waiting for the reader (Ollama is not running)"
 FOLDER_GONE = "Waiting for the folder to come back"
 VAULT_AWAY = "Waiting for the vault folder to come back"
+SUMMARY_AWAY = "Waiting to write the What we have pages (the vault folder is not reachable)"
+SUMMARY_RETRY_SECONDS = 600
 SECRETS_CLOSED = "Waiting for the secrets store to be unlocked"
 
 _CHECK_REASONS: dict[str, Reason] = {
@@ -261,6 +265,10 @@ class Worker:
             self._run_embed_job(job)
             self._refresh_batch()
             return True
+        if job.kind == "summary":
+            self._run_summary_job(job)
+            self._refresh_batch()
+            return True
         deferred = False
         failed = False
         try:
@@ -296,6 +304,58 @@ class Worker:
                 except KeyError:
                     log.warning("embed job %s was not running when it ended", job.id)
 
+    def _run_summary_job(self, job: Job) -> None:
+        """Write every What we have page that changed. Like an embed job it never touches the
+        item it carries. When the vault folder is away or a write fails, the job runs again in
+        ten minutes, with one activity line for the first failure only."""
+        deferred = False
+        failed = False
+        try:
+            self._write_summaries(job)
+        except (VaultPathError, OSError) as exc:
+            self.store.defer(job.id, self.clock() + timedelta(seconds=SUMMARY_RETRY_SECONDS))
+            deferred = True
+            if job.attempts == 0:
+                self.activity.record(job.item_id, Step.waiting, "waiting", SUMMARY_AWAY)
+            log.warning("the What we have pages were not written: %s", type(exc).__name__)
+        except Exception as exc:  # the job must not stop the queue, and is not run again
+            failed = True
+            log.warning("the What we have pages failed: %s", type(exc).__name__)
+        finally:
+            if not deferred:
+                try:
+                    self.store.finish(job.id, "failed" if failed else "done")
+                except KeyError:
+                    log.warning("summary job %s was not running when it ended", job.id)
+
+    def _write_summaries(self, job: Job) -> None:
+        """Every owner with something on file, a checklist, or a page already: a page emptied
+        by an undo reads "Nothing on file" instead of going stale. Pages that did not change
+        are left alone by `write_summary`. One owner's failure never stops the others: a page
+        that cannot be drawn is one activity line naming the owner id (never the content). A
+        vault that is gone is gone for everyone, so `VaultGone` ends the run at once; another
+        OS error is raised after the loop, so the job is tried again later."""
+        today = self.clock().astimezone().date()
+        settings = load_summary_settings(self.store)
+        later: OSError | None = None
+        for person_id in sorted(valid_owner_ids(self.store)):
+            try:
+                write_summary(self.vault, self.store, person_id, today, settings)
+            except VaultGone:
+                raise
+            except OSError as exc:
+                later = later or exc
+            except Exception as exc:
+                log.warning("the What we have page of %s failed: %s", person_id, type(exc).__name__)
+                self.activity.record(
+                    job.item_id,
+                    Step.error,
+                    "failed",
+                    f"Could not write the What we have page of {person_id} ({type(exc).__name__})",
+                )
+        if later is not None:
+            raise later
+
     def drain(self, max_seconds: float = 600.0, stop: threading.Event | None = None) -> None:
         """Scan and run jobs until nothing is left to do, or until `stop` is set (checked
         between jobs, so a shutdown waits for the job in hand and no longer)."""
@@ -318,7 +378,9 @@ class Worker:
         self.filer.recover()
         for job in self.store.running_jobs():
             self.store.finish(job.id, "done")
-            if job.kind != "embed" and self.store.item(job.item_id).state in (
+            if job.kind == "summary":
+                self.store.enqueue_summary(job.item_id)
+            elif job.kind != "embed" and self.store.item(job.item_id).state in (
                 "queued",
                 "reading",
             ):
@@ -357,7 +419,7 @@ class Worker:
         with self.store.lock:
             rows = self.store.conn.execute(
                 "select distinct item_id from jobs where state in ('queued', 'running')"
-                " and kind != 'embed'"
+                " and kind not in ('embed', 'summary')"
             ).fetchall()
         return {r[0] for r in rows}
 
@@ -381,7 +443,8 @@ class Worker:
             ids, started = set(self._batch), self._batch_started
         with self.store.lock:
             waiting = self.store.conn.execute(
-                "select count(*) from jobs where state = 'queued' and kind != 'embed'"
+                "select count(*) from jobs where state = 'queued'"
+                " and kind not in ('embed', 'summary')"
             ).fetchone()[0]
         done = asked = 0
         for item_id in ids:
