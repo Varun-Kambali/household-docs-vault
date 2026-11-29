@@ -13,8 +13,9 @@
 }
 
 .coming-lead {
-  margin-block-start: calc(var(--space-2) * -1);
-  margin-block-end: var(--space-4);
+  display: flex;
+  align-items: center;
+  margin-block-end: var(--space-3);
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
@@ -103,6 +104,15 @@
   flex: none;
 }
 
+/* A text link in a row or under the title is a 40 px control (44 px on a phone). */
+.reminder-actions .link-button,
+.coming-lead .link-button,
+.lead-rule .link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
 /* The line under the title is always there, so a line appearing moves nothing. */
 .reminder-note {
   display: flex;
@@ -115,7 +125,16 @@
 }
 
 .reminder-note .link-button {
+  position: relative;
   margin-inline-start: 0;
+}
+
+/* The Undo link sits in a caption line, so the line stays compact; its hit area is 44 px. */
+.reminder-note .link-button::before {
+  content: '';
+  position: absolute;
+  inset-block: calc((var(--text-caption) * var(--text-caption-line) - var(--hit-target)) / 2);
+  inset-inline: 0;
 }
 
 .reminder-actions {
