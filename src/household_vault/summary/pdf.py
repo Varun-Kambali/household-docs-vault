@@ -24,6 +24,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import (
     CondPageBreak,
+    Flowable,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -194,7 +195,7 @@ def render_pdf(summary: Summary) -> bytes:
         invariant=1,
     )
     width = A4[0] - 2 * _MARGIN
-    story: list = [
+    story: list[Flowable] = [
         Paragraph(_markup(title), _TITLE),
         Spacer(1, 3),
         Paragraph(_markup(f"Made on {format_date(summary.generated)}"), _SMALL),

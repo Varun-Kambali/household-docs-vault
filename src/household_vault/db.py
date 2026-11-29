@@ -40,7 +40,7 @@ ItemState = Literal[
     "gone",
     "discarded",
 ]
-JobKind = Literal["process", "refile", "embed"]
+JobKind = Literal["process", "refile", "embed", "summary"]
 Origin = Literal["inbox", "upload"]
 
 CARD_MARK = "was_card"  # in an item's overrides: it has been read as a card front
@@ -859,6 +859,20 @@ class Store:
         )
         assert cur.lastrowid is not None
         return cur.lastrowid
+
+    @_locked
+    def enqueue_summary(self, item_id: int) -> bool:
+        """Queue a job that writes every What we have page again, unless one is queued already
+        (a change that arrives while one runs still gets its own run). It carries the item
+        that changed, because a job row needs one. True when a job was added."""
+        with self.transaction():
+            queued = self.conn.execute(
+                "select 1 from jobs where kind = 'summary' and state = 'queued' limit 1"
+            ).fetchone()
+            if queued is not None:
+                return False
+            self.enqueue(item_id, "summary")
+            return True
 
     @_locked
     def requeue(
