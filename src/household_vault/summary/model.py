@@ -8,11 +8,11 @@ from typing import Literal
 from household_vault.checks import contains_card_number
 from household_vault.db import DocumentRow, Store
 from household_vault.doctypes import AREA, Area, DocType
-from household_vault.reminders.compute import _as_date, _dues
+from household_vault.reminders.compute import due_of
 from household_vault.reminders.rules import RULES_BY_NAME
 from household_vault.schemas import SCHEMAS
 from household_vault.schemas._coerce import field_kind
-from household_vault.search.vocab import DATE_ROLES, FIELD_LABELS, KEY_FIELDS, TYPE_LABELS
+from household_vault.search.vocab import FIELD_LABELS, KEY_FIELDS, TYPE_LABELS
 from household_vault.summary.checklist import DEFAULT_WINDOW, load_checklist, load_window
 
 Status = Literal["on file", "running out", "expired", "missing"]
@@ -90,18 +90,6 @@ def _key_details(doc: DocumentRow) -> list[tuple[str, str]]:
         if text is not None:
             out.append((FIELD_LABELS.get(name, name.replace("_", " ")), text))
     return out
-
-
-def due_of(doc: DocumentRow) -> date | None:
-    """The date the document runs out or is renewed; the latest part end for a warranty card."""
-    if doc.doc_type is DocType.warranty_card:
-        ends = [d for d, _p in _dues(RULES_BY_NAME["warranty_end"], doc)]
-        return max(ends) if ends else None
-    if doc.doc_type is DocType.card_front:
-        ends = [d for d, _p in _dues(RULES_BY_NAME["card_expiry"], doc)]
-        return ends[0] if ends else None
-    name = DATE_ROLES[doc.doc_type].get("expiry") or DATE_ROLES[doc.doc_type].get("renewal")
-    return _as_date(doc.fields.get(name)) if name else None
 
 
 def _status(due: date | None, today: date, window: int) -> tuple[Status, str | None]:
