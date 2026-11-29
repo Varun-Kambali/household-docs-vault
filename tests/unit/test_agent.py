@@ -1,6 +1,7 @@
 """The launch agent: a plist written under a temporary HOME and a fake launchctl."""
 
 import plistlib
+import stat
 from pathlib import Path
 
 import pytest
@@ -16,8 +17,8 @@ pytestmark = pytest.mark.usefixtures("no_real_commands")
 
 
 class FakeLaunchctl:
-    def __init__(self, loaded: bool = False, fail: str | None = None) -> None:
-        self.loaded, self.fail, self.calls = loaded, fail, []
+    def __init__(self, loaded: bool = False, fail: str | None = None, flaky: int = 0) -> None:
+        self.loaded, self.fail, self.flaky, self.calls = loaded, fail, flaky, []
 
     def __call__(self, argv: list[str]) -> agent.Result:
         self.calls.append(argv)
@@ -29,6 +30,9 @@ class FakeLaunchctl:
             self.loaded = False
             return agent.Result(0 if ok else 3, "" if ok else "No such process")
         if verb == "bootstrap":
+            if self.flaky > 0:
+                self.flaky -= 1
+                return agent.Result(5, "Bootstrap failed: 5: Input/output error")
             if self.fail:
                 return agent.Result(5, self.fail)
             self.loaded = True
@@ -90,8 +94,72 @@ def test_install_boots_out_a_loaded_agent_first(tmp_home, checkout):
 
 def test_install_reports_a_bootstrap_failure(tmp_home, checkout):
     fake = FakeLaunchctl(fail="Bootstrap failed: 5")
+    sleeps: list[float] = []
     with pytest.raises(agent.AgentError, match="Bootstrap failed"):
-        agent.install(tmp_home, UV, checkout, fake, UID)
+        agent.install(tmp_home, UV, checkout, fake, UID, sleep=sleeps.append)
+    assert [c[1] for c in fake.calls].count("bootstrap") == 3  # three tries, then give up
+    assert len(sleeps) == 2
+
+
+def test_install_retries_bootstrap_after_the_io_error_that_follows_bootout(tmp_home, checkout):
+    fake = FakeLaunchctl(loaded=True, flaky=2)
+    sleeps: list[float] = []
+    agent.install(tmp_home, UV, checkout, fake, UID, sleep=sleeps.append)
+    assert fake.loaded
+    assert [c[1] for c in fake.calls].count("bootstrap") == 3
+    assert len(sleeps) == 2 and all(0 < s <= 2 for s in sleeps)
+
+
+def test_install_does_not_retry_other_bootstrap_errors(tmp_home, checkout):
+    class Other(FakeLaunchctl):
+        def __call__(self, argv):
+            if argv[1] == "bootstrap":
+                self.calls.append(argv)
+                return agent.Result(78, "bad plist")
+            return super().__call__(argv)
+
+    fake = Other()
+    sleeps: list[float] = []
+    with pytest.raises(agent.AgentError, match="bad plist"):
+        agent.install(tmp_home, UV, checkout, fake, UID, sleep=sleeps.append)
+    assert [c[1] for c in fake.calls].count("bootstrap") == 1 and sleeps == []
+
+
+def test_install_sets_the_log_folder_private_and_the_plist_readable(tmp_home, checkout):
+    agent.install(tmp_home, UV, checkout, FakeLaunchctl(), UID)
+    logs = tmp_home / "Library" / "Logs" / "household-docs-vault"
+    assert stat.S_IMODE(logs.stat().st_mode) == 0o700
+    assert stat.S_IMODE(plist_path(tmp_home).stat().st_mode) == 0o644
+
+
+def test_install_refuses_a_checkout_inside_a_worktree(tmp_home, tmp_path):
+    work = tmp_path / "repo" / ".worktrees" / "feat-x"
+    work.mkdir(parents=True)
+    (work / "pyproject.toml").write_text("[project]\nname='x'\n")
+    fake = FakeLaunchctl()
+    with pytest.raises(agent.AgentError, match="main checkout"):
+        agent.install(tmp_home, UV, work, fake, UID)
+    assert fake.calls == [] and not plist_path(tmp_home).exists()
+
+
+def test_the_cli_prints_the_checkout_it_will_run_from(tmp_home, monkeypatch, capsys, checkout):
+    monkeypatch.setattr(agent, "run_command", FakeLaunchctl())
+    monkeypatch.setattr(agent.shutil, "which", lambda name: str(UV))
+    monkeypatch.setattr(agent, "default_checkout", lambda: checkout)
+    cli.main(["agent", "install"])
+    assert str(checkout) in capsys.readouterr().out
+
+
+def test_a_checkout_with_a_space_and_an_ampersand_round_trips(tmp_home, tmp_path):
+    odd = tmp_path / "My Docs & <Files>"
+    odd.mkdir()
+    (odd / "pyproject.toml").write_text("[project]\nname='x'\n")
+    agent.install(tmp_home, UV, odd, FakeLaunchctl(), UID)
+    raw = plist_path(tmp_home).read_bytes()
+    assert b"&amp;" in raw and b"&lt;Files&gt;" in raw
+    data = plistlib.loads(raw)
+    assert data["WorkingDirectory"] == str(odd)
+    assert data["ProgramArguments"][3] == str(odd)
 
 
 def test_install_refuses_without_uv_or_a_checkout(tmp_home, fake_launchctl, tmp_path):
@@ -119,8 +187,9 @@ def test_status_says_loaded_or_not(tmp_home, checkout):
     assert fake.calls[-1] == ["launchctl", "print", TARGET]
 
 
-def test_the_cli_goes_through_the_runner_and_the_temp_home(tmp_home, monkeypatch, capsys):
+def test_the_cli_goes_through_the_runner_and_the_temp_home(tmp_home, monkeypatch, capsys, checkout):
     fake = FakeLaunchctl()
+    monkeypatch.setattr(agent, "default_checkout", lambda: checkout)
     monkeypatch.setattr(agent, "run_command", fake)
     monkeypatch.setattr(agent.shutil, "which", lambda name: str(UV))
     cli.main(["agent", "install"])

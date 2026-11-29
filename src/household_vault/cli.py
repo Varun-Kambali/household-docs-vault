@@ -171,7 +171,9 @@ def _agent(action: str) -> None:
     home = Path.home()
     try:
         if action == "install":
-            path = agent.install(home, agent.which_uv(), agent.default_checkout())
+            checkout = agent.default_checkout()
+            print(f"Running from the checkout at {checkout}")
+            path = agent.install(home, agent.which_uv(), checkout)
             print(f"Installed {path}. The app now starts at login; logs: {agent.log_dir(home)}")
         elif action == "uninstall":
             agent.uninstall(home)

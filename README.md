@@ -158,7 +158,7 @@ uv run vault agent status      # loaded or not loaded
 uv run vault agent uninstall   # unload it and delete the plist
 ```
 
-`install` needs `uv` on your `PATH` and runs the app from the checkout you ran it in; run it again after moving the checkout. Logs go to `~/Library/Logs/household-docs-vault/`. Nothing installs the agent for you: the tests use a temporary home and a stand-in for `launchctl`.
+`install` needs `uv` on your `PATH`, prints the checkout it will run the app from, and refuses to run from a git worktree under `.worktrees/`: use the main checkout, and run it again after moving that checkout. If `launchctl` answers with an I/O error right after unloading an old copy, `install` retries up to three times. Logs go to `~/Library/Logs/household-docs-vault/`. Nothing installs the agent for you: the tests use a temporary home and a stand-in for `launchctl`.
 
 ## Evaluation
 

@@ -14,11 +14,15 @@ import plistlib
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 LABEL = "local.household-docs-vault"
+IO_ERROR = 5
+BOOTSTRAP_TRIES = 3
+BOOTSTRAP_WAIT = 1.0
 
 
 class AgentError(Exception):
@@ -81,6 +85,7 @@ def install(
     checkout: Path,
     runner: Runner | None = None,
     uid: int | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> Path:
     runner = runner or run_command
     uid = os.getuid() if uid is None else uid
@@ -88,20 +93,33 @@ def install(
         raise AgentError("uv was not found on PATH; install uv first (https://docs.astral.sh/uv/)")
     if not (checkout / "pyproject.toml").is_file():
         raise AgentError(f"{checkout} is not a checkout of the project (no pyproject.toml)")
+    if ".worktrees" in checkout.parts:
+        raise AgentError(
+            f"{checkout} is a git worktree, which is deleted when its branch is done; "
+            "run `vault agent install` from the main checkout instead"
+        )
     path = plist_path(home)
-    log_dir(home).mkdir(parents=True, exist_ok=True)
+    logs = log_dir(home)
+    logs.mkdir(parents=True, exist_ok=True)
+    logs.chmod(0o700)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".agent-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(plist(uv, checkout, home))
+        os.chmod(temp, 0o644)
         os.replace(temp, path)
     except BaseException:
         Path(temp).unlink(missing_ok=True)
         raise
     if _loaded(runner, uid):
         runner(["launchctl", "bootout", f"{_domain(uid)}/{LABEL}"])
-    done = runner(["launchctl", "bootstrap", _domain(uid), str(path)])
+    for attempt in range(BOOTSTRAP_TRIES):
+        done = runner(["launchctl", "bootstrap", _domain(uid), str(path)])
+        # Right after bootout, some macOS versions answer exit 5 (I/O error); wait and retry.
+        if done.returncode != IO_ERROR or attempt == BOOTSTRAP_TRIES - 1:
+            break
+        sleep(BOOTSTRAP_WAIT)
     if done.returncode != 0:
         raise AgentError(f"launchctl could not load the agent: {done.output or done.returncode}")
     return path
