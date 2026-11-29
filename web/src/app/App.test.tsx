@@ -226,7 +226,13 @@ describe('the Coming up count', () => {
         true,
       ),
     )
+    // Let the answer arrive and be used before looking, so the 0 had its chance to show.
+    await Promise.all(vi.mocked(fetch).mock.results.map((r) => r.value))
+    await act(async () => {
+      await Promise.resolve()
+    })
     expect(screen.getByRole('link', { name: 'Coming up' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Coming up 0' })).not.toBeInTheDocument()
   })
 
   test('the screen is at /coming-up, and the tab says so', async () => {
@@ -234,7 +240,7 @@ describe('the Coming up count', () => {
     open('/coming-up')
     render(<App />)
     expect(await screen.findByRole('heading', { level: 1, name: 'Coming up' })).toBeInTheDocument()
-    expect(await screen.findByText('Nothing due in the next 60 days.')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing to deal with in the next 60 days.')).toBeInTheDocument()
     await vi.waitFor(() => expect(document.title).toBe('Coming up (2) - Household vault'))
     expect(screen.getByRole('link', { name: 'Coming up 2' })).toHaveAttribute(
       'aria-current',
