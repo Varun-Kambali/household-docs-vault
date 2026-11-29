@@ -696,6 +696,33 @@
         "click element .snooze > .link-button",
         "wait for element .snooze-menu to be visible"
       ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fcoming-up&view=desktop&screen=coming-undo",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .reminder to be visible",
+        "click element .reminder-actions > .link-button",
+        "wait for element .coming-note .link-button to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fcoming-up&view=phone&screen=coming-undo",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .reminder to be visible",
+        "click element .reminder-actions > .link-button",
+        "wait for element .coming-note .link-button to be visible"
+      ]
     }
   ]
 }
