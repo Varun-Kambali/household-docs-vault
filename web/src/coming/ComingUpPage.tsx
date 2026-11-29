@@ -2,7 +2,7 @@
 // a heading for each month. Each row can be marked done, snoozed or put in the calendar. Acting on
 // a row never makes it vanish: it keeps its place with one line saying what happened and Undo for
 // ten seconds, and only then leaves the list.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { api } from '../api/client.ts'
 import type { ReminderOut } from '../api/types.ts'
@@ -114,8 +114,11 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
   // or one of its actions) the arrows move between rows, D marks it done (removes one you added)
   // and S opens its Snooze menu. Enter on a title is the link itself.
   const last = notes[notes.length - 1]
-  useEffect(() => {
-    function onKey(event: KeyboardEvent): void {
+  // The listener is attached once and calls the latest handler, which is set as the page commits,
+  // so a key pressed straight after a render never meets a handler from an earlier one.
+  const handler = useRef<(event: KeyboardEvent) => void>(() => undefined)
+  useLayoutEffect(() => {
+    handler.current = function onKey(event: KeyboardEvent): void {
       const on = event.target instanceof HTMLElement ? event.target : null
       if (
         on !== null &&
@@ -153,9 +156,14 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
         }
       }
     }
+  })
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => handler.current(event)
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  })
+    // The ref is stable, so this runs once.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [])
 
   return (
     <>
