@@ -50,9 +50,12 @@ All colours are in OKLCH. Its lightness channel matches what the eye sees, so st
 
 - **Radius:** 6 for controls and 10 for panels, both close to macOS. No pills: a pill shape says "badge", and the app has no decorative badges.
 - **Buttons:** one primary button per screen at most, so the next step is never in doubt. Labels say verb plus object ("Open page", "File it").
-- **Sidebar:** it holds Search, Inbox and my twelve areas as one-click lists, as Finder's source list does. That way browsing an area needs no typing and no model, and it still works when a prompt is misread. The waiting count sits beside Inbox as plain text ("Inbox 3"), never a badge. Under 60rem it folds into a top bar with a Menu button.
+- **Sidebar:** it holds Search, Inbox, Coming up, What we have and my twelve areas as one-click lists, as Finder's source list does. That way browsing an area needs no typing and no model, and it still works when a prompt is misread. The waiting count sits beside Inbox as plain text ("Inbox 3"), never a badge. Under 60rem it folds into a top bar with a Menu button.
 - **Lists:** rows, not cards. A card per row is a box doing the job that space can do. Panels are one level deep and never nested.
 - **Status:** always an icon plus words. The Inbox count is plain text beside its name, not a red dot.
+- **Status words for dates (M4a):** expired is red with an X, running out is ordinary text with a clock, not on file is muted with a dashed circle, and on file is a green tick. I kept amber out of it: amber already means "the app is not sure", and if it also meant "due soon" I would have to stop and work out which one a yellow row is. A renewal date is plain information, so it gets plain text, and the clock and the words carry it.
+- **Coming up (M4a):** rows are grouped as Overdue, This week, then one heading per month, the way Things 3 shows what is upcoming. The nearest things get the most room and later months shrink to a heading each. Done and Snooze leave a line with Undo for 10 seconds, the same promise the Inbox makes: nothing disappears without a trace. The count beside it in the sidebar is only what needs acting on today, so it can reach zero.
+- **What we have (M4a):** one sidebar entry, and a row of names plus Home on the page to switch, so the sidebar grows by one line instead of five. Each name is a link with its own address, so Back works. "Needs attention" comes first because that is the reason to open the page. Notes on where the paper and the login are kept are edited only in the viewer: a note with two places to edit it ends up in two versions.
 - **States:** every control has all of them (default, hover, focus-visible, active, disabled, loading, error, empty), because a control that only has a hover state feels broken the first time it is used from the keyboard.
 
 ## Motion
@@ -98,6 +101,7 @@ Checked on the built app, on the synthetic vault, at 1440 px and 375 px, in ligh
 | Doubt text on background | 5.92 | 9.77 |
 | Danger text on background | 5.76 | 7.30 |
 | Danger on raised panel (the danger button) | 5.93 | 6.42 |
+| Success text (the On file tick and words) on background, from the hex values in MASTER.md (M4a) | 5.47 | 9.00 |
 | Success on background | 5.46 | 8.98 |
 | Success on raised panel (the filed notice icon, non-text) | 5.62 | 7.88 |
 | Citation box on white paper | 5.56 | 5.56 |

@@ -1,0 +1,26 @@
+# Coming up (overrides MASTER.md where they differ)
+
+**One task:** see what has to be renewed or checked soon, and deal with each one: mark it done, put it off, or put it in the calendar.
+
+- **Order and groups.** Rows run soonest first under plain headings: "Overdue", "This week", then one heading per month ("December", "January 2027") up to the horizon. The year appears only for a month in another year. A group with no rows is not shown. This follows Things 3's Upcoming: the nearest things get the most room.
+- **Focal point:** the first row. With anything overdue, the "Overdue" heading and its rows come first, and nothing else on the screen is larger than the screen title.
+- **The line under the title** says what the list covers, in `--text-caption`: "4 in the next 60 days". The 60 is the horizon setting, and "Change" beside it is a quiet text link that opens the reminder settings: the horizon, and the leads for each kind of reminder.
+- **A row** has the due date in a fixed column (`--list-date-width`, tabular figures), then the title ("Renew vehicle insurance policy, Tata AIG"), then the people in `--text-caption`. The status comes with an icon and words (see Status words). Its actions sit at the row's end as quiet text links: "Done", "Snooze" and "Add to calendar". The title opens the document in the viewer.
+- **Snooze** opens a small menu: "1 week", "1 month" and "Choose a date". The date input accepts tomorrow to the API's furthest date. A snoozed row leaves the list.
+- **Done and Snooze** each leave one line in the reserved slot under the title, for 10 seconds: "Marked done: Renew vehicle insurance policy. Undo". Undo clears the row's state. A row never vanishes without that line, the same as filing in the Inbox.
+- **"Add to calendar"** is a link to Google Calendar's event page, with the reminder's short title and date and no number in it. It opens in a new tab, and its accessible name says so.
+- **A reminder you added yourself** ("Remind me" on a list row) shows the same way, with "Remove" in place of "Done".
+- **Empty:** one centred sentence, "Nothing due in the next 60 days."
+- **The sidebar entry** reads "Coming up", with a plain-text count beside it when something needs acting on today ("Coming up 2"). The count is the reminders whose reminder date has come (`count_due_now`), not every row in the horizon. With none, there is no number.
+- **Keyboard:** arrow keys move through rows; Enter opens the document; D marks the row done; S opens Snooze; Cmd+Z undoes the last Done or Snooze.
+
+## Status words
+
+| Status | Icon (Lucide) | Colour | Words |
+|---|---|---|---|
+| Expired | `circle-x` | `--color-danger` | "Expired on 1 Oct 2026" |
+| Running out | `clock` | `--color-text` | "Runs out in 25 days", "Runs out today" |
+| Not on file | `circle-dashed` | `--color-text-muted` | "Not on file" |
+| On file | `circle-check` | `--color-success` | "On file" |
+
+Amber is not used here: it keeps meaning doubt only (MASTER, Status). Running out is ordinary information with a date, so it takes ordinary text and the clock carries it. The same table serves What we have.
