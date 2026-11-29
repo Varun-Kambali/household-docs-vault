@@ -12,6 +12,8 @@ export { InboxPage as InboxScreen } from '../inbox/InboxPage.tsx'
 
 export { ComingUpPage as ComingScreen } from '../coming/ComingUpPage.tsx'
 
+export { WhatWeHavePage as WhatScreen } from '../people/WhatWeHavePage.tsx'
+
 export function AreaScreen({ area, list }: { area: AreaId; list?: ListQuery }) {
   const label = AREAS.find((a) => a.id === area)?.label ?? area
   const people = usePeople()

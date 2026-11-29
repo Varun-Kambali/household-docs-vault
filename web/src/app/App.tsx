@@ -10,6 +10,7 @@ import {
   InboxScreen,
   NotFoundScreen,
   SearchScreen,
+  WhatScreen,
 } from './screens.tsx'
 import { useComingCount } from './useComingCount.ts'
 import { useInboxCount } from './useInboxCount.ts'
@@ -139,6 +140,11 @@ export function App() {
               {coming}
             </Link>
           </li>
+          <li>
+            <Link href="/what-we-have" current={route.name === 'what'} onGo={close}>
+              What we have
+            </Link>
+          </li>
         </ul>
         <ul className="nav-list nav-areas">
           {AREAS.map((area) => (
@@ -160,6 +166,7 @@ export function App() {
         )}
         {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
         {route.name === 'coming' && <ComingScreen onChanged={refreshDue} />}
+        {route.name === 'what' && <WhatScreen person={route.person} />}
         {route.name === 'area' && <AreaScreen area={route.area} list={route.list} />}
         {route.name === 'doc' && (
           <DocScreen id={route.id} page={route.page} lines={route.lines} field={route.field} />

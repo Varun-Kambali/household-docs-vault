@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { App } from './App.tsx'
-import { idle, listOut, listQuery, stubApi, waitingItem } from '../test/api.ts'
+import { PEOPLE, idle, listOut, listQuery, stubApi, summary, waitingItem } from '../test/api.ts'
 import { AREAS } from './areas.ts'
 
 function answerWith(waiting: number | 'down'): void {
@@ -40,7 +40,7 @@ beforeEach(() => answerWith(0))
 afterEach(() => open('/'))
 
 describe('the shell', () => {
-  test('has Search, Inbox and Coming up and then the twelve areas, in order', async () => {
+  test('has Search, Inbox, Coming up and What we have and then the twelve areas, in order', async () => {
     open('/')
     render(<App />)
     const nav = screen.getByRole('navigation', { name: 'Vault' })
@@ -49,12 +49,14 @@ describe('the shell', () => {
       'Search',
       'Inbox',
       'Coming up',
+      'What we have',
       ...AREAS.map((area) => area.label),
     ])
     expect(links[0]).toHaveAttribute('href', '/')
     expect(links[1]).toHaveAttribute('href', '/inbox')
     expect(links[2]).toHaveAttribute('href', '/coming-up')
-    expect(links[9]).toHaveAttribute('href', '/area/tax')
+    expect(links[3]).toHaveAttribute('href', '/what-we-have')
+    expect(links[10]).toHaveAttribute('href', '/area/tax')
   })
 
   test('focuses the search box on /', () => {
@@ -374,5 +376,31 @@ describe('the page title', () => {
     open('/?q=policy')
     render(<App />)
     expect(document.title).toBe('policy - Household vault')
+  })
+})
+
+describe('What we have', () => {
+  test('the screen is at /what-we-have/<person>, named in the tab, and the sidebar marks it', async () => {
+    stubApi((call) => {
+      if (call.path === '/v1/people') return { body: PEOPLE }
+      if (call.path === '/v1/people/p2/what-we-have')
+        return { body: summary({ person_id: 'p2', name: 'Kavita Rao', attention: [], groups: [] }) }
+      if (call.path === '/v1/coming-up') return { body: { reminders: [], count_due_now: 0 } }
+      if (call.path === '/v1/needs-a-look') return { body: [] }
+      return undefined
+    })
+    open('/what-we-have/p2')
+    render(<App />)
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'What we have' }),
+    ).toBeInTheDocument()
+    await vi.waitFor(() =>
+      expect(document.title).toBe('What we have: Kavita Rao - Household vault'),
+    )
+    const nav = screen.getByRole('navigation', { name: 'Vault' })
+    expect(within(nav).getByRole('link', { name: 'What we have' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   })
 })
