@@ -51,7 +51,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
   const want = useRef<Want | null>(null)
   const slot = useRef<HTMLDivElement>(null)
-  const title = useRef<HTMLHeadingElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
 
   const hide = useCallback((key: string) => {
     setHidden((have) => {
@@ -190,19 +190,19 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
     flat.current = groups.flatMap((g) => g.items)
     const wish = want.current
     if (wish === null) return
-    const heading = () => title.current
+    const headingEl = () => heading.current
     const titleOf = (key: string | undefined) =>
       [...document.querySelectorAll<HTMLElement>('[data-reminder-row]')]
         .find((row) => row.dataset.reminderRow === key)
         ?.querySelector<HTMLElement>('.reminder-title')
     let target: HTMLElement | null | undefined
-    if (wish.kind === 'heading') target = heading()
-    else if (wish.kind === 'first') target = titleOf(flat.current[0]?.key) ?? heading()
+    if (wish.kind === 'heading') target = headingEl()
+    else if (wish.kind === 'first') target = titleOf(flat.current[0]?.key) ?? headingEl()
     else {
       target = titleOf(flat.current.find(wish.match)?.key)
       if (target === undefined && wish.after !== undefined && wish.after !== read)
-        target = heading()
-      else if (target === undefined && wish.after === undefined) target = heading()
+        target = headingEl()
+      else if (target === undefined && wish.after === undefined) target = headingEl()
     }
     if (target === undefined) return
     want.current = null
@@ -264,7 +264,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
 
   return (
     <>
-      <h1 tabIndex={-1} ref={title}>
+      <h1 tabIndex={-1} ref={heading}>
         Coming up
       </h1>
       {read !== null && (
