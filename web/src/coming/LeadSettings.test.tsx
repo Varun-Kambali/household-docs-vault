@@ -28,6 +28,21 @@ describe('LeadSettings', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The settings could not be read.')
   })
 
+  test('offers Try again, which reads the settings again', async () => {
+    let fail = true
+    const { calls } = show((call) =>
+      fail && call.method === 'GET'
+        ? { status: 500, body: { detail: 'The settings could not be read.' } }
+        : undefined,
+    )
+    const user = userEvent.setup()
+    await screen.findByRole('alert')
+    fail = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByLabelText('Show reminders for the next')).toHaveValue(60)
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2)
+  })
+
   test('a lead can change unit, and one can be removed from a rule with several', async () => {
     const { calls, onSaved, onClose } = show()
     const user = userEvent.setup()

@@ -58,23 +58,27 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
   const [error, setError] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [round, setRound] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
     api<ReminderSettingsOut>('/v1/settings/reminders', { signal: controller.signal })
-      .then((s) =>
+      .then((s) => {
+        setError(null)
         setRead({
           horizon: String(s.horizon_days),
           rules: Object.fromEntries(
             Object.entries(s.leads).map(([rule, leads]) => [rule, leads.map(toRow)]),
           ),
-        }),
-      )
+        })
+      })
       .catch((reason: unknown) => {
         if (!isAbort(reason)) setError((reason as Error).message)
       })
     return () => controller.abort()
-  }, [])
+    // `round` only asks for another read.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [round])
 
   function change(rule: string, rows: Row[]): void {
     setProblem(null)
@@ -119,113 +123,129 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
 
   const state = error !== null ? 'error' : read === null ? 'loading' : 'full'
   return (
-    <Region state={state} what="the reminder times" error={error ?? undefined}>
-      {read !== null && (
-        <form className="dialog-form lead-form" onSubmit={(event) => void save(event)} noValidate>
-          <label className="field-row">
-            <span>Show reminders for the next</span>
-            <span className="lead-line">
-              <input
-                type="number"
-                className="lead-number"
-                inputMode="numeric"
-                min={7}
-                max={365}
-                aria-label="Show reminders for the next"
-                value={read.horizon}
-                onChange={(event) => {
-                  setProblem(null)
-                  setRead({ ...read, horizon: event.target.value })
-                }}
-              />
-              <span>days</span>
-            </span>
-          </label>
-          {Object.entries(read.rules).map(([rule, rows]) => (
-            <fieldset key={rule} className="lead-rule">
-              <legend>{label(rule)}</legend>
-              {rows.map((row, at) => (
-                <div key={at} className="lead-line">
-                  <input
-                    type="number"
-                    className="lead-number"
-                    inputMode="numeric"
-                    min={0}
-                    aria-label={`${label(rule)}, reminder ${at + 1}: number`}
-                    value={row.n}
-                    onChange={(event) =>
-                      change(
-                        rule,
-                        rows.map((x, i) => (i === at ? { ...x, n: event.target.value } : x)),
-                      )
-                    }
-                  />
-                  <select
-                    className="sentence-select"
-                    aria-label={`${label(rule)}, reminder ${at + 1}: unit`}
-                    value={row.unit}
-                    onChange={(event) =>
-                      change(
-                        rule,
-                        rows.map((x, i) =>
-                          i === at ? { ...x, unit: event.target.value as Unit } : x,
-                        ),
-                      )
-                    }
-                  >
-                    <option value="days">days before</option>
-                    <option value="months">months before</option>
-                  </select>
+    <>
+      <Region state={state} what="the reminder times" error={error ?? undefined}>
+        {read !== null && (
+          <form className="dialog-form lead-form" onSubmit={(event) => void save(event)} noValidate>
+            <label className="field-row">
+              <span>Show reminders for the next</span>
+              <span className="lead-line">
+                <input
+                  type="number"
+                  className="lead-number"
+                  inputMode="numeric"
+                  min={7}
+                  max={365}
+                  aria-label="Show reminders for the next"
+                  value={read.horizon}
+                  onChange={(event) => {
+                    setProblem(null)
+                    setRead({ ...read, horizon: event.target.value })
+                  }}
+                />
+                <span>days</span>
+              </span>
+            </label>
+            {Object.entries(read.rules).map(([rule, rows]) => (
+              <fieldset key={rule} className="lead-rule">
+                <legend>{label(rule)}</legend>
+                {rows.map((row, at) => (
+                  <div key={at} className="lead-line">
+                    <input
+                      type="number"
+                      className="lead-number"
+                      inputMode="numeric"
+                      min={0}
+                      aria-label={`${label(rule)}, reminder ${at + 1}: number`}
+                      value={row.n}
+                      onChange={(event) =>
+                        change(
+                          rule,
+                          rows.map((x, i) => (i === at ? { ...x, n: event.target.value } : x)),
+                        )
+                      }
+                    />
+                    <select
+                      className="sentence-select"
+                      aria-label={`${label(rule)}, reminder ${at + 1}: unit`}
+                      value={row.unit}
+                      onChange={(event) =>
+                        change(
+                          rule,
+                          rows.map((x, i) =>
+                            i === at ? { ...x, unit: event.target.value as Unit } : x,
+                          ),
+                        )
+                      }
+                    >
+                      <option value="days">days before</option>
+                      <option value="months">months before</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="link-button"
+                      disabled={rows.length === 1}
+                      aria-label={`Remove reminder ${at + 1} of ${label(rule)}`}
+                      onClick={() =>
+                        change(
+                          rule,
+                          rows.filter((_, i) => i !== at),
+                        )
+                      }
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                {rows.length < MAX_LEADS && (
                   <button
                     type="button"
-                    className="link-button"
-                    disabled={rows.length === 1}
-                    aria-label={`Remove reminder ${at + 1} of ${label(rule)}`}
-                    onClick={() =>
-                      change(
-                        rule,
-                        rows.filter((_, i) => i !== at),
-                      )
-                    }
+                    className="link-button lead-add"
+                    aria-label={`Add a reminder to ${label(rule)}`}
+                    onClick={() => {
+                      const last = rows[rows.length - 1]
+                      const next =
+                        last?.unit === 'months'
+                          ? { n: '1', unit: 'months' as Unit }
+                          : { n: '30', unit: 'days' as Unit }
+                      change(rule, [...rows, next])
+                    }}
                   >
-                    Remove
+                    Add a reminder
                   </button>
-                </div>
-              ))}
-              {rows.length < MAX_LEADS && (
-                <button
-                  type="button"
-                  className="link-button lead-add"
-                  aria-label={`Add a reminder to ${label(rule)}`}
-                  onClick={() => {
-                    const last = rows[rows.length - 1]
-                    const next =
-                      last?.unit === 'months'
-                        ? { n: '1', unit: 'months' as Unit }
-                        : { n: '30', unit: 'days' as Unit }
-                    change(rule, [...rows, next])
-                  }}
-                >
-                  Add a reminder
-                </button>
-              )}
-            </fieldset>
-          ))}
-          {problem !== null && (
-            <p className="region-error" role="alert">
-              {problem}
-            </p>
-          )}
-          <div className="actions">
-            <button type="submit" className="button button-primary" disabled={busy}>
-              Save
-            </button>
-            <button type="button" className="button" onClick={onClose}>
-              Cancel
-            </button>
-          </div>
-        </form>
+                )}
+              </fieldset>
+            ))}
+            {problem !== null && (
+              <p className="region-error" role="alert">
+                {problem}
+              </p>
+            )}
+            <div className="actions">
+              <button type="submit" className="button button-primary" disabled={busy}>
+                Save
+              </button>
+              <button type="button" className="button" onClick={onClose}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </Region>
+      {state === 'error' && (
+        <div className="actions">
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              setError(null)
+              setRound((n) => n + 1)
+            }}
+          >
+            Try again
+          </button>
+        </div>
       )}
-    </Region>
+    </>
   )
 }
