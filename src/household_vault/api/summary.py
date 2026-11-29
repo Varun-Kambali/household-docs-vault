@@ -1,0 +1,102 @@
+"""What-we-have routes: one person's summary and the settings behind it (the checklist of types
+each person should have, and how many days ahead counts as running out)."""
+
+from datetime import date
+
+from fastapi import FastAPI, HTTPException
+
+from household_vault.api.models import (
+    ChecklistIO,
+    ChecklistOut,
+    KeyDetailOut,
+    SummaryGroupOut,
+    SummaryOut,
+    SummaryRowOut,
+    SummarySettingsIO,
+)
+from household_vault.app_state import AppState
+from household_vault.doctypes import DocType
+from household_vault.search.vocab import TYPE_LABELS
+from household_vault.summary.checklist import (
+    WINDOW_KEY,
+    load_checklist,
+    load_window,
+    save_checklist,
+)
+from household_vault.summary.model import Row, Summary, load_summary_settings, summarise
+
+NO_PERSON = "That person is not in the household."
+
+
+def _row(r: Row) -> SummaryRowOut:
+    return SummaryRowOut(
+        document_id=r.document_id,
+        doc_type=r.doc_type.value,
+        type_label=TYPE_LABELS[r.doc_type],
+        area=r.area.value,
+        status=r.status,
+        key_details=[KeyDetailOut(label=k, value=v) for k, v in r.key_details],
+        due=r.due,
+        paper=r.paper,
+        login=r.login,
+        rel_path=r.rel_path,
+        reason=r.reason,
+    )
+
+
+def summary_out(s: Summary) -> SummaryOut:
+    return SummaryOut(
+        person_id=s.person_id,
+        name=s.name,
+        attention=[_row(r) for r in s.attention],
+        groups=[SummaryGroupOut(area=a.value, rows=[_row(r) for r in rs]) for a, rs in s.groups],
+        window_days=s.window_days,
+        generated=s.generated,
+    )
+
+
+def add_summary_routes(app: FastAPI, state: AppState) -> None:
+    store = state.store
+
+    def today() -> date:
+        return state.worker.clock().date()
+
+    @app.get("/v1/people/{person_id}/what-we-have")
+    def what_we_have(person_id: str) -> SummaryOut:
+        if person_id not in {p.id for p in store.household().people}:
+            raise HTTPException(404, NO_PERSON)
+        return summary_out(summarise(store, person_id, today(), load_summary_settings(store)))
+
+    @app.get("/v1/settings/checklist")
+    def get_checklist() -> ChecklistOut:
+        return ChecklistOut(
+            checklist={p: [t.value for t in ts] for p, ts in load_checklist(store).items()}
+        )
+
+    @app.put("/v1/settings/checklist")
+    def put_checklist(body: ChecklistIO) -> ChecklistOut:
+        people = {p.id for p in store.household().people}
+        parsed: dict[str, list[DocType]] = {}
+        for person, names in body.checklist.items():
+            if person not in people:
+                raise HTTPException(422, f"{person} is not a person in the household.")
+            kinds: list[DocType] = []
+            for name in names:
+                try:
+                    kind = DocType(name)
+                except ValueError:
+                    raise HTTPException(422, f"There is no document type called {name}.") from None
+                if kind not in kinds:
+                    kinds.append(kind)
+            parsed[person] = kinds
+        save_checklist(store, parsed)
+        return ChecklistOut(checklist={p: [t.value for t in ts] for p, ts in parsed.items()})
+
+    @app.get("/v1/settings/summary")
+    def get_summary_settings() -> SummarySettingsIO:
+        return SummarySettingsIO(window_days=load_window(store))
+
+    @app.put("/v1/settings/summary")
+    def put_summary_settings(body: SummarySettingsIO) -> SummarySettingsIO:
+        store.set_setting(WINDOW_KEY, str(body.window_days))
+        return SummarySettingsIO(window_days=load_window(store))

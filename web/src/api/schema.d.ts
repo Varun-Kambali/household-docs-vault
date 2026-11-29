@@ -393,6 +393,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/people/{person_id}/what-we-have': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** What We Have */
+    get: operations['what_we_have_v1_people__person_id__what_we_have_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/reminders': {
     parameters: {
       query?: never
@@ -563,6 +580,24 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/settings/checklist': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Checklist */
+    get: operations['get_checklist_v1_settings_checklist_get']
+    /** Put Checklist */
+    put: operations['put_checklist_v1_settings_checklist_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/settings/reminders': {
     parameters: {
       query?: never
@@ -578,6 +613,24 @@ export interface paths {
      *     settings dialog sends every rule.
      */
     put: operations['put_settings_v1_settings_reminders_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/settings/summary': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Summary Settings */
+    get: operations['get_summary_settings_v1_settings_summary_get']
+    /** Put Summary Settings */
+    put: operations['put_summary_settings_v1_settings_summary_put']
     post?: never
     delete?: never
     options?: never
@@ -682,6 +735,20 @@ export interface components {
       item_id?: number | null
       /** Status */
       status: string
+    }
+    /** ChecklistIO */
+    ChecklistIO: {
+      /** Checklist */
+      checklist: {
+        [key: string]: string[]
+      }
+    }
+    /** ChecklistOut */
+    ChecklistOut: {
+      /** Checklist */
+      checklist: {
+        [key: string]: string[]
+      }
     }
     /** ChoiceOut */
     ChoiceOut: {
@@ -832,6 +899,13 @@ export interface components {
       state: string
     }
     JsonValue: unknown
+    /** KeyDetailOut */
+    KeyDetailOut: {
+      /** Label */
+      label: string
+      /** Value */
+      value: string
+    }
     /**
      * LeadIn
      * @description One lead time: a number of days before the due date, or of months.
@@ -1219,6 +1293,64 @@ export interface components {
        * Format: date
        */
       until: string
+    }
+    /** SummaryGroupOut */
+    SummaryGroupOut: {
+      /** Area */
+      area: string
+      /** Rows */
+      rows: components['schemas']['SummaryRowOut'][]
+    }
+    /** SummaryOut */
+    SummaryOut: {
+      /** Attention */
+      attention: components['schemas']['SummaryRowOut'][]
+      /**
+       * Generated
+       * Format: date
+       */
+      generated: string
+      /** Groups */
+      groups: components['schemas']['SummaryGroupOut'][]
+      /** Name */
+      name: string
+      /** Person Id */
+      person_id: string
+      /** Window Days */
+      window_days: number
+    }
+    /** SummaryRowOut */
+    SummaryRowOut: {
+      /** Area */
+      area: string
+      /** Doc Type */
+      doc_type: string
+      /** Document Id */
+      document_id: string | null
+      /** Due */
+      due: string | null
+      /** Key Details */
+      key_details: components['schemas']['KeyDetailOut'][]
+      /** Login */
+      login: string
+      /** Paper */
+      paper: string
+      /** Reason */
+      reason: string | null
+      /** Rel Path */
+      rel_path: string | null
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'on file' | 'running out' | 'expired' | 'missing'
+      /** Type Label */
+      type_label: string
+    }
+    /** SummarySettingsIO */
+    SummarySettingsIO: {
+      /** Window Days */
+      window_days: number
     }
     /** UnlockIn */
     UnlockIn: {
@@ -1955,6 +2087,37 @@ export interface operations {
       }
     }
   }
+  what_we_have_v1_people__person_id__what_we_have_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        person_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SummaryOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   remind_me_v1_reminders_post: {
     parameters: {
       query?: never
@@ -2264,6 +2427,59 @@ export interface operations {
       }
     }
   }
+  get_checklist_v1_settings_checklist_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChecklistOut']
+        }
+      }
+    }
+  }
+  put_checklist_v1_settings_checklist_put: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChecklistIO']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChecklistOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   get_settings_v1_settings_reminders_get: {
     parameters: {
       query?: never
@@ -2304,6 +2520,59 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ReminderSettingsOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  get_summary_settings_v1_settings_summary_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SummarySettingsIO']
+        }
+      }
+    }
+  }
+  put_summary_settings_v1_settings_summary_put: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SummarySettingsIO']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SummarySettingsIO']
         }
       }
       /** @description Validation Error */
