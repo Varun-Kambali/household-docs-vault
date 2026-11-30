@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test } from 'vitest'
 
@@ -18,7 +18,7 @@ import { WhatWeHavePage } from './WhatWeHavePage.tsx'
 // The page as the app mounts it: the address says whose page it is.
 function Host() {
   const route = useRoute()
-  return <WhatWeHavePage person={route.name === 'what' ? route.person : null} />
+  return route.name === 'what' ? <WhatWeHavePage person={route.person} /> : <p>Elsewhere</p>
 }
 
 afterEach(() => window.history.replaceState(null, '', '/'))
@@ -340,5 +340,67 @@ describe('Edit checklist', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(screen.getAllByText('Not on file').length).toBeGreaterThan(0))
     expect(calls.filter((c) => c.path === '/v1/people/p1/what-we-have').length).toBeGreaterThan(1)
+  })
+})
+
+describe('edges', () => {
+  test('the bare address says so when the people cannot be read, and Try again reads them again', async () => {
+    let fail = true
+    show(null, {
+      extra: (call) =>
+        fail && call.path === '/v1/people'
+          ? { status: 500, body: { detail: 'The household could not be read.' } }
+          : undefined,
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent('The household could not be read.')
+    fail = false
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/what-we-have/p1'))
+  })
+
+  test('a status without its date still reads in words', async () => {
+    const odd = [
+      { ...PASSPORT, due: null },
+      { ...PASSPORT, document_id: 'doc-x', status: 'running out' as const, due: null },
+    ]
+    show('p1', { summaries: { p1: summary({ attention: odd, groups: [] }) } })
+    const section = await screen.findByRole('region', { name: 'Needs attention' })
+    expect(within(section).getByText('Expired')).toBeInTheDocument()
+    expect(within(section).getByText('Runs out soon')).toBeInTheDocument()
+  })
+
+  test('a plain click opens the viewer, a modified click is left to the browser', async () => {
+    show('p1')
+    const user = userEvent.setup()
+    const section = await screen.findByRole('region', { name: 'Needs attention' })
+    const link = within(section).getByRole('link', { name: 'Passport' })
+    fireEvent.click(link, { metaKey: true })
+    expect(window.location.pathname).toBe('/what-we-have/p1')
+    await user.click(link)
+    expect(window.location.pathname).toBe('/doc/doc-pp')
+  })
+
+  test("arrow keys move between the rows' links", async () => {
+    show('p1')
+    const user = userEvent.setup()
+    const section = await screen.findByRole('region', { name: 'Needs attention' })
+    const links = within(section).getAllByRole('link')
+    links[0]?.focus()
+    await user.keyboard('{ArrowDown}')
+    expect(links[1]).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(links[0]).toHaveFocus()
+  })
+
+  test('the names row follows a click without leaving the page', async () => {
+    show('p1', {
+      summaries: {
+        p1: summary(),
+        p2: summary({ person_id: 'p2', name: 'Kavita Rao', attention: [] }),
+      },
+    })
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Kavita Rao' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/what-we-have/p2'))
+    expect(await screen.findByText('Nothing needs attention for Kavita Rao.')).toBeInTheDocument()
   })
 })
