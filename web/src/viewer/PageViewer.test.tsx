@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { App } from '../app/App.tsx'
@@ -408,4 +409,123 @@ test('the inspector holds the notes editor for this document', async () => {
   await flush()
   expect(within(aside).getByLabelText('Where the paper is')).toHaveValue('Steel cupboard')
   expect(within(aside).getByLabelText('Where the login is')).toHaveValue('')
+})
+
+describe('choosing a field moves the citation box to its line', () => {
+  const located = {
+    insurer: { page: 1, lines: [0] },
+    policy_number: { page: 2, lines: [4] },
+  }
+  const withLines = () => api({ doc: { body: document({ field_lines: located }) } })
+
+  test('choosing a field moves the citation box to its line', async () => {
+    open('/doc/doc-a?page=1&lines=4&field=policy_number')
+    withLines()
+    render(<App />)
+    await flush()
+    expect(screen.getByRole('button', { name: /^Line 5:/ })).toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Insurer: Care Health, show on page' }),
+    )
+    expect(window.location.search).toBe('?page=1&lines=0&field=insurer')
+    expect(await screen.findByRole('button', { name: /^Line 1:/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Line 5:/ })).not.toBeInTheDocument()
+  })
+
+  test('a field on another page moves the page too', async () => {
+    open('/doc/doc-a?page=1')
+    withLines()
+    render(<App />)
+    await flush()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Policy number: P/21/2138/5675525, show on page' }),
+    )
+    expect(window.location.search).toBe('?page=2&lines=4&field=policy_number')
+    expect(screen.getByTestId('page-2')).toHaveAttribute('data-current', 'true')
+  })
+
+  test('a field without a located line is plain text', async () => {
+    open('/doc/doc-a?page=1')
+    api({ doc: { body: document({ field_lines: { insurer: located.insurer } }) } })
+    render(<App />)
+    await flush()
+    const panel = screen.getByRole('complementary', { name: 'About this file' })
+    expect(within(panel).getByRole('button', { name: /^Insurer/ })).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: /^Policy number/ })).not.toBeInTheDocument()
+    expect(within(panel).getByText('P/21/2138/5675525')).toBeInTheDocument()
+  })
+
+  test('the address is replaced, not pushed, so Back still leaves the viewer', async () => {
+    open('/doc/doc-a?page=1')
+    withLines()
+    render(<App />)
+    await flush()
+    const before = window.history.length
+    await userEvent.click(screen.getByRole('button', { name: /^Insurer/ }))
+    expect(window.history.length).toBe(before)
+  })
+
+  test('focus stays on the field button, which is marked as chosen', async () => {
+    open('/doc/doc-a?page=1')
+    withLines()
+    render(<App />)
+    await flush()
+    const button = screen.getByRole('button', { name: /^Insurer/ })
+    await userEvent.click(button)
+    expect(button).toHaveFocus()
+    expect(screen.getByRole('button', { name: /^Insurer/ })).toBe(button)
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^Policy number/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+  })
+
+  test('a field named in the address starts chosen', async () => {
+    open('/doc/doc-a?page=1&lines=4&field=policy_number')
+    withLines()
+    render(<App />)
+    await flush()
+    expect(screen.getByRole('button', { name: /^Policy number/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
+  test('Tab moves through the fields in order, and Enter and Space choose', async () => {
+    open('/doc/doc-a?page=1')
+    withLines()
+    render(<App />)
+    await flush()
+    const first = screen.getByRole('button', { name: /^Insurer/ })
+    const second = screen.getByRole('button', { name: /^Policy number/ })
+    first.focus()
+    await userEvent.tab()
+    expect(second).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(window.location.search).toBe('?page=2&lines=4&field=policy_number')
+    first.focus()
+    await userEvent.keyboard(' ')
+    expect(window.location.search).toBe('?page=1&lines=0&field=insurer')
+    expect(first).toHaveFocus()
+  })
+
+  test('a masked ID number has its own button beside Show', async () => {
+    open('/doc/doc-a?page=1')
+    api({
+      doc: {
+        body: document({
+          doc_type: 'aadhaar',
+          fields: { number: '2345 6789 0123' },
+          field_kinds: { number: 'identifier' },
+          field_lines: { number: { page: 1, lines: [3] } },
+        }),
+      },
+    })
+    render(<App />)
+    await flush()
+    expect(screen.getByRole('button', { name: /^Show number$/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Number, show on page' }))
+    expect(window.location.search).toBe('?page=1&lines=3&field=number')
+  })
 })

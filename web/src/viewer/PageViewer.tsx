@@ -1,7 +1,7 @@
 // The viewer: the pages of one document as images, stacked and centred, with the cited lines
 // outlined, and the stored fields beside them. Pages load as they come into view. The address is
 // the state: /doc/:id?page=2&lines=3,4 (the page from 1, the lines as the API counts them).
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import type { DocumentOut } from '../api/types.ts'
 import { navigate } from '../app/location.ts'
@@ -70,10 +70,11 @@ function Page({
   const boxes = lines.boxes.filter((line) => outlined.includes(line.idx))
   // The boxes only exist once the lines have been read, so the scroll to the first one waits for
   // them (and for the image, which is already in its fixed-ratio frame).
-  const hasBoxes = boxes.length > 0
+  // Choosing another field moves the box on the same page, so the scroll follows the lines too.
+  const which = boxes.map((line) => line.idx).join(',')
   useEffect(() => {
-    if (current && hasBoxes) bringIntoView(ref.current?.querySelector('.outline'))
-  }, [current, hasBoxes, ref])
+    if (current && which !== '') bringIntoView(ref.current?.querySelector('.outline'))
+  }, [current, which, ref])
   return (
     <div
       ref={ref}
@@ -101,23 +102,75 @@ function Page({
   )
 }
 
-function Fields({ doc, answered }: { doc: DocumentOut; answered: string | undefined }) {
+function LocateIcon() {
+  return (
+    <svg
+      className="field-icon"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+      <circle cx="12" cy="10" r="3" />
+    </svg>
+  )
+}
+
+function Fields({
+  doc,
+  chosen,
+  onChoose,
+}: {
+  doc: DocumentOut
+  chosen: string | undefined
+  onChoose: (name: string, at: { page: number; lines: number[] }) => void
+}) {
   const entries = Object.entries(doc.fields).filter(([, value]) => value !== null && value !== '')
   if (entries.length === 0) return <p className="hint">No fields were read from this file.</p>
   return (
     <dl className="fields">
-      {entries.map(([name, value]) => (
-        <div key={name} className="field" aria-current={name === answered ? 'true' : undefined}>
-          <dt>{label(name)}</dt>
-          <dd className={doc.field_kinds[name] === 'identifier' ? 'identifier' : undefined}>
-            {isMasked(doc.doc_type, name) ? (
-              <Masked value={formatField(undefined, value)} label={label(name).toLowerCase()} />
-            ) : (
-              formatField(doc.field_kinds[name], value)
-            )}
-          </dd>
-        </div>
-      ))}
+      {entries.map(([name, value]) => {
+        const at = doc.field_lines[name]
+        const masked = isMasked(doc.doc_type, name)
+        const shown = formatField(doc.field_kinds[name], value)
+        const pressed = name === chosen
+        const button = (words: string, content: ReactNode) =>
+          at === undefined ? (
+            content
+          ) : (
+            <button
+              type="button"
+              className="field-go"
+              aria-pressed={pressed}
+              aria-label={`${words}, show on page`}
+              onClick={() => onChoose(name, at)}
+            >
+              {content}
+              <LocateIcon />
+            </button>
+          )
+        return (
+          <div key={name} className="field" aria-current={pressed ? 'true' : undefined}>
+            <dt>{label(name)}</dt>
+            <dd className={doc.field_kinds[name] === 'identifier' ? 'identifier' : undefined}>
+              {masked ? (
+                <>
+                  <Masked value={formatField(undefined, value)} label={label(name).toLowerCase()} />
+                  {at !== undefined && button(label(name), <span>On page</span>)}
+                </>
+              ) : (
+                button(`${label(name)}: ${shown}`, shown)
+              )}
+            </dd>
+          </div>
+        )
+      })}
     </dl>
   )
 }
@@ -250,7 +303,22 @@ export function PageViewer({
                 </p>
               )}
               <NotesEditor documentId={loaded.doc.id} />
-              <Fields doc={loaded.doc} answered={field} />
+              <Fields
+                doc={loaded.doc}
+                chosen={field}
+                onChoose={(name, at) =>
+                  navigate(
+                    hrefFor({
+                      name: 'doc',
+                      id,
+                      page: at.page,
+                      lines: at.lines.join(','),
+                      field: name,
+                    }),
+                    { replace: true },
+                  )
+                }
+              />
             </aside>
           </div>
         )}

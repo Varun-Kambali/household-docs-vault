@@ -391,6 +391,63 @@ a.button {
   font-variant-numeric: tabular-nums;
 }
 
+/* A field with a line on the page is a quiet row that moves the cited box to that line. */
+.field-go {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  margin-inline: calc(var(--space-2) * -1);
+  width: calc(100% + var(--space-2) * 2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  font-variant-numeric: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* The chosen field: the button carries the selected-row style, not the row around it. */
+.field[aria-current='true']:has(.field-go) {
+  margin-inline: 0;
+  padding: 0;
+  background: none;
+}
+
+.field-go[aria-pressed='true'] {
+  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
+  font-weight: var(--weight-strong);
+}
+
+.field-go .field-icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.field-go[aria-pressed='true'] .field-icon {
+  color: var(--color-primary);
+}
+
+@media (hover: hover) {
+  .field-go:hover {
+    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+  }
+}
+
+.field-go:active {
+  background: color-mix(in oklch, var(--color-text) 10%, transparent);
+}
+
+.masked + .field-go {
+  margin-block-start: var(--space-1);
+}
+
 @media (max-width: 60rem) {
   .viewer {
     grid-template-columns: minmax(0, 1fr);
