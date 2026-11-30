@@ -37,6 +37,7 @@ from household_vault.api.models import (
     AnswerManyIn,
     CardOut,
     DocumentOut,
+    FieldLine,
     Health,
     ItemOut,
     MasterPasswordIn,
@@ -57,7 +58,9 @@ from household_vault.api.web import add_web_routes
 from household_vault.app_state import AppState
 from household_vault.checks import contains_card_number
 from household_vault.db import Item
+from household_vault.doctypes import DocType
 from household_vault.emergency import sheet_html
+from household_vault.fieldlines import field_lines_of
 from household_vault.filing.cardness import is_card_photo, shares_card_photo
 from household_vault.filing.filer import TargetGone, UndoError
 from household_vault.filing.questions import Option, Question, question_for
@@ -554,6 +557,10 @@ def create_app(
     @app.get("/v1/documents/{doc_id}")
     def document(doc_id: str) -> DocumentOut:
         doc = known_document(doc_id)
+        stored = state.store.lines_of(doc.id)
+        # A card document, or a file that was ever a card photo, never gets a line to point at.
+        card = doc.doc_type is DocType.card_front or is_card_photo(state.store, doc.sha256)
+        located = {} if card else field_lines_of(doc, stored)
         return DocumentOut(
             id=doc.id,
             item_id=doc.item_id,
@@ -570,7 +577,8 @@ def create_app(
             drive_path=drive_path(settings.drive_prefix, doc.rel_path),
             people=[p for p, _ in state.store.people_of(doc.id)],
             field_kinds=field_kinds_of(doc),
-            page_count=max([ln.page for ln in state.store.lines_of(doc.id)], default=0) + 1,
+            page_count=max([ln.page for ln in stored], default=0) + 1,
+            field_lines={n: FieldLine(page=p, lines=ls) for n, (p, ls) in located.items()},
         )
 
     @app.get("/v1/documents/{doc_id}/notes")

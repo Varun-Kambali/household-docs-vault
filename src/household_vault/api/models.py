@@ -149,6 +149,11 @@ class CardOut(BaseModel):
     item_id: int | None = None
 
 
+class FieldLine(BaseModel):
+    page: int  # from 1
+    lines: list[int]  # as the API counts them, from 0
+
+
 class DocumentOut(BaseModel):
     id: str
     item_id: int
@@ -166,6 +171,7 @@ class DocumentOut(BaseModel):
     people: list[str]
     field_kinds: dict[str, str]
     page_count: int
+    field_lines: dict[str, FieldLine]
 
 
 # -- search ---------------------------------------------------------------------------------------

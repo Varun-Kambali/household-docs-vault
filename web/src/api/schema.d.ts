@@ -873,6 +873,10 @@ export interface components {
       field_kinds: {
         [key: string]: string
       }
+      /** Field Lines */
+      field_lines: {
+        [key: string]: components['schemas']['FieldLine']
+      }
       /** Fields */
       fields: {
         [key: string]: unknown
@@ -893,6 +897,13 @@ export interface components {
       people: string[]
       /** Rel Path */
       rel_path: string
+    }
+    /** FieldLine */
+    FieldLine: {
+      /** Lines */
+      lines: number[]
+      /** Page */
+      page: number
     }
     /** HTTPValidationError */
     HTTPValidationError: {
