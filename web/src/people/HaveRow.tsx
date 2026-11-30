@@ -8,7 +8,6 @@ import { hrefFor } from '../app/route.ts'
 import { dueWords } from '../common/dueWords.ts'
 import { StatusLine } from '../common/StatusLine.tsx'
 
-const DOTS = '••••'
 const NO_NOMINEE = /no nominee found/i
 
 function open(event: MouseEvent<HTMLAnchorElement>, href: string): void {
@@ -91,7 +90,7 @@ export function HaveRow({ row, today }: { row: SummaryRowOut; today: string }) {
               key={detail.label}
               label={capital(detail.label)}
               value={detail.value}
-              identifier={detail.value.includes(DOTS)}
+              identifier={detail.identifier}
             />
           ))}
           <Pair label="Where the paper is" value={row.paper} />

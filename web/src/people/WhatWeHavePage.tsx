@@ -2,7 +2,7 @@
 // for each area with a row for each document. The page is for reading: notes are changed in the
 // viewer, and there is no primary button. The address is the state (/what-we-have/<person>), so
 // each page can be bookmarked and Back works.
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 
 import { api } from '../api/client.ts'
 import { AREAS } from '../app/areas.ts'
@@ -27,11 +27,7 @@ function isTyping(target: EventTarget | null): boolean {
   )
 }
 
-function go(event: MouseEvent<HTMLAnchorElement>, href: string): void {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  event.preventDefault()
-  navigate(href)
-}
+const NO_PDF = 'No What we have page yet. It is written after the next filing or tonight.'
 
 export function WhatWeHavePage({ person }: { person: string | null }) {
   const { people, error: peopleError, reload: reloadPeople } = usePeopleList()
@@ -40,6 +36,10 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
   const current = person ?? first
   const { summary, error, reload } = useSummary(current)
   const [checklist, setChecklist] = useState(false)
+  // Set when the person moved to another page: once it has loaded, focus goes to the title, which
+  // names them, so a screen reader hears who the page is for.
+  const moved = useRef(false)
+  const title = useRef<HTMLHeadingElement>(null)
   const [pdfNote, setPdf] = useState<{ person: string; ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
@@ -47,6 +47,22 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
       navigate(hrefFor({ name: 'what', person: first }), { replace: true })
     }
   }, [person, first])
+
+  useEffect(() => {
+    if (moved.current && summary !== null && summary.person_id === current) {
+      moved.current = false
+      title.current?.focus()
+    }
+  }, [summary, current])
+
+  function go(event: MouseEvent<HTMLAnchorElement>, href: string): void {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return
+    }
+    event.preventDefault()
+    moved.current = href !== hrefFor({ name: 'what', person: current ?? '' })
+    navigate(href)
+  }
 
   // A line about the last Show the PDF belongs to the page it was for.
   const pdf = pdfNote !== null && pdfNote.person === current ? pdfNote : null
@@ -62,6 +78,7 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
       const next = order[at + (event.key === ']' ? 1 : -1)]
       if (at === -1 || next === undefined) return
       event.preventDefault()
+      moved.current = true
       navigate(hrefFor({ name: 'what', person: next }))
     }
     document.addEventListener('keydown', onKey)
@@ -114,7 +131,9 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
   return (
     <>
       <div className="have-title">
-        <h1 tabIndex={-1}>What we have</h1>
+        <h1 tabIndex={-1} ref={title}>
+          What we have{summary !== null && `: ${summary.name}`}
+        </h1>
         {summary !== null && (
           <button type="button" className="link-button" onClick={() => setChecklist(true)}>
             Edit checklist
@@ -180,15 +199,19 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
       )}
       {summary !== null && (
         <div className="have-pdf">
-          <p className="have-path">{summary.pdf_path}</p>
+          {summary.pdf_exists && <p className="have-path">{summary.pdf_path}</p>}
           <div className="have-pdf-line">
-            <button
-              type="button"
-              className="button"
-              onClick={() => void showPdf(summary.person_id)}
-            >
-              Show the PDF
-            </button>
+            {summary.pdf_exists ? (
+              <button
+                type="button"
+                className="button"
+                onClick={() => void showPdf(summary.person_id)}
+              >
+                Show the PDF
+              </button>
+            ) : (
+              <p className="have-muted">{NO_PDF}</p>
+            )}
             {pdf !== null &&
               (pdf.ok ? (
                 <output className="reveal-note">{pdf.text}</output>

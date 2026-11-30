@@ -126,6 +126,21 @@ describe('the areas', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
+  test('identifiers are set in mono from the API flag, not from the dots', async () => {
+    const odd = {
+      ...PASSPORT,
+      key_details: [
+        { label: 'number', value: 'P1234567', identifier: true },
+        { label: 'holder', value: '\u2022\u2022\u2022\u2022 not one', identifier: false },
+      ],
+    }
+    show('p1', {
+      summaries: { p1: summary({ attention: [], groups: [{ area: 'identity', rows: [odd] }] }) },
+    })
+    expect(await screen.findByText('P1234567')).toHaveClass('identifier')
+    expect(screen.getByText('\u2022\u2022\u2022\u2022 not one')).not.toHaveClass('identifier')
+  })
+
   test('a note that is empty reads as a dash', async () => {
     show('p1')
     const identity = await screen.findByRole('region', { name: 'Identity' })
@@ -247,6 +262,36 @@ describe('choosing whose page', () => {
   })
 })
 
+describe('moving between people', () => {
+  const two = {
+    p1: summary(),
+    p2: summary({ person_id: 'p2', name: 'Kavita Rao', attention: [] }),
+  }
+
+  test('] moves focus to the title, which names the new person', async () => {
+    show('p1', { summaries: two })
+    await screen.findByRole('region', { name: 'Needs attention' })
+    await userEvent.setup().keyboard(']')
+    const title = await screen.findByRole('heading', { level: 1, name: 'What we have: Kavita Rao' })
+    await waitFor(() => expect(title).toHaveFocus())
+    expect(title).toHaveAttribute('tabindex', '-1')
+  })
+
+  test('a click on a name does the same', async () => {
+    show('p1', { summaries: two })
+    await screen.findByRole('region', { name: 'Needs attention' })
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Kavita Rao' }))
+    const title = await screen.findByRole('heading', { level: 1, name: 'What we have: Kavita Rao' })
+    await waitFor(() => expect(title).toHaveFocus())
+  })
+
+  test('opening the page does not take focus', async () => {
+    show('p1', { summaries: two })
+    await screen.findByRole('heading', { level: 1, name: 'What we have: Ravi Kumar Rao' })
+    expect(document.body).toHaveFocus()
+  })
+})
+
 describe('states', () => {
   test('says so, with Try again, when the page cannot be read', async () => {
     let fail = true
@@ -294,6 +339,23 @@ describe('Show the PDF', () => {
     })
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Show the PDF' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(detail)
+  })
+
+  test('with no PDF yet, one muted line stands in for the button', async () => {
+    show('p1', { summaries: { p1: summary({ pdf_exists: false }) } })
+    expect(
+      await screen.findByText(
+        'No What we have page yet. It is written after the next filing or tonight.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show the PDF' })).toBeNull()
+    expect(screen.queryByText(/What we have\.pdf/)).toBeNull()
+  })
+
+  test('with a PDF, the button shows and the no-page line does not', async () => {
+    show('p1')
+    expect(await screen.findByRole('button', { name: 'Show the PDF' })).toBeInTheDocument()
+    expect(screen.queryByText(/No What we have page yet/)).toBeNull()
   })
 
   test('there is no primary button on the page', async () => {

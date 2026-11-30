@@ -392,7 +392,7 @@ describe('What we have', () => {
     open('/what-we-have/p2')
     render(<App />)
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'What we have' }),
+      await screen.findByRole('heading', { level: 1, name: /^What we have/ }),
     ).toBeInTheDocument()
     await vi.waitFor(() =>
       expect(document.title).toBe('What we have: Kavita Rao - Household vault'),
