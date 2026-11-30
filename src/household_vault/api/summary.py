@@ -3,7 +3,8 @@ each person should have, and how many days ahead counts as running out)."""
 
 from datetime import date
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 
 from household_vault.api.models import (
     ChecklistIO,
@@ -14,8 +15,10 @@ from household_vault.api.models import (
     SummaryRowOut,
     SummarySettingsIO,
 )
+from household_vault.api.pages import NOT_HERE, NOT_OPENED, _hostname, is_mac_request
 from household_vault.app_state import AppState
 from household_vault.doctypes import AREA, DocType
+from household_vault.reveal import RevealFailed
 from household_vault.search.vocab import TYPE_LABELS
 from household_vault.summary.checklist import (
     WINDOW_KEY,
@@ -30,8 +33,11 @@ from household_vault.summary.model import (
     summarise,
     valid_owner_ids,
 )
+from household_vault.summary.pdf import summary_path
+from household_vault.vaultroot import VaultPathError
 
 NO_PERSON = "That person is not in the household."
+NO_PDF = "No What we have page yet. It is written after the next filing or tonight."
 
 
 def _row(r: Row) -> SummaryRowOut:
@@ -41,16 +47,20 @@ def _row(r: Row) -> SummaryRowOut:
         type_label=TYPE_LABELS[r.doc_type],
         area=r.area.value,
         status=r.status,
-        key_details=[KeyDetailOut(label=k, value=v) for k, v in r.key_details],
+        key_details=[
+            KeyDetailOut(label=k, value=v, identifier=k in r.identifier_labels)
+            for k, v in r.key_details
+        ],
         due=r.due,
         paper=r.paper,
         login=r.login,
         rel_path=r.rel_path,
         reason=r.reason,
+        date_missing=r.date_missing,
     )
 
 
-def summary_out(s: Summary) -> SummaryOut:
+def summary_out(s: Summary, pdf_path: str, pdf_exists: bool) -> SummaryOut:
     return SummaryOut(
         person_id=s.person_id,
         name=s.name,
@@ -58,6 +68,8 @@ def summary_out(s: Summary) -> SummaryOut:
         groups=[SummaryGroupOut(area=a.value, rows=[_row(r) for r in rs]) for a, rs in s.groups],
         window_days=s.window_days,
         generated=s.generated,
+        pdf_path=pdf_path,
+        pdf_exists=pdf_exists,
     )
 
 
@@ -71,7 +83,32 @@ def add_summary_routes(app: FastAPI, state: AppState) -> None:
     def what_we_have(person_id: str) -> SummaryOut:
         if person_id not in valid_owner_ids(store):
             raise HTTPException(404, NO_PERSON)
-        return summary_out(summarise(store, person_id, today(), load_summary_settings(store)))
+        summary = summarise(store, person_id, today(), load_summary_settings(store))
+        rel = summary_path(person_id, store.household())
+        try:
+            exists = state.vault.exists(rel)
+        except VaultPathError:
+            exists = False
+        return summary_out(summary, rel, exists)
+
+    @app.post("/v1/people/{person_id}/what-we-have/reveal", response_model=None)
+    def reveal_what_we_have(person_id: str, request: Request) -> Response:
+        if person_id not in valid_owner_ids(store):
+            raise HTTPException(404, NO_PERSON)
+        if not is_mac_request(_hostname(request.headers.get("host", ""))):
+            return JSONResponse(status_code=409, content={"detail": NOT_HERE})
+        try:
+            rel = summary_path(person_id, store.household())
+            if not state.vault.exists(rel):
+                raise HTTPException(404, NO_PDF)
+            target = state.vault.path(rel)
+        except VaultPathError:
+            raise HTTPException(404, NO_PDF) from None
+        try:
+            state.revealer.reveal(target)
+        except RevealFailed:
+            return JSONResponse(status_code=409, content={"detail": NOT_OPENED})
+        return Response(status_code=204)
 
     @app.get("/v1/settings/checklist")
     def get_checklist() -> ChecklistOut:

@@ -17,6 +17,8 @@ function api(replies: Replies = {}) {
     if (call.path === '/v1/needs-a-look') return { body: [] }
     if (call.path === '/v1/people') return { body: PEOPLE }
     if (call.path.endsWith('/lines')) return replies.lines ?? { body: LINES }
+    if (call.path === '/v1/documents/doc-a/notes')
+      return { body: { paper: 'Steel cupboard', login: '' } }
     if (call.path === '/v1/documents/doc-a') return replies.doc ?? { body: document() }
     if (call.path.endsWith('/reveal')) return replies.reveal ?? { status: 204 }
     return undefined
@@ -155,7 +157,7 @@ describe('the page viewer', () => {
     expect(calls.some((c) => c.path === '/v1/documents/doc-a/reveal' && c.method === 'POST')).toBe(
       true,
     )
-    expect(screen.getByRole('status')).toHaveTextContent('Drive path copied')
+    expect(screen.getByText('Drive path copied')).toBeInTheDocument()
   })
 
   test('Download original is the raw file as an attachment', async () => {
@@ -396,4 +398,14 @@ test('the inspector is headed by the kind of document, with the file name as a c
   expect(within(panel).getByText(/2026-09-20 Health policy - Care Health\.pdf/)).toHaveClass(
     'inspector-path',
   )
+})
+
+test('the inspector holds the notes editor for this document', async () => {
+  open('/doc/doc-a')
+  api()
+  render(<App />)
+  const aside = await screen.findByRole('complementary', { name: 'About this file' })
+  await flush()
+  expect(within(aside).getByLabelText('Where the paper is')).toHaveValue('Steel cupboard')
+  expect(within(aside).getByLabelText('Where the login is')).toHaveValue('')
 })

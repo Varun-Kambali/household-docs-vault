@@ -16,6 +16,8 @@ import type {
   RowOut,
   SearchOut,
   SentenceOut,
+  SummaryOut,
+  SummaryRowOut,
 } from '../api/types.ts'
 
 export type Call = { method: string; path: string; body: unknown; signal: AbortSignal | null }
@@ -333,6 +335,102 @@ export function reminderSettings(over: Partial<ReminderSettingsOut> = {}): Remin
       passport_expiry: [{ months: 9 }],
       rent_end: [{ days: 60 }],
     },
+    ...over,
+  }
+}
+
+// What we have. The summary's own day is 2026-11-20 (`generated`), so "runs out in N days" and
+// "expired on" are worked out against it, not against the clock of the test.
+export function summaryRow(over: Partial<SummaryRowOut> = {}): SummaryRowOut {
+  return {
+    document_id: 'doc-a',
+    doc_type: 'health_policy',
+    type_label: 'health insurance policy',
+    area: 'insurance',
+    status: 'on file',
+    key_details: [
+      { label: 'insurer', value: 'Care Health', identifier: false },
+      { label: 'policy number', value: '\u2022\u2022\u2022\u2022 5525', identifier: true },
+    ],
+    due: '2028-01-10',
+    paper: '',
+    login: '',
+    rel_path: 'Ravi Kumar Rao/Insurance/2026-09-20 Health policy - Care Health.pdf',
+    reason: null,
+    date_missing: false,
+    ...over,
+  }
+}
+
+export const PASSPORT = summaryRow({
+  document_id: 'doc-pp',
+  doc_type: 'passport',
+  type_label: 'passport',
+  area: 'identity',
+  status: 'expired',
+  due: '2026-10-01',
+  reason: 'Expired',
+  key_details: [{ label: 'number', value: '\u2022\u2022\u2022\u2022 4567', identifier: true }],
+  rel_path: 'Ravi Kumar Rao/Identity/Passport.pdf',
+  paper: 'Steel cupboard, top shelf',
+  login: 'Use the mobile number',
+})
+export const LICENCE = summaryRow({
+  document_id: 'doc-dl',
+  doc_type: 'driving_licence',
+  type_label: 'driving licence',
+  area: 'identity',
+  status: 'running out',
+  due: '2026-12-15',
+  reason: 'Runs out in 25 days',
+  key_details: [],
+  rel_path: 'Ravi Kumar Rao/Identity/Driving licence.pdf',
+})
+export const PAN_MISSING = summaryRow({
+  document_id: null,
+  doc_type: 'pan',
+  type_label: 'PAN card',
+  area: 'identity',
+  status: 'missing',
+  due: null,
+  reason: 'Not on file',
+  key_details: [],
+  rel_path: null,
+})
+export const NO_NOMINEE = summaryRow({
+  document_id: 'doc-lp',
+  doc_type: 'life_policy',
+  type_label: 'life insurance policy',
+  status: 'on file',
+  due: '2030-03-01',
+  reason: 'No nominee found',
+  key_details: [],
+  rel_path: 'Ravi Kumar Rao/Insurance/Life policy.pdf',
+})
+export const ON_FILE = summaryRow()
+export const UNDATED = summaryRow({
+  document_id: 'doc-ud',
+  doc_type: 'vehicle_policy',
+  type_label: 'vehicle insurance policy',
+  due: null,
+  date_missing: true,
+  key_details: [],
+  rel_path: 'Ravi Kumar Rao/Insurance/Vehicle policy.pdf',
+})
+
+export function summary(over: Partial<SummaryOut> = {}): SummaryOut {
+  return {
+    person_id: 'p1',
+    name: 'Ravi Kumar Rao',
+    attention: [PASSPORT, LICENCE, PAN_MISSING, NO_NOMINEE],
+    groups: [
+      { area: 'insurance', rows: [ON_FILE, UNDATED, NO_NOMINEE] },
+      { area: 'identity', rows: [LICENCE, PASSPORT, PAN_MISSING] },
+    ],
+    window_days: 60,
+    generated: '2026-11-20',
+    pdf_path: 'Ravi Kumar Rao/Ravi Kumar Rao - What we have.pdf',
+    pdf_exists: true,
     ...over,
   }
 }

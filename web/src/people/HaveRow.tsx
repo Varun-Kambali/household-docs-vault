@@ -1,0 +1,102 @@
+// One document on What we have, in the words of the Status table (design-system
+// pages/coming-up.md). The kind of document opens it in the viewer; a missing one has no link.
+import type { MouseEvent } from 'react'
+
+import type { SummaryRowOut } from '../api/types.ts'
+import { navigate } from '../app/location.ts'
+import { hrefFor } from '../app/route.ts'
+import { dueWords } from '../common/dueWords.ts'
+import { StatusLine } from '../common/StatusLine.tsx'
+
+const NO_NOMINEE = /no nominee found/i
+
+function open(event: MouseEvent<HTMLAnchorElement>, href: string): void {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  navigate(href)
+}
+
+export function Status({ row, today }: { row: SummaryRowOut; today: string }) {
+  let line
+  if (row.status === 'missing') line = <StatusLine kind="missing" text="Not on file" />
+  else if ((row.status === 'expired' || row.status === 'running out') && row.due !== null) {
+    const words = dueWords(row.due, today)
+    line = <StatusLine kind={words.kind} text={words.text} />
+  } else if (row.status === 'expired') line = <StatusLine kind="expired" text="Expired" />
+  else if (row.status === 'running out') line = <StatusLine kind="running" text="Runs out soon" />
+  else line = <StatusLine kind="on-file" text="On file" />
+  return (
+    <>
+      {line}
+      {row.date_missing && <span className="have-muted">Date not found</span>}
+      {row.reason !== null && NO_NOMINEE.test(row.reason) && (
+        <StatusLine kind="no-nominee" text="No nominee found" />
+      )}
+    </>
+  )
+}
+
+// The API names a kind in the middle of a sentence ("passport"); a row starts with it.
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+export function KindLink({ row }: { row: SummaryRowOut }) {
+  const name = capital(row.type_label)
+  if (row.document_id === null) return <span className="have-kind">{name}</span>
+  const href = hrefFor({ name: 'doc', id: row.document_id, page: 0, lines: null })
+  return (
+    <a className="have-kind" href={href} onClick={(event) => open(event, href)}>
+      {name}
+    </a>
+  )
+}
+
+function Pair({
+  label,
+  value,
+  identifier = false,
+}: {
+  label: string
+  value: string
+  identifier?: boolean
+}) {
+  const empty = value.trim() === ''
+  return (
+    <div className="have-pair">
+      <dt>{label}</dt>
+      <dd className={empty ? 'have-muted' : identifier ? 'identifier' : undefined}>
+        {empty ? '-' : value}
+      </dd>
+    </div>
+  )
+}
+
+export function HaveRow({ row, today }: { row: SummaryRowOut; today: string }) {
+  const missing = row.document_id === null
+  return (
+    <li className="have-row">
+      <div className="have-main">
+        <KindLink row={row} />
+        {row.rel_path !== null && <p className="have-path">{row.rel_path}</p>}
+      </div>
+      <p className="have-status">
+        <Status row={row} today={today} />
+      </p>
+      {!missing && (
+        <dl className="have-details">
+          {row.key_details.map((detail) => (
+            <Pair
+              key={detail.label}
+              label={capital(detail.label)}
+              value={detail.value}
+              identifier={detail.identifier}
+            />
+          ))}
+          <Pair label="Where the paper is" value={row.paper} />
+          <Pair label="Where the login is" value={row.login} />
+        </dl>
+      )}
+    </li>
+  )
+}

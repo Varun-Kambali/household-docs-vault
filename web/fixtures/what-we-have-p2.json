@@ -1,0 +1,61 @@
+{
+  "attention": [],
+  "generated": "2026-11-20",
+  "groups": [
+    {
+      "area": "identity",
+      "rows": [
+        {
+          "area": "identity",
+          "date_missing": false,
+          "doc_type": "passport",
+          "document_id": "kp",
+          "due": "2031-06-30",
+          "key_details": [
+            {
+              "identifier": true,
+              "label": "number",
+              "value": "\u2022\u2022\u2022\u2022 4321"
+            },
+            {
+              "identifier": false,
+              "label": "expiry date",
+              "value": "30 Jun 2031"
+            }
+          ],
+          "login": "",
+          "paper": "",
+          "reason": null,
+          "rel_path": "Ravi Kumar Rao/Insurance/kp.pdf",
+          "status": "on file",
+          "type_label": "passport"
+        },
+        {
+          "area": "identity",
+          "date_missing": false,
+          "doc_type": "aadhaar",
+          "document_id": "ka",
+          "due": null,
+          "key_details": [
+            {
+              "identifier": true,
+              "label": "number",
+              "value": "\u2022\u2022\u2022\u2022 2345"
+            }
+          ],
+          "login": "",
+          "paper": "Locker at the bank",
+          "reason": null,
+          "rel_path": "Ravi Kumar Rao/Insurance/ka.pdf",
+          "status": "on file",
+          "type_label": "Aadhaar card"
+        }
+      ]
+    }
+  ],
+  "name": "Kavita Rao",
+  "pdf_exists": true,
+  "pdf_path": "Kavita Rao/Kavita Rao - What we have.pdf",
+  "person_id": "p2",
+  "window_days": 60
+}

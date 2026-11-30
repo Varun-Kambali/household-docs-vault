@@ -24,6 +24,11 @@
 // - GET /v1/coming-up answers reminders dated from today (overdue, this week, three months, one
 //   added by hand) and GET /v1/settings/reminders the recorded settings; comingempty answers an
 //   empty list and comingdown a refusal. Their writes get plain successes.
+// - GET /v1/people/<p1..p4|home>/what-we-have answers the recorded pages (Ravi: expired, running
+//   out, no nominee found, a date not found and a PAN card not on file; Kavita: all on file; Kiran
+//   and Suresh: nothing; Home: a rent agreement), its Show the PDF answers that it is not on the
+//   Mac, and havedown refuses the pages. The checklist and the running-out window answer the
+//   recorded settings, and their writes and a viewer note's write answer what was sent.
 // - Paths of the app answer with the app page and the CSP the API sends; any other /v1 path is 404.
 
 import { readFile } from 'node:fs/promises'
@@ -63,6 +68,7 @@ type Scenario =
   | 'failed'
   | 'comingempty'
   | 'comingdown'
+  | 'havedown'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -75,6 +81,7 @@ const SCENARIOS: Scenario[] = [
   'failed',
   'comingempty',
   'comingdown',
+  'havedown',
 ]
 const DOCS = ['doc-photo', 'doc-pdf']
 const DAY_MS = 86_400_000
@@ -228,7 +235,12 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     readFile(path.join(FIXTURES, name), 'utf8')
   const notFile = JSON.stringify({ detail: 'That file is not available.' })
 
-  type Body = { prompt?: string; full?: boolean; change?: unknown; query?: { areas?: string[] } }
+  type Body = {
+    prompt?: string
+    full?: boolean
+    change?: unknown
+    query?: { areas?: string[] }
+  }
 
   async function readBody(request: IncomingMessage): Promise<Body> {
     const chunks: Buffer[] = []
@@ -270,6 +282,32 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (scenario === 'comingdown') return send(response, 500, TYPES['.json']!, refusal)
       if (request.method === 'PUT') await readBody(request)
       return send(response, 200, TYPES['.json']!, await recorded('reminder-settings.json'))
+    }
+    const person = /^\/v1\/people\/([\w-]+)\/what-we-have(\/reveal)?$/.exec(pathname)
+    if (person !== null) {
+      if (scenario === 'havedown') return send(response, 500, TYPES['.json']!, refusal)
+      const [, who = '', reveal] = person
+      if (reveal !== undefined) {
+        const detail =
+          'Show in folder works on the Mac itself, so the Drive path was copied instead.'
+        return send(response, 409, TYPES['.json']!, JSON.stringify({ detail }))
+      }
+      const found = await recorded(`what-we-have-${who}.json`).catch(() => null)
+      if (found === null)
+        return send(
+          response,
+          404,
+          TYPES['.json']!,
+          JSON.stringify({ detail: 'That person is not in the household.' }),
+        )
+      return send(response, 200, TYPES['.json']!, found)
+    }
+    if (pathname === '/v1/settings/checklist' || pathname === '/v1/settings/summary') {
+      const body = request.method === 'PUT' ? JSON.stringify(await readBody(request)) : null
+      const file = pathname.endsWith('checklist')
+        ? 'settings-checklist.json'
+        : 'settings-summary.json'
+      return send(response, 200, TYPES['.json']!, body ?? (await recorded(file)))
     }
     if (request.method === 'DELETE' && pathname.startsWith('/v1/reminders/'))
       return send(response, 204, TYPES['.json']!, '')
@@ -358,6 +396,11 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const [, id = '', rest = ''] = doc
       if (!DOCS.includes(id)) return send(response, 404, TYPES['.json']!, notFile)
       if (rest === '') return send(response, 200, TYPES['.json']!, await recorded(`${id}.json`))
+      if (rest === 'notes') {
+        if (request.method === 'PUT')
+          return send(response, 200, TYPES['.json']!, JSON.stringify(await readBody(request)))
+        return send(response, 200, TYPES['.json']!, await recorded(`notes-${id}.json`))
+      }
       if (rest === 'reveal') {
         const detail =
           'Show in folder works on the Mac itself, so the Drive path was copied instead.'

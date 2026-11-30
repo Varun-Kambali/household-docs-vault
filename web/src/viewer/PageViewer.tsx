@@ -15,6 +15,7 @@ import { usePageTitle } from '../common/usePageTitle.ts'
 import { useInView } from '../common/useInView.ts'
 import { useLines } from '../common/useLines.ts'
 import { useReveal } from '../common/useReveal.ts'
+import { NotesEditor } from './NotesEditor.tsx'
 import { Outlines } from './Outlines.tsx'
 import { parseLines } from './lines.ts'
 import { useDocument } from './useDocument.ts'
@@ -248,6 +249,7 @@ export function PageViewer({
                   {revealed.text}
                 </p>
               )}
+              <NotesEditor documentId={loaded.doc.id} />
               <Fields doc={loaded.doc} answered={field} />
             </aside>
           </div>

@@ -384,6 +384,7 @@ class ReminderSettingsOut(BaseModel):
 class KeyDetailOut(BaseModel):
     label: str
     value: str
+    identifier: bool
 
 
 class SummaryRowOut(BaseModel):
@@ -398,6 +399,7 @@ class SummaryRowOut(BaseModel):
     login: str
     rel_path: str | None
     reason: str | None
+    date_missing: bool
 
 
 class SummaryGroupOut(BaseModel):
@@ -412,6 +414,8 @@ class SummaryOut(BaseModel):
     groups: list[SummaryGroupOut]
     window_days: int
     generated: date
+    pdf_path: str
+    pdf_exists: bool
 
 
 class ChecklistIO(Strict):

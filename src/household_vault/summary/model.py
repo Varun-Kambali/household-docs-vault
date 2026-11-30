@@ -15,7 +15,7 @@ from household_vault.schemas import SCHEMAS
 from household_vault.schemas._coerce import field_kind, parse_amount, parse_date
 from household_vault.schemas.parse import mask_card_shapes
 from household_vault.search.answer import format_amount, format_date
-from household_vault.search.vocab import FIELD_LABELS, KEY_FIELDS, TYPE_LABELS
+from household_vault.search.vocab import DATE_ROLES, FIELD_LABELS, KEY_FIELDS, TYPE_LABELS
 from household_vault.summary.checklist import DEFAULT_WINDOW, load_checklist, load_window
 
 Status = Literal["on file", "running out", "expired", "missing"]
@@ -56,6 +56,8 @@ class Row:
     login: str
     rel_path: str | None
     reason: str | None = None
+    date_missing: bool = False
+    identifier_labels: frozenset[str] = frozenset()  # key detail labels shown in last-four form
 
 
 @dataclass(frozen=True)
@@ -142,13 +144,28 @@ def mask_text(text: str, doc: DocumentRow) -> str:
     return text
 
 
-def _key_details(doc: DocumentRow) -> list[tuple[str, str]]:
+def _key_details(doc: DocumentRow) -> tuple[list[tuple[str, str]], frozenset[str]]:
+    """The key details, and which of their labels hold an identifier (so the page can set them in
+    the mono stack without guessing from the text)."""
     out: list[tuple[str, str]] = []
+    ids: set[str] = set()
     for name in KEY_FIELDS.get(doc.doc_type, ()):
         text = _show(doc, name, doc.fields.get(name))
         if text is not None:
-            out.append((FIELD_LABELS.get(name, name.replace("_", " ")), text))
-    return out
+            label = FIELD_LABELS.get(name, name.replace("_", " "))
+            out.append((label, text))
+            if _is_identifier(doc, name):
+                ids.add(label)
+    return out, frozenset(ids)
+
+
+def _has_date_role(kind: DocType) -> bool:
+    """True when `due_of` looks for a date on this type: warranty parts, a card's expiry, or an
+    expiry or renewal role."""
+    roles = DATE_ROLES.get(kind, {})
+    return kind in (DocType.warranty_card, DocType.card_front) or bool(
+        roles.get("expiry") or roles.get("renewal")
+    )
 
 
 def _status(due: date | None, today: date, window: int) -> tuple[Status, str | None]:
@@ -186,9 +203,11 @@ def summarise(store: Store, person_id: str, today: date, settings: SummarySettin
             note = "No nominee found"
             reason = note if reason is None else f"{reason}; {note.lower()}"
         notes = store.notes_of(doc.id)
+        details, identifiers = _key_details(doc)
         rows.append(
-            Row(doc.id, doc.doc_type, Area(doc.area), status, _key_details(doc), due,
-                mask_text(notes.paper, doc), mask_text(notes.login, doc), doc.rel_path, reason)
+            Row(doc.id, doc.doc_type, Area(doc.area), status, details, due,
+                mask_text(notes.paper, doc), mask_text(notes.login, doc), doc.rel_path, reason,
+                due is None and _has_date_role(doc.doc_type), identifiers)
         )  # fmt: skip
     have = {r.doc_type for r in rows}
     for kind in settings.checklist.get(person_id, []):

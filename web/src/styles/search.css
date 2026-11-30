@@ -410,3 +410,40 @@ a.button {
 .answer .sentence {
   margin-block-start: var(--space-3);
 }
+
+/* The notes in the viewer's inspector: where the paper is, where the login is. */
+.notes {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.notes-field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.notes-field label {
+  font-weight: var(--weight-strong);
+}
+
+.notes-field input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.notes-left,
+.notes-field .region-error {
+  margin: 0;
+}
+
+/* The line keeps its height, so "Saved" appearing moves nothing. */
+.notes-saved {
+  display: block;
+  min-height: calc(var(--text-caption) * var(--text-caption-line));
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}

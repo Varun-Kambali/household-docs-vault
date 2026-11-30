@@ -321,3 +321,23 @@ def test_a_cvv_after_a_card_number_is_masked_with_it(store):
 
 def test_a_short_number_in_a_note_stays(store):
     assert _paper(store, "shelf 2, room 14") == "shelf 2, room 14"
+
+
+def test_date_missing_is_true_only_for_a_dated_type_whose_date_was_not_found(store):
+    add_doc(store, "bad", "passport", {"expiry_date": "junk"}, ["x"])
+    add_doc(store, "ok", "driving_licence", {"expiry_date": "2030-01-10"}, ["x"])
+    add_doc(store, "inv", "tax_invoice", {"seller": "Croma"}, ["x"])
+    add_doc(
+        store,
+        "w",
+        "warranty_card",
+        {"purchase_date": "junk", "warranty_parts": [{"part": "All", "years": 2}]},
+        ["x"],
+    )
+    add_doc(store, "card", "card_front", {"expiry": "??"}, ["x"])
+    s = summarise(store, "p1", TODAY, SummarySettings(checklist={"p1": [DocType.pan]}))
+    got = {r.document_id: r for g in s.groups for r in g[1]}
+    assert got["bad"].date_missing and got["w"].date_missing and got["card"].date_missing
+    assert not got["ok"].date_missing and not got["inv"].date_missing
+    missing = next(r for r in s.attention if r.status == "missing")
+    assert not missing.date_missing

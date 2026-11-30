@@ -106,7 +106,7 @@
   color: var(--color-text);
 }
 
-.status-past {
+.status-expired {
   color: var(--color-danger);
 }
 

@@ -1,0 +1,285 @@
+{
+  "attention": [
+    {
+      "area": "identity",
+      "date_missing": false,
+      "doc_type": "passport",
+      "document_id": "pp",
+      "due": "2026-10-01",
+      "key_details": [
+        {
+          "identifier": true,
+          "label": "number",
+          "value": "\u2022\u2022\u2022\u2022 4567"
+        },
+        {
+          "identifier": false,
+          "label": "expiry date",
+          "value": "1 Oct 2026"
+        }
+      ],
+      "login": "Use the mobile number",
+      "paper": "Steel cupboard, top shelf",
+      "reason": "Expired",
+      "rel_path": "Ravi Kumar Rao/Insurance/pp.pdf",
+      "status": "expired",
+      "type_label": "passport"
+    },
+    {
+      "area": "identity",
+      "date_missing": false,
+      "doc_type": "driving_licence",
+      "document_id": "dl",
+      "due": "2026-12-15",
+      "key_details": [
+        {
+          "identifier": true,
+          "label": "number",
+          "value": "\u2022\u2022\u2022\u2022 5678"
+        },
+        {
+          "identifier": false,
+          "label": "expiry date",
+          "value": "15 Dec 2026"
+        }
+      ],
+      "login": "",
+      "paper": "",
+      "reason": "Runs out in 25 days",
+      "rel_path": "Ravi Kumar Rao/Insurance/dl.pdf",
+      "status": "running out",
+      "type_label": "driving licence"
+    },
+    {
+      "area": "identity",
+      "date_missing": false,
+      "doc_type": "pan",
+      "document_id": null,
+      "due": null,
+      "key_details": [],
+      "login": "",
+      "paper": "",
+      "reason": "Not on file",
+      "rel_path": null,
+      "status": "missing",
+      "type_label": "PAN card"
+    },
+    {
+      "area": "insurance",
+      "date_missing": false,
+      "doc_type": "life_policy",
+      "document_id": "lp",
+      "due": "2030-03-01",
+      "key_details": [
+        {
+          "identifier": false,
+          "label": "insurer",
+          "value": "Star Union"
+        },
+        {
+          "identifier": true,
+          "label": "policy number",
+          "value": "\u2022\u2022\u2022\u2022 9182"
+        },
+        {
+          "identifier": false,
+          "label": "end date",
+          "value": "1 Mar 2030"
+        }
+      ],
+      "login": "",
+      "paper": "",
+      "reason": "No nominee found",
+      "rel_path": "Ravi Kumar Rao/Insurance/lp.pdf",
+      "status": "on file",
+      "type_label": "life insurance policy"
+    }
+  ],
+  "generated": "2026-11-20",
+  "groups": [
+    {
+      "area": "insurance",
+      "rows": [
+        {
+          "area": "insurance",
+          "date_missing": false,
+          "doc_type": "health_policy",
+          "document_id": "hp",
+          "due": "2028-01-10",
+          "key_details": [
+            {
+              "identifier": false,
+              "label": "insurer",
+              "value": "Care Health"
+            },
+            {
+              "identifier": true,
+              "label": "policy number",
+              "value": "\u2022\u2022\u2022\u2022 5525"
+            },
+            {
+              "identifier": false,
+              "label": "end date",
+              "value": "10 Jan 2028"
+            }
+          ],
+          "login": "",
+          "paper": "Blue file, second drawer",
+          "reason": null,
+          "rel_path": "Ravi Kumar Rao/Insurance/hp.pdf",
+          "status": "on file",
+          "type_label": "health insurance policy"
+        },
+        {
+          "area": "insurance",
+          "date_missing": false,
+          "doc_type": "life_policy",
+          "document_id": "lp",
+          "due": "2030-03-01",
+          "key_details": [
+            {
+              "identifier": false,
+              "label": "insurer",
+              "value": "Star Union"
+            },
+            {
+              "identifier": true,
+              "label": "policy number",
+              "value": "\u2022\u2022\u2022\u2022 9182"
+            },
+            {
+              "identifier": false,
+              "label": "end date",
+              "value": "1 Mar 2030"
+            }
+          ],
+          "login": "",
+          "paper": "",
+          "reason": "No nominee found",
+          "rel_path": "Ravi Kumar Rao/Insurance/lp.pdf",
+          "status": "on file",
+          "type_label": "life insurance policy"
+        },
+        {
+          "area": "insurance",
+          "date_missing": true,
+          "doc_type": "vehicle_policy",
+          "document_id": "vp",
+          "due": null,
+          "key_details": [
+            {
+              "identifier": false,
+              "label": "insurer",
+              "value": "Tata AIG"
+            },
+            {
+              "identifier": false,
+              "label": "end date",
+              "value": "next April"
+            }
+          ],
+          "login": "",
+          "paper": "",
+          "reason": null,
+          "rel_path": "Ravi Kumar Rao/Insurance/vp.pdf",
+          "status": "on file",
+          "type_label": "vehicle insurance policy"
+        }
+      ]
+    },
+    {
+      "area": "identity",
+      "rows": [
+        {
+          "area": "identity",
+          "date_missing": false,
+          "doc_type": "passport",
+          "document_id": "pp",
+          "due": "2026-10-01",
+          "key_details": [
+            {
+              "identifier": true,
+              "label": "number",
+              "value": "\u2022\u2022\u2022\u2022 4567"
+            },
+            {
+              "identifier": false,
+              "label": "expiry date",
+              "value": "1 Oct 2026"
+            }
+          ],
+          "login": "Use the mobile number",
+          "paper": "Steel cupboard, top shelf",
+          "reason": "Expired",
+          "rel_path": "Ravi Kumar Rao/Insurance/pp.pdf",
+          "status": "expired",
+          "type_label": "passport"
+        },
+        {
+          "area": "identity",
+          "date_missing": false,
+          "doc_type": "driving_licence",
+          "document_id": "dl",
+          "due": "2026-12-15",
+          "key_details": [
+            {
+              "identifier": true,
+              "label": "number",
+              "value": "\u2022\u2022\u2022\u2022 5678"
+            },
+            {
+              "identifier": false,
+              "label": "expiry date",
+              "value": "15 Dec 2026"
+            }
+          ],
+          "login": "",
+          "paper": "",
+          "reason": "Runs out in 25 days",
+          "rel_path": "Ravi Kumar Rao/Insurance/dl.pdf",
+          "status": "running out",
+          "type_label": "driving licence"
+        },
+        {
+          "area": "identity",
+          "date_missing": false,
+          "doc_type": "aadhaar",
+          "document_id": "aa",
+          "due": null,
+          "key_details": [
+            {
+              "identifier": true,
+              "label": "number",
+              "value": "\u2022\u2022\u2022\u2022 1234"
+            }
+          ],
+          "login": "",
+          "paper": "",
+          "reason": null,
+          "rel_path": "Ravi Kumar Rao/Insurance/aa.pdf",
+          "status": "on file",
+          "type_label": "Aadhaar card"
+        },
+        {
+          "area": "identity",
+          "date_missing": false,
+          "doc_type": "pan",
+          "document_id": null,
+          "due": null,
+          "key_details": [],
+          "login": "",
+          "paper": "",
+          "reason": "Not on file",
+          "rel_path": null,
+          "status": "missing",
+          "type_label": "PAN card"
+        }
+      ]
+    }
+  ],
+  "name": "Ravi Kumar Rao",
+  "pdf_exists": true,
+  "pdf_path": "Ravi Kumar Rao/Ravi Kumar Rao - What we have.pdf",
+  "person_id": "p1",
+  "window_days": 60
+}
