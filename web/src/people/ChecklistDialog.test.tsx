@@ -106,6 +106,33 @@ describe('ChecklistDialog', () => {
     await waitFor(() => expect(calls.filter((c) => c.method === 'PUT').length).toBeGreaterThan(0))
   })
 
+  test('when the second save fails the page still reloads and the dialog names the part', async () => {
+    const { calls, onSaved, onClose } = show((call) =>
+      call.method === 'PUT' && call.path === '/v1/settings/summary'
+        ? { status: 422, body: { detail: 'The window was refused.' } }
+        : undefined,
+    )
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Save' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('The checklist was saved, but the running-out window was not')
+    expect(alert).toHaveTextContent('The window was refused.')
+    expect(onSaved).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(calls.some((c) => c.method === 'PUT' && c.path === '/v1/settings/checklist')).toBe(true)
+  })
+
+  test('when the first save fails the page is not reloaded', async () => {
+    const { onSaved } = show((call) =>
+      call.method === 'PUT' && call.path === '/v1/settings/checklist'
+        ? { status: 422, body: { detail: 'Refused.' } }
+        : undefined,
+    )
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Refused.')
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
   test('a window outside 7 to 365 is refused before anything is sent', async () => {
     const { calls } = show()
     const user = userEvent.setup()

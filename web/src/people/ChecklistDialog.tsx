@@ -1,6 +1,6 @@
 // "Edit checklist": the kinds of paper this person (or Home) should have on file, as checkbox rows
 // grouped by area, and how many days ahead counts as "running out" for every page. Saving writes
-// both settings, then asks the page to read itself again. The PDF follows at the next filing or
+// both settings and asks the page to read itself again once the checklist is saved. The PDF follows at the next filing or
 // the nightly run, and the dialog says so.
 import { useEffect, useState, type FormEvent } from 'react'
 
@@ -99,19 +99,31 @@ function Form({
       .filter((kind) => ticked.has(kind))
     setBusy(true)
     setProblem(null)
+    const checklist = { ...read.checklist, [personId]: mine }
     try {
       await api<ChecklistOut>('/v1/settings/checklist', {
         method: 'PUT',
-        body: JSON.stringify({ checklist: { ...read.checklist, [personId]: mine } }),
+        body: JSON.stringify({ checklist }),
       })
+    } catch (reason) {
+      setProblem((reason as Error).message)
+      setBusy(false)
+      return
+    }
+    // The checklist is saved from here on: the page reads itself again whatever happens next, and a
+    // second try starts from what was saved.
+    setRead({ ...read, checklist })
+    onSaved()
+    try {
       await api<SummarySettingsIO>('/v1/settings/summary', {
         method: 'PUT',
         body: JSON.stringify({ window_days: window }),
       })
-      onSaved()
       onClose()
     } catch (reason) {
-      setProblem((reason as Error).message)
+      setProblem(
+        `The checklist was saved, but the running-out window was not: ${(reason as Error).message}`,
+      )
       setBusy(false)
     }
   }
