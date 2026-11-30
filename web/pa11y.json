@@ -758,6 +758,17 @@
       ]
     },
     {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fhome&view=desktop&screen=have-no-pdf",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .have-pdf .have-muted to be visible"
+      ]
+    },
+    {
       "url": "http://127.0.0.1:4173/__scenario/havedown?to=%2Fwhat-we-have%2Fp1&view=desktop&screen=have-error",
       "viewport": {
         "width": 1440,
@@ -826,6 +837,18 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .region-empty to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fhome&view=phone&screen=have-no-pdf",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .have-pdf .have-muted to be visible"
       ]
     },
     {
