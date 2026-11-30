@@ -794,6 +794,21 @@ class Store:
         return cur.lastrowid
 
     @_locked
+    def ensure_custom_reminder(self, doc_id: str, due: date, title: str) -> tuple[int, bool]:
+        """The custom reminder for this document and due date, made if it is not there yet.
+        Returns its id and whether this call made it. Select and insert happen under one hold of
+        the store lock, so two quick calls make one."""
+        with self.transaction():
+            found = self.conn.execute(
+                "select id from custom_reminders where document_id = ? and due = ?"
+                " order by id limit 1",
+                (doc_id, due.isoformat()),
+            ).fetchone()
+            if found is not None:
+                return int(found["id"]), False
+            return self.add_custom_reminder(doc_id, due, title), True
+
+    @_locked
     def custom_reminders(self) -> list[CustomReminder]:
         rows = self.conn.execute(
             "select id, document_id, due, title, created_at from custom_reminders order by due, id"

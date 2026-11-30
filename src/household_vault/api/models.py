@@ -338,6 +338,14 @@ class ReminderOut(BaseModel):
     custom: bool
 
 
+class RemindMeOut(ReminderOut):
+    """What Remind me answers: the reminder, its id for Undo, and whether this call made it. A
+    second ask for the same document and date answers the first one with created false."""
+
+    id: int
+    created: bool
+
+
 class ComingUpOut(BaseModel):
     reminders: list[ReminderOut]
     count_due_now: int

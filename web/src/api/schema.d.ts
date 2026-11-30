@@ -1177,6 +1177,43 @@ export interface components {
        */
       due: string
     }
+    /**
+     * RemindMeOut
+     * @description What Remind me answers: the reminder, its id for Undo, and whether this call made it. A
+     *     second ask for the same document and date answers the first one with created false.
+     */
+    RemindMeOut: {
+      /** Calendar Link */
+      calendar_link: string | null
+      /** Created */
+      created: boolean
+      /** Custom */
+      custom: boolean
+      /** Document Id */
+      document_id: string
+      /**
+       * Due
+       * Format: date
+       */
+      due: string
+      /**
+       * Fire
+       * Format: date
+       */
+      fire: string
+      /** Id */
+      id: number
+      /** Key */
+      key: string
+      /** Part */
+      part: string | null
+      /** Person Ids */
+      person_ids: string[]
+      /** Rule */
+      rule: string
+      /** Title */
+      title: string
+    }
     /** ReminderOut */
     ReminderOut: {
       /** Calendar Link */
@@ -2193,7 +2230,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['ReminderOut']
+          'application/json': components['schemas']['RemindMeOut']
         }
       }
       /** @description Validation Error */
