@@ -75,9 +75,14 @@ export function ListResults({
       </p>
       <ul className="list-rows" aria-label="Documents">
         {ordered.map((row) => {
+          const remindable = canRemind(row.date, today) || states.get(row.document_id)?.set != null
           const names = row.people.map((id) => people.get(id)).filter((name) => name !== undefined)
           return (
-            <li key={row.document_id} className="list-item" data-doc={row.document_id}>
+            <li
+              key={row.document_id}
+              className={remindable ? 'list-item has-remind' : 'list-item'}
+              data-doc={row.document_id}
+            >
               <a className="list-row" href={openRow(row)}>
                 <span className="list-date">
                   {row.date === null ? (
@@ -104,7 +109,7 @@ export function ListResults({
                   {row.rel_path}
                 </span>
               </a>
-              {(canRemind(row.date, today) || states.get(row.document_id)?.set != null) && (
+              {remindable && (
                 <RemindMe
                   doc={row.document_id}
                   docType={row.doc_type}

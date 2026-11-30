@@ -364,4 +364,11 @@ describe('Remind me on a list row', () => {
     area.remove()
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
   })
+
+  test('only a row that has the Remind me column wraps its path', () => {
+    replies()
+    draw([row({ document_id: 'a', date: '2026-12-20' }), row({ document_id: 'b', date: null })])
+    const items = [...document.querySelectorAll('.list-item')]
+    expect(items.map((i) => i.classList.contains('has-remind'))).toEqual([true, false])
+  })
 })

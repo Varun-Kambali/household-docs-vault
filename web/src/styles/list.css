@@ -116,7 +116,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   column-gap: var(--space-2);
+  min-height: var(--control-height);
   padding-inline: var(--space-3);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
@@ -130,6 +132,7 @@
 }
 
 .remind-note {
+  white-space: nowrap;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -158,14 +161,19 @@
   font-variant-numeric: tabular-nums;
 }
 
-.list-row > .list-path {
+.list-path {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+/* Only a row with the Remind me column is narrowed by it, so only its path wraps instead of
+   clipping. Other rows keep the ellipsis and the full path in the title. */
+.has-remind > .list-row > .list-path {
   overflow: visible;
   text-overflow: clip;
   white-space: normal;
   overflow-wrap: anywhere;
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
 }
 
 @media (hover: hover) {
@@ -198,6 +206,7 @@
   .list-remind {
     grid-column: 1;
     grid-row: 2;
+    min-height: var(--hit-target);
   }
 
   .list-remind .link-button {
