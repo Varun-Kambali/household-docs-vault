@@ -17,6 +17,9 @@ import { useRemindMe } from './useRemindMe.ts'
 // The API stops a list at this many rows (the default limit of Searcher.list in search/retrieve.py).
 export const LIST_LIMIT = 500
 
+const FIELDS = ['INPUT', 'SELECT', 'TEXTAREA']
+const editable = (el: HTMLElement): boolean =>
+  el.isContentEditable || el.closest('[contenteditable]:not([contenteditable="false"])') !== null
 const MAX_AHEAD_DAYS = 365 // the API's furthest Remind me
 
 // Remind me is offered for a date from tomorrow to a year ahead, the span the API accepts.
@@ -51,13 +54,13 @@ export function ListResults({
           ? item?.querySelector<HTMLElement>('.remind-link')
           : item?.querySelector<HTMLElement>('.list-row')
     target?.focus()
-  })
+  }, [states, takeFocus])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return
       const on = event.target instanceof HTMLElement ? event.target : null
-      if (on !== null && ['INPUT', 'SELECT', 'TEXTAREA'].includes(on.tagName)) return
+      if (on !== null && (FIELDS.includes(on.tagName) || editable(on))) return
       if (undoLatest()) event.preventDefault()
     }
     document.addEventListener('keydown', onKey)

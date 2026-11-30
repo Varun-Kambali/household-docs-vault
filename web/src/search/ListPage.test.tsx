@@ -8,6 +8,7 @@ import {
   PEOPLE,
   listOut,
   listQuery,
+  remindMade,
   row,
   search,
   sentence,
@@ -27,7 +28,7 @@ function api(replies: Replies = {}) {
     if (call.path === '/v1/needs-a-look') return { body: [] }
     if (call.path === '/v1/coming-up') return { body: { reminders: [], count_due_now: 0 } }
     if (call.method === 'POST' && call.path === '/v1/reminders')
-      return { body: { key: 'doc-a:custom::2026-12-20:c7' } }
+      return { body: remindMade({ key: 'doc-a:custom::2026-12-20:c7' }) }
     if (call.path === '/v1/people') return { body: PEOPLE }
     if (call.path === '/v1/search') {
       const full = (call.body as { full: boolean }).full

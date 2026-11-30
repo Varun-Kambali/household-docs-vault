@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { DueRefresh } from '../app/DueRefresh.ts'
-import { reminder, row, stubApi, type Call, type Reply } from '../test/api.ts'
+import { remindMade, row, stubApi, type Call, type Reply } from '../test/api.ts'
 import { ListResults } from './ListResults.tsx'
 
 // The fixed day of these tests is 2026-11-29 (a Sunday).
@@ -18,11 +18,10 @@ function replies(over: (call: Call) => Reply | undefined = () => undefined) {
     if (call.method === 'POST' && call.path === '/v1/reminders') {
       const body = call.body as { document_id: string; due: string }
       return {
-        body: reminder({
+        body: remindMade({
           key: `${body.document_id}:custom::${body.due}:c7`,
           document_id: body.document_id,
           due: body.due,
-          custom: true,
         }),
       }
     }
@@ -150,7 +149,7 @@ describe('Remind me on a list row', () => {
     await settle()
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
     expect(link).toHaveAttribute('aria-disabled', 'true')
-    release({ body: reminder({ key: 'doc-a:custom::2026-12-20:c7', due: '2026-12-20' }) })
+    release({ body: remindMade({ key: 'doc-a:custom::2026-12-20:c7', due: '2026-12-20' }) })
     await settle()
     expect(screen.getByText('Reminder set for 20 Dec 2026')).toBeInTheDocument()
   })
@@ -271,5 +270,98 @@ describe('Remind me on a list row', () => {
       vi.advanceTimersByTime(6_000)
     })
     expect(undo()).toBeInTheDocument()
+  })
+
+  test('Undo deletes by the id of its own row, not a fixed one', async () => {
+    let next = 7
+    const { calls } = stubApi((call) => {
+      if (call.method === 'POST' && call.path === '/v1/reminders') {
+        const body = call.body as { document_id: string; due: string }
+        const id = next++
+        return { body: remindMade({ id, document_id: body.document_id, due: body.due }) }
+      }
+      if (call.method === 'DELETE') return { status: 204 }
+      return undefined
+    })
+    draw([
+      row({ document_id: 'a', date: '2026-12-20' }),
+      row({ document_id: 'b', date: '2026-12-21' }),
+    ])
+    fireEvent.click(screen.getAllByRole('button', { name: /^Remind me/ })[0]!)
+    await settle()
+    fireEvent.click(screen.getAllByRole('button', { name: /^Remind me/ })[0]!)
+    await settle()
+    fireEvent.click(screen.getAllByRole('button', { name: /^Undo/ })[1]!)
+    await settle()
+    expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual([
+      '/v1/reminders/custom/8',
+    ])
+  })
+
+  test('an answer that says the reminder was already there shows it with no Undo', async () => {
+    const { calls } = replies((call) =>
+      call.method === 'POST' && call.path === '/v1/reminders'
+        ? { body: remindMade({ created: false, due: '2026-12-20' }) }
+        : undefined,
+    )
+    const refresh = draw()
+    const link = remind()!
+    link.focus()
+    await set()
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: /Health policy/ }))
+    expect(screen.getByText('Reminder already set for 20 Dec 2026')).toBeInTheDocument()
+    expect(undo()).toBeNull()
+    expect(remind()).toBeNull()
+    fireEvent.keyDown(document, { key: 'z', metaKey: true })
+    act(() => {
+      vi.advanceTimersByTime(10_000)
+    })
+    await settle()
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    expect(screen.getByText('Reminder already set for 20 Dec 2026')).toBeInTheDocument()
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  test('an Undo that fails after its ten seconds went does not bring Undo back', async () => {
+    let fail: (reply: Reply) => void = () => undefined
+    const held = new Promise<Reply>((resolve) => (fail = resolve))
+    replies((call) => (call.method === 'DELETE' ? held : undefined))
+    draw()
+    await set()
+    fireEvent.click(undo()!)
+    await settle()
+    act(() => {
+      vi.advanceTimersByTime(10_000)
+    })
+    fail({ status: 404, body: { detail: 'That reminder is not there.' } })
+    await settle()
+    expect(screen.getByRole('alert')).toHaveTextContent('That reminder is not there.')
+    expect(screen.getByText('Reminder set for 20 Dec 2026')).toBeInTheDocument()
+    expect(undo()).toBeNull()
+  })
+
+  test('an Undo that fails inside its window keeps Undo', async () => {
+    replies((call) =>
+      call.method === 'DELETE'
+        ? { status: 500, body: { detail: 'Something went wrong.' } }
+        : undefined,
+    )
+    draw()
+    await set()
+    fireEvent.click(undo()!)
+    await settle()
+    expect(undo()).toBeInTheDocument()
+  })
+
+  test('Cmd+Z inside an editable element is left to it', async () => {
+    const { calls } = replies()
+    draw()
+    await set()
+    const area = document.body.appendChild(document.createElement('div'))
+    area.setAttribute('contenteditable', 'true')
+    fireEvent.keyDown(area, { key: 'z', metaKey: true })
+    await settle()
+    area.remove()
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
   })
 })

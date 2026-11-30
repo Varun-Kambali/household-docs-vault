@@ -439,6 +439,8 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         part: null,
         calendar_link: null,
         custom: true,
+        id: 9,
+        created: true,
       }
       return send(response, 200, TYPES['.json']!, JSON.stringify(made))
     }

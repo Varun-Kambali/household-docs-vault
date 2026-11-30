@@ -6,14 +6,13 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 
 import { api } from '../api/client.ts'
-import type { ReminderOut } from '../api/types.ts'
+import type { RemindMeOut } from '../api/types.ts'
 import { DueRefresh } from '../app/DueRefresh.ts'
 
 export const UNDO_MS = 10_000
-const KEY_ID = /:c(\d+)$/
 
 export type RemindState = {
-  set: { id: number; due: string; undoable: boolean } | null
+  set: { id: number; due: string; undoable: boolean; existing: boolean } | null
   error: string | null
 }
 export type Focus = { doc: string; to: 'undo' | 'remind' | 'row' }
@@ -71,9 +70,9 @@ export function useRemindMe() {
   const remind = useCallback(
     (doc: string, due: string): Promise<void> =>
       guard(doc, async () => {
-        let made: ReminderOut
+        let made: RemindMeOut
         try {
-          made = await api<ReminderOut>('/v1/reminders', {
+          made = await api<RemindMeOut>('/v1/reminders', {
             method: 'POST',
             body: JSON.stringify({ document_id: doc, due }),
           })
@@ -81,10 +80,17 @@ export function useRemindMe() {
           patch(doc, { set: null, error: (reason as Error).message })
           return
         }
-        const id = Number(KEY_ID.exec(made.key)?.[1])
         stopTimer(doc)
-        patch(doc, { set: { id, due, undoable: true }, error: null })
+        if (!made.created) {
+          // Already there from before: show it, but never offer to remove what this click did not
+          // make. The link is gone, so the focus stays on the row.
+          const el = document.querySelector(`[data-doc="${CSS.escape(doc)}"]`)
+          if (el?.contains(document.activeElement)) focus.current = { doc, to: 'row' }
+          patch(doc, { set: { id: made.id, due, undoable: false, existing: true }, error: null })
+          return
+        }
         focus.current = { doc, to: 'undo' }
+        patch(doc, { set: { id: made.id, due, undoable: true, existing: false }, error: null })
         latest.current.push(doc)
         timers.current.set(
           doc,
@@ -103,12 +109,17 @@ export function useRemindMe() {
         try {
           await api(`/v1/reminders/custom/${set.id}`, { method: 'DELETE' })
         } catch (reason) {
-          patch(doc, { set, error: (reason as Error).message })
+          // The ten seconds may have gone while the request was out: keep the state as it is now,
+          // so a closed window stays closed.
+          patch(doc, {
+            set: statesRef.current.get(doc)?.set ?? set,
+            error: (reason as Error).message,
+          })
           return
         }
         stopTimer(doc)
-        patch(doc, null)
         focus.current = { doc, to: 'remind' }
+        patch(doc, null)
         refreshDue()
       }),
     [guard, patch, stopTimer, refreshDue],

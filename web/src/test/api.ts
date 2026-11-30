@@ -12,6 +12,7 @@ import type {
   ProgressOut,
   QueryOut,
   ReminderOut,
+  RemindMeOut,
   ReminderSettingsOut,
   RowOut,
   SearchOut,
@@ -325,6 +326,10 @@ export function reminder(over: Partial<ReminderOut> = {}): ReminderOut {
     custom: false,
     ...over,
   }
+}
+
+export function remindMade(over: Partial<RemindMeOut> = {}): RemindMeOut {
+  return { ...reminder({ custom: true, rule: 'custom' }), id: 7, created: true, ...over }
 }
 
 export function reminderSettings(over: Partial<ReminderSettingsOut> = {}): ReminderSettingsOut {

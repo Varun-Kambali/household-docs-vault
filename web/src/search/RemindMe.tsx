@@ -42,7 +42,9 @@ export function RemindMe({
       <output className="remind-note">
         {set !== null && (
           <>
-            <span>Reminder set for {formatDate(set.due)}</span>
+            <span>
+              {set.existing ? 'Reminder already set for' : 'Reminder set for'} {formatDate(set.due)}
+            </span>
             {set.undoable && (
               <button
                 type="button"
