@@ -384,6 +384,7 @@ class ReminderSettingsOut(BaseModel):
 class KeyDetailOut(BaseModel):
     label: str
     value: str
+    identifier: bool
 
 
 class SummaryRowOut(BaseModel):
@@ -414,6 +415,7 @@ class SummaryOut(BaseModel):
     window_days: int
     generated: date
     pdf_path: str
+    pdf_exists: bool
 
 
 class ChecklistIO(Strict):

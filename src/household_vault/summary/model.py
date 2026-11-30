@@ -57,6 +57,7 @@ class Row:
     rel_path: str | None
     reason: str | None = None
     date_missing: bool = False
+    identifier_labels: frozenset[str] = frozenset()  # key detail labels shown in last-four form
 
 
 @dataclass(frozen=True)
@@ -143,13 +144,19 @@ def mask_text(text: str, doc: DocumentRow) -> str:
     return text
 
 
-def _key_details(doc: DocumentRow) -> list[tuple[str, str]]:
+def _key_details(doc: DocumentRow) -> tuple[list[tuple[str, str]], frozenset[str]]:
+    """The key details, and which of their labels hold an identifier (so the page can set them in
+    the mono stack without guessing from the text)."""
     out: list[tuple[str, str]] = []
+    ids: set[str] = set()
     for name in KEY_FIELDS.get(doc.doc_type, ()):
         text = _show(doc, name, doc.fields.get(name))
         if text is not None:
-            out.append((FIELD_LABELS.get(name, name.replace("_", " ")), text))
-    return out
+            label = FIELD_LABELS.get(name, name.replace("_", " "))
+            out.append((label, text))
+            if _is_identifier(doc, name):
+                ids.add(label)
+    return out, frozenset(ids)
 
 
 def _has_date_role(kind: DocType) -> bool:
@@ -196,10 +203,11 @@ def summarise(store: Store, person_id: str, today: date, settings: SummarySettin
             note = "No nominee found"
             reason = note if reason is None else f"{reason}; {note.lower()}"
         notes = store.notes_of(doc.id)
+        details, identifiers = _key_details(doc)
         rows.append(
-            Row(doc.id, doc.doc_type, Area(doc.area), status, _key_details(doc), due,
+            Row(doc.id, doc.doc_type, Area(doc.area), status, details, due,
                 mask_text(notes.paper, doc), mask_text(notes.login, doc), doc.rel_path, reason,
-                due is None and _has_date_role(doc.doc_type))
+                due is None and _has_date_role(doc.doc_type), identifiers)
         )  # fmt: skip
     have = {r.doc_type for r in rows}
     for kind in settings.checklist.get(person_id, []):

@@ -918,6 +918,8 @@ export interface components {
     JsonValue: unknown
     /** KeyDetailOut */
     KeyDetailOut: {
+      /** Identifier */
+      identifier: boolean
       /** Label */
       label: string
       /** Value */
@@ -1331,6 +1333,8 @@ export interface components {
       groups: components['schemas']['SummaryGroupOut'][]
       /** Name */
       name: string
+      /** Pdf Exists */
+      pdf_exists: boolean
       /** Pdf Path */
       pdf_path: string
       /** Person Id */

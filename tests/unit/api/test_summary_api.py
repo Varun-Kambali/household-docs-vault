@@ -25,7 +25,9 @@ def test_what_we_have_lists_a_person_s_documents(client):
     assert body["window_days"] == 60
     passport = next(x for x in body["attention"] if x["document_id"] == "pp")
     assert passport["status"] == "expired" and passport["due"] == "2026-10-01"
-    assert {"label": "number", "value": f"{BULLET} 4567"} in passport["key_details"]
+    assert {"label": "number", "value": f"{BULLET} 4567", "identifier": True} in passport[
+        "key_details"
+    ]
     assert "A1234567" not in r.text
     assert body["groups"] and {"area", "rows"} <= set(body["groups"][0])
 
@@ -199,3 +201,22 @@ def test_the_page_names_its_pdf(client, search_state):
     assert body["pdf_path"].endswith(" - What we have.pdf")
     home = client.get("/v1/people/home/what-we-have").json()
     assert home["pdf_path"] == summary_path("home", search_state.store.household())
+
+
+def test_a_key_detail_says_whether_it_is_an_identifier(client):
+    body = client.get("/v1/people/p1/what-we-have").json()
+    passport = next(x for x in body["attention"] if x["document_id"] == "pp")
+    flags = {d["label"]: d["identifier"] for d in passport["key_details"]}
+    assert flags["number"] is True
+    assert flags and not all(flags.values())
+
+
+def test_the_page_says_whether_its_pdf_exists(client, search_state):
+    from household_vault.summary.pdf import summary_path
+
+    first = client.get("/v1/people/p1/what-we-have").json()
+    assert first["pdf_exists"] is False
+    target = search_state.vault.path(summary_path("p1", search_state.store.household()))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"%PDF-1.4 x")
+    assert client.get("/v1/people/p1/what-we-have").json()["pdf_exists"] is True

@@ -47,7 +47,10 @@ def _row(r: Row) -> SummaryRowOut:
         type_label=TYPE_LABELS[r.doc_type],
         area=r.area.value,
         status=r.status,
-        key_details=[KeyDetailOut(label=k, value=v) for k, v in r.key_details],
+        key_details=[
+            KeyDetailOut(label=k, value=v, identifier=k in r.identifier_labels)
+            for k, v in r.key_details
+        ],
         due=r.due,
         paper=r.paper,
         login=r.login,
@@ -57,7 +60,7 @@ def _row(r: Row) -> SummaryRowOut:
     )
 
 
-def summary_out(s: Summary, pdf_path: str) -> SummaryOut:
+def summary_out(s: Summary, pdf_path: str, pdf_exists: bool) -> SummaryOut:
     return SummaryOut(
         person_id=s.person_id,
         name=s.name,
@@ -66,6 +69,7 @@ def summary_out(s: Summary, pdf_path: str) -> SummaryOut:
         window_days=s.window_days,
         generated=s.generated,
         pdf_path=pdf_path,
+        pdf_exists=pdf_exists,
     )
 
 
@@ -80,7 +84,12 @@ def add_summary_routes(app: FastAPI, state: AppState) -> None:
         if person_id not in valid_owner_ids(store):
             raise HTTPException(404, NO_PERSON)
         summary = summarise(store, person_id, today(), load_summary_settings(store))
-        return summary_out(summary, summary_path(person_id, store.household()))
+        rel = summary_path(person_id, store.household())
+        try:
+            exists = state.vault.exists(rel)
+        except VaultPathError:
+            exists = False
+        return summary_out(summary, rel, exists)
 
     @app.post("/v1/people/{person_id}/what-we-have/reveal", response_model=None)
     def reveal_what_we_have(person_id: str, request: Request) -> Response:
