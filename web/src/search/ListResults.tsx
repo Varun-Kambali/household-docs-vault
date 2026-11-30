@@ -42,7 +42,8 @@ export function ListResults({
   const today = todayIso()
   const { states, busy, remind, undo, undoLatest, takeFocus } = useRemindMe()
 
-  // Move the focus where the last click wanted it, once the rows have drawn.
+  // Move the focus where the last click wanted it, once the rows have drawn. It runs after each
+  // draw but touches the page only when a click left a wish, and takes the wish at once.
   useLayoutEffect(() => {
     const wish = takeFocus()
     if (wish === null) return
@@ -54,7 +55,7 @@ export function ListResults({
           ? item?.querySelector<HTMLElement>('.remind-link')
           : item?.querySelector<HTMLElement>('.list-row')
     target?.focus()
-  }, [states, takeFocus])
+  })
 
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {

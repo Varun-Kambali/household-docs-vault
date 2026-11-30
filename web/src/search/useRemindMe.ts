@@ -112,7 +112,7 @@ export function useRemindMe() {
           // The ten seconds may have gone while the request was out: keep the state as it is now,
           // so a closed window stays closed.
           patch(doc, {
-            set: statesRef.current.get(doc)?.set ?? set,
+            set: statesRef.current.get(doc)!.set!,
             error: (reason as Error).message,
           })
           return
