@@ -98,6 +98,65 @@ describe('NotesEditor', () => {
     expect(screen.queryByText('Saved')).toBeNull()
   })
 
+  test('a refused login stays beside the login while the paper edit saves with a clean login', async () => {
+    const card = (call: Call) =>
+      (call.body as { login?: string } | undefined)?.login?.includes('card')
+    const { calls } = show({ paper: 'Steel cupboard', login: '' }, (call) =>
+      call.method === 'PUT' && card(call)
+        ? { status: 422, body: { detail: 'Card numbers go in Secrets.kdbx.' } }
+        : undefined,
+    )
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const login = await screen.findByLabelText('Where the login is')
+    await user.type(login, 'card in the drawer{Enter}')
+    await screen.findByRole('alert')
+    const paper = screen.getByLabelText('Where the paper is')
+    await user.type(paper, ' top shelf')
+    await user.tab()
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    const sent = puts(calls)
+    expect(sent).toHaveLength(2)
+    expect(sent[1]?.body).toEqual({ paper: 'Steel cupboard top shelf', login: '' })
+    expect(login).toHaveAccessibleDescription(/Card numbers go in Secrets.kdbx./)
+    expect(paper).not.toHaveAccessibleDescription(/Card numbers/)
+    expect(login).toHaveValue('card in the drawer')
+  })
+
+  test('a refused note is not sent again on blur until its text changes', async () => {
+    const { calls } = show({ paper: '', login: '' }, (call) =>
+      call.method === 'PUT' ? { status: 422, body: { detail: 'No cards.' } } : undefined,
+    )
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const login = await screen.findByLabelText('Where the login is')
+    await user.type(login, 'card{Enter}')
+    await screen.findByRole('alert')
+    await user.tab()
+    expect(puts(calls)).toHaveLength(1)
+    await user.click(login)
+    await user.type(login, 's')
+    await user.tab()
+    await waitFor(() => expect(puts(calls)).toHaveLength(2))
+  })
+
+  test('a save that fails after a newer one was sent does not show its refusal', async () => {
+    let release: ((reply: { status: number; body: object }) => void) | undefined
+    const first = new Promise<{ status: number; body: object }>((resolve) => {
+      release = resolve
+    })
+    const { calls } = show({ paper: '', login: '' }, (call) =>
+      call.method === 'PUT' && (call.body as { login: string }).login === 'a' ? first : undefined,
+    )
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const login = await screen.findByLabelText('Where the login is')
+    await user.type(login, 'a{Enter}')
+    await user.type(login, 'b{Enter}')
+    release?.({ status: 422, body: { detail: 'Old text refused.' } })
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.tab()
+    expect(puts(calls).map((c) => (c.body as { login: string }).login)).toEqual(['a', 'ab'])
+  })
+
   test('a note that could not be read says so, and Try again reads it again', async () => {
     let fail = true
     const { calls } = show(undefined, (call) =>

@@ -349,8 +349,8 @@ export function summaryRow(over: Partial<SummaryRowOut> = {}): SummaryRowOut {
     area: 'insurance',
     status: 'on file',
     key_details: [
-      { label: 'insurer', value: 'Care Health' },
-      { label: 'policy number', value: '\u2022\u2022\u2022\u2022 5525' },
+      { label: 'insurer', value: 'Care Health', identifier: false },
+      { label: 'policy number', value: '\u2022\u2022\u2022\u2022 5525', identifier: true },
     ],
     due: '2028-01-10',
     paper: '',
@@ -370,7 +370,7 @@ export const PASSPORT = summaryRow({
   status: 'expired',
   due: '2026-10-01',
   reason: 'Expired',
-  key_details: [{ label: 'number', value: '\u2022\u2022\u2022\u2022 4567' }],
+  key_details: [{ label: 'number', value: '\u2022\u2022\u2022\u2022 4567', identifier: true }],
   rel_path: 'Ravi Kumar Rao/Identity/Passport.pdf',
   paper: 'Steel cupboard, top shelf',
   login: 'Use the mobile number',
@@ -430,6 +430,7 @@ export function summary(over: Partial<SummaryOut> = {}): SummaryOut {
     window_days: 60,
     generated: '2026-11-20',
     pdf_path: 'Ravi Kumar Rao/Ravi Kumar Rao - What we have.pdf',
+    pdf_exists: true,
     ...over,
   }
 }
