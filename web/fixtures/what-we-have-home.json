@@ -13,10 +13,12 @@
           "due": "2027-04-30",
           "key_details": [
             {
+              "identifier": false,
               "label": "person name",
               "value": "Meena Iyer"
             },
             {
+              "identifier": false,
               "label": "rent amount",
               "value": "Rs 42,000"
             }
@@ -32,6 +34,7 @@
     }
   ],
   "name": "Home",
+  "pdf_exists": false,
   "pdf_path": "Home/Home - What we have.pdf",
   "person_id": "home",
   "window_days": 60

@@ -32,6 +32,7 @@ from household_vault.app_state import build_app_state  # noqa: E402
 from household_vault.config import Settings  # noqa: E402
 from household_vault.reading.engines import Engines  # noqa: E402
 from household_vault.reading.ollama import ModelUnavailable  # noqa: E402
+from household_vault.summary.pdf import summary_path  # noqa: E402
 from tests.conftest import MASTER_PASSWORD  # noqa: E402
 from tests.fakes import TruthModels, TruthPages  # noqa: E402
 
@@ -289,6 +290,11 @@ def what_we_have() -> None:
                 "/v1/settings/checklist",
                 json={"checklist": {"p1": ["passport", "pan", "aadhaar"], "p2": ["passport"]}},
             ).is_success
+            # The people's pages have been written; Home's has not, so both states are recorded.
+            for person in ("p1", "p2", "p3", "p4"):
+                pdf = state.vault.path(summary_path(person, store.household()))
+                pdf.parent.mkdir(parents=True, exist_ok=True)
+                pdf.write_bytes(b"%PDF-1.4 placeholder")
             replies: dict[str, Any] = {
                 "settings-checklist.json": client.get("/v1/settings/checklist").json(),
                 "settings-summary.json": client.get("/v1/settings/summary").json(),
