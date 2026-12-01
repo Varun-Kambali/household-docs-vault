@@ -483,7 +483,7 @@ def test_a_card_number_only_in_a_backup_copy_is_reported(world):
 
 
 def test_a_backup_copy_that_cannot_be_read_is_a_hit(world):
-    world.vault.makedirs("_system/backup")
+    world.vault.mkdirs("_system/backup")
     world.vault.write_atomic("_system/backup/vault-2026-11-21.db", b"not a database at all" * 50)
     hits = scan_outputs(world.vault, world.db_dir / "vault.db", world.db_dir / "nologs")
     assert "_system/backup/vault-2026-11-21.db: backup copy could not be read" in hits
