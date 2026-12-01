@@ -166,6 +166,18 @@
   line-height: var(--text-caption-line);
 }
 
+.snooze-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+/* Empty until the date is wrong: it takes no room then. */
+.snooze-range:empty {
+  display: none;
+}
+
 .link-button:disabled {
   color: var(--color-text-muted);
   cursor: not-allowed;

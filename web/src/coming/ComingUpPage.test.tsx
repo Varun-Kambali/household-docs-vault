@@ -506,6 +506,23 @@ describe('Snooze', () => {
     expect(writes(calls)).toHaveLength(0)
   })
 
+  test('says which dates are allowed, and says so when the chosen one is not', async () => {
+    show()
+    const user = await open('Renew passport')
+    await user.click(screen.getByRole('button', { name: 'Choose a date' }))
+    const input = screen.getByLabelText('Snooze until')
+    expect(screen.getByText('Tomorrow to 29 Nov 2027')).toBeInTheDocument()
+    expect(screen.queryByText('Choose a date in that range.')).not.toBeInTheDocument()
+    await user.type(input, '2028-01-01')
+    expect(screen.getByText('Choose a date in that range.')).toBeInTheDocument()
+    expect(input).toHaveAccessibleDescription(
+      /Tomorrow to 29 Nov 2027.*Choose a date in that range/,
+    )
+    await user.clear(input)
+    await user.type(input, '2026-12-05')
+    expect(screen.queryByText('Choose a date in that range.')).not.toBeInTheDocument()
+  })
+
   test('1 month snoozes by the calendar', async () => {
     const { calls } = show()
     const user = await open('Renew passport')
