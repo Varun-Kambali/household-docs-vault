@@ -156,7 +156,9 @@ function Form({
               ))}
             </div>
             <label className="field-row">
-              <span>Count a paper as running out this many days before its date (for everyone)</span>
+              <span>
+                Count a paper as running out this many days before its date (for everyone)
+              </span>
               <input
                 type="number"
                 className="lead-number"

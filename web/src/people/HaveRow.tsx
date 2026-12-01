@@ -61,13 +61,10 @@ function Pair({
   value: string
   identifier?: boolean
 }) {
-  const empty = value.trim() === ''
   return (
     <div className="have-pair">
       <dt>{label}</dt>
-      <dd className={empty ? 'have-muted' : identifier ? 'identifier' : undefined}>
-        {empty ? '-' : value}
-      </dd>
+      <dd className={identifier ? 'identifier' : undefined}>{value}</dd>
     </div>
   )
 }
@@ -84,18 +81,25 @@ export function HaveRow({ row, today }: { row: SummaryRowOut; today: string }) {
         <Status row={row} today={today} />
       </p>
       {!missing && (
-        <dl className="have-details">
-          {row.key_details.map((detail) => (
-            <Pair
-              key={detail.label}
-              label={capital(detail.label)}
-              value={detail.value}
-              identifier={detail.identifier}
-            />
-          ))}
-          <Pair label="Where the paper is" value={row.paper} />
-          <Pair label="Where the login is" value={row.login} />
-        </dl>
+        <div className="have-detail-column">
+          <dl className="have-details">
+            {row.key_details
+              .filter((detail) => detail.value.trim() !== '')
+              .map((detail) => (
+                <Pair
+                  key={detail.label}
+                  label={capital(detail.label)}
+                  value={detail.value}
+                  identifier={detail.identifier}
+                />
+              ))}
+            {row.paper.trim() !== '' && <Pair label="Where the paper is" value={row.paper} />}
+            {row.login.trim() !== '' && <Pair label="Where the login is" value={row.login} />}
+          </dl>
+          {row.paper.trim() === '' && row.login.trim() === '' && (
+            <p className="have-muted have-no-note">No note yet</p>
+          )}
+        </div>
       )}
     </li>
   )

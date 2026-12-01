@@ -104,11 +104,22 @@ a.have-kind:active {
 }
 
 .have-status {
+  font-variant-numeric: tabular-nums;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-4);
   padding-block: var(--space-1);
+}
+
+.have-detail-column {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.have-no-note {
+  margin: 0;
 }
 
 .have-details {
@@ -122,6 +133,10 @@ a.have-kind:active {
   display: grid;
   grid-template-columns: var(--list-type-width) minmax(0, 1fr);
   gap: var(--space-3);
+}
+
+.have-pair dd {
+  font-variant-numeric: tabular-nums;
 }
 
 .have-pair dt,
@@ -159,8 +174,9 @@ a.have-kind:active {
   color: var(--color-text-muted);
 }
 
+/* Colour is for what needs action: a healthy row is a muted tick, not green (D-021). */
 .status-on-file {
-  color: var(--color-success);
+  color: var(--color-text-muted);
 }
 
 /* The checklist dialog */

@@ -13,6 +13,7 @@ import {
   type Call,
 } from '../test/api.ts'
 import { useRoute } from '../app/location.ts'
+import { loadStyles } from '../test/styles.ts'
 import { WhatWeHavePage } from './WhatWeHavePage.tsx'
 
 // The page as the app mounts it: the address says whose page it is.
@@ -141,11 +142,40 @@ describe('the areas', () => {
     expect(screen.getByText('\u2022\u2022\u2022\u2022 not one')).not.toHaveClass('identifier')
   })
 
-  test('a note that is empty reads as a dash', async () => {
+  test('a row with no notes has no dash, and says "No note yet" once', async () => {
     show('p1')
     const identity = await screen.findByRole('region', { name: 'Identity' })
     const licence = within(identity).getByRole('link', { name: 'Driving licence' }).closest('li')!
-    expect(within(licence).getAllByText('-')).toHaveLength(2)
+    expect(within(licence).queryByText('-')).toBeNull()
+    expect(licence).not.toHaveTextContent('Where the paper is')
+    expect(licence).not.toHaveTextContent('Where the login is')
+    expect(within(licence).getAllByText('No note yet')).toHaveLength(1)
+  })
+
+  test('a row with one note shows only that one, and no "No note yet"', async () => {
+    const half = { ...PASSPORT, paper: 'Steel cupboard', login: '' }
+    show('p1', {
+      summaries: { p1: summary({ attention: [], groups: [{ area: 'identity', rows: [half] }] }) },
+    })
+    const row = (await screen.findByRole('link', { name: 'Passport' })).closest('li')!
+    expect(row).toHaveTextContent('Where the paper is')
+    expect(row).not.toHaveTextContent('Where the login is')
+    expect(row).not.toHaveTextContent('No note yet')
+  })
+
+  test('the dates and numbers in a row use tabular figures, and On file is muted, not green', async () => {
+    loadStyles()
+    show('p1')
+    const identity = await screen.findByRole('region', { name: 'Identity' })
+    const passport = within(identity).getByRole('link', { name: 'Passport' }).closest('li')!
+    const value = passport.querySelector('.have-pair dd') as Element
+    expect(getComputedStyle(value).fontVariantNumeric).toBe('tabular-nums')
+    expect(
+      getComputedStyle(passport.querySelector('.have-status') as Element).fontVariantNumeric,
+    ).toBe('tabular-nums')
+    const onFile = document.querySelector('.status-on-file') as Element
+    expect(getComputedStyle(onFile).color).toBe('var(--color-text-muted)')
+    expect(onFile.querySelector('[data-icon="circle-check"]')).not.toBeNull()
   })
 
   test('a row without a date says Date not found', async () => {
