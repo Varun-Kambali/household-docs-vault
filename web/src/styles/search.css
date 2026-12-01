@@ -459,7 +459,8 @@ a.button {
     overflow-y: visible;
   }
 
-  .size-option {
+  .size-option,
+  .field-go {
     min-height: var(--hit-target);
   }
 }
