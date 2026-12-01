@@ -212,6 +212,15 @@
   border-radius: var(--radius-control);
 }
 
+/* A rule line (number, unit, Remove) stays on one line, also on a phone. */
+.lead-rule .lead-line {
+  flex-wrap: nowrap;
+}
+
+.lead-rule .sentence-select {
+  min-width: 0;
+}
+
 .lead-number {
   width: var(--number-width);
   font-variant-numeric: tabular-nums;
