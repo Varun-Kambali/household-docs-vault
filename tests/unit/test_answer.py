@@ -14,6 +14,7 @@ from household_vault.search.answer import (
     compose,
     format_amount,
     format_date,
+    format_percent,
     locate,
 )
 from household_vault.search.dates import DateRange
@@ -245,6 +246,13 @@ def test_amounts_read_with_indian_grouping_and_paise_only_when_present():
     assert format_amount(Decimal("0")) == "Rs 0"
 
 
+def test_percent_reads_with_a_sign_and_no_grouping():
+    assert format_percent(Decimal("20")) == "20%"
+    assert format_percent(Decimal("20.00")) == "20%"
+    assert format_percent(Decimal("12.5")) == "12.5%"
+    assert format_percent(Decimal("0")) == "0%"
+
+
 def test_dates_use_a_fixed_english_month_table(monkeypatch):
     import locale
 
@@ -254,6 +262,15 @@ def test_dates_use_a_fixed_english_month_table(monkeypatch):
     assert [format_date(date(2026, m, 5)).split()[1] for m in range(1, 13)] == [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ]  # fmt: skip
+
+
+def test_a_no_claim_bonus_answer_reads_as_a_percent(store):
+    rows = make_rows(
+        store, DocType.vehicle_policy, {"insurer": "ICICI", "ncb_percent": 20.0}, ["NCB: 20%"]
+    )
+    answer = compose(query(field="ncb_percent"), rows, store, TODAY)
+    assert answer.text == "20%" and answer.value == 20.0
+    assert locate(Decimal(20), "percent", [stored_line("No Claim Bonus 20%")])
 
 
 def test_an_amount_answer_and_a_list_answer(store):

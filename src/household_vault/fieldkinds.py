@@ -4,5 +4,5 @@ both use it."""
 from typing import Literal
 
 FieldKind = Literal[
-    "text", "name", "identifier", "aadhaar", "gstin", "address", "date", "amount", "list"
+    "text", "name", "identifier", "aadhaar", "gstin", "address", "date", "amount", "percent", "list"
 ]

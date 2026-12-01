@@ -14,7 +14,7 @@ from household_vault.reminders.rules import RULES_BY_NAME
 from household_vault.schemas import SCHEMAS
 from household_vault.schemas._coerce import field_kind, parse_amount, parse_date
 from household_vault.schemas.parse import mask_card_shapes
-from household_vault.search.answer import format_amount, format_date
+from household_vault.search.answer import format_amount, format_date, format_percent
 from household_vault.search.vocab import DATE_ROLES, FIELD_LABELS, KEY_FIELDS, TYPE_LABELS
 from household_vault.summary.checklist import DEFAULT_WINDOW, load_checklist, load_window
 
@@ -112,6 +112,8 @@ def _as_written(doc: DocumentRow, name: str, text: str) -> str:
     try:
         if kind == "amount":
             return format_amount(parse_amount(text))
+        if kind == "percent":
+            return format_percent(parse_amount(text))
         if kind == "date":
             return format_date(parse_date(text))
     except ValueError:

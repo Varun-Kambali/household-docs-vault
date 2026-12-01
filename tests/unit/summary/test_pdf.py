@@ -110,6 +110,16 @@ def test_amounts_read_rs(store):
     assert "Rs 1,00,000" in pdf_text(render_pdf(make(store)))
 
 
+def test_a_no_claim_bonus_reads_as_a_percent(store, monkeypatch):
+    from household_vault.summary import model
+
+    key = {**model.KEY_FIELDS, DocType.vehicle_policy: ("insurer", "ncb_percent")}
+    monkeypatch.setattr(model, "KEY_FIELDS", key)
+    add_doc(store, "veh", "vehicle_policy", {"insurer": "ICICI", "ncb_percent": "20"}, ["x"])
+    text = pdf_text(render_pdf(make(store)))
+    assert "20%" in text and "Rs 20" not in text
+
+
 def test_a_long_page_repeats_its_header_row(store):
     for i in range(70):
         add_doc(store, f"d{i}", "tax_invoice", {"seller": f"Shop {i}", "product": "Mixer"}, ["x"])

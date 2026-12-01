@@ -51,7 +51,7 @@ def _value_text(kind: str, value: Any) -> str:
         return " ".join(_value_text(kind, v) for v in value if v is not None)
     if kind == "date":
         return _date_forms(value)
-    if kind == "amount":
+    if kind in ("amount", "percent"):
         return _amount(value)
     return str(value)
 

@@ -58,7 +58,7 @@ def _same(kind: FieldKind, truth: Any, got: Any) -> bool:
     try:
         if kind == "date":
             return bool(parse_date(truth) == got)
-        if kind == "amount":
+        if kind in ("amount", "percent"):
             return bool(parse_amount(truth) == got)
     except ValueError:
         return False
