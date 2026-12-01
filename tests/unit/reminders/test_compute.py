@@ -293,3 +293,11 @@ def test_a_snoozed_custom_reminder_comes_back_too(store):
     store.set_reminder_state(key, "snoozed", date(2026, 12, 20))
     assert not reminders(store, date(2026, 12, 19), ReminderSettings())
     assert [r.key for r in reminders(store, date(2026, 12, 21), ReminderSettings())] == [key]
+
+
+def test_a_fastag_that_runs_out_is_reminded_like_the_other_vehicle_papers(store):
+    """What we have lists a FASTag as running out, so Coming up has to agree."""
+    add_doc(store, "tag", "fastag",
+            {"expiry_date": "2026-12-01", "registration_number": "KA01AB1234"}, ["x"])  # fmt: skip
+    found = reminders(store, date(2026, 11, 20), ReminderSettings())
+    assert [(r.document_id, r.rule) for r in found] == [("tag", "licence_rc_puc")]

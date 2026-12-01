@@ -6,6 +6,7 @@ import type { SummaryRowOut } from '../api/types.ts'
 import { navigate } from '../app/location.ts'
 import { hrefFor } from '../app/route.ts'
 import { dueWords } from '../common/dueWords.ts'
+import { formatDate } from '../common/format.ts'
 import { StatusLine } from '../common/StatusLine.tsx'
 
 const NO_NOMINEE = /no nominee found/i
@@ -14,6 +15,15 @@ function open(event: MouseEvent<HTMLAnchorElement>, href: string): void {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
   navigate(href)
+}
+
+// An on file row (a bill, a card statement) has a date, but its words are only "On file". The
+// PDF prints the date under the status, so the page does too, unless a detail already shows it.
+function dueLine(row: SummaryRowOut): string | null {
+  if (row.status !== 'on file' || row.due === null) return null
+  const shown = formatDate(row.due)
+  const present = row.key_details.some((d) => d.value === row.due || d.value === shown)
+  return present ? null : `Due ${shown}`
 }
 
 export function Status({ row, today }: { row: SummaryRowOut; today: string }) {
@@ -26,9 +36,11 @@ export function Status({ row, today }: { row: SummaryRowOut; today: string }) {
   else if (row.status === 'running out') line = <StatusLine kind="running" text="Runs out soon" />
   else if (row.status === 'renewed') line = <StatusLine kind="renewed" text="Renewed" />
   else line = <StatusLine kind="on-file" text="On file" />
+  const due = dueLine(row)
   return (
     <>
       {line}
+      {due !== null && <span className="have-muted">{due}</span>}
       {row.date_missing && <span className="have-muted">Date not found</span>}
       {row.reason !== null && NO_NOMINEE.test(row.reason) && (
         <StatusLine kind="no-nominee" text="No nominee found" />

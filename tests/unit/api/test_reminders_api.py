@@ -268,3 +268,18 @@ def test_done_and_clear_accept_a_custom_reminders_key_even_when_overdue(client, 
     # Undo of a Done on a custom reminder: the row is still there, so clearing brings it back.
     assert client.delete(f"/v1/reminders/{key}/state").status_code == 204
     assert any(r["key"] == key for r in coming(client)["reminders"])
+
+
+def test_remind_me_again_after_remove_brings_the_reminder_back(client):
+    """Remove marks the custom reminder done and keeps its row. Remind me on the same document
+    and date must clear that mark and say it made the reminder, or it stays hidden."""
+    body = {"document_id": VEHICLE, "due": "2026-12-20"}
+    key = client.post("/v1/reminders", json=body).json()["key"]
+    assert client.post(f"/v1/reminders/{key}/done").status_code == 204
+    assert key not in [r["key"] for r in coming(client, days=365)["reminders"]]
+    again = client.post("/v1/reminders", json=body)
+    assert again.status_code == 200
+    assert again.json()["created"] is True and again.json()["key"] == key
+    assert key in [r["key"] for r in coming(client, days=365)["reminders"]]
+    third = client.post("/v1/reminders", json=body).json()
+    assert third["created"] is False  # a live one is still "already set"

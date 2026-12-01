@@ -15,7 +15,7 @@ from household_vault.api.models import (
     SummaryRowOut,
     SummarySettingsIO,
 )
-from household_vault.api.pages import NOT_HERE, NOT_OPENED, _hostname, is_mac_request
+from household_vault.api.pages import _hostname, is_mac_request
 from household_vault.app_state import AppState
 from household_vault.doctypes import AREA, DocType
 from household_vault.periods import local_today
@@ -38,6 +38,10 @@ from household_vault.summary.pdf import summary_path
 from household_vault.vaultroot import VaultPathError
 
 NO_PERSON = "That person is not in the household."
+PDF_NOT_HERE = (
+    "Show the PDF works only on the Mac that holds the vault. The PDF is at the path shown above."
+)
+PDF_NOT_OPENED = "The folder did not open. The PDF is at the path shown above."
 NO_PDF = "No What we have page yet. It is written after the next filing or tonight."
 
 
@@ -97,7 +101,7 @@ def add_summary_routes(app: FastAPI, state: AppState) -> None:
         if person_id not in valid_owner_ids(store):
             raise HTTPException(404, NO_PERSON)
         if not is_mac_request(_hostname(request.headers.get("host", ""))):
-            return JSONResponse(status_code=409, content={"detail": NOT_HERE})
+            return JSONResponse(status_code=409, content={"detail": PDF_NOT_HERE})
         try:
             rel = summary_path(person_id, store.household())
             if not state.vault.exists(rel):
@@ -108,7 +112,7 @@ def add_summary_routes(app: FastAPI, state: AppState) -> None:
         try:
             state.revealer.reveal(target)
         except RevealFailed:
-            return JSONResponse(status_code=409, content={"detail": NOT_OPENED})
+            return JSONResponse(status_code=409, content={"detail": PDF_NOT_OPENED})
         return Response(status_code=204)
 
     @app.get("/v1/settings/checklist")

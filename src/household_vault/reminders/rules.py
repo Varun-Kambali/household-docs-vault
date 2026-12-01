@@ -52,7 +52,9 @@ RULES: tuple[Rule, ...] = (
     Rule("passport_expiry", frozenset({D.passport}), "expiry", (Months(9),), True, "Renew"),
     Rule(
         "licence_rc_puc",
-        frozenset({D.driving_licence, D.registration_certificate, D.puc_certificate}),
+        frozenset(
+            {D.driving_licence, D.registration_certificate, D.puc_certificate, D.fastag}
+        ),
         "expiry",
         (Days(30), Days(15)),
         True,

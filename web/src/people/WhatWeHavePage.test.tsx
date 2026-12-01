@@ -11,6 +11,7 @@ import {
   PEOPLE,
   stubApi,
   summary,
+  summaryRow,
   type Call,
 } from '../test/api.ts'
 import { useRoute } from '../app/location.ts'
@@ -190,6 +191,38 @@ describe('the areas', () => {
     const onFile = document.querySelector('.status-on-file') as Element
     expect(getComputedStyle(onFile).color).toBe('var(--color-text-muted)')
     expect(onFile.querySelector('[data-icon="circle-check"]')).not.toBeNull()
+  })
+
+  test('an on file row with a due date and no date among its details shows Due <date>', async () => {
+    const bill = summaryRow({
+      document_id: 'doc-bill',
+      doc_type: 'utility_bill',
+      type_label: 'utility bill',
+      area: 'home',
+      status: 'on file',
+      due: '2026-11-15',
+      key_details: [{ label: 'provider', value: 'BESCOM', identifier: false }],
+    })
+    const dated = summaryRow({
+      document_id: 'doc-dated',
+      status: 'on file',
+      due: '2027-01-10',
+      key_details: [{ label: 'end date', value: '10 Jan 2027', identifier: false }],
+    })
+    show('p1', {
+      summaries: {
+        p1: summary({
+          attention: [],
+          groups: [{ area: 'identity', rows: [bill, dated, PASSPORT] }],
+        }),
+      },
+    })
+    const row = (await screen.findByRole('link', { name: 'Utility bill' })).closest('li')!
+    expect(within(row).getByText('Due 15 Nov 2026')).toHaveClass('have-muted')
+    const other = (await screen.findAllByRole('link', { name: /health insurance policy/i }))[0]!
+    expect(other.closest('li')).not.toHaveTextContent('Due ')
+    const passport = screen.getByRole('link', { name: 'Passport' }).closest('li')!
+    expect(passport).not.toHaveTextContent('Due 1 Oct 2026')
   })
 
   test('a row without a date says Date not found', async () => {
@@ -389,7 +422,11 @@ describe('Show the PDF', () => {
   })
 
   test.each([
-    [409, 'Show in folder works on the Mac itself, so the Drive path was copied instead.'],
+    [
+      409,
+      'Show the PDF works only on the Mac that holds the vault. The PDF is at the path shown above.',
+    ],
+    [409, 'The folder did not open. The PDF is at the path shown above.'],
     [404, 'No What we have page yet. It is written after the next filing or tonight.'],
   ])('a %i reads as a line beside the button', async (status, detail) => {
     show('p1', {

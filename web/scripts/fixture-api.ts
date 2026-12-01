@@ -293,7 +293,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const [, who = '', reveal] = person
       if (reveal !== undefined) {
         const detail =
-          'Show in folder works on the Mac itself, so the Drive path was copied instead.'
+          'Show the PDF works only on the Mac that holds the vault. The PDF is at the path shown above.'
         return send(response, 409, TYPES['.json']!, JSON.stringify({ detail }))
       }
       const found = await recorded(`what-we-have-${who}.json`).catch(() => null)

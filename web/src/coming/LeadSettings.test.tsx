@@ -129,7 +129,22 @@ describe('LeadSettings', () => {
         name: /^Remove reminder/,
       })
     )[0]
-    expect(getComputedStyle(remove?.closest('.lead-line') as Element).flexWrap).toBe('nowrap')
+    const controls = remove?.closest('.lead-controls') as Element
+    expect(getComputedStyle(controls).flexWrap).toBe('nowrap')
+    expect(controls.querySelectorAll('input, select, button')).toHaveLength(3)
+  })
+
+  test('Keep at least one sits after the controls group, on its own line', async () => {
+    loadStyles()
+    show()
+    const dialog = await screen.findByRole('dialog')
+    const group = await within(dialog).findByRole('group', { name: 'Passport' })
+    const why = within(group).getByText('Keep at least one')
+    const controls = group.querySelector('.lead-controls') as Element
+    expect(controls.contains(why)).toBe(false)
+    expect(why.previousElementSibling).toBe(controls)
+    expect(getComputedStyle(why).flexBasis).toBe('100%')
+    expect(getComputedStyle(why.parentElement as Element).flexWrap).toBe('wrap')
   })
 
   test('the last reminder of a rule cannot be removed, and the line says why', async () => {

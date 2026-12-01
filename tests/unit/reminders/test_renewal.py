@@ -66,8 +66,58 @@ def test_a_policy_is_replaced_by_the_same_policy_number(store):
 
 def test_a_policy_is_replaced_by_the_same_insurer_and_people(store):
     pair(store, "health_policy", {"insurer": "Star Health", "policy_number": "A"},
-         {"insurer": "star health", "policy_number": "B"})  # fmt: skip
+         {"insurer": "star health", "policy_number": "B", "start_date": "2026-11-11"})  # fmt: skip
     assert replaced_by(store) == {"old": "new"}
+
+
+def test_a_renewal_may_start_a_little_before_the_old_one_ends(store):
+    pair(store, "health_policy", {"insurer": "Star Health"},
+         {"insurer": "Star Health", "start_date": "2026-10-01"})  # fmt: skip
+    assert replaced_by(store) == {"old": "new"}
+
+
+@pytest.mark.parametrize("start", ["2026-09-20", "2026-12-26", None, "junk"])
+def test_the_insurer_match_needs_a_start_date_within_45_days_of_the_old_end(store, start):
+    fields = {"insurer": "Star Health"}
+    if start is not None:
+        fields["start_date"] = start
+    pair(store, "health_policy", {"insurer": "Star Health"}, fields)
+    assert replaced_by(store) == {}
+
+
+def test_two_lic_policies_on_one_person_both_stay_in_force(store):
+    # D-022 narrowed: the earlier-ending policy is not retired and keeps its premium reminder.
+    add_doc(store, "lic1", "life_policy",
+            {"insurer": "LIC of India", "policy_number": "512345678", "nominee": "Kavita",
+             "start_date": "2015-03-01", "end_date": "2035-03-01",
+             "premium_due_date": "2026-12-10"}, ["x"])  # fmt: skip
+    add_doc(store, "lic2", "life_policy",
+            {"insurer": "LIC of India", "policy_number": "598765432", "nominee": "Kavita",
+             "start_date": "2020-06-01", "end_date": "2045-06-01"}, ["x"])  # fmt: skip
+    assert replaced_by(store) == {}
+    found = reminders(store, date(2026, 11, 20), ReminderSettings())
+    assert [r.document_id for r in found if r.document_id == "lic1"]
+
+
+def test_a_life_policy_with_a_close_start_still_needs_its_policy_number(store):
+    pair(store, "life_policy", {"insurer": "LIC"}, {"insurer": "LIC", "start_date": "2026-11-10"})
+    assert replaced_by(store) == {}
+    pair_num = {"policy_number": "L-1"}
+    add_doc(store, "o2", "life_policy", {"end_date": OLD, **pair_num}, ["x"], owner="p2")
+    add_doc(store, "n2", "life_policy", {"end_date": NEW, **pair_num}, ["x"], owner="p2")
+    assert replaced_by(store) == {"o2": "n2"}
+
+
+def test_a_base_policy_and_a_top_up_from_one_insurer_both_stay(store):
+    add_doc(store, "base", "health_policy",
+            {"insurer": "Star Health", "policy_number": "P/1", "nominee": "A",
+             "start_date": "2026-01-15", "end_date": "2027-01-14"}, ["x"])  # fmt: skip
+    add_doc(store, "topup", "health_policy",
+            {"insurer": "Star Health", "policy_number": "SS/9", "nominee": "A",
+             "start_date": "2026-07-01", "end_date": "2027-06-30"}, ["x"])  # fmt: skip
+    assert replaced_by(store) == {}
+    found = reminders(store, date(2026, 11, 20), ReminderSettings())
+    assert [r for r in found if r.document_id == "base" and r.rule == "policy_renewal"]
 
 
 def test_two_health_policies_from_different_insurers_both_stay(store):

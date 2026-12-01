@@ -155,7 +155,10 @@ def test_show_the_pdf_runs_on_the_mac_only(settings, tmp_path, clock, fake_revea
     try:
         c = TestClient(create_app(s, start_worker=False), base_url="http://vault.example.ts.net")
         r = c.post("/v1/people/p1/what-we-have/reveal")
-        assert r.status_code == 409 and r.json()["detail"].startswith("Show in folder works")
+        assert r.status_code == 409 and r.json()["detail"] == (
+            "Show the PDF works only on the Mac that holds the vault. "
+            "The PDF is at the path shown above."
+        )
         assert fake_revealer.paths == []
     finally:
         s.gate.lock()
@@ -178,7 +181,7 @@ def test_show_the_pdf_says_when_the_mac_could_not_open_it(
     monkeypatch.setattr(fake_revealer, "reveal", boom)
     r = _no_page(client)
     assert r.status_code == 409 and r.json()["detail"] == (
-        "Show in folder did not work. Open the Drive path instead."
+        "The folder did not open. The PDF is at the path shown above."
     )
 
 
