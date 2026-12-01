@@ -381,6 +381,35 @@ test('the field the answer came from is marked, and only that one', async () => 
   expect(marked[0]).toHaveTextContent('Policy number')
 })
 
+test('the fields come before the notes, so the field you came to check is near the top', async () => {
+  open('/doc/doc-a?page=1&lines=4&field=policy_number')
+  api()
+  render(<App />)
+  await flush()
+  const fields = page_document.querySelector('dl.fields') as Element
+  const notes = page_document.querySelector('fieldset.notes') as Element
+  expect(fields.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('the chosen field row is brought into view inside the inspector, by the least movement', async () => {
+  open('/doc/doc-a?page=1&lines=4&field=policy_number')
+  api({ doc: { body: document({ field_lines: { policy_number: { page: 1, lines: [4] } } }) } })
+  const scrolled: { element: Element; options: unknown }[] = []
+  const original = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
+    scrolled.push({ element: this, options })
+  }
+  try {
+    render(<App />)
+    await flush()
+    const pressed = page_document.querySelector('.field-go[aria-pressed="true"]')
+    const own = scrolled.find((s) => s.element === pressed)
+    expect(own?.options).toEqual({ block: 'nearest' })
+  } finally {
+    Element.prototype.scrollIntoView = original
+  }
+})
+
 test('with no field in the address nothing is marked', async () => {
   open('/doc/doc-a?page=1')
   api()
