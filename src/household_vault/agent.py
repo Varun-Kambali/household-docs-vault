@@ -20,6 +20,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from pydantic import ValidationError
+
+from household_vault import config, people
+
 LABEL = "local.household-docs-vault"
 IO_ERROR = 5
 BOOTSTRAP_TRIES = 3
@@ -74,6 +78,42 @@ def plist(uv: Path, checkout: Path, home: Path) -> str:
     return plistlib.dumps(data).decode()
 
 
+README = 'the README section "Set up the app on your Mac"'
+
+
+def check_app_setup(config_dir: Path) -> None:
+    """Load the app settings and the household the way `vault run --app` will, so a login that
+    would fail is refused at install. Reads only `config_dir` and the vault folder it names."""
+    config_file = config_dir / "config.toml"
+    household_file = config_dir / "household.json"
+    try:
+        settings = config.load_settings(app=True, env={}, config_dir=config_dir)
+    except config.ConfigError as exc:
+        if not config_file.is_file():
+            raise AgentError(
+                f"{config_file} is missing; create it as described in {README}"
+            ) from None
+        key = "vault_root" if "vault_root" in str(exc) else "a setting"
+        raise AgentError(
+            f"{config_file} is not valid ({key}: {str(exc).splitlines()[0]}); "
+            f"fix it as described in {README}"
+        ) from None
+    if not settings.vault_root.is_dir():
+        raise AgentError(
+            f"vault_root in {config_file} ({settings.vault_root}) is not an existing folder; "
+            f"point it at your vault folder as described in {README}"
+        )
+    if not household_file.is_file():
+        raise AgentError(f"{household_file} is missing; create it as described in {README}")
+    try:
+        people.load_household(household_file)
+    except (ValidationError, OSError, ValueError) as exc:
+        raise AgentError(
+            f"{household_file} is not a valid household file ({type(exc).__name__}); "
+            f"fix it as described in {README}"
+        ) from None
+
+
 def _domain(uid: int) -> str:
     return f"gui/{uid}"
 
@@ -93,6 +133,7 @@ def install(
     runner: Runner | None = None,
     uid: int | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    config_dir: Path | None = None,
 ) -> Path:
     runner = runner or run_command
     uid = os.getuid() if uid is None else uid
@@ -105,6 +146,7 @@ def install(
             f"{checkout} is a git worktree, which is deleted when its branch is done; "
             "run `vault agent install` from the main checkout instead"
         )
+    check_app_setup(config_dir or log_dir(home).parent)
     path = plist_path(home)
     logs = log_dir(home)
     logs.mkdir(parents=True, exist_ok=True)

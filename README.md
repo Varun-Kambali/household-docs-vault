@@ -148,6 +148,33 @@ The web app needs Node 26 (`web/.nvmrc`) to build. `make web` runs its dev serve
 
 Reading needs Ollama running with the two models in `.env.example`. Without it, files wait in `Inbox` and the worker tries again.
 
+## Set up the app on your Mac
+
+The installed app (`vault run --app`, which the launch agent starts) keeps its settings outside the checkout, in two files in `~/Library/Application Support/household-vault/`. Create the folder and both files before `vault agent install`; the install refuses, and writes nothing, if either is missing or wrong.
+
+`config.toml` says where the vault folder is. `vault_root` is required and must be an absolute path to a folder that exists:
+
+```toml
+vault_root = "/Users/you/Library/CloudStorage/GoogleDrive-you@example.com/My Drive/Family Vault"
+```
+
+Optional keys: `vision_model`, `fallback_model`, `embed_model`, `query_model`, `port` and `drive_prefix` (the vault's path in Google Drive on the web, shown beside a file). The defaults are the models in `.env.example` and port 8710.
+
+`household.json` lists the people the documents belong to, with the other ways their names are printed. Each person needs a unique `id` and a `name`; `aliases` is optional:
+
+```json
+{
+  "people": [
+    {"id": "asha", "name": "Asha Rao", "aliases": ["A Rao", "Asha R"]},
+    {"id": "ravi", "name": "Ravi Rao", "aliases": ["R Rao"]}
+  ]
+}
+```
+
+The vault folder needs an `Inbox` folder inside it. The worker files whatever is in `Inbox` using the local models, so Ollama must be running with the models in `.env.example` (`ollama pull` each one). Your real documents stay on the Mac: nothing is sent to a web service.
+
+For a first check, keep `Inbox` empty, run `uv run vault agent install`, log out and in, run `uv run vault agent status` (it must say `running`), and open http://127.0.0.1:8710. Then drop one document into `Inbox`.
+
 ## Run at login
 
 On the Mac that holds the vault, a launch agent can start the app at login, so the worker, the reminders and the nightly backup run without a terminal. The nightly run happens once a day after 02:00 (or at the first moment the Mac is awake after that): it copies the app database to `_system/backup/vault-YYYY-MM-DD.db` in the vault, keeps the 14 newest copies, and writes every `What we have` page again. `Secrets.kdbx` is never copied.
