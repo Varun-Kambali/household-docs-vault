@@ -243,3 +243,12 @@ def test_a_missing_checklist_row_reads_not_on_file_in_both_tables(store):
     text = pdf_text(render_pdf(make(store, checklist={"p1": [DocType.pan]})))
     assert text.count("Not on file") == 2
     assert "Missing" not in text
+
+
+def test_a_renewed_policy_reads_renewed_in_the_pdf_and_is_not_in_attention(store):
+    fields = {"insurer": "Star", "policy_number": "P1", "nominee": "Kavita Rao"}
+    add_doc(store, "old", "health_policy", {"end_date": "2026-10-01", **fields}, ["x"])
+    add_doc(store, "new", "health_policy", {"end_date": "2027-10-01", **fields}, ["x"])
+    text = pdf_text(render_pdf(make(store)))
+    assert "Renewed" in text and "Expired" not in text
+    assert "Nothing needs attention" in text

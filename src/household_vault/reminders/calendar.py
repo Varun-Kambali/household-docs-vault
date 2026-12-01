@@ -17,15 +17,21 @@ if TYPE_CHECKING:
 
 CALENDAR_URL = "https://calendar.google.com/calendar/render"
 MAX_TITLE = 60
-_DIGITS = re.compile(r"\d{4,}")  # any script, so Devanagari or Kannada digits go too
+# Four or more digits, with a single space, dot, slash or hyphen allowed between them (a serial
+# like 356-938-035). `\d` is any script, so Devanagari or Kannada digits go too.
+_DIGITS = re.compile(r"\d(?:[\s./-]?\d){3,}")
 _PRIVATE_KINDS = frozenset({"identifier", "aadhaar", "gstin", "amount", "date"})
 
 
 def _place(doc: DocumentRow) -> str | None:
-    schema = SCHEMAS[doc.doc_type]
-    for name in PLACE_FIELDS[doc.doc_type]:
+    schema = SCHEMAS.get(doc.doc_type)  # a few types (visit_recording) have no schema
+    for name in PLACE_FIELDS.get(doc.doc_type, ()):
         value = doc.fields.get(name)
-        if name in schema.model_fields and field_kind(schema, name) in _PRIVATE_KINDS:
+        if (
+            schema is not None
+            and name in schema.model_fields
+            and field_kind(schema, name) in _PRIVATE_KINDS
+        ):
             continue
         if isinstance(value, str) and value.strip():
             return value

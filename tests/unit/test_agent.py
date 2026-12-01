@@ -69,7 +69,7 @@ def test_plist_is_built_by_plistlib_with_absolute_paths(tmp_home, checkout):
         str(UV), "run", "--directory", str(checkout), "vault", "run", "--app",
     ]  # fmt: skip
     assert data["RunAtLoad"] is True and data["KeepAlive"] is False
-    logs = tmp_home / "Library" / "Logs" / "household-docs-vault"
+    logs = tmp_home / "Library" / "Application Support" / "household-vault" / "logs"
     assert data["StandardOutPath"].startswith(str(logs))
     assert data["StandardErrorPath"].startswith(str(logs))
 
@@ -78,7 +78,7 @@ def test_agent_install_writes_the_plist_and_bootstraps_it(tmp_home, fake_launchc
     agent.install(tmp_home, UV, checkout, fake_launchctl, UID)
     path = plist_path(tmp_home)
     assert plistlib.loads(path.read_bytes())["Label"] == "local.household-docs-vault"
-    assert (tmp_home / "Library" / "Logs" / "household-docs-vault").is_dir()
+    assert (tmp_home / "Library" / "Application Support" / "household-vault" / "logs").is_dir()
     assert fake_launchctl.calls[-1] == ["launchctl", "bootstrap", f"gui/{UID}", str(path)]
     assert fake_launchctl.loaded
     assert not [p for p in path.parent.iterdir() if p != path]  # no temp file left
@@ -127,7 +127,7 @@ def test_install_does_not_retry_other_bootstrap_errors(tmp_home, checkout):
 
 def test_install_sets_the_log_folder_private_and_the_plist_readable(tmp_home, checkout):
     agent.install(tmp_home, UV, checkout, FakeLaunchctl(), UID)
-    logs = tmp_home / "Library" / "Logs" / "household-docs-vault"
+    logs = tmp_home / "Library" / "Application Support" / "household-vault" / "logs"
     assert stat.S_IMODE(logs.stat().st_mode) == 0o700
     assert stat.S_IMODE(plist_path(tmp_home).stat().st_mode) == 0o644
 
@@ -178,13 +178,66 @@ def test_uninstall_boots_out_and_removes_the_file(tmp_home, checkout):
     agent.uninstall(tmp_home, fake, UID)  # not loaded and no file: still fine
 
 
-def test_status_says_loaded_or_not(tmp_home, checkout):
-    fake = FakeLaunchctl()
-    assert "not loaded" in agent.status(tmp_home, fake, UID)
-    agent.install(tmp_home, UV, checkout, fake, UID)
+PRINT_RUNNING = """local.household-docs-vault = {
+\tactive count = 1
+\tpath = /Users/v/Library/LaunchAgents/local.household-docs-vault.plist
+\ttype = LaunchAgent
+\tstate = running
+\tprogram = /opt/homebrew/bin/uv
+\tpid = 4242
+\tlast exit code = (never exited)
+}
+"""
+PRINT_CRASHED = (
+    PRINT_RUNNING.replace("state = running", "state = not running")
+    .replace("\tpid = 4242\n", "")
+    .replace("(never exited)", "1")
+)
+PRINT_WAITING = PRINT_RUNNING.replace("state = running", "state = waiting").replace(
+    "(never exited)", "0"
+)
+
+
+class Printing(FakeLaunchctl):
+    def __init__(self, text: str, code: int = 0) -> None:
+        super().__init__(loaded=True)
+        self.text, self.code = text, code
+
+    def __call__(self, argv: list[str]) -> agent.Result:
+        if argv[1] == "print":
+            self.calls.append(argv)
+            return agent.Result(self.code, self.text)
+        return super().__call__(argv)
+
+
+def test_status_says_not_loaded_when_launchctl_does_not_know_the_agent(tmp_home):
+    text = agent.status(tmp_home, FakeLaunchctl(), UID)
+    assert text.splitlines()[0] == "not loaded" and str(plist_path(tmp_home)) in text
+
+
+def test_status_says_running_only_when_the_state_is_running(tmp_home):
+    fake = Printing(PRINT_RUNNING)
     text = agent.status(tmp_home, fake, UID)
-    assert "loaded" in text and "not loaded" not in text and str(plist_path(tmp_home)) in text
+    assert text.splitlines()[0] == "running" and str(plist_path(tmp_home)) in text
     assert fake.calls[-1] == ["launchctl", "print", TARGET]
+
+
+def test_status_of_a_loaded_agent_whose_app_died_names_the_exit_and_the_log(tmp_home):
+    text = agent.status(tmp_home, Printing(PRINT_CRASHED), UID)
+    error_log = (
+        tmp_home / "Library" / "Application Support" / "household-vault" / "logs" / "error.log"
+    )
+    assert text.splitlines()[0] == f"not running (last exit 1), see {error_log}"
+
+
+def test_status_of_an_agent_that_is_loaded_but_not_started_is_not_running(tmp_home):
+    text = agent.status(tmp_home, Printing(PRINT_WAITING), UID)
+    assert text.splitlines()[0].startswith("not running (last exit 0), see ")
+
+
+def test_status_with_no_state_line_does_not_claim_running(tmp_home):
+    text = agent.status(tmp_home, Printing("something else\n"), UID)
+    assert text.splitlines()[0].startswith("not running (last exit unknown), see ")
 
 
 def test_the_cli_goes_through_the_runner_and_the_temp_home(tmp_home, monkeypatch, capsys, checkout):
@@ -195,6 +248,17 @@ def test_the_cli_goes_through_the_runner_and_the_temp_home(tmp_home, monkeypatch
     cli.main(["agent", "install"])
     assert plist_path(tmp_home).exists() and fake.loaded
     cli.main(["agent", "status"])
-    assert "loaded" in capsys.readouterr().out
+    assert "running" in capsys.readouterr().out.splitlines()
     cli.main(["agent", "uninstall"])
     assert not plist_path(tmp_home).exists()
+
+
+def test_the_agents_output_goes_to_the_apps_own_log_folder(tmp_home, tmp_path):
+    """So the leak scan, which reads that folder, covers a traceback that bypasses logging."""
+    from household_vault import config
+
+    folder = tmp_home / "Library" / "Application Support" / "household-vault"
+    folder.mkdir(parents=True)
+    (folder / "config.toml").write_text(f'vault_root = "{tmp_path}"\n')
+    app = config.load_settings(app=True, env={}, config_dir=folder)
+    assert agent.log_dir(tmp_home) == app.log_dir

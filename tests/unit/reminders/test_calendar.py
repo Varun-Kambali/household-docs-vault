@@ -4,6 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from household_vault.db import DocumentRow
 from household_vault.doctypes import DocType
+from household_vault.reminders import calendar
 from household_vault.reminders.calendar import calendar_link, title_of
 from household_vault.reminders.compute import ReminderSettings, reminders
 from household_vault.reminders.rules import RULES_BY_NAME
@@ -14,13 +15,17 @@ def doc_of(store, doc_id) -> DocumentRow:
     return store.document(doc_id)
 
 
-def test_calendar_titles_never_carry_numbers(store):
+def test_calendar_titles_never_carry_numbers(store, monkeypatch):
     add_doc(
         store, "r", "registration_certificate",
-        {"registration_no": "KA01AB1234", "expiry_date": "2027-03-14"}, ["x"],
+        {"registration_number": "KA01AB1234", "expiry_date": "2027-03-14"}, ["x"],
     )  # fmt: skip
     add_doc(store, "w", "extended_warranty",
             {"seller": "Croma 24x7 Store 1234", "end_date": "2027-03-14"}, ["x"])  # fmt: skip
+    # A registration certificate names no place, so the identifier is only kept out because no
+    # place field points at it: name one that does, and the private-kind skip must hold.
+    monkeypatch.setitem(calendar.PLACE_FIELDS, DocType.registration_certificate,
+                        ("registration_number", "person_name"))  # fmt: skip
     for doc_id, rule in (("r", "licence_rc_puc"), ("w", "period_end")):
         title = title_of(RULES_BY_NAME[rule], doc_of(store, doc_id), None)
         assert not re.search(r"\d{4}", title)
@@ -28,6 +33,23 @@ def test_calendar_titles_never_carry_numbers(store):
     assert title_of(RULES_BY_NAME["period_end"], doc_of(store, "w"), None) == (
         "Cover ends for extended warranty, Croma 24x7 Store"
     )
+
+
+def test_a_digit_run_split_by_separators_is_dropped_too(store):
+    add_doc(store, "w", "warranty_card",
+            {"seller": "Croma", "purchase_date": "2026-01-01"}, ["x"])  # fmt: skip
+    rule = RULES_BY_NAME["warranty_end"]
+    for part in ("SN 356-938-035", "SN 356 938 035", "SN 356.938.035", "tag 12/34/56"):
+        title = title_of(rule, doc_of(store, "w"), part)
+        assert not re.search(r"\d(?:[\s./-]?\d){3,}", title), title
+        assert title.endswith(", Croma")
+
+
+def test_a_type_with_no_schema_still_gets_a_title(store):
+    add_doc(store, "v", "visit_recording", {}, ["x"])
+    from household_vault.api.reminders import CUSTOM_RULE
+
+    assert title_of(CUSTOM_RULE, doc_of(store, "v"), None) == "Check doctor visit recording"
 
 
 def test_a_title_has_the_verb_label_part_and_place(store):

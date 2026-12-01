@@ -12,6 +12,7 @@ from household_vault.db import DocumentRow, Store
 from household_vault.doctypes import DocType
 from household_vault.periods import card_expiry_end, part_end
 from household_vault.reminders.calendar import title_of
+from household_vault.reminders.renewal import replaced_by
 from household_vault.reminders.rules import (
     RULES,
     RULES_BY_NAME,
@@ -158,6 +159,7 @@ def reminders(store: Store, today: date, settings: ReminderSettings) -> list[Rem
     horizon = today + timedelta(days=settings.horizon_days)
     oldest = today - timedelta(days=PAST_DAYS)
     found: list[Reminder] = []
+    renewed = replaced_by(store)  # a replaced document has no reminders of its own
 
     def hidden(key: str) -> bool:
         state = states.get(key)
@@ -166,6 +168,17 @@ def reminders(store: Store, today: date, settings: ReminderSettings) -> list[Rem
         if state.state == "snoozed":
             return state.until is not None and today < state.until
         return True
+
+    def back_from_snooze(key: str) -> bool:
+        """A snooze is a promise to bring the reminder back: once its day has come it is listed
+        for 30 days from then, however old its due date is (until it is marked done)."""
+        state = states.get(key)
+        return (
+            state is not None
+            and state.state == "snoozed"
+            and state.until is not None
+            and state.until <= today <= state.until + timedelta(days=PAST_DAYS)
+        )
 
     def fire_for(due: date, leads: tuple[Lead, ...]) -> date | None:
         """The latest lead already reached, else the next one inside the horizon."""
@@ -185,9 +198,11 @@ def reminders(store: Store, today: date, settings: ReminderSettings) -> list[Rem
         leads = settings.leads_for(rule.name)
         for doc_type in sorted(rule.types, key=lambda t: t.value):
             for doc in store.documents_of_type(doc_type):
+                if doc.id in renewed:
+                    continue
                 for due, part in rule_dues(rule, doc):
                     key = f"{doc.id}:{rule.name}:{part or ''}:{due.isoformat()}"
-                    if due < oldest or hidden(key):
+                    if hidden(key) or (due < oldest and not back_from_snooze(key)):
                         continue
                     fire = fire_for(due, leads)
                     if fire is not None:
@@ -200,7 +215,7 @@ def reminders(store: Store, today: date, settings: ReminderSettings) -> list[Rem
                         )  # fmt: skip
     for c in store.custom_reminders():
         key = custom_key(c.document_id, c.due, c.id)
-        if c.due >= oldest and c.due <= horizon and not hidden(key):
+        if (c.due >= oldest or back_from_snooze(key)) and c.due <= horizon and not hidden(key):
             found.append(
                 Reminder(key, "custom", c.document_id, _people(store, c.document_id), c.title,
                          c.due, c.due, None, True, True)

@@ -2,13 +2,20 @@
 
 import calendar
 import re
-from datetime import date, timedelta
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from household_vault.search.dates import add_months
 
 _NUMERIC = re.compile(r"(\d{1,2})\s*/\s*(\d{2}|\d{4})")
 _WORDS = re.compile(r"([A-Za-z]{3,9})\.?\s+(\d{4})")
+
+
+def local_today(clock: Callable[[], datetime] | datetime) -> date:
+    """The date on this Mac for a clock (or a moment): the one spelling of "today" that the
+    worker, the nightly run and the API share, so a UTC clock cannot put them a day apart."""
+    return (clock() if callable(clock) else clock).astimezone().date()
 
 
 def part_end(start: date, years: Decimal) -> date:

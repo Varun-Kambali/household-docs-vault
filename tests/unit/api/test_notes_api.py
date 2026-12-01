@@ -60,7 +60,7 @@ def test_notes_may_hold_other_long_numbers(search_client, filed_ids):
 def test_notes_are_plain_text_without_control_characters(search_client, filed_ids):
     r = search_client.put(url(filed_ids[0]), json={"paper": "a\x00b\x1bc‮d\n\te", "login": "  hi  "})
     assert r.status_code == 200
-    assert r.json() == {"paper": "abc‮d e", "login": "hi"} or r.json()["login"] == "hi"
+    assert r.json() == {"paper": "abcd e", "login": "hi"}
     assert not any(ord(c) < 32 for c in r.json()["paper"])
 
 
@@ -81,9 +81,11 @@ def test_a_page_on_another_site_cannot_put_notes(search_client, filed_ids):
     assert search_client.get(url(filed_ids[0])).json()["paper"] == ""
 
 
-def test_notes_body_limit_is_enforced(search_client, filed_ids):
+def test_a_malformed_notes_body_is_refused(search_client, filed_ids):
+    """A 3 MB body is under the app's body limit (which has its own tests), so this proves
+    only that a body that is not the notes shape answers 422."""
     r = search_client.put(url(filed_ids[0]), content=b"{" + b" " * 3_000_000 + b"}")
-    assert r.status_code in (413, 422)
+    assert r.status_code == 422
 
 
 def test_note_text_is_never_logged(search_client, filed_ids, caplog):
@@ -105,3 +107,26 @@ def test_removing_a_document_drops_its_notes(search_client, search_state, filed_
         ).fetchone()[0]
         == 0
     )
+
+
+def test_notes_on_a_document_removed_mid_request_answer_404(search_state, filed_ids, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from household_vault.api.app import create_app
+
+    client = TestClient(
+        create_app(search_state, start_worker=False),
+        base_url="http://localhost",
+        raise_server_exceptions=False,
+    )
+    store, doc = search_state.store, filed_ids[0]
+    real = store.set_notes
+
+    def undone_first(doc_id, paper, login):
+        store.remove_document(doc_id)  # an Undo lands between the check and the write
+        return real(doc_id, paper, login)
+
+    monkeypatch.setattr(store, "set_notes", undone_first)
+    r = client.put(url(doc), json={"paper": "locker", "login": ""})
+    assert r.status_code == 404
+    assert r.json()["detail"] == "That document is not in the vault."

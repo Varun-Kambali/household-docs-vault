@@ -54,7 +54,7 @@ __all__ = ["format_amount", "render_pdf", "summary_path", "write_all", "write_su
 SUFFIX = " - What we have.pdf"
 NOTHING = "Nothing on file."
 _STATUS = {"on file": "On file", "running out": "Running out", "expired": "Expired",
-           "missing": "Not on file"}  # fmt: skip
+           "renewed": "Renewed", "missing": "Not on file"}  # fmt: skip
 _MARGIN = 14 * mm
 _ROOM = 50 * mm  # a heading never ends a page: room for it and a few rows
 _INK = colors.HexColor("#1a1a1a")

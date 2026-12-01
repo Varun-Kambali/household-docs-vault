@@ -25,6 +25,7 @@ from household_vault import __version__
 from household_vault.config import ConfigError, Settings, load_settings
 from household_vault.db import ItemState
 from household_vault.emergency import sheet_html
+from household_vault.instance import AlreadyRunning, acquire
 from household_vault.people import Household
 from household_vault.safety import UnsafePathError, assert_safe_path, is_within
 from household_vault.vaultroot import INBOX, VaultRoot
@@ -74,6 +75,14 @@ def _settings(app: bool = False) -> Settings:
         raise _fail(str(exc)) from None
 
 
+def _single_instance(settings: Settings) -> None:
+    """Exit at once when another app process holds this database (see `instance`)."""
+    try:
+        acquire(settings.db_path)
+    except AlreadyRunning as exc:
+        raise _fail(str(exc)) from None
+
+
 def console() -> None:
     """The `vault` entry point: the arguments come from the shell."""
     main(sys.argv[1:])
@@ -110,6 +119,7 @@ def _run(app: bool) -> None:
     from household_vault.logging_setup import add_console
 
     settings = _settings(app)
+    _single_instance(settings)
     state = build_app_state(settings)
     api = create_app(state, web_dist=default_dist())
     add_console()
@@ -121,7 +131,9 @@ def _process() -> None:
     from household_vault.app_state import build_app_state
 
     # Run by hand over files that are already there, so nothing waits for a file to settle.
-    state = build_app_state(_settings().model_copy(update={"settle_seconds": 0.0}))
+    settings = _settings().model_copy(update={"settle_seconds": 0.0})
+    _single_instance(settings)
+    state = build_app_state(settings)
     try:
         state.worker.start_up()
         state.worker.drain()
@@ -144,6 +156,7 @@ def _index(app: bool) -> None:
     from household_vault.search.vectors import VectorIndex, embedder_for
 
     settings = _settings(app)
+    _single_instance(settings)
     conn = connect(settings.db_path, settings.vault_root)
     try:
         migrate(conn)

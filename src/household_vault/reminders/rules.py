@@ -87,3 +87,15 @@ def fire_date(due: date, lead: Lead) -> date:
     if isinstance(lead, Days):
         return due - timedelta(days=lead.n)
     return add_months(due, -lead.n)
+
+
+# The types whose date means "this stops being valid": the rule types that run out (not the ones
+# keyed to a due date), plus the FASTag. Only these can be running out, expired or have a
+# missing date in What we have; any other dated type (a utility bill, a payslip) is simply on
+# file and its date is only a detail.
+RUNS_OUT_TYPES: frozenset[D] = frozenset(
+    t
+    for r in RULES
+    if r.date in {"renewal", "expiry", "warranty_parts", "card_expiry"}
+    for t in r.types
+) | {D.fastag}

@@ -406,7 +406,7 @@ class SummaryRowOut(BaseModel):
     doc_type: str
     type_label: str
     area: str
-    status: Literal["on file", "running out", "expired", "missing"]
+    status: Literal["on file", "running out", "expired", "renewed", "missing"]
     key_details: list[KeyDetailOut]
     due: date | None
     paper: str
