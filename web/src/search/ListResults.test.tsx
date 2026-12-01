@@ -139,7 +139,7 @@ describe('a row keeps each field apart', () => {
 })
 
 describe('a row with the Remind me column', () => {
-  test('wraps its people and fields so no name is cut off, and lets the path clip instead', () => {
+  test('wraps its people, fields and path so nothing is cut off or sits under the column', () => {
     loadStyles()
     draw([row({ date: '2999-01-01', people: ['p1', 'p2'] })])
     const item = items()[0]!
@@ -148,10 +148,9 @@ describe('a row with the Remind me column', () => {
     const path = item.querySelector('.list-path') as Element
     // The styles only reach a row once it has the column; this row has it only if Remind me shows.
     item.classList.add('has-remind')
-    for (const part of [people, fields]) {
+    for (const part of [people, fields, path]) {
       expect(getComputedStyle(part).whiteSpace).toBe('normal')
       expect(getComputedStyle(part).overflow).toBe('visible')
     }
-    expect(getComputedStyle(path).whiteSpace).toBe('nowrap')
   })
 })

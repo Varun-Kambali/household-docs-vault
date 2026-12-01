@@ -251,7 +251,13 @@
   background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
 }
 
+/* The reason sits on its own line under the controls, so nothing is clipped on a phone. */
+.lead-rule .lead-line:has(.lead-why) {
+  flex-wrap: wrap;
+}
+
 .lead-why {
+  flex-basis: 100%;
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
