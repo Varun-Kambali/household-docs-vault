@@ -49,18 +49,20 @@ One user: me, keeping papers for my family. Family members appear as people in t
 
 ### M4 Everyday views and phone
 
-- [ ] What we have: one page per person, grouped by area, with what is expired, what runs out within a window (default 60 days), what is missing against a per-person checklist, and insurance with no nominee found.
-- [ ] Each row shows status, key details, where the original paper is kept, where a login is kept, and the file path. These two locations are typed by hand.
-- [ ] `<Person> - What we have.pdf` is written in that person's folder and rewritten when anything for that person changes.
-- [ ] Reminders from extracted dates, with default lead times that can be changed (renewals, premium due, warranty and AMC end, passport, licence, RC and PUC, rent agreement, card expiry, card payment due, next checkup).
-- [ ] Reminders reach me three ways: a Coming up list, a push notification to the installed phone app while the Mac is awake, and an Add to Google Calendar link that carries only a short title. Each reminder can be marked done or snoozed.
+- [x] What we have: one page per person, grouped by area, with what is expired, what runs out within a window (default 60 days), what is missing against a per-person checklist, and insurance with no nominee found.
+- [x] Each row shows status, key details, where the original paper is kept, where a login is kept, and the file path. These two locations are typed by hand.
+- [x] `<Person> - What we have.pdf` is written in that person's folder and rewritten when anything for that person changes.
+- [x] Reminders from extracted dates, with default lead times that can be changed (renewals, premium due, warranty and AMC end, passport, licence, RC and PUC, rent agreement, card expiry, card payment due, next checkup). They are worked out when read ([ADR 0023](decisions/0023-reminders-are-worked-out-not-stored.md)).
+- [x] Reminders reach me in two ways on the Mac: a Coming up list, and an Add to Google Calendar link that carries only a short title. Each reminder can be marked done or snoozed. (Built in M4a.)
+- [ ] A push notification to the installed phone app while the Mac is awake. (M4b.)
 - [ ] The app listens on the Mac only and is published to my own devices with `tailscale serve`. On the phone it installs to the home screen.
 - [ ] The app has its own sign-in (Argon2 password hash), sessions that expire, and a way to sign out a lost phone. Secrets ask for the master password on every reveal.
 - [ ] Secrets are shown only after the master password, hidden again after 30 seconds, a copied secret is cleared from the clipboard after 30 seconds, and each reveal is logged without the value.
-- [ ] A Remind me action on the results of a list prompt.
-- [ ] Phone screens: search, document viewer, lists, Coming up, Inbox activity, What we have, checkups and history, recording upload.
-- [ ] A launch agent starts the app when I log in to the Mac.
-- [ ] The nightly copy of the app's database goes to `_system/backup/`.
+- [x] A Remind me action on the results of a list prompt.
+- [ ] Phone screens: search, document viewer, lists, Coming up, Inbox activity, What we have, checkups and history, recording upload. (Coming up and What we have are built for the Mac in M4a, and their layouts are checked at phone width. The phone app itself is M4b, and the checkup screens are M5.)
+- [x] A launch agent starts the app when I log in to the Mac. `vault agent install`, `status` and `uninstall` are built and tested against a stand-in for `launchctl`.
+- [ ] The real install, a log-out and log-in, and `status` saying running, with the macOS privacy prompts answered. This is my step and it is not done yet.
+- [x] The nightly copy of the app's database goes to `_system/backup/`.
 
 ### M5 Medical
 
