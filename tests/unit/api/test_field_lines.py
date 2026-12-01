@@ -216,3 +216,26 @@ def test_each_line_is_normalised_once_however_many_fields_there_are(monkeypatch)
     assert field_lines_of(doc, lines) == {}
     line_calls = [c for c in calls if c.startswith("filler")]
     assert len(line_calls) == n_lines
+
+
+def test_the_first_page_and_line_win_whatever_order_the_lines_come_in():
+    doc = DocumentRow(
+        id="x",
+        item_id=1,
+        doc_type=DocType.invoice,
+        owner="a",
+        area="bills",
+        rel_path="a.pdf",
+        sha256="s",
+        doc_date=date(2026, 1, 1),
+        date_source="document",
+        description="",
+        fields={"seller": "Rajesh Electronics"},
+    )
+    box = (0.1, 0.1, 0.9, 0.2)
+    lines = [
+        StoredLine(1, 0, "Rajesh Electronics", box),
+        StoredLine(0, 3, "Rajesh Electronics", box),
+        StoredLine(0, 1, "Rajesh Electronics", box),
+    ]
+    assert field_lines_of(doc, lines) == {"seller": (1, [1])}
