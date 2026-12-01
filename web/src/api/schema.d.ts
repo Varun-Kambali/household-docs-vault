@@ -1416,7 +1416,7 @@ export interface components {
        * Status
        * @enum {string}
        */
-      status: 'on file' | 'running out' | 'expired' | 'missing'
+      status: 'on file' | 'running out' | 'expired' | 'renewed' | 'missing'
       /** Type Label */
       type_label: string
     }

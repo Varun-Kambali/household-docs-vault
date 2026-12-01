@@ -12,6 +12,7 @@ from household_vault.db import DocumentRow, Store
 from household_vault.doctypes import DocType
 from household_vault.periods import card_expiry_end, part_end
 from household_vault.reminders.calendar import title_of
+from household_vault.reminders.renewal import replaced_by
 from household_vault.reminders.rules import (
     RULES,
     RULES_BY_NAME,
@@ -158,6 +159,7 @@ def reminders(store: Store, today: date, settings: ReminderSettings) -> list[Rem
     horizon = today + timedelta(days=settings.horizon_days)
     oldest = today - timedelta(days=PAST_DAYS)
     found: list[Reminder] = []
+    renewed = replaced_by(store)  # a replaced document has no reminders of its own
 
     def hidden(key: str) -> bool:
         state = states.get(key)
@@ -196,6 +198,8 @@ def reminders(store: Store, today: date, settings: ReminderSettings) -> list[Rem
         leads = settings.leads_for(rule.name)
         for doc_type in sorted(rule.types, key=lambda t: t.value):
             for doc in store.documents_of_type(doc_type):
+                if doc.id in renewed:
+                    continue
                 for due, part in rule_dues(rule, doc):
                     key = f"{doc.id}:{rule.name}:{part or ''}:{due.isoformat()}"
                     if hidden(key) or (due < oldest and not back_from_snooze(key)):

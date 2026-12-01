@@ -30,7 +30,7 @@ def test_a_policy_ending_on_14_mar_2027_fires_60_30_and_7_days_before(store):
 
 def test_month_leads_clamp_to_the_month_end(store):
     add_doc(store, "a", "passport", {"expiry_date": "2027-05-31"}, ["x"])
-    add_doc(store, "b", "passport", {"expiry_date": "2027-11-30"}, ["x"])
+    add_doc(store, "b", "passport", {"expiry_date": "2027-11-30"}, ["x"], owner="p2")
     found = reminders(store, date(2026, 8, 1), ReminderSettings())
     assert [(r.document_id, r.fire) for r in found] == [("a", date(2026, 8, 31))]
     assert found[0].key == "a:passport_expiry::2027-05-31"

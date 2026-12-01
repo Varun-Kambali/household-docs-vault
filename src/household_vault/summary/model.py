@@ -10,15 +10,16 @@ from household_vault.checks import contains_card_number
 from household_vault.db import DocumentRow, Store
 from household_vault.doctypes import AREA, Area, DocType
 from household_vault.reminders.compute import due_of
-from household_vault.reminders.rules import RULES_BY_NAME
+from household_vault.reminders.renewal import replaced_by
+from household_vault.reminders.rules import RUNS_OUT_TYPES
 from household_vault.schemas import SCHEMAS
 from household_vault.schemas._coerce import field_kind, parse_amount, parse_date
 from household_vault.schemas.parse import mask_card_shapes
 from household_vault.search.answer import format_amount, format_date, format_percent
-from household_vault.search.vocab import DATE_ROLES, FIELD_LABELS, KEY_FIELDS, TYPE_LABELS
+from household_vault.search.vocab import FIELD_LABELS, KEY_FIELDS, TYPE_LABELS
 from household_vault.summary.checklist import DEFAULT_WINDOW, load_checklist, load_window
 
-Status = Literal["on file", "running out", "expired", "missing"]
+Status = Literal["on file", "running out", "expired", "renewed", "missing"]
 HOME = "home"
 HOME_NAME = "Home"
 DOTS = "••••"
@@ -26,7 +27,11 @@ _IDENTIFIER_KINDS = frozenset({"identifier", "aadhaar", "gstin"})
 # Identifier-kind fields that are not sensitive, shown whole: the assessment year is a year
 # range, and `last4` already is the last four digits of a card.
 _SHOWN_WHOLE = frozenset({"assessment_year", "last4"})
-_POLICIES = RULES_BY_NAME["policy_renewal"].types
+# Policies that name a nominee. Gadget, travel and home policies rarely print one, so a missing
+# nominee on those would be a permanent row in Needs attention.
+_NOMINEE_POLICIES = frozenset(
+    {DocType.life_policy, DocType.health_policy, DocType.accident_policy, DocType.vehicle_policy}
+)
 # What a person may have typed into a note that looks like an identifier: a GSTIN, a PAN, or
 # nine or more digits with single spaces, hyphens, dots or slashes between them (an Aadhaar, a
 # policy number). A phone number or a "date time" of ten digits is over-masked on purpose.
@@ -162,12 +167,9 @@ def _key_details(doc: DocumentRow) -> tuple[list[tuple[str, str]], frozenset[str
 
 
 def _has_date_role(kind: DocType) -> bool:
-    """True when `due_of` looks for a date on this type: warranty parts, a card's expiry, or an
-    expiry or renewal role."""
-    roles = DATE_ROLES.get(kind, {})
-    return kind in (DocType.warranty_card, DocType.card_front) or bool(
-        roles.get("expiry") or roles.get("renewal")
-    )
+    """True when this type's date is one that runs out (`RUNS_OUT_TYPES`), so a document of it
+    with no readable date is shown as "date unknown"."""
+    return kind in RUNS_OUT_TYPES
 
 
 def _status(due: date | None, today: date, window: int) -> tuple[Status, str | None]:
@@ -198,10 +200,22 @@ def summarise(store: Store, person_id: str, today: date, settings: SummarySettin
     )
     window = settings.window_days
     rows: list[Row] = []
+    renewed = replaced_by(store)
     for doc in _mine(store, person_id):
         due = due_of(doc)
-        status, reason = _status(due, today, window)
-        if doc.doc_type in _POLICIES and not str(doc.fields.get("nominee") or "").strip():
+        status: Status
+        reason: str | None
+        if doc.id in renewed:
+            status, reason = "renewed", None
+        elif doc.doc_type in RUNS_OUT_TYPES:
+            status, reason = _status(due, today, window)
+        else:  # a due date (a bill's), not an end: shown as a detail
+            status, reason = "on file", None
+        if (
+            doc.id not in renewed
+            and doc.doc_type in _NOMINEE_POLICIES
+            and not str(doc.fields.get("nominee") or "").strip()
+        ):
             note = "No nominee found"
             reason = note if reason is None else f"{reason}; {note.lower()}"
         notes = store.notes_of(doc.id)
@@ -209,7 +223,7 @@ def summarise(store: Store, person_id: str, today: date, settings: SummarySettin
         rows.append(
             Row(doc.id, doc.doc_type, Area(doc.area), status, details, due,
                 mask_text(notes.paper, doc), mask_text(notes.login, doc), doc.rel_path, reason,
-                due is None and _has_date_role(doc.doc_type), identifiers)
+                due is None and _has_date_role(doc.doc_type) and doc.id not in renewed, identifiers)
         )  # fmt: skip
     have = {r.doc_type for r in rows}
     for kind in settings.checklist.get(person_id, []):
