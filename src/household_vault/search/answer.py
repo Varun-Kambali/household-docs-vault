@@ -104,6 +104,12 @@ def format_amount(amount: Decimal) -> str:
     return f"Rs {_indian(whole)}" + ("" if paise == "00" else f".{paise}")
 
 
+def format_percent(value: Decimal) -> str:
+    """A percentage with its sign and no grouping: 20%, 12.5%."""
+    text = f"{value.quantize(Decimal('0.01'), ROUND_HALF_UP):f}".rstrip("0").rstrip(".")
+    return f"{text}%"
+
+
 def _as_date(value: object) -> date | None:
     try:
         return parse_date(value)
@@ -248,7 +254,7 @@ def _prints(value: object, kind: FieldKind, text: str, normalised: str | None = 
     if kind == "date":
         day = _as_date(value)
         return day is not None and _prints_date(day, text)
-    if kind == "amount":
+    if kind in ("amount", "percent"):
         amount = _as_amount(value)
         return amount is not None and _prints_amount(amount, text)
     if kind in ("identifier", "aadhaar", "gstin"):
@@ -360,6 +366,9 @@ def _text_of(
     if kind == "amount":
         amount = _as_amount(value)
         return None if amount is None else format_amount(amount)
+    if kind == "percent":
+        percent = _as_amount(value)
+        return None if percent is None else format_percent(percent)
     if name == "warranty_parts" and doc.doc_type is DocType.warranty_card:
         return _warranty_text(doc, today)
     if name == "seller":

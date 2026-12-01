@@ -165,6 +165,7 @@ Gstin = Annotated[str, BeforeValidator(to_text), Kind("gstin")]
 Address = Annotated[str, BeforeValidator(to_text), Kind("address")]
 FlexDate = Annotated[date, BeforeValidator(parse_date), Kind("date")]
 Amount = Annotated[Decimal, BeforeValidator(parse_amount), Kind("amount")]
+Percent = Annotated[Decimal, BeforeValidator(parse_amount), Kind("percent")]
 CardNumber = Annotated[str, BeforeValidator(to_card_number), Kind("identifier"), SecretField()]
 Cvv = Annotated[str, BeforeValidator(to_cvv), Kind("identifier"), SecretField()]
 

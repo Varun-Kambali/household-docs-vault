@@ -154,7 +154,8 @@ def schema_for_prompt(schema: type[BaseModel], *, as_printed: bool = False) -> d
             prop.pop("anyOf", None)
             prop.pop("pattern", None)
             prop["type"] = ["number", "null"]
-        if as_printed and name in schema.model_fields and field_kind(schema, name) == "amount":
+        numeric = ("amount", "percent")
+        if as_printed and name in schema.model_fields and field_kind(schema, name) in numeric:
             prop.pop("anyOf", None)
             prop.pop("pattern", None)
             prop["type"] = ["string", "null"]

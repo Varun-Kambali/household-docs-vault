@@ -54,6 +54,16 @@ def test_vehicle_policy_percent_is_decimal():
     assert VehiclePolicy.model_validate({"ncb_percent": "20%"}).ncb_percent == Decimal(20)
 
 
+def test_percent_reads_20_and_12_5_and_has_its_own_kind():
+    from household_vault.schemas._coerce import field_kind
+
+    for text, want in (("20%", 20), ("20 %", 20), ("12.5%", Decimal("12.5")), ("25", 25)):
+        got = VehiclePolicy.model_validate({"ncb_percent": text}).ncb_percent
+        assert got == Decimal(want)
+    assert field_kind(VehiclePolicy, "ncb_percent") == "percent"
+    assert field_kind(VehiclePolicy, "idv") == "amount"
+
+
 def test_list_of_names_is_read_like_a_name_field():
     from household_vault.schemas import IdentityDoc, MedicalDoc
     from household_vault.schemas._coerce import field_kind

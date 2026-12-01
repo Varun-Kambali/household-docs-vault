@@ -6,6 +6,7 @@ from household_vault.schemas._coerce import (
     Identifier,
     Name,
     NameItem,
+    Percent,
     Text,
 )
 
@@ -34,6 +35,6 @@ class HealthPolicy(Policy):
 class VehiclePolicy(Policy):
     registration_number: Identifier | None = None
     idv: Amount | None = None
-    ncb_percent: Amount | None = Field(
+    ncb_percent: Percent | None = Field(
         default=None, description="a percentage as printed, for example 20%"
     )
