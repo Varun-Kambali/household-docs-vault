@@ -24,6 +24,7 @@ export function Status({ row, today }: { row: SummaryRowOut; today: string }) {
     line = <StatusLine kind={words.kind} text={words.text} />
   } else if (row.status === 'expired') line = <StatusLine kind="expired" text="Expired" />
   else if (row.status === 'running out') line = <StatusLine kind="running" text="Runs out soon" />
+  else if (row.status === 'renewed') line = <StatusLine kind="renewed" text="Renewed" />
   else line = <StatusLine kind="on-file" text="On file" />
   return (
     <>

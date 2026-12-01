@@ -166,7 +166,9 @@ a.have-kind:active {
   color: var(--color-text-muted);
 }
 
-/* Colour is for what needs action: a healthy row is a muted tick, not green (D-021). */
+/* Colour is for what needs action: a healthy row is a muted tick, not green (D-021). A renewed
+   document is replaced by a newer one, so it is muted too. */
+.status-renewed,
 .status-on-file {
   color: var(--color-text-muted);
 }

@@ -158,6 +158,7 @@ Every text pair is 4.5:1 or better in both themes. The lowest required pair is t
 - **No dashes for nothing.** An empty note is left out. A row with no notes gets one muted "No note yet", and a row with one note shows only that one.
 - **Actions stay in their slots.** Done, Snooze and Add to calendar sit in three fixed columns, so a row with no calendar link leaves its slot empty and Done stays under Done.
 - **A past reminder says how long ago.** The date is already in its own column, so "Expired 9 days ago" tells something new where "Expired on 20 Nov 2026" said it twice. Reminders about things that fall due (premium, card payment, checkup) say "Due" or "Was due", not "Runs out". A reminder you added says "Added by you".
+- **Renewed is muted.** A document a newer one has replaced shows a refresh icon and the word "Renewed" in muted text: it needs nothing from anyone, so it gets no colour.
 - **Remove on your own reminder can be undone.** It is now a done mark on the same key, like Done, so Undo works even once its date has passed. Making it again from a list row is refused for a past date.
 - **The arrows visit a document once.** A document listed under Needs attention and again in its area is one stop, not two.
 - **Errors say what happened.** A page that could not load says "Couldn't load that. Try again." (nothing was changed is true but is not the news), and Change and Edit checklist stay where they were. "Show the PDF" moved up beside "Edit checklist", because the page's own job includes it.

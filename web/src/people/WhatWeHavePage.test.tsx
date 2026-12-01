@@ -143,6 +143,19 @@ describe('the areas', () => {
     expect(screen.getByText('\u2022\u2022\u2022\u2022 not one')).not.toHaveClass('identifier')
   })
 
+  test('a renewed row says Renewed with a muted refresh icon', async () => {
+    loadStyles()
+    const old = { ...PASSPORT, status: 'renewed' as const, reason: null }
+    show('p1', {
+      summaries: { p1: summary({ attention: [], groups: [{ area: 'identity', rows: [old] }] }) },
+    })
+    const row = (await screen.findByRole('link', { name: 'Passport' })).closest('li')!
+    expect(row).toHaveTextContent('Renewed')
+    const line = row.querySelector('.status-renewed') as Element
+    expect(line.querySelector('[data-icon="refresh-ccw"]')).not.toBeNull()
+    expect(getComputedStyle(line).color).toBe('var(--color-text-muted)')
+  })
+
   test('a row with no notes has no dash, and says "No note yet" once', async () => {
     show('p1')
     const identity = await screen.findByRole('region', { name: 'Identity' })

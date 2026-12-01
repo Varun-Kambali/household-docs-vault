@@ -22,6 +22,7 @@
 | Expired | `circle-x` | `--color-danger` | What we have: "Expired on 1 Oct 2026". Coming up has the date in its own column, so it says "Expired 9 days ago" ("Was due 9 days ago" for a reminder that falls due or that you added) |
 | Running out | `clock` | `--color-text` | "Runs out in 25 days", "Runs out today"; "Due in 5 days" for premium, card payment, checkup and your own reminders |
 | Not on file | `circle-dashed` | `--color-text-muted` | "Not on file" |
+| Renewed | `refresh-ccw` | `--color-text-muted` | "Renewed": a newer document of the same kind replaces it, so it leaves Needs attention and its reminder stops (D-022) |
 | On file | `circle-check` | `--color-text-muted` | "On file" |
 
 On file is a muted tick, not green (Varun, D-021): colour stays only for what needs action, so a healthy row never competes with "Needs attention". Amber is not used here: it keeps meaning doubt only (MASTER, Status). Running out is ordinary information with a date, so it takes ordinary text and the clock carries it. The same table serves What we have.
