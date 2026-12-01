@@ -131,4 +131,18 @@ describe('LeadSettings', () => {
     )[0]
     expect(getComputedStyle(remove?.closest('.lead-line') as Element).flexWrap).toBe('nowrap')
   })
+
+  test('the last reminder of a rule cannot be removed, and the line says why', async () => {
+    show()
+    const dialog = await screen.findByRole('dialog')
+    const group = await within(dialog).findByRole('group', { name: 'Passport' })
+    const remove = within(group).getByRole('button', { name: /^Remove reminder 1/ })
+    expect(remove).toBeDisabled()
+    expect(remove).toHaveAccessibleDescription('Keep at least one')
+    const many = within(
+      await within(dialog).findByRole('group', { name: 'Insurance policy renewal' }),
+    )
+    expect(many.getAllByRole('button', { name: /^Remove reminder/ })[0]).toBeEnabled()
+    expect(many.queryByText('Keep at least one')).not.toBeInTheDocument()
+  })
 })

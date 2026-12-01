@@ -242,7 +242,11 @@ describe('the Coming up count', () => {
     open('/coming-up')
     render(<App />)
     expect(await screen.findByRole('heading', { level: 1, name: 'Coming up' })).toBeInTheDocument()
-    expect(await screen.findByText('Nothing to deal with in the next 60 days.')).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Nothing to deal with in the next 60 days. Add your own from the Remind me link on a list.',
+      ),
+    ).toBeInTheDocument()
     await vi.waitFor(() => expect(document.title).toBe('Coming up (2) - Household vault'))
     expect(screen.getByRole('link', { name: 'Coming up 2 due now' })).toHaveAttribute(
       'aria-current',

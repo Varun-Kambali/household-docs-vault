@@ -96,6 +96,7 @@ export function ReminderRow({
         <p className="reminder-meta">
           <StatusLine kind={status.past ? 'expired' : 'running'} text={status.text} />
           {names.length > 0 && <span>{names.join(', ')}</span>}
+          {r.custom && <span>Added by you</span>}
         </p>
       </div>
       <div className="reminder-actions" ref={wrap}>

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { ReminderOut } from '../api/types.ts'
+import { loadStyles } from '../test/styles.ts'
 import { PEOPLE, reminder, reminderSettings, stubApi, type Call } from '../test/api.ts'
 import { ComingUpPage } from './ComingUpPage.tsx'
 
@@ -152,7 +153,26 @@ describe('the list', () => {
 
   test('is empty with one sentence', async () => {
     show([])
-    expect(await screen.findByText('Nothing to deal with in the next 60 days.')).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Nothing to deal with in the next 60 days. Add your own from the Remind me link on a list.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  test('marks a reminder you added, and only that one', async () => {
+    show()
+    await screen.findByRole('link', { name: 'Check Lease deed' })
+    expect(within(rowOf('Check Lease deed')).getByText('Added by you')).toBeInTheDocument()
+    expect(within(rowOf('Renew passport')).queryByText('Added by you')).not.toBeInTheDocument()
+  })
+
+  test('the actions sit in fixed slots, so Done is under Done on every row', async () => {
+    loadStyles()
+    show()
+    await screen.findByRole('link', { name: 'Check Lease deed' })
+    const actions = rowOf('Check Lease deed').querySelector('.reminder-actions') as Element
+    expect(getComputedStyle(actions).display).toBe('grid')
   })
 
   test('says what failed and offers Try again', async () => {

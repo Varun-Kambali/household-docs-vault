@@ -297,7 +297,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
         <Region
           state={state}
           what="reminders"
-          empty={`Nothing to deal with in the next ${read?.horizon ?? 60} days.`}
+          empty={`Nothing to deal with in the next ${read?.horizon ?? 60} days. Add your own from the Remind me link on a list.`}
           error={error ?? undefined}
         >
           {groups.map((group) => (
