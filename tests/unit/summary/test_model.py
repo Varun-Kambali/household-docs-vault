@@ -285,6 +285,17 @@ def test_amounts_and_dates_read_the_way_answers_write_them(store):
     assert got["pol"]["end date"] == "10 Jan 2028"
 
 
+def test_a_no_claim_bonus_reads_as_a_percent(store, monkeypatch):
+    from household_vault.summary import model
+
+    key = {**model.KEY_FIELDS, DocType.vehicle_policy: ("insurer", "ncb_percent")}
+    monkeypatch.setattr(model, "KEY_FIELDS", key)
+    add_doc(store, "veh", "vehicle_policy", {"insurer": "ICICI", "ncb_percent": "20"}, ["x"])
+    s = summarise(store, "p1", TODAY, SummarySettings())
+    got = {r.document_id: dict(r.key_details) for g in s.groups for r in g[1]}
+    assert got["veh"]["no claim bonus percent"] == "20%"
+
+
 def _paper(store, text):
     if not store.documents_of_type(DocType.health_policy):
         add_doc(store, "pol", "health_policy", {"insurer": "Star"}, ["x"])

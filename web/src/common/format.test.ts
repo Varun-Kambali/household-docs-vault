@@ -25,6 +25,9 @@ describe('formatting a stored value by its kind', () => {
 
   test('formatField picks by kind and leaves identifiers and text alone', () => {
     expect(formatField('amount', '1000000')).toBe('Rs 10,00,000')
+    expect(formatField('percent', '20')).toBe('20%')
+    expect(formatField('percent', 12.5)).toBe('12.5%')
+    expect(formatField('percent', '20.00')).toBe('20%')
     expect(formatField('date', '2027-09-19')).toBe('19 Sep 2027')
     expect(formatField('identifier', 'P/21/2138/5675525')).toBe('P/21/2138/5675525')
     expect(formatField('text', 'Care Health')).toBe('Care Health')
