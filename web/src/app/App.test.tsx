@@ -140,7 +140,7 @@ describe('the Inbox count', () => {
     answerWith(3)
     open('/')
     render(<App />)
-    expect(await screen.findByRole('link', { name: 'Inbox 3' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Inbox 3 waiting' })).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/v1/needs-a-look', expect.anything())
   })
 
@@ -175,7 +175,7 @@ describe('the Inbox count', () => {
     open('/')
     const user = userEvent.setup()
     render(<App />)
-    await screen.findByRole('link', { name: 'Inbox 1' })
+    await screen.findByRole('link', { name: 'Inbox 1 waiting' })
     await user.click(screen.getByRole('link', { name: 'Tax' }))
     await user.click(screen.getByRole('link', { name: 'Search' }))
     const lists = vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/v1/needs-a-look')
@@ -216,7 +216,7 @@ describe('the Coming up count', () => {
     answerComing(2)
     open('/')
     render(<App />)
-    expect(await screen.findByRole('link', { name: 'Coming up 2' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Coming up 2 due now' })).toBeInTheDocument()
   })
 
   test('shows no number when nothing needs acting on', async () => {
@@ -244,7 +244,7 @@ describe('the Coming up count', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Coming up' })).toBeInTheDocument()
     expect(await screen.findByText('Nothing to deal with in the next 60 days.')).toBeInTheDocument()
     await vi.waitFor(() => expect(document.title).toBe('Coming up (2) - Household vault'))
-    expect(screen.getByRole('link', { name: 'Coming up 2' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Coming up 2 due now' })).toHaveAttribute(
       'aria-current',
       'page',
     )
@@ -368,8 +368,25 @@ describe('the page title', () => {
     )
     open('/inbox')
     render(<App />)
-    await screen.findByRole('link', { name: 'Inbox 3' })
-    expect(document.title).toBe('Inbox (3) - Household vault')
+    await screen.findByRole('link', { name: 'Inbox 3 waiting' })
+    // The title is set after the commit, so it is waited for, not read at once.
+    await vi.waitFor(() => expect(document.title).toBe('Inbox (3) - Household vault'))
+  })
+
+  test('the sidebar counts keep their visible words in the link name and add what they count', async () => {
+    stubApi((call) =>
+      call.path === '/v1/needs-a-look'
+        ? { body: [1, 2, 3].map((id) => waitingItem({ id })) }
+        : call.path === '/v1/coming-up'
+          ? { body: { reminders: [], count_due_now: 2 } }
+          : { body: [] },
+    )
+    open('/')
+    render(<App />)
+    const inbox = await screen.findByRole('link', { name: 'Inbox 3 waiting' })
+    expect(inbox).toHaveTextContent('Inbox 3')
+    const coming = await screen.findByRole('link', { name: 'Coming up 2 due now' })
+    expect(coming).toHaveTextContent('Coming up 2')
   })
 
   test('a search shows its prompt, with a card number masked', () => {
