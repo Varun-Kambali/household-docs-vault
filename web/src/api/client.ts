@@ -2,7 +2,10 @@
 // /v1 to the API), and a refusal comes back as an ApiError whose message is the sentence the API
 // wrote, so a screen can show it as it is.
 
+// A write that failed without a sentence says nothing was changed; a read changed nothing to begin
+// with, so it says only that it could not load.
 const FALLBACK = 'Something went wrong. Nothing was changed.'
+const READ_FALLBACK = "Couldn't load that. Try again."
 const UNREACHABLE = 'The vault is not answering. Check that it is running.'
 
 export class ApiError extends Error {
@@ -21,13 +24,13 @@ export class ApiError extends Error {
 type Detail = string | { msg?: unknown }[] | undefined
 
 // The API's `detail` is a sentence, or (for a request it could not read) a list of problems.
-function sentence(detail: Detail): string {
+function sentence(detail: Detail, read: boolean): string {
   if (typeof detail === 'string' && detail !== '') return detail
   if (Array.isArray(detail)) {
     const first = detail[0]?.msg
     if (typeof first === 'string' && first !== '') return first
   }
-  return FALLBACK
+  return read ? READ_FALLBACK : FALLBACK
 }
 
 function isAbort(error: unknown): boolean {
@@ -57,7 +60,8 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     const body = (await response.json().catch(() => null)) as
       ({ detail?: Detail } & Record<string, unknown>) | null
     const { detail, ...rest } = body ?? {}
-    throw new ApiError(sentence(detail), response.status, rest)
+    const read = (init.method ?? 'GET').toUpperCase() === 'GET'
+    throw new ApiError(sentence(detail, read), response.status, rest)
   }
   // 204: the request worked and there is nothing to read (Show in folder).
   if (response.status === 204) return undefined as T

@@ -123,12 +123,14 @@
   min-height: var(--control-height);
 }
 
+/* Three fixed slots (Done, Snooze, Add to calendar), so a row with no calendar link leaves its
+   slot empty and Done stays under Done on every row. */
 .reminder-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, var(--action-slot-width));
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-1) var(--space-4);
+  justify-items: start;
+  gap: var(--space-1) var(--space-2);
   position: relative;
   min-height: var(--control-height);
 }
@@ -164,6 +166,18 @@
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
+}
+
+.snooze-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+/* Empty until the date is wrong: it takes no room then. */
+.snooze-range:empty {
+  display: none;
 }
 
 .link-button:disabled {
@@ -212,6 +226,15 @@
   border-radius: var(--radius-control);
 }
 
+/* A rule line (number, unit, Remove) stays on one line, also on a phone. */
+.lead-rule .lead-line {
+  flex-wrap: nowrap;
+}
+
+.lead-rule .sentence-select {
+  min-width: 0;
+}
+
 .lead-number {
   width: var(--number-width);
   font-variant-numeric: tabular-nums;
@@ -228,6 +251,18 @@
   background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
 }
 
+/* The reason sits on its own line under the controls, so nothing is clipped on a phone. */
+.lead-rule .lead-line:has(.lead-why) {
+  flex-wrap: wrap;
+}
+
+.lead-why {
+  flex-basis: 100%;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
 .lead-add {
   margin-inline-start: 0;
 }
@@ -240,7 +275,9 @@
   }
 
   .reminder-actions {
-    justify-content: flex-start;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
   }
 
   .reminder-actions .link-button,

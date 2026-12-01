@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { useComingCount } from './useComingCount.ts'
 
@@ -18,6 +18,8 @@ function answerWith(counts: unknown[]): void {
     }),
   )
 }
+
+afterEach(() => vi.useRealTimers())
 
 describe('useComingCount', () => {
   test('reads once, and again only when asked to refresh', async () => {
@@ -41,5 +43,26 @@ describe('useComingCount', () => {
     )
     act(() => result.current.refresh())
     await waitFor(() => expect(result.current.count).toBeNull())
+  })
+
+  test('reads again when the tab comes back to the front', async () => {
+    answerWith([2, 0])
+    const { result } = renderHook(() => useComingCount())
+    await waitFor(() => expect(result.current.count).toBe(2))
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(fetch).toHaveBeenCalledTimes(1)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(result.current.count).toBe(0))
+  })
+
+  test('reads again just after local midnight, for a tab left open overnight', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 10, 29, 23, 59, 30) })
+    answerWith([2, 0])
+    const { result } = renderHook(() => useComingCount())
+    await waitFor(() => expect(result.current.count).toBe(2))
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    await waitFor(() => expect(result.current.count).toBe(0))
   })
 })

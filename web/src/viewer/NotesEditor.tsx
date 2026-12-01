@@ -10,6 +10,7 @@ import type { NotesOut } from '../api/types.ts'
 const MAX = 200
 const NEAR = 20 // the count of characters left shows once this few remain
 const SAVED_MS = 2500
+const LOGIN_HINT = 'Say where it is kept, such as your password manager. Never type the password.'
 
 type Field = 'paper' | 'login'
 const LABELS: Record<Field, string> = {
@@ -142,6 +143,7 @@ function Editor({ documentId }: { documentId: string }) {
         const refusal = refusals[field]
         const isRefused = refusal !== undefined
         const describedBy = [
+          field === 'login' ? `${id}-login-hint` : null,
           near ? `${id}-${field}-left` : null,
           isRefused ? `${id}-${field}-refused` : null,
         ]
@@ -162,6 +164,11 @@ function Editor({ documentId }: { documentId: string }) {
               onKeyDown={(event) => onKey(event, field)}
               onBlur={() => void save(field)}
             />
+            {field === 'login' && (
+              <p className="hint notes-hint" id={`${id}-login-hint`}>
+                {LOGIN_HINT}
+              </p>
+            )}
             {near && (
               <p className="hint notes-left" id={`${id}-${field}-left`}>
                 {left} {left === 1 ? 'character' : 'characters'} left

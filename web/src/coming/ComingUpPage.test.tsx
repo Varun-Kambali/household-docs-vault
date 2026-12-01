@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { ReminderOut } from '../api/types.ts'
+import { loadStyles } from '../test/styles.ts'
 import { PEOPLE, reminder, reminderSettings, stubApi, type Call } from '../test/api.ts'
 import { ComingUpPage } from './ComingUpPage.tsx'
 
@@ -97,7 +98,7 @@ describe('the list', () => {
     await screen.findByRole('heading', { name: 'Overdue' })
     const past = rowOf('Renew health policy, Care Health')
     expect(past.querySelector('.status.status-expired [data-icon="circle-x"]')).not.toBeNull()
-    expect(past).toHaveTextContent('Expired on 20 Nov 2026')
+    expect(past).toHaveTextContent('Expired 9 days ago')
     const coming = rowOf('Renew passport')
     expect(coming.querySelector('.status.status-running [data-icon="clock"]')).not.toBeNull()
     expect(coming).toHaveTextContent('Runs out in 21 days')
@@ -105,13 +106,28 @@ describe('the list', () => {
 
   test('says what it covers, with a Change link', async () => {
     show()
-    expect(await screen.findByText('4 to deal with in the next 60 days')).toBeInTheDocument()
+    expect(await screen.findByText('4 in the next 60 days')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument()
+  })
+
+  test('says both counts when only some of the reminders need you now', async () => {
+    const later = (r: ReminderOut) => ({ ...r, fire: '2026-12-10' })
+    show([OVERDUE, NOW, later(DEC), later(CUSTOM)])
+    expect(await screen.findByText('4 in the next 60 days, 2 need you now')).toBeInTheDocument()
+  })
+
+  test('says "needs" for one, and leaves the second count out when it is nothing', async () => {
+    const later = (r: ReminderOut) => ({ ...r, fire: '2026-12-10' })
+    show([OVERDUE, later(DEC)])
+    expect(await screen.findByText('2 in the next 60 days, 1 needs you now')).toBeInTheDocument()
+    cleanup()
+    show([later(DEC), later(CUSTOM)])
+    expect(await screen.findByText('2 in the next 60 days')).toBeInTheDocument()
   })
 
   test('says it the same way for one', async () => {
     show([DEC])
-    expect(await screen.findByText('1 to deal with in the next 60 days')).toBeInTheDocument()
+    expect(await screen.findByText('1 in the next 60 days')).toBeInTheDocument()
   })
 
   test('groups with no rows are not shown', async () => {
@@ -130,14 +146,33 @@ describe('the list', () => {
     expect(await row.findByText('Kavita Rao')).toBeInTheDocument()
     expect(row.getByText('Runs out in 3 days')).toBeInTheDocument()
     expect(
-      within(rowOf('Renew health policy, Care Health')).getByText('Expired on 20 Nov 2026'),
+      within(rowOf('Renew health policy, Care Health')).getByText('Expired 9 days ago'),
     ).toBeInTheDocument()
     expect(within(rowOf('Check Lease deed')).getByText('Due in 42 days')).toBeInTheDocument()
   })
 
   test('is empty with one sentence', async () => {
     show([])
-    expect(await screen.findByText('Nothing to deal with in the next 60 days.')).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Nothing to deal with in the next 60 days. Add your own from the Remind me link on a list.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  test('marks a reminder you added, and only that one', async () => {
+    show()
+    await screen.findByRole('link', { name: 'Check Lease deed' })
+    expect(within(rowOf('Check Lease deed')).getByText('Added by you')).toBeInTheDocument()
+    expect(within(rowOf('Renew passport')).queryByText('Added by you')).not.toBeInTheDocument()
+  })
+
+  test('the actions sit in fixed slots, so Done is under Done on every row', async () => {
+    loadStyles()
+    show()
+    await screen.findByRole('link', { name: 'Check Lease deed' })
+    const actions = rowOf('Check Lease deed').querySelector('.reminder-actions') as Element
+    expect(getComputedStyle(actions).display).toBe('grid')
   })
 
   test('says what failed and offers Try again', async () => {
@@ -148,6 +183,8 @@ describe('the list', () => {
         : undefined,
     )
     expect(await screen.findByRole('alert')).toHaveTextContent('The reminders could not be read.')
+    // The reminder times can still be changed while the list cannot be read.
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument()
     fail = false
     await userEvent
       .setup({ advanceTimers: vi.advanceTimersByTime })
@@ -244,7 +281,7 @@ describe('Done', () => {
     await screen.findByText(`Marked done: ${VEHICLE}`)
     expect(screen.getByRole('status')).toBe(status)
     expect(status).toHaveTextContent(`Marked done: ${VEHICLE}`)
-    expect(screen.getByText('3 to deal with in the next 60 days').nextElementSibling).toBe(slot)
+    expect(screen.getByText('3 in the next 60 days').nextElementSibling).toBe(slot)
     expect(document.querySelectorAll('.reminder output')).toHaveLength(0)
   })
 
@@ -370,7 +407,7 @@ describe('one request for one action', () => {
 
   test('D twice sends one request', async () => {
     const wait = held()
-    const { calls } = show(ALL, (call) => (call.method === 'DELETE' ? wait.reply : undefined))
+    const { calls } = show(ALL, (call) => (call.method === 'POST' ? wait.reply : undefined))
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     await screen.findByRole('link', { name: 'Check Lease deed' })
     screen.getByRole('link', { name: 'Check Lease deed' }).focus()
@@ -491,6 +528,23 @@ describe('Snooze', () => {
     expect(writes(calls)).toHaveLength(0)
   })
 
+  test('says which dates are allowed, and says so when the chosen one is not', async () => {
+    show()
+    const user = await open('Renew passport')
+    await user.click(screen.getByRole('button', { name: 'Choose a date' }))
+    const input = screen.getByLabelText('Snooze until')
+    expect(screen.getByText('Tomorrow to 29 Nov 2027')).toBeInTheDocument()
+    expect(screen.queryByText('Choose a date in that range.')).not.toBeInTheDocument()
+    await user.type(input, '2028-01-01')
+    expect(screen.getByText('Choose a date in that range.')).toBeInTheDocument()
+    expect(input).toHaveAccessibleDescription(
+      /Tomorrow to 29 Nov 2027.*Choose a date in that range/,
+    )
+    await user.clear(input)
+    await user.type(input, '2026-12-05')
+    expect(screen.queryByText('Choose a date in that range.')).not.toBeInTheDocument()
+  })
+
   test('1 month snoozes by the calendar', async () => {
     const { calls } = show()
     const user = await open('Renew passport')
@@ -521,17 +575,13 @@ describe('Snooze', () => {
 })
 
 describe('Remove', () => {
-  test('a reminder you added has Remove, not Done, and Undo makes it again', async () => {
-    const NEW = { ...CUSTOM, key: 'doc-c:custom::2027-01-10:c4' }
+  test('a reminder you added has Remove, not Done; Remove is a done mark and Undo clears it, on the same key', async () => {
     let reads = 0
     const { calls } = show(ALL, (call) => {
       if (call.path === '/v1/coming-up' && call.method === 'GET') {
         reads += 1
-        return {
-          body: { reminders: reads === 1 ? ALL : [NEW, DEC, NOW, OVERDUE], count_due_now: 1 },
-        }
+        return { body: { reminders: ALL, count_due_now: 1 } }
       }
-      if (call.method === 'POST' && call.path === '/v1/reminders') return { body: NEW }
       return undefined
     })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
@@ -539,18 +589,22 @@ describe('Remove', () => {
     const row = within(rowOf('Check Lease deed'))
     expect(row.queryByRole('button', { name: /^Done/ })).not.toBeInTheDocument()
     await user.click(row.getByRole('button', { name: /^Remove/ }))
-    expect(writes(calls)[0]).toMatchObject({ method: 'DELETE', path: '/v1/reminders/custom/3' })
+    expect(writes(calls)[0]).toMatchObject({
+      method: 'POST',
+      path: `/v1/reminders/${encodeURIComponent(CUSTOM.key)}/done`,
+    })
     expect(await screen.findByText('Removed: Check Lease deed')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Check Lease deed' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Undo' }))
+    // No new reminder is made, so a past date is no obstacle: the same key is let out again.
     expect(writes(calls)[1]).toMatchObject({
-      method: 'POST',
-      path: '/v1/reminders',
-      body: { document_id: 'doc-c', due: '2027-01-10' },
+      method: 'DELETE',
+      path: `/v1/reminders/${encodeURIComponent(CUSTOM.key)}/state`,
     })
+    expect(writes(calls).some((c) => c.path === '/v1/reminders')).toBe(false)
     const back = await screen.findByRole('link', { name: 'Check Lease deed' })
     expect(reads).toBe(2)
-    expect(back.closest('li')).toHaveAttribute('data-reminder-row', NEW.key)
+    expect(back.closest('li')).toHaveAttribute('data-reminder-row', CUSTOM.key)
     expect(screen.queryByText('Removed: Check Lease deed')).not.toBeInTheDocument()
     await waitFor(() => expect(back).toHaveFocus())
   })
@@ -608,7 +662,10 @@ describe('the keyboard', () => {
     await screen.findByText('Marked done: Renew passport')
     screen.getByRole('link', { name: 'Check Lease deed' }).focus()
     await user.keyboard('d')
-    expect(writes(calls)[1]).toMatchObject({ method: 'DELETE', path: '/v1/reminders/custom/3' })
+    expect(writes(calls)[1]).toMatchObject({
+      method: 'POST',
+      path: `/v1/reminders/${encodeURIComponent(CUSTOM.key)}/done`,
+    })
   })
 
   test('D works with Caps Lock on', async () => {

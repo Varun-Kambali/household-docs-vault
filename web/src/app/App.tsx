@@ -28,11 +28,15 @@ function Link({
   current,
   children,
   onGo,
+  label,
 }: {
   href: string
   current: boolean
   children: React.ReactNode
   onGo: () => void
+  // The name a screen reader hears when the visible words carry a bare number: it starts with
+  // them (label in name) and adds what the number counts.
+  label?: string
 }) {
   function go(event: MouseEvent<HTMLAnchorElement>): void {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
@@ -42,7 +46,13 @@ function Link({
     onGo()
   }
   return (
-    <a className="nav-link" href={href} aria-current={current ? 'page' : undefined} onClick={go}>
+    <a
+      className="nav-link"
+      href={href}
+      aria-current={current ? 'page' : undefined}
+      aria-label={label}
+      onClick={go}
+    >
       {children}
     </a>
   )
@@ -132,12 +142,22 @@ export function App() {
             </Link>
           </li>
           <li>
-            <Link href="/inbox" current={route.name === 'inbox'} onGo={close}>
+            <Link
+              href="/inbox"
+              current={route.name === 'inbox'}
+              onGo={close}
+              label={waiting !== null && waiting > 0 ? `Inbox ${waiting} waiting` : undefined}
+            >
               {inbox}
             </Link>
           </li>
           <li>
-            <Link href="/coming-up" current={route.name === 'coming'} onGo={close}>
+            <Link
+              href="/coming-up"
+              current={route.name === 'coming'}
+              onGo={close}
+              label={due !== null && due > 0 ? `Coming up ${due} due now` : undefined}
+            >
               {coming}
             </Link>
           </li>

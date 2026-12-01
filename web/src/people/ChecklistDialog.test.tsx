@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 
 import { stubApi, type Call } from '../test/api.ts'
+import { loadStyles } from '../test/styles.ts'
 import { ChecklistDialog } from './ChecklistDialog.tsx'
 
 function show(extra: (call: Call) => ReturnType<Parameters<typeof stubApi>[0]> = () => undefined) {
@@ -142,5 +143,32 @@ describe('ChecklistDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('between 7 and 365')
     expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  })
+
+  test('the window box is named by the words beside it, and sits below the checkboxes', async () => {
+    show()
+    const dialog = await screen.findByRole('dialog')
+    const visible = 'Count a paper as running out this many days before its date (for everyone)'
+    const days = await within(dialog).findByRole('spinbutton', { name: visible })
+    expect(days).not.toHaveAttribute('aria-label')
+    const boxes = within(dialog).getAllByRole('checkbox')
+    expect(
+      boxes.every((box) => box.compareDocumentPosition(days) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
+  })
+
+  test('the focus lands on a checkbox, not on the setting for everyone', async () => {
+    show()
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByRole('group', { name: 'Identity' })
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('type', 'checkbox'))
+  })
+
+  test('the Save row stays in view while the checklist scrolls', async () => {
+    loadStyles()
+    show()
+    const dialog = await screen.findByRole('dialog')
+    const save = await within(dialog).findByRole('button', { name: 'Save' })
+    expect(getComputedStyle(save.closest('.actions') as Element).position).toBe('sticky')
   })
 })

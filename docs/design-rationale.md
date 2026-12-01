@@ -53,7 +53,7 @@ All colours are in OKLCH. Its lightness channel matches what the eye sees, so st
 - **Sidebar:** it holds Search, Inbox, Coming up, What we have and my twelve areas as one-click lists, as Finder's source list does. That way browsing an area needs no typing and no model, and it still works when a prompt is misread. The waiting count sits beside Inbox as plain text ("Inbox 3"), never a badge. Under 60rem it folds into a top bar with a Menu button.
 - **Lists:** rows, not cards. A card per row is a box doing the job that space can do. Panels are one level deep and never nested.
 - **Status:** always an icon plus words. The Inbox count is plain text beside its name, not a red dot.
-- **Status words for dates (M4a):** expired is red with an X, running out is ordinary text with a clock, not on file is muted with a dashed circle, and on file is a green tick. I kept amber out of it: amber already means "the app is not sure", and if it also meant "due soon" I would have to stop and work out which one a yellow row is. A renewal date is plain information, so it gets plain text, and the clock and the words carry it.
+- **Status words for dates (M4a):** expired is red with an X, running out is ordinary text with a clock, not on file is muted with a dashed circle, and on file is a muted tick. On file was green at first. A healthy row is the normal case, and a green tick repeated on every one of them was the loudest mark on a page whose point is "Needs attention", so colour now stays only for what needs action and the tick keeps its icon and words. I kept amber out of it: amber already means "the app is not sure", and if it also meant "due soon" I would have to stop and work out which one a yellow row is. A renewal date is plain information, so it gets plain text, and the clock and the words carry it.
 - **Coming up (M4a):** rows are grouped as Overdue, This week, then one heading per month, the way Things 3 shows what is upcoming. The nearest things get the most room and later months shrink to a heading each. Done and Snooze leave a line with Undo for 10 seconds, the same promise the Inbox makes: nothing disappears without a trace. The count beside it in the sidebar is only what needs acting on today, so it can reach zero.
 - **What we have (M4a):** one sidebar entry, and a row of names plus Home on the page to switch, so the sidebar grows by one line instead of five. Each name is a link with its own address, so Back works. "Needs attention" comes first because that is the reason to open the page. Notes on where the paper and the login are kept are edited only in the viewer: a note with two places to edit it ends up in two versions.
 - **States:** every control has all of them (default, hover, focus-visible, active, disabled, loading, error, empty), because a control that only has a hover state feels broken the first time it is used from the keyboard.
@@ -101,7 +101,7 @@ Checked on the built app, on the synthetic vault, at 1440 px and 375 px, in ligh
 | Doubt text on background | 5.92 | 9.77 |
 | Danger text on background | 5.76 | 7.30 |
 | Danger on raised panel (the danger button) | 5.93 | 6.42 |
-| Success text (the On file tick and words) on background, from the hex values in MASTER.md (M4a) | 5.47 | 9.00 |
+| Success text on background, from the hex values in MASTER.md (M4a). No longer used for On file (muted text is), kept for the Saved and success lines | 5.47 | 9.00 |
 | Success on background | 5.46 | 8.98 |
 | Success on raised panel (the filed notice icon, non-text) | 5.62 | 7.88 |
 | Citation box on white paper | 5.56 | 5.56 |
@@ -143,6 +143,31 @@ Every text pair is 4.5:1 or better in both themes. The lowest required pair is t
 | 15 | Rationale written down | Yes, this file |
 
 **Coming up (M4a).** The screen uses only colour pairs already in the table above: `--color-text` and `--color-text-muted` for dates, titles and people, `--color-danger` for "Expired on" and "Was due on", and `--color-primary` for the text links, each on `--color-bg`. axe (through pa11y) passes the full list, the empty list, the error, the reminder times dialog and the open Snooze menu at 1440 and 375 px in both themes. Keyboard: Tab reaches every row's title and actions in reading order, the arrow keys move between titles, Enter opens the document, D and S act on the row in focus, Escape closes the Snooze menu and puts focus back on Snooze, and Cmd+Z undoes the last line while it shows. Each of these is a test; the check by hand in the browser is still to do. The status words are an icon and words, so colour is never the only signal. The "Undo" link under a title is a caption-size line with a 44 px hit area drawn by a `::before`, so the reserved line stays compact and rows do not grow.
+
+**M4a close: what the design audit changed, and why.** I audited Coming up, What we have, the viewer's notes and Remind me on list rows, and fixed what it found. Each change is a choice I can explain:
+
+- **A label says what it names.** The checklist's running-out box had a hidden name that differed from the words beside it, so someone speaking to the Mac ("click Count a paper as running out") or hearing the label read aloud met a different name. The visible words now name it, and "(for everyone)" is part of them, because that box changes every person's page.
+- **The setting for everyone comes after the checklist.** The dialog used to open with the focus on the window box. Now the checkboxes come first, so the focus lands on the part that belongs to this person.
+- **Save stays in view.** Both settings dialogs are long. The action row is stuck to the bottom edge of the dialog, so the one button that makes the dialog worth opening is never two screens away. On a phone each reminder rule keeps its number, unit and Remove on one line.
+- **The field you came to check is not hidden.** In the viewer the fields come before the notes, and the chosen field is scrolled into view inside the panel by the least movement (`block: nearest`). Notes are for later, so they sit below.
+- **Remind me no longer squeezes the row.** A row with the Remind me column wraps the people, the key fields and the path, so nothing is cut off or sits under the column (the layout lint flagged text painted under it when the path clipped).
+- **Two numbers, both said.** Coming up reads "6 in the next 60 days, 5 need you now". The second part is left out when it equals the first or is nothing. The sidebar keeps the count that needs you now. Each is a different question, so each is named.
+- **The login note asks for no password.** One muted line under the field: "Say where it is kept, such as your password manager. Never type the password." The text lands in the database and in the PDF, so the box should not invite a secret.
+- **A disabled control gives its reason.** The date box in Snooze says "Tomorrow to <date>" and, when a date is wrong, "Choose a date in that range." The last reminder of a rule says "Keep at least one" beside its disabled Remove.
+- **Dates are a column, so the digits line up.** What we have uses tabular figures on its dates, numbers and status words, as Coming up and the lists already did.
+- **No dashes for nothing.** An empty note is left out. A row with no notes gets one muted "No note yet", and a row with one note shows only that one.
+- **Actions stay in their slots.** Done, Snooze and Add to calendar sit in three fixed columns, so a row with no calendar link leaves its slot empty and Done stays under Done.
+- **A past reminder says how long ago.** The date is already in its own column, so "Expired 9 days ago" tells something new where "Expired on 20 Nov 2026" said it twice. Reminders about things that fall due (premium, card payment, checkup) say "Due" or "Was due", not "Runs out". A reminder you added says "Added by you".
+- **Renewed is muted.** A document a newer one has replaced shows a refresh icon and the word "Renewed" in muted text: it needs nothing from anyone, so it gets no colour.
+- **Remove on your own reminder can be undone.** It is now a done mark on the same key, like Done, so Undo works even once its date has passed. Making it again from a list row is refused for a past date.
+- **The arrows visit a document once.** A document listed under Needs attention and again in its area is one stop, not two.
+- **Errors say what happened.** A page that could not load says "Couldn't load that. Try again." (nothing was changed is true but is not the news), and Change and Edit checklist stay where they were. "Show the PDF" moved up beside "Edit checklist", because the page's own job includes it.
+- **Counts in link names.** "Coming up 5" is announced as "Coming up 5 due now", and "Inbox 3" as "Inbox 3 waiting". The visible words stay at the start of the name.
+- **The count is fresh.** The sidebar count is read again when the tab comes back to the front and just after midnight, so a tab left open overnight does not show yesterday's number.
+- **Empty Coming up gives a next step.** "Add your own from the Remind me link on a list."
+- **Remind me names its first reminder** when the custom rule has lead times ("Reminder set for 20 Dec 2026 (first reminder 5 Dec 2026)"). With none, it says only the date: I do not invent a lead.
+
+Left for M4b: a reminder is five stacked lines on a phone (P3), and the shortcuts are not shown on screen (P4). The field buttons in the photo viewer wrap a long value and grow; I judged that right, not a defect (P15).
 
 ## Tried and rejected
 

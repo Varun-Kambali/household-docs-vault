@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { stubApi, type Call } from '../test/api.ts'
+import { loadStyles } from '../test/styles.ts'
 import { NotesEditor } from './NotesEditor.tsx'
 
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }))
@@ -184,5 +185,22 @@ describe('NotesEditor', () => {
     rerender(<NotesEditor documentId="doc-b" />)
     await waitFor(() => expect(screen.getByLabelText('Where the paper is')).toHaveValue('Locker'))
     expect(api.calls.length).toBe(2)
+  })
+
+  test('tells you not to type the password, and the login box is described by that line', async () => {
+    show()
+    const login = await screen.findByLabelText('Where the login is')
+    const hint = 'Say where it is kept, such as your password manager. Never type the password.'
+    expect(screen.getByText(hint)).toBeInTheDocument()
+    expect(login).toHaveAccessibleDescription(hint)
+    expect(screen.getByLabelText('Where the paper is')).not.toHaveAccessibleDescription(hint)
+  })
+
+  test('the labels are muted captions, as the field labels beside them', async () => {
+    loadStyles()
+    show()
+    const label = (await screen.findByLabelText('Where the paper is')).previousElementSibling
+    expect(getComputedStyle(label as Element).fontWeight).not.toBe('var(--weight-strong)')
+    expect(getComputedStyle(label as Element).color).toBe('var(--color-text-muted)')
   })
 })

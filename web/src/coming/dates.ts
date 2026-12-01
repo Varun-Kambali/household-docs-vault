@@ -86,8 +86,18 @@ export function groupReminders(items: ReminderOut[], today: string): Group[] {
 
 export type Status = { text: string; past: boolean }
 
-// The words beside a row's icon (design-system pages/coming-up.md, Status words).
+// Reminders about something that falls due, not something that runs out: they say "Due".
+const DUE_RULES = new Set(['premium_due', 'card_payment_due', 'next_checkup'])
+
+// The words beside a row's icon (design-system pages/coming-up.md, Status words). The date is in
+// the row's own column, so a reminder that has passed says how long ago.
 export function statusOf(r: ReminderOut, today: string): Status {
-  const words = dueWords(r.due, today, r.custom)
+  const falls = r.custom || DUE_RULES.has(r.rule)
+  const ago = daysBetween(r.due, today)
+  if (ago > 0) {
+    const how = `${ago} ${ago === 1 ? 'day' : 'days'} ago`
+    return { text: falls ? `Was due ${how}` : `Expired ${how}`, past: true }
+  }
+  const words = dueWords(r.due, today, falls)
   return { text: words.text, past: words.kind === 'expired' }
 }

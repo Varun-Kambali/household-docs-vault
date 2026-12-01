@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import type { SummaryOut } from '../api/types.ts'
 import {
   NO_NOMINEE,
+  ON_FILE,
   PAN_MISSING,
   PASSPORT,
   PEOPLE,
@@ -13,6 +14,7 @@ import {
   type Call,
 } from '../test/api.ts'
 import { useRoute } from '../app/location.ts'
+import { loadStyles } from '../test/styles.ts'
 import { WhatWeHavePage } from './WhatWeHavePage.tsx'
 
 // The page as the app mounts it: the address says whose page it is.
@@ -141,11 +143,53 @@ describe('the areas', () => {
     expect(screen.getByText('\u2022\u2022\u2022\u2022 not one')).not.toHaveClass('identifier')
   })
 
-  test('a note that is empty reads as a dash', async () => {
+  test('a renewed row says Renewed with a muted refresh icon', async () => {
+    loadStyles()
+    const old = { ...PASSPORT, status: 'renewed' as const, reason: null }
+    show('p1', {
+      summaries: { p1: summary({ attention: [], groups: [{ area: 'identity', rows: [old] }] }) },
+    })
+    const row = (await screen.findByRole('link', { name: 'Passport' })).closest('li')!
+    expect(row).toHaveTextContent('Renewed')
+    const line = row.querySelector('.status-renewed') as Element
+    expect(line.querySelector('[data-icon="refresh-ccw"]')).not.toBeNull()
+    expect(getComputedStyle(line).color).toBe('var(--color-text-muted)')
+  })
+
+  test('a row with no notes has no dash, and says "No note yet" once', async () => {
     show('p1')
     const identity = await screen.findByRole('region', { name: 'Identity' })
     const licence = within(identity).getByRole('link', { name: 'Driving licence' }).closest('li')!
-    expect(within(licence).getAllByText('-')).toHaveLength(2)
+    expect(within(licence).queryByText('-')).toBeNull()
+    expect(licence).not.toHaveTextContent('Where the paper is')
+    expect(licence).not.toHaveTextContent('Where the login is')
+    expect(within(licence).getAllByText('No note yet')).toHaveLength(1)
+  })
+
+  test('a row with one note shows only that one, and no "No note yet"', async () => {
+    const half = { ...PASSPORT, paper: 'Steel cupboard', login: '' }
+    show('p1', {
+      summaries: { p1: summary({ attention: [], groups: [{ area: 'identity', rows: [half] }] }) },
+    })
+    const row = (await screen.findByRole('link', { name: 'Passport' })).closest('li')!
+    expect(row).toHaveTextContent('Where the paper is')
+    expect(row).not.toHaveTextContent('Where the login is')
+    expect(row).not.toHaveTextContent('No note yet')
+  })
+
+  test('the dates and numbers in a row use tabular figures, and On file is muted, not green', async () => {
+    loadStyles()
+    show('p1')
+    const identity = await screen.findByRole('region', { name: 'Identity' })
+    const passport = within(identity).getByRole('link', { name: 'Passport' }).closest('li')!
+    const value = passport.querySelector('.have-pair dd') as Element
+    expect(getComputedStyle(value).fontVariantNumeric).toBe('tabular-nums')
+    expect(
+      getComputedStyle(passport.querySelector('.have-status') as Element).fontVariantNumeric,
+    ).toBe('tabular-nums')
+    const onFile = document.querySelector('.status-on-file') as Element
+    expect(getComputedStyle(onFile).color).toBe('var(--color-text-muted)')
+    expect(onFile.querySelector('[data-icon="circle-check"]')).not.toBeNull()
   })
 
   test('a row without a date says Date not found', async () => {
@@ -302,6 +346,12 @@ describe('states', () => {
           : undefined,
     })
     expect(await screen.findByRole('alert')).toHaveTextContent('The page could not be worked out.')
+    // The checklist can still be edited for the person, whose name is known from the list of people.
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Edit checklist' }))
+    expect(
+      await screen.findByRole('dialog', { name: 'Expected papers for Ravi Kumar Rao' }),
+    ).toBeInTheDocument()
+    await userEvent.setup().keyboard('{Escape}')
     fail = false
     await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('region', { name: 'Needs attention' })).toBeInTheDocument()
@@ -316,6 +366,14 @@ describe('states', () => {
 })
 
 describe('Show the PDF', () => {
+  test('is on the title line beside Edit checklist, not at the bottom of the page', async () => {
+    show('p1')
+    const button = await screen.findByRole('button', { name: 'Show the PDF' })
+    const title = screen.getByRole('heading', { level: 1 }).parentElement as HTMLElement
+    expect(title).toContainElement(button)
+    expect(title).toContainElement(screen.getByRole('button', { name: 'Edit checklist' }))
+  })
+
   test('names the PDF and reveals it', async () => {
     const { calls } = show('p1', {
       extra: (call) => (call.method === 'POST' ? { status: 204 } : undefined),
@@ -452,6 +510,25 @@ describe('edges', () => {
     expect(links[1]).toHaveFocus()
     await user.keyboard('{ArrowUp}')
     expect(links[0]).toHaveFocus()
+  })
+
+  test('a document shown twice is visited once: the arrows skip its second place', async () => {
+    show('p1', {
+      summaries: {
+        p1: summary({
+          attention: [PASSPORT],
+          groups: [{ area: 'identity', rows: [PASSPORT, ON_FILE] }],
+        }),
+      },
+    })
+    const user = userEvent.setup()
+    const section = await screen.findByRole('region', { name: 'Needs attention' })
+    within(section).getByRole('link', { name: 'Passport' }).focus()
+    await user.keyboard('{ArrowDown}')
+    const next = document.activeElement as HTMLAnchorElement
+    expect(next).toHaveAttribute('href', '/doc/doc-a')
+    await user.keyboard('{ArrowUp}')
+    expect(document.activeElement).toHaveAttribute('href', '/doc/doc-pp')
   })
 
   test('the names row follows a click without leaving the page', async () => {

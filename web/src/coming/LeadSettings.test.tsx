@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 
 import { reminderSettings, stubApi } from '../test/api.ts'
+import { loadStyles } from '../test/styles.ts'
 import { LeadSettings } from './LeadSettings.tsx'
 
 function show(handler: Parameters<typeof stubApi>[0] = () => undefined) {
@@ -107,5 +108,41 @@ describe('LeadSettings', () => {
     await user.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(onClose).toHaveBeenCalled()
     expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  })
+
+  test('the Save row stays in view while the list of rules scrolls', async () => {
+    loadStyles()
+    show()
+    const dialog = await screen.findByRole('dialog')
+    const save = await within(dialog).findByRole('button', { name: 'Save' })
+    const row = save.closest('.actions')
+    expect(row).not.toBeNull()
+    expect(getComputedStyle(row as Element).position).toBe('sticky')
+  })
+
+  test('a rule line keeps its number, unit and Remove on one line', async () => {
+    loadStyles()
+    show()
+    const dialog = await screen.findByRole('dialog')
+    const remove = (
+      await within(dialog.querySelector('form') as HTMLElement).findAllByRole('button', {
+        name: /^Remove reminder/,
+      })
+    )[0]
+    expect(getComputedStyle(remove?.closest('.lead-line') as Element).flexWrap).toBe('nowrap')
+  })
+
+  test('the last reminder of a rule cannot be removed, and the line says why', async () => {
+    show()
+    const dialog = await screen.findByRole('dialog')
+    const group = await within(dialog).findByRole('group', { name: 'Passport' })
+    const remove = within(group).getByRole('button', { name: /^Remove reminder 1/ })
+    expect(remove).toBeDisabled()
+    expect(remove).toHaveAccessibleDescription('Keep at least one')
+    const many = within(
+      await within(dialog).findByRole('group', { name: 'Insurance policy renewal' }),
+    )
+    expect(many.getAllByRole('button', { name: /^Remove reminder/ })[0]).toBeEnabled()
+    expect(many.queryByText('Keep at least one')).not.toBeInTheDocument()
   })
 })

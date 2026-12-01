@@ -75,6 +75,7 @@
   --list-type-width: 9rem; /* a list row: kind of document */
   --list-people-width: 11rem; /* a list row: people */
   --list-remind-width: 15rem; /* a list row: Remind me, and the line that replaces it */
+  --action-slot-width: 8rem; /* a Coming up row: one of the three action slots */
   --number-width: 5rem; /* a number box in the reminder times dialog */
   --dialog-wide-width: 48rem; /* the checklist dialog: two columns of areas */
   --check-column-width: 14rem; /* a column of one area's kinds in the checklist dialog */

@@ -1,7 +1,8 @@
 // The Lucide icons the status words use (design-system pages/coming-up.md, Status words), drawn
 // inline so the app loads nothing from outside. Each sits beside its words; the icon itself is
 // hidden from a screen reader.
-export type IconName = 'circle-x' | 'clock' | 'circle-dashed' | 'circle-check' | 'user-round-x'
+export type IconName =
+  'circle-x' | 'clock' | 'circle-dashed' | 'circle-check' | 'user-round-x' | 'refresh-ccw'
 
 function Shapes({ name }: { name: IconName }) {
   switch (name) {
@@ -38,6 +39,15 @@ function Shapes({ name }: { name: IconName }) {
           <path d="M21.818 10.1a10 10 0 0 1 0 3.8" />
           <path d="M3.721 6.391a10 10 0 0 1 2.7-2.69" />
           <path d="M6.391 20.279a10 10 0 0 1-2.69-2.7" />
+        </>
+      )
+    case 'refresh-ccw':
+      return (
+        <>
+          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+          <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+          <path d="M8 16H3v5" />
         </>
       )
     case 'user-round-x':

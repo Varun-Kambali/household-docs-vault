@@ -1,7 +1,7 @@
 // One reminder: its due date, its title (a link to the document), who it is about, what state it
 // is in, and its actions as quiet text links. What happened after an action is said by the page,
 // in the one line under the count, so a row has nothing to show after it leaves.
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 
 import type { ReminderOut } from '../api/types.ts'
 import { navigate } from '../app/location.ts'
@@ -30,6 +30,8 @@ export function ReminderRow({
 }) {
   const [menu, setMenu] = useState<'closed' | 'list' | 'date'>('closed')
   const [until, setUntil] = useState('')
+  const hintId = useId()
+  const rangeId = useId()
   const wrap = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const status = statusOf(r, today)
@@ -94,6 +96,7 @@ export function ReminderRow({
         <p className="reminder-meta">
           <StatusLine kind={status.past ? 'expired' : 'running'} text={status.text} />
           {names.length > 0 && <span>{names.join(', ')}</span>}
+          {r.custom && <span>Added by you</span>}
         </p>
       </div>
       <div className="reminder-actions" ref={wrap}>
@@ -147,12 +150,19 @@ export function ReminderRow({
                       Snooze until
                       <input
                         type="date"
+                        aria-describedby={`${hintId} ${rangeId}`}
                         value={until}
                         min={tomorrow}
                         max={furthest}
                         onChange={(event) => setUntil(event.target.value)}
                       />
                     </label>
+                    <p className="snooze-hint" id={hintId}>
+                      Tomorrow to {formatDate(furthest)}
+                    </p>
+                    <p className="snooze-hint snooze-range" id={rangeId}>
+                      {until !== '' && !dateOk ? 'Choose a date in that range.' : ''}
+                    </p>
                     <button
                       type="button"
                       className="link-button"

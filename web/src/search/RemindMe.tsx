@@ -44,6 +44,7 @@ export function RemindMe({
           <>
             <span>
               {set.existing ? 'Reminder already set for' : 'Reminder set for'} {formatDate(set.due)}
+              {set.first != null && ` (first reminder ${formatDate(set.first)})`}
             </span>
             {set.undoable && (
               <button

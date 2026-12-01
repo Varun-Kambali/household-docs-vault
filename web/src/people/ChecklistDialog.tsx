@@ -138,22 +138,6 @@ function Form({
             onSubmit={(event) => void save(event)}
             noValidate
           >
-            <label className="field-row">
-              <span>Count a paper as running out this many days before its date</span>
-              <input
-                type="number"
-                className="lead-number"
-                inputMode="numeric"
-                min={7}
-                max={365}
-                aria-label="Days before a date that count as running out"
-                value={days}
-                onChange={(event) => {
-                  setProblem(null)
-                  setDays(event.target.value)
-                }}
-              />
-            </label>
             <div className="check-areas">
               {AREAS.map((area) => (
                 <fieldset key={area.id} className="check-area">
@@ -171,6 +155,23 @@ function Form({
                 </fieldset>
               ))}
             </div>
+            <label className="field-row">
+              <span>
+                Count a paper as running out this many days before its date (for everyone)
+              </span>
+              <input
+                type="number"
+                className="lead-number"
+                inputMode="numeric"
+                min={7}
+                max={365}
+                value={days}
+                onChange={(event) => {
+                  setProblem(null)
+                  setDays(event.target.value)
+                }}
+              />
+            </label>
             <p className="hint">The PDF updates at the next filing or tonight.</p>
             {problem !== null && (
               <p className="region-error" role="alert">

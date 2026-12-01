@@ -135,10 +135,19 @@ function Fields({
   chosen: string | undefined
   onChoose: (name: string, at: { page: number; lines: number[] }) => void
 }) {
+  const list = useRef<HTMLDListElement>(null)
+  // The field you came to check is brought into view inside the inspector, moving it as little as
+  // it can, so it never hides behind the fold of a short window.
+  useEffect(() => {
+    if (chosen === undefined) return
+    list.current?.querySelector('.field-go[aria-pressed="true"]')?.scrollIntoView?.({
+      block: 'nearest',
+    })
+  }, [chosen])
   const entries = Object.entries(doc.fields).filter(([, value]) => value !== null && value !== '')
   if (entries.length === 0) return <p className="hint">No fields were read from this file.</p>
   return (
-    <dl className="fields">
+    <dl className="fields" ref={list}>
       {entries.map(([name, value]) => {
         const at = doc.field_lines[name]
         const masked = isMasked(doc.doc_type, name)
@@ -308,7 +317,6 @@ export function PageViewer({
                   {revealed.text}
                 </p>
               )}
-              <NotesEditor documentId={loaded.doc.id} />
               <Fields
                 doc={loaded.doc}
                 chosen={field}
@@ -326,6 +334,7 @@ export function PageViewer({
                   )
                 }}
               />
+              <NotesEditor documentId={loaded.doc.id} />
             </aside>
           </div>
         )}

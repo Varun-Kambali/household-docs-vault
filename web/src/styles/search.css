@@ -484,8 +484,11 @@ a.button {
   gap: var(--space-1);
 }
 
+/* A note's label is a muted caption, as a field's label is in the same panel. */
 .notes-field label {
-  font-weight: var(--weight-strong);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
 }
 
 .notes-field input[aria-invalid='true'] {
@@ -493,6 +496,7 @@ a.button {
 }
 
 .notes-left,
+.notes-hint,
 .notes-field .region-error {
   margin: 0;
 }

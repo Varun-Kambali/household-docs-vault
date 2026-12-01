@@ -15,7 +15,6 @@ import { LeadSettings } from './LeadSettings.tsx'
 import { ReminderRow, type Kind, type Note } from './ReminderRow.tsx'
 import { useComingUp } from './useComingUp.ts'
 
-const KEY_ID = /:c(\d+)$/
 const SHOWN_MS = 10_000
 
 let noteCounter = 0
@@ -94,15 +93,15 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
       guard(r.key, async () => {
         setRefusal(null)
         try {
-          if (kind === 'done')
+          // Remove on a reminder you added is a done mark on its key, like Done: the row stays in
+          // the store, so Undo can bring the very same reminder back, even once its date has passed.
+          if (kind === 'done' || kind === 'removed')
             await api(`/v1/reminders/${encodeURIComponent(r.key)}/done`, { method: 'POST' })
-          else if (kind === 'snoozed')
+          else
             await api(`/v1/reminders/${encodeURIComponent(r.key)}/snooze`, {
               method: 'POST',
               body: JSON.stringify({ until }),
             })
-          else
-            await api(`/v1/reminders/custom/${KEY_ID.exec(r.key)?.[1] ?? ''}`, { method: 'DELETE' })
         } catch (reason) {
           setRefusal((reason as Error).message)
           return
@@ -138,32 +137,18 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
       guard(`undo:${note.id}`, async () => {
         setRefusal(null)
         try {
-          if (note.kind === 'removed')
-            await api('/v1/reminders', {
-              method: 'POST',
-              body: JSON.stringify({ document_id: note.r.document_id, due: note.r.due }),
-            })
-          else
-            await api(`/v1/reminders/${encodeURIComponent(note.r.key)}/state`, {
-              method: 'DELETE',
-            })
+          await api(`/v1/reminders/${encodeURIComponent(note.r.key)}/state`, {
+            method: 'DELETE',
+          })
         } catch (reason) {
           setRefusal((reason as Error).message)
           return
         }
         clearTimeout(timers.current.get(note.id))
         timers.current.delete(note.id)
-        // The restored row gets the focus. A reminder you added comes back under a new key, so it
-        // is found by its document and date once the list has been read again.
-        want.current = {
-          kind: 'row',
-          match:
-            note.kind === 'removed'
-              ? (x) => x.custom && x.document_id === note.r.document_id && x.due === note.r.due
-              : (x) => x.key === note.r.key,
-          after: readRef.current,
-        }
-        if (note.kind !== 'removed') unhide(note.r.key)
+        // The restored row gets the focus, found by its key once the list has been read again.
+        want.current = { kind: 'row', match: (x) => x.key === note.r.key, after: readRef.current }
+        unhide(note.r.key)
         setNotes((have) => have.filter((n) => n.id !== note.id))
         reload()
         onChanged()
@@ -180,6 +165,8 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
 
   const shown = read?.list.reminders.filter((r) => !hidden.has(r.key)) ?? []
   const groups = groupReminders(shown, today)
+  // Rows whose reminder time has come, counted from what is on screen so an action changes it.
+  const needNow = shown.filter((r) => r.fire <= today).length
   const state =
     read === null ? (error !== null ? 'error' : 'loading') : shown.length === 0 ? 'empty' : 'full'
 
@@ -267,9 +254,18 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
       <h1 tabIndex={-1} ref={heading}>
         Coming up
       </h1>
-      {read !== null && (
+      {(read !== null || error !== null) && (
         <p className="coming-lead">
-          {shown.length} to deal with in the next {read.horizon} days
+          {read !== null && (
+            <>
+              {shown.length} in the next {read.horizon} days
+              {needNow > 0 && needNow < shown.length && (
+                <>
+                  , {needNow} {needNow === 1 ? 'needs' : 'need'} you now
+                </>
+              )}
+            </>
+          )}
           <button type="button" className="link-button" onClick={() => setSettings(true)}>
             Change
           </button>
@@ -301,7 +297,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
         <Region
           state={state}
           what="reminders"
-          empty={`Nothing to deal with in the next ${read?.horizon ?? 60} days.`}
+          empty={`Nothing to deal with in the next ${read?.horizon ?? 60} days. Add your own from the Remind me link on a list.`}
           error={error ?? undefined}
         >
           {groups.map((group) => (

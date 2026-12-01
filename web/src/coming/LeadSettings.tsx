@@ -185,6 +185,7 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
                       type="button"
                       className="link-button"
                       disabled={rows.length === 1}
+                      aria-describedby={rows.length === 1 ? `${rule}-keep` : undefined}
                       aria-label={`Remove reminder ${at + 1} of ${label(rule)}`}
                       onClick={() =>
                         change(
@@ -195,6 +196,11 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
                     >
                       Remove
                     </button>
+                    {rows.length === 1 && (
+                      <span className="lead-why" id={`${rule}-keep`}>
+                        Keep at least one
+                      </span>
+                    )}
                   </div>
                 ))}
                 {rows.length < MAX_LEADS && (

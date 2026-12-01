@@ -53,13 +53,20 @@ describe('dates', () => {
 
 describe('statusOf', () => {
   test.each([
-    [{ due: '2026-10-01' }, 'Expired on 1 Oct 2026'],
+    // Coming up shows the date in its own column, so a past row says how long ago, not the date.
+    [{ due: '2026-10-01' }, 'Expired 59 days ago'],
+    [{ due: '2026-11-28' }, 'Expired 1 day ago'],
     [{ due: '2026-11-29' }, 'Runs out today'],
     [{ due: '2026-12-24' }, 'Runs out in 25 days'],
     [{ due: '2026-11-30' }, 'Runs out in 1 day'],
-    [{ due: '2026-11-20', custom: true }, 'Was due on 20 Nov 2026'],
+    [{ due: '2026-11-20', custom: true }, 'Was due 9 days ago'],
     [{ due: '2026-11-29', custom: true }, 'Due today'],
     [{ due: '2026-12-04', custom: true }, 'Due in 5 days'],
+    // Things that fall due rather than run out say so too (M12).
+    [{ due: '2026-12-04', rule: 'premium_due' }, 'Due in 5 days'],
+    [{ due: '2026-12-04', rule: 'card_payment_due' }, 'Due in 5 days'],
+    [{ due: '2026-11-25', rule: 'next_checkup' }, 'Was due 4 days ago'],
+    [{ due: '2026-12-04', rule: 'policy_renewal' }, 'Runs out in 5 days'],
   ])('%j reads %s', (over, words) => {
     expect(statusOf(reminder(over), TODAY).text).toBe(words)
   })
