@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -105,13 +105,28 @@ describe('the list', () => {
 
   test('says what it covers, with a Change link', async () => {
     show()
-    expect(await screen.findByText('4 to deal with in the next 60 days')).toBeInTheDocument()
+    expect(await screen.findByText('4 in the next 60 days')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument()
+  })
+
+  test('says both counts when only some of the reminders need you now', async () => {
+    const later = (r: ReminderOut) => ({ ...r, fire: '2026-12-10' })
+    show([OVERDUE, NOW, later(DEC), later(CUSTOM)])
+    expect(await screen.findByText('4 in the next 60 days, 2 need you now')).toBeInTheDocument()
+  })
+
+  test('says "needs" for one, and leaves the second count out when it is nothing', async () => {
+    const later = (r: ReminderOut) => ({ ...r, fire: '2026-12-10' })
+    show([OVERDUE, later(DEC)])
+    expect(await screen.findByText('2 in the next 60 days, 1 needs you now')).toBeInTheDocument()
+    cleanup()
+    show([later(DEC), later(CUSTOM)])
+    expect(await screen.findByText('2 in the next 60 days')).toBeInTheDocument()
   })
 
   test('says it the same way for one', async () => {
     show([DEC])
-    expect(await screen.findByText('1 to deal with in the next 60 days')).toBeInTheDocument()
+    expect(await screen.findByText('1 in the next 60 days')).toBeInTheDocument()
   })
 
   test('groups with no rows are not shown', async () => {
@@ -244,7 +259,7 @@ describe('Done', () => {
     await screen.findByText(`Marked done: ${VEHICLE}`)
     expect(screen.getByRole('status')).toBe(status)
     expect(status).toHaveTextContent(`Marked done: ${VEHICLE}`)
-    expect(screen.getByText('3 to deal with in the next 60 days').nextElementSibling).toBe(slot)
+    expect(screen.getByText('3 in the next 60 days').nextElementSibling).toBe(slot)
     expect(document.querySelectorAll('.reminder output')).toHaveLength(0)
   })
 

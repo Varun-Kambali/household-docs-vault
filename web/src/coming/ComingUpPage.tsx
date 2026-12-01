@@ -180,6 +180,8 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
 
   const shown = read?.list.reminders.filter((r) => !hidden.has(r.key)) ?? []
   const groups = groupReminders(shown, today)
+  // Rows whose reminder time has come, counted from what is on screen so an action changes it.
+  const needNow = shown.filter((r) => r.fire <= today).length
   const state =
     read === null ? (error !== null ? 'error' : 'loading') : shown.length === 0 ? 'empty' : 'full'
 
@@ -269,7 +271,12 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
       </h1>
       {read !== null && (
         <p className="coming-lead">
-          {shown.length} to deal with in the next {read.horizon} days
+          {shown.length} in the next {read.horizon} days
+          {needNow > 0 && needNow < shown.length && (
+            <>
+              , {needNow} {needNow === 1 ? 'needs' : 'need'} you now
+            </>
+          )}
           <button type="button" className="link-button" onClick={() => setSettings(true)}>
             Change
           </button>
