@@ -75,9 +75,10 @@ function Page({
   // Choosing another field moves the box on the same page, so the scroll follows the lines too,
   // and choosing the same field again brings its box back after the reader scrolled away.
   const which = boxes.map((line) => line.idx).join(',')
+  const scrollKey = which === '' ? '' : `${which}#${chosen}`
   useEffect(() => {
-    if (current && which !== '') bringIntoView(ref.current?.querySelector('.outline'))
-  }, [current, which, chosen, ref])
+    if (current && scrollKey !== '') bringIntoView(ref.current?.querySelector('.outline'))
+  }, [current, scrollKey, ref])
   return (
     <div
       ref={ref}
