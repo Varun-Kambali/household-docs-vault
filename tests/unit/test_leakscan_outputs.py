@@ -419,3 +419,32 @@ def test_the_skipped_count_leaves_out_photos_the_scan_never_reads(vault):
     vault.write_atomic("Inbox/card.pdf", pdf)
     waiting = {"Inbox/card.jpg": _sha(photo), "Inbox/card.pdf": _sha(pdf)}
     assert waiting_original_paths(vault, waiting) == ["Inbox/card.pdf"]
+
+
+def test_a_nightly_backup_is_scanned_value_by_value_like_the_live_database(world):
+    """Two stored values whose digits sit side by side in the database file must not join into a
+    card-shaped number in its backup copy."""
+    from datetime import date
+
+    from household_vault import nightly
+
+    with world.store.lock:
+        world.store.conn.execute(
+            "insert into settings (key, value) values ('4111', '111111111111')"
+        )
+    nightly.run(world.vault, world.store, date(2026, 11, 20))
+    db_path = world.db_dir / "vault.db"
+    assert scan_outputs(world.vault, db_path, world.db_dir / "nologs") == []
+
+
+def test_a_known_secret_in_a_backup_copy_is_found(world):
+    from datetime import date
+
+    from household_vault import nightly
+
+    world.store.set_setting("note", "locker code 987654321012")
+    nightly.run(world.vault, world.store, date(2026, 11, 20))
+    hits = scan_outputs(
+        world.vault, world.db_dir / "vault.db", world.db_dir / "nologs", ["987654321012"]
+    )
+    assert any(h.startswith("_system/backup/") and "known secret" in h for h in hits)
