@@ -222,7 +222,7 @@ def test_the_first_page_and_line_win_whatever_order_the_lines_come_in():
     doc = DocumentRow(
         id="x",
         item_id=1,
-        doc_type=DocType.invoice,
+        doc_type=DocType.tax_invoice,
         owner="a",
         area="bills",
         rel_path="a.pdf",
