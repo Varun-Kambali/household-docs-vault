@@ -239,3 +239,32 @@ def test_remind_me_twice_for_the_same_document_and_date_makes_one_reminder(clien
 def test_remind_me_returns_the_id_the_undo_deletes(client):
     made = client.post("/v1/reminders", json={"document_id": HEALTH, "due": "2026-12-01"}).json()
     assert client.delete(f"/v1/reminders/custom/{made['id']}").status_code == 204
+
+
+def test_remind_me_on_a_type_with_no_schema_is_not_a_server_error(search_state):
+    from fastapi.testclient import TestClient
+
+    from household_vault.api.app import create_app
+
+    client = TestClient(
+        create_app(search_state, start_worker=False),
+        base_url="http://localhost",
+        raise_server_exceptions=False,
+    )
+    add_doc(search_state.store, "rec", "visit_recording", {}, ["x"])
+    r = client.post("/v1/reminders", json={"document_id": "rec", "due": "2026-12-20"})
+    assert r.status_code == 200, r.text
+
+
+def test_done_and_clear_accept_a_custom_reminders_key_even_when_overdue(client, clock):
+    from datetime import datetime
+
+    made = client.post("/v1/reminders", json={"document_id": VEHICLE, "due": "2026-11-23"})
+    key = made.json()["key"]
+    clock.set(datetime(2026, 11, 26, 9, 0).astimezone())  # three days overdue
+    assert any(r["key"] == key for r in coming(client)["reminders"])
+    assert client.post(f"/v1/reminders/{key}/done").status_code == 204
+    assert not any(r["key"] == key for r in coming(client)["reminders"])
+    # Undo of a Done on a custom reminder: the row is still there, so clearing brings it back.
+    assert client.delete(f"/v1/reminders/{key}/state").status_code == 204
+    assert any(r["key"] == key for r in coming(client)["reminders"])

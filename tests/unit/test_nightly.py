@@ -204,3 +204,25 @@ def test_a_clock_going_backwards_across_two_does_not_run_twice(world, activity):
     assert not nightly.tick(world.vault, world.store, at(2, 5), activity)  # forward again
     assert not nightly.tick(world.vault, world.store, at(2, 30), activity)
     assert backups(world.vault) == ["vault-2026-11-20.db"]
+
+
+def test_an_unexpected_error_waits_ten_minutes_and_writes_one_line_a_day(
+    world, activity, monkeypatch
+):
+    root, store = world.vault, world.store
+    calls = []
+
+    def broken(*args, **kwargs):
+        calls.append(1)
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(nightly, "run", broken)
+    assert not nightly.tick(root, store, at(2), activity)
+    assert len(calls) == 1
+    assert not nightly.due(store, at(2, 5))  # not again on the next 5-second poll
+    assert not nightly.tick(root, store, at(2, 5), activity) and len(calls) == 1
+    assert nightly.due(store, at(2, 11))  # after the ten minutes it tries again
+    assert not nightly.tick(root, store, at(2, 11), activity) and len(calls) == 2
+    lines = [e for e in activity.entries() if e.step is Step.error]
+    assert len(lines) == 1 and "OperationalError" in lines[0].detail
+    assert "locked" not in lines[0].detail  # the type only, never the message

@@ -77,20 +77,31 @@ def backup(root: VaultRoot, store: Store, today: date) -> str:
     return rel
 
 
+def record_page_error(
+    store: Store, activity: Activity | None, person_id: str, error: str, today: date
+) -> None:
+    """One activity line a day for each owner and error, with no item (so it never takes an
+    item's Open or Undo). The same failure on the same day is only logged."""
+    log.warning("the What we have page of %s failed: %s", person_id, error)
+    key, stamp = f"summary_error:{person_id}", f"{error}@{today.isoformat()}"
+    if activity is None or store.setting(key) == stamp:
+        return
+    store.set_setting(key, stamp)
+    activity.record(
+        None,
+        Step.error,
+        "failed",
+        f"Could not write the What we have page of {person_id} ({error})",
+    )
+
+
 def run(root: VaultRoot, store: Store, today: date, activity: Activity | None = None) -> None:
     """Back up, then write every page again. `VaultGone` and OS errors from the backup reach
     the caller and nothing is marked."""
     backup(root, store, today)
 
     def record_error(person_id: str, error: str) -> None:
-        log.warning("the What we have page of %s failed: %s", person_id, error)
-        if activity is not None:
-            activity.record(
-                None,
-                Step.error,
-                "failed",
-                f"Could not write the What we have page of {person_id} ({error})",
-            )
+        record_page_error(store, activity, person_id, error, today)
 
     try:
         write_all(root, store, today, load_summary_settings(store), record_error)
@@ -123,5 +134,20 @@ def tick(root: VaultRoot, store: Store, now: datetime, activity: Activity | None
         if activity is not None and store.setting("nightly_failed_day") != today:
             store.set_setting("nightly_failed_day", today)
             activity.record(None, Step.waiting, "waiting", AWAY)
+        return False
+    except Exception as exc:  # anything else must not make the full backup run every poll
+        store.set_setting(
+            "nightly_retry_after", (now + timedelta(seconds=RETRY_SECONDS)).isoformat()
+        )
+        log.warning("the nightly run failed: %s", type(exc).__name__)
+        today = local.date().isoformat()
+        if activity is not None and store.setting("nightly_error_day") != today:
+            store.set_setting("nightly_error_day", today)
+            activity.record(
+                None,
+                Step.error,
+                "failed",
+                f"The nightly backup failed ({type(exc).__name__}); trying again in ten minutes",
+            )
         return False
     return True

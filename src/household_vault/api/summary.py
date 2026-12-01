@@ -18,6 +18,7 @@ from household_vault.api.models import (
 from household_vault.api.pages import NOT_HERE, NOT_OPENED, _hostname, is_mac_request
 from household_vault.app_state import AppState
 from household_vault.doctypes import AREA, DocType
+from household_vault.periods import local_today
 from household_vault.reveal import RevealFailed
 from household_vault.search.vocab import TYPE_LABELS
 from household_vault.summary.checklist import (
@@ -77,7 +78,7 @@ def add_summary_routes(app: FastAPI, state: AppState) -> None:
     store = state.store
 
     def today() -> date:
-        return state.worker.clock().date()
+        return local_today(state.worker.clock)
 
     @app.get("/v1/people/{person_id}/what-we-have")
     def what_we_have(person_id: str) -> SummaryOut:

@@ -21,6 +21,7 @@ from pathlib import Path
 from household_vault.checks import find_numbers
 from household_vault.reading.render import DamagedFileError, LockedPdfError, page_count, text_layer
 from household_vault.vaultroot import (
+    BACKUP,
     INBOX,
     RECORDS,
     SECRETS_FILE,
@@ -269,25 +270,46 @@ def _exact_secret_hits(where: str, text: str, secrets: Collection[str]) -> list[
     return hits
 
 
+def _texts_of_connection(conn: sqlite3.Connection) -> list[tuple[str, str]]:
+    found: list[tuple[str, str]] = []
+    tables = [
+        r[0]
+        for r in conn.execute("select name from sqlite_master where type = 'table'")
+        if not str(r[0]).startswith("sqlite_")
+    ]
+    for table in tables:
+        columns = [r[1] for r in conn.execute(f'pragma table_info("{table}")')]
+        for column in columns:
+            query = f'select "{column}" from "{table}" where typeof("{column}") = ?'
+            for (value,) in conn.execute(query, ("text",)):
+                found.append((f"{table}.{column}", value))
+    return found
+
+
 def _texts_of_database(db_path: Path) -> list[tuple[str, str]]:
     """Every text value of every table, as (table.column, value)."""
-    found: list[tuple[str, str]] = []
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        tables = [
-            r[0]
-            for r in conn.execute("select name from sqlite_master where type = 'table'")
-            if not str(r[0]).startswith("sqlite_")
-        ]
-        for table in tables:
-            columns = [r[1] for r in conn.execute(f'pragma table_info("{table}")')]
-            for column in columns:
-                query = f'select "{column}" from "{table}" where typeof("{column}") = ?'
-                for (value,) in conn.execute(query, ("text",)):
-                    found.append((f"{table}.{column}", value))
+        return _texts_of_connection(conn)
     finally:
         conn.close()
-    return found
+
+
+def _texts_of_bytes(data: bytes) -> list[tuple[str, str]]:
+    """The same for a database held as bytes (a nightly backup copy); nothing is written to
+    disk."""
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.deserialize(data)
+        return _texts_of_connection(conn)
+    except sqlite3.DatabaseError:
+        return []
+    finally:
+        conn.close()
+
+
+def _is_backup_copy(rel: str) -> bool:
+    return rel.startswith(f"{BACKUP}/") and rel.lower().endswith(".db")
 
 
 def scan_outputs(
@@ -327,6 +349,13 @@ def scan_outputs(
             continue
         data = vault.read_bytes(rel)
         if _is_waiting_original(rel, waiting, partial(bytes, data)):
+            continue
+        if _is_backup_copy(rel):
+            # A copy of the database: its values sit side by side as bytes, so read it the way
+            # the live database is read (known secrets in the bytes, then each text value).
+            hits.extend(_exact_secret_hits(rel, data.decode("latin-1"), known_secrets))
+            for where, value in _texts_of_bytes(data):
+                check(f"{rel}:{where}", value, card_text=where in CARD_COLUMNS)
             continue
         check(rel, _file_text(rel, data))
     for path in (db_path, db_path.with_name(db_path.name + "-wal")):

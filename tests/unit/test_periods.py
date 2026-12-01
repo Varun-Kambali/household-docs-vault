@@ -35,3 +35,21 @@ def test_unreadable_card_expiry_is_none(text):
 
 def test_card_expiry_of_a_non_string_is_none():
     assert card_expiry_end(None) is None  # type: ignore[arg-type]
+
+
+def test_local_today_is_the_date_on_this_mac_not_in_the_clocks_own_zone(monkeypatch):
+    import time
+    from datetime import UTC, datetime
+
+    from household_vault.periods import local_today
+
+    monkeypatch.setenv("TZ", "Asia/Kolkata")
+    time.tzset()
+    try:
+        late_utc = datetime(2026, 11, 20, 22, 0, tzinfo=UTC)  # 03:30 on the 21st in Bengaluru
+        assert late_utc.date() == date(2026, 11, 20)
+        assert local_today(late_utc) == date(2026, 11, 21)
+        assert local_today(lambda: late_utc) == date(2026, 11, 21)
+    finally:
+        monkeypatch.undo()
+        time.tzset()

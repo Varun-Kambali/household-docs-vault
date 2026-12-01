@@ -30,7 +30,7 @@ def test_a_policy_ending_on_14_mar_2027_fires_60_30_and_7_days_before(store):
 
 def test_month_leads_clamp_to_the_month_end(store):
     add_doc(store, "a", "passport", {"expiry_date": "2027-05-31"}, ["x"])
-    add_doc(store, "b", "passport", {"expiry_date": "2027-11-30"}, ["x"])
+    add_doc(store, "b", "passport", {"expiry_date": "2027-11-30"}, ["x"], owner="p2")
     found = reminders(store, date(2026, 8, 1), ReminderSettings())
     assert [(r.document_id, r.fire) for r in found] == [("a", date(2026, 8, 31))]
     assert found[0].key == "a:passport_expiry::2027-05-31"
@@ -268,3 +268,28 @@ def test_a_snoozed_reminder_returns_after_its_date_with_the_lead_then(store):
 def test_a_non_ascii_digit_lead_is_not_parsed(store):
     store.set_setting("reminder_leads", json.dumps({"policy_renewal": ["٣d"]}))
     assert load_settings(store).leads_for("policy_renewal") == (Days(60), Days(30), Days(7))
+
+
+def test_a_snooze_brings_an_old_reminder_back_whatever_its_due_date(store):
+    add_doc(store, "v", "vehicle_policy", {"end_date": "2026-11-10"}, ["x"])
+    key = "v:policy_renewal::2026-11-10"
+    store.set_reminder_state(key, "snoozed", date(2026, 12, 20))
+
+    def listed(today):
+        return key in {r.key for r in reminders(store, today, ReminderSettings())}
+
+    assert not listed(date(2026, 12, 19))  # still snoozed
+    assert listed(date(2026, 12, 20)) and listed(date(2026, 12, 31))
+    assert listed(date(2027, 1, 19))  # 30 days after the snooze ended
+    assert not listed(date(2027, 1, 20))
+    store.set_reminder_state(key, "done", None)
+    assert not listed(date(2026, 12, 25))
+
+
+def test_a_snoozed_custom_reminder_comes_back_too(store):
+    add_doc(store, "d1", "tax_invoice", {"seller": "Croma"}, ["x"])
+    cid = store.add_custom_reminder("d1", date(2026, 11, 10), "Check the bill")
+    key = f"d1:custom::2026-11-10:c{cid}"
+    store.set_reminder_state(key, "snoozed", date(2026, 12, 20))
+    assert not reminders(store, date(2026, 12, 19), ReminderSettings())
+    assert [r.key for r in reminders(store, date(2026, 12, 21), ReminderSettings())] == [key]

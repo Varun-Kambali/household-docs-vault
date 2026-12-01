@@ -21,6 +21,7 @@ from household_vault.api.models import (
     SnoozeIn,
 )
 from household_vault.app_state import AppState
+from household_vault.periods import local_today
 from household_vault.reminders.calendar import calendar_link, title_of
 from household_vault.reminders.compute import (
     HORIZON_KEY,
@@ -77,7 +78,7 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
     store = state.store
 
     def today() -> date:
-        return state.worker.clock().date()
+        return local_today(state.worker.clock)
 
     def known(key: str) -> None:
         """A key is known when the list shows it now, it has a state, or it is a custom one."""

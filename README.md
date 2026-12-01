@@ -153,12 +153,12 @@ Reading needs Ollama running with the two models in `.env.example`. Without it, 
 On the Mac that holds the vault, a launch agent can start the app at login, so the worker, the reminders and the nightly backup run without a terminal. The nightly run happens once a day after 02:00 (or at the first moment the Mac is awake after that): it copies the app database to `_system/backup/vault-YYYY-MM-DD.db` in the vault, keeps the 14 newest copies, and writes every `What we have` page again. `Secrets.kdbx` is never copied.
 
 ```bash
-uv run vault agent install     # write ~/Library/LaunchAgents/local.household-docs-vault.plist and load it
-uv run vault agent status      # loaded or not loaded
+uv run vault agent install     # (stop any `vault run` in a Terminal first) write ~/Library/LaunchAgents/local.household-docs-vault.plist and load it
+uv run vault agent status      # running, or not running (with the last exit code and the log to read)
 uv run vault agent uninstall   # unload it and delete the plist
 ```
 
-`install` needs `uv` on your `PATH`, prints the checkout it will run the app from, and refuses to run from a git worktree under `.worktrees/`: use the main checkout, and run it again after moving that checkout. If `launchctl` answers with an I/O error right after unloading an old copy, `install` retries up to three times. Logs go to `~/Library/Logs/household-docs-vault/`. Nothing installs the agent for you: the tests use a temporary home and a stand-in for `launchctl`.
+`install` needs `uv` on your `PATH`, prints the checkout it will run the app from, and refuses to run from a git worktree under `.worktrees/`: use the main checkout, and run it again after moving that checkout. If `launchctl` answers with an I/O error right after unloading an old copy, `install` retries up to three times. Only one app process can use the database at a time: a second `vault run`, `vault process` or `vault index --rebuild` exits at once with "The app is already running (the launch agent?)". Stop an app running in a Terminal before `vault agent install`, and stop the agent (`vault agent uninstall`) before running the app by hand. Logs, including the output of the agent's process, go to `~/Library/Application Support/household-vault/logs/`, the folder the leak scan reads. After `install`, run `vault agent status`: it must say `running`, and the app must open in your browser. `launchctl` reports an agent as loaded even when its app crashed at login, so `status` reads the agent's state and says `not running (last exit N), see <log>` otherwise. The checkout is under `~/Downloads` and the vault is in Google Drive, both locations macOS protects: the first time the agent runs, macOS may ask whether `uv` or `python` may use Downloads or Google Drive. Allow it, then run `status` again. Nothing installs the agent for you: the tests use a temporary home and a stand-in for `launchctl`.
 
 ## Evaluation
 

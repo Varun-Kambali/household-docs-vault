@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -54,7 +55,9 @@ def plist_path(home: Path) -> Path:
 
 
 def log_dir(home: Path) -> Path:
-    return home / "Library" / "Logs" / "household-docs-vault"
+    """The app's own log folder (`config.load_settings(app=True).log_dir`), so the output of the
+    agent's process sits where the leak scan reads and where the app writes its redacted log."""
+    return home / "Library" / "Application Support" / "household-vault" / "logs"
 
 
 def plist(uv: Path, checkout: Path, home: Path) -> str:
@@ -75,8 +78,12 @@ def _domain(uid: int) -> str:
     return f"gui/{uid}"
 
 
+def _print(runner: Runner, uid: int) -> Result:
+    return runner(["launchctl", "print", f"{_domain(uid)}/{LABEL}"])
+
+
 def _loaded(runner: Runner, uid: int) -> bool:
-    return runner(["launchctl", "print", f"{_domain(uid)}/{LABEL}"]).returncode == 0
+    return _print(runner, uid).returncode == 0
 
 
 def install(
@@ -132,11 +139,29 @@ def uninstall(home: Path, runner: Runner | None = None, uid: int | None = None) 
     plist_path(home).unlink(missing_ok=True)
 
 
+_STATE = re.compile(r"^\s*state = (.+?)\s*$", re.MULTILINE)
+_EXIT = re.compile(r"^\s*last exit code = (-?\d+)\s*$", re.MULTILINE)
+
+
 def status(home: Path, runner: Runner | None = None, uid: int | None = None) -> str:
+    """ "running", "not loaded", or "not running (last exit N), see <log>". `launchctl print`
+    succeeds for any loaded service, so the answer comes from its `state =` line: a crash at
+    login leaves the agent loaded with no app behind it."""
     runner = runner or run_command
     uid = os.getuid() if uid is None else uid
-    state = "loaded" if _loaded(runner, uid) else "not loaded"
-    return f"{state}\n{plist_path(home)}"
+    printed = _print(runner, uid)
+    if printed.returncode != 0:
+        first = "not loaded"
+    else:
+        state, code = _STATE.search(printed.output), _EXIT.search(printed.output)
+        if state is not None and state[1] == "running":
+            first = "running"
+        else:
+            first = (
+                f"not running (last exit {code[1] if code else 'unknown'}), "
+                f"see {log_dir(home) / 'error.log'}"
+            )
+    return f"{first}\n{plist_path(home)}"
 
 
 def which_uv() -> Path | None:

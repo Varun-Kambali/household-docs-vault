@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import sqlite3
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -592,7 +593,10 @@ def create_app(
         doc = known_document(doc_id)
         if contains_card_number(body.paper) or contains_card_number(body.login):
             raise HTTPException(422, CARD_NOTE)
-        n = state.store.set_notes(doc_id, body.paper, body.login)
+        try:
+            n = state.store.set_notes(doc_id, body.paper, body.login)
+        except sqlite3.IntegrityError:  # the document was removed (an Undo) since the check
+            raise HTTPException(404, "That document is not in the vault.") from None
         state.store.enqueue_summary(doc.item_id)  # the page shows the notes
         # The text is never logged: only how long it was.
         log.info("notes saved: %d characters", len(body.paper) + len(body.login))
