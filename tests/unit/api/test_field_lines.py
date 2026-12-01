@@ -137,3 +137,82 @@ def test_a_document_with_no_lines_has_no_field_lines(none):
         fields={"seller": "Rajesh"},
     )
     assert field_lines_of(doc, []) == {}
+
+
+def _first_by_locate(doc, lines):
+    """The per-field path as it was: `locate` on the raw lines for each field."""
+    from household_vault.schemas import SCHEMAS
+    from household_vault.schemas._coerce import field_kind, secret_fields
+    from household_vault.search.answer import locate
+
+    schema = SCHEMAS.get(doc.doc_type)
+    secret = secret_fields(schema) if schema else frozenset()
+    out = {}
+    for name, value in doc.fields.items():
+        if name in secret:
+            continue
+        kind = field_kind(schema, name) if schema and name in schema.model_fields else "text"
+        refs = locate(value, kind, lines)
+        if refs:
+            first = min(refs, key=lambda r: (r.page, r.idx))
+            out[name] = (first.page + 1, [first.idx])
+    return out
+
+
+def test_shared_normalisation_gives_the_same_lines_as_locating_each_field_alone():
+    from evals.search_set import search_vault_docs
+
+    checked = 0
+    for split in ("val", "test"):
+        for synth in search_vault_docs(split):  # type: ignore[arg-type]
+            lines = [
+                StoredLine(ln.page, i, ln.text, tuple(ln.bbox))  # type: ignore[arg-type]
+                for page in sorted({ln.page for ln in synth.lines})
+                for i, ln in enumerate(x for x in synth.lines if x.page == page)
+            ]
+            doc = DocumentRow(
+                id=synth.doc_id,
+                item_id=1,
+                doc_type=synth.doc_type,
+                owner="a",
+                area="x",
+                rel_path="a.pdf",
+                sha256="s",
+                doc_date=date(2026, 1, 1),
+                date_source="document",
+                description="",
+                fields={k: v for k, v in synth.fields.items() if v is not None},
+            )
+            assert field_lines_of(doc, lines) == _first_by_locate(doc, lines), synth.doc_id
+            checked += 1
+    assert checked > 100
+
+
+def test_each_line_is_normalised_once_however_many_fields_there_are(monkeypatch):
+    import household_vault.search.answer as answer
+
+    calls = []
+    real = answer.normalise_name
+    monkeypatch.setattr(answer, "normalise_name", lambda s: calls.append(s) or real(s))
+    n_lines = 40
+    lines = [StoredLine(0, i, f"filler words number {i}", (0, 0, 1, 1)) for i in range(n_lines)]
+    fields = {
+        f: f"Zzyzx {f}"
+        for f in ("insurer", "product", "policyholder", "nominee", "agent", "premium_frequency")
+    }
+    doc = DocumentRow(
+        id="x",
+        item_id=1,
+        doc_type=DocType.health_policy,
+        owner="a",
+        area="insurance",
+        rel_path="a.pdf",
+        sha256="s",
+        doc_date=date(2026, 1, 1),
+        date_source="document",
+        description="",
+        fields=fields,
+    )
+    assert field_lines_of(doc, lines) == {}
+    line_calls = [c for c in calls if c.startswith("filler")]
+    assert len(line_calls) == n_lines

@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from household_vault.db import DocumentRow, StoredLine
 from household_vault.schemas import SCHEMAS
 from household_vault.schemas._coerce import field_kind, secret_fields
-from household_vault.search.answer import locate
+from household_vault.search.answer import locate, normalised_lines
 
 
 def field_lines_of(
@@ -20,11 +20,12 @@ def field_lines_of(
     schema = SCHEMAS.get(doc.doc_type)
     secret = secret_fields(schema) if schema else frozenset()
     out: dict[str, tuple[int, list[int]]] = {}
+    shared = normalised_lines(lines)
     for name, value in doc.fields.items():
         if name in secret:
             continue
         kind = field_kind(schema, name) if schema and name in schema.model_fields else "text"
-        refs = locate(value, kind, lines)
+        refs = locate(value, kind, lines, shared)
         if not refs:
             continue
         first = min(refs, key=lambda r: (r.page, r.idx))
