@@ -268,3 +268,28 @@ def test_a_snoozed_reminder_returns_after_its_date_with_the_lead_then(store):
 def test_a_non_ascii_digit_lead_is_not_parsed(store):
     store.set_setting("reminder_leads", json.dumps({"policy_renewal": ["٣d"]}))
     assert load_settings(store).leads_for("policy_renewal") == (Days(60), Days(30), Days(7))
+
+
+def test_a_snooze_brings_an_old_reminder_back_whatever_its_due_date(store):
+    add_doc(store, "v", "vehicle_policy", {"end_date": "2026-11-10"}, ["x"])
+    key = "v:policy_renewal::2026-11-10"
+    store.set_reminder_state(key, "snoozed", date(2026, 12, 20))
+
+    def listed(today):
+        return key in {r.key for r in reminders(store, today, ReminderSettings())}
+
+    assert not listed(date(2026, 12, 19))  # still snoozed
+    assert listed(date(2026, 12, 20)) and listed(date(2026, 12, 31))
+    assert listed(date(2027, 1, 19))  # 30 days after the snooze ended
+    assert not listed(date(2027, 1, 20))
+    store.set_reminder_state(key, "done", None)
+    assert not listed(date(2026, 12, 25))
+
+
+def test_a_snoozed_custom_reminder_comes_back_too(store):
+    add_doc(store, "d1", "tax_invoice", {"seller": "Croma"}, ["x"])
+    cid = store.add_custom_reminder("d1", date(2026, 11, 10), "Check the bill")
+    key = f"d1:custom::2026-11-10:c{cid}"
+    store.set_reminder_state(key, "snoozed", date(2026, 12, 20))
+    assert not reminders(store, date(2026, 12, 19), ReminderSettings())
+    assert [r.key for r in reminders(store, date(2026, 12, 21), ReminderSettings())] == [key]

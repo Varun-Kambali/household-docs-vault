@@ -167,6 +167,17 @@ def reminders(store: Store, today: date, settings: ReminderSettings) -> list[Rem
             return state.until is not None and today < state.until
         return True
 
+    def back_from_snooze(key: str) -> bool:
+        """A snooze is a promise to bring the reminder back: once its day has come it is listed
+        for 30 days from then, however old its due date is (until it is marked done)."""
+        state = states.get(key)
+        return (
+            state is not None
+            and state.state == "snoozed"
+            and state.until is not None
+            and state.until <= today <= state.until + timedelta(days=PAST_DAYS)
+        )
+
     def fire_for(due: date, leads: tuple[Lead, ...]) -> date | None:
         """The latest lead already reached, else the next one inside the horizon."""
         fires: list[date] = []
@@ -187,7 +198,7 @@ def reminders(store: Store, today: date, settings: ReminderSettings) -> list[Rem
             for doc in store.documents_of_type(doc_type):
                 for due, part in rule_dues(rule, doc):
                     key = f"{doc.id}:{rule.name}:{part or ''}:{due.isoformat()}"
-                    if due < oldest or hidden(key):
+                    if hidden(key) or (due < oldest and not back_from_snooze(key)):
                         continue
                     fire = fire_for(due, leads)
                     if fire is not None:
@@ -200,7 +211,7 @@ def reminders(store: Store, today: date, settings: ReminderSettings) -> list[Rem
                         )  # fmt: skip
     for c in store.custom_reminders():
         key = custom_key(c.document_id, c.due, c.id)
-        if c.due >= oldest and c.due <= horizon and not hidden(key):
+        if (c.due >= oldest or back_from_snooze(key)) and c.due <= horizon and not hidden(key):
             found.append(
                 Reminder(key, "custom", c.document_id, _people(store, c.document_id), c.title,
                          c.due, c.due, None, True, True)
