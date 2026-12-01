@@ -135,4 +135,19 @@ def tick(root: VaultRoot, store: Store, now: datetime, activity: Activity | None
             store.set_setting("nightly_failed_day", today)
             activity.record(None, Step.waiting, "waiting", AWAY)
         return False
+    except Exception as exc:  # anything else must not make the full backup run every poll
+        store.set_setting(
+            "nightly_retry_after", (now + timedelta(seconds=RETRY_SECONDS)).isoformat()
+        )
+        log.warning("the nightly run failed: %s", type(exc).__name__)
+        today = local.date().isoformat()
+        if activity is not None and store.setting("nightly_error_day") != today:
+            store.set_setting("nightly_error_day", today)
+            activity.record(
+                None,
+                Step.error,
+                "failed",
+                f"The nightly backup failed ({type(exc).__name__}); trying again in ten minutes",
+            )
+        return False
     return True
