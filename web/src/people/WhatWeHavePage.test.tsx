@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import type { SummaryOut } from '../api/types.ts'
 import {
   NO_NOMINEE,
+  ON_FILE,
   PAN_MISSING,
   PASSPORT,
   PEOPLE,
@@ -496,6 +497,25 @@ describe('edges', () => {
     expect(links[1]).toHaveFocus()
     await user.keyboard('{ArrowUp}')
     expect(links[0]).toHaveFocus()
+  })
+
+  test('a document shown twice is visited once: the arrows skip its second place', async () => {
+    show('p1', {
+      summaries: {
+        p1: summary({
+          attention: [PASSPORT],
+          groups: [{ area: 'identity', rows: [PASSPORT, ON_FILE] }],
+        }),
+      },
+    })
+    const user = userEvent.setup()
+    const section = await screen.findByRole('region', { name: 'Needs attention' })
+    within(section).getByRole('link', { name: 'Passport' }).focus()
+    await user.keyboard('{ArrowDown}')
+    const next = document.activeElement as HTMLAnchorElement
+    expect(next).toHaveAttribute('href', '/doc/doc-a')
+    await user.keyboard('{ArrowUp}')
+    expect(document.activeElement).toHaveAttribute('href', '/doc/doc-pp')
   })
 
   test('the names row follows a click without leaving the page', async () => {

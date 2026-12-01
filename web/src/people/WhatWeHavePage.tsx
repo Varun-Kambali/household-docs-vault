@@ -93,9 +93,12 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
       const on = event.target instanceof HTMLElement ? event.target : null
       if (on === null || !on.classList.contains('have-kind')) return
       const links = [...document.querySelectorAll<HTMLElement>('a.have-kind')]
-      const at = links.indexOf(on)
-      const next =
-        links[Math.max(0, Math.min(links.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))]
+      // A document listed under Needs attention is also in its area: the arrows step over the
+      // second place, so one press always reaches a different document.
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      let at = links.indexOf(on)
+      while (links[at + step] !== undefined && links[at + step]?.href === on.href) at += step
+      const next = links[Math.max(0, Math.min(links.length - 1, at + step))]
       event.preventDefault()
       next?.focus()
     }
