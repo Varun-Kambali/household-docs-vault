@@ -40,8 +40,21 @@ class FakeLaunchctl:
         raise AssertionError(argv)
 
 
+def write_app_setup(home: Path) -> Path:
+    folder = home / "Library" / "Application Support" / "household-vault"
+    folder.mkdir(parents=True)
+    vault = home / "vault"
+    (vault / "Inbox").mkdir(parents=True)
+    (folder / "config.toml").write_text(f'vault_root = "{vault}"\n')
+    (folder / "household.json").write_text(
+        '{"people": [{"id": "asha", "name": "Asha Rao", "aliases": ["A Rao"]}]}'
+    )
+    return folder
+
+
 @pytest.fixture
 def tmp_home(fake_homes) -> Path:
+    write_app_setup(fake_homes)
     return fake_homes
 
 
@@ -253,12 +266,74 @@ def test_the_cli_goes_through_the_runner_and_the_temp_home(tmp_home, monkeypatch
     assert not plist_path(tmp_home).exists()
 
 
-def test_the_agents_output_goes_to_the_apps_own_log_folder(tmp_home, tmp_path):
+def test_the_agents_output_goes_to_the_apps_own_log_folder(tmp_home):
     """So the leak scan, which reads that folder, covers a traceback that bypasses logging."""
     from household_vault import config
 
-    folder = tmp_home / "Library" / "Application Support" / "household-vault"
-    folder.mkdir(parents=True)
-    (folder / "config.toml").write_text(f'vault_root = "{tmp_path}"\n')
+    folder = write_folder(tmp_home)
     app = config.load_settings(app=True, env={}, config_dir=folder)
     assert agent.log_dir(tmp_home) == app.log_dir
+
+
+def _refused(home, checkout, runner, match):
+    with pytest.raises(agent.AgentError, match=match) as info:
+        agent.install(home, UV, checkout, runner, UID)
+    assert "Set up the app on your Mac" in str(info.value)
+    assert not plist_path(home).exists()
+    assert runner.calls == []
+
+
+def test_install_refuses_without_config_toml(tmp_home, checkout, fake_launchctl):
+    (write_folder(tmp_home) / "config.toml").unlink()
+    _refused(tmp_home, checkout, fake_launchctl, "config.toml is missing")
+
+
+def test_install_refuses_a_config_without_vault_root(tmp_home, checkout, fake_launchctl):
+    (write_folder(tmp_home) / "config.toml").write_text("port = 8710\n")
+    _refused(tmp_home, checkout, fake_launchctl, r"config.toml is not valid \(vault_root")
+
+
+def test_install_refuses_a_relative_vault_root(tmp_home, checkout, fake_launchctl):
+    (write_folder(tmp_home) / "config.toml").write_text('vault_root = "Family Vault"\n')
+    _refused(tmp_home, checkout, fake_launchctl, r"config.toml is not valid \(vault_root")
+
+
+def test_install_refuses_a_config_that_is_not_toml(tmp_home, checkout, fake_launchctl):
+    (write_folder(tmp_home) / "config.toml").write_text("vault_root = = 1\n")
+    _refused(tmp_home, checkout, fake_launchctl, "config.toml is not valid")
+
+
+def test_install_refuses_a_missing_vault_folder(tmp_home, checkout, fake_launchctl):
+    (write_folder(tmp_home) / "config.toml").write_text(f'vault_root = "{tmp_home}/nope"\n')
+    _refused(tmp_home, checkout, fake_launchctl, "vault_root in .*config.toml .* not an existing")
+
+
+def test_install_refuses_a_vault_root_that_is_a_file(tmp_home, checkout, fake_launchctl):
+    afile = tmp_home / "afile"
+    afile.write_text("x")
+    (write_folder(tmp_home) / "config.toml").write_text(f'vault_root = "{afile}"\n')
+    _refused(tmp_home, checkout, fake_launchctl, "not an existing folder")
+
+
+def test_install_refuses_a_missing_household_file(tmp_home, checkout, fake_launchctl):
+    (write_folder(tmp_home) / "household.json").unlink()
+    _refused(tmp_home, checkout, fake_launchctl, "household.json is missing")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "not json",
+        '{"people": [{"id": "a"}]}',
+        '{"people": [{"id": "a", "name": "A"}, {"id": "a", "name": "B"}]}',
+    ],
+)
+def test_install_refuses_a_household_file_the_app_cannot_read(
+    tmp_home, checkout, fake_launchctl, text
+):
+    (write_folder(tmp_home) / "household.json").write_text(text)
+    _refused(tmp_home, checkout, fake_launchctl, "household.json is not a valid household file")
+
+
+def write_folder(home: Path) -> Path:
+    return home / "Library" / "Application Support" / "household-vault"
