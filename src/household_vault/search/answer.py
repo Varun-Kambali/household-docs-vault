@@ -201,20 +201,34 @@ def _prints_identifier(want: str, text: str) -> bool:
     return False
 
 
-def _prints_words(want: str, text: str) -> bool:
+def _ratio_at_least(target: str, other: str) -> bool:
+    """`SequenceMatcher(None, target, other).ratio() >= NEAR_SPELLING`, skipping the full
+    comparison when its cheap upper bounds already rule it out (they never under-estimate)."""
+    m = SequenceMatcher(None, target, other)
+    return (
+        m.real_quick_ratio() >= NEAR_SPELLING
+        and m.quick_ratio() >= NEAR_SPELLING
+        and m.ratio() >= NEAR_SPELLING
+    )
+
+
+def _prints_words(want: str, text: str, normalised: str | None = None) -> bool:
     """The words in a row, or a spelling within `NEAR_SPELLING` of the line or of a stretch of
-    it as long as the value."""
-    target, line = normalise_name(want), normalise_name(text)
+    it as long as the value. `normalised` is the line already put through `normalise_name`."""
+    target = normalise_name(want)
+    line = normalise_name(text) if normalised is None else normalised
     if not target or not line:
         return False
     if f" {target} " in f" {line} ":
         return True
-    if SequenceMatcher(None, target, line).ratio() >= NEAR_SPELLING:
+    if _ratio_at_least(target, line):
         return True
     words, count = line.split(), len(target.split())
+    if len(words) <= count:  # the only stretch is the whole line, tried above
+        return False
     return any(
-        SequenceMatcher(None, target, " ".join(words[i : i + count])).ratio() >= NEAR_SPELLING
-        for i in range(max(len(words) - count + 1, 1))
+        _ratio_at_least(target, " ".join(words[i : i + count]))
+        for i in range(len(words) - count + 1)
     )
 
 
@@ -230,7 +244,7 @@ def _item_text(item: object) -> str | None:
     return item if isinstance(item, str) else None
 
 
-def _prints(value: object, kind: FieldKind, text: str) -> bool:
+def _prints(value: object, kind: FieldKind, text: str, normalised: str | None = None) -> bool:
     if kind == "date":
         day = _as_date(value)
         return day is not None and _prints_date(day, text)
@@ -239,30 +253,42 @@ def _prints(value: object, kind: FieldKind, text: str) -> bool:
         return amount is not None and _prints_amount(amount, text)
     if kind in ("identifier", "aadhaar", "gstin"):
         return _prints_identifier(str(value), text)
-    return _prints_words(str(value), text)
+    return _prints_words(str(value), text, normalised)
 
 
-def _item_prints(item: object, text: str) -> bool:
+def _item_prints(item: object, text: str, normalised: str | None = None) -> bool:
     if isinstance(item, bool):
         return False
     if isinstance(item, int | float | Decimal):
         return _prints(item, "amount", text)
     words = _item_text(item)
-    return words is not None and _prints_words(words, text)
+    return words is not None and _prints_words(words, text, normalised)
 
 
-def locate(value: JsonValue, kind: FieldKind, lines: Sequence[StoredLine]) -> list[LineRef]:
+def normalised_lines(lines: Sequence[StoredLine]) -> list[str]:
+    """Each line put through `normalise_name` once, to share across many `locate` calls."""
+    return [normalise_name(ln.text) for ln in lines]
+
+
+def locate(
+    value: JsonValue,
+    kind: FieldKind,
+    lines: Sequence[StoredLine],
+    normalised: Sequence[str] | None = None,
+) -> list[LineRef]:
     """The lines that print the value, as each kind reads it. A list is located item by item
-    and gives the lines of every item that is found."""
+    and gives the lines of every item that is found. `normalised` is `normalised_lines(lines)`
+    when the caller locates several values in the same lines."""
     if value is None or value == "" or value == []:
         return []
     out: list[LineRef] = []
-    for ln in lines:
+    for pos, ln in enumerate(lines):
+        norm = normalised[pos] if normalised is not None else None
         if kind == "list":
             items = value if isinstance(value, list) else [value]
-            found = any(_item_prints(item, ln.text) for item in items)
+            found = any(_item_prints(item, ln.text, norm) for item in items)
         else:
-            found = _prints(value, kind, ln.text)
+            found = _prints(value, kind, ln.text, norm)
         if found:
             out.append(LineRef(ln.page, ln.idx, ln.bbox))
     return out

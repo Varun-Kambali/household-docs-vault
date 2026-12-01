@@ -22,6 +22,74 @@
     "start_date": "date",
     "sum_insured": "amount"
   },
+  "field_lines": {
+    "claim_helpline": {
+      "lines": [
+        41
+      ],
+      "page": 1
+    },
+    "end_date": {
+      "lines": [
+        10
+      ],
+      "page": 1
+    },
+    "insured": {
+      "lines": [
+        6
+      ],
+      "page": 1
+    },
+    "insurer": {
+      "lines": [
+        0
+      ],
+      "page": 1
+    },
+    "nominee": {
+      "lines": [
+        29
+      ],
+      "page": 1
+    },
+    "policy_number": {
+      "lines": [
+        4
+      ],
+      "page": 1
+    },
+    "policyholder": {
+      "lines": [
+        6
+      ],
+      "page": 1
+    },
+    "premium": {
+      "lines": [
+        36
+      ],
+      "page": 1
+    },
+    "premium_frequency": {
+      "lines": [
+        37
+      ],
+      "page": 1
+    },
+    "product": {
+      "lines": [
+        12
+      ],
+      "page": 1
+    },
+    "start_date": {
+      "lines": [
+        8
+      ],
+      "page": 1
+    }
+  },
   "fields": {
     "agent": null,
     "claim_helpline": "1800 750 3276",

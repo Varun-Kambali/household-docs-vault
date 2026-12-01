@@ -140,6 +140,7 @@ export function document(over: Partial<DocumentOut> = {}): DocumentOut {
     people: ['p2'],
     field_kinds: { insurer: 'text', policy_number: 'identifier' },
     page_count: 2,
+    field_lines: {},
     ...over,
   }
 }
