@@ -32,6 +32,7 @@ from household_vault.filing.records import stored_reading
 from household_vault.intake.checks import CheckResult, check_file
 from household_vault.intake.sniff import FileKind
 from household_vault.intake.watcher import Settler, inbox_listing
+from household_vault.periods import local_today
 from household_vault.reading.engines import Engines
 from household_vault.reading.ollama import ModelUnavailable
 from household_vault.reading.pipeline import Reading, read_document
@@ -333,7 +334,7 @@ class Worker:
         """Every What we have page that changed, by `write_all`; a page that cannot be drawn is
         one activity line naming the owner id (never the content)."""
 
-        today = self.clock().astimezone().date()
+        today = local_today(self.clock)
 
         def record_error(person_id: str, error: str) -> None:
             nightly.record_page_error(self.store, self.activity, person_id, error, today)

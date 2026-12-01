@@ -27,6 +27,7 @@ from household_vault.api.models import (
 from household_vault.app_state import AppState
 from household_vault.checks import CARD_RUN, card_shaped
 from household_vault.doctypes import DocType
+from household_vault.periods import local_today
 from household_vault.reading.ollama import ModelUnavailable
 from household_vault.schemas import SCHEMAS
 from household_vault.schemas._coerce import field_kind
@@ -115,7 +116,7 @@ def add_search_routes(app: FastAPI, state: AppState) -> None:
     prefix = state.settings.drive_prefix
 
     def today() -> date:
-        return state.worker.clock().date()
+        return local_today(state.worker.clock)
 
     def vectors() -> str:
         if state.vectors.embedder is None:
