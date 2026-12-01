@@ -34,12 +34,23 @@ flowchart LR
   RET --> CMP[Compose: answer from stored fields and a located line]
   CMP --> API
   API --> PG[Page PNGs and line boxes]
+  API --> REM[Reminders: worked out from stored dates and rules]
+  REM --> DB
+  F --> SJ[Summary job]
+  API --> SJ
+  SJ --> SUM[What we have summary, identifiers masked]
+  SUM --> PDF[Person PDF, written only when changed]
+  PDF --> D
+  NIGHT[Nightly run after 02:00] --> BK[(Database copy in _system/backup)]
+  NIGHT --> SJ
+  BK --> D
+  LA[Launch agent at login] --> APP[One app process, one lock]
   EV[Evals and CI smoke run] -. replay recordings .-> R
   EV -. replay recordings .-> PR
   EV -. real worker and filer .-> F
 ```
 
-Not built yet, and drawn in the plan only: reminders, the person PDFs, tracing and the transcriber (M4 and M5).
+Not built yet, and drawn in the plan only: the phone app, push, tracing and the transcriber (M4b and M5).
 
 ## Components
 
@@ -63,14 +74,22 @@ Built in M3:
 - **Retrieve.** Filters on the stored fields, the keyword ranking, the vector ranking and, for an identifier-shaped word, a field-rows ranking, fused by reciprocal rank fusion into one row per document.
 - **Compose.** Code writes the answer from the best row that fits the person and type, shows it only with a located line on the page, and otherwise says there is no direct answer and lists the closest files ([ADR 0020](decisions/0020-answers-from-fields-with-a-located-line.md)). Lists are returned with a sentence that says how the prompt was read, and each part can be changed without another model call.
 - **Pages.** The server renders each page to a PNG and returns its line boxes, so the viewer needs no PDF viewer under the content security policy, and a card is drawn only from its masked copy ([ADR 0022](decisions/0022-the-apps-own-page-viewer.md)).
-- **Web app.** React, TypeScript and Vite, built once and served by the API from one origin with `default-src 'self'`: no fonts, scripts or images from anywhere else. Screens: search with the answer beside the page, a document viewer with the outlined line, lists and areas, and the Inbox with its questions, password and secrets dialogs. Types are generated from the API's own description. Keyboard first on the Mac; the phone layout is checked and the installable phone app is M4.
+- **Web app.** React, TypeScript and Vite, built once and served by the API from one origin with `default-src 'self'`: no fonts, scripts or images from anywhere else. Screens: search with the answer beside the page, a document viewer with the outlined line, lists and areas, and the Inbox with its questions, password and secrets dialogs. Types are generated from the API's own description. Keyboard first on the Mac; the phone layout is checked and the installable phone app is M4b.
 - **Search eval.** `search-v1` and its runner score search on a synthetic vault of a split, with recordings of readings and vectors so CI replays a run with no model ([ADR 0021](decisions/0021-the-search-v1-eval-set.md)).
 
-Planned, from M4:
+Built in M4a:
+
+- **Reminders.** `reminders/rules.py` holds ten rules and their default leads. `compute` reads the filed documents and returns the reminders due to show, from the stored dates, the lead settings and a horizon (60 days by default). Only a reminder's state (done, snoozed) and the reminders I make with Remind me are stored. A reminder's key is document, rule, part and due date ([ADR 0023](decisions/0023-reminders-are-worked-out-not-stored.md)). Calendar links carry a short title and go to Google Calendar's create-event address.
+- **Renewals.** One function, `replaced_by`, says which filed document a newer one replaces, and both What we have and Coming up ask it ([ADR 0026](decisions/0026-a-renewal-retires-the-document-it-replaces.md)).
+- **Summary and PDF.** `summary/model.py` builds a page for each person and for Home, with identifiers masked to the last four and notes through one mask. `summary/pdf.py` draws it with reportlab and writes it only when its bytes change. A summary job in the worker rewrites every changed owner, and one owner's failure does not stop the others ([ADR 0024](decisions/0024-what-we-have-and-its-pdf.md)).
+- **Nightly run.** After 02:00 each day (or at the first tick after the Mac wakes), the database is copied through SQLite's backup API into `_system/backup/`, 14 kept, and every page is written again.
+- **Launch agent and lock.** `vault agent install`, `status` and `uninstall` manage a launchd plist. A lock file beside the database allows one app process at a time ([ADR 0025](decisions/0025-the-nightly-run-and-one-app-at-a-time.md)).
+- **Screens.** Coming up (groups, done, snooze, calendar link, lead settings), What we have (a page per person, an editable checklist, notes beside each document, the PDF) and Remind me on list results.
+
+Planned, from M4b:
 
 - **Transcriber (M5).** On the Mac only. Parakeet TDT 0.6B v2, through `parakeet-mlx`, turns a visit recording into a timestamped transcript. Each medicine name in the draft checkup is matched against that visit's prescription and a list of known medicine names, and a name that matches neither waits for my confirmation ([ADR 0011](decisions/0011-transcription-model.md)).
-- **Reminders.** Built from extracted dates with lead times per kind of date.
-- **PDF writer.** HTML templates rendered to PDF for checkups, medical histories, What we have pages and the emergency sheet (the emergency sheet exists as a command already).
+- **PDF writer for checkups and medical histories (M5).** The What we have PDF and the emergency sheet exist already.
 - **Phone app.** The same screens installable on the phone, reached over Tailscale.
 - **Tracing.** Local tracing of each pipeline run and search, with IDs masked and secrets never recorded.
 
@@ -91,7 +110,7 @@ Planned, from M4:
 4. Anything secret is taken out of the reading and written to `Secrets.kdbx`, and card numbers are masked in everything that is stored.
 5. The decision step works out whose it is. If the type is doubtful, a name matches nobody or two people, or required fields are missing, the file moves to `Needs a look` with the reason and the app asks one question.
 6. Otherwise the filer copies the file to `<Person>/<Area>/<date> <name>.<ext>`, confirms the copy's fingerprint, writes `_system/records/<id>.json`, updates the database and the index, and removes the file from `Inbox`.
-7. (M4) Reminders are created from the extracted dates, and the owner's What we have PDF is rewritten.
+7. Reminders come from the extracted dates when Coming up is read, and the owner's What we have PDF is rewritten by a summary job.
 8. Every step is written to the activity log in the database and to `_system/log/<YYYY-MM>.csv`.
 
 ## Where data lives
@@ -148,3 +167,7 @@ The reasoning behind the main choices is in `docs/decisions/`:
 - 0020 An answer comes from stored fields and a located line, or the app says there is none
 - 0021 The search-v1 eval set, tuned on validation and scored once on test
 - 0022 The app draws the page itself: server-rendered PNGs and the line outline
+- 0023 Reminders are worked out from the stored dates, and only their state is stored
+- 0024 What we have: one masked summary, shown on screen and drawn to a PDF
+- 0025 The nightly run, the launch agent and one app at a time
+- 0026 A renewal retires the document it replaces
