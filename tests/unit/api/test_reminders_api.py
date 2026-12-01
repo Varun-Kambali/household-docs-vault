@@ -208,13 +208,34 @@ def test_removing_a_document_drops_its_reminder_state(client, store):
 
 
 def test_remind_me_on_a_document_removed_mid_request_is_a_404(client, store, monkeypatch):
-    real = store.add_custom_reminder
+    real = store.ensure_custom_reminder
 
     def racing(doc_id, due, title):
         store.remove_document(doc_id)
         return real(doc_id, due, title)
 
-    monkeypatch.setattr(store, "add_custom_reminder", racing)
+    monkeypatch.setattr(store, "ensure_custom_reminder", racing)
     r = client.post("/v1/reminders", json={"document_id": HEALTH, "due": "2026-12-01"})
     assert r.status_code == 404
     assert r.json()["detail"] == "That document is not in the vault."
+
+
+def test_remind_me_twice_for_the_same_document_and_date_makes_one_reminder(client):
+    body = {"document_id": HEALTH, "due": "2026-12-01"}
+    first = client.post("/v1/reminders", json=body)
+    second = client.post("/v1/reminders", json=body)
+    assert first.status_code == second.status_code == 200
+    assert first.json()["created"] is True and second.json()["created"] is False
+    assert first.json()["id"] == second.json()["id"]
+    assert first.json()["key"] == second.json()["key"]
+    custom = [r for r in coming(client)["reminders"] if r["custom"]]
+    assert len(custom) == 1
+    other_day = client.post("/v1/reminders", json={**body, "due": "2026-12-02"}).json()
+    other_doc = client.post("/v1/reminders", json={**body, "document_id": VEHICLE}).json()
+    assert other_day["created"] is True and other_doc["created"] is True
+    assert len({first.json()["id"], other_day["id"], other_doc["id"]}) == 3
+
+
+def test_remind_me_returns_the_id_the_undo_deletes(client):
+    made = client.post("/v1/reminders", json={"document_id": HEALTH, "due": "2026-12-01"}).json()
+    assert client.delete(f"/v1/reminders/custom/{made['id']}").status_code == 204

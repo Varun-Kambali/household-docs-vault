@@ -10,3 +10,10 @@
 - Result rows: kind of document, people, then each key field as its own piece (insurer, number), never joined with a dot; the matching words in weight 600, not in colour. Under 60rem the people and the fields wrap instead of clipping.
 - The prompt, a typed card number masked to its last four, is the page title; the box is a combobox over the list of rows.
 - Keyboard: `/` or Cmd+K focuses the prompt; arrow keys move through rows; Enter opens; Escape clears.
+
+## Remind me on a list row
+
+- A row whose shown date is from tomorrow to 365 days ahead (the API's span) has a quiet `Remind me` link-button in its own column beside the row, never inside the row's link. A past date, today, no date or a date beyond a year gets none.
+- After a click the link is replaced in place by "Reminder set for <date>" and `Undo` for 10 seconds (Cmd+Z too); the text stays after that. The line is in an `<output>` that is already on the page, focus moves to Undo and back to Remind me after Undo, and a second click while the request is on its way does nothing.
+- A refusal is one `--color-danger` sentence under the link, which stays. Under 60rem the column drops under the row and the link is a 44 px target.
+- A row with the Remind me column wraps its path instead of clipping, so no text is cut off under the new column; other rows keep the ellipsis. The column and the line that replaces the link have the same minimum height, so the list does not jump when Undo goes (checked at 1440 and 375 px). A reminder that was already there reads "Reminder already set for <date>" with no Undo.
