@@ -167,9 +167,11 @@
   line-height: var(--text-caption-line);
 }
 
-/* Only a row with the Remind me column is narrowed by it, so only its path wraps instead of
-   clipping. Other rows keep the ellipsis and the full path in the title. */
-.has-remind > .list-row > .list-path {
+/* Only a row with the Remind me column is narrowed by it. There the people and the key fields
+   wrap, so no name is cut off, and the path, the least useful column, is the one that clips (its
+   full text is in the title). Other rows keep the ellipsis everywhere. */
+.has-remind > .list-row > .list-people,
+.has-remind > .list-row > .list-fields {
   overflow: visible;
   text-overflow: clip;
   white-space: normal;

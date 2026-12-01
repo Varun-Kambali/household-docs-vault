@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
 
 import { row } from '../test/api.ts'
+import { loadStyles } from '../test/styles.ts'
 import { ListResults } from './ListResults.tsx'
 
 const PEOPLE = new Map([
@@ -134,5 +135,23 @@ describe('a row keeps each field apart', () => {
     expect(within(line).getByText('Care Health').nextElementSibling).toHaveTextContent(
       'P/21/2138/5675525',
     )
+  })
+})
+
+describe('a row with the Remind me column', () => {
+  test('wraps its people and fields so no name is cut off, and lets the path clip instead', () => {
+    loadStyles()
+    draw([row({ date: '2999-01-01', people: ['p1', 'p2'] })])
+    const item = items()[0]!
+    const people = item.querySelector('.list-people') as Element
+    const fields = item.querySelector('.list-fields') as Element
+    const path = item.querySelector('.list-path') as Element
+    // The styles only reach a row once it has the column; this row has it only if Remind me shows.
+    item.classList.add('has-remind')
+    for (const part of [people, fields]) {
+      expect(getComputedStyle(part).whiteSpace).toBe('normal')
+      expect(getComputedStyle(part).overflow).toBe('visible')
+    }
+    expect(getComputedStyle(path).whiteSpace).toBe('nowrap')
   })
 })
