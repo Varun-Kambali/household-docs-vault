@@ -97,7 +97,13 @@ describe('api', () => {
       vi.fn<() => Promise<Response>>().mockResolvedValue(new Response('boom', { status: 500 })),
     )
     const second = await failure(api('/v1/search'))
-    expect(second.message).toBe('Something went wrong. Nothing was changed.')
+    expect(second.message).toBe("Couldn't load that. Try again.")
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<() => Promise<Response>>().mockResolvedValue(new Response('boom', { status: 500 })),
+    )
+    const third = await failure(api('/v1/search', { method: 'POST', body: '{}' }))
+    expect(third.message).toBe('Something went wrong. Nothing was changed.')
   })
 
   test('a network failure says the app cannot be reached', async () => {
