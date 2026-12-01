@@ -97,7 +97,7 @@ describe('the list', () => {
     await screen.findByRole('heading', { name: 'Overdue' })
     const past = rowOf('Renew health policy, Care Health')
     expect(past.querySelector('.status.status-expired [data-icon="circle-x"]')).not.toBeNull()
-    expect(past).toHaveTextContent('Expired on 20 Nov 2026')
+    expect(past).toHaveTextContent('Expired 9 days ago')
     const coming = rowOf('Renew passport')
     expect(coming.querySelector('.status.status-running [data-icon="clock"]')).not.toBeNull()
     expect(coming).toHaveTextContent('Runs out in 21 days')
@@ -145,7 +145,7 @@ describe('the list', () => {
     expect(await row.findByText('Kavita Rao')).toBeInTheDocument()
     expect(row.getByText('Runs out in 3 days')).toBeInTheDocument()
     expect(
-      within(rowOf('Renew health policy, Care Health')).getByText('Expired on 20 Nov 2026'),
+      within(rowOf('Renew health policy, Care Health')).getByText('Expired 9 days ago'),
     ).toBeInTheDocument()
     expect(within(rowOf('Check Lease deed')).getByText('Due in 42 days')).toBeInTheDocument()
   })
@@ -387,7 +387,7 @@ describe('one request for one action', () => {
 
   test('D twice sends one request', async () => {
     const wait = held()
-    const { calls } = show(ALL, (call) => (call.method === 'DELETE' ? wait.reply : undefined))
+    const { calls } = show(ALL, (call) => (call.method === 'POST' ? wait.reply : undefined))
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     await screen.findByRole('link', { name: 'Check Lease deed' })
     screen.getByRole('link', { name: 'Check Lease deed' }).focus()
@@ -555,17 +555,13 @@ describe('Snooze', () => {
 })
 
 describe('Remove', () => {
-  test('a reminder you added has Remove, not Done, and Undo makes it again', async () => {
-    const NEW = { ...CUSTOM, key: 'doc-c:custom::2027-01-10:c4' }
+  test('a reminder you added has Remove, not Done; Remove is a done mark and Undo clears it, on the same key', async () => {
     let reads = 0
     const { calls } = show(ALL, (call) => {
       if (call.path === '/v1/coming-up' && call.method === 'GET') {
         reads += 1
-        return {
-          body: { reminders: reads === 1 ? ALL : [NEW, DEC, NOW, OVERDUE], count_due_now: 1 },
-        }
+        return { body: { reminders: ALL, count_due_now: 1 } }
       }
-      if (call.method === 'POST' && call.path === '/v1/reminders') return { body: NEW }
       return undefined
     })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
@@ -573,18 +569,22 @@ describe('Remove', () => {
     const row = within(rowOf('Check Lease deed'))
     expect(row.queryByRole('button', { name: /^Done/ })).not.toBeInTheDocument()
     await user.click(row.getByRole('button', { name: /^Remove/ }))
-    expect(writes(calls)[0]).toMatchObject({ method: 'DELETE', path: '/v1/reminders/custom/3' })
+    expect(writes(calls)[0]).toMatchObject({
+      method: 'POST',
+      path: `/v1/reminders/${encodeURIComponent(CUSTOM.key)}/done`,
+    })
     expect(await screen.findByText('Removed: Check Lease deed')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Check Lease deed' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Undo' }))
+    // No new reminder is made, so a past date is no obstacle: the same key is let out again.
     expect(writes(calls)[1]).toMatchObject({
-      method: 'POST',
-      path: '/v1/reminders',
-      body: { document_id: 'doc-c', due: '2027-01-10' },
+      method: 'DELETE',
+      path: `/v1/reminders/${encodeURIComponent(CUSTOM.key)}/state`,
     })
+    expect(writes(calls).some((c) => c.path === '/v1/reminders')).toBe(false)
     const back = await screen.findByRole('link', { name: 'Check Lease deed' })
     expect(reads).toBe(2)
-    expect(back.closest('li')).toHaveAttribute('data-reminder-row', NEW.key)
+    expect(back.closest('li')).toHaveAttribute('data-reminder-row', CUSTOM.key)
     expect(screen.queryByText('Removed: Check Lease deed')).not.toBeInTheDocument()
     await waitFor(() => expect(back).toHaveFocus())
   })
@@ -642,7 +642,10 @@ describe('the keyboard', () => {
     await screen.findByText('Marked done: Renew passport')
     screen.getByRole('link', { name: 'Check Lease deed' }).focus()
     await user.keyboard('d')
-    expect(writes(calls)[1]).toMatchObject({ method: 'DELETE', path: '/v1/reminders/custom/3' })
+    expect(writes(calls)[1]).toMatchObject({
+      method: 'POST',
+      path: `/v1/reminders/${encodeURIComponent(CUSTOM.key)}/done`,
+    })
   })
 
   test('D works with Caps Lock on', async () => {
