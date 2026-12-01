@@ -389,7 +389,11 @@ describe('Show the PDF', () => {
   })
 
   test.each([
-    [409, 'Show in folder works on the Mac itself, so the Drive path was copied instead.'],
+    [
+      409,
+      'Show the PDF works only on the Mac that holds the vault. The PDF is at the path shown above.',
+    ],
+    [409, 'The folder did not open. The PDF is at the path shown above.'],
     [404, 'No What we have page yet. It is written after the next filing or tonight.'],
   ])('a %i reads as a line beside the button', async (status, detail) => {
     show('p1', {
