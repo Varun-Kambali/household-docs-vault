@@ -143,4 +143,24 @@ describe('ChecklistDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('between 7 and 365')
     expect(calls.some((c) => c.method === 'PUT')).toBe(false)
   })
+
+  test('the window box is named by the words beside it, and sits below the checkboxes', async () => {
+    show()
+    const dialog = await screen.findByRole('dialog')
+    const visible =
+      'Count a paper as running out this many days before its date (for everyone)'
+    const days = await within(dialog).findByRole('spinbutton', { name: visible })
+    expect(days).not.toHaveAttribute('aria-label')
+    const boxes = within(dialog).getAllByRole('checkbox')
+    expect(
+      boxes.every((box) => box.compareDocumentPosition(days) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
+  })
+
+  test('the focus lands on a checkbox, not on the setting for everyone', async () => {
+    show()
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByRole('group', { name: 'Identity' })
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('type', 'checkbox'))
+  })
 })
