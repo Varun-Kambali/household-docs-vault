@@ -145,23 +145,15 @@ a.have-kind:active {
   overflow-wrap: anywhere;
 }
 
+/* The page's own PDF: its path and what happened when it was shown, under the title line. */
 .have-pdf {
   display: grid;
-  gap: var(--space-2);
-  margin-block-start: var(--space-6);
-  padding-block-start: var(--space-4);
-  border-block-start: 1px solid var(--color-border);
+  gap: var(--space-1);
+  margin-block-end: var(--space-3);
 }
 
-.have-pdf-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.have-pdf-line .reveal-note,
-.have-pdf-line .region-error {
+.have-pdf p,
+.have-pdf .reveal-note {
   margin: 0;
 }
 

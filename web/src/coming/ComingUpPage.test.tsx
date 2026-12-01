@@ -163,6 +163,8 @@ describe('the list', () => {
         : undefined,
     )
     expect(await screen.findByRole('alert')).toHaveTextContent('The reminders could not be read.')
+    // The reminder times can still be changed while the list cannot be read.
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument()
     fail = false
     await userEvent
       .setup({ advanceTimers: vi.advanceTimersByTime })

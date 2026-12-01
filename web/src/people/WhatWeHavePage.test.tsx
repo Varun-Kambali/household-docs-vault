@@ -332,6 +332,12 @@ describe('states', () => {
           : undefined,
     })
     expect(await screen.findByRole('alert')).toHaveTextContent('The page could not be worked out.')
+    // The checklist can still be edited for the person, whose name is known from the list of people.
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Edit checklist' }))
+    expect(
+      await screen.findByRole('dialog', { name: 'Expected papers for Ravi Kumar Rao' }),
+    ).toBeInTheDocument()
+    await userEvent.setup().keyboard('{Escape}')
     fail = false
     await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('region', { name: 'Needs attention' })).toBeInTheDocument()
@@ -346,6 +352,14 @@ describe('states', () => {
 })
 
 describe('Show the PDF', () => {
+  test('is on the title line beside Edit checklist, not at the bottom of the page', async () => {
+    show('p1')
+    const button = await screen.findByRole('button', { name: 'Show the PDF' })
+    const title = screen.getByRole('heading', { level: 1 }).parentElement as HTMLElement
+    expect(title).toContainElement(button)
+    expect(title).toContainElement(screen.getByRole('button', { name: 'Edit checklist' }))
+  })
+
   test('names the PDF and reveals it', async () => {
     const { calls } = show('p1', {
       extra: (call) => (call.method === 'POST' ? { status: 204 } : undefined),

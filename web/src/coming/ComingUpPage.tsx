@@ -269,12 +269,16 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
       <h1 tabIndex={-1} ref={heading}>
         Coming up
       </h1>
-      {read !== null && (
+      {(read !== null || error !== null) && (
         <p className="coming-lead">
-          {shown.length} in the next {read.horizon} days
-          {needNow > 0 && needNow < shown.length && (
+          {read !== null && (
             <>
-              , {needNow} {needNow === 1 ? 'needs' : 'need'} you now
+              {shown.length} in the next {read.horizon} days
+              {needNow > 0 && needNow < shown.length && (
+                <>
+                  , {needNow} {needNow === 1 ? 'needs' : 'need'} you now
+                </>
+              )}
             </>
           )}
           <button type="button" className="link-button" onClick={() => setSettings(true)}>

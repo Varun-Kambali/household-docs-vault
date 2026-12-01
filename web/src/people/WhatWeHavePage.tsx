@@ -126,6 +126,13 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
       : failure !== null
         ? 'error'
         : 'loading'
+  // The checklist can be edited whenever the person is known, even if their page could not be read.
+  const who =
+    current === null
+      ? null
+      : summary !== null && summary.person_id === current
+        ? summary.name
+        : (people?.find((p) => p.id === current)?.name ?? null)
   const rowsOf = (id: string) => summary?.groups.find((g) => g.area === id)?.rows ?? []
 
   return (
@@ -134,12 +141,38 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
         <h1 tabIndex={-1} ref={title}>
           What we have{summary !== null && `: ${summary.name}`}
         </h1>
-        {summary !== null && (
+        {who !== null && (
           <button type="button" className="link-button" onClick={() => setChecklist(true)}>
             Edit checklist
           </button>
         )}
+        {summary !== null && summary.pdf_exists && (
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => void showPdf(summary.person_id)}
+          >
+            Show the PDF
+          </button>
+        )}
       </div>
+      {summary !== null && (
+        <div className="have-pdf">
+          {summary.pdf_exists ? (
+            <p className="have-path">{summary.pdf_path}</p>
+          ) : (
+            <p className="have-muted">{NO_PDF}</p>
+          )}
+          {pdf !== null &&
+            (pdf.ok ? (
+              <output className="reveal-note">{pdf.text}</output>
+            ) : (
+              <p className="region-error" role="alert">
+                {pdf.text}
+              </p>
+            ))}
+        </div>
+      )}
       {people !== null && (
         <nav className="have-people" aria-label="Whose papers">
           <ul>
@@ -197,37 +230,11 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
           Try again
         </button>
       )}
-      {summary !== null && (
-        <div className="have-pdf">
-          {summary.pdf_exists && <p className="have-path">{summary.pdf_path}</p>}
-          <div className="have-pdf-line">
-            {summary.pdf_exists ? (
-              <button
-                type="button"
-                className="button"
-                onClick={() => void showPdf(summary.person_id)}
-              >
-                Show the PDF
-              </button>
-            ) : (
-              <p className="have-muted">{NO_PDF}</p>
-            )}
-            {pdf !== null &&
-              (pdf.ok ? (
-                <output className="reveal-note">{pdf.text}</output>
-              ) : (
-                <p className="region-error" role="alert">
-                  {pdf.text}
-                </p>
-              ))}
-          </div>
-        </div>
-      )}
-      {summary !== null && (
+      {who !== null && current !== null && (
         <ChecklistDialog
           open={checklist}
-          personId={summary.person_id}
-          personName={summary.name}
+          personId={current}
+          personName={who}
           onClose={() => setChecklist(false)}
           onSaved={reload}
         />
