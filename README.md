@@ -23,7 +23,7 @@ Every feature is in [docs/requirements.md](docs/requirements.md). The design is 
 
 ## Results
 
-Intake and reading (M2) and search (M3), each scored on the test split of a synthetic set. Reminders and medical notes are later milestones and have no numbers yet.
+Intake and reading (M2) and search (M3), each scored on the test split of a synthetic set. Reminders and the What we have pages (M4a) have no scores of their own; medical notes are a later milestone.
 
 ### Intake and reading (M2)
 
@@ -94,6 +94,12 @@ These examples work on the synthetic vault that `make vault` fills (three insura
 
 An answer is built by code from the document's stored fields and is shown only when a line on the page prints it, and the answer cites its page and lines. When there is no support, or the question names someone outside the household, the app says "No direct answer" and shows the closest files. ID numbers show their last four digits until I choose to show them. Card numbers and passwords are never searched; they stay in the encrypted file.
 
+## Coming up and What we have
+
+**Coming up** lists what is due, grouped as Overdue, This week and then one heading per month, out to a window of 60 days that I can change (the line says how many are in the window and how many need me now). A reminder can be marked done, snoozed to a date, or added to Google Calendar through a link that carries a short title and nothing else. The lead times for each kind of date are editable. **Remind me** on a list result sets a reminder for that document's date. The reminders are worked out from the stored fields each time, not stored ([ADR 0023](docs/decisions/0023-reminders-are-worked-out-not-stored.md)).
+
+**What we have** has one page per person, and one for the household (Home). It lists what needs attention (expired, running out, not on file against a checklist I can edit, no nominee found on a policy), then each area's documents with status, key details and where the paper and the login are kept, which I type by hand. A document replaced by a newer one reads "Renewed" ([ADR 0026](docs/decisions/0026-a-renewal-retires-the-document-it-replaces.md)). Identifiers show their last four characters only. The same page is written as `<Person> - What we have.pdf` in that person's folder ([ADR 0024](docs/decisions/0024-what-we-have-and-its-pdf.md)).
+
 ## Architecture
 
 See [docs/architecture.md](docs/architecture.md) for the diagram, the data flow for one document and the threat table.
@@ -111,7 +117,9 @@ See [docs/architecture.md](docs/architecture.md) for the diagram, the data flow 
 | Field filling | qwen3-vl:4b through Ollama, on the page image | [ADR 0009](docs/decisions/0009-extraction-model-and-runtime.md) |
 | Visit transcripts | Parakeet TDT 0.6B v2 (`parakeet-mlx`), medicine names checked | [ADR 0011](docs/decisions/0011-transcription-model.md) |
 | Fine-tune | PyTorch, Transformers, PEFT; merged and converted to GGUF for Ollama | [ADR 0007](docs/decisions/0007-fine-tune-in-pytorch.md), [ADR 0010](docs/decisions/0010-fine-tune-path.md) |
+| What we have PDF | reportlab, in invariant mode, from the masked summary | [ADR 0024](docs/decisions/0024-what-we-have-and-its-pdf.md) |
 | Frontend | React, TypeScript, Vite; types generated from the API's own description | Served by the API from one origin, with no fonts or scripts from anywhere else; the page is drawn by the server ([ADR 0022](docs/decisions/0022-the-apps-own-page-viewer.md)) |
+| Reminders and nightly run | Worked out from stored dates; a launch agent, a nightly database copy and a lock file | [ADR 0023](docs/decisions/0023-reminders-are-worked-out-not-stored.md), [ADR 0025](docs/decisions/0025-the-nightly-run-and-one-app-at-a-time.md) |
 
 ## Quickstart
 
@@ -123,7 +131,7 @@ make test
 make eval-smoke
 ```
 
-`make setup` installs the Python and the web packages. To try the app on the synthetic vault, see Usage: `make vault` then `make run`. The app is work in progress: reminders, the phone app and medical notes come in later milestones.
+`make setup` installs the Python and the web packages. To try the app on the synthetic vault, see Usage: `make vault` then `make run`. The app is work in progress: the phone app and medical notes come in later milestones.
 
 ## Usage
 
@@ -158,7 +166,7 @@ uv run vault agent status      # running, or not running (with the last exit cod
 uv run vault agent uninstall   # unload it and delete the plist
 ```
 
-`install` needs `uv` on your `PATH`, prints the checkout it will run the app from, and refuses to run from a git worktree under `.worktrees/`: use the main checkout, and run it again after moving that checkout. If `launchctl` answers with an I/O error right after unloading an old copy, `install` retries up to three times. Only one app process can use the database at a time: a second `vault run`, `vault process` or `vault index --rebuild` exits at once with "The app is already running (the launch agent?)". Stop an app running in a Terminal before `vault agent install`, and stop the agent (`vault agent uninstall`) before running the app by hand. Logs, including the output of the agent's process, go to `~/Library/Application Support/household-vault/logs/`, the folder the leak scan reads. After `install`, run `vault agent status`: it must say `running`, and the app must open in your browser. `launchctl` reports an agent as loaded even when its app crashed at login, so `status` reads the agent's state and says `not running (last exit N), see <log>` otherwise. The checkout is under `~/Downloads` and the vault is in Google Drive, both locations macOS protects: the first time the agent runs, macOS may ask whether `uv` or `python` may use Downloads or Google Drive. Allow it, then run `status` again. Nothing installs the agent for you: the tests use a temporary home and a stand-in for `launchctl`.
+`install` needs `uv` on your `PATH`, prints the checkout it will run the app from, and refuses to run from a git worktree under `.worktrees/`: use the main checkout, and run it again after moving that checkout. If `launchctl` answers with an I/O error right after unloading an old copy, `install` retries up to three times. Only one app process can use the database at a time: a second `vault run`, `vault process` or `vault index --rebuild` exits at once with "The app is already running (the launch agent?)". Stop an app running in a Terminal before `vault agent install`, and stop the agent (`vault agent uninstall`) before running the app by hand. Logs, including the output of the agent's process, go to `~/Library/Application Support/household-vault/logs/`, the folder the leak scan reads. I have not yet done the real log-out and log-in check on my own Mac; until I have, treat the install as tested against a stand-in for `launchctl` only ([ADR 0025](docs/decisions/0025-the-nightly-run-and-one-app-at-a-time.md)). After `install`, run `vault agent status`: it must say `running`, and the app must open in your browser. `launchctl` reports an agent as loaded even when its app crashed at login, so `status` reads the agent's state and says `not running (last exit N), see <log>` otherwise. The checkout is under `~/Downloads` and the vault is in Google Drive, both locations macOS protects: the first time the agent runs, macOS may ask whether `uv` or `python` may use Downloads or Google Drive. Allow it, then run `status` again. Nothing installs the agent for you: the tests use a temporary home and a stand-in for `launchctl`.
 
 ## Evaluation
 
@@ -216,6 +224,10 @@ docs/                  requirements, architecture, case study, decisions
 - [0020](docs/decisions/0020-answers-from-fields-with-a-located-line.md) An answer comes from stored fields and a located line, or the app says there is none.
 - [0021](docs/decisions/0021-the-search-v1-eval-set.md) The search-v1 eval set, tuned on validation and scored once on test.
 - [0022](docs/decisions/0022-the-apps-own-page-viewer.md) The app draws the page itself: server-rendered PNGs and the line outline.
+- [0023](docs/decisions/0023-reminders-are-worked-out-not-stored.md) Reminders are worked out from the stored dates, and only their state is stored.
+- [0024](docs/decisions/0024-what-we-have-and-its-pdf.md) What we have: one masked summary, shown on screen and drawn to a PDF.
+- [0025](docs/decisions/0025-the-nightly-run-and-one-app-at-a-time.md) The nightly run, the launch agent and one app at a time.
+- [0026](docs/decisions/0026-a-renewal-retires-the-document-it-replaces.md) A renewal retires the document it replaces.
 
 ## Limitations and next steps
 
@@ -227,7 +239,8 @@ docs/                  requirements, architecture, case study, decisions
 - English only, a single user, and the app needs the Mac to be awake for phone access.
 - Search (M3) limits: a bare outsider's name with no possessive is not caught; place, area and date range are soft filters, so a shop the vault does not hold can be answered from another shop's invoice; a card number typed into the box is masked only once it is complete; list prompts that are only a place name can be read as a find. Details in the [case study](docs/case-study.md) and [ADR 0020](docs/decisions/0020-answers-from-fields-with-a-located-line.md).
 - Search scores are on synthetic documents and template-made questions.
-- Next: everyday views and the phone app (M4). Reminders, medical notes and the fine-tune are not built yet.
+- Everyday views (M4a) limits: the What we have PDF uses Helvetica, which holds Latin-1 only, so a name or note in another script prints as "?". Undoing a filing drops that document's notes and reminders. Reminders show on Coming up and in a calendar link only: push notifications need the phone app (M4b). The M4a screens have no scores of their own.
+- Next: the phone app, sign-in and access over Tailscale (M4b). Medical notes and the fine-tune are not built yet.
 
 ## What I learned
 
