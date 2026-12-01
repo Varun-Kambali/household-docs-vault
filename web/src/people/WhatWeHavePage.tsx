@@ -97,7 +97,11 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
       // second place, so one press always reaches a different document.
       const step = event.key === 'ArrowDown' ? 1 : -1
       let at = links.indexOf(on)
-      while (links[at + step] !== undefined && links[at + step]?.href === on.href) at += step
+      while (
+        links[at + step] !== undefined &&
+        links[at + step]?.getAttribute('href') === on.getAttribute('href')
+      )
+        at += step
       const next = links[Math.max(0, Math.min(links.length - 1, at + step))]
       event.preventDefault()
       next?.focus()

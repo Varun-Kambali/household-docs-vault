@@ -139,6 +139,7 @@ function Fields({
   // The field you came to check is brought into view inside the inspector, moving it as little as
   // it can, so it never hides behind the fold of a short window.
   useEffect(() => {
+    if (chosen === undefined) return
     list.current?.querySelector('.field-go[aria-pressed="true"]')?.scrollIntoView?.({
       block: 'nearest',
     })
