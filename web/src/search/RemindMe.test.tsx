@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { DueRefresh } from '../app/DueRefresh.ts'
-import { remindMade, row, stubApi, type Call, type Reply } from '../test/api.ts'
+import { remindMade, reminderSettings, row, stubApi, type Call, type Reply } from '../test/api.ts'
 import { ListResults } from './ListResults.tsx'
 
 // The fixed day of these tests is 2026-11-29 (a Sunday).
@@ -69,6 +69,40 @@ describe('Remind me on a list row', () => {
     expect(screen.getByText('Reminder set for 20 Dec 2026')).toBeInTheDocument()
     expect(remind()).toBeNull()
     expect(undo()).toHaveFocus()
+  })
+
+  test('shows the first reminder date when the custom rule has lead times', async () => {
+    replies((call) =>
+      call.path === '/v1/settings/reminders'
+        ? { body: reminderSettings({ leads: { custom: [{ days: 7 }, { days: 15 }] } }) }
+        : undefined,
+    )
+    draw([row({ date: '2026-12-20' })])
+    await set()
+    // The longest lead (15 days) gives the earliest date.
+    expect(
+      screen.getByText('Reminder set for 20 Dec 2026 (first reminder 5 Dec 2026)'),
+    ).toBeInTheDocument()
+  })
+
+  test('invents no lead: with none for the custom rule it says only the date', async () => {
+    replies((call) =>
+      call.path === '/v1/settings/reminders' ? { body: reminderSettings() } : undefined,
+    )
+    draw([row({ date: '2026-12-20' })])
+    await set()
+    expect(screen.getByText('Reminder set for 20 Dec 2026')).toBeInTheDocument()
+  })
+
+  test('a lead that would start before today adds nothing', async () => {
+    replies((call) =>
+      call.path === '/v1/settings/reminders'
+        ? { body: reminderSettings({ leads: { custom: [{ days: 60 }] } }) }
+        : undefined,
+    )
+    draw([row({ date: '2026-12-20' })])
+    await set()
+    expect(screen.getByText('Reminder set for 20 Dec 2026')).toBeInTheDocument()
   })
 
   test('a row without a date has no remind me', () => {

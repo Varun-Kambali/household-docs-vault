@@ -6,16 +6,40 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 
 import { api } from '../api/client.ts'
-import type { RemindMeOut } from '../api/types.ts'
+import type { LeadIn, RemindMeOut, ReminderSettingsOut } from '../api/types.ts'
 import { DueRefresh } from '../app/DueRefresh.ts'
+import { addDays, addMonths, todayIso } from '../coming/dates.ts'
 
 export const UNDO_MS = 10_000
 
 export type RemindState = {
-  set: { id: number; due: string; undoable: boolean; existing: boolean } | null
+  // `first` is the date of the first reminder when the custom rule has lead times, else null.
+  set: {
+    id: number
+    due: string
+    undoable: boolean
+    existing: boolean
+    first?: string | null
+  } | null
   error: string | null
 }
 export type Focus = { doc: string; to: 'undo' | 'remind' | 'row' }
+
+// The date the first reminder shows, from the custom rule's lead times if it has any: the longest
+// lead gives the earliest date. With no lead, or one that is not ahead of today, there is nothing
+// to add to "Reminder set for <date>".
+export function firstReminder(
+  leads: LeadIn[] | undefined,
+  due: string,
+  today: string,
+): string | null {
+  if (leads === undefined || leads.length === 0) return null
+  const dates = leads.map((l) =>
+    l.months != null ? addMonths(due, -l.months) : addDays(due, -(l.days ?? 0)),
+  )
+  const first = dates.reduce((a, b) => (a < b ? a : b))
+  return first > today && first < due ? first : null
+}
 
 export function useRemindMe() {
   const refreshDue = useContext(DueRefresh)
@@ -26,6 +50,8 @@ export function useRemindMe() {
   const latest = useRef<string[]>([])
   const statesRef = useRef(states)
   const focus = useRef<Focus | null>(null)
+  // The custom rule's lead times, read once on the first click; a failed read just means none.
+  const customLeads = useRef<Promise<LeadIn[] | undefined> | null>(null)
 
   const patch = useCallback((doc: string, next: RemindState | null) => {
     setStates((have) => {
@@ -89,8 +115,15 @@ export function useRemindMe() {
           patch(doc, { set: { id: made.id, due, undoable: false, existing: true }, error: null })
           return
         }
+        customLeads.current ??= api<ReminderSettingsOut>('/v1/settings/reminders')
+          .then((settings) => settings.leads.custom)
+          .catch(() => undefined)
+        const first = firstReminder(await customLeads.current, due, todayIso())
         focus.current = { doc, to: 'undo' }
-        patch(doc, { set: { id: made.id, due, undoable: true, existing: false }, error: null })
+        patch(doc, {
+          set: { id: made.id, due, undoable: true, existing: false, first },
+          error: null,
+        })
         latest.current.push(doc)
         timers.current.set(
           doc,
