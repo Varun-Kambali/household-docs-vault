@@ -226,9 +226,13 @@
   border-radius: var(--radius-control);
 }
 
-/* A rule line (number, unit, Remove) stays on one line, also on a phone. */
-.lead-rule .lead-line {
+/* A rule line's number, unit and Remove stay together on one line, also on a phone. The reason
+   wraps below them, so a single-lead line is two rows at most. */
+.lead-controls {
+  display: flex;
   flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .lead-rule .sentence-select {
@@ -249,11 +253,6 @@
 .lead-number:active,
 .snooze-menu input:active {
   background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
-}
-
-/* The reason sits on its own line under the controls, so nothing is clipped on a phone. */
-.lead-rule .lead-line:has(.lead-why) {
-  flex-wrap: wrap;
 }
 
 .lead-why {

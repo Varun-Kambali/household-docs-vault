@@ -448,3 +448,42 @@ def test_a_known_secret_in_a_backup_copy_is_found(world):
         world.vault, world.db_dir / "vault.db", world.db_dir / "nologs", ["987654321012"]
     )
     assert any(h.startswith("_system/backup/") and "known secret" in h for h in hits)
+
+
+def test_a_wal_mode_backup_copy_is_read_value_by_value(world):
+    """The nightly copy keeps the live database's WAL header (bytes 18 and 19 are 2), which
+    SQLite refuses to open from memory. The scan sets them to 1 on its own copy so it can read
+    every value."""
+    from datetime import date
+
+    from household_vault import nightly
+    from household_vault.leakscan import _texts_of_bytes
+
+    world.store.set_setting("probe", "a known value")
+    nightly.run(world.vault, world.store, date(2026, 11, 20))
+    data = world.vault.read_bytes("_system/backup/vault-2026-11-20.db")
+    assert (data[18], data[19]) == (2, 2)
+    assert ("settings.value", "a known value") in _texts_of_bytes(data)
+    assert (data[18], data[19]) == (2, 2)  # the caller's bytes are not changed
+
+
+def test_a_card_number_only_in_a_backup_copy_is_reported(world):
+    from datetime import date
+
+    from household_vault import nightly
+    from household_vault.checks import TEST_CARD_NUMBERS
+
+    card = sorted(TEST_CARD_NUMBERS)[0]
+    spaced = " ".join(card[i : i + 4] for i in range(0, len(card), 4))
+    world.store.set_setting("probe", spaced)
+    nightly.run(world.vault, world.store, date(2026, 11, 20))
+    world.store.set_setting("probe", "gone now")  # out of the live database, still in the copy
+    hits = scan_outputs(world.vault, world.db_dir / "vault.db", world.db_dir / "nologs")
+    assert any(h.startswith("_system/backup/") and "settings" in h for h in hits), hits
+
+
+def test_a_backup_copy_that_cannot_be_read_is_a_hit(world):
+    world.vault.mkdirs("_system/backup")
+    world.vault.write_atomic("_system/backup/vault-2026-11-21.db", b"not a database at all" * 50)
+    hits = scan_outputs(world.vault, world.db_dir / "vault.db", world.db_dir / "nologs")
+    assert "_system/backup/vault-2026-11-21.db: backup copy could not be read" in hits

@@ -14,7 +14,7 @@ const RULE_LABELS: Record<string, string> = {
   warranty_end: 'Warranty ending',
   period_end: 'Extended warranty or service plan ending',
   passport_expiry: 'Passport',
-  licence_rc_puc: 'Licence, registration or pollution certificate',
+  licence_rc_puc: 'Licence, registration, pollution certificate or FASTag',
   rent_end: 'Rent agreement ending',
   card_expiry: 'Card expiring',
   card_payment_due: 'Card payment',
@@ -151,51 +151,53 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
                 <legend>{label(rule)}</legend>
                 {rows.map((row, at) => (
                   <div key={at} className="lead-line">
-                    <input
-                      type="number"
-                      className="lead-number"
-                      inputMode="numeric"
-                      min={0}
-                      aria-label={`${label(rule)}, reminder ${at + 1}: number`}
-                      value={row.n}
-                      onChange={(event) =>
-                        change(
-                          rule,
-                          rows.map((x, i) => (i === at ? { ...x, n: event.target.value } : x)),
-                        )
-                      }
-                    />
-                    <select
-                      className="sentence-select"
-                      aria-label={`${label(rule)}, reminder ${at + 1}: unit`}
-                      value={row.unit}
-                      onChange={(event) =>
-                        change(
-                          rule,
-                          rows.map((x, i) =>
-                            i === at ? { ...x, unit: event.target.value as Unit } : x,
-                          ),
-                        )
-                      }
-                    >
-                      <option value="days">days before</option>
-                      <option value="months">months before</option>
-                    </select>
-                    <button
-                      type="button"
-                      className="link-button"
-                      disabled={rows.length === 1}
-                      aria-describedby={rows.length === 1 ? `${rule}-keep` : undefined}
-                      aria-label={`Remove reminder ${at + 1} of ${label(rule)}`}
-                      onClick={() =>
-                        change(
-                          rule,
-                          rows.filter((_, i) => i !== at),
-                        )
-                      }
-                    >
-                      Remove
-                    </button>
+                    <span className="lead-controls">
+                      <input
+                        type="number"
+                        className="lead-number"
+                        inputMode="numeric"
+                        min={0}
+                        aria-label={`${label(rule)}, reminder ${at + 1}: number`}
+                        value={row.n}
+                        onChange={(event) =>
+                          change(
+                            rule,
+                            rows.map((x, i) => (i === at ? { ...x, n: event.target.value } : x)),
+                          )
+                        }
+                      />
+                      <select
+                        className="sentence-select"
+                        aria-label={`${label(rule)}, reminder ${at + 1}: unit`}
+                        value={row.unit}
+                        onChange={(event) =>
+                          change(
+                            rule,
+                            rows.map((x, i) =>
+                              i === at ? { ...x, unit: event.target.value as Unit } : x,
+                            ),
+                          )
+                        }
+                      >
+                        <option value="days">days before</option>
+                        <option value="months">months before</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="link-button"
+                        disabled={rows.length === 1}
+                        aria-describedby={rows.length === 1 ? `${rule}-keep` : undefined}
+                        aria-label={`Remove reminder ${at + 1} of ${label(rule)}`}
+                        onClick={() =>
+                          change(
+                            rule,
+                            rows.filter((_, i) => i !== at),
+                          )
+                        }
+                      >
+                        Remove
+                      </button>
+                    </span>
                     {rows.length === 1 && (
                       <span className="lead-why" id={`${rule}-keep`}>
                         Keep at least one

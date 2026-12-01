@@ -138,10 +138,17 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
             new_id, created = store.ensure_custom_reminder(doc.id, body.due, title)
         except sqlite3.IntegrityError:  # the document was removed since the check above
             raise HTTPException(404, NO_DOCUMENT) from None
+        key = custom_key(doc.id, body.due, new_id)
+        if not created:
+            mark = store.reminder_states().get(key)
+            if mark is not None and mark.state == "done":
+                # Remove left the row with a done mark; asking again brings it back.
+                store.clear_reminder_state(key)
+                created = True
         people = tuple(person for person, _role in store.people_of(doc.id))
         made = reminder_out(
             Reminder(
-                custom_key(doc.id, body.due, new_id),
+                key,
                 "custom",
                 doc.id,
                 people,

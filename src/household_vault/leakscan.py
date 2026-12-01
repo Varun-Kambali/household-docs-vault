@@ -297,13 +297,16 @@ def _texts_of_database(db_path: Path) -> list[tuple[str, str]]:
 
 def _texts_of_bytes(data: bytes) -> list[tuple[str, str]]:
     """The same for a database held as bytes (a nightly backup copy); nothing is written to
-    disk."""
+    disk. The copy keeps the live database's write-ahead-log header (bytes 18 and 19 are 2),
+    which SQLite will not open from memory, so the scan reads its own copy of the bytes with
+    both set to 1 (rollback journal). Raises `sqlite3.DatabaseError` when it cannot be read."""
+    patched = bytearray(data)
+    if len(patched) > 19:
+        patched[18] = patched[19] = 1
     conn = sqlite3.connect(":memory:")
     try:
-        conn.deserialize(data)
+        conn.deserialize(bytes(patched))
         return _texts_of_connection(conn)
-    except sqlite3.DatabaseError:
-        return []
     finally:
         conn.close()
 
@@ -354,7 +357,12 @@ def scan_outputs(
             # A copy of the database: its values sit side by side as bytes, so read it the way
             # the live database is read (known secrets in the bytes, then each text value).
             hits.extend(_exact_secret_hits(rel, data.decode("latin-1"), known_secrets))
-            for where, value in _texts_of_bytes(data):
+            try:
+                copy_texts = _texts_of_bytes(data)
+            except sqlite3.DatabaseError:
+                hits.append(f"{rel}: backup copy could not be read")
+                continue
+            for where, value in copy_texts:
                 check(f"{rel}:{where}", value, card_text=where in CARD_COLUMNS)
             continue
         check(rel, _file_text(rel, data))
