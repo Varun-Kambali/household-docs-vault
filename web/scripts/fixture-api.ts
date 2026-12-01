@@ -24,6 +24,8 @@
 // - GET /v1/coming-up answers reminders dated from today (overdue, this week, three months, one
 //   added by hand) and GET /v1/settings/reminders the recorded settings; comingempty answers an
 //   empty list and comingdown a refusal. Their writes get plain successes.
+// - remind: the area lists are dated from today (30 days on, then 15 more a row), so Remind me
+//   shows on each row, and POST /v1/reminders answers a custom reminder for that document and date.
 // - GET /v1/people/<p1..p4|home>/what-we-have answers the recorded pages (Ravi: expired, running
 //   out, no nominee found, a date not found and a PAN card not on file; Kavita: all on file; Kiran
 //   and Suresh: nothing; Home: a rent agreement), its Show the PDF answers that it is not on the
@@ -69,6 +71,7 @@ type Scenario =
   | 'comingempty'
   | 'comingdown'
   | 'havedown'
+  | 'remind'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -82,6 +85,7 @@ const SCENARIOS: Scenario[] = [
   'comingempty',
   'comingdown',
   'havedown',
+  'remind',
 ]
 const DOCS = ['doc-photo', 'doc-pdf']
 const DAY_MS = 86_400_000
@@ -373,7 +377,14 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
             : areas.length > 0
               ? 'list-area.json'
               : 'search-list.json'
-      return send(response, 200, TYPES['.json']!, await recorded(file))
+      const recordedList = await recorded(file)
+      if (scenario !== 'remind') return send(response, 200, TYPES['.json']!, recordedList)
+      // Remind me needs a date to come, and a recorded date is past, so the rows are redated.
+      const out = JSON.parse(recordedList) as { rows: { date: string | null }[] }
+      out.rows.forEach((r, i) => {
+        r.date = new Date(Date.now() + (30 + 15 * i) * DAY_MS).toISOString().slice(0, 10)
+      })
+      return send(response, 200, TYPES['.json']!, JSON.stringify(out))
     }
     if (pathname === '/v1/search' && request.method === 'POST') {
       const asked = await readBody(request)
@@ -414,6 +425,24 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         page === null ? null : await readFile(path.join(FIXTURES, name)).catch(() => null)
       if (found === null) return send(response, 404, TYPES['.json']!, notFile)
       return send(response, 200, kind === '.png' ? TYPES['.png']! : TYPES['.json']!, found)
+    }
+    if (request.method === 'POST' && pathname === '/v1/reminders') {
+      const asked = (await readBody(request)) as { document_id?: string; due?: string }
+      const made = {
+        key: `${asked.document_id ?? ''}:custom::${asked.due ?? ''}:c9`,
+        rule: 'custom',
+        document_id: asked.document_id ?? '',
+        person_ids: [],
+        title: 'Check document',
+        due: asked.due ?? '',
+        fire: asked.due ?? '',
+        part: null,
+        calendar_link: null,
+        custom: true,
+        id: 9,
+        created: true,
+      }
+      return send(response, 200, TYPES['.json']!, JSON.stringify(made))
     }
     if (request.method === 'POST' && pathname.startsWith('/v1/')) {
       await readBody(request)

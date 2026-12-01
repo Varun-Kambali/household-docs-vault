@@ -17,6 +17,7 @@ from household_vault.api.models import (
     ReminderSettingsIn,
     ReminderSettingsOut,
     RemindMeIn,
+    RemindMeOut,
     SnoozeIn,
 )
 from household_vault.app_state import AppState
@@ -124,7 +125,7 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
         return Response(status_code=204)
 
     @app.post("/v1/reminders")
-    def remind_me(body: RemindMeIn) -> ReminderOut:
+    def remind_me(body: RemindMeIn) -> RemindMeOut:
         doc = store.document(body.document_id)
         if doc is None:
             raise HTTPException(404, NO_DOCUMENT)
@@ -133,11 +134,11 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
             raise HTTPException(422, BAD_DUE)
         title = title_of(CUSTOM_RULE, doc, None)
         try:
-            new_id = store.add_custom_reminder(doc.id, body.due, title)
+            new_id, created = store.ensure_custom_reminder(doc.id, body.due, title)
         except sqlite3.IntegrityError:  # the document was removed since the check above
             raise HTTPException(404, NO_DOCUMENT) from None
         people = tuple(person for person, _role in store.people_of(doc.id))
-        return reminder_out(
+        made = reminder_out(
             Reminder(
                 custom_key(doc.id, body.due, new_id),
                 "custom",
@@ -151,6 +152,7 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
                 True,
             )
         )
+        return RemindMeOut(**made.model_dump(), id=new_id, created=created)
 
     @app.delete("/v1/reminders/custom/{reminder_id}", status_code=204)
     def remove_custom(reminder_id: int) -> Response:

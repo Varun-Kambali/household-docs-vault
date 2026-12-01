@@ -1,6 +1,7 @@
 """Schema 3: notes, reminder state, custom reminders and settings."""
 
 import sqlite3
+import threading
 from datetime import date
 
 import pytest
@@ -126,6 +127,35 @@ def test_custom_reminders_are_added_listed_removed_and_go_with_the_document(stor
     store.remove_custom_reminder(999)  # no error
     store.remove_document(d1)
     assert store.custom_reminders() == []
+
+
+def test_ensure_custom_reminder_gives_the_existing_one_for_a_document_and_date(store):
+    d1 = _filed(store)
+    a, made = store.ensure_custom_reminder(d1, date(2027, 3, 1), "Check the policy")
+    again, made_again = store.ensure_custom_reminder(d1, date(2027, 3, 1), "Check the policy")
+    other, made_other = store.ensure_custom_reminder(d1, date(2027, 3, 2), "Check the policy")
+    assert (made, made_again, made_other) == (True, False, True)
+    assert again == a != other
+    assert len(store.custom_reminders()) == 2
+
+
+def test_two_threads_ensuring_the_same_reminder_make_one(store):
+    d1 = _filed(store)
+    start = threading.Barrier(8)
+    results: list[tuple[int, bool]] = []
+
+    def work() -> None:
+        start.wait()
+        results.append(store.ensure_custom_reminder(d1, date(2027, 3, 1), "Check the policy"))
+
+    threads = [threading.Thread(target=work) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(store.custom_reminders()) == 1
+    assert len({rid for rid, _ in results}) == 1
+    assert sorted(created for _, created in results) == [False] * 7 + [True]
 
 
 def test_settings_round_trip(store):

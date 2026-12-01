@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { AREAS } from './areas.ts'
+import { DueRefresh } from './DueRefresh.ts'
 import { navigate, useRoute } from './location.ts'
 import {
   AreaScreen,
@@ -160,19 +161,21 @@ export function App() {
           ))}
         </ul>
       </nav>
-      <main id="main" ref={main} className="main">
-        {route.name === 'search' && (
-          <SearchScreen q={route.q} list={route.list} focusTick={focusTick} />
-        )}
-        {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
-        {route.name === 'coming' && <ComingScreen onChanged={refreshDue} />}
-        {route.name === 'what' && <WhatScreen person={route.person} />}
-        {route.name === 'area' && <AreaScreen area={route.area} list={route.list} />}
-        {route.name === 'doc' && (
-          <DocScreen id={route.id} page={route.page} lines={route.lines} field={route.field} />
-        )}
-        {route.name === 'notfound' && <NotFoundScreen />}
-      </main>
+      <DueRefresh.Provider value={refreshDue}>
+        <main id="main" ref={main} className="main">
+          {route.name === 'search' && (
+            <SearchScreen q={route.q} list={route.list} focusTick={focusTick} />
+          )}
+          {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
+          {route.name === 'coming' && <ComingScreen onChanged={refreshDue} />}
+          {route.name === 'what' && <WhatScreen person={route.person} />}
+          {route.name === 'area' && <AreaScreen area={route.area} list={route.list} />}
+          {route.name === 'doc' && (
+            <DocScreen id={route.id} page={route.page} lines={route.lines} field={route.field} />
+          )}
+          {route.name === 'notfound' && <NotFoundScreen />}
+        </main>
+      </DueRefresh.Provider>
     </div>
   )
 }

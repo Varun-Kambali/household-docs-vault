@@ -8,6 +8,7 @@ import {
   PEOPLE,
   listOut,
   listQuery,
+  remindMade,
   row,
   search,
   sentence,
@@ -25,6 +26,9 @@ type Replies = { full?: Reply; list?: (call: Call) => Reply | undefined }
 function api(replies: Replies = {}) {
   return stubApi((call: Call): Reply | undefined => {
     if (call.path === '/v1/needs-a-look') return { body: [] }
+    if (call.path === '/v1/coming-up') return { body: { reminders: [], count_due_now: 0 } }
+    if (call.method === 'POST' && call.path === '/v1/reminders')
+      return { body: remindMade({ key: 'doc-a:custom::2026-12-20:c7' }) }
     if (call.path === '/v1/people') return { body: PEOPLE }
     if (call.path === '/v1/search') {
       const full = (call.body as { full: boolean }).full
@@ -319,6 +323,28 @@ describe('an area page', () => {
     expect(
       screen.queryByRole('combobox', { name: 'Ask about your documents' }),
     ).not.toBeInTheDocument()
+  })
+
+  test('a row with a date to come can be set to remind, and the sidebar count is read again', async () => {
+    vi.setSystemTime(new Date(2026, 10, 29, 10))
+    const { calls } = api({
+      list: () => ({
+        body: listOut({
+          rows: [row({ date: '2026-12-20' })],
+          query: listQuery({ types: [], areas: ['insurance'], role: null }),
+        }),
+      }),
+    })
+    open('/area/insurance')
+    render(<App />)
+    await wait(1000)
+    const comingReads = () => calls.filter((c) => c.path === '/v1/coming-up').length
+    const before = comingReads()
+    fireEvent.click(screen.getByRole('button', { name: /^Remind me/ }))
+    await wait(0)
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/v1/reminders')).toHaveLength(1)
+    expect(screen.getByText('Reminder set for 20 Dec 2026')).toBeInTheDocument()
+    expect(comingReads()).toBe(before + 1)
   })
 
   test('an empty area says nothing is filed under it', async () => {

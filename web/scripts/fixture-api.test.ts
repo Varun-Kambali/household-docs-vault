@@ -210,6 +210,33 @@ describe('the fixture API', () => {
     expect((await fetch(`${base}/v1/coming-up`)).status).toBe(500)
   })
 
+  test('the remind scenario dates the area list from today and answers Remind me', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/remind?to=/area/insurance`, { redirect: 'manual' })
+    const post = (body: object) =>
+      fetch(`${base}/v1/search/list`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    const list = (await (await post({ query: { areas: ['insurance'] } })).json()) as {
+      rows: { date: string }[]
+    }
+    const away = (due: string): number =>
+      Math.round((Date.parse(due) - Date.parse(new Date().toISOString().slice(0, 10))) / 86_400_000)
+    expect(list.rows.length).toBeGreaterThan(0)
+    expect(list.rows.every((r) => away(r.date) >= 2 && away(r.date) <= 364)).toBe(true)
+    const made = (await (
+      await fetch(`${base}/v1/reminders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ document_id: 'doc-pdf', due: '2027-01-05' }),
+      })
+    ).json()) as { key: string; due: string; custom: boolean }
+    expect(made).toMatchObject({ key: 'doc-pdf:custom::2027-01-05:c9', due: '2027-01-05' })
+    expect(made.custom).toBe(true)
+  })
+
   test('answers what Coming up and its settings send', async () => {
     const base = await start()
     const send = (method: string, route: string) =>
