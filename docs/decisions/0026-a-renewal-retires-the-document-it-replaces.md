@@ -10,7 +10,8 @@ Last year's policy stays filed, because nothing is thrown away. The first M4a bu
 **Matched per type**, within the same type and owner, and only when the newer document's date is strictly later:
 - vehicle papers (vehicle policy, registration certificate, PUC, FASTag): the registration number. Two cars in one household share an insurer and people, so for a vehicle policy those are not a match;
 - passport and driving licence: the owner alone, because the number changes on renewal;
-- other policies: the policy number, or the same insurer for the same insured people.
+- life policies: the policy number only;
+- other policies: the policy number, or the same insurer for the same insured people when the newer policy starts within 45 days of the older one's end, before or after. A renewal follows the old policy in time; two policies I hold together (a base health policy and a super top-up, or two policies on one life) overlap, so they stay separate. Without a readable start date there is no match on insurer and people.
 
 **What stays in attention.** An expired document with no newer match stays there. A document with a different registration number, or a different policy number from a different insurer, is a separate thing and is not retired. Two documents whose dates tie do not retire each other.
 
