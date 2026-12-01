@@ -53,6 +53,7 @@ function Page({
   size,
   current,
   outlined,
+  chosen,
   onOutline,
 }: {
   id: string
@@ -61,6 +62,7 @@ function Page({
   size: Size
   current: boolean
   outlined: number[]
+  chosen: number
   onOutline: (idx: number) => void
 }) {
   const { ref, seen } = useInView<HTMLDivElement>()
@@ -70,11 +72,12 @@ function Page({
   const boxes = lines.boxes.filter((line) => outlined.includes(line.idx))
   // The boxes only exist once the lines have been read, so the scroll to the first one waits for
   // them (and for the image, which is already in its fixed-ratio frame).
-  // Choosing another field moves the box on the same page, so the scroll follows the lines too.
+  // Choosing another field moves the box on the same page, so the scroll follows the lines too,
+  // and choosing the same field again brings its box back after the reader scrolled away.
   const which = boxes.map((line) => line.idx).join(',')
   useEffect(() => {
     if (current && which !== '') bringIntoView(ref.current?.querySelector('.outline'))
-  }, [current, which, ref])
+  }, [current, which, chosen, ref])
   return (
     <div
       ref={ref}
@@ -189,6 +192,7 @@ export function PageViewer({
   const loaded = useDocument(id)
   const { state: revealed, reveal } = useReveal()
   const [size, setSize] = useState<Size>('fit')
+  const [chosen, setChosen] = useState(0)
   const root = useRef<HTMLDivElement>(null)
   const total = loaded.state === 'full' ? Math.max(loaded.doc.page_count, 1) : 1
   const current = Math.min(Math.max(page, 1), total)
@@ -245,6 +249,7 @@ export function PageViewer({
                   size={size}
                   current={index + 1 === current}
                   outlined={index + 1 === current ? outlined : []}
+                  chosen={chosen}
                   onOutline={(idx) =>
                     navigate(hrefFor({ name: 'doc', id, page: current, lines: String(idx) }), {
                       replace: true,
@@ -306,7 +311,8 @@ export function PageViewer({
               <Fields
                 doc={loaded.doc}
                 chosen={field}
-                onChoose={(name, at) =>
+                onChoose={(name, at) => {
+                  setChosen((count) => count + 1)
                   navigate(
                     hrefFor({
                       name: 'doc',
@@ -317,7 +323,7 @@ export function PageViewer({
                     }),
                     { replace: true },
                   )
-                }
+                }}
               />
             </aside>
           </div>

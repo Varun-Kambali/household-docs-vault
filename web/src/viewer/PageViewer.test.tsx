@@ -432,6 +432,30 @@ describe('choosing a field moves the citation box to its line', () => {
     expect(screen.queryByRole('button', { name: /^Line 5:/ })).not.toBeInTheDocument()
   })
 
+  test('choosing a field scrolls its box into view, and choosing it again scrolls back', async () => {
+    open('/doc/doc-a?page=1')
+    withLines()
+    const scrolled: Element[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this)
+    }
+    try {
+      render(<App />)
+      await flush()
+      const button = screen.getByRole('button', { name: /^Insurer/ })
+      await userEvent.click(button)
+      const box = await screen.findByRole('button', { name: /^Line 1:/ })
+      expect(scrolled.at(-1)).toBe(box)
+      // The reader scrolls elsewhere, then chooses the same field again.
+      scrolled.length = 0
+      await userEvent.click(button)
+      expect(scrolled.at(-1)).toBe(screen.getByRole('button', { name: /^Line 1:/ }))
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
   test('a field on another page moves the page too', async () => {
     open('/doc/doc-a?page=1')
     withLines()
