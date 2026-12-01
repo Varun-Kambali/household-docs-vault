@@ -317,7 +317,7 @@ class Worker:
             self.store.defer(job.id, self.clock() + timedelta(seconds=SUMMARY_RETRY_SECONDS))
             deferred = True
             if job.attempts == 0:
-                self.activity.record(job.item_id, Step.waiting, "waiting", SUMMARY_AWAY)
+                self.activity.record(None, Step.waiting, "waiting", SUMMARY_AWAY)
             log.warning("the What we have pages were not written: %s", type(exc).__name__)
         except Exception as exc:  # the job must not stop the queue, and is not run again
             failed = True
@@ -333,16 +333,11 @@ class Worker:
         """Every What we have page that changed, by `write_all`; a page that cannot be drawn is
         one activity line naming the owner id (never the content)."""
 
-        def record_error(person_id: str, error: str) -> None:
-            log.warning("the What we have page of %s failed: %s", person_id, error)
-            self.activity.record(
-                job.item_id,
-                Step.error,
-                "failed",
-                f"Could not write the What we have page of {person_id} ({error})",
-            )
-
         today = self.clock().astimezone().date()
+
+        def record_error(person_id: str, error: str) -> None:
+            nightly.record_page_error(self.store, self.activity, person_id, error, today)
+
         write_all(self.vault, self.store, today, load_summary_settings(self.store), record_error)
 
     def drain(self, max_seconds: float = 600.0, stop: threading.Event | None = None) -> None:
