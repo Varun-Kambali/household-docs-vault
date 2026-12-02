@@ -60,12 +60,12 @@
 }
 
 .wordmark {
-  font-family: ui-serif, 'New York', Georgia, serif;
+  font-family: var(--font-serif);
   font-size: var(--text-heading);
   line-height: 1;
   font-weight: var(--weight-strong);
   color: var(--color-brand);
-  letter-spacing: -0.005em;
+  letter-spacing: var(--tracking-wordmark);
 }
 
 /* The switch: a sun that turns into a moon. */
@@ -91,18 +91,18 @@
 }
 
 .theme-switch:active {
-  transform: scale(0.94);
+  transform: scale(var(--press-scale));
 }
 
 .theme-switch svg {
-  width: 1.125rem;
-  height: 1.125rem;
+  width: var(--icon-switch);
+  height: var(--icon-switch);
   overflow: visible;
 }
 
 .sun-rays {
   stroke: var(--color-sun-ray);
-  stroke-width: 2;
+  stroke-width: var(--stroke-icon);
   stroke-linecap: round;
   transform-origin: 12px 12px;
   transition:

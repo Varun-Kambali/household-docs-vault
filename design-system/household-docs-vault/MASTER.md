@@ -8,6 +8,7 @@
 
 - **Name:** Arca. **Mark:** `web/src/app/Mark.tsx`, a safe door in forest green with a paper dial, a red pointer, four pips in the first four person colours (their lite values, because the door is dark in both themes) and a folded corner. The dial turns once at launch (`--dur-mark`), skipped with reduced motion.
 - **Wordmark:** the system serif (`ui-serif, "New York", Georgia`), weight 600, `--color-brand`. It is the only serif in the app.
+- **Type, icon and press tokens:** `--font-serif` and `--tracking-wordmark` are for the wordmark only; `--icon-switch`, `--stroke-icon` and `--press-scale` size the theme switch's icon and its press. The remaining numbers in `brand.css` are viewBox coordinates inside the mark and the sun, which are drawing geometry, not layout.
 - **Theme switch:** `web/src/app/ThemeSwitch.tsx`, a sun that turns into a moon. The choice is kept in `localStorage['arca.theme']`; with none, the system setting decides. `data-theme` on `<html>` carries it.
 
 ## Colour

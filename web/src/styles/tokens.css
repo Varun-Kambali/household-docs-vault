@@ -109,6 +109,8 @@
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-serif: ui-serif, 'New York', Georgia, serif; /* the wordmark only */
+  --tracking-wordmark: -0.005em;
   --text-caption: 0.8125rem;
   --text-caption-line: 1.4;
   --text-body: 1rem;
@@ -160,6 +162,9 @@
   --page-max-height: 70dvh; /* the Inbox page image */
   --outline-offset: 2px; /* the gap between a control and its focus ring */
   --outline-inset: -2px; /* a focus ring drawn inside a row */
+  --icon-switch: 1.125rem; /* the sun and moon in the theme switch */
+  --stroke-icon: 2; /* the sun's rays, in viewBox units */
+  --press-scale: 0.94; /* a control pressed */
   --outline-width: 2px;
   --outline-width-strong: 3px; /* the marker on the active row */
 
