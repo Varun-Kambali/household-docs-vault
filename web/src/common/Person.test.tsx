@@ -76,4 +76,16 @@ describe('person marks', () => {
     rerender(<Owners people={[kavita]} />)
     expect(container.textContent).toBe('Kavita')
   })
+
+  test('each owner after the first follows the hidden separator and is an own element', () => {
+    const { container } = render(<Owners people={[kavita, ravi, kiran]} />)
+    const kids = [...container.children]
+    expect(kids.map((k) => k.className)).toEqual([
+      'own',
+      'visually-hidden',
+      'own',
+      'visually-hidden',
+      'own',
+    ])
+  })
 })

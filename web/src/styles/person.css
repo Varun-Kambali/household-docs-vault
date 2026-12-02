@@ -101,8 +101,10 @@
   white-space: nowrap;
 }
 
-.own + .own {
-  margin-inline-start: var(--space-1);
+/* A hidden ", " sits between owners, which is why the selector is not `+`. Owners are further
+   apart than a dot is from its own name, so the eye groups each dot with its name. */
+.own ~ .own {
+  margin-inline-start: var(--space-2);
 }
 
 .pd {
