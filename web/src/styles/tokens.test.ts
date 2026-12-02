@@ -1,0 +1,106 @@
+/// <reference types="node" />
+// The token file is the design system's one source of values. These tests read it as text, so a
+// token that goes missing in one theme, or a person colour that drifts from the spec, fails here.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, test } from 'vitest'
+
+import { AREAS } from '../app/areas.ts'
+
+const css = readFileSync(join(import.meta.dirname, 'tokens.css'), 'utf8')
+
+function block(opening: string): Map<string, string> {
+  const start = css.indexOf(opening)
+  if (start < 0) throw new Error(`tokens.css has no block ${opening}`)
+  const end = css.indexOf('\n}', start)
+  const values = new Map<string, string>()
+  for (const [, name, value] of css.slice(start, end).matchAll(/(--[\w-]+):\s*([^;]+);/g))
+    values.set(
+      name!,
+      value!
+        .trim()
+        .replace(/\s+/g, ' ')
+        .replace(/^#[0-9a-f]{6}$/i, (hex) => hex.toUpperCase()),
+    )
+  return values
+}
+
+const rootBlock = block(':root {')
+const darkBlock = block(":root[data-theme='dark'] {")
+const systemDark = block(":root:not([data-theme='light']) {")
+
+const light = (name: string) => rootBlock.get(name)
+// A dark value that the dark block does not repeat is the light one, as the cascade has it.
+const dark = (name: string) => darkBlock.get(name) ?? rootBlock.get(name)
+
+const STATUSES = ['answer', 'due', 'expired', 'missing', 'done']
+const PERSONS = [1, 2, 3, 4, 5, 6]
+
+const themed = [
+  '--color-bg',
+  '--color-sidebar',
+  '--color-raised',
+  '--color-well',
+  '--color-border',
+  '--color-line-strong',
+  '--color-text',
+  '--color-text-muted',
+  '--color-text-faint',
+  '--color-brand',
+  '--color-brand-hover',
+  '--color-brand-soft',
+  '--color-brand-tint',
+  '--color-on-person',
+  ...STATUSES.flatMap((s) => [`--color-${s}`, `--color-${s}-ink`, `--color-${s}-soft`]),
+  ...PERSONS.map((n) => `--color-person-${n}`),
+  ...AREAS.flatMap((a) => [`--color-area-${a.id}`, `--color-area-${a.id}-ink`]),
+]
+
+const fixed = [
+  '--color-paper',
+  '--ease',
+  '--dur-micro',
+  '--dur-short',
+  '--shadow',
+  ...PERSONS.flatMap((n) => [`--color-person-${n}-deep`, `--color-person-${n}-lite`]),
+]
+
+describe('tokens.css', () => {
+  test('every person, status and area token is defined in light and in dark', () => {
+    const missing = themed.filter((name) => !light(name) || !darkBlock.get(name))
+    expect(missing).toEqual([])
+    const drifted = themed.filter((name) => systemDark.get(name) !== darkBlock.get(name))
+    expect(drifted).toEqual([]) // the system-dark block repeats the dark block
+    expect(fixed.filter((name) => !light(name))).toEqual([])
+  })
+
+  test('person colours match the spec', () => {
+    expect(light('--color-person-1')).toBe('#3E3EB3')
+    expect(light('--color-person-2')).toBe('#873041')
+    expect(light('--color-person-3')).toBe('#067971')
+    expect(light('--color-person-4')).toBe('#7D6622')
+    expect(light('--color-person-5')).toBe('#7D2A79')
+    expect(light('--color-person-6')).toBe('#7D68A2')
+    expect(dark('--color-person-1')).toBe('#B4B0E8')
+    expect(dark('--color-person-2')).toBe('#FB9892')
+    expect(dark('--color-person-3')).toBe('#31A5A4')
+    expect(dark('--color-person-4')).toBe('#B0A11B')
+    expect(dark('--color-person-1-deep')).toBe('#3E3EB3') // pins stay deep on paper
+  })
+
+  test('the lite colours are the dark-mode person colours, the same in both themes', () => {
+    for (const n of PERSONS) {
+      expect(light(`--color-person-${n}-lite`)).toBe(dark(`--color-person-${n}`))
+      expect(dark(`--color-person-${n}-lite`)).toBe(light(`--color-person-${n}-lite`))
+      expect(light(`--color-person-${n}-deep`)).toBe(light(`--color-person-${n}`))
+    }
+  })
+
+  test('motion and shape follow the system', () => {
+    expect(light('--dur-micro')).toBe('160ms')
+    expect(light('--dur-short')).toBe('240ms')
+    expect(light('--ease')).toBe('cubic-bezier(0.16, 1, 0.3, 1)')
+    expect(light('--radius-control')).toBe('6px')
+    expect(light('--radius-panel')).toBe('10px')
+  })
+})

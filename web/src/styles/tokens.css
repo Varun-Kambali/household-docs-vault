@@ -1,30 +1,109 @@
-/* The design tokens of design-system/household-docs-vault/MASTER.md, as written there.
+/* The design tokens of design-system/household-docs-vault/MASTER.md (Arca), as written there.
  * Light is the default, dark follows the system, and [data-theme] overrides both. Components use
  * these names only, never a raw value. */
 
 :root {
   color-scheme: light dark;
 
-  /* Colour, light */
-  --color-bg: oklch(0.985 0.004 250);
-  --color-sidebar: oklch(0.965 0.006 250);
-  --color-raised: oklch(0.995 0.002 250);
-  --color-canvas: oklch(0.93 0.006 250);
-  --color-border: oklch(0.89 0.008 250);
-  --color-control-border: oklch(0.62 0.012 250);
-  --color-text: oklch(0.22 0.015 250);
-  --color-text-muted: oklch(0.47 0.015 250);
-  --color-primary: oklch(0.52 0.15 255);
-  --color-on-primary: oklch(0.99 0.003 250);
-  --color-focus: oklch(0.58 0.16 255);
-  --color-doubt: oklch(0.5 0.11 65);
-  --color-doubt-bg: oklch(0.955 0.04 85);
-  --color-danger: oklch(0.52 0.17 25);
-  --color-success: oklch(0.5 0.11 150);
+  /* Colour, light. Neutrals and brand first, then the five statuses, the people and the areas. */
+  --color-bg: #f6f7f4;
+  --color-sidebar: #ecf0eb;
+  --color-raised: #ffffff;
+  --color-well: #eff2ee;
+  --color-canvas: var(--color-well);
+  --color-border: #dce2dc;
+  --color-line-strong: #c7cfc8;
+  --color-control-border: #7c8780;
+  --color-text: #17201c;
+  --color-text-muted: #56625b;
+  --color-text-faint: #646f68;
+  --color-brand: #1f4a3e;
+  --color-brand-hover: #183c32;
+  --color-brand-soft: #dde9e1;
+  --color-brand-tint: #e8f0ea;
+  --color-primary: var(--color-brand);
+  --color-on-primary: #fbfcf9;
+  --color-focus: #2b6553;
+  --color-answer: #c27a06;
+  --color-answer-ink: #7e4c00;
+  --color-answer-soft: #fcf1dc;
+  --color-due: #4e6a86;
+  --color-due-ink: #34495e;
+  --color-due-soft: #e6ecf2;
+  --color-expired: #c4402e;
+  --color-expired-ink: #8f2a1d;
+  --color-expired-soft: #fbe8e4;
+  --color-missing: #6c7570;
+  --color-missing-ink: #48504b;
+  --color-missing-soft: #eef0ee;
+  --color-done: #2e8a57;
+  --color-done-ink: #1c6038;
+  --color-done-soft: #e2f2e8;
+  --color-doubt: var(--color-answer-ink);
+  --color-doubt-bg: var(--color-answer-soft);
+  --color-danger: var(--color-expired-ink);
+  --color-success: var(--color-done-ink);
+  --color-person-1: #3e3eb3;
+  --color-person-2: #873041;
+  --color-person-3: #067971;
+  --color-person-4: #7d6622;
+  --color-person-5: #7d2a79;
+  --color-person-6: #7d68a2;
+  --color-on-person: #ffffff;
+  --color-area-insurance: #e1ede5;
+  --color-area-insurance-ink: #1f4a3e;
+  --color-area-purchases: #ffe5d8;
+  --color-area-purchases-ink: #873d02;
+  --color-area-identity: #efe5f1;
+  --color-area-identity-ink: #7c4688;
+  --color-area-vehicle: #e3ecf7;
+  --color-area-vehicle-ink: #2f63a8;
+  --color-area-work: #d1f3f4;
+  --color-area-work-ink: #026266;
+  --color-area-education: #e9e9ff;
+  --color-area-education-ink: #504994;
+  --color-area-tax: #eceed3;
+  --color-area-tax-ink: #595901;
+  --color-area-cards: #fee2f1;
+  --color-area-cards-ink: #823564;
+  --color-area-medical: #fee4e5;
+  --color-area-medical-ink: #8b333f;
+  --color-area-property: #e3f0d8;
+  --color-area-property-ink: #3e6102;
+  --color-area-rent: #d3f1fd;
+  --color-area-rent-ink: #045e78;
+  --color-area-utilities: #f8e9d2;
+  --color-area-utilities-ink: #714e04;
+  --shadow: 0 1px 2px rgb(23 32 28 / 0.06), 0 0 0 1px rgb(23 32 28 / 0.06);
+
+  /* Fixed in both themes. The paper stays light in dark mode, so a pin on a page thumbnail uses the
+   * deep person colour; the mark sits on a dark green square in both, so its pips use the lite ones. */
+  --color-paper: #f3eedf;
+  --color-person-1-deep: #3e3eb3;
+  --color-person-2-deep: #873041;
+  --color-person-3-deep: #067971;
+  --color-person-4-deep: #7d6622;
+  --color-person-5-deep: #7d2a79;
+  --color-person-6-deep: #7d68a2;
+  --color-person-1-lite: #b4b0e8;
+  --color-person-2-lite: #fb9892;
+  --color-person-3-lite: #31a5a4;
+  --color-person-4-lite: #b0a11b;
+  --color-person-5-lite: #cf88c8;
+  --color-person-6-lite: #bbb2ce;
+  --color-mark-top: #2b6553;
+  --color-mark-bottom: #1a4337;
+  --color-mark-hub: #1f4a3e;
+  --color-mark-pointer: #c8573f;
+  --color-mark-fold-top: #f6f0e0;
+  --color-mark-fold-bottom: #e4d7b8;
+  --color-sun: #e0a33a;
+  --color-sun-ray: #b07a0c;
+  --color-moon: #cfe0d7;
 
   /* The citation box is drawn on the page image, which stays light in dark mode. */
-  --color-cite: oklch(0.52 0.15 255);
-  --color-cite-fill: oklch(0.52 0.15 255 / 0.14);
+  --color-cite: #1f4a3e;
+  --color-cite-fill: rgb(31 74 62 / 0.14);
 
   /* Type */
   --font-sans:
@@ -56,7 +135,6 @@
   /* Shape */
   --radius-control: 6px;
   --radius-panel: 10px;
-  --shadow-float: 0 8px 24px oklch(0.2 0.02 250 / 0.12);
 
   /* Layout */
   --sidebar-width: 15rem; /* 240 px */
@@ -85,30 +163,80 @@
   --outline-width: 2px;
   --outline-width-strong: 3px; /* the marker on the active row */
 
-  /* Motion */
-  --dur-micro: 150ms;
-  --dur-short: 200ms;
+  /* Motion: transform and opacity only. */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 160ms; /* hover and press */
+  --dur-short: 240ms; /* unfold, tuck, theme switch */
+  --dur-mark: 1600ms; /* the mark's dial, once at launch */
+  --dur-spread: 480ms; /* the theme switch's circle */
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --color-bg: oklch(0.19 0.01 250);
-    --color-sidebar: oklch(0.215 0.011 250);
-    --color-raised: oklch(0.245 0.012 250);
-    --color-canvas: oklch(0.155 0.008 250);
-    --color-border: oklch(0.32 0.012 250);
-    --color-control-border: oklch(0.55 0.014 250);
-    --color-text: oklch(0.93 0.008 250);
-    --color-text-muted: oklch(0.72 0.012 250);
-    --color-primary: oklch(0.72 0.11 255);
-    --color-on-primary: oklch(0.19 0.01 250);
-    --color-focus: oklch(0.74 0.12 255);
-    --color-doubt: oklch(0.8 0.1 75);
-    --color-doubt-bg: oklch(0.3 0.05 75);
-    --color-danger: oklch(0.73 0.13 25);
-    --color-success: oklch(0.76 0.11 150);
-    /* Dark mode has no shadows: a higher layer is a lighter surface. */
-    --shadow-float: none;
+    --color-bg: #121614;
+    --color-sidebar: #171c19;
+    --color-raised: #1c221f;
+    --color-well: #181d1a;
+    --color-border: #2a322e;
+    --color-line-strong: #3a443f;
+    --color-control-border: #6b7770;
+    --color-text: #e4e9e5;
+    --color-text-muted: #a1aca5;
+    --color-text-faint: #8a958e;
+    --color-brand: #7cc4a6;
+    --color-brand-hover: #93d2b7;
+    --color-brand-soft: #1f3a30;
+    --color-brand-tint: #1a2b24;
+    --color-on-primary: #0e1a15;
+    --color-focus: #8fd0b4;
+    --color-answer: #e59f2e;
+    --color-answer-ink: #f2c778;
+    --color-answer-soft: #2e2412;
+    --color-due: #8aa5c2;
+    --color-due-ink: #bcd0e4;
+    --color-due-soft: #1c2530;
+    --color-expired: #e5654f;
+    --color-expired-ink: #f3a597;
+    --color-expired-soft: #32191a;
+    --color-missing: #8c958f;
+    --color-missing-ink: #c2cac4;
+    --color-missing-soft: #212723;
+    --color-done: #4db57c;
+    --color-done-ink: #99dbb5;
+    --color-done-soft: #152a1e;
+    --color-person-1: #b4b0e8;
+    --color-person-2: #fb9892;
+    --color-person-3: #31a5a4;
+    --color-person-4: #b0a11b;
+    --color-person-5: #cf88c8;
+    --color-person-6: #bbb2ce;
+    --color-on-person: #121614;
+    --color-area-insurance: #1f3a30;
+    --color-area-insurance-ink: #8fd0b4;
+    --color-area-purchases: #392316;
+    --color-area-purchases-ink: #f9b189;
+    --color-area-identity: #33243a;
+    --color-area-identity-ink: #d3a6dc;
+    --color-area-vehicle: #1d2a3d;
+    --color-area-vehicle-ink: #9dbbe6;
+    --color-area-work: #0b2f31;
+    --color-area-work-ink: #6bd8de;
+    --color-area-education: #27263c;
+    --color-area-education-ink: #bdbcfe;
+    --color-area-tax: #2a2b12;
+    --color-area-tax-ink: #c8ca7c;
+    --color-area-cards: #37212d;
+    --color-area-cards-ink: #f3aad3;
+    --color-area-medical: #3a2022;
+    --color-area-medical-ink: #fea9af;
+    --color-area-property: #222d17;
+    --color-area-property-ink: #afd28c;
+    --color-area-rent: #102d38;
+    --color-area-rent-ink: #77d2f5;
+    --color-area-utilities: #342611;
+    --color-area-utilities-ink: #e8bc78;
+    /* Dark mode has no drop shadow: a higher layer is a lighter surface, and a ring marks the edge. */
+    --shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
   }
 }
 
@@ -118,20 +246,68 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --color-bg: oklch(0.19 0.01 250);
-  --color-sidebar: oklch(0.215 0.011 250);
-  --color-raised: oklch(0.245 0.012 250);
-  --color-canvas: oklch(0.155 0.008 250);
-  --color-border: oklch(0.32 0.012 250);
-  --color-control-border: oklch(0.55 0.014 250);
-  --color-text: oklch(0.93 0.008 250);
-  --color-text-muted: oklch(0.72 0.012 250);
-  --color-primary: oklch(0.72 0.11 255);
-  --color-on-primary: oklch(0.19 0.01 250);
-  --color-focus: oklch(0.74 0.12 255);
-  --color-doubt: oklch(0.8 0.1 75);
-  --color-doubt-bg: oklch(0.3 0.05 75);
-  --color-danger: oklch(0.73 0.13 25);
-  --color-success: oklch(0.76 0.11 150);
-  --shadow-float: none;
+  --color-bg: #121614;
+  --color-sidebar: #171c19;
+  --color-raised: #1c221f;
+  --color-well: #181d1a;
+  --color-border: #2a322e;
+  --color-line-strong: #3a443f;
+  --color-control-border: #6b7770;
+  --color-text: #e4e9e5;
+  --color-text-muted: #a1aca5;
+  --color-text-faint: #8a958e;
+  --color-brand: #7cc4a6;
+  --color-brand-hover: #93d2b7;
+  --color-brand-soft: #1f3a30;
+  --color-brand-tint: #1a2b24;
+  --color-on-primary: #0e1a15;
+  --color-focus: #8fd0b4;
+  --color-answer: #e59f2e;
+  --color-answer-ink: #f2c778;
+  --color-answer-soft: #2e2412;
+  --color-due: #8aa5c2;
+  --color-due-ink: #bcd0e4;
+  --color-due-soft: #1c2530;
+  --color-expired: #e5654f;
+  --color-expired-ink: #f3a597;
+  --color-expired-soft: #32191a;
+  --color-missing: #8c958f;
+  --color-missing-ink: #c2cac4;
+  --color-missing-soft: #212723;
+  --color-done: #4db57c;
+  --color-done-ink: #99dbb5;
+  --color-done-soft: #152a1e;
+  --color-person-1: #b4b0e8;
+  --color-person-2: #fb9892;
+  --color-person-3: #31a5a4;
+  --color-person-4: #b0a11b;
+  --color-person-5: #cf88c8;
+  --color-person-6: #bbb2ce;
+  --color-on-person: #121614;
+  --color-area-insurance: #1f3a30;
+  --color-area-insurance-ink: #8fd0b4;
+  --color-area-purchases: #392316;
+  --color-area-purchases-ink: #f9b189;
+  --color-area-identity: #33243a;
+  --color-area-identity-ink: #d3a6dc;
+  --color-area-vehicle: #1d2a3d;
+  --color-area-vehicle-ink: #9dbbe6;
+  --color-area-work: #0b2f31;
+  --color-area-work-ink: #6bd8de;
+  --color-area-education: #27263c;
+  --color-area-education-ink: #bdbcfe;
+  --color-area-tax: #2a2b12;
+  --color-area-tax-ink: #c8ca7c;
+  --color-area-cards: #37212d;
+  --color-area-cards-ink: #f3aad3;
+  --color-area-medical: #3a2022;
+  --color-area-medical-ink: #fea9af;
+  --color-area-property: #222d17;
+  --color-area-property-ink: #afd28c;
+  --color-area-rent: #102d38;
+  --color-area-rent-ink: #77d2f5;
+  --color-area-utilities: #342611;
+  --color-area-utilities-ink: #e8bc78;
+  /* Dark mode has no drop shadow: a higher layer is a lighter surface, and a ring marks the edge. */
+  --shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
 }
