@@ -89,13 +89,13 @@ describe('the shell', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument()
   })
 
-  test('/ and Cmd+K bring the search box back from anywhere', async () => {
+  test('/ and Cmd+K open the palette from anywhere, without leaving the screen', async () => {
     open('/area/tax')
     const user = userEvent.setup()
     render(<App />)
     await user.keyboard('/')
-    expect(screen.getByRole('combobox')).toHaveFocus()
-    expect(window.location.pathname).toBe('/search')
+    expect(screen.getByRole('combobox', { name: /search your documents/i })).toHaveFocus()
+    expect(window.location.pathname).toBe('/area/tax')
   })
 
   test('a link moves to its screen without leaving the page, and marks where you are', async () => {
@@ -488,14 +488,15 @@ describe('What we have', () => {
 })
 
 describe('the window', () => {
-  test('the toolbar search box goes to Search and puts the cursor in it', async () => {
+  test('the toolbar search box opens the palette and leaves the screen where it is', async () => {
     open('/inbox')
     const user = userEvent.setup()
     stubApi(() => ({ body: [] }))
     render(<App />)
     await user.click(screen.getByRole('button', { name: 'Search' }))
-    expect(window.location.pathname).toBe('/search')
+    expect(window.location.pathname).toBe('/inbox')
     expect(await screen.findByRole('combobox')).toHaveFocus()
+    expect(screen.getByRole('dialog', { name: 'Search and commands' })).toBeInTheDocument()
   })
 
   test('pointing at a person marks the page with them, and leaving clears it', async () => {

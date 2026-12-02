@@ -1,0 +1,346 @@
+// The command palette: one box for jumping, finding and doing. It grows out of the toolbar's
+// search box (a transform from the box's rectangle to its own, 280 ms), and reduced motion opens
+// it in place. The pattern is a combobox over a listbox: the field keeps the keyboard, the arrow
+// keys move a selection that the field points at, and Enter acts on it, or on the free text.
+// The roles are the ARIA combobox pattern; a native dialog, select or option cannot hold rows made
+// of faces, tiles and names.
+/* oxlint-disable jsx-a11y/prefer-tag-over-role */
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+
+import { formatDate } from '../common/format.ts'
+import { isCard, typeLabel } from '../common/labels.ts'
+import { Face, Owners } from '../common/Person.tsx'
+import { usePersonMarks } from '../common/personColour.ts'
+import { keyParts } from '../search/rowText.ts'
+import { Icon } from './icons.tsx'
+import { navigate } from './location.ts'
+import { Tile } from './Sidebar.tsx'
+import type { Counts } from './useCounts.ts'
+import { type Item, usePalette } from './usePalette.ts'
+
+const LEAVE_MS = 190 // a little over the 180 ms close, so the last frame is not cut
+
+function reducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+}
+
+// Whether there is a box to grow from: it was measured, and it is on screen.
+function grows(origin: DOMRect | null): origin is DOMRect {
+  return origin !== null && origin.width > 0 && origin.height > 0 && !reducedMotion()
+}
+
+// The transform that makes the palette look like the box it grows from.
+function fromBox(box: DOMRect, to: DOMRect): string {
+  const x = box.left - to.left
+  const y = box.top - to.top
+  return `translate(${x}px, ${y}px) scale(${box.width / to.width}, ${box.height / to.height})`
+}
+
+export function Palette({
+  open,
+  onClose,
+  origin,
+  counts = null,
+}: {
+  open: boolean
+  onClose: () => void
+  // The search box's rectangle; null when it is not on screen, and the palette opens in place.
+  origin: DOMRect | null
+  counts?: Counts | null
+}) {
+  const [was, setWas] = useState(open)
+  const [leaving, setLeaving] = useState(false)
+  const [session, setSession] = useState(0)
+  // Open and close are seen as the props change, so the closing palette can stay for its exit.
+  if (open !== was) {
+    setWas(open)
+    if (open) {
+      setLeaving(false)
+      setSession((n) => n + 1)
+    } else {
+      setLeaving(grows(origin))
+    }
+  }
+  if (!open && !leaving) return null
+  return (
+    <Panel
+      key={session}
+      onClose={onClose}
+      origin={origin}
+      counts={counts}
+      leaving={!open}
+      onGone={() => setLeaving(false)}
+    />
+  )
+}
+
+function Panel({
+  onClose,
+  origin,
+  counts,
+  leaving,
+  onGone,
+}: {
+  onClose: () => void
+  origin: DOMRect | null
+  counts: Counts | null
+  leaving: boolean
+  onGone: () => void
+}) {
+  const marks = usePersonMarks()
+  const [text, setText] = useState('')
+  const [at, setAt] = useState(-1) // the selected row; -1 when nothing is
+  const { jump, documents, doit, items } = usePalette(text, counts)
+  const dialog = useRef<HTMLDivElement>(null)
+  const startedFrom = useRef(origin)
+  const input = useRef<HTMLInputElement>(null)
+  const listId = useId()
+  const optionId = (item: Item): string => `${listId}-${item.id}`
+
+  // Growing from the search box: start as the box, then let go. The two steps are a frame apart,
+  // so the browser has drawn the first one.
+  useLayoutEffect(() => {
+    const el = dialog.current
+    if (el === null || !grows(startedFrom.current)) return
+    const to = el.getBoundingClientRect()
+    if (to.width === 0 || to.height === 0) return
+    el.style.transition = 'none'
+    el.style.transform = fromBox(startedFrom.current, to)
+    el.style.opacity = '0.4'
+    const frame = requestAnimationFrame(() => {
+      el.style.transition =
+        'transform var(--dur-palette) var(--ease), opacity var(--dur-short) var(--ease)'
+      el.style.transform = 'none'
+      el.style.opacity = '1'
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  useEffect(() => input.current?.focus({ preventScroll: true }), [])
+
+  // Closing shrinks back into the box, then goes.
+  useLayoutEffect(() => {
+    if (!leaving) return
+    const el = dialog.current
+    if (el !== null && grows(origin)) {
+      const from = el.getBoundingClientRect()
+      if (from.width > 0 && from.height > 0) {
+        el.style.transition =
+          'transform var(--dur-palette-out) var(--ease), opacity var(--dur-micro) var(--ease)'
+        el.style.transform = fromBox(origin, from)
+        el.style.opacity = '0'
+      }
+    }
+    const timer = window.setTimeout(onGone, LEAVE_MS)
+    return () => window.clearTimeout(timer)
+  }, [leaving, origin, onGone])
+
+  useEffect(() => {
+    if (leaving) return
+    function onKey(event: KeyboardEvent): void {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [leaving, onClose])
+
+  useEffect(() => {
+    const option = at >= 0 ? items[at] : undefined
+    if (option === undefined) return
+    document.getElementById(`${listId}-${option.id}`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [at, items, listId])
+
+  function go(item: Item): void {
+    navigate(item.href)
+    onClose()
+  }
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>): void {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (items.length === 0) return
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      setAt((now) =>
+        now === -1
+          ? step === 1
+            ? 0
+            : items.length - 1
+          : (now + step + items.length) % items.length,
+      )
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      const chosen = at >= 0 ? items[at] : doit.find((item) => item.kind === 'ask')
+      if (chosen !== undefined) go(chosen)
+    }
+  }
+
+  const selected = at >= 0 ? items[at] : undefined
+  const offset = (list: Item[]): number => (list.length === 0 ? 0 : items.indexOf(list[0]!))
+  const docItems = documents.state === 'ready' ? documents.items : []
+
+  function row(item: Item, index: number, body: ReactNode, hint: ReactNode) {
+    return (
+      // The field keeps the keyboard; the option is chosen with the arrows or a click.
+      // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
+      <div
+        key={item.id}
+        id={optionId(item)}
+        role="option"
+        tabIndex={-1}
+        aria-selected={selected === item}
+        className={selected === item ? 'pal-row sel' : 'pal-row'}
+        style={{ '--i': index } as CSSProperties}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => go(item)}
+      >
+        {body}
+        {hint !== null && <span className="pal-hint">{hint}</span>}
+      </div>
+    )
+  }
+
+  function group(label: string, list: ReactNode) {
+    const heading = `${listId}-${label.replace(/\s/g, '')}`
+    return (
+      <div role="group" aria-labelledby={heading} className="pal-group">
+        <div id={heading} className="pal-label">
+          {label}
+        </div>
+        {list}
+      </div>
+    )
+  }
+
+  const jumpAt = offset(jump)
+  const docAt = documents.state === 'ready' ? offset(docItems) : 0
+  const doAt = offset(doit)
+
+  return (
+    <>
+      <div className="pal-scrim" aria-hidden="true" data-leaving={leaving} onClick={onClose} />
+      <div
+        ref={dialog}
+        className="pal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search and commands"
+        aria-hidden={leaving || undefined}
+        data-leaving={leaving}
+      >
+        <div className="pal-field">
+          <Icon name="q" />
+          <input
+            ref={input}
+            type="text"
+            role="combobox"
+            aria-label="Search your documents, or type a command"
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={selected !== undefined ? optionId(selected) : undefined}
+            placeholder="Search your documents, or type a command"
+            autoComplete="off"
+            spellCheck={false}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value)
+              setAt(-1)
+            }}
+            onKeyDown={onKeyDown}
+          />
+          <kbd aria-hidden="true">esc</kbd>
+        </div>
+        <div id={listId} role="listbox" aria-label="Results" className="pal-list">
+          {jump.length > 0 &&
+            group(
+              'Jump to',
+              jump.map((item, i) =>
+                row(
+                  item,
+                  jumpAt + i,
+                  item.kind === 'person' ? (
+                    <>
+                      <Face person={item.mark} size="list" />
+                      <span className="pal-text">{item.label}</span>
+                    </>
+                  ) : item.kind === 'area' ? (
+                    <>
+                      <Tile area={item.area} />
+                      <span className="pal-text">{item.label}</span>
+                    </>
+                  ) : null,
+                  item.kind === 'person' || item.kind === 'area' ? item.hint : null,
+                ),
+              ),
+            )}
+          {documents.state !== 'none' &&
+            group(
+              'Documents',
+              documents.state === 'ready' ? (
+                documents.items.length === 0 ? (
+                  <p className="pal-note">No documents match.</p>
+                ) : (
+                  docItems.map((item, i) => {
+                    if (item.kind !== 'doc') return null
+                    const { row: doc } = item
+                    const owners = doc.people
+                      .map((id) => marks.get(id))
+                      .filter((mark) => mark !== undefined)
+                    const detail = isCard(doc.doc_type) ? undefined : keyParts(doc)[0]?.text
+                    return row(
+                      item,
+                      docAt + i,
+                      <>
+                        <Icon name="doc" />
+                        <span className="pal-text">
+                          {typeLabel(doc.doc_type)}
+                          {detail !== undefined && ` · ${detail}`}
+                        </span>
+                      </>,
+                      <>
+                        <Owners people={owners} />
+                        {doc.date !== null && ` · ${formatDate(doc.date)}`}
+                      </>,
+                    )
+                  })
+                )
+              ) : documents.state === 'error' ? (
+                <p className="pal-note">Could not load documents.</p>
+              ) : (
+                <p className="pal-note">Looking…</p>
+              ),
+            )}
+          {group(
+            'Do',
+            doit.map((item, i) =>
+              row(
+                item,
+                doAt + i,
+                <>
+                  <Icon name={item.kind === 'remind' ? 'bell' : 'arrow'} />
+                  <span className="pal-text">{item.label}</span>
+                </>,
+                item.kind === 'ask' ? item.hint : null,
+              ),
+            ),
+          )}
+        </div>
+        <div className="pal-foot" aria-hidden="true">
+          <span>↑↓ move</span>
+          <span>↵ open</span>
+          <span>esc close</span>
+        </div>
+      </div>
+    </>
+  )
+}

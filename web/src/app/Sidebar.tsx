@@ -20,7 +20,7 @@ import { Icon, type IconName } from './icons.tsx'
 import { navigate } from './location.ts'
 import { Mark } from './Mark.tsx'
 import { type Route, hrefFor } from './route.ts'
-import { useCounts } from './useCounts.ts'
+import { type Counts, useCounts } from './useCounts.ts'
 import { useGlide } from './useGlide.ts'
 
 const papers = (n: number) => `${n} ${n === 1 ? 'paper' : 'papers'}`
@@ -73,7 +73,7 @@ function Lead({ children }: { children: ReactNode }) {
   return <span className="lead">{children}</span>
 }
 
-function Tile({ area }: { area: (typeof AREAS)[number] }) {
+export function Tile({ area }: { area: (typeof AREAS)[number] }) {
   const style = {
     '--tile': `var(--color-area-${area.id})`,
     '--tile-ink': `var(--color-area-${area.id}-ink)`,
@@ -111,6 +111,8 @@ export function Sidebar({
   waiting,
   due,
   countsRound,
+  counts: given,
+  inert = false,
 }: {
   route: Route
   // The sheet on a phone; on a wide screen the sidebar is always there.
@@ -121,9 +123,15 @@ export function Sidebar({
   due: number | null
   // Goes up when a filing may have changed the counts.
   countsRound: number
+  // The app's own read of the counts, when it has one (the palette uses it too). Without it the
+  // sidebar reads them itself.
+  counts?: Counts | null
+  // Out of reach of the keyboard and the pointer while the palette is open over it.
+  inert?: boolean
 }) {
   const marks = usePersonMarks()
-  const counts = useCounts(countsRound)
+  const own = useCounts(countsRound, given === undefined)
+  const counts = given === undefined ? own : given
   const nav = useRef<HTMLElement>(null)
   // Opening the sheet puts the keyboard on its first link.
   useEffect(() => {
@@ -174,7 +182,14 @@ export function Sidebar({
   }
 
   return (
-    <nav id="places" className="sidebar" ref={nav} aria-label="Vault" data-open={open}>
+    <nav
+      id="places"
+      className="sidebar"
+      ref={nav}
+      aria-label="Vault"
+      data-open={open}
+      inert={inert}
+    >
       <div className="brand">
         <Mark size={28} animate />
         <div>

@@ -40,9 +40,11 @@ export function countRows(rows: ListOut['rows']): Counts {
 }
 
 // `round` asks for another read (after a filing); the numbers on screen stay until it arrives.
-export function useCounts(round = 0): Counts | null {
+// `enabled` false makes no read at all, for a caller that was handed the counts.
+export function useCounts(round = 0, enabled = true): Counts | null {
   const [counts, setCounts] = useState<Counts | null>(null)
   useEffect(() => {
+    if (!enabled) return
     const controller = new AbortController()
     api<ListOut>('/v1/search/list', {
       method: 'POST',
@@ -56,6 +58,6 @@ export function useCounts(round = 0): Counts | null {
     return () => controller.abort()
     // `round` only asks for another read.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [round])
+  }, [round, enabled])
   return counts
 }

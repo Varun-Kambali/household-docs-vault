@@ -75,6 +75,8 @@
   --color-area-utilities: #f8e9d2;
   --color-area-utilities-ink: #714e04;
   --shadow: 0 1px 2px rgb(23 32 28 / 0.06), 0 0 0 1px rgb(23 32 28 / 0.06);
+  /* The palette floats above everything, so it casts a long shadow; its edge is the border colour. */
+  --shadow-palette: 0 24px 60px rgb(10 20 15 / 0.28), 0 0 0 1px var(--color-border);
 
   /* Fixed in both themes. The paper stays light in dark mode, so a pin on a page thumbnail uses the
    * deep person colour; the mark sits on a dark green square in both, so its pips use the lite ones. */
@@ -146,6 +148,8 @@
   --sidebar-width: 15.5rem; /* 248 px */
   --toolbar-height: 3.25rem; /* 52 px: the sticky bar above a screen */
   --search-width: 18.75rem; /* 300 px: the toolbar's search box */
+  --palette-width: 38.75rem; /* 620 px: the command palette */
+  --palette-top: 6rem; /* 96 px: its distance from the top of the window */
   --row-height: 1.75rem; /* 28 px: a sidebar row; a phone uses the hit target */
   --row-height-sub: 1.625rem; /* 26 px: an area unfolded under a person */
   --lead-width: 1.25rem; /* 20 px: the face, tile or icon at the start of a row */
@@ -201,6 +205,10 @@
   --dur-mark: 1600ms; /* the mark's dial, once at launch */
   --dur-spread: 480ms; /* the theme switch's circle */
   --stagger: 40ms; /* the gap between areas unfolding under a person */
+  --dur-palette: 280ms; /* the palette growing out of the search box */
+  --dur-palette-out: 180ms; /* and shrinking back into it */
+  --palette-row-delay: 60ms; /* the rows fade in once it has started to grow, 24 ms apart */
+  --palette-row-stagger: 24ms;
 }
 
 @media (prefers-color-scheme: dark) {
