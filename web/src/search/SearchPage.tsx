@@ -155,7 +155,7 @@ export function SearchPage({
         aria-label="Ask about your documents"
         aria-controls={rows.length > 0 ? FINDER_ID : undefined}
         aria-activedescendant={active >= 0 && active < rows.length ? optionId(active) : undefined}
-        placeholder="Kavita's health policy"
+        placeholder="Search your documents"
         value={q}
         onChange={(event) => {
           if (event.target.value.trim() === '') reset()
