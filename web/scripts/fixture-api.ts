@@ -21,6 +21,8 @@
 //   filing of that file as it happens now (so "Filed in ... Undo" shows after File it); failed
 //   logs a file the app could not read, with a retry. These three are built from the recorded
 //   replies here, so they hold no more than those do.
+// - Home reads the same replies: the waiting files, the dated reminders, each person's page, the
+//   activity (with two filings of today and yesterday for the Recently filed row) and the list.
 // - GET /v1/coming-up answers reminders dated from today (overdue, this week, three months, one
 //   added by hand) and GET /v1/settings/reminders the recorded settings; comingempty answers an
 //   empty list and comingdown a refusal. Their writes get plain successes.
@@ -321,6 +323,22 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const log = JSON.parse(await recorded('activity.json')) as object[]
       const top = Math.max(...log.map((entry) => (entry as { id: number }).id))
       const now = new Date().toISOString()
+      // Two papers filed today and yesterday, so Home's Recently filed row has cards: the same
+      // documents the list answers with.
+      const filings: object[] = [
+        { doc: 'doc-photo', away: 0, id: top + 10, item: oneId + 10, name: 'Health policy' },
+        { doc: 'doc-pdf', away: 1, id: top + 11, item: oneId + 11, name: 'Health policy' },
+      ].map((f) => ({
+        id: f.id,
+        time: new Date(Date.now() - f.away * DAY_MS).toISOString(),
+        item_id: f.item,
+        step: 'filed',
+        outcome: 'filed',
+        file: `Kavita Rao/Insurance/${f.name}.pdf`,
+        detail: `Filed as ${f.name}`,
+        actions: ['open', 'undo'],
+        document_id: f.doc,
+      }))
       const extra: object[] =
         scenario === 'filed'
           ? [
@@ -351,7 +369,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
                 },
               ]
             : []
-      return send(response, 200, TYPES['.json']!, JSON.stringify([...extra, ...log]))
+      return send(response, 200, TYPES['.json']!, JSON.stringify([...extra, ...filings, ...log]))
     }
     if (pathname === '/v1/inbox/progress')
       return send(response, 200, TYPES['.json']!, await recorded('progress.json'))

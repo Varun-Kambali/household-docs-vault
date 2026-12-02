@@ -6,7 +6,7 @@ import { App } from './App.tsx'
 import { Palette } from './Palette.tsx'
 import { type Counts, countRows } from './useCounts.ts'
 import { todayIso } from '../coming/dates.ts'
-import { PEOPLE, listOut, row, stubApi } from '../test/api.ts'
+import { PEOPLE, homeReply, listOut, row, stubApi } from '../test/api.ts'
 import type { Call, Reply } from '../test/api.ts'
 
 const VAULT = [
@@ -25,7 +25,7 @@ function serve(docs: Reply = { body: listOut({ rows: [] }) }) {
       const words = (call.body as { query: { words: string } }).query.words
       return words === '' ? { body: listOut({ rows: VAULT }) } : docs
     }
-    return { body: [] }
+    return homeReply(call) ?? { body: [] }
   })
 }
 

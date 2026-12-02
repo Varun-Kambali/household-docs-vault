@@ -67,6 +67,19 @@ export function stubApi(handler: (call: Call) => Reply | undefined) {
   return { calls, fetchMock }
 }
 
+// The reads Home makes besides the list of people, answered with an empty vault: nothing due,
+// and every person's What we have page with nothing on it. A test that mounts the whole app on Home
+// takes these as its default.
+export function homeReply(call: Call): Reply | undefined {
+  if (call.path === '/v1/coming-up') return { body: { reminders: [], count_due_now: 0 } }
+  if (/^\/v1\/people\/[^/]+\/what-we-have$/.test(call.path)) return { body: { ...summaryEmpty() } }
+  return undefined
+}
+
+function summaryEmpty(): SummaryOut {
+  return summary({ attention: [], groups: [] })
+}
+
 export const PEOPLE = [
   { id: 'p1', name: 'Ravi Kumar Rao' },
   { id: 'p2', name: 'Kavita Rao' },

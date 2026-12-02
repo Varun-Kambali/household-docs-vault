@@ -75,12 +75,15 @@
   --color-area-utilities: #f8e9d2;
   --color-area-utilities-ink: #714e04;
   --shadow: 0 1px 2px rgb(23 32 28 / 0.06), 0 0 0 1px rgb(23 32 28 / 0.06);
+  --band-opacity: 0.6; /* the photo is quieter on a dark surface */
   /* The palette floats above everything, so it casts a long shadow; its edge is the border colour. */
   --shadow-palette: 0 24px 60px rgb(10 20 15 / 0.28), 0 0 0 1px var(--color-border);
 
   /* Fixed in both themes. The paper stays light in dark mode, so a pin on a page thumbnail uses the
    * deep person colour; the mark sits on a dark green square in both, so its pips use the lite ones. */
   --color-paper: #f3eedf;
+  --color-page: #fffefb; /* a drawn page stays light in both themes, like the paper */
+  --color-page-line: #d5dad5;
   --color-person-1-deep: #3e3eb3;
   --color-person-2-deep: #873041;
   --color-person-3-deep: #067971;
@@ -198,6 +201,28 @@
   --outline-width: 2px;
   --outline-width-strong: 3px; /* the marker on the active row */
 
+  /* Home */
+  --band-height: 10.5rem; /* 168 px: the photo behind the hello */
+  --text-hello: 1.875rem; /* 30 px: the day's name */
+  --text-hello-line: 1.1;
+  --column-min: 14.5rem; /* 232 px: the narrowest a board column gets */
+  --size-chip: 1.5rem; /* 24 px: the icon chip in a column's heading */
+  --icon-chip: 0.875rem; /* 14 px: the icon inside it, and beside a status */
+  --size-key: 0.625rem; /* 10 px: the square in the summary key */
+  --bar-height: 0.5rem; /* 8 px: the summary bar */
+  --preview-height: 5.5rem; /* 88 px: the paper at the top of a ticket */
+  --page-width: 6.25rem; /* 100 px: the small page drawn on a ticket */
+  --page-height: 4.75rem; /* 76 px */
+  --gap-width: 6rem; /* 96 px: the dashed outline of a paper that is not on file */
+  --gap-height: 3.75rem; /* 60 px */
+  --thumb-height: 7.5rem; /* 120 px: a recently filed card's picture */
+  --thumb-page-width: 4.25rem; /* 68 px */
+  --thumb-page-height: 5.75rem; /* 92 px */
+  --page-line: 0.1875rem; /* 3 px: a drawn line of text on a small page */
+  --page-line-head: 0.375rem; /* 6 px: the drawn heading */
+  --opacity-dim: 0.32; /* what the Spotlight fades a paper to */
+  --lift: -3px; /* a page rises this far when its card is pointed at */
+
   /* Motion: transform and opacity only. */
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-micro: 160ms; /* hover and press */
@@ -277,6 +302,7 @@
     --color-area-utilities-ink: #e8bc78;
     /* Dark mode has no drop shadow: a higher layer is a lighter surface, and a ring marks the edge. */
     --shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
+    --band-opacity: 0.25;
   }
 }
 
@@ -350,4 +376,5 @@
   --color-area-utilities-ink: #e8bc78;
   /* Dark mode has no drop shadow: a higher layer is a lighter surface, and a ring marks the edge. */
   --shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
+  --band-opacity: 0.25;
 }

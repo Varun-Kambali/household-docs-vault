@@ -27,6 +27,31 @@ function answerWith(waiting: number | 'down'): void {
           }),
         )
       }
+      if (url === '/v1/coming-up')
+        return Promise.resolve(
+          new Response(JSON.stringify({ reminders: [], count_due_now: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      if (/^\/v1\/people\/[^/]+\/what-we-have$/.test(url))
+        return Promise.resolve(
+          new Response(JSON.stringify(summary({ attention: [], groups: [] })), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      // The waiting files are real questions, because Home draws a ticket for each.
+      if (url === '/v1/needs-a-look' && waiting !== 'down')
+        return Promise.resolve(
+          new Response(
+            JSON.stringify(Array.from({ length: waiting }, (_, id) => waitingItem({ id }))),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            },
+          ),
+        )
       return waiting === 'down'
         ? Promise.reject(new TypeError('Failed to fetch'))
         : Promise.resolve(
@@ -74,8 +99,8 @@ describe('the shell', () => {
     expect(links[0]).toHaveTextContent('Home')
   })
 
-  test('focuses the search box on /', () => {
-    open('/')
+  test('focuses the search box on /search', () => {
+    open('/search')
     render(<App />)
     expect(screen.getByRole('combobox', { name: 'Ask about your documents' })).toHaveFocus()
   })
@@ -124,7 +149,8 @@ describe('the shell', () => {
     await user.click(screen.getByRole('link', { name: 'Inbox' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument()
     window.history.back()
-    expect(await screen.findByRole('combobox')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing needs you today')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Inbox' })).not.toBeInTheDocument()
   })
 
   test('the menu button opens and closes the list of places', async () => {
@@ -187,12 +213,13 @@ describe('the Inbox count', () => {
 
   test('is read once on start and not again when moving between other screens', async () => {
     answerWith(1)
-    open('/')
+    // Home reads the waiting files itself, for its board, so this starts on Search.
+    open('/search')
     const user = userEvent.setup()
     render(<App />)
     await screen.findByRole('link', { name: 'Inbox 1 waiting' })
     await user.click(await screen.findByRole('link', { name: /^Tax/ }))
-    await user.click(screen.getByRole('link', { name: 'Home' }))
+    await user.click(screen.getByRole('link', { name: 'Coming up' }))
     const lists = vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/v1/needs-a-look')
     expect(lists).toHaveLength(1)
   })
@@ -322,7 +349,7 @@ describe('search on /', () => {
   })
 
   test('says what the box is for while it is empty', () => {
-    open('/')
+    open('/search')
     render(<App />)
     expect(screen.getByText(/Ask in a few words/)).toBeInTheDocument()
   })

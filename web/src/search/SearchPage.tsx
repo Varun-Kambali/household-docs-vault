@@ -29,15 +29,7 @@ export const INDEX_STALE =
 export const MODEL_OFF =
   "Reading prompts needs the local model, which isn't running. Showing keyword matches."
 
-export function SearchPage({
-  q,
-  list,
-  focusTick,
-}: {
-  q: string
-  list?: ListQuery
-  focusTick: number
-}) {
+export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
   const box = useRef<HTMLInputElement>(null)
   const people = usePersonMarks()
   // A list in the address wins over a prompt beside it: the prompt stays in the box and the
@@ -47,11 +39,10 @@ export function SearchPage({
   // The active row belongs to the list it was chosen in; a new list starts with none.
   const [cursor, setCursor] = useState<{ list: unknown; index: number }>({ list: null, index: -1 })
 
-  // On opening, and whenever / or Cmd+K is pressed on this screen.
+  // On opening, the box takes the keyboard.
   useEffect(() => {
     box.current?.focus()
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [focusTick])
+  }, [])
 
   // A note about one prompt's file does not outlive the prompt.
   useEffect(() => {

@@ -15,11 +15,9 @@ export { InboxPage as InboxScreen } from '../inbox/InboxPage.tsx'
 
 export { ComingUpPage as ComingScreen } from '../coming/ComingUpPage.tsx'
 
-// Home and the person page are stand-ins until the Home board and the new person page replace
-// them: Home shows the empty search, the person page shows What we have.
-export function HomeScreen({ focusTick }: { focusTick: number }) {
-  return <SearchScreen q="" focusTick={focusTick} />
-}
+export { HomePage as HomeScreen } from '../home/HomePage.tsx'
+
+// The person page is a stand-in until the new one replaces it: it shows What we have.
 
 export function PersonScreen({ id }: { id: string }) {
   return <WhatWeHavePage person={id} />

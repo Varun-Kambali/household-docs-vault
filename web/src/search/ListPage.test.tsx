@@ -62,7 +62,7 @@ async function wait(ms: number): Promise<void> {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  open('/')
+  open('/search')
 })
 afterEach(() => {
   vi.useRealTimers()

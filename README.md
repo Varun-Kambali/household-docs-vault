@@ -273,6 +273,10 @@ docs/                  requirements, architecture, case study, decisions
 
 [Written after the first milestones.]
 
+## Credits
+
+Home photo: "Green and brown mountain under blue sky during daytime" by Smaran Alva, https://unsplash.com/photos/b3NFD0PM7cU, Unsplash License.
+
 ## License and data
 
 MIT. All test and evaluation documents are synthetic and marked as specimens; their sources and licence will be listed here. No real document is in this repository.

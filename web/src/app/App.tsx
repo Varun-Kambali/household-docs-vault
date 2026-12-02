@@ -188,12 +188,10 @@ export function App() {
         />
         <DueRefresh.Provider value={refreshDue}>
           <main id="main" ref={main} className="main" data-spot={spot ?? undefined}>
-            {route.name === 'search' && (
-              <SearchScreen q={route.q} list={route.list} focusTick={0} />
-            )}
+            {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
             {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
             {route.name === 'coming' && <ComingScreen onChanged={refreshDue} />}
-            {route.name === 'home' && <HomeScreen focusTick={0} />}
+            {route.name === 'home' && <HomeScreen spot={spot} />}
             {route.name === 'person' && <PersonScreen id={route.id} />}
             {route.name === 'area' && <AreaScreen area={route.area} list={route.list} />}
             {route.name === 'doc' && (
