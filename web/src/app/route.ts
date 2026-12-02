@@ -9,10 +9,12 @@ export type Route =
   | { name: 'doc'; id: string; page: number; lines: string | null; field?: string }
   | { name: 'inbox' }
   | { name: 'coming' }
-  // `person` is null for the bare address, which opens on the first person in the household.
-  | { name: 'what'; person: string | null }
+  | { name: 'home' }
+  | { name: 'person'; id: string }
   | { name: 'area'; area: AreaId; list?: ListQuery }
   | { name: 'notfound' }
+  // An address from before Home existed. App replaces it in history with `to`.
+  | { name: 'redirect'; to: string }
 
 // A bad escape in the address ('%zz') is kept as it is, not thrown.
 function decoded(part: string): string {
@@ -28,14 +30,25 @@ export function parseRoute(pathname: string, search: string): Route {
   const parts = pathname.split('/').filter((part) => part !== '')
   const [head, tail] = parts
   if (parts.length === 0) {
+    // Search used to live at `/`: a prompt or a list in the address still reaches it.
+    if (params.has('q') || listFromParams(params) !== null) {
+      return { name: 'redirect', to: `/search${search}` }
+    }
+    return { name: 'home' }
+  }
+  if (parts.length === 1 && head === 'search') {
     const list = listFromParams(params)
     return { name: 'search', q: params.get('q') ?? '', ...(list !== null && { list }) }
   }
+  if (parts.length === 2 && head === 'people' && tail !== undefined) {
+    return { name: 'person', id: decoded(tail) }
+  }
   if (parts.length === 1 && head === 'inbox') return { name: 'inbox' }
   if (parts.length === 1 && head === 'coming-up') return { name: 'coming' }
-  if (head === 'what-we-have' && parts.length === 1) return { name: 'what', person: null }
+  // What we have became the person page.
+  if (head === 'what-we-have' && parts.length === 1) return { name: 'redirect', to: '/' }
   if (head === 'what-we-have' && parts.length === 2 && tail !== undefined) {
-    return { name: 'what', person: decoded(tail) }
+    return { name: 'redirect', to: `/people/${encodeURIComponent(decoded(tail))}` }
   }
   if (parts.length === 2 && head === 'doc' && tail !== undefined) {
     const page = Number(params.get('page'))
@@ -60,16 +73,16 @@ export function hrefFor(route: Route): string {
     case 'search': {
       const query = route.list !== undefined ? listParams(route.list) : new URLSearchParams()
       if (route.list === undefined && route.q !== '') query.set('q', route.q)
-      return query.size > 0 ? `/?${query.toString()}` : '/'
+      return query.size > 0 ? `/search?${query.toString()}` : '/search'
     }
+    case 'home':
+      return '/'
+    case 'person':
+      return `/people/${encodeURIComponent(route.id)}`
     case 'inbox':
       return '/inbox'
     case 'coming':
       return '/coming-up'
-    case 'what':
-      return route.person === null
-        ? '/what-we-have'
-        : `/what-we-have/${encodeURIComponent(route.person)}`
     case 'area':
       return route.list !== undefined
         ? `/area/${route.area}?${listParams(route.list).toString()}`
@@ -83,5 +96,7 @@ export function hrefFor(route: Route): string {
     }
     case 'notfound':
       return '/'
+    case 'redirect':
+      return route.to
   }
 }

@@ -73,8 +73,8 @@ describe('the list in the address', () => {
 
 describe('the list in the routes', () => {
   test('the search route keeps its prompt, or a list', () => {
-    expect(parseRoute('/', '?q=policies')).toEqual({ name: 'search', q: 'policies' })
-    expect(parseRoute('/', '?role=expiry&people=p1')).toEqual({
+    expect(parseRoute('/search', '?q=policies')).toEqual({ name: 'search', q: 'policies' })
+    expect(parseRoute('/search', '?role=expiry&people=p1')).toEqual({
       name: 'search',
       q: '',
       list: { ...EMPTY_LIST, role: 'expiry', people: ['p1'] },

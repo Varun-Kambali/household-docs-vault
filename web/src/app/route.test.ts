@@ -4,9 +4,15 @@ import { AREAS } from './areas.ts'
 import { hrefFor, parseRoute } from './route.ts'
 
 describe('parseRoute', () => {
-  test('/ is search and ?q= holds the prompt', () => {
-    expect(parseRoute('/', '')).toEqual({ name: 'search', q: '' })
-    expect(parseRoute('/', '?q=kavita%27s%20policy')).toEqual({
+  test('/ is Home', () => {
+    expect(parseRoute('/', '')).toEqual({ name: 'home' })
+    expect(parseRoute('/', '?other=1')).toEqual({ name: 'home' })
+  })
+
+  test('/search is search and ?q= holds the prompt', () => {
+    expect(parseRoute('/search', '')).toEqual({ name: 'search', q: '' })
+    expect(parseRoute('/search', '?q=passport')).toEqual({ name: 'search', q: 'passport' })
+    expect(parseRoute('/search/', '?q=kavita%27s%20policy')).toEqual({
       name: 'search',
       q: "kavita's policy",
     })
@@ -65,8 +71,12 @@ describe('the answered field in the viewer address', () => {
 
 describe('hrefFor', () => {
   test('writes the addresses parseRoute reads', () => {
-    expect(hrefFor({ name: 'search', q: 'a b' })).toBe('/?q=a+b')
-    expect(hrefFor({ name: 'search', q: '' })).toBe('/')
+    expect(hrefFor({ name: 'search', q: 'a b' })).toBe('/search?q=a+b')
+    expect(hrefFor({ name: 'search', q: '' })).toBe('/search')
+    expect(hrefFor({ name: 'home' })).toBe('/')
+    expect(hrefFor({ name: 'person', id: 'kiran' })).toBe('/people/kiran')
+    expect(hrefFor({ name: 'person', id: 'a b' })).toBe('/people/a%20b')
+    expect(hrefFor({ name: 'notfound' })).toBe('/')
     expect(hrefFor({ name: 'inbox' })).toBe('/inbox')
     expect(hrefFor({ name: 'coming' })).toBe('/coming-up')
     expect(hrefFor({ name: 'area', area: 'rent' })).toBe('/area/rent')
@@ -95,23 +105,47 @@ describe('AREAS', () => {
   })
 })
 
-describe('What we have', () => {
-  test('/what-we-have opens the first person, /what-we-have/<id> one person or home', () => {
-    expect(parseRoute('/what-we-have', '')).toEqual({ name: 'what', person: null })
-    expect(parseRoute('/what-we-have/', '')).toEqual({ name: 'what', person: null })
-    expect(parseRoute('/what-we-have/p2', '')).toEqual({ name: 'what', person: 'p2' })
-    expect(parseRoute('/what-we-have/home', '')).toEqual({ name: 'what', person: 'home' })
-    expect(parseRoute('/what-we-have/p%202', '')).toEqual({ name: 'what', person: 'p 2' })
-    expect(parseRoute('/what-we-have/p1/extra', '')).toEqual({ name: 'notfound' })
+describe('the person page', () => {
+  test('/people/<id> is one person or home', () => {
+    expect(parseRoute('/people/kiran', '')).toEqual({ name: 'person', id: 'kiran' })
+    expect(parseRoute('/people/home', '')).toEqual({ name: 'person', id: 'home' })
+    expect(parseRoute('/people/p%202', '')).toEqual({ name: 'person', id: 'p 2' })
+    expect(parseRoute('/people', '')).toEqual({ name: 'notfound' })
+    expect(parseRoute('/people/p1/extra', '')).toEqual({ name: 'notfound' })
   })
 
-  test('the address writes back the same route', () => {
-    expect(hrefFor({ name: 'what', person: null })).toBe('/what-we-have')
-    expect(hrefFor({ name: 'what', person: 'p2' })).toBe('/what-we-have/p2')
-    expect(hrefFor({ name: 'what', person: 'a b' })).toBe('/what-we-have/a%20b')
+  test('a bad escape in a person address does not throw', () => {
+    expect(parseRoute('/people/%zz', '')).toEqual({ name: 'person', id: '%zz' })
+  })
+
+  test('the person address round-trips through hrefFor', () => {
+    for (const id of ['p2', 'a b', 'home'])
+      expect(parseRoute(hrefFor({ name: 'person', id }), '')).toEqual({ name: 'person', id })
   })
 })
 
-test('a bad escape in a person address does not throw', () => {
-  expect(parseRoute('/what-we-have/%zz', '')).toEqual({ name: 'what', person: '%zz' })
+describe('old addresses redirect', () => {
+  test('an old search address keeps its prompt', () => {
+    expect(parseRoute('/', '?q=passport')).toEqual({ name: 'redirect', to: '/search?q=passport' })
+  })
+
+  test('an old list address keeps its query', () => {
+    expect(parseRoute('/', '?people=p1&role=expiry')).toEqual({
+      name: 'redirect',
+      to: '/search?people=p1&role=expiry',
+    })
+  })
+
+  test('/what-we-have/<id> goes to the person page, the bare address to Home', () => {
+    expect(parseRoute('/what-we-have/kiran', '')).toEqual({
+      name: 'redirect',
+      to: '/people/kiran',
+    })
+    expect(parseRoute('/what-we-have/p%202', '')).toEqual({
+      name: 'redirect',
+      to: '/people/p%202',
+    })
+    expect(parseRoute('/what-we-have', '')).toEqual({ name: 'redirect', to: '/' })
+    expect(parseRoute('/what-we-have/', '')).toEqual({ name: 'redirect', to: '/' })
+  })
 })

@@ -109,7 +109,7 @@ export function SearchPage({
     const last = rows.length - 1
     if (event.key === 'Escape' && q !== '') {
       reset()
-      navigate('/', { replace: true })
+      navigate(hrefFor({ name: 'search', q: '' }), { replace: true })
     } else if (event.key === 'ArrowDown' && rows.length > 0) {
       event.preventDefault()
       setCursor({ list: shown, index: Math.min(active + 1, last) })

@@ -1,5 +1,6 @@
 // A list on a screen: the sentence over it, then the rows, with the four states drawn (loading,
 // error, empty, full). Used by the search screen and by every area page.
+import { hrefFor } from '../app/route.ts'
 import { Region } from '../app/Region.tsx'
 import type { PersonMark } from '../common/personColour.ts'
 import { Sentence } from './Sentence.tsx'
@@ -24,7 +25,7 @@ export function ListPanel({
           This link holds a list the app can't read.
         </p>
         <p>
-          <a href="/">Start a new search</a>
+          <a href={hrefFor({ name: 'search', q: '' })}>Start a new search</a>
         </p>
       </section>
     )

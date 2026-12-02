@@ -355,7 +355,7 @@ describe('the page viewer', () => {
     render(<App />)
     await flush()
     fireEvent.keyDown(pageBody(), { key: 'Escape' })
-    expect(window.location.pathname).toBe('/')
+    expect(window.location.pathname).toBe('/search')
   })
 })
 

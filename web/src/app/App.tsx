@@ -5,15 +5,18 @@ import { AREAS } from './areas.ts'
 import { Mark } from './Mark.tsx'
 import { ThemeSwitch } from './ThemeSwitch.tsx'
 import { DueRefresh } from './DueRefresh.ts'
+import { usePersonMarks } from '../common/personColour.ts'
 import { navigate, useRoute } from './location.ts'
+import { hrefFor } from './route.ts'
 import {
   AreaScreen,
   ComingScreen,
   DocScreen,
+  HomeScreen,
   InboxScreen,
   NotFoundScreen,
+  PersonScreen,
   SearchScreen,
-  WhatScreen,
 } from './screens.tsx'
 import { useComingCount } from './useComingCount.ts'
 import { useInboxCount } from './useInboxCount.ts'
@@ -62,6 +65,7 @@ function Link({
 
 export function App() {
   const route = useRoute()
+  const marks = usePersonMarks()
   const [menuOpen, setMenuOpen] = useState(false)
   const [focusTick, setFocusTick] = useState(0)
   const { count: waiting, refresh } = useInboxCount()
@@ -81,7 +85,8 @@ export function App() {
       firstRoute.current = false
       return
     }
-    if (screen !== 'search') main.current?.querySelector('h1')?.focus()
+    if (screen !== 'search' && screen !== 'home' && screen !== 'redirect')
+      main.current?.querySelector('h1')?.focus()
   }, [screen])
 
   useEffect(() => {
@@ -92,30 +97,45 @@ export function App() {
         (event.key === 'k' && (event.metaKey || event.ctrlKey))
       if (!quick) return
       event.preventDefault()
-      navigate('/')
+      navigate(hrefFor({ name: 'search', q: '' }))
       setFocusTick((tick) => tick + 1)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
+  // An old address is swapped for its new one, so Back does not return to it.
+  const redirectTo = route.name === 'redirect' ? route.to : null
+  useEffect(() => {
+    if (redirectTo !== null) navigate(redirectTo, { replace: true })
+  }, [redirectTo])
+
   // Search and the viewer name themselves (a prompt, a kind of document); the rest are named here.
   usePageTitle(
-    route.name === 'inbox'
-      ? waiting !== null && waiting > 0
-        ? `Inbox (${waiting})`
-        : 'Inbox'
-      : route.name === 'coming'
-        ? due !== null && due > 0
-          ? `Coming up (${due})`
-          : 'Coming up'
-        : route.name === 'area'
-          ? (AREAS.find((area) => area.id === route.area)?.label ?? route.area)
-          : route.name === 'notfound'
-            ? 'Page not found'
-            : null,
+    route.name === 'home'
+      ? 'Home'
+      : route.name === 'inbox'
+        ? waiting !== null && waiting > 0
+          ? `Inbox (${waiting})`
+          : 'Inbox'
+        : route.name === 'coming'
+          ? due !== null && due > 0
+            ? `Coming up (${due})`
+            : 'Coming up'
+          : route.name === 'area'
+            ? (AREAS.find((area) => area.id === route.area)?.label ?? route.area)
+            : route.name === 'notfound'
+              ? 'Page not found'
+              : null,
   )
   const close = () => setMenuOpen(false)
+  // The first person in household order (marks start with the people; home has no colour slot).
+  // Until they are read the link goes to Home.
+  const firstPerson = [...marks.values()].find((mark) => mark.slot !== null)
+  const whatHref =
+    firstPerson !== undefined
+      ? hrefFor({ name: 'person', id: firstPerson.id })
+      : hrefFor({ name: 'home' })
   const inbox = waiting !== null && waiting > 0 ? `Inbox ${waiting}` : 'Inbox'
   const coming = due !== null && due > 0 ? `Coming up ${due}` : 'Coming up'
 
@@ -147,7 +167,11 @@ export function App() {
         </div>
         <ul className="nav-list">
           <li>
-            <Link href="/" current={route.name === 'search'} onGo={close}>
+            <Link
+              href={hrefFor({ name: 'search', q: '' })}
+              current={route.name === 'search'}
+              onGo={close}
+            >
               Search
             </Link>
           </li>
@@ -172,7 +196,7 @@ export function App() {
             </Link>
           </li>
           <li>
-            <Link href="/what-we-have" current={route.name === 'what'} onGo={close}>
+            <Link href={whatHref} current={route.name === 'person'} onGo={close}>
               What we have
             </Link>
           </li>
@@ -198,7 +222,8 @@ export function App() {
           )}
           {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
           {route.name === 'coming' && <ComingScreen onChanged={refreshDue} />}
-          {route.name === 'what' && <WhatScreen person={route.person} />}
+          {route.name === 'home' && <HomeScreen focusTick={focusTick} />}
+          {route.name === 'person' && <PersonScreen id={route.id} />}
           {route.name === 'area' && <AreaScreen area={route.area} list={route.list} />}
           {route.name === 'doc' && (
             <DocScreen id={route.id} page={route.page} lines={route.lines} field={route.field} />
