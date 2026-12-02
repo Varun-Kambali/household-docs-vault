@@ -123,11 +123,11 @@ describe('the search screen', () => {
     const options = within(list).getAllByRole('option')
     expect(options).toHaveLength(2)
     expect(options[0]).toHaveTextContent('Health policy')
-    expect(options[0]).toHaveTextContent('Kavita Rao')
+    expect(options[0]).toHaveTextContent('Kavita')
     expect(options[0]).toHaveTextContent('P/21/2138/5675525')
     expect(options[0]).toHaveTextContent('Kavita Rao/Insurance/2026-09-20 Health policy')
     expect(options[1]).toHaveTextContent('Invoice')
-    expect(options[1]).toHaveTextContent('Ravi Kumar Rao')
+    expect(options[1]).toHaveTextContent('Ravi')
     // the matched word is bold, not coloured
     expect(within(options[0]!).getAllByText('Care', { selector: 'strong' })[0]).toBeInTheDocument()
   })

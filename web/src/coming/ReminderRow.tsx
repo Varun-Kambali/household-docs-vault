@@ -7,6 +7,8 @@ import type { ReminderOut } from '../api/types.ts'
 import { navigate } from '../app/location.ts'
 import { hrefFor } from '../app/route.ts'
 import { formatDate } from '../common/format.ts'
+import { NamedDot } from '../common/Person.tsx'
+import type { PersonMark } from '../common/personColour.ts'
 import { StatusLine } from '../common/StatusLine.tsx'
 import { addDays, addMonths, statusOf } from './dates.ts'
 
@@ -18,13 +20,13 @@ const MAX_AHEAD_DAYS = 365 // the API's furthest snooze
 export function ReminderRow({
   r,
   today,
-  names,
+  owners,
   busy,
   onAct,
 }: {
   r: ReminderOut
   today: string
-  names: string[]
+  owners: PersonMark[]
   busy: boolean
   onAct: (kind: Kind, r: ReminderOut, until?: string) => void
 }) {
@@ -95,7 +97,13 @@ export function ReminderRow({
         </a>
         <p className="reminder-meta">
           <StatusLine kind={status.past ? 'expired' : 'running'} text={status.text} />
-          {names.length > 0 && <span>{names.join(', ')}</span>}
+          {owners.length > 0 && (
+            <span>
+              {owners.map((owner) => (
+                <NamedDot key={owner.id} person={owner} />
+              ))}
+            </span>
+          )}
           {r.custom && <span>Added by you</span>}
         </p>
       </div>

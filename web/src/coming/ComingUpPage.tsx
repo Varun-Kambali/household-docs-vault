@@ -9,7 +9,7 @@ import { api } from '../api/client.ts'
 import type { ReminderOut } from '../api/types.ts'
 import { Region } from '../app/Region.tsx'
 import { formatDate } from '../common/format.ts'
-import { usePeople } from '../common/usePeople.ts'
+import { usePersonMarks } from '../common/personColour.ts'
 import { groupReminders, todayIso } from './dates.ts'
 import { LeadSettings } from './LeadSettings.tsx'
 import { ReminderRow, type Kind, type Note } from './ReminderRow.tsx'
@@ -29,7 +29,7 @@ type Want =
 
 export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
   const { read, error, reload } = useComingUp()
-  const people = usePeople()
+  const people = usePersonMarks()
   const [notes, setNotes] = useState<Note[]>([])
   // Rows that were acted on, until the next read of the list says what is there.
   const [hiddenAt, setHidden] = useState<{ read: unknown; keys: ReadonlySet<string> }>({
@@ -309,7 +309,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
                     key={r.key}
                     r={r}
                     today={today}
-                    names={r.person_ids.map((id) => people.get(id)).filter((n) => n !== undefined)}
+                    owners={r.person_ids.map((id) => people.get(id)).filter((m) => m !== undefined)}
                     busy={pending.has(r.key)}
                     onAct={(kind, row, until) => void act(kind, row, until)}
                   />

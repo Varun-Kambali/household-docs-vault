@@ -1,13 +1,14 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
 
+import { marksOf } from '../common/personColour.ts'
 import { row } from '../test/api.ts'
 import { loadStyles } from '../test/styles.ts'
 import { ListResults } from './ListResults.tsx'
 
-const PEOPLE = new Map([
-  ['p1', 'Ravi Kumar Rao'],
-  ['p2', 'Kavita Rao'],
+const PEOPLE = marksOf([
+  { id: 'p1', name: 'Ravi Kumar Rao' },
+  { id: 'p2', name: 'Kavita Rao' },
 ])
 
 function draw(rows = [row()], role: string | null = null) {
@@ -17,6 +18,13 @@ function draw(rows = [row()], role: string | null = null) {
 const items = () => within(screen.getByRole('list', { name: 'Documents' })).getAllByRole('listitem')
 
 describe('the rows of a list', () => {
+  test('a row names each owner with a dot', () => {
+    draw([row({ people: ['p2', 'p1'] })])
+    const owners = items()[0]!.querySelectorAll('.list-people .own')
+    expect([...owners].map((o) => o.textContent)).toEqual(['Kavita', 'Ravi'])
+    expect(items()[0]!.querySelector('.list-people .pd')).toHaveStyle('--c: var(--color-person-2)')
+  })
+
   test('say how many in plain words', () => {
     draw([row({ document_id: 'a' }), row({ document_id: 'b' })])
     expect(screen.getByText('2 documents')).toBeInTheDocument()
@@ -54,7 +62,8 @@ describe('the rows of a list', () => {
       '2027-09-19',
     )
     expect(within(line).getByText('Health policy')).toBeInTheDocument()
-    expect(within(line).getByText('Kavita Rao, Ravi Kumar Rao')).toBeInTheDocument()
+    expect(within(line).getByText('Kavita')).toBeInTheDocument()
+    expect(within(line).getByText('Ravi')).toBeInTheDocument()
     // the date is the first column's, so the fields do not say it again, and none is glued on
     expect(within(line).getByText('Care Health')).toBeInTheDocument()
     expect(within(line).getAllByText('19 Sep 2027')).toHaveLength(1)

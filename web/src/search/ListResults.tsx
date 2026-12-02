@@ -8,6 +8,8 @@ import type { RowOut } from '../api/types.ts'
 import { daysBetween, todayIso } from '../coming/dates.ts'
 import { formatDate } from '../common/format.ts'
 import { CARD_NOTE, isCard, typeLabel } from '../common/labels.ts'
+import { NamedDot } from '../common/Person.tsx'
+import type { PersonMark } from '../common/personColour.ts'
 import { keyParts } from './rowText.ts'
 import { openRow } from './openAt.ts'
 import { orderRows } from './order.ts'
@@ -36,7 +38,7 @@ export function ListResults({
 }: {
   rows: RowOut[]
   role: string | null
-  people: ReadonlyMap<string, string>
+  people: ReadonlyMap<string, PersonMark>
 }) {
   const ordered = orderRows(rows, role)
   const today = todayIso()
@@ -77,7 +79,7 @@ export function ListResults({
       <ul className="list-rows" aria-label="Documents">
         {ordered.map((row) => {
           const remindable = canRemind(row.date, today) || states.get(row.document_id)?.set != null
-          const names = row.people.map((id) => people.get(id)).filter((name) => name !== undefined)
+          const owners = row.people.map((id) => people.get(id)).filter((mark) => mark !== undefined)
           return (
             <li
               key={row.document_id}
@@ -93,7 +95,11 @@ export function ListResults({
                   )}
                 </span>
                 <span className="list-type">{typeLabel(row.doc_type)}</span>
-                <span className="list-people">{names.join(', ')}</span>
+                <span className="list-people">
+                  {owners.map((owner) => (
+                    <NamedDot key={owner.id} person={owner} />
+                  ))}
+                </span>
                 <span className="list-fields">
                   {isCard(row.doc_type)
                     ? CARD_NOTE

@@ -1,8 +1,7 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
-import { describe, expect, test, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, test } from 'vitest'
 
-import { usePeople } from '../common/usePeople.ts'
-import { LINES, PEOPLE, answer, row, stubApi } from '../test/api.ts'
+import { LINES, answer, row, stubApi } from '../test/api.ts'
 import { AnswerPanel } from './AnswerPanel.tsx'
 import { openAt, openRow } from './openAt.ts'
 import { reasonSentence } from './reasons.ts'
@@ -64,26 +63,5 @@ describe('AnswerPanel', () => {
     render(<AnswerPanel answer={answer()} row={undefined} onReveal={() => undefined} />)
     expect(screen.getByText('P/21/2138/5675525')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Show in folder' })).not.toBeInTheDocument()
-  })
-})
-
-describe('usePeople', () => {
-  test('reads the names once', async () => {
-    stubApi(() => ({ body: PEOPLE }))
-    const { result } = renderHook(() => usePeople())
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expect(result.current.get('p2')).toBe('Kavita Rao')
-  })
-
-  test('shows no names when the list cannot be read', async () => {
-    stubApi(() => ({ status: 500, body: { detail: 'No.' } }))
-    const { result } = renderHook(() => usePeople())
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expect(result.current.size).toBe(0)
-    vi.unstubAllGlobals()
   })
 })

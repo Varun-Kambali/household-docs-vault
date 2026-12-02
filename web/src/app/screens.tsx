@@ -1,5 +1,5 @@
 import { AREAS, type AreaId } from './areas.ts'
-import { usePeople } from '../common/usePeople.ts'
+import { usePersonMarks } from '../common/personColour.ts'
 import { ListPanel } from '../search/ListPanel.tsx'
 import { type ListQuery, areaList, listKey } from '../search/listQuery.ts'
 import { useList } from '../search/useList.ts'
@@ -16,7 +16,7 @@ export { WhatWeHavePage as WhatScreen } from '../people/WhatWeHavePage.tsx'
 
 export function AreaScreen({ area, list }: { area: AreaId; list?: ListQuery }) {
   const label = AREAS.find((a) => a.id === area)?.label ?? area
-  const people = usePeople()
+  const people = usePersonMarks()
   const whole = areaList(area)
   const source = list ?? whole
   const key = listKey(source)
