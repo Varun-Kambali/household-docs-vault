@@ -193,7 +193,7 @@ def add_search_routes(app: FastAPI, state: AppState) -> None:
             except ValueError:
                 return JSONResponse(status_code=422, content={"detail": BAD_CHANGE})
         return ListOut(
-            rows=rows_out(state.searcher.list(query)),
+            rows=rows_out(state.searcher.list(query, limit=None)),
             sentence=sentence_out(sentence(query, state.household, today())),
             query=QueryOut.model_validate(query),
         )

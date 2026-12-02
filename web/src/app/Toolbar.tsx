@@ -1,6 +1,8 @@
 // The bar above the screen: back and forward through the browser's history, the screen's title
 // once its big title has scrolled away, the search box and the light and dark switch. On a phone
 // it also holds the button that opens the sidebar sheet, and the back and forward buttons go.
+import type { Ref } from 'react'
+
 import { Icon } from './icons.tsx'
 import { ThemeSwitch } from './ThemeSwitch.tsx'
 
@@ -10,16 +12,20 @@ export function Toolbar({
   menuOpen,
   onSearch,
   onMenu,
+  menuRef,
 }: {
   title: string
   scrolled: boolean
   menuOpen: boolean
   onSearch: () => void
   onMenu: () => void
+  // So the app can put the keyboard back on the button when the sheet closes.
+  menuRef?: Ref<HTMLButtonElement>
 }) {
   return (
     <header className="toolbar" data-scrolled={scrolled}>
       <button
+        ref={menuRef}
         type="button"
         className="tool-button tool-menu"
         aria-label="Menu"

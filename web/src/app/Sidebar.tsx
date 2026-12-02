@@ -3,7 +3,14 @@
 // One highlight glides between rows (useGlide), the selected row has its own background, and
 // pointing at or focusing a person reports them through onSpot, so the screen can fade the papers
 // that are not theirs. On a phone the sidebar is a sheet that the toolbar's menu button opens.
-import { type CSSProperties, type MouseEvent, type ReactNode, useState } from 'react'
+import {
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import { Face } from '../common/Person.tsx'
 import { type PersonMark, usePersonMarks } from '../common/personColour.ts'
@@ -103,6 +110,7 @@ export function Sidebar({
   onSpot,
   waiting,
   due,
+  countsRound,
 }: {
   route: Route
   // The sheet on a phone; on a wide screen the sidebar is always there.
@@ -111,9 +119,16 @@ export function Sidebar({
   onSpot: (personId: string | null) => void
   waiting: number | null
   due: number | null
+  // Goes up when a filing may have changed the counts.
+  countsRound: number
 }) {
   const marks = usePersonMarks()
-  const counts = useCounts()
+  const counts = useCounts(countsRound)
+  const nav = useRef<HTMLElement>(null)
+  // Opening the sheet puts the keyboard on its first link.
+  useEffect(() => {
+    if (open) nav.current?.querySelector('a')?.focus()
+  }, [open])
   const { listRef, glideRef } = useGlide()
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const [foldOpen, setFoldOpen] = useState(false)
@@ -159,7 +174,7 @@ export function Sidebar({
   }
 
   return (
-    <nav id="places" className="sidebar" aria-label="Vault" data-open={open}>
+    <nav id="places" className="sidebar" ref={nav} aria-label="Vault" data-open={open}>
       <div className="brand">
         <Mark size={28} animate />
         <div>

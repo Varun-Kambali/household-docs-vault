@@ -73,3 +73,14 @@ test('leaving drops the read that is still on its way, without an error', async 
   unmount()
   expect(result.current).toBeNull()
 })
+
+test('reads again when the round goes up', async () => {
+  const { calls } = stubApi(() => ({ body: listOut({ rows: ROWS }) }))
+  const { result, rerender } = renderHook(({ round }) => useCounts(round), {
+    initialProps: { round: 0 },
+  })
+  await waitFor(() => expect(result.current).not.toBeNull())
+  rerender({ round: 1 })
+  await waitFor(() => expect(calls).toHaveLength(2))
+  expect(result.current).not.toBeNull()
+})

@@ -465,3 +465,9 @@ def test_a_prompt_with_no_identifier_ranks_as_before(searcher, search_store, mon
     monkeypatch.setattr(searcher, "_identifier_hits", lambda *a, **k: [])
     without = [[r.document_id for r in searcher.quick(p)] for p in prompts]
     assert with_it == without
+
+
+def test_list_keeps_every_row_without_a_limit_and_cuts_with_one(searcher):
+    everything = searcher.list(query(intent="list"), limit=None)
+    assert len(everything) > 2
+    assert searcher.list(query(intent="list"), limit=2) == everything[:2]

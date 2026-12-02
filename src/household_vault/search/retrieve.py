@@ -335,9 +335,10 @@ class Searcher:
             rows += [self._row(d, 0.0, [], query.role) for d in rest[: limit - len(rows)]]
         return rows
 
-    def list(self, query: Query, limit: int = 500) -> Rows:
+    def list(self, query: Query, limit: int | None = 500) -> Rows:
         """Every document the filters keep (and `words` match by keyword), by the role's date
-        with the rows that have none last."""
+        with the rows that have none last. `limit=None` keeps them all (the list screens and the
+        sidebar's counts need every row)."""
         found = self._candidates(query)
         hits: dict[str, list[KeywordHit]] = {}
         if query.words.strip():
@@ -348,4 +349,4 @@ class Searcher:
             found = {i: d for i, d in found.items() if i in hits}
         rows = [self._row(d, 0.0, hits.get(i, []), query.role) for i, d in found.items()]
         rows.sort(key=lambda r: (r.date is None, r.date or date.min, r.document_id))
-        return rows[:limit]
+        return rows if limit is None else rows[:limit]

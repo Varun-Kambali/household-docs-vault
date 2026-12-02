@@ -525,4 +525,52 @@ describe('the window', () => {
     })
     expect(banner).toHaveAttribute('data-scrolled', 'true')
   })
+
+  test('the phone sheet takes the keyboard when it opens, and the Menu button gets it back', async () => {
+    stubApi(() => ({ body: [] }))
+    open('/inbox')
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+    const main = container.querySelector('.window-main')!
+    const menu = screen.getByRole('button', { name: 'Menu' })
+    expect(main).not.toHaveAttribute('inert')
+    await user.click(menu)
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveFocus()
+    expect(main).toHaveAttribute('inert')
+    await user.keyboard('{Escape}')
+    expect(main).not.toHaveAttribute('inert')
+    expect(menu).toHaveFocus()
+  })
+
+  test('a click on the scrim closes the sheet and returns the keyboard to Menu', async () => {
+    stubApi(() => ({ body: [] }))
+    open('/inbox')
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+    const menu = screen.getByRole('button', { name: 'Menu' })
+    await user.click(menu)
+    await user.click(container.querySelector('.scrim')!)
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+    expect(menu).toHaveFocus()
+  })
+
+  test('an Inbox change reads the paper counts again', async () => {
+    let listed = 0
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/needs-a-look') return { body: ++listed > 1 ? [] : [waitingItem()] }
+      if (call.path === '/v1/inbox/progress') return { body: idle() }
+      if (call.path === '/v1/secrets/status') return { body: { exists: true, unlocked: false } }
+      if (call.path === '/v1/search/list') return { body: listOut({ rows: [] }) }
+      if (call.method === 'POST') return { body: { id: 7, state: 'queued' } }
+      return { body: [] }
+    })
+    open('/inbox')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('radio', { name: 'Kavita Rao' }))
+    const reads = () => calls.filter((c) => c.path === '/v1/search/list').length
+    const before = reads()
+    await user.click(screen.getByRole('button', { name: 'File it' }))
+    await vi.waitFor(() => expect(reads()).toBe(before + 1))
+  })
 })

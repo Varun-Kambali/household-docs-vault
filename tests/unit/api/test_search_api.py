@@ -342,3 +342,15 @@ def test_an_empty_list_query_returns_every_document(search_client, filed_ids):
     rows = r.json()["rows"]
     assert len(rows) == len(filed_ids) > 0
     assert {row["document_id"] for row in rows} == set(filed_ids)
+
+
+def test_the_list_route_lifts_the_row_cap(search_client, search_state, filed_ids, monkeypatch):
+    # The sidebar's counts read the whole vault: the cap (500 by default) must not apply there.
+    # A lowered default stands in for a vault with more papers than the cap.
+    from household_vault.search.retrieve import Searcher
+
+    assert len(filed_ids) > 2
+    monkeypatch.setattr(Searcher.list, "__defaults__", (2,))
+    q = Query(intent="list").model_dump(mode="json")
+    rows = search_client.post("/v1/search/list", json={"query": q}).json()["rows"]
+    assert len(rows) == len(filed_ids)

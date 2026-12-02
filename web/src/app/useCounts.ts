@@ -39,7 +39,8 @@ export function countRows(rows: ListOut['rows']): Counts {
   return { byPerson, byArea, total: rows.length, areasOf }
 }
 
-export function useCounts(): Counts | null {
+// `round` asks for another read (after a filing); the numbers on screen stay until it arrives.
+export function useCounts(round = 0): Counts | null {
   const [counts, setCounts] = useState<Counts | null>(null)
   useEffect(() => {
     const controller = new AbortController()
@@ -53,6 +54,8 @@ export function useCounts(): Counts | null {
         if (!isAbort(error)) setCounts(null)
       })
     return () => controller.abort()
-  }, [])
+    // `round` only asks for another read.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [round])
   return counts
 }

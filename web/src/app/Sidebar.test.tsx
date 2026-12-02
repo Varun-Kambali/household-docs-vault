@@ -35,6 +35,7 @@ function mount(
       onSpot={over.onSpot ?? (() => undefined)}
       waiting={3}
       due={2}
+      countsRound={0}
     />,
   )
 }
@@ -46,6 +47,44 @@ afterEach(() => {
 })
 
 describe('the places', () => {
+  test('opening the sheet puts the keyboard on its first link', () => {
+    const props = {
+      route: { name: 'home' } as Route,
+      onClose: () => undefined,
+      onSpot: () => undefined,
+      waiting: 3,
+      due: 2,
+      countsRound: 0,
+    }
+    const { rerender } = render(<Sidebar {...props} open={false} />)
+    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveFocus()
+    rerender(<Sidebar {...props} open />)
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveFocus()
+  })
+
+  test('reads the counts again when asked, keeping the old numbers meanwhile', async () => {
+    const { calls } = stubApi((call) =>
+      call.path === '/v1/people'
+        ? { body: PEOPLE }
+        : call.path === '/v1/search/list'
+          ? { body: listOut({ rows: ROWS }) }
+          : undefined,
+    )
+    const props = {
+      route: { name: 'home' } as Route,
+      open: false,
+      onClose: () => undefined,
+      onSpot: () => undefined,
+      waiting: 0,
+      due: 0,
+    }
+    const { rerender } = render(<Sidebar {...props} countsRound={0} />)
+    await screen.findByRole('link', { name: 'Ravi 2 papers' })
+    rerender(<Sidebar {...props} countsRound={1} />)
+    expect(screen.getByRole('link', { name: 'Ravi 2 papers' })).toBeInTheDocument()
+    await waitFor(() => expect(calls.filter((c) => c.path === '/v1/search/list')).toHaveLength(2))
+  })
+
   test('lists Home, Inbox and Coming up with their counts', async () => {
     mount()
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
@@ -65,6 +104,7 @@ describe('the places', () => {
         onSpot={() => undefined}
         waiting={0}
         due={null}
+        countsRound={0}
       />,
     )
     expect(screen.getByRole('link', { name: 'Inbox' })).toBeInTheDocument()

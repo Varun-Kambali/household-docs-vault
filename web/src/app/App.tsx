@@ -32,11 +32,18 @@ export function App() {
   const marks = usePersonMarks()
   const [menuOpen, setMenuOpen] = useState(false)
   const [focusTick, setFocusTick] = useState(0)
-  const { count: waiting, refresh } = useInboxCount()
+  const [countsRound, setCountsRound] = useState(0)
+  const { count: waiting, refresh: refreshInbox } = useInboxCount()
+  // Anything the Inbox changes (a filing, an undo) can change the sidebar's paper counts too.
+  const refresh = useCallback(() => {
+    refreshInbox()
+    setCountsRound((n) => n + 1)
+  }, [refreshInbox])
   const { count: due, refresh: refreshDue } = useComingCount()
   const [spot, setSpot] = useState<string | null>(null)
   const main = useRef<HTMLElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const scrolled = useScrolled(scroller)
   const firstRoute = useRef(true)
 
@@ -83,6 +90,18 @@ export function App() {
   useEffect(() => {
     if (redirectTo !== null) navigate(redirectTo, { replace: true })
   }, [redirectTo])
+
+  // Closing the sheet (Escape, the scrim) puts the keyboard back on the Menu button. If it is
+  // already on the new screen's title, or in the search box, it stays there.
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (wasOpen.current && !menuOpen) {
+      const at = document.activeElement
+      if (at === null || at === document.body || document.getElementById('places')?.contains(at))
+        menuButton.current?.focus()
+    }
+    wasOpen.current = menuOpen
+  }, [menuOpen])
 
   // Search and the viewer name themselves (a prompt, a kind of document); the rest are named here.
   usePageTitle(
@@ -132,15 +151,17 @@ export function App() {
         onSpot={setSpot}
         waiting={waiting}
         due={due}
+        countsRound={countsRound}
       />
       {menuOpen && <div className="scrim" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
-      <div className="window-main" ref={scroller}>
+      <div className="window-main" ref={scroller} inert={menuOpen}>
         <Toolbar
           title={toolbarTitle}
           scrolled={scrolled}
           menuOpen={menuOpen}
           onSearch={openSearch}
           onMenu={() => setMenuOpen((open) => !open)}
+          menuRef={menuButton}
         />
         <DueRefresh.Provider value={refreshDue}>
           <main id="main" ref={main} className="main" data-spot={spot ?? undefined}>
