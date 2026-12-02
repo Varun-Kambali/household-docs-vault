@@ -1,59 +1,107 @@
-# Design system: household-docs-vault
+# Design system: Arca (household-docs-vault)
 
-> When building a screen, read `pages/<screen>.md` first. Its rules override this file. Otherwise follow this file exactly. Components use the semantic tokens only, never raw values. The reasons for each choice are in `docs/design-rationale.md`.
+> When building a screen, read `pages/<screen>.md` first. Its rules override this file. Otherwise follow this file exactly. Components use the semantic tokens only, never raw values; the values live in `web/src/styles/tokens.css` and `web/src/styles/tokens.test.ts` pins them. The reasons for each choice are in `docs/design-rationale.md`. The screen files in `pages/` still describe the screens as they were before the redesign and are rewritten one by one as each screen is rebuilt on these tokens.
 
-**Brief:** one person at a Mac, keyboard first, the same screens on a phone later. The screens feel calm, precise and private. They never show an answer they cannot point to on the page, never hide that the app was unsure, and never let a document vanish without a trace. They look like macOS Preview and Finder, and Things 3. They must not look like a SaaS dashboard.
+**Brief:** a private safe for a family's papers, on one Mac and later on the phone. It files each paper under the right person, finds it when asked and warns before something lapses. It feels calm, personal and precise. It never shows an answer it cannot point to on the page, never hides that it was unsure, and never lets a document vanish without a trace. It looks like Finder and Drive, built for a household. It must not look like a SaaS dashboard.
+
+## Identity
+
+- **Name:** Arca. **Mark:** `web/src/app/Mark.tsx`, a safe door in forest green with a paper dial, a red pointer, four pips in the first four person colours (their lite values, because the door is dark in both themes) and a folded corner. The dial turns once at launch (`--dur-mark`), skipped with reduced motion.
+- **Wordmark:** the system serif (`ui-serif, "New York", Georgia`), weight 600, `--color-brand`. It is the only serif in the app.
+- **Theme switch:** `web/src/app/ThemeSwitch.tsx`, a sun that turns into a moon. The choice is kept in `localStorage['arca.theme']`; with none, the system setting decides. `data-theme` on `<html>` carries it.
 
 ## Colour
 
-One brand hue (blue, hue 255) used for the primary action, focus, selection and citations. The neutrals are tinted toward the same hue. One accent only: the brand blue. Amber is reserved for doubt, red for danger, green for success. No colour carries meaning on its own: each state also has an icon and words.
+One brand hue, forest green, for actions, selection, focus and the citation box. Neutrals are tinted green-grey. Five statuses each own a colour, and people own six more. No colour carries meaning alone: each state also has an icon and words, and a person colour always sits beside a name or initial.
 
-### Light
+### Neutrals and brand
 
-| Token | OKLCH | Hex | Job |
+| Token | Light | Dark | Job |
 |---|---|---|---|
-| `--color-bg` | `oklch(0.985 0.004 250)` | `#F8FAFD` | window background |
-| `--color-sidebar` | `oklch(0.965 0.006 250)` | `#F0F4F7` | sidebar (source list) |
-| `--color-raised` | `oklch(0.995 0.002 250)` | `#FCFDFF` | panels: answer, inspector, dialogs |
-| `--color-canvas` | `oklch(0.93 0.006 250)` | `#E5E8EC` | the grey around a page image |
-| `--color-border` | `oklch(0.89 0.008 250)` | `#D7DBE0` | dividers and panel edges |
-| `--color-control-border` | `oklch(0.62 0.012 250)` | `#81878D` | input and checkbox borders |
-| `--color-text` | `oklch(0.22 0.015 250)` | `#151B21` | body text |
-| `--color-text-muted` | `oklch(0.47 0.015 250)` | `#555C63` | secondary text, metadata |
-| `--color-primary` | `oklch(0.52 0.15 255)` | `#1F68BC` | primary button, links, selection |
-| `--color-on-primary` | `oklch(0.99 0.003 250)` | `#FAFCFE` | text on the primary button |
-| `--color-focus` | `oklch(0.58 0.16 255)` | `#2B7AD6` | focus ring |
-| `--color-doubt` | `oklch(0.50 0.11 65)` | `#8D5406` | "not sure" text and icon |
-| `--color-doubt-bg` | `oklch(0.955 0.04 85)` | `#FDEFD2` | "not sure" row or note background |
-| `--color-danger` | `oklch(0.52 0.17 25)` | `#B63132` | errors, destructive actions |
-| `--color-success` | `oklch(0.50 0.11 150)` | `#2B7440` | done, filed |
+| `--color-bg` | `#F6F7F4` | `#121614` | window background (canvas) |
+| `--color-sidebar` | `#ECF0EB` | `#171C19` | sidebar (source list) |
+| `--color-raised` | `#FFFFFF` | `#1C221F` | panels, cards, dialogs, the theme switch |
+| `--color-well` | `#EFF2EE` | `#181D1A` | a recessed area: a board column, the grey around a page image (`--color-canvas` is an alias) |
+| `--color-border` | `#DCE2DC` | `#2A322E` | dividers and panel edges |
+| `--color-line-strong` | `#C7CFC8` | `#3A443F` | a hover edge, the tree line |
+| `--color-control-border` | `#7C8780` | `#6B7770` | input and checkbox borders (3:1 or more) |
+| `--color-text` | `#17201C` | `#E4E9E5` | body text |
+| `--color-text-muted` | `#56625B` | `#A1ACA5` | secondary text, metadata |
+| `--color-text-faint` | `#646F68` | `#8A958E` | counts, section labels, hints (4.5:1 or more) |
+| `--color-brand` | `#1F4A3E` | `#7CC4A6` | actions, selection, links, the wordmark (`--color-primary` is an alias) |
+| `--color-brand-hover` | `#183C32` | `#93D2B7` | a hovered brand button |
+| `--color-brand-soft` | `#DDE9E1` | `#1F3A30` | the selected row, a focus halo |
+| `--color-brand-tint` | `#E8F0EA` | `#1A2B24` | a faint brand wash |
+| `--color-on-primary` | `#FBFCF9` | `#0E1A15` | text on a brand button |
+| `--color-focus` | `#2B6553` | `#8FD0B4` | the focus ring |
 
-### Dark
+`--color-paper` `#F3EEDF` is the page colour of a document thumbnail and the dial of the mark. It does not change in dark mode, because a scanned page stays white.
 
-| Token | OKLCH | Hex |
+### Status
+
+Each status has a mid colour for fills and icons (`--color-<name>`), an ink for text (`--color-<name>-ink`) and a soft background (`--color-<name>-soft`). Text always uses the ink. The old names stay as aliases of the inks: `--color-doubt` is the answer ink, `--color-doubt-bg` the answer soft, `--color-danger` the expired ink, `--color-success` the done ink.
+
+| Status | Mid, light | Ink, light | Soft, light | Means |
+|---|---|---|---|---|
+| answer | `#C27A06` | `#7E4C00` | `#FCF1DC` | needs your answer (and "not sure") |
+| due | `#4E6A86` | `#34495E` | `#E6ECF2` | due soon |
+| expired | `#C4402E` | `#8F2A1D` | `#FBE8E4` | expired, overdue, destructive |
+| missing | `#6C7570` | `#48504B` | `#EEF0EE` | not on file |
+| done | `#2E8A57` | `#1C6038` | `#E2F2E8` | done, filed, saved |
+
+Dark:
+
+| Status | Mid | Ink | Soft |
+|---|---|---|---|
+| answer | `#E59F2E` | `#F2C778` | `#2E2412` |
+| due | `#8AA5C2` | `#BCD0E4` | `#1C2530` |
+| expired | `#E5654F` | `#F3A597` | `#32191A` |
+| missing | `#8C958F` | `#C2CAC4` | `#212723` |
+| done | `#4DB57C` | `#99DBB5` | `#152A1E` |
+
+Round marks mean a person, square marks a status.
+
+### People
+
+Six slots in household order (the order `/v1/people` returns); a seventh person reuses slot 1. `--color-person-N` is the deep value in light and the lite value in dark. `--color-person-N-deep` and `--color-person-N-lite` hold each value in both themes: a pin on a page thumbnail uses deep (the paper stays light), and the mark's pips use lite. `--color-on-person` is the initial on a face: `#FFFFFF` in light, `#121614` in dark.
+
+| Slot | Deep | Lite |
 |---|---|---|
-| `--color-bg` | `oklch(0.19 0.010 250)` | `#101418` |
-| `--color-sidebar` | `oklch(0.215 0.011 250)` | `#161A1E` |
-| `--color-raised` | `oklch(0.245 0.012 250)` | `#1C2126` |
-| `--color-canvas` | `oklch(0.155 0.008 250)` | `#0A0D10` |
-| `--color-border` | `oklch(0.32 0.012 250)` | `#2E3339` |
-| `--color-control-border` | `oklch(0.55 0.014 250)` | `#6C727A` |
-| `--color-text` | `oklch(0.93 0.008 250)` | `#E4E8ED` |
-| `--color-text-muted` | `oklch(0.72 0.012 250)` | `#9FA5AC` |
-| `--color-primary` | `oklch(0.72 0.11 255)` | `#74A7E8` |
-| `--color-on-primary` | `oklch(0.19 0.010 250)` | `#101418` |
-| `--color-focus` | `oklch(0.74 0.12 255)` | `#75AEF5` |
-| `--color-doubt` | `oklch(0.80 0.10 75)` | `#E4B572` |
-| `--color-doubt-bg` | `oklch(0.30 0.05 75)` | `#3C2A0E` |
-| `--color-danger` | `oklch(0.73 0.13 25)` | `#EE857E` |
-| `--color-success` | `oklch(0.76 0.11 150)` | `#7CC58C` |
+| 1 | `#3E3EB3` | `#B4B0E8` |
+| 2 | `#873041` | `#FB9892` |
+| 3 | `#067971` | `#31A5A4` |
+| 4 | `#7D6622` | `#B0A11B` |
+| 5 | `#7D2A79` | `#CF88C8` |
+| 6 | `#7D68A2` | `#BBB2CE` |
+
+### Area tiles
+
+Each of the twelve areas has a soft tile (`--color-area-<id>`) and an ink for its icon (`--color-area-<id>-ink`). Light soft tiles sit at OKLCH lightness 0.94 and inks at 0.45; dark tiles at 0.28 and 0.82.
+
+| Area | Tile, light | Ink, light |
+|---|---|---|
+| insurance | `#E1EDE5` | `#1F4A3E` |
+| purchases | `#FFE5D8` | `#873D02` |
+| identity | `#EFE5F1` | `#7C4688` |
+| vehicle | `#E3ECF7` | `#2F63A8` |
+| work | `#D1F3F4` | `#026266` |
+| education | `#E9E9FF` | `#504994` |
+| tax | `#ECEED3` | `#595901` |
+| cards | `#FEE2F1` | `#823564` |
+| medical | `#FEE4E5` | `#8B333F` |
+| property | `#E3F0D8` | `#3E6102` |
+| rent | `#D3F1FD` | `#045E78` |
+| utilities | `#F8E9D2` | `#714E04` |
+
+Dark values are in `tokens.css`.
 
 ### Same in both modes
 
-| Token | OKLCH | Hex | Why fixed |
-|---|---|---|---|
-| `--color-cite` | `oklch(0.52 0.15 255)` | `#1F68BC` | The citation box is drawn on the page image, which stays light in dark mode. 5.56:1 on white paper and 5.25:1 on paper at lightness 0.98; the dark-mode blue would be 2.48:1 on white. |
-| `--color-cite-fill` | `oklch(0.52 0.15 255 / 0.14)` | | Fill inside the citation box, so the printed text stays readable. |
+`--color-cite` (`#1F4A3E`) and `--color-cite-fill` draw the citation box on the page image, which stays light in dark mode. The mark has its own tokens (`--color-mark-*`) and the switch has `--color-sun`, `--color-sun-ray` and `--color-moon`.
+
+### Layers
+
+`--shadow` is the one shadow: `0 1px 2px rgb(23 32 28 / 0.06), 0 0 0 1px rgb(23 32 28 / 0.06)` in light. Dark mode has no drop shadow: a higher layer is a lighter surface, and a one-pixel ring marks the edge (`0 0 0 1px rgb(255 255 255 / 0.06)`).
 
 ## Type
 
@@ -85,8 +133,8 @@ Scale ratio 1.2 from 16. Sentence case for every heading and button. At most thr
 ## Components
 
 - **Radius:** `--radius-control` 6 (buttons, inputs, selected row), `--radius-panel` 10 (panels, dialogs, popovers). Page images have no radius. No pill shapes.
-- **Buttons:** primary (filled `--color-primary`, text `--color-on-primary`) and secondary (`--color-raised` with `--color-control-border`). One primary button per screen at most. Labels are verb plus object ("Open at page", "File it").
-- **Rows:** lists are rows separated by space or a 1 px `--color-border` line, as in Things. There are no cards per row. A selected row gets `--color-primary` at 12% behind it, and the selection is shown by the row's text weight as well as the colour.
+- **Buttons:** primary (filled `--color-brand`, text `--color-on-primary`) and secondary (`--color-raised` with `--color-control-border`). One primary button per screen at most. Labels are verb plus object ("Open at page", "File it").
+- **Rows:** lists are rows separated by space or a 1 px `--color-border` line, as in Things. There are no cards per row. A selected row gets `--color-brand` at 12% behind it, and the selection is shown by the row's text weight as well as the colour.
 - **Panels:** one level of panel. A panel never holds another panel.
 - **Status:** shown as an icon plus words, never a coloured badge alone. Date statuses (expired, running out, not on file, on file) use the table in `pages/coming-up.md`, on Coming up and What we have alike; amber is never one of them. Two doubts, both amber with an icon: "Not sure: <what>" is for a value the app read but doubts (the name on a file), and "Couldn't read: <words>" is for a part of the prompt that code could not turn into a person or a date ("Couldn't read: before Diwali"). A disabled primary button says why in a line beside it ("Choose who this belongs to").
 - **Row actions:** in the activity list and beside a sentence, an action on a row is a quiet text link (`.link-button`), not an outlined button. Three equal buttons on every row read as an admin table.
@@ -94,21 +142,22 @@ Scale ratio 1.2 from 16. Sentence case for every heading and button. At most thr
 - **Phone menu:** under 60rem the Menu button opens the navigation inline, above the page, and carries `aria-expanded`. An overlay menu comes with M4's phone work.
 - **Icons:** one SVG set (Lucide), stroke 1.5 px, 16 or 20 px, always with a text label or an `aria-label`.
 - **Every control has every state:** default, hover, focus-visible (`--outline-width` `--color-focus` ring, `--outline-offset`), active, disabled, loading, error, empty. Rows, selects and date inputs have `:active` and `:disabled` rules too. The citation box adds a second ring (box-shadow) when it has focus, so focus differs from rest.
-- **Layers:** light mode uses borders for panels and one shadow for floating layers only (`0 8px 24px oklch(0.2 0.02 250 / 0.12)`). Dark mode uses no shadows: a higher layer is a lighter surface.
+- **Layers:** `--shadow` for floating layers only; dark mode uses lighter surfaces instead.
 
 ## Motion
 
-- 150 ms for colour changes on hover and press. 200 ms for a panel or inspector opening, with `transform` and `opacity` only. Never `transition: all`.
+- Ease `--ease` (`cubic-bezier(0.16, 1, 0.3, 1)`). `--dur-micro` 160 ms for hover and press, `--dur-short` 240 ms for an unfold, a tuck or the theme switch. Only `transform` and `opacity` move; colour changes may transition. Never `transition: all`.
+- Two longer plays, both once: the mark's dial at launch (`--dur-mark` 1.6 s) and the theme spread (`--dur-spread` 480 ms, a circle growing from the switch through the View Transitions API where the browser has it).
 - No scroll reveals, no animation library, no looping or pulsing motion.
-- `prefers-reduced-motion: reduce` removes movement and keeps the colour changes.
+- `prefers-reduced-motion: reduce` turns every transition and animation off and shows the end state.
 - Waiting for the full reading (a median of 3.24 s, `evals/results/2026-11-28_search_test_93a99db.json`) shows the quick results at once and a text line ("Reading your question"). Nothing pulses.
 
 ## Anti-patterns (do not use)
 
 - A dashboard home: stat tiles, charts, KPI cards. The app opens on Search.
 - Cards inside cards, a card for every row, badges or pills as decoration.
-- Labels above headings, display or italic serif headlines, one coloured word in a heading.
-- Cream with terracotta or acid green, gradients, glassmorphism, glow.
+- Labels above headings, display or italic serif headlines, one coloured word in a heading. The wordmark is the one serif.
+- Cream with terracotta or acid green, gradients, glassmorphism, glow. The mark's door and fold are the one gradient, and it is a logo, not a surface.
 - Pulsing or "live" dots, emoji, stock illustrations.
 - Web fonts or any asset from a CDN.
 - Colour as the only signal of a state.

@@ -4,35 +4,90 @@ The tokens are in `design-system/household-docs-vault/MASTER.md`, and the screen
 
 ## Brief and mood
 
-1. **Who and where:** me, at my Mac, in a browser, keyboard first. Later, the same screens on my phone at arm's length.
-2. **One task per screen:**
-   - Search: type a short prompt and get the answer with the page it came from.
-   - Viewer: check that answer against the highlighted line on the document.
-   - Lists: see every matching document and open one.
-   - Inbox: answer the one question the filer could not settle, so the file gets filed.
-3. **Feel:** calm, precise, private. Calm because these papers are stressful (insurance, IDs, medical reports). Precise because the answers are numbers, dates and names. Private because nothing leaves the Mac.
+I redesigned the app after I found the first version crude: no home screen, a flat sidebar of sixteen links, forms on a blank page, lists that read like spreadsheets, and no identity. The app is now called Arca. The brief changed with it.
+
+1. **Who and where:** my family's papers, on my Mac in a browser, and later on my phone. Four people, each with their own papers.
+2. **What it is for:** a private safe for a family's important papers. It files each paper under the right person, finds any of them when asked, and warns before something lapses. Every design choice is checked against that sentence.
+3. **Feel:** calm, personal and precise. Calm because these papers are stressful (insurance, IDs, medical reports). Personal because every paper belongs to someone, so people get colours. Precise because the answers are numbers, dates and names. Private because nothing leaves the Mac.
 4. **Never:** show an answer it cannot point to on the page; hide that it was unsure; let a document vanish without a trace. Card numbers and passwords never reach the screen at all, because they stay in the KeePass file. The architecture handles that, not the design.
-5. **Looks like** macOS Preview and Finder, and Things 3. **Must not** look like a SaaS dashboard.
+5. **Looks like** Finder and Google Drive, re-drawn for a household. **Must not** look like a SaaS dashboard.
 
 What follows from the brief:
-- The documents themselves are the visual content, so the interface stays quiet around them. Preview and Finder give me the shell: a sidebar, a grey canvas behind the page, and an inspector beside it. Things 3 gives me the lists: rows with generous type, and no box around each one.
-- A dashboard would put stat tiles and charts between me and the one thing I came for, so the app opens on Search.
+- The documents are the content, so the interface stays quiet around them. Finder gives me the window: a sidebar, a toolbar and a main area. Drive gives me the file views.
+- Identity comes from a name, a mark and one colour per person, not from decoration. A name, a safe-door mark and forest green say "a safe for papers" without a stock illustration.
 
 ## Palette
 
-All colours are in OKLCH. Its lightness channel matches what the eye sees, so steps that look even are even, and I can predict contrast from the lightness difference.
+I write colours as hex in the token file now, because I measure and compare them in tools that read hex, and I keep the OKLCH numbers in my notes. Lightness in OKLCH matches what the eye sees, so I used it to place each pair before I measured it.
 
-- **Brand, blue (hue 255):** blue reads as calm and trustworthy, and it is the colour macOS already uses for selection and focus. A Mac user's eye already knows what it means. I use it for the primary button, links, the focus ring, the selected row and the citation box. Light `oklch(0.52 0.15 255)`; dark `oklch(0.72 0.11 255)`, lighter and less saturated, because saturated colours vibrate on dark backgrounds.
-- **Neutrals:** about 95% of the pixels are background, text and lines, so the neutrals matter more than the brand. They carry a faint tint of the brand hue (chroma 0.004 to 0.015), so the page feels like one family instead of a grey frame around a blue button. In dark mode, higher layers get lighter surfaces instead of shadows, because shadows barely show on dark.
-- **Accent:** none beyond the brand blue. A second accent would compete with the one action on each screen.
-- **Doubt, amber (hue 65 to 75):** amber is the "warning" colour, and here it means one thing only: the app is not sure. That serves the rule "never hide that it was unsure". It is never the only signal: a doubt always has an icon and the words "Not sure:" followed by what was read.
-- **Danger, red (hue 25), and success, green (hue 150):** kept at the same lightness and chroma as the brand, so they sit in the same family. Each is paired with words, because about 1 in 12 men cannot tell red from green.
-- **Info:** the brand blue, so there is no extra colour.
-- **Citation, deep blue in both modes:** the citation box is drawn on the page image, and a scanned page stays white even in dark mode. The dark-mode blue measured 2.48:1 on white paper, too faint to see. The light-mode blue measures 5.56:1 on pure white and 5.25:1 on a paper tone at lightness 0.98, so the citation uses it in both modes. On a grey paper (lightness 0.93) it is 4.53:1, still readable as a box outline, which needs only 3:1.
+- **Brand, forest green `#1F4A3E`:** the Tijori is the Indian family safe, and its door is dark metal. Deep green reads as private, steady and old-fashioned in a good way, and it is far from the blue of every dashboard. It carries actions, selection, links, the wordmark and the citation box. Dark mode lifts it to `#7CC4A6`, lighter and softer, because a deep green is invisible on a dark surface. Brand on the canvas measures 9.27 in light and 8.96 in dark.
+- **Neutrals:** about 95% of the pixels are background, text and lines, so they matter more than the brand. They are green-grey (canvas `#F6F7F4`, sidebar `#ECF0EB`, raised white, well `#EFF2EE`), so the page reads as one family instead of a grey frame around a green button. Dark mode uses `#121614`, `#171C19` and `#1C221F`: a higher layer is a lighter surface, because a shadow barely shows on dark.
+- **Paper `#F3EEDF`:** the colour of a document thumbnail and of the mark's dial. It stays the same in dark mode, because a scanned page stays white.
+- **Five statuses, each with a mid, an ink and a soft:** needs your answer (amber), due soon (slate blue), expired (red), not on file (grey) and done (green). I used to have one amber meaning "not sure" and one red meaning danger, and the rest was plain text. Home needs to sort papers into these five states at a glance, so each got its own colour. The mid colour fills a chip or an icon, the soft colour is the row or panel behind it, and the ink is the only one used for text, because the mids are too light to read as text (amber 3.21 on the canvas, done green 3.99). Every ink on its soft background is 6.4 or better in light and 8.2 or better in dark. A status is still an icon plus words, never colour alone.
+- **People, six colours:** I wanted a face, a pin and a dot for each person that tell people apart at a glance, also for the one in twelve men who cannot tell red from green. I searched colour sets by computer and kept the set that maximises the smallest difference between any two people, measured as CIEDE2000 in normal vision and in simulated protan, deutan and tritan vision. The smallest difference between the four people of my family is now 14. The first set I tried (blue, purple, green, brown) had a smallest difference of 4.3, and its green person colour was 5.2 away from the "done" green, so a person could look like a status. With slots 5 and 6 added (magenta `#7D2A79`, grey-violet `#7D68A2`) the smallest difference in light is 8.3 (protan, slots 1 and 5), and in dark 6.3 (deutan, slots 1 and 5); a colour never appears without a name beside it, so that is enough.
+- **Deep and lite:** each person colour has a deep value for light surfaces and paper, and a lite value (OKLCH lightness 0.72 to 0.78) for dark surfaces and for the mark's pips. I made the lite twin of slots 5 and 6 by keeping their hue and searching lightness and chroma for the largest smallest difference, with at least 6:1 against the dark canvas and 4.5:1 against the raised surface. The grey-violet's lite twin is nearly neutral (`#BBB2CE`) because anything more saturated at that lightness collapsed into the magenta for protan eyes.
+- **Round means person, square means status.** The shape tells the two kinds of colour apart before the eye reads them.
+- **Area tiles:** each of twelve areas gets a soft tile and an ink for its icon. I fixed the lightness (tile 0.94, ink 0.45; dark 0.28 and 0.82) and moved only the hue, so the tiles look like one set. I spread the hues away from the status and person hues as far as twelve tiles allow. They are low in chroma and always have an icon and a label, so the tile is never the only signal.
+- **Citation, forest green in both modes:** the box is drawn on the page image, and a scanned page stays white in dark mode. A dark-mode brand colour would be too faint on white, so the citation uses the deep brand in both modes.
+
+**Measured pairs (WCAG 2.x ratios; 4.5 for text, 3 for borders, focus and non-text).**
+
+| Pair | Light | Dark |
+|---|---|---|
+| Text on canvas | 15.50 | 14.85 |
+| Text on raised | 16.67 | 13.16 |
+| Text on sidebar | 14.47 | n/m |
+| Muted text on canvas | 5.93 | 7.79 |
+| Muted text on sidebar | 5.53 | n/m |
+| Muted text on raised | 6.38 | 6.90 |
+| Faint text on canvas | 4.86 | 5.88 |
+| Faint text on sidebar | 4.54 | 5.57 |
+| Faint text on raised | 5.23 | 5.22 |
+| Brand on canvas | 9.27 | 8.96 |
+| Brand on raised | n/m | 7.94 |
+| Text on a brand button | 9.68 | 8.75 |
+| Text on a hovered brand button | 11.78 | 10.31 |
+| Brand on the selected row | 7.98 | n/m |
+| Text on the selected row | 13.35 | n/m |
+| Focus ring on canvas | 6.32 | 10.30 |
+| Focus ring on sidebar | 5.90 | n/m |
+| Focus ring on raised | 6.80 | 9.13 |
+| Control border on canvas | 3.47 | 3.91 |
+| Control border on raised | 3.73 | 3.47 |
+| Answer ink on its soft | 6.42 | 9.60 |
+| Due ink on its soft | 7.81 | 9.79 |
+| Expired ink on its soft | 7.06 | 8.25 |
+| Missing ink on its soft | 7.26 | 9.09 |
+| Done ink on its soft | 6.51 | 9.52 |
+| Person colours on raised, light (slots 1 to 6) | 8.25, 8.30, 5.27, 5.53, 8.47, 4.80 | |
+| Person colours on paper, light (pins; slots 1 to 6) | 7.11, 7.16, 4.55, 4.77, 7.30, 4.14 | |
+| Person colours on canvas, dark (slots 1 to 6) | | 8.97, 8.70, 6.13, 6.92, 6.96, 9.01 |
+| Person colours on raised, dark (slots 1 to 6) | | 7.95, 7.71, 5.43, 6.13, 6.17, 7.99 |
+| Initial on a face (white on deep; near-black on lite) | 4.80 or better | 6.13 or better |
+
+n/m: not measured, because the pair does not occur in that theme.
+
+Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for borders with a small margin (3.47 in both themes on the surface a field sits on). The area tile pairs (icon ink on tile) are in the table below.
+
+| Area | Ink on tile, light | Ink on tile, dark |
+|---|---|---|
+| insurance | 8.28 | 6.95 |
+| purchases | 6.47 | 8.19 |
+| identity | 5.55 | 7.05 |
+| vehicle | 5.07 | 7.36 |
+| work | 6.06 | 8.53 |
+| education | 6.45 | 8.25 |
+| tax | 6.21 | 8.39 |
+| cards | 6.57 | 8.11 |
+| medical | 6.60 | 8.16 |
+| property | 6.08 | 8.53 |
+| rent | 6.18 | 8.47 |
+| utilities | 6.29 | 8.31 |
 
 ## Type
 
 - **System sans** (SF Pro on the Mac) for everything. It is what Preview, Finder and Things use, so the app feels native.
+- **One serif, for the name only.** "Arca" is set in the system serif (New York on the Mac) at weight 600 in the brand colour. A name in a different voice from the interface reads as a signature, like the lettering on a safe door. It is the only serif, so it never competes with the sans text, and it costs no download.
 - **No web fonts.** A font CDN would add a network request from a private, offline app.
 - **System mono** for identifiers only: policy, account, ID and serial numbers. These get read character by character and compared, and a mono face keeps 0 and O, 1 and l apart.
 - **Tabular figures** on every date and amount, so columns of numbers line up like a bank statement.
@@ -60,12 +115,16 @@ All colours are in OKLCH. Its lightness channel matches what the eye sees, so st
 
 ## Motion
 
-- **What moves:** only feedback. Colour changes take 150 ms and a panel opening takes 200 ms, using `transform` and `opacity` only.
+- **What moves:** feedback, and two plays that happen once. Hover and press take 160 ms and an unfold or tuck takes 240 ms, on one curve, `cubic-bezier(0.16, 1, 0.3, 1)`: it starts fast and settles slowly, so a control answers at once and then eases in, like something with weight. Only `transform` and `opacity` move, so nothing reflows the page.
+- **The mark's dial** turns once when the app opens (1.6 s). It says "the safe is opening" and then stays still.
+- **The theme switch** turns the sun into a moon, and the new theme spreads from the button as a circle (480 ms) where the browser supports View Transitions. It shows where the change came from, and the page never flashes through a half-light state. Without that support, the theme just changes.
 - **What doesn't:** no scroll reveals, no animation library and nothing that pulses. A pulsing dot fakes a "live" signal.
 - **Waiting:** a full search takes a median of 3.24 s and 3.84 s at the 95th percentile (`evals/results/2026-11-28_search_test_93a99db.json`, the reading call is most of it). The quick results show at once, and one line of text says it is reading the question.
-- **Reduced motion:** with it on, movement is removed and colour changes stay.
+- **Reduced motion:** with it on, every transition and animation is off and the end state shows at once. The dial stays at rest and the theme switches without the circle.
 
 ## Accessibility results
+
+_The contrast table below measured the blue palette that Arca replaced; it stays as the record of that audit. The Arca pairs are in the Palette section above. Every screen is measured again as it is rebuilt on the new tokens._
 
 Checked on the built app, on the synthetic vault, at 1440 px and 375 px, in light and dark, with the keyboard only; the same screens run through an automated accessibility checker in CI (pa11y), which has 0 errors on every screen, and a hand fix for what it cannot see. The pairs below were computed exactly from the OKLCH values after the audit at the end of M3, and the on-screen readings were within 0.06 of them.
 
@@ -180,3 +239,4 @@ Left for M4b: a reminder is five stacked lines on a phone (P3), and the shortcut
   Each one pulled toward the dashboard look the brief rules out, so I dropped them all.
 - **A second draft:** a blue with an amber accent. I kept the blue and moved amber to one meaning only, doubt. As a general accent, it would have made every "not sure" note look like decoration.
 - **Inter from a font CDN:** dropped for the system font. Same reason as above: no network requests from a private, offline app.
+- **The blue palette (hue 255) and its blue-tinted neutrals, replaced by Arca.** The brand was macOS selection blue, with amber for doubt, red for danger and green for success. It was calm but anonymous: it looked like any app on the Mac, and with one accent and three states it could not give each person or each state its own colour. Its first four person colours (blue `#3A72C0`, purple `#93579F`, green `#2C7F5B`, brown `#8C6E4A`) had a smallest colour-blind difference of 4.3, and the green was 5.2 from the "done" green. I replaced the whole set with the forest-green brand, the five statuses and the searched person colours.
