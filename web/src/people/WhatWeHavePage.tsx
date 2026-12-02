@@ -1,6 +1,6 @@
 // What we have: one person's papers at a glance. What needs attention comes first, then one section
 // for each area with a row for each document. The page is for reading: notes are changed in the
-// viewer, and there is no primary button. The address is the state (/what-we-have/<person>), so
+// viewer, and there is no primary button. The address is the state (/people/<person>), so
 // each page can be bookmarked and Back works.
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 
@@ -29,11 +29,8 @@ function isTyping(target: EventTarget | null): boolean {
 
 const NO_PDF = 'No What we have page yet. It is written after the next filing or tonight.'
 
-export function WhatWeHavePage({ person }: { person: string | null }) {
-  const { people, error: peopleError, reload: reloadPeople } = usePeopleList()
-  // The bare address opens on the first person; until they are known there is no page to read.
-  const first = people?.[0]?.id ?? null
-  const current = person ?? first
+export function WhatWeHavePage({ person: current }: { person: string }) {
+  const { people } = usePeopleList()
   const { summary, error, reload } = useSummary(current)
   const [checklist, setChecklist] = useState(false)
   // Set when the person moved to another page: once it has loaded, focus goes to the title, which
@@ -41,12 +38,6 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
   const moved = useRef(false)
   const title = useRef<HTMLHeadingElement>(null)
   const [pdfNote, setPdf] = useState<{ person: string; ok: boolean; text: string } | null>(null)
-
-  useEffect(() => {
-    if (person === null && first !== null) {
-      navigate(hrefFor({ name: 'what', person: first }), { replace: true })
-    }
-  }, [person, first])
 
   useEffect(() => {
     if (moved.current && summary !== null && summary.person_id === current) {
@@ -60,7 +51,7 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
       return
     }
     event.preventDefault()
-    moved.current = href !== hrefFor({ name: 'what', person: current ?? '' })
+    moved.current = href !== hrefFor({ name: 'person', id: current })
     navigate(href)
   }
 
@@ -68,18 +59,18 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
   const pdf = pdfNote !== null && pdfNote.person === current ? pdfNote : null
 
   useEffect(() => {
-    if (current === null || people === null) return
+    if (people === null) return
     const ids = people.map((p) => p.id)
     function onKey(event: KeyboardEvent): void {
       if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return
       if (event.key !== '[' && event.key !== ']') return
       const order = [...ids, HOME]
-      const at = order.indexOf(current ?? '')
+      const at = order.indexOf(current)
       const next = order[at + (event.key === ']' ? 1 : -1)]
       if (at === -1 || next === undefined) return
       event.preventDefault()
       moved.current = true
-      navigate(hrefFor({ name: 'what', person: next }))
+      navigate(hrefFor({ name: 'person', id: next }))
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -124,22 +115,19 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
     }
   }
 
-  const failure = current === null ? peopleError : error
   const state =
     summary !== null
       ? summary.attention.length === 0 && summary.groups.length === 0
         ? 'empty'
         : 'full'
-      : failure !== null
+      : error !== null
         ? 'error'
         : 'loading'
   // The checklist can be edited whenever the person is known, even if their page could not be read.
   const who =
-    current === null
-      ? null
-      : summary !== null && summary.person_id === current
-        ? summary.name
-        : (people?.find((p) => p.id === current)?.name ?? null)
+    summary !== null && summary.person_id === current
+      ? summary.name
+      : (people?.find((p) => p.id === current)?.name ?? null)
   const rowsOf = (id: string) => summary?.groups.find((g) => g.area === id)?.rows ?? []
 
   return (
@@ -184,7 +172,7 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
         <nav className="have-people" aria-label="Whose papers">
           <ul>
             {[...people, { id: HOME, name: 'Home' }].map((p) => {
-              const href = hrefFor({ name: 'what', person: p.id })
+              const href = hrefFor({ name: 'person', id: p.id })
               return (
                 <li key={p.id}>
                   <a
@@ -203,7 +191,7 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
       <Region
         state={state === 'empty' || state === 'full' ? 'full' : state}
         what="the page"
-        error={failure ?? undefined}
+        error={error ?? undefined}
       >
         {summary !== null && state === 'empty' && (
           <p className="region-empty">Nothing on file for {summary.name} yet.</p>
@@ -228,16 +216,12 @@ export function WhatWeHavePage({ person }: { person: string | null }) {
           </>
         )}
       </Region>
-      {summary === null && failure !== null && (
-        <button
-          type="button"
-          className="button have-retry"
-          onClick={() => (current === null ? reloadPeople() : reload())}
-        >
+      {summary === null && error !== null && (
+        <button type="button" className="button have-retry" onClick={reload}>
           Try again
         </button>
       )}
-      {who !== null && current !== null && (
+      {who !== null && (
         <ChecklistDialog
           open={checklist}
           personId={current}

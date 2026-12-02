@@ -418,7 +418,7 @@ describe('the search screen', () => {
   })
 
   test('opens with the prompt in the address and searches it', async () => {
-    open('/?q=care')
+    open('/search?q=care')
     const { calls } = api()
     render(<App />)
     await wait(150)
@@ -537,7 +537,7 @@ describe('what the audit fixed on the search screen', () => {
     press('ArrowDown')
     setPrompt('carx')
     press('Enter')
-    expect(window.location.pathname).toBe('/')
+    expect(window.location.pathname).toBe('/search')
   })
 
   test('one quiet line says when search is by keyword only', async () => {

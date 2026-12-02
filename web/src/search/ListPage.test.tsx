@@ -135,7 +135,7 @@ describe('a list from a prompt', () => {
     await askForList()
     await pick('Person', 'Kavita Rao')
     const params = new URLSearchParams(window.location.search)
-    expect(window.location.pathname).toBe('/')
+    expect(window.location.pathname).toBe('/search')
     expect(params.get('q')).toBeNull()
     expect(params.get('people')).toBe('p2')
     expect(params.get('types')).toBe('health_policy')
@@ -227,7 +227,9 @@ describe('a list from a prompt', () => {
 describe('a list from the address', () => {
   test('reloading a changed list posts /v1/search/list with that query and never /v1/search', async () => {
     const { calls } = api()
-    open('/?people=p2&types=health_policy&role=expiry&from=2026-12-01&to=2027-01-31&place=Pune')
+    open(
+      '/search?people=p2&types=health_policy&role=expiry&from=2026-12-01&to=2027-01-31&place=Pune',
+    )
     render(<App />)
     await wait(1000)
     expect(searches(calls)).toHaveLength(0)
@@ -253,7 +255,7 @@ describe('a list from the address', () => {
     api({
       list: () => ({ status: 500, body: { detail: 'Something went wrong. Nothing was changed.' } }),
     })
-    open('/?list=1')
+    open('/search?list=1')
     render(<App />)
     expect(screen.getByText(/Loading/)).toBeInTheDocument()
     await wait(0)
@@ -262,7 +264,7 @@ describe('a list from the address', () => {
 
   test('a list with nothing in it says so', async () => {
     api({ list: () => ({ body: listOut({ rows: [] }) }) })
-    open('/?role=due')
+    open('/search?role=due')
     render(<App />)
     await wait(0)
     expect(screen.getByText('No documents match this.')).toBeInTheDocument()
@@ -279,7 +281,7 @@ describe('a list from the address', () => {
         }),
       }),
     })
-    open('/?types=health_policy&role=expiry')
+    open('/search?types=health_policy&role=expiry')
     render(<App />)
     await wait(0)
     await pick('Person', 'Ravi Kumar Rao')
@@ -484,10 +486,10 @@ describe('a link the app cannot read', () => {
   const SAYS = "This link holds a list the app can't read."
 
   test.each([
-    ['a role it does not know', '/?role=bogus'],
-    ['a date that is not one', '/?from=garbage'],
-    ['a kind it does not know', '/?types=mystery'],
-    ['a value that is far too long', `/?words=${'x'.repeat(400)}`],
+    ['a role it does not know', '/search?role=bogus'],
+    ['a date that is not one', '/search?from=garbage'],
+    ['a kind it does not know', '/search?types=mystery'],
+    ['a value that is far too long', `/search?words=${'x'.repeat(400)}`],
     ['an area page with a bad date', '/area/insurance?to=2027-02-30'],
   ])('%s is said in a sentence, with a way back, and is not posted', async (_name, address) => {
     const { calls } = api()
@@ -498,14 +500,17 @@ describe('a link the app cannot read', () => {
     expect(searches(calls)).toHaveLength(0)
     expect(screen.getByText(SAYS)).toBeInTheDocument()
     expect(screen.queryByText(/String should|Input should|422/)).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Start a new search' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Start a new search' })).toHaveAttribute(
+      'href',
+      '/search',
+    )
   })
 })
 
 describe('a link with both a prompt and list params', () => {
   test('the list params win: the list is posted, the prompt is only kept in the address', async () => {
     const { calls } = api()
-    open('/?q=health+policies&people=p2&types=health_policy&role=expiry')
+    open('/search?q=health+policies&people=p2&types=health_policy&role=expiry')
     render(<App />)
     await wait(1000)
     expect(searches(calls)).toHaveLength(0)
@@ -540,23 +545,23 @@ describe('back and forward', () => {
 
   test('the dates and the selects follow the address', async () => {
     echo()
-    open('/?people=p2&types=health_policy&role=expiry&from=2026-12-01&to=2027-01-31')
+    open('/search?people=p2&types=health_policy&role=expiry&from=2026-12-01&to=2027-01-31')
     render(<App />)
     await wait(0)
     expect(screen.getByLabelText('From')).toHaveValue('2026-12-01')
     expect(menu('Person')).toHaveDisplayValue('Kavita Rao')
     expect(menu('Which date')).toHaveDisplayValue('expire')
-    go('/?people=p1&types=health_policy&role=renewal&from=2027-03-01&to=2027-03-31')
+    go('/search?people=p1&types=health_policy&role=renewal&from=2027-03-01&to=2027-03-31')
     await wait(0)
     expect(screen.getByLabelText('From')).toHaveValue('2027-03-01')
     expect(screen.getByLabelText('To')).toHaveValue('2027-03-31')
     expect(menu('Person')).toHaveDisplayValue('Ravi Kumar Rao')
     expect(menu('Which date')).toHaveDisplayValue('renew')
-    go('/?people=p2&types=health_policy&role=expiry&from=2026-12-01&to=2027-01-31')
+    go('/search?people=p2&types=health_policy&role=expiry&from=2026-12-01&to=2027-01-31')
     await wait(0)
     expect(screen.getByLabelText('From')).toHaveValue('2026-12-01')
     expect(menu('Person')).toHaveDisplayValue('Kavita Rao')
-    go('/?people=p1&types=health_policy&role=renewal')
+    go('/search?people=p1&types=health_policy&role=renewal')
     await wait(0)
     expect(screen.queryByLabelText('From')).not.toBeInTheDocument()
   })

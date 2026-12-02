@@ -230,7 +230,7 @@ export function PageViewer({
       else if (event.key === 'ArrowLeft' || event.key === 'k') go(current - 1)
       else if (event.key === 'Escape') {
         if (window.history.length > 1) window.history.back()
-        else navigate('/')
+        else navigate(hrefFor({ name: 'search', q: '' }))
       }
     }
     document.addEventListener('keydown', onKey)

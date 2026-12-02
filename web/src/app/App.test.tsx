@@ -52,10 +52,11 @@ describe('the shell', () => {
       'What we have',
       ...AREAS.map((area) => area.label),
     ])
-    expect(links[0]).toHaveAttribute('href', '/')
+    expect(links[0]).toHaveAttribute('href', '/search')
     expect(links[1]).toHaveAttribute('href', '/inbox')
     expect(links[2]).toHaveAttribute('href', '/coming-up')
-    expect(links[3]).toHaveAttribute('href', '/what-we-have')
+    // Before the household is read, What we have points at Home.
+    expect(links[3]).toHaveAttribute('href', '/')
     expect(links[10]).toHaveAttribute('href', '/area/tax')
   })
 
@@ -80,7 +81,7 @@ describe('the shell', () => {
     render(<App />)
     await user.keyboard('/')
     expect(screen.getByRole('combobox')).toHaveFocus()
-    expect(window.location.pathname).toBe('/')
+    expect(window.location.pathname).toBe('/search')
   })
 
   test('a link moves to its screen without leaving the page, and marks where you are', async () => {
@@ -295,7 +296,7 @@ describe('the Inbox screen', () => {
 
 describe('search on /', () => {
   test('?q= fills the box, and typing keeps the address in step', async () => {
-    open('/?q=kavita')
+    open('/search?q=kavita')
     const user = userEvent.setup()
     render(<App />)
     const box = screen.getByRole('combobox')
@@ -343,10 +344,49 @@ describe('other screens', () => {
   })
 })
 
+describe('old addresses', () => {
+  test('/?q= is replaced by /search?q=, so Back does not return to it', async () => {
+    open('/?q=passport')
+    const before = window.history.length
+    render(<App />)
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/search'))
+    expect(window.location.search).toBe('?q=passport')
+    expect(window.history.length).toBe(before)
+    expect(screen.getByRole('combobox')).toHaveValue('passport')
+  })
+
+  test('/what-we-have/<id> is replaced by /people/<id>', async () => {
+    stubApi((call) =>
+      call.path === '/v1/people'
+        ? { body: PEOPLE }
+        : call.path === '/v1/people/p2/what-we-have'
+          ? { body: summary({ person_id: 'p2', name: 'Kavita Rao', attention: [], groups: [] }) }
+          : { body: [] },
+    )
+    open('/what-we-have/p2')
+    render(<App />)
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/people/p2'))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /^What we have/ }),
+    ).toBeInTheDocument()
+  })
+
+  test('the bare /what-we-have is replaced by Home', async () => {
+    open('/what-we-have')
+    render(<App />)
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/'))
+  })
+})
+
 describe('the page title', () => {
   test('says where you are on every screen', async () => {
     open('/')
     render(<App />)
+    expect(document.title).toBe('Home - Arca')
+    await act(async () => {
+      window.history.pushState(null, '', '/search')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
     expect(document.title).toBe('Search - Arca')
     await act(async () => {
       window.history.pushState(null, '', '/area/utilities')
@@ -394,14 +434,14 @@ describe('the page title', () => {
   })
 
   test('a search shows its prompt, with a card number masked', () => {
-    open('/?q=policy')
+    open('/search?q=policy')
     render(<App />)
     expect(document.title).toBe('policy - Arca')
   })
 })
 
 describe('What we have', () => {
-  test('the screen is at /what-we-have/<person>, named in the tab, and the sidebar marks it', async () => {
+  test('the screen is at /people/<person>, named in the tab, and the sidebar marks it', async () => {
     stubApi((call) => {
       if (call.path === '/v1/people') return { body: PEOPLE }
       if (call.path === '/v1/people/p2/what-we-have')
@@ -410,7 +450,7 @@ describe('What we have', () => {
       if (call.path === '/v1/needs-a-look') return { body: [] }
       return undefined
     })
-    open('/what-we-have/p2')
+    open('/people/p2')
     render(<App />)
     expect(
       await screen.findByRole('heading', { level: 1, name: /^What we have/ }),
@@ -420,6 +460,19 @@ describe('What we have', () => {
     expect(within(nav).getByRole('link', { name: 'What we have' })).toHaveAttribute(
       'aria-current',
       'page',
+    )
+  })
+
+  test('the sidebar link goes to the first person once the household is read', async () => {
+    stubApi((call) => (call.path === '/v1/people' ? { body: PEOPLE } : { body: [] }))
+    open('/inbox')
+    render(<App />)
+    const nav = screen.getByRole('navigation', { name: 'Vault' })
+    await vi.waitFor(() =>
+      expect(within(nav).getByRole('link', { name: 'What we have' })).toHaveAttribute(
+        'href',
+        `/people/${PEOPLE[0]!.id}`,
+      ),
     )
   })
 })

@@ -21,13 +21,13 @@ import { WhatWeHavePage } from './WhatWeHavePage.tsx'
 // The page as the app mounts it: the address says whose page it is.
 function Host() {
   const route = useRoute()
-  return route.name === 'what' ? <WhatWeHavePage person={route.person} /> : <p>Elsewhere</p>
+  return route.name === 'person' ? <WhatWeHavePage person={route.id} /> : <p>Elsewhere</p>
 }
 
 afterEach(() => window.history.replaceState(null, '', '/'))
 
 function show(
-  person: string | null,
+  person: string,
   options: {
     summaries?: Record<string, SummaryOut>
     extra?: (call: Call) => ReturnType<Parameters<typeof stubApi>[0]>
@@ -45,11 +45,7 @@ function show(
     }
     return undefined
   })
-  window.history.replaceState(
-    null,
-    '',
-    person === null ? '/what-we-have' : `/what-we-have/${person}`,
-  )
+  window.history.replaceState(null, '', `/people/${person}`)
   render(<Host />)
   return api
 }
@@ -269,20 +265,13 @@ describe('choosing whose page', () => {
       'Home',
     ])
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
-      '/what-we-have/p1',
-      '/what-we-have/p2',
-      '/what-we-have/p3',
-      '/what-we-have/home',
+      '/people/p1',
+      '/people/p2',
+      '/people/p3',
+      '/people/home',
     ])
     expect(links[0]).toHaveAttribute('aria-current', 'page')
     expect(links[1]).not.toHaveAttribute('aria-current')
-  })
-
-  test('the bare address opens the first person', async () => {
-    const { calls } = show(null)
-    await waitFor(() => expect(window.location.pathname).toBe('/what-we-have/p1'))
-    await screen.findByRole('region', { name: 'Needs attention' })
-    expect(calls.some((c) => c.path === '/v1/people/p1/what-we-have')).toBe(true)
   })
 
   test('Home has its own page', async () => {
@@ -306,13 +295,13 @@ describe('choosing whose page', () => {
     const user = userEvent.setup()
     await screen.findByText('Nothing needs attention for Kavita Rao.')
     await user.keyboard('[[')
-    await waitFor(() => expect(window.location.pathname).toBe('/what-we-have/p1'))
+    await waitFor(() => expect(window.location.pathname).toBe('/people/p1'))
     await user.keyboard(']')
-    await waitFor(() => expect(window.location.pathname).toBe('/what-we-have/p2'))
+    await waitFor(() => expect(window.location.pathname).toBe('/people/p2'))
     // At either end, nothing moves.
     await user.keyboard('[[')
     await user.keyboard('[[')
-    expect(window.location.pathname).toBe('/what-we-have/p1')
+    expect(window.location.pathname).toBe('/people/p1')
   })
 
   test('] on the last person goes to Home, and [ on Home goes back', async () => {
@@ -321,9 +310,9 @@ describe('choosing whose page', () => {
     const user = userEvent.setup()
     await screen.findByRole('region', { name: 'Needs attention' })
     await user.keyboard(']')
-    await waitFor(() => expect(window.location.pathname).toBe('/what-we-have/home'))
+    await waitFor(() => expect(window.location.pathname).toBe('/people/home'))
     await user.keyboard('[[')
-    await waitFor(() => expect(window.location.pathname).toBe('/what-we-have/p3'))
+    await waitFor(() => expect(window.location.pathname).toBe('/people/p3'))
   })
 
   test('the keys are left alone in a text field', async () => {
@@ -334,7 +323,7 @@ describe('choosing whose page', () => {
     document.body.append(field)
     field.focus()
     await user.keyboard(']')
-    expect(window.location.pathname).toBe('/what-we-have/p1')
+    expect(window.location.pathname).toBe('/people/p1')
     field.remove()
   })
 })
@@ -501,20 +490,6 @@ describe('Edit checklist', () => {
 })
 
 describe('edges', () => {
-  test('the bare address says so when the people cannot be read, and Try again reads them again', async () => {
-    let fail = true
-    show(null, {
-      extra: (call) =>
-        fail && call.path === '/v1/people'
-          ? { status: 500, body: { detail: 'The household could not be read.' } }
-          : undefined,
-    })
-    expect(await screen.findByRole('alert')).toHaveTextContent('The household could not be read.')
-    fail = false
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
-    await waitFor(() => expect(window.location.pathname).toBe('/what-we-have/p1'))
-  })
-
   test('a status without its date still reads in words', async () => {
     const odd = [
       { ...PASSPORT, due: null },
@@ -532,7 +507,7 @@ describe('edges', () => {
     const section = await screen.findByRole('region', { name: 'Needs attention' })
     const link = within(section).getByRole('link', { name: 'Passport' })
     fireEvent.click(link, { metaKey: true })
-    expect(window.location.pathname).toBe('/what-we-have/p1')
+    expect(window.location.pathname).toBe('/people/p1')
     await user.click(link)
     expect(window.location.pathname).toBe('/doc/doc-pp')
   })
@@ -576,7 +551,7 @@ describe('edges', () => {
       },
     })
     await userEvent.setup().click(await screen.findByRole('link', { name: 'Kavita Rao' }))
-    await waitFor(() => expect(window.location.pathname).toBe('/what-we-have/p2'))
+    await waitFor(() => expect(window.location.pathname).toBe('/people/p2'))
     expect(await screen.findByText('Nothing needs attention for Kavita Rao.')).toBeInTheDocument()
   })
 })
