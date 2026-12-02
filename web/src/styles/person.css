@@ -7,7 +7,7 @@
   flex: none;
   width: var(--size-face-list);
   height: var(--size-face-list);
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--c);
   color: var(--color-on-person);
   font-size: var(--text-face-list);
@@ -59,7 +59,7 @@
   place-items: center;
   width: var(--size-pin);
   height: var(--size-pin);
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--c);
   box-shadow:
     0 0 0 var(--stroke-ring) var(--color-raised),
@@ -111,7 +111,7 @@
   flex: none;
   width: var(--size-dot);
   height: var(--size-dot);
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--c);
 }
 

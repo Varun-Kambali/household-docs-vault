@@ -8,7 +8,7 @@ import type { RowOut } from '../api/types.ts'
 import { daysBetween, todayIso } from '../coming/dates.ts'
 import { formatDate } from '../common/format.ts'
 import { CARD_NOTE, isCard, typeLabel } from '../common/labels.ts'
-import { NamedDot } from '../common/Person.tsx'
+import { Owners } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
 import { keyParts } from './rowText.ts'
 import { openRow } from './openAt.ts'
@@ -96,9 +96,7 @@ export function ListResults({
                 </span>
                 <span className="list-type">{typeLabel(row.doc_type)}</span>
                 <span className="list-people">
-                  {owners.map((owner) => (
-                    <NamedDot key={owner.id} person={owner} />
-                  ))}
+                  <Owners people={owners} />
                 </span>
                 <span className="list-fields">
                   {isCard(row.doc_type)

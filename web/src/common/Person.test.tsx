@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
 
 import { marksOf } from './personColour.ts'
-import { Face, NamedDot, Pins } from './Person.tsx'
+import { Face, NamedDot, Owners, Pins } from './Person.tsx'
 
 const marks = marksOf([
   { id: 'p1', name: 'Ravi Kumar Rao' },
@@ -68,5 +68,12 @@ describe('person marks', () => {
     expect(screen.getByRole('img', { name: 'Home' })).toBeInTheDocument()
     expect(container.querySelectorAll('svg').length).toBe(3)
     expect(container.innerHTML).not.toMatch(/--color-person/)
+  })
+
+  test('owners are separated for a screen reader, one owner has no separator', () => {
+    const { container, rerender } = render(<Owners people={[kavita, ravi]} />)
+    expect(container.textContent).toBe('Kavita, Ravi')
+    rerender(<Owners people={[kavita]} />)
+    expect(container.textContent).toBe('Kavita')
   })
 })

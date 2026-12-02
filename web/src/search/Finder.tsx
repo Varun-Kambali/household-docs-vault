@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import type { RowOut } from '../api/types.ts'
 import { FINDER_ID, optionId } from './finderIds.ts'
 import { CARD_NOTE, isCard, typeLabel } from '../common/labels.ts'
-import { NamedDot } from '../common/Person.tsx'
+import { Owners } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
 import { keyParts } from './rowText.ts'
 
@@ -65,11 +65,10 @@ export function Finder({
               <Highlight text={typeLabel(row.doc_type)} prompt={prompt} />
             </span>
             <span className="finder-people">
-              {owners.map((owner) => (
-                <NamedDot key={owner.id} person={owner}>
-                  <Highlight text={owner.short} prompt={prompt} />
-                </NamedDot>
-              ))}
+              <Owners
+                people={owners}
+                render={(owner) => <Highlight text={owner.short} prompt={prompt} />}
+              />
             </span>
             <span className="finder-fields">
               {detail.map((part) => {

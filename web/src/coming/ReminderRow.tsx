@@ -7,7 +7,7 @@ import type { ReminderOut } from '../api/types.ts'
 import { navigate } from '../app/location.ts'
 import { hrefFor } from '../app/route.ts'
 import { formatDate } from '../common/format.ts'
-import { NamedDot } from '../common/Person.tsx'
+import { Owners } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
 import { StatusLine } from '../common/StatusLine.tsx'
 import { addDays, addMonths, statusOf } from './dates.ts'
@@ -99,9 +99,7 @@ export function ReminderRow({
           <StatusLine kind={status.past ? 'expired' : 'running'} text={status.text} />
           {owners.length > 0 && (
             <span>
-              {owners.map((owner) => (
-                <NamedDot key={owner.id} person={owner} />
-              ))}
+              <Owners people={owners} />
             </span>
           )}
           {r.custom && <span>Added by you</span>}

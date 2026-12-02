@@ -137,6 +137,7 @@
   /* Shape */
   --radius-control: 6px;
   --radius-panel: 10px;
+  --radius-round: 50%; /* round means a person: faces, pins and dots */
 
   /* Layout */
   --sidebar-width: 15rem; /* 240 px */

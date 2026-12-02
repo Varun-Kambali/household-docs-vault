@@ -102,5 +102,6 @@ describe('tokens.css', () => {
     expect(light('--ease')).toBe('cubic-bezier(0.16, 1, 0.3, 1)')
     expect(light('--radius-control')).toBe('6px')
     expect(light('--radius-panel')).toBe('10px')
+    expect(light('--radius-round')).toBe('50%')
   })
 })

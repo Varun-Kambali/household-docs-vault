@@ -3,7 +3,7 @@
 // in a line of text. A colour never stands alone: the face names the person, the dot has the name
 // beside it, and the pin is decoration for a name printed elsewhere. Home has no colour and is
 // drawn as a house.
-import type { CSSProperties, ReactNode } from 'react'
+import { Fragment, type CSSProperties, type ReactNode } from 'react'
 
 import type { PersonMark } from './personColour.ts'
 
@@ -66,6 +66,31 @@ export function NamedDot({
       <span>{children ?? label ?? person.short}</span>
       {maybe && <span className="visually-hidden"> (maybe)</span>}
     </span>
+  )
+}
+
+// Several owners in a line of text. Each dot is silent, so a visually hidden comma separates the
+// names for a screen reader, which would otherwise hear "Kavita Ravi" as one person.
+export function Owners({
+  people,
+  maybe = false,
+  render,
+}: {
+  people: PersonMark[]
+  maybe?: boolean
+  render?: (person: PersonMark) => ReactNode // the printed name, when the caller marks parts of it
+}) {
+  return (
+    <>
+      {people.map((person, i) => (
+        <Fragment key={person.id}>
+          {i > 0 && <span className="visually-hidden">, </span>}
+          <NamedDot person={person} maybe={maybe}>
+            {render?.(person)}
+          </NamedDot>
+        </Fragment>
+      ))}
+    </>
   )
 }
 
