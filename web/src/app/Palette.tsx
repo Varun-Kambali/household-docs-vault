@@ -97,7 +97,8 @@ function Panel({
 }) {
   const marks = usePersonMarks()
   const [text, setText] = useState('')
-  const [at, setAt] = useState(-1) // the selected row; -1 when nothing is
+  // The selected row, by id: rows come and go as documents arrive, and the choice stays on its row.
+  const [pick, setPick] = useState<string | null>(null)
   const { jump, documents, doit, items } = usePalette(text, counts)
   const dialog = useRef<HTMLDivElement>(null)
   const startedFrom = useRef(origin)
@@ -154,11 +155,12 @@ function Panel({
     return () => document.removeEventListener('keydown', onKey)
   }, [leaving, onClose])
 
+  const selected = items.find((item) => item.id === pick)
+  const at = selected === undefined ? -1 : items.indexOf(selected)
   useEffect(() => {
-    const option = at >= 0 ? items[at] : undefined
-    if (option === undefined) return
-    document.getElementById(`${listId}-${option.id}`)?.scrollIntoView?.({ block: 'nearest' })
-  }, [at, items, listId])
+    if (pick === null) return
+    document.getElementById(`${listId}-${pick}`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [pick, listId])
 
   function go(item: Item): void {
     navigate(item.href)
@@ -170,21 +172,19 @@ function Panel({
       event.preventDefault()
       if (items.length === 0) return
       const step = event.key === 'ArrowDown' ? 1 : -1
-      setAt((now) =>
-        now === -1
-          ? step === 1
-            ? 0
-            : items.length - 1
-          : (now + step + items.length) % items.length,
-      )
+      const next =
+        at === -1 ? (step === 1 ? 0 : items.length - 1) : (at + step + items.length) % items.length
+      setPick(items[next]?.id ?? null)
+    } else if (event.key === 'Tab') {
+      // Everything else is out of reach while the palette is open, so the field keeps the focus.
+      event.preventDefault()
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      const chosen = at >= 0 ? items[at] : doit.find((item) => item.kind === 'ask')
+      const chosen = selected ?? doit.find((item) => item.kind === 'ask')
       if (chosen !== undefined) go(chosen)
     }
   }
 
-  const selected = at >= 0 ? items[at] : undefined
   const offset = (list: Item[]): number => (list.length === 0 ? 0 : items.indexOf(list[0]!))
   const docItems = documents.state === 'ready' ? documents.items : []
 
@@ -254,7 +254,7 @@ function Panel({
             value={text}
             onChange={(event) => {
               setText(event.target.value)
-              setAt(-1)
+              setPick(null)
             }}
             onKeyDown={onKeyDown}
           />
@@ -296,7 +296,11 @@ function Panel({
                     const owners = doc.people
                       .map((id) => marks.get(id))
                       .filter((mark) => mark !== undefined)
-                    const detail = isCard(doc.doc_type) ? undefined : keyParts(doc)[0]?.text
+                    // The issuer or whatever else names the paper, the way a list row shows it; the date is
+                    // on the right, once.
+                    const detail = isCard(doc.doc_type)
+                      ? undefined
+                      : keyParts(doc, { dropRowDate: true }).find((part) => !part.identifier)?.text
                     return row(
                       item,
                       docAt + i,

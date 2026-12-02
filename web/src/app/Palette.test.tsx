@@ -103,6 +103,46 @@ describe('opening and closing', () => {
     expect(document.querySelector('.window-main')).not.toHaveAttribute('inert')
   })
 
+  test.each([
+    ['Esc', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    [
+      'a scrim click',
+      async (user: ReturnType<typeof userEvent.setup>) =>
+        user.click(document.querySelector('.pal-scrim')!),
+    ],
+    ['Cmd+K', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Meta>}k{/Meta}')],
+  ])(
+    'after %s the box gets the focus only once the window is no longer inert',
+    async (_, close) => {
+      serve()
+      const user = userEvent.setup()
+      render(<App />)
+      const box = screen.getByRole('button', { name: 'Search' })
+      const inertAtFocus: boolean[] = []
+      box.addEventListener('focus', () =>
+        inertAtFocus.push(document.querySelector('.window-main')!.hasAttribute('inert')),
+      )
+      await user.keyboard('{Meta>}k{/Meta}')
+      await close(user)
+      expect(box).toHaveFocus()
+      expect(inertAtFocus.at(-1)).toBe(false)
+    },
+  )
+
+  test('while it is open the skip link is out of reach and Tab stays in the field', async () => {
+    serve()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.keyboard('{Meta>}k{/Meta}')
+    expect(screen.getByRole('link', { hidden: true, name: 'Skip to the page' })).toHaveAttribute(
+      'inert',
+    )
+    await user.tab()
+    expect(screen.getByRole('combobox', { name: /search your documents/i })).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(screen.getByRole('combobox', { name: /search your documents/i })).toHaveFocus()
+  })
+
   test('reduced motion opens it in place, with no growth', () => {
     vi.stubGlobal(
       'matchMedia',
@@ -227,6 +267,34 @@ describe('what it offers', () => {
     expect(asked).toHaveLength(1)
     await user.click(option)
     expect(window.location.pathname).toBe('/doc/x')
+  })
+
+  test('a document row names the paper and prints its date once', async () => {
+    serve({ body: listOut({ rows: [row({ document_id: 'x' })] }) })
+    const user = userEvent.setup()
+    mount()
+    await user.type(screen.getByRole('combobox'), 'health')
+    const option = await within(await screen.findByRole('group', { name: 'Documents' })).findByRole(
+      'option',
+    )
+    expect(option).toHaveTextContent('Health policy · Care Health')
+    expect(option.textContent?.match(/20 Sep 2026/g)).toHaveLength(1)
+  })
+
+  test('the choice stays on its row when documents arrive after it was made', async () => {
+    let arrive: (reply: Reply) => void = () => undefined
+    serve(new Promise<Reply>((resolve) => (arrive = resolve)))
+    const user = userEvent.setup()
+    mount()
+    await user.type(screen.getByRole('combobox'), 'renew')
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Remind me')
+    await waitFor(() => expect(screen.getByText('Looking…')).toBeInTheDocument())
+    arrive({ body: listOut({ rows: [row({ document_id: 'x' })] }) })
+    await screen.findByRole('option', { name: /Health policy/ })
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Remind me')
+    await user.keyboard('{Enter}')
+    expect(window.location.pathname).toBe('/search')
   })
 
   test('shows at most six documents', async () => {

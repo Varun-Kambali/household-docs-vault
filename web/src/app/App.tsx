@@ -76,10 +76,19 @@ export function App() {
     setPaletteOpen(true)
     setMenuOpen(false)
   }, [])
-  const closePalette = useCallback(() => {
-    setPaletteOpen(false)
-    searchBox.current?.focus()
-  }, [])
+  const closePalette = useCallback(() => setPaletteOpen(false), [])
+  // The box is inside `.window-main`, which stays inert until the palette's close is drawn, so the
+  // focus goes back in an effect, not in the click or key that closed it. If the keyboard has
+  // already gone to a new screen's title, it stays there.
+  const wasPalette = useRef(false)
+  useEffect(() => {
+    if (wasPalette.current && !paletteOpen) {
+      const at = document.activeElement
+      if (at === null || at === document.body || document.querySelector('.pal')?.contains(at))
+        searchBox.current?.focus()
+    }
+    wasPalette.current = paletteOpen
+  }, [paletteOpen])
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
       if (event.key === 'Escape') setMenuOpen(false)
@@ -152,7 +161,7 @@ export function App() {
 
   return (
     <div className="shell">
-      <a className="skip" href="#main">
+      <a className="skip" href="#main" inert={paletteOpen}>
         Skip to the page
       </a>
       <Sidebar
