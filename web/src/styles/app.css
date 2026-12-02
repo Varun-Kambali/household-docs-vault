@@ -7,8 +7,29 @@
   min-height: 100dvh;
 }
 
+/* On a wide screen the top bar holds only the theme switch, tucked into the sidebar's corner. */
 .topbar {
+  grid-area: side;
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  align-self: start;
+  height: 0;
+}
+
+.topbar .theme-switch {
+  margin: var(--space-3);
+}
+
+.topbar .menu-button,
+.topbar .brand {
   display: none;
+}
+
+.side-brand {
+  padding: 0 var(--space-2) var(--space-4);
 }
 
 .skip {
@@ -229,13 +250,27 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
+    height: auto;
     padding: var(--space-2) var(--space-4);
     background: var(--color-sidebar);
     border-block-end: 1px solid var(--color-border);
   }
 
-  .brand {
-    font-weight: var(--weight-strong);
+  .topbar .menu-button {
+    display: inline-flex;
+  }
+
+  .topbar .brand {
+    display: flex;
+    margin-inline-end: auto;
+  }
+
+  .topbar .theme-switch {
+    margin: 0;
+  }
+
+  .side-brand {
+    display: none;
   }
 
   .sidebar {

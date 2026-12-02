@@ -247,7 +247,7 @@ describe('the Coming up count', () => {
         'Nothing to deal with in the next 60 days. Add your own from the Remind me link on a list.',
       ),
     ).toBeInTheDocument()
-    await vi.waitFor(() => expect(document.title).toBe('Coming up (2) - Household vault'))
+    await vi.waitFor(() => expect(document.title).toBe('Coming up (2) - Arca'))
     expect(screen.getByRole('link', { name: 'Coming up 2 due now' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -347,17 +347,17 @@ describe('the page title', () => {
   test('says where you are on every screen', async () => {
     open('/')
     render(<App />)
-    expect(document.title).toBe('Search - Household vault')
+    expect(document.title).toBe('Search - Arca')
     await act(async () => {
       window.history.pushState(null, '', '/area/utilities')
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
-    expect(document.title).toBe('Utilities - Household vault')
+    expect(document.title).toBe('Utilities - Arca')
     await act(async () => {
       window.history.pushState(null, '', '/nowhere')
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
-    expect(document.title).toBe('Page not found - Household vault')
+    expect(document.title).toBe('Page not found - Arca')
   })
 
   test('the Inbox carries the number waiting', async () => {
@@ -374,7 +374,7 @@ describe('the page title', () => {
     render(<App />)
     await screen.findByRole('link', { name: 'Inbox 3 waiting' })
     // The title is set after the commit, so it is waited for, not read at once.
-    await vi.waitFor(() => expect(document.title).toBe('Inbox (3) - Household vault'))
+    await vi.waitFor(() => expect(document.title).toBe('Inbox (3) - Arca'))
   })
 
   test('the sidebar counts keep their visible words in the link name and add what they count', async () => {
@@ -396,7 +396,7 @@ describe('the page title', () => {
   test('a search shows its prompt, with a card number masked', () => {
     open('/?q=policy')
     render(<App />)
-    expect(document.title).toBe('policy - Household vault')
+    expect(document.title).toBe('policy - Arca')
   })
 })
 
@@ -415,9 +415,7 @@ describe('What we have', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: /^What we have/ }),
     ).toBeInTheDocument()
-    await vi.waitFor(() =>
-      expect(document.title).toBe('What we have: Kavita Rao - Household vault'),
-    )
+    await vi.waitFor(() => expect(document.title).toBe('What we have: Kavita Rao - Arca'))
     const nav = screen.getByRole('navigation', { name: 'Vault' })
     expect(within(nav).getByRole('link', { name: 'What we have' })).toHaveAttribute(
       'aria-current',

@@ -1,0 +1,146 @@
+/* The Arca mark, its wordmark and the light and dark switch. Every value is a token. */
+
+.mark-stop-top {
+  stop-color: var(--color-mark-top);
+}
+.mark-stop-bottom {
+  stop-color: var(--color-mark-bottom);
+}
+.mark-stop-fold-top {
+  stop-color: var(--color-mark-fold-top);
+}
+.mark-stop-fold-bottom {
+  stop-color: var(--color-mark-fold-bottom);
+}
+.mark-face {
+  fill: var(--color-paper);
+}
+.mark-hub {
+  fill: var(--color-mark-hub);
+}
+.mark-pointer {
+  stroke: var(--color-mark-pointer);
+}
+.mark-pip-1 {
+  fill: var(--color-person-1-lite);
+}
+.mark-pip-2 {
+  fill: var(--color-person-2-lite);
+}
+.mark-pip-3 {
+  fill: var(--color-person-3-lite);
+}
+.mark-pip-4 {
+  fill: var(--color-person-4-lite);
+}
+
+.mark-dial {
+  transform-origin: 60px 62px;
+}
+
+@keyframes mark-turn {
+  from {
+    transform: rotate(-270deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mark-turn {
+    animation: mark-turn var(--dur-mark) var(--ease) 1 both;
+  }
+}
+
+.brand-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wordmark {
+  font-family: ui-serif, 'New York', Georgia, serif;
+  font-size: var(--text-heading);
+  line-height: 1;
+  font-weight: var(--weight-strong);
+  color: var(--color-brand);
+  letter-spacing: -0.005em;
+}
+
+/* The switch: a sun that turns into a moon. */
+.theme-switch {
+  display: grid;
+  place-items: center;
+  width: var(--hit-target);
+  height: var(--hit-target);
+  padding: 0;
+  background: var(--color-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-micro) var(--ease),
+    transform var(--dur-micro) var(--ease);
+}
+
+@media (hover: hover) {
+  .theme-switch:hover {
+    border-color: var(--color-line-strong);
+  }
+}
+
+.theme-switch:active {
+  transform: scale(0.94);
+}
+
+.theme-switch svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  overflow: visible;
+}
+
+.sun-rays {
+  stroke: var(--color-sun-ray);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transform-origin: 12px 12px;
+  transition:
+    transform var(--dur-short) var(--ease),
+    opacity var(--dur-short) var(--ease);
+}
+
+.sun-core {
+  fill: var(--color-sun);
+  transform-origin: 12px 12px;
+  transition:
+    fill var(--dur-short) var(--ease),
+    transform var(--dur-short) var(--ease);
+}
+
+.sun-bite {
+  fill: var(--color-raised);
+  transform: translate(9px, -9px);
+  transition: transform var(--dur-short) var(--ease);
+}
+
+[data-theme-now='dark'] .sun-rays {
+  transform: rotate(90deg) scale(0);
+  opacity: 0;
+}
+
+[data-theme-now='dark'] .sun-core {
+  fill: var(--color-moon);
+  transform: scale(1.35);
+}
+
+[data-theme-now='dark'] .sun-bite {
+  transform: translate(3.5px, -3.5px);
+}
+
+/* The page change itself is drawn by the spread circle in ThemeSwitch.tsx. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}

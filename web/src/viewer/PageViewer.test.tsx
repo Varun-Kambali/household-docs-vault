@@ -368,7 +368,7 @@ test('the title is the kind of document', async () => {
   api()
   render(<App />)
   await flush()
-  expect(page_document.title).toBe('Health policy - Household vault')
+  expect(page_document.title).toBe('Health policy - Arca')
 })
 
 test('the field the answer came from is marked, and only that one', async () => {
