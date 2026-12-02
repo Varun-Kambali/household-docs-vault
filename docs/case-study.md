@@ -132,7 +132,7 @@ Search limits (M3), all measured or found in the review of the milestone:
 - **The What we have PDF is Latin-1 only.** It uses Helvetica, so a name or note in Devanagari or another script prints as "?". The screen shows it correctly. A font that covers those scripts would fix it.
 - **Undo of a filing drops that document's notes and reminders.** Carried to M4b.
 - **Push and the phone are M4b.** Reminders show on Coming up and in a calendar link. Nothing is sent to a phone yet.
-- **The real login check is pending.** The launch agent is tested against a stand-in for `launchctl`. I still have to install it, log out and in, and answer any macOS privacy prompts for Downloads and Google Drive.
+- **The launch agent is checked on one Mac only.** The tests use a stand-in for `launchctl`; the real check was one install on my own Mac on 2026-12-02, a log-out and log-in, after which the agent had started the app by itself.
 - **M4a has no scores.** The reminder and summary rules are covered by tests, and no eval set measures them.
 - **Synonyms need the vectors.** A word the page does not print ("fridge") is found only by the embedding model, and the keyword fallback misses it.
 

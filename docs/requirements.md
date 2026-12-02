@@ -61,7 +61,7 @@ One user: me, keeping papers for my family. Family members appear as people in t
 - [x] A Remind me action on the results of a list prompt.
 - [ ] Phone screens: search, document viewer, lists, Coming up, Inbox activity, What we have, checkups and history, recording upload. (Coming up and What we have are built for the Mac in M4a, and their layouts are checked at phone width. The phone app itself is M4b, and the checkup screens are M5.)
 - [x] A launch agent starts the app when I log in to the Mac. `vault agent install`, `status` and `uninstall` are built and tested against a stand-in for `launchctl`.
-- [ ] The real install, a log-out and log-in, and `status` saying running, with the macOS privacy prompts answered. This is my step and it is not done yet.
+- [x] The real install, a log-out and log-in, and `status` saying running. Checked on my Mac on 2026-12-02: after logging back in, the agent had started the app by itself and the app opened.
 - [x] The nightly copy of the app's database goes to `_system/backup/`.
 
 ### M5 Medical

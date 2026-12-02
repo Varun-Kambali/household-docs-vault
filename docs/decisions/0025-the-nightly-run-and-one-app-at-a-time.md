@@ -15,7 +15,7 @@ The app has to keep working when I am not at a terminal: watching Inbox, working
 
 **One app at a time.** The worker ends and requeues every job that is running when it starts, so a second `vault run`, `vault process` or `vault index --rebuild` on one database would take the first one's work away. The first process takes an exclusive `flock` on a file beside the database, which the operating system drops however the process ends. A second one exits at once and names the launch agent as the likely holder.
 
-**Installing is my step.** The tests use a temporary home and a stand-in for `launchctl`, so no test installs anything. I run the real `install` once, log out and in, and check that `status` says `running` and the app opens. macOS may ask whether `uv` or `python` may use Downloads or Google Drive, and only a real login shows that.
+**Installing is my step.** The tests use a temporary home and a stand-in for `launchctl`, so no test installs anything. I run the real `install` once, log out and in, and check that `status` says `running` and the app opens. macOS may ask whether `uv` or `python` may use Downloads or Google Drive, and only a real login shows that. I did it on 2026-12-02: after logging back in, `status` said `running` and the app opened.
 
 ## Alternatives considered
 - **A cron job or a sleeping thread started by hand.** Neither runs at login or catches up after sleep.
