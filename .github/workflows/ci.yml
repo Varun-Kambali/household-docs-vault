@@ -6,6 +6,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A new push to a pull request cancels that pull request's older run. Pushes to main and manual
+# runs each get a group of their own, so none of them is queued behind another or cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   UV_FROZEN: "1"
 jobs:
@@ -24,11 +29,17 @@ jobs:
           UV_FROZEN: "0"
       - run: uv sync
       - run: make lint
+      # On one core the suite took about nine minutes, most of this workflow's time. pytest-xdist
+      # spreads it over the runner's cores; it goes in on top of the locked environment, which
+      # `uv run` keeps, and make test reads PYTEST_ADDOPTS.
+      - name: Install pytest-xdist
+        run: uv pip install pytest-xdist==3.8.0
       - run: make test
+        env:
+          PYTEST_ADDOPTS: -n auto
   # Replays the committed recordings of the smoke documents through the reading scores and the
   # real worker, with no model, and fails when a number is below evals/thresholds.toml.
   eval-smoke:
-    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
