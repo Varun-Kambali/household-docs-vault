@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { AREAS } from './areas.ts'
+import { Mark } from './Mark.tsx'
+import { ThemeSwitch } from './ThemeSwitch.tsx'
 import { DueRefresh } from './DueRefresh.ts'
 import { navigate, useRoute } from './location.ts'
 import {
@@ -132,9 +134,17 @@ export function App() {
         >
           Menu
         </button>
-        <span className="brand">Household vault</span>
+        <span className="brand brand-line">
+          <Mark size={24} animate={false} />
+          <span className="wordmark">Arca</span>
+        </span>
+        <ThemeSwitch />
       </header>
       <nav id="places" className="sidebar" aria-label="Vault" data-open={menuOpen}>
+        <div className="brand-line side-brand">
+          <Mark size={28} animate />
+          <span className="wordmark">Arca</span>
+        </div>
         <ul className="nav-list">
           <li>
             <Link href="/" current={route.name === 'search'} onGo={close}>

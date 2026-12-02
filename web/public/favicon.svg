@@ -1,2 +1,2 @@
-<!-- The fill equals --color-primary (light) in styles/tokens.css: an SVG favicon cannot read CSS tokens. -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="5" y="3" width="22" height="26" rx="3" fill="none" stroke="#1F68BC" stroke-width="2.5"/><path d="M10 11h12M10 16h12M10 21h7" stroke="#1F68BC" stroke-width="2.5" stroke-linecap="round"/></svg>
+<!-- The Arca mark without the pips and the fold. An SVG favicon cannot read CSS tokens: the fill is --color-brand (light) and the dial is --color-paper in styles/tokens.css. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 124"><rect x="4" y="6" width="112" height="112" rx="22" fill="#1F4A3E"/><circle cx="60" cy="62" r="25" fill="#F3EEDF"/></svg>

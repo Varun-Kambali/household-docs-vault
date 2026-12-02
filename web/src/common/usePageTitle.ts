@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 
 import { maskCards } from './maskCards.ts'
 
-export const SITE = 'Household vault'
+export const SITE = 'Arca'
 
 export function usePageTitle(part: string | null): void {
   useEffect(() => {
