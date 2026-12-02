@@ -1,0 +1,55 @@
+import { renderHook, waitFor } from '@testing-library/react'
+import { describe, expect, test } from 'vitest'
+
+import { PEOPLE, stubApi } from '../test/api.ts'
+import { HOME_ID, marksOf, personSlot, shortNames, usePersonMarks } from './personColour.ts'
+
+describe('person colours', () => {
+  test('short names are first names unless two people share one', () => {
+    expect(shortNames(['Ravi Kumar Rao', 'Kavita Rao'])).toEqual(['Ravi', 'Kavita'])
+    expect(shortNames(['Ravi Rao', 'Ravi Shah'])).toEqual(['Ravi Rao', 'Ravi Shah'])
+    expect(shortNames(['Ravi Rao', 'ravi Shah', 'Kavita Rao'])).toEqual([
+      'Ravi Rao',
+      'ravi Shah',
+      'Kavita',
+    ])
+  })
+
+  test('slots follow household order and cycle after six', () => {
+    expect([0, 1, 2, 3, 4, 5, 6].map(personSlot)).toEqual([1, 2, 3, 4, 5, 6, 1])
+  })
+
+  test('marks carry slot, initial and short name, and the household owner has no slot', () => {
+    const marks = marksOf([
+      { id: 'p1', name: 'Ravi Kumar Rao' },
+      { id: 'p2', name: 'Kavita Rao' },
+    ])
+    expect(marks.get('p2')).toEqual({
+      id: 'p2',
+      name: 'Kavita Rao',
+      short: 'Kavita',
+      initial: 'K',
+      slot: 2,
+    })
+    expect(marks.get(HOME_ID)).toEqual({
+      id: 'home',
+      name: 'Home',
+      short: 'Home',
+      initial: 'H',
+      slot: null,
+    })
+  })
+
+  test('usePersonMarks reads the people once and adds home', async () => {
+    stubApi(() => ({ body: PEOPLE }))
+    const { result } = renderHook(() => usePersonMarks())
+    await waitFor(() => expect(result.current.get('p1')?.short).toBe('Ravi'))
+    expect(result.current.get('home')?.slot).toBeNull()
+  })
+
+  test('with no list yet, only home is known', () => {
+    stubApi(() => 'hang')
+    const { result } = renderHook(() => usePersonMarks())
+    expect([...result.current.keys()]).toEqual(['home'])
+  })
+})

@@ -8,7 +8,7 @@ import { hrefFor } from '../app/route.ts'
 import { Region } from '../app/Region.tsx'
 import { maskCards } from '../common/maskCards.ts'
 import { usePageTitle } from '../common/usePageTitle.ts'
-import { usePeople } from '../common/usePeople.ts'
+import { usePersonMarks } from '../common/personColour.ts'
 import { useReveal } from '../common/useReveal.ts'
 import { AnswerPanel } from './AnswerPanel.tsx'
 import { Finder } from './Finder.tsx'
@@ -39,7 +39,7 @@ export function SearchPage({
   focusTick: number
 }) {
   const box = useRef<HTMLInputElement>(null)
-  const people = usePeople()
+  const people = usePersonMarks()
   // A list in the address wins over a prompt beside it: the prompt stays in the box and the
   // address, but is not searched.
   const { state, runFull, reset, change } = useSearch(list !== undefined ? '' : q)

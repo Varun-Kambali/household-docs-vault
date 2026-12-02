@@ -137,6 +137,7 @@
   /* Shape */
   --radius-control: 6px;
   --radius-panel: 10px;
+  --radius-round: 50%; /* round means a person: faces, pins and dots */
 
   /* Layout */
   --sidebar-width: 15rem; /* 240 px */
@@ -162,6 +163,16 @@
   --page-max-height: 70dvh; /* the Inbox page image */
   --outline-offset: 2px; /* the gap between a control and its focus ring */
   --outline-inset: -2px; /* a focus ring drawn inside a row */
+  --size-face-list: 1.125rem; /* a face in a list: 18 px */
+  --size-face-header: 1.75rem; /* a face in the header: 28 px */
+  --size-face-phone: 2rem; /* the header face on a phone: 32 px */
+  --size-face-page: 3rem; /* the person page: 48 px */
+  --size-pin: 0.75rem; /* a pin on a paper thumbnail: 12 px */
+  --size-dot: 0.5rem; /* a named dot: 8 px */
+  --text-face-list: 0.625rem; /* the initial in a list face */
+  --text-face-header: 0.75rem; /* the initial in a header face */
+  --stroke-ring: 1.5px; /* the ring that separates a mark from what is under it */
+  --stroke-hollow: 2px; /* the line of a hollow pin; a hollow dot uses the same */
   --icon-switch: 1.125rem; /* the sun and moon in the theme switch */
   --stroke-icon: 2; /* the sun's rays, in viewBox units */
   --press-scale: 0.94; /* a control pressed */

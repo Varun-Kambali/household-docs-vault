@@ -1,6 +1,7 @@
 // A list on a screen: the sentence over it, then the rows, with the four states drawn (loading,
 // error, empty, full). Used by the search screen and by every area page.
 import { Region } from '../app/Region.tsx'
+import type { PersonMark } from '../common/personColour.ts'
 import { Sentence } from './Sentence.tsx'
 import { ListResults } from './ListResults.tsx'
 import { fromQuery } from './listQuery.ts'
@@ -12,7 +13,7 @@ export function ListPanel({
   empty,
 }: {
   list: ListState
-  people: ReadonlyMap<string, string>
+  people: ReadonlyMap<string, PersonMark>
   empty: string
 }) {
   const { view } = list

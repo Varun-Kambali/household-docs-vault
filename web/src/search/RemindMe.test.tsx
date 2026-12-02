@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { DueRefresh } from '../app/DueRefresh.ts'
+import { marksOf } from '../common/personColour.ts'
 import { remindMade, reminderSettings, row, stubApi, type Call, type Reply } from '../test/api.ts'
 import { ListResults } from './ListResults.tsx'
 
@@ -9,7 +10,10 @@ import { ListResults } from './ListResults.tsx'
 beforeEach(() => vi.useFakeTimers({ now: new Date(2026, 10, 29, 10) }))
 afterEach(() => vi.useRealTimers())
 
-const PEOPLE = new Map([['p2', 'Kavita Rao']])
+const PEOPLE = marksOf([
+  { id: 'p1', name: 'Ravi Kumar Rao' },
+  { id: 'p2', name: 'Kavita Rao' },
+])
 
 function replies(over: (call: Call) => Reply | undefined = () => undefined) {
   return stubApi((call) => {

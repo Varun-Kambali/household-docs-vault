@@ -6,6 +6,8 @@ import type { ReactNode } from 'react'
 import type { RowOut } from '../api/types.ts'
 import { FINDER_ID, optionId } from './finderIds.ts'
 import { CARD_NOTE, isCard, typeLabel } from '../common/labels.ts'
+import { Owners } from '../common/Person.tsx'
+import type { PersonMark } from '../common/personColour.ts'
 import { keyParts } from './rowText.ts'
 
 function words(prompt: string): string[] {
@@ -36,7 +38,7 @@ export function Finder({
 }: {
   rows: RowOut[]
   prompt: string
-  people: ReadonlyMap<string, string>
+  people: ReadonlyMap<string, PersonMark>
   active: number
   onOpen: (row: RowOut) => void
 }) {
@@ -45,7 +47,7 @@ export function Finder({
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role, jsx-a11y/prefer-tag-over-role
     <ul id={FINDER_ID} className="finder" role="listbox" aria-label="Matching files">
       {rows.map((row, index) => {
-        const names = row.people.map((id) => people.get(id)).filter((name) => name !== undefined)
+        const owners = row.people.map((id) => people.get(id)).filter((mark) => mark !== undefined)
         const detail = isCard(row.doc_type) ? [CARD_NOTE] : keyParts(row)
         return (
           // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
@@ -63,7 +65,10 @@ export function Finder({
               <Highlight text={typeLabel(row.doc_type)} prompt={prompt} />
             </span>
             <span className="finder-people">
-              <Highlight text={names.join(', ')} prompt={prompt} />
+              <Owners
+                people={owners}
+                render={(owner) => <Highlight text={owner.short} prompt={prompt} />}
+              />
             </span>
             <span className="finder-fields">
               {detail.map((part) => {

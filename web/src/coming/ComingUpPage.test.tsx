@@ -143,7 +143,7 @@ describe('the list', () => {
     const row = within(rowOf('Renew vehicle insurance policy, Tata AIG'))
     expect(row.getByText('2 Dec 2026')).toBeInTheDocument()
     expect(row.getByRole('link', { name: /Tata AIG/ })).toHaveAttribute('href', '/doc/doc-a')
-    expect(await row.findByText('Kavita Rao')).toBeInTheDocument()
+    expect(await row.findByText('Kavita')).toBeInTheDocument()
     expect(row.getByText('Runs out in 3 days')).toBeInTheDocument()
     expect(
       within(rowOf('Renew health policy, Care Health')).getByText('Expired 9 days ago'),
