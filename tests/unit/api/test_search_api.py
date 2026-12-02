@@ -333,3 +333,12 @@ def test_a_sentence_change_keeps_an_expiry_question_a_plain_date(search_client, 
             assert not answer["text"].startswith("Yes, until")
             return
     raise AssertionError("no who value answered")
+
+
+def test_an_empty_list_query_returns_every_document(search_client, filed_ids):
+    q = Query(intent="list").model_dump(mode="json")
+    r = search_client.post("/v1/search/list", json={"query": q})
+    assert r.status_code == 200
+    rows = r.json()["rows"]
+    assert len(rows) == len(filed_ids) > 0
+    assert {row["document_id"] for row in rows} == set(filed_ids)

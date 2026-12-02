@@ -1,0 +1,477 @@
+/* The window: a sidebar like Finder's source list and a toolbar over the screen. Every value is a
+ * token. Motion is transform and opacity only. Under 47.5rem the sidebar is a sheet. */
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.window-main {
+  position: relative;
+  min-width: 0;
+  height: 100dvh;
+  overflow-y: auto;
+}
+
+/* Sidebar */
+
+.sidebar {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-2);
+  background: var(--color-sidebar);
+  border-inline-end: 1px solid var(--color-border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-4);
+}
+
+.brand .wordmark,
+.brand .household {
+  display: block;
+}
+
+.household {
+  margin-block-start: var(--space-1);
+  color: var(--color-text-faint);
+  font-size: var(--text-caption);
+  line-height: 1;
+}
+
+.side-list {
+  position: relative;
+}
+
+/* One highlight glides to whatever the pointer or the keyboard is on. */
+.glide {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 100%;
+  height: var(--row-height);
+  border-radius: var(--radius-control);
+  background: color-mix(in oklch, var(--color-text) 6%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--dur-micro) var(--ease),
+    opacity var(--dur-micro) var(--ease);
+}
+
+.sec {
+  display: flex;
+  align-items: center;
+  height: 1.5rem;
+  margin-block-start: var(--space-4);
+  padding: 0 var(--space-2);
+  color: var(--color-text-faint);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-strong);
+}
+
+/* A row: lead (face, tile or icon), the words, and a count in a column of its own, so every
+ * count in the sidebar ends on one edge and every lead starts on one. */
+.it {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: var(--lead-width) 1fr var(--icon-chevron) var(--count-width);
+  align-items: center;
+  column-gap: var(--space-2);
+  width: 100%;
+  height: var(--row-height);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.it .label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.it .gap {
+  display: block;
+}
+
+.it .n {
+  text-align: end;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Amber, and bolder: something is waiting for an answer. */
+.it .n.hot {
+  color: var(--color-answer-ink);
+  font-weight: var(--weight-strong);
+}
+
+.it .lead {
+  display: grid;
+  place-items: center;
+  width: var(--lead-width);
+}
+
+.ic {
+  width: var(--icon-row);
+  height: var(--icon-row);
+  flex: none;
+}
+
+.it .lead .ic {
+  color: var(--color-text-muted);
+}
+
+.it:hover .lead .ic {
+  color: var(--color-brand);
+}
+
+/* The selected row has the soft brand background, and its weight shows it without colour. */
+.it[data-current='true'] {
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+  font-weight: var(--weight-strong);
+}
+
+.it[data-current='true'] .n,
+.it[data-current='true'] .lead .ic {
+  color: var(--color-brand);
+}
+
+.it:focus-visible {
+  z-index: 2;
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  width: var(--lead-width);
+  height: var(--lead-width);
+  border-radius: var(--radius-control);
+  background: var(--tile);
+  color: var(--tile-ink);
+}
+
+.it .lead .tile .ic,
+.tile .ic {
+  width: var(--icon-tile);
+  height: var(--icon-tile);
+  color: var(--tile-ink);
+}
+
+/* A person: the row is a link, with the chevron laid over the empty column beside the name. */
+.person-row {
+  position: relative;
+}
+
+.chev {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  inset-inline-end: calc(var(--space-2) + var(--count-width) + var(--space-2));
+  display: grid;
+  place-items: center;
+  width: var(--icon-chevron);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text-faint);
+  cursor: pointer;
+}
+
+.chev::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc((var(--hit-target) - var(--icon-chevron)) / -2);
+}
+
+.chev .ic {
+  width: var(--icon-chevron);
+  height: var(--icon-chevron);
+  transition: transform var(--dur-short) var(--ease);
+}
+
+.chev[aria-expanded='true'] .ic {
+  transform: rotate(90deg);
+}
+
+/* The areas under a person, joined to the row by a tree line. They slide in 40 ms apart. */
+.branch {
+  margin-inline-start: var(--tree-offset);
+  padding-inline-start: var(--space-5);
+  border-inline-start: var(--stroke-tree) solid var(--color-line-strong);
+}
+
+.it.sub {
+  grid-template-columns: var(--lead-width) 1fr var(--count-width);
+  height: var(--row-height-sub);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  animation: branch-in var(--dur-short) var(--ease) calc(var(--stagger) * (var(--i) + 1)) both;
+}
+
+.it.sub:hover {
+  color: var(--color-text);
+}
+
+.it.sub::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(var(--space-5) * -1);
+  inset-block-start: 50%;
+  width: calc(var(--space-5) + var(--space-1));
+  border-block-start: var(--stroke-tree) solid var(--color-line-strong);
+}
+
+.it.sub .go {
+  justify-self: end;
+  color: var(--color-brand);
+  opacity: 0;
+  transform: translateX(calc(var(--space-1) * -1));
+  transition:
+    opacity var(--dur-micro) var(--ease),
+    transform var(--dur-micro) var(--ease);
+}
+
+.it.sub:hover .go,
+.it.sub:focus-visible .go {
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes branch-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--space-1) * -1));
+  }
+}
+
+.it.fold {
+  grid-template-columns: var(--lead-width) 1fr;
+  color: var(--color-text-muted);
+}
+
+/* Toolbar */
+
+.toolbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--toolbar-height);
+  padding: 0 var(--space-4);
+}
+
+/* The hairline and the raised background fade in under the content, once it scrolls beneath. */
+.toolbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--color-raised);
+  border-block-end: 1px solid var(--color-border);
+  opacity: 0;
+  transition: opacity var(--dur-short) var(--ease);
+}
+
+.toolbar[data-scrolled='true']::before {
+  opacity: 1;
+}
+
+.tool-history {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.tool-button {
+  display: grid;
+  place-items: center;
+  width: var(--control-compact);
+  height: var(--control-compact);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: transform var(--dur-micro) var(--ease);
+}
+
+@media (hover: hover) {
+  .tool-button:hover {
+    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+  }
+}
+
+.tool-button:active {
+  transform: scale(var(--press-scale));
+}
+
+.tool-menu {
+  display: none;
+}
+
+.tool-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(var(--space-1));
+  transition:
+    opacity var(--dur-short) var(--ease),
+    transform var(--dur-short) var(--ease);
+}
+
+.toolbar[data-scrolled='true'] .tool-title {
+  opacity: 1;
+  transform: none;
+}
+
+.tool-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: var(--search-width);
+  height: var(--control-compact);
+  margin-inline-start: auto;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-raised);
+  color: var(--color-text-muted);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.tool-search-label {
+  flex: 1;
+}
+
+.tool-search kbd {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+}
+
+.scrim {
+  display: none;
+}
+
+/* Phones: the sidebar is a sheet from the left, opened by the menu button. Every control is a
+ * 44 px target, and the toolbar keeps the search box and the switch. */
+@media (max-width: 47.5rem) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 20;
+    width: var(--sidebar-width);
+    max-width: calc(100% - var(--space-7));
+    box-shadow: var(--shadow);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform var(--dur-short) var(--ease),
+      visibility 0s linear var(--dur-short);
+  }
+
+  .sidebar[data-open='true'] {
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    background: var(--color-scrim);
+    animation: scrim-in var(--dur-short) var(--ease) both;
+  }
+
+  @keyframes scrim-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  .it,
+  .it.sub {
+    height: var(--hit-target);
+  }
+
+  .toolbar {
+    gap: var(--space-2);
+    padding: 0 var(--space-3);
+  }
+
+  .tool-menu {
+    display: grid;
+  }
+
+  .tool-history,
+  .tool-title {
+    display: none;
+  }
+
+  .tool-button {
+    width: var(--hit-target);
+    height: var(--hit-target);
+  }
+
+  .tool-search {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    height: var(--hit-target);
+  }
+
+  .tool-search kbd {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glide,
+  .chev .ic,
+  .toolbar::before,
+  .tool-title,
+  .it.sub,
+  .it.sub .go,
+  .sidebar,
+  .scrim {
+    transition: none;
+    animation: none;
+  }
+}

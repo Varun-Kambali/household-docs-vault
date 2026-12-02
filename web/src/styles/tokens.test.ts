@@ -104,4 +104,15 @@ describe('tokens.css', () => {
     expect(light('--radius-panel')).toBe('10px')
     expect(light('--radius-round')).toBe('50%')
   })
+
+  test('the window is 248 px of sidebar and a 52 px toolbar, with rows on a 28 px grid', () => {
+    expect(light('--sidebar-width')).toBe('15.5rem')
+    expect(light('--toolbar-height')).toBe('3.25rem')
+    expect(light('--row-height')).toBe('1.75rem')
+    expect(light('--row-height-sub')).toBe('1.625rem')
+    expect(light('--count-width')).toBe('1.75rem')
+    expect(light('--lead-width')).toBe('1.25rem')
+    expect(light('--stagger')).toBe('40ms')
+    expect(light('--color-scrim')).toBeDefined()
+  })
 })

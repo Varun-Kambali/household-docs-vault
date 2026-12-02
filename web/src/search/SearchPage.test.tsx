@@ -334,11 +334,17 @@ describe('the search screen', () => {
     press('Enter')
     await wait(0)
     expect(screen.getByRole('region', { name: 'Answer' })).toBeInTheDocument()
-    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('main')).queryByRole('img')).not.toBeInTheDocument()
     const paths = new Set(calls.map((c) => c.path))
     expect(
       [...paths].every((p) =>
-        ['/v1/search', '/v1/people', '/v1/needs-a-look', '/v1/coming-up'].includes(p),
+        [
+          '/v1/search',
+          '/v1/search/list',
+          '/v1/people',
+          '/v1/needs-a-look',
+          '/v1/coming-up',
+        ].includes(p),
       ),
     ).toBe(true)
     expect(calls.some((c) => c.path.includes('/lines'))).toBe(false)

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { App } from '../app/App.tsx'
 import type { QueryOut } from '../api/types.ts'
 import { navigate } from '../app/location.ts'
+import { EMPTY_LIST, toQueryIn } from './listQuery.ts'
 import {
   PEOPLE,
   listOut,
@@ -44,7 +45,13 @@ function api(replies: Replies = {}) {
   })
 }
 
-const lists = (calls: Call[]) => calls.filter((c) => c.path === '/v1/search/list')
+// The list calls a screen made. The sidebar reads the whole vault once, as the first call, for its
+// counts; that one is not the screen's.
+const lists = (calls: Call[]) => {
+  const all = calls.filter((c) => c.path === '/v1/search/list')
+  const whole = JSON.stringify({ query: toQueryIn(EMPTY_LIST) })
+  return JSON.stringify(all[0]?.body) === whole ? all.slice(1) : all
+}
 const searches = (calls: Call[]) => calls.filter((c) => c.path === '/v1/search')
 
 async function wait(ms: number): Promise<void> {
