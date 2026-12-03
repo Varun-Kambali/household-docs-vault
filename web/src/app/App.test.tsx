@@ -3,32 +3,39 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { App } from './App.tsx'
-import { PEOPLE, idle, listOut, listQuery, stubApi, summary, waitingItem } from '../test/api.ts'
+import { PEOPLE, idle, listOut, row, stubApi, summary, waitingItem } from '../test/api.ts'
 import { AREAS } from './areas.ts'
 
+// One paper in every area, for the whole vault; an area's own list, asked with an area in the
+// query, comes back empty.
 function answerWith(waiting: number | 'down'): void {
   vi.stubGlobal(
     'fetch',
-    vi.fn((url: string) =>
-      url === '/v1/search/list'
-        ? Promise.resolve(
-            new Response(
-              JSON.stringify(listOut({ rows: [], query: listQuery({ areas: ['utilities'] }) })),
-              {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' },
-              },
-            ),
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/v1/search/list') {
+        const query = JSON.parse(String(init?.body)).query as { areas: string[] }
+        const rows =
+          query.areas.length > 0
+            ? []
+            : AREAS.map((area) =>
+                row({ document_id: area.id, owner: 'p1', people: ['p1'], area: area.id }),
+              )
+        return Promise.resolve(
+          new Response(JSON.stringify(listOut({ rows })), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }
+      return waiting === 'down'
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : Promise.resolve(
+            new Response(JSON.stringify(Array.from({ length: waiting }, (_, id) => ({ id }))), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
           )
-        : waiting === 'down'
-          ? Promise.reject(new TypeError('Failed to fetch'))
-          : Promise.resolve(
-              new Response(JSON.stringify(Array.from({ length: waiting }, (_, id) => ({ id }))), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' },
-              }),
-            ),
-    ),
+    }),
   )
 }
 
@@ -40,24 +47,31 @@ beforeEach(() => answerWith(0))
 afterEach(() => open('/'))
 
 describe('the shell', () => {
-  test('has Search, Inbox, Coming up and What we have and then the twelve areas, in order', async () => {
+  test('has Home, Inbox and Coming up, then the people and the twelve areas, in order', async () => {
+    stubApi((call) => {
+      if (call.path === '/v1/people') return { body: PEOPLE }
+      if (call.path === '/v1/search/list') {
+        const rows = AREAS.map((area) =>
+          row({ document_id: area.id, owner: 'p1', people: ['p1'], area: area.id }),
+        )
+        return { body: listOut({ rows }) }
+      }
+      return { body: [] }
+    })
     open('/')
     render(<App />)
     const nav = screen.getByRole('navigation', { name: 'Vault' })
+    await within(nav).findByRole('link', { name: 'Tax 1 paper' })
     const links = within(nav).getAllByRole('link')
-    expect(links.map((link) => link.textContent)).toEqual([
-      'Search',
-      'Inbox',
-      'Coming up',
-      'What we have',
-      ...AREAS.map((area) => area.label),
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/',
+      '/inbox',
+      '/coming-up',
+      '/people/p1',
+      '/people/p2',
+      ...AREAS.map((area) => `/area/${area.id}`),
     ])
-    expect(links[0]).toHaveAttribute('href', '/search')
-    expect(links[1]).toHaveAttribute('href', '/inbox')
-    expect(links[2]).toHaveAttribute('href', '/coming-up')
-    // Before the household is read, What we have points at Home.
-    expect(links[3]).toHaveAttribute('href', '/')
-    expect(links[10]).toHaveAttribute('href', '/area/tax')
+    expect(links[0]).toHaveTextContent('Home')
   })
 
   test('focuses the search box on /', () => {
@@ -88,18 +102,18 @@ describe('the shell', () => {
     open('/')
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole('link', { name: 'Insurance' }))
+    await user.click(await screen.findByRole('link', { name: /^Insurance/ }))
     expect(window.location.pathname).toBe('/area/insurance')
     expect(screen.getByRole('heading', { level: 1, name: 'Insurance' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Insurance' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('link', { name: 'Search' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: /^Insurance/ })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
   })
 
   test('after a link the keyboard starts at the new title', async () => {
     open('/')
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole('link', { name: 'Tax' }))
+    await user.click(await screen.findByRole('link', { name: /^Tax/ }))
     expect(screen.getByRole('heading', { level: 1, name: 'Tax' })).toHaveFocus()
   })
 
@@ -131,7 +145,7 @@ describe('the shell', () => {
     render(<App />)
     const button = screen.getByRole('button', { name: 'Menu' })
     await user.click(button)
-    await user.click(screen.getByRole('link', { name: 'Tax' }))
+    await user.click(await screen.findByRole('link', { name: /^Tax/ }))
     expect(button).toHaveAttribute('aria-expanded', 'false')
   })
 })
@@ -177,8 +191,8 @@ describe('the Inbox count', () => {
     const user = userEvent.setup()
     render(<App />)
     await screen.findByRole('link', { name: 'Inbox 1 waiting' })
-    await user.click(screen.getByRole('link', { name: 'Tax' }))
-    await user.click(screen.getByRole('link', { name: 'Search' }))
+    await user.click(await screen.findByRole('link', { name: /^Tax/ }))
+    await user.click(screen.getByRole('link', { name: 'Home' }))
     const lists = vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/v1/needs-a-look')
     expect(lists).toHaveLength(1)
   })
@@ -428,9 +442,9 @@ describe('the page title', () => {
     open('/')
     render(<App />)
     const inbox = await screen.findByRole('link', { name: 'Inbox 3 waiting' })
-    expect(inbox).toHaveTextContent('Inbox 3')
+    expect(inbox).toHaveTextContent(/^Inbox\s*3$/)
     const coming = await screen.findByRole('link', { name: 'Coming up 2 due now' })
-    expect(coming).toHaveTextContent('Coming up 2')
+    expect(coming).toHaveTextContent(/^Coming up\s*2$/)
   })
 
   test('a search shows its prompt, with a card number masked', () => {
@@ -456,23 +470,107 @@ describe('What we have', () => {
       await screen.findByRole('heading', { level: 1, name: /^What we have/ }),
     ).toBeInTheDocument()
     await vi.waitFor(() => expect(document.title).toBe('What we have: Kavita Rao - Arca'))
-    const nav = screen.getByRole('navigation', { name: 'Vault' })
-    expect(within(nav).getByRole('link', { name: 'What we have' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Kavita' })).toHaveAttribute(
       'aria-current',
       'page',
     )
   })
 
-  test('the sidebar link goes to the first person once the household is read', async () => {
+  test('the sidebar lists the people once the household is read', async () => {
     stubApi((call) => (call.path === '/v1/people' ? { body: PEOPLE } : { body: [] }))
     open('/inbox')
     render(<App />)
-    const nav = screen.getByRole('navigation', { name: 'Vault' })
-    await vi.waitFor(() =>
-      expect(within(nav).getByRole('link', { name: 'What we have' })).toHaveAttribute(
-        'href',
-        `/people/${PEOPLE[0]!.id}`,
-      ),
+    expect(await screen.findByRole('link', { name: 'Ravi' })).toHaveAttribute(
+      'href',
+      `/people/${PEOPLE[0]!.id}`,
     )
+  })
+})
+
+describe('the window', () => {
+  test('the toolbar search box goes to Search and puts the cursor in it', async () => {
+    open('/inbox')
+    const user = userEvent.setup()
+    stubApi(() => ({ body: [] }))
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(window.location.pathname).toBe('/search')
+    expect(await screen.findByRole('combobox')).toHaveFocus()
+  })
+
+  test('pointing at a person marks the page with them, and leaving clears it', async () => {
+    stubApi((call) => (call.path === '/v1/people' ? { body: PEOPLE } : { body: [] }))
+    open('/inbox')
+    const user = userEvent.setup()
+    render(<App />)
+    const main = screen.getByRole('main')
+    expect(main).not.toHaveAttribute('data-spot')
+    const ravi = await screen.findByRole('link', { name: 'Ravi' })
+    await user.hover(ravi)
+    expect(main).toHaveAttribute('data-spot', 'p1')
+    await user.unhover(ravi)
+    expect(main).not.toHaveAttribute('data-spot')
+  })
+
+  test('the toolbar names the screen once its title has scrolled away', () => {
+    stubApi(() => ({ body: [] }))
+    open('/inbox')
+    const { container } = render(<App />)
+    const scroller = container.querySelector('.window-main')!
+    const banner = screen.getByRole('banner')
+    expect(banner).toHaveAttribute('data-scrolled', 'false')
+    act(() => {
+      scroller.scrollTop = 120
+      scroller.dispatchEvent(new Event('scroll'))
+    })
+    expect(banner).toHaveAttribute('data-scrolled', 'true')
+  })
+
+  test('the phone sheet takes the keyboard when it opens, and the Menu button gets it back', async () => {
+    stubApi(() => ({ body: [] }))
+    open('/inbox')
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+    const main = container.querySelector('.window-main')!
+    const menu = screen.getByRole('button', { name: 'Menu' })
+    expect(main).not.toHaveAttribute('inert')
+    await user.click(menu)
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveFocus()
+    expect(main).toHaveAttribute('inert')
+    await user.keyboard('{Escape}')
+    expect(main).not.toHaveAttribute('inert')
+    expect(menu).toHaveFocus()
+  })
+
+  test('a click on the scrim closes the sheet and returns the keyboard to Menu', async () => {
+    stubApi(() => ({ body: [] }))
+    open('/inbox')
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+    const menu = screen.getByRole('button', { name: 'Menu' })
+    await user.click(menu)
+    await user.click(container.querySelector('.scrim')!)
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+    expect(menu).toHaveFocus()
+  })
+
+  test('an Inbox change reads the paper counts again', async () => {
+    let listed = 0
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/needs-a-look') return { body: ++listed > 1 ? [] : [waitingItem()] }
+      if (call.path === '/v1/inbox/progress') return { body: idle() }
+      if (call.path === '/v1/secrets/status') return { body: { exists: true, unlocked: false } }
+      if (call.path === '/v1/search/list') return { body: listOut({ rows: [] }) }
+      if (call.method === 'POST') return { body: { id: 7, state: 'queued' } }
+      return { body: [] }
+    })
+    open('/inbox')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('radio', { name: 'Kavita Rao' }))
+    const reads = () => calls.filter((c) => c.path === '/v1/search/list').length
+    const before = reads()
+    await user.click(screen.getByRole('button', { name: 'File it' }))
+    await vi.waitFor(() => expect(reads()).toBe(before + 1))
   })
 })

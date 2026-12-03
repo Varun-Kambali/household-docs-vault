@@ -290,8 +290,8 @@ a.button {
 
 .inspector {
   position: sticky;
-  inset-block-start: var(--space-4);
-  max-height: calc(100dvh - var(--space-5));
+  inset-block-start: calc(var(--toolbar-height) + var(--space-2));
+  max-height: calc(100dvh - var(--toolbar-height) - var(--space-4));
   overflow-y: auto;
   padding: var(--space-4);
   background: var(--color-raised);

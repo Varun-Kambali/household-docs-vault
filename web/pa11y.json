@@ -173,7 +173,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "click element .menu-button",
+        "click element .tool-menu",
         "wait for element .sidebar[data-open=true] to be visible"
       ]
     },

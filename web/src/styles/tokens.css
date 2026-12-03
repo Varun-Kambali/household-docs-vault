@@ -105,6 +105,9 @@
   --color-cite: #1f4a3e;
   --color-cite-fill: rgb(31 74 62 / 0.14);
 
+  /* The veil behind the sidebar sheet on a phone. */
+  --color-scrim: rgb(23 32 28 / 0.4);
+
   /* Type */
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -140,7 +143,14 @@
   --radius-round: 50%; /* round means a person: faces, pins and dots */
 
   /* Layout */
-  --sidebar-width: 15rem; /* 240 px */
+  --sidebar-width: 15.5rem; /* 248 px */
+  --toolbar-height: 3.25rem; /* 52 px: the sticky bar above a screen */
+  --search-width: 18.75rem; /* 300 px: the toolbar's search box */
+  --row-height: 1.75rem; /* 28 px: a sidebar row; a phone uses the hit target */
+  --row-height-sub: 1.625rem; /* 26 px: an area unfolded under a person */
+  --lead-width: 1.25rem; /* 20 px: the face, tile or icon at the start of a row */
+  --count-width: 1.75rem; /* 28 px: the column every count in the sidebar ends in */
+  --control-compact: 2rem; /* 32 px: a toolbar button and the search box on a wide screen */
   --container-max: 75rem; /* 1200 px */
   --control-height: 2.5rem; /* 40 px; the hit target is 44 px */
   --hit-target: 2.75rem;
@@ -174,6 +184,11 @@
   --stroke-ring: 1.5px; /* the ring that separates a mark from what is under it */
   --stroke-hollow: 2px; /* the line of a hollow pin; a hollow dot uses the same */
   --icon-switch: 1.125rem; /* the sun and moon in the theme switch */
+  --icon-row: 1rem; /* a line icon in the sidebar and toolbar: 16 px */
+  --icon-tile: 0.75rem; /* the icon inside an area tile: 12 px */
+  --icon-chevron: 0.75rem; /* the chevron that unfolds a person: 12 px */
+  --stroke-tree: 1.5px; /* the tree line under an unfolded person */
+  --tree-offset: 1.0625rem; /* 17 px: from the row's edge to the tree line, under the face's centre */
   --stroke-icon: 2; /* the sun's rays, in viewBox units */
   --press-scale: 0.94; /* a control pressed */
   --outline-width: 2px;
@@ -185,6 +200,7 @@
   --dur-short: 240ms; /* unfold, tuck, theme switch */
   --dur-mark: 1600ms; /* the mark's dial, once at launch */
   --dur-spread: 480ms; /* the theme switch's circle */
+  --stagger: 40ms; /* the gap between areas unfolding under a person */
 }
 
 @media (prefers-color-scheme: dark) {
