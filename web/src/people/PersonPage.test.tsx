@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { SummaryOut } from '../api/types.ts'
 import { useRoute } from '../app/location.ts'
 import {
+  ON_FILE,
   PAN_MISSING,
   PASSPORT,
   PEOPLE,
   reminder,
+  summaryRow,
   stubApi,
   summary,
   type Call,
@@ -105,7 +107,7 @@ describe('the header', () => {
     const title = await screen.findByRole('heading', { level: 1, name: 'Ravi Kumar Rao' })
     const head = title.closest('header') as HTMLElement
     expect(within(head).getByRole('img', { name: 'Ravi Kumar Rao' })).toHaveClass('av-page')
-    await waitFor(() => expect(head).toHaveTextContent('5 papers · 2 need attention'))
+    await waitFor(() => expect(head).toHaveTextContent('5 papers · 3 need attention'))
     expect(within(head).getByRole('button', { name: 'Checklist' })).toBeInTheDocument()
     expect(within(head).getByRole('button', { name: 'What we have (PDF)' })).toBeInTheDocument()
   })
@@ -143,13 +145,13 @@ describe('the header', () => {
 })
 
 describe('Needs attention', () => {
-  test("lists that person's tickets: the expired paper and the missing one", async () => {
+  test("lists that person's tickets: the expired paper, the missing one and the policy with no nominee", async () => {
     show('p1')
     const section = await screen.findByRole('region', { name: 'Needs attention' })
     const passport = await within(section).findByRole('link', { name: 'Passport' })
     expect(passport).toHaveAttribute('href', '/doc/doc-pp')
     expect(within(section).getByText('PAN card')).toBeInTheDocument()
-    expect(within(section).getAllByRole('listitem')).toHaveLength(2)
+    expect(within(section).getAllByRole('listitem')).toHaveLength(3)
   })
 
   test("another person's reminder is not here, a reminder with this person among its owners is", async () => {
@@ -335,5 +337,251 @@ describe('Checklist', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(screen.getAllByText('Not on file').length).toBeGreaterThan(0))
     expect(calls.filter((c) => c.path === '/v1/people/p1/what-we-have').length).toBeGreaterThan(1)
+  })
+})
+
+describe('the household itself', () => {
+  test('its own expired paper is a ticket, and the header counts it', async () => {
+    const rent = summaryRow({
+      document_id: 'ra',
+      doc_type: 'rent_agreement',
+      type_label: 'rent agreement',
+      area: 'rent',
+      status: 'expired',
+      due: '2026-10-01',
+    })
+    show('home', {
+      summaries: {
+        home: summary({
+          person_id: 'home',
+          name: 'Home',
+          attention: [rent],
+          groups: [{ area: 'rent', rows: [rent] }],
+        }),
+      },
+    })
+    const section = await screen.findByRole('region', { name: 'Needs attention' })
+    expect(await within(section).findByText('Expired on 1 Oct 2026')).toBeInTheDocument()
+    const head = screen.getByRole('heading', { level: 1 }).closest('header') as HTMLElement
+    await waitFor(() => expect(head).toHaveTextContent('1 paper · 1 needs attention'))
+    expect(head.querySelector('.av')?.getAttribute('style') ?? '').not.toContain('person-')
+  })
+})
+
+describe('no nominee found', () => {
+  test('is a ticket with one action, Open, and no Done or swipe', async () => {
+    show('p1')
+    const section = await screen.findByRole('region', { name: 'Needs attention' })
+    const tickets = await within(section).findAllByText('No nominee found')
+    expect(tickets).toHaveLength(1)
+    const ticket = tickets[0]!.closest('li') as HTMLElement
+    expect(ticket).toHaveTextContent('Life insurance policy')
+    expect(
+      within(ticket).getByRole('link', { name: 'Open: Life insurance policy' }),
+    ).toHaveAttribute('href', '/doc/doc-lp')
+    expect(within(ticket).queryByRole('button')).toBeNull()
+  })
+
+  test('the card says it too', async () => {
+    show('p1')
+    const insurance = await screen.findByRole('region', { name: 'Insurance' })
+    const card = within(insurance).getByRole('link', { name: /^Life insurance policy/ })
+    expect(card).toHaveAccessibleName(expect.stringContaining('No nominee found'))
+  })
+})
+
+describe("a paper's details", () => {
+  test('key details, where the paper and the login are kept, and the path', async () => {
+    show('p1')
+    const identity = await screen.findByRole('region', { name: 'Identity' })
+    const passport = within(identity)
+      .getByRole('link', { name: /^Passport/ })
+      .closest('li')!
+    expect(within(passport).getByText('Details')).toBeInTheDocument()
+    expect(passport).toHaveTextContent('Where the paper is')
+    expect(passport).toHaveTextContent('Steel cupboard, top shelf')
+    expect(passport).toHaveTextContent('Where the login is')
+    expect(passport).toHaveTextContent('Use the mobile number')
+    expect(passport).toHaveTextContent('Ravi Kumar Rao/Identity/Passport.pdf')
+    expect(passport).toHaveTextContent('•••• 4567')
+    expect(screen.queryByRole('button', { name: /^Show (?!the PDF)/ })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  test('identifiers are set in mono from the API flag, not from the dots', async () => {
+    const odd = {
+      ...PASSPORT,
+      key_details: [
+        { label: 'number', value: 'P1234567', identifier: true },
+        { label: 'holder', value: '\u2022\u2022\u2022\u2022 not one', identifier: false },
+      ],
+    }
+    show('p1', {
+      summaries: { p1: summary({ attention: [], groups: [{ area: 'identity', rows: [odd] }] }) },
+    })
+    expect(await screen.findByText('P1234567')).toHaveClass('identifier')
+    expect(screen.getByText('\u2022\u2022\u2022\u2022 not one')).not.toHaveClass('identifier')
+  })
+
+  test('a paper with no notes says "No note yet" once; one note shows only that one', async () => {
+    const half = { ...PASSPORT, paper: 'Steel cupboard', login: '' }
+    show('p1', {
+      summaries: {
+        p1: summary({
+          attention: [],
+          groups: [
+            { area: 'identity', rows: [half, ON_FILE].map((r) => ({ ...r, area: 'identity' })) },
+          ],
+        }),
+      },
+    })
+    const identity = await screen.findByRole('region', { name: 'Identity' })
+    const one = within(identity)
+      .getByRole('link', { name: /^Passport/ })
+      .closest('li')!
+    expect(one).toHaveTextContent('Where the paper is')
+    expect(one).not.toHaveTextContent('Where the login is')
+    expect(one).not.toHaveTextContent('No note yet')
+    const none = within(identity)
+      .getByRole('link', { name: /^Health insurance policy/ })
+      .closest('li')!
+    expect(within(none).getAllByText('No note yet')).toHaveLength(1)
+  })
+
+  test('a bill with a due date and none among its details says Due <date>', async () => {
+    const bill = summaryRow({
+      document_id: 'doc-bill',
+      doc_type: 'utility_bill',
+      type_label: 'utility bill',
+      area: 'utilities',
+      status: 'on file',
+      due: '2026-11-15',
+      key_details: [{ label: 'provider', value: 'BESCOM', identifier: false }],
+    })
+    const dated = summaryRow({
+      document_id: 'doc-dated',
+      status: 'on file',
+      due: '2027-01-10',
+      key_details: [{ label: 'end date', value: '10 Jan 2027', identifier: false }],
+    })
+    show('p1', {
+      summaries: {
+        p1: summary({
+          attention: [],
+          groups: [
+            { area: 'utilities', rows: [bill] },
+            { area: 'insurance', rows: [dated] },
+          ],
+        }),
+      },
+    })
+    const card = (await screen.findByRole('link', { name: /^Utility bill/ })).closest('li')!
+    expect(card).toHaveTextContent('Due 15 Nov 2026')
+    const other = screen.getByRole('link', { name: /^Health insurance policy/ }).closest('li')!
+    expect(other).not.toHaveTextContent('Due ')
+  })
+
+  test('a paper without a date says Date not found', async () => {
+    show('p1')
+    const insurance = await screen.findByRole('region', { name: 'Insurance' })
+    const card = within(insurance).getByRole('link', { name: /^Vehicle insurance policy/ })
+    expect(card).toHaveTextContent('Date not found')
+    expect(
+      within(insurance).getByRole('link', { name: /^Health insurance policy/ }),
+    ).not.toHaveTextContent('Date not found')
+  })
+})
+
+describe('acting on a ticket here', () => {
+  test('Done leaves a stamp and Undo, the count drops, the sidebar is told, and the keyboard lands on the heading', async () => {
+    const changed = vi.fn<() => void>()
+    show('p2', {
+      onChanged: changed,
+      reminders: [
+        reminder({ key: 'k9', document_id: 'doc-z', title: 'Renew rent deal', person_ids: ['p2'] }),
+      ],
+      extra: (call) =>
+        call.method === 'POST' && call.path.endsWith('/done') ? { status: 204 } : undefined,
+    })
+    const user = userEvent.setup()
+    const head = (await screen.findByRole('heading', { level: 1, name: 'Kavita Rao' })).closest(
+      'header',
+    )!
+    await waitFor(() => expect(head).toHaveTextContent('1 needs attention'))
+    const done = await screen.findByRole('button', { name: 'Done: Renew rent deal' })
+    done.focus()
+    await user.click(done)
+    expect(await screen.findByText('Marked done today.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Undo: Renew rent deal' })).toBeInTheDocument()
+    expect(head).toHaveTextContent('0 need attention')
+    expect(changed).toHaveBeenCalled()
+    await waitFor(
+      () => expect(screen.getByRole('heading', { name: 'Needs attention' })).toHaveFocus(),
+      {
+        timeout: 7000,
+      },
+    )
+  }, 12000)
+})
+
+describe('the people could not be read', () => {
+  test('the header says so with Try again, and the rest of the page stays', async () => {
+    let fail = true
+    show('p1', {
+      extra: (call) =>
+        fail && call.path === '/v1/people'
+          ? { status: 500, body: { detail: 'The household could not be read.' } }
+          : undefined,
+    })
+    const head = (await screen.findByRole('heading', { level: 1, name: 'Ravi Kumar Rao' })).closest(
+      'header',
+    )!
+    expect(await within(head).findByRole('alert')).toHaveTextContent(
+      'The people could not be read.',
+    )
+    expect(await screen.findByRole('region', { name: 'Insurance' })).toBeInTheDocument()
+    fail = false
+    await userEvent.setup().click(within(head).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(within(head).queryByRole('alert')).toBeNull())
+    expect(within(head).getByRole('img', { name: 'Ravi Kumar Rao' })).toBeInTheDocument()
+  })
+
+  test('Home papers does not need the list of people to show', async () => {
+    show('home', {
+      extra: (call) =>
+        call.path === '/v1/people' ? { status: 500, body: { detail: 'No.' } } : undefined,
+    })
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Home papers' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Rent' })).toBeInTheDocument()
+  })
+})
+
+describe('moving between people', () => {
+  test('[ and ] move to the previous and next person, Home papers last, and stop at the ends', async () => {
+    show('p3')
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { level: 1, name: 'Kiran Rao' })
+    await user.keyboard('[[')
+    await waitFor(() => expect(window.location.pathname).toBe('/people/p2'))
+    await user.keyboard(']]]')
+    await waitFor(() => expect(window.location.pathname).toBe('/people/home'))
+    await user.keyboard(']')
+    expect(window.location.pathname).toBe('/people/home')
+  })
+
+  test('the keys are left alone in a text field', async () => {
+    show('p1')
+    await screen.findByRole('heading', { level: 1, name: 'Ravi Kumar Rao' })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Checklist' })).toBeInTheDocument(),
+    )
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.focus()
+    await userEvent.setup().keyboard(']')
+    expect(window.location.pathname).toBe('/people/p1')
+    field.remove()
   })
 })

@@ -62,7 +62,9 @@ export function App() {
       ? `area/${route.area}`
       : route.name === 'doc'
         ? `doc/${route.id}`
-        : route.name
+        : route.name === 'person'
+          ? `person/${route.id}`
+          : route.name
   useEffect(() => {
     // Every screen starts at its top.
     if (scroller.current !== null) scroller.current.scrollTop = 0

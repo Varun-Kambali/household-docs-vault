@@ -19,10 +19,10 @@ function moveOnFrom(key: string): void {
   ;(target ?? heading)?.focus()
 }
 
-// The tickets below a slot that is about to leave, and how far they will move up. Once the slot is
-// gone they start where they were and slide to their place, so the space closes by transform
-// alone. With reduced motion they just move.
-type Below = { moving: HTMLElement[]; by: number }
+// The tickets after a slot that is about to leave, and where each one is now. Once the slot is gone
+// each starts where it was and slides to its place, so the space closes by transform alone, in a
+// list or in a grid of several columns. With reduced motion they just move.
+type Below = { moving: HTMLElement[]; from: DOMRect[] }
 
 function measureBelow(key: string): Below | null {
   const slot = [...document.querySelectorAll<HTMLElement>('.home [data-ticket]')].find(
@@ -33,20 +33,26 @@ function measureBelow(key: string): Below | null {
   const moving: HTMLElement[] = []
   for (let el: Element | null = next; el instanceof HTMLElement; el = el.nextElementSibling)
     moving.push(el)
-  return { moving, by: next.getBoundingClientRect().top - slot.getBoundingClientRect().top }
+  return { moving, from: moving.map((el) => el.getBoundingClientRect()) }
 }
 
-function slideUp({ moving, by }: Below): void {
+function slideUp({ moving, from }: Below): void {
   const calm =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (calm || by === 0) return
-  for (const el of moving) {
+  if (calm) return
+  const slid: HTMLElement[] = []
+  moving.forEach((el, i) => {
+    const now = el.getBoundingClientRect()
+    const dx = from[i]!.left - now.left
+    const dy = from[i]!.top - now.top
+    if (dx === 0 && dy === 0) return
     el.style.transition = 'none'
-    el.style.transform = `translateY(${by}px)`
-  }
+    el.style.transform = `translate(${dx}px, ${dy}px)`
+    slid.push(el)
+  })
   void document.body.offsetHeight // the start is drawn before the slide
-  for (const el of moving) {
+  for (const el of slid) {
     el.style.transition = 'transform var(--dur-short) var(--ease)'
     el.style.transform = ''
     el.addEventListener('transitionend', () => (el.style.transition = ''), { once: true })

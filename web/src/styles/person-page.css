@@ -81,3 +81,56 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.person-page .pp-people-error {
+  margin-block-start: var(--space-2);
+  color: var(--color-danger);
+}
+
+/* A card's Details: under the card, closed until asked for. */
+.person-page .pp-details {
+  margin-block-start: var(--space-2);
+  padding-inline: var(--space-1);
+  font-size: var(--text-caption);
+}
+
+.person-page .pp-details summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit-target);
+  cursor: pointer;
+  color: var(--color-text-muted);
+  font-weight: var(--weight-strong);
+}
+
+.person-page .pp-dl {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.person-page .pp-pair {
+  display: grid;
+  grid-template-columns: var(--list-type-width) minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.person-page .pp-pair dt,
+.person-page .pp-muted {
+  color: var(--color-text-muted);
+}
+
+.person-page .pp-pair dt,
+.person-page .pp-pair dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.person-page .pp-pair dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.person-page .pp-details .pp-muted,
+.person-page .pp-details .pp-path {
+  margin: var(--space-1) 0 0;
+}

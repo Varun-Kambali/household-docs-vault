@@ -2,27 +2,38 @@
 // tickets as Home, kept to this person), then their papers as cards, one grid for each area.
 // Notes are changed in the viewer. The household itself is a person page too (/people/home).
 // The address is the state, so each page can be bookmarked and Back works.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { api } from '../api/client.ts'
 import { AREAS } from '../app/areas.ts'
 import { Region } from '../app/Region.tsx'
+import { navigate } from '../app/location.ts'
 import { hrefFor } from '../app/route.ts'
 import { Face } from '../common/Person.tsx'
 import { HOME_ID, marksOf } from '../common/personColour.ts'
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { usePeopleList } from '../common/usePeopleList.ts'
-import { COLUMNS, type Column, type TicketData } from '../home/board.ts'
+import { COLUMNS, type Column, nomineeTickets, type TicketData } from '../home/board.ts'
 import { go } from '../home/go.ts'
 import { RecentCard } from '../home/RecentCard.tsx'
 import { Ticket } from '../home/Ticket.tsx'
 import { useBoard } from '../home/useBoard.ts'
 import { useTicketFlow } from '../home/useTicketFlow.ts'
 import { ChecklistDialog } from './ChecklistDialog.tsx'
-import { paperWords, titleOf } from './paperWords.ts'
+import { PaperDetails } from './PaperDetails.tsx'
+import { paperLine, titleOf } from './paperWords.ts'
 import { useSummary } from './useSummary.ts'
 
 const NO_PDF = 'No What we have page yet. It is written after the next filing or tonight.'
+
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+      target.closest('dialog') !== null)
+  )
+}
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
@@ -44,9 +55,13 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
   const mine: TicketData[] =
     board === null
       ? []
-      : COLUMNS.flatMap(({ id: column }) => board[column]).filter(
-          (t) => t.owners.includes(id) && !tickets.gone.has(t.key),
-        )
+      : [
+          ...COLUMNS.flatMap(({ id: column }) => board[column]).filter((t) =>
+            t.owners.includes(id),
+          ),
+          // A policy with no nominee found is read from this page's own summary.
+          ...(summary === null ? [] : nomineeTickets(summary)),
+        ].filter((t) => !tickets.gone.has(t.key))
   const needing = mine.filter((t) => !tickets.lines.has(t.key)).length
   const failing = [...new Set([...Object.keys(errors), ...Object.keys(notes)])] as Column[]
   const problem = failing.length > 0 ? (errors[failing[0]!] ?? notes[failing[0]!]) : undefined
@@ -56,6 +71,23 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
     rows: g.rows.filter((row) => row.document_id !== null),
   }))
   const paperCount = new Set(papers.flatMap((g) => g.rows.map((r) => r.document_id))).size
+  // [ and ] go to the previous and next person: the household's people, then Home papers.
+  useEffect(() => {
+    if (people === null) return
+    const order = [...people.map((p) => p.id), HOME_ID]
+    function onKey(event: KeyboardEvent): void {
+      if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return
+      if (event.key !== '[' && event.key !== ']') return
+      const at = order.indexOf(id)
+      const next = order[at + (event.key === ']' ? 1 : -1)]
+      if (at === -1 || next === undefined) return
+      event.preventDefault()
+      navigate(hrefFor({ name: 'person', id: next }))
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [id, people])
+
   const pdf = pdfNote !== null && pdfNote.person === id ? pdfNote : null
 
   async function showPdf(): Promise<void> {
@@ -70,19 +102,6 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
     }
   }
 
-  if (people === null && peopleError !== null) {
-    return (
-      <div className="person-page home">
-        <h1 tabIndex={-1}>Papers</h1>
-        <p className="region-error" role="alert">
-          {peopleError}
-        </p>
-        <button type="button" className="b s" onClick={reloadPeople}>
-          Try again
-        </button>
-      </div>
-    )
-  }
   if (people !== null && mark === undefined) {
     return (
       <div className="person-page home">
@@ -116,6 +135,14 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
         <div className="pp-who">
           <h1 tabIndex={-1}>{id === HOME_ID ? 'Home papers' : (name ?? '')}</h1>
           <p className="pp-counts">{counts}</p>
+          {peopleError !== null && people === null && (
+            <p className="pp-people-error">
+              <span role="alert">The people could not be read. {peopleError}</span>{' '}
+              <button type="button" className="b s" onClick={reloadPeople}>
+                Try again
+              </button>
+            </p>
+          )}
         </div>
         <div className="pp-actions">
           {name !== null && (
@@ -149,7 +176,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
       )}
 
       <section className="pp-section" aria-labelledby="pp-attention">
-        <h2 id="pp-attention" className="secth">
+        <h2 id="pp-attention" className="secth" tabIndex={-1}>
           Needs attention
         </h2>
         {problem !== undefined && (
@@ -202,7 +229,6 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
       >
         {summary !== null && paperCount === 0 && <p className="col-empty">No papers yet.</p>}
         {summary !== null &&
-          mark !== undefined &&
           AREAS.map((area) => ({
             area,
             rows: papers.find((g) => g.area === area.id)?.rows ?? [],
@@ -224,10 +250,11 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
                         documentId: row.document_id!,
                         title: titleOf(row),
                         people: [id],
-                        when: paperWords(row, summary.generated),
+                        when: paperLine(row, summary.generated),
                       }}
-                      owners={[mark]}
+                      owners={mark === undefined ? [] : [mark]}
                       dim={false}
+                      extra={<PaperDetails row={row} />}
                     />
                   ))}
                 </ul>
