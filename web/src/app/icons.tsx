@@ -100,6 +100,12 @@ const PATHS = {
   right: <path d="m9 6 6 6-6 6" />,
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  bell: (
+    <>
+      <path d="M10.3 21a2 2 0 0 0 3.4 0" />
+      <path d="M4 17h16c-1.4-1.4-2-3-2-8a6 6 0 0 0-12 0c0 5-.6 6.600-2 8z" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof PATHS

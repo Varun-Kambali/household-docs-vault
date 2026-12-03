@@ -48,9 +48,9 @@ function api(replies: Replies = {}) {
 // The list calls a screen made. The sidebar reads the whole vault once, as the first call, for its
 // counts; that one is not the screen's.
 const lists = (calls: Call[]) => {
-  const all = calls.filter((c) => c.path === '/v1/search/list')
+  // The app's own read of the whole vault (for the sidebar and the palette) is not a screen's list.
   const whole = JSON.stringify({ query: toQueryIn(EMPTY_LIST) })
-  return JSON.stringify(all[0]?.body) === whole ? all.slice(1) : all
+  return calls.filter((c) => c.path === '/v1/search/list' && JSON.stringify(c.body) !== whole)
 }
 const searches = (calls: Call[]) => calls.filter((c) => c.path === '/v1/search')
 

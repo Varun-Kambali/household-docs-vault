@@ -115,4 +115,14 @@ describe('tokens.css', () => {
     expect(light('--stagger')).toBe('40ms')
     expect(light('--color-scrim')).toBeDefined()
   })
+
+  test('the palette is 620 px wide, 96 px down, and opens in 280 ms with rows 24 ms apart', () => {
+    expect(light('--palette-width')).toBe('38.75rem')
+    expect(light('--palette-top')).toBe('6rem')
+    expect(light('--dur-palette')).toBe('280ms')
+    expect(light('--dur-palette-out')).toBe('180ms')
+    expect(light('--palette-row-delay')).toBe('60ms')
+    expect(light('--palette-row-stagger')).toBe('24ms')
+    expect(light('--shadow-palette')).toContain('0 24px 60px')
+  })
 })

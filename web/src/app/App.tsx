@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { AREAS } from './areas.ts'
+import { Palette } from './Palette.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { Toolbar } from './Toolbar.tsx'
 import { DueRefresh } from './DueRefresh.ts'
 import { usePersonMarks } from '../common/personColour.ts'
 import { navigate, useRoute } from './location.ts'
-import { hrefFor } from './route.ts'
 import {
   AreaScreen,
   ComingScreen,
@@ -19,6 +19,7 @@ import {
   SearchScreen,
 } from './screens.tsx'
 import { useComingCount } from './useComingCount.ts'
+import { useCounts } from './useCounts.ts'
 import { useInboxCount } from './useInboxCount.ts'
 import { useScrolled } from './useScrolled.ts'
 
@@ -31,7 +32,8 @@ export function App() {
   const route = useRoute()
   const marks = usePersonMarks()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [focusTick, setFocusTick] = useState(0)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [origin, setOrigin] = useState<DOMRect | null>(null)
   const [countsRound, setCountsRound] = useState(0)
   const { count: waiting, refresh: refreshInbox } = useInboxCount()
   // Anything the Inbox changes (a filing, an undo) can change the sidebar's paper counts too.
@@ -40,10 +42,12 @@ export function App() {
     setCountsRound((n) => n + 1)
   }, [refreshInbox])
   const { count: due, refresh: refreshDue } = useComingCount()
+  const counts = useCounts(countsRound)
   const [spot, setSpot] = useState<string | null>(null)
   const main = useRef<HTMLElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
+  const searchBox = useRef<HTMLButtonElement>(null)
   const scrolled = useScrolled(scroller)
   const firstRoute = useRef(true)
 
@@ -65,25 +69,41 @@ export function App() {
       main.current?.querySelector('h1')?.focus()
   }, [screen])
 
-  // Until the command palette, search is its own screen: go there and put the cursor in the box.
-  const openSearch = useCallback(() => {
-    navigate(hrefFor({ name: 'search', q: '' }))
-    setFocusTick((tick) => tick + 1)
+  // The palette grows out of the search box; on a phone with the box hidden it opens in place.
+  const openPalette = useCallback(() => {
+    const box = searchBox.current?.getBoundingClientRect()
+    setOrigin(box !== undefined && box.width > 0 ? box : null)
+    setPaletteOpen(true)
     setMenuOpen(false)
   }, [])
+  const closePalette = useCallback(() => setPaletteOpen(false), [])
+  // The box is inside `.window-main`, which stays inert until the palette's close is drawn, so the
+  // focus goes back in an effect, not in the click or key that closed it. If the keyboard has
+  // already gone to a new screen's title, it stays there.
+  const wasPalette = useRef(false)
+  useEffect(() => {
+    if (wasPalette.current && !paletteOpen) {
+      const at = document.activeElement
+      if (at === null || at === document.body || document.querySelector('.pal')?.contains(at))
+        searchBox.current?.focus()
+    }
+    wasPalette.current = paletteOpen
+  }, [paletteOpen])
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
       if (event.key === 'Escape') setMenuOpen(false)
-      const quick =
-        (event.key === '/' && !isTyping(event.target)) ||
-        (event.key === 'k' && (event.metaKey || event.ctrlKey))
-      if (!quick) return
-      event.preventDefault()
-      openSearch()
+      if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault()
+        if (paletteOpen) closePalette()
+        else openPalette()
+      } else if (event.key === '/' && !isTyping(event.target) && !paletteOpen) {
+        event.preventDefault()
+        openPalette()
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [openSearch])
+  }, [paletteOpen, openPalette, closePalette])
 
   // An old address is swapped for its new one, so Back does not return to it.
   const redirectTo = route.name === 'redirect' ? route.to : null
@@ -141,7 +161,7 @@ export function App() {
 
   return (
     <div className="shell">
-      <a className="skip" href="#main">
+      <a className="skip" href="#main" inert={paletteOpen}>
         Skip to the page
       </a>
       <Sidebar
@@ -152,25 +172,28 @@ export function App() {
         waiting={waiting}
         due={due}
         countsRound={countsRound}
+        counts={counts}
+        inert={paletteOpen}
       />
       {menuOpen && <div className="scrim" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
-      <div className="window-main" ref={scroller} inert={menuOpen}>
+      <div className="window-main" ref={scroller} inert={menuOpen || paletteOpen}>
         <Toolbar
           title={toolbarTitle}
           scrolled={scrolled}
           menuOpen={menuOpen}
-          onSearch={openSearch}
+          onSearch={openPalette}
+          searchRef={searchBox}
           onMenu={() => setMenuOpen((open) => !open)}
           menuRef={menuButton}
         />
         <DueRefresh.Provider value={refreshDue}>
           <main id="main" ref={main} className="main" data-spot={spot ?? undefined}>
             {route.name === 'search' && (
-              <SearchScreen q={route.q} list={route.list} focusTick={focusTick} />
+              <SearchScreen q={route.q} list={route.list} focusTick={0} />
             )}
             {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
             {route.name === 'coming' && <ComingScreen onChanged={refreshDue} />}
-            {route.name === 'home' && <HomeScreen focusTick={focusTick} />}
+            {route.name === 'home' && <HomeScreen focusTick={0} />}
             {route.name === 'person' && <PersonScreen id={route.id} />}
             {route.name === 'area' && <AreaScreen area={route.area} list={route.list} />}
             {route.name === 'doc' && (
@@ -180,6 +203,7 @@ export function App() {
           </main>
         </DueRefresh.Provider>
       </div>
+      <Palette open={paletteOpen} onClose={closePalette} origin={origin} counts={counts} />
     </div>
   )
 }

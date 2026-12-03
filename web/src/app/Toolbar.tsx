@@ -13,6 +13,7 @@ export function Toolbar({
   onSearch,
   onMenu,
   menuRef,
+  searchRef,
 }: {
   title: string
   scrolled: boolean
@@ -21,6 +22,8 @@ export function Toolbar({
   onMenu: () => void
   // So the app can put the keyboard back on the button when the sheet closes.
   menuRef?: Ref<HTMLButtonElement>
+  // So the app can measure the box the palette grows from, and give the focus back to it.
+  searchRef?: Ref<HTMLButtonElement>
 }) {
   return (
     <header className="toolbar" data-scrolled={scrolled}>
@@ -57,8 +60,10 @@ export function Toolbar({
         {title}
       </span>
       <button
+        ref={searchRef}
         type="button"
         className="tool-search"
+        aria-haspopup="dialog"
         aria-keyshortcuts="Meta+K Control+K"
         onClick={onSearch}
       >

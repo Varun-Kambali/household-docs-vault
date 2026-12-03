@@ -1,0 +1,193 @@
+/* The command palette, over a scrim. It grows out of the search box (Palette.tsx moves it with a
+ * transform); here are its place and look. Motion is transform and opacity only. */
+.pal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--color-scrim);
+  animation: pal-fade var(--dur-short) var(--ease) both;
+}
+
+.pal-scrim[data-leaving='true'] {
+  animation: pal-fade var(--dur-micro) var(--ease) reverse both;
+}
+
+@keyframes pal-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.pal {
+  position: fixed;
+  z-index: 41;
+  top: var(--palette-top);
+  inset-inline: 0;
+  width: var(--palette-width);
+  max-width: calc(100% - 2 * var(--space-3));
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--palette-top) - var(--space-4));
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+  background: var(--color-raised);
+  box-shadow: var(--shadow-palette);
+  transform-origin: top left;
+}
+
+.pal-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-faint);
+}
+
+.pal-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-body);
+}
+
+/* The field's focus is the palette's own ring, drawn round the whole field, not the input. */
+.pal-field input:focus-visible {
+  outline: none;
+}
+
+.pal-field:has(input:focus-visible) {
+  outline: var(--outline-width) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--outline-width));
+}
+
+.pal-field kbd,
+.pal-field .ic {
+  flex: none;
+}
+
+.pal-field kbd {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+}
+
+.pal-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: var(--space-2);
+}
+
+.pal-group {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+}
+
+.pal-label {
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text-faint);
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+
+.pal-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-height);
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  font-size: var(--text-body);
+  cursor: pointer;
+  animation: pal-row var(--dur-short) var(--ease) both;
+  animation-delay: calc(var(--palette-row-delay) + var(--i) * var(--palette-row-stagger));
+}
+
+@keyframes pal-row {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-1));
+  }
+}
+
+.pal-row.sel {
+  background: var(--color-brand-tint);
+  outline: var(--outline-width) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--outline-width));
+}
+
+.pal-row .ic {
+  flex: none;
+  width: var(--icon-row);
+  height: var(--icon-row);
+  color: var(--color-text-muted);
+}
+
+.pal-row .tile .ic {
+  width: var(--icon-tile);
+  height: var(--icon-tile);
+  color: var(--tile-ink);
+}
+
+.pal-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pal-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+  padding-inline-start: var(--space-3);
+  color: var(--color-text-faint);
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+
+.pal-note {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+
+.pal-foot {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-faint);
+  font-size: var(--text-caption);
+}
+
+@media (max-width: 47.5rem) {
+  .pal {
+    inset-inline: var(--space-3);
+    width: auto;
+    max-width: none;
+  }
+
+  .pal-foot {
+    display: none;
+  }
+
+  .pal-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pal-row,
+  .pal-scrim {
+    animation: none;
+  }
+}
