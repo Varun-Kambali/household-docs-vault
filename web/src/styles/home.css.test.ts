@@ -1,0 +1,29 @@
+/// <reference types="node" />
+// Home's stylesheet loads on every screen, so a bare class name in it (`.gap`, `.key`, `.page`)
+// would restyle whatever else uses that name. Every selector has to start at Home's root.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+
+const css = readFileSync(join(import.meta.dirname, 'home.css'), 'utf8').replace(
+  /\/\*[\s\S]*?\*\//g,
+  '',
+)
+
+function selectors(): string[] {
+  const found: string[] = []
+  for (const match of css.matchAll(/([^{}]+)\{/g)) {
+    const head = match[1]!.trim()
+    if (head.startsWith('@')) continue
+    // A declaration block may hold `;`-ended lines before a nested `{`: none here, so the head is whole.
+    for (const part of head.split(',')) found.push(part.trim())
+  }
+  return found
+}
+
+test('every selector in home.css sits under the Home root', () => {
+  const list = selectors()
+  expect(list.length).toBeGreaterThan(20)
+  const loose = list.filter((s) => s !== '.home' && !s.startsWith('.home '))
+  expect(loose).toEqual([])
+})

@@ -51,6 +51,7 @@ const themed = [
   '--color-brand-soft',
   '--color-brand-tint',
   '--color-on-person',
+  '--band-opacity',
   ...STATUSES.flatMap((s) => [`--color-${s}`, `--color-${s}-ink`, `--color-${s}-soft`]),
   ...PERSONS.map((n) => `--color-person-${n}`),
   ...AREAS.flatMap((a) => [`--color-area-${a.id}`, `--color-area-${a.id}-ink`]),
@@ -58,6 +59,8 @@ const themed = [
 
 const fixed = [
   '--color-paper',
+  '--color-page',
+  '--color-page-line',
   '--ease',
   '--dur-micro',
   '--dur-short',
@@ -124,5 +127,16 @@ describe('tokens.css', () => {
     expect(light('--palette-row-delay')).toBe('60ms')
     expect(light('--palette-row-stagger')).toBe('24ms')
     expect(light('--shadow-palette')).toContain('0 24px 60px')
+  })
+
+  test('Home sizes: a 168 px band, 232 px columns, a 0.32 fade, and a quieter photo in dark', () => {
+    expect(light('--band-height')).toBe('10.5rem')
+    expect(light('--column-min')).toBe('14.5rem')
+    expect(light('--text-hello')).toBe('1.875rem')
+    expect(light('--opacity-dim')).toBe('0.32')
+    expect(light('--band-opacity')).toBe('0.6')
+    expect(dark('--band-opacity')).toBe('0.25')
+    for (const name of ['--preview-height', '--thumb-height', '--size-chip', '--bar-height'])
+      expect(light(name)).toBeDefined()
   })
 })

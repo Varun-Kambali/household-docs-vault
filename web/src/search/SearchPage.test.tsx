@@ -68,7 +68,7 @@ beforeEach(() => {
       readText: () => Promise.resolve(written.at(-1) ?? ''),
     },
   })
-  open('/')
+  open('/search')
 })
 afterEach(() => {
   vi.useRealTimers()

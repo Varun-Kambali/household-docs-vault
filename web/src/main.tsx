@@ -14,6 +14,7 @@ import './styles/inbox.css'
 import './styles/coming.css'
 import './styles/have.css'
 import './styles/person.css'
+import './styles/home.css'
 
 const root = document.getElementById('root')
 if (root === null) throw new Error('index.html has no #root')
