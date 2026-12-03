@@ -93,7 +93,9 @@ def test_note_text_is_never_logged(search_client, filed_ids, caplog):
     search_client.put(url(filed_ids[0]), json={"paper": "secretive cupboard", "login": "hint-xyz"})
     search_client.put(url(filed_ids[0]), json={"paper": "4111 1111 1111 1111", "login": ""})
     assert "secretive" not in caplog.text and "hint-xyz" not in caplog.text
-    assert "4111" not in caplog.text
+    # Look for the number with its space: the document id in the logged URL is random hex
+    # and can contain "4111" on its own.
+    assert "4111 1111" not in caplog.text
 
 
 @pytest.mark.parametrize("doc", [0, 1, 2])
