@@ -136,6 +136,7 @@
 .home .bar span {
   min-width: 0;
   border-radius: var(--radius-control);
+  cursor: pointer;
 }
 
 .home .bar-answer,
@@ -249,6 +250,9 @@
 /* The board */
 
 .home .board {
+  /* A swiped ticket leaves sideways; clip, unlike hidden, keeps the headers sticky. */
+  overflow-x: clip;
+  overflow-clip-margin: var(--space-1);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--column-min), 1fr));
   gap: var(--space-4);
@@ -347,10 +351,24 @@
   color: var(--color-danger);
 }
 
-/* A ticket and a card fade when the Spotlight is on someone else. */
-.home .slot,
+/* A ticket and a card fade when the Spotlight is on someone else. A ticket's space also closes
+   once its line has been shown: the row shrinks to nothing, taking the column's gap with it. */
 .home .file-item {
   transition: opacity var(--dur-micro) var(--ease);
+}
+
+.home .slot {
+  transition: opacity var(--dur-micro) var(--ease);
+}
+
+/* The line fades; the slot is then taken out and the tickets below slide up (see HomePage). */
+.home .slot[data-closing] {
+  opacity: 0;
+  transition-duration: var(--dur-short);
+}
+
+.home .stage {
+  position: relative;
 }
 
 .home [data-dim] {
@@ -358,10 +376,193 @@
 }
 
 .home .tk {
+  position: relative;
   overflow: hidden;
   background: var(--color-raised);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
+  /* The swipe moves the card by --dx and --turn; the page scrolls up and down under a finger. */
+  touch-action: pan-y;
+  transform: translateX(var(--dx, 0)) rotate(var(--turn, 0deg));
+  transition:
+    transform var(--dur-short) var(--ease),
+    opacity var(--dur-short) var(--ease);
+}
+
+.home .tk[data-drag] {
+  transition: none;
+  user-select: none;
+}
+
+.home .tk[data-fling='right'] {
+  transform: translateX(var(--fling-distance)) rotate(var(--fling-turn));
+  opacity: 0;
+}
+
+.home .tk[data-fling='left'] {
+  transform: translateX(calc(var(--fling-distance) * -1)) rotate(calc(var(--fling-turn) * -1));
+  opacity: 0;
+}
+
+/* What is under a ticket that is being dragged: the word for where it is going. */
+.home .under {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-panel);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-strong);
+  opacity: 0;
+  transition: opacity var(--dur-micro) var(--ease);
+}
+
+.home .stage:has(.tk[data-swipe]) .under {
+  opacity: 1;
+}
+
+.home .stage:has(.tk[data-swipe='right']) .under {
+  background: var(--color-done-soft);
+  color: var(--color-done-ink);
+}
+
+.home .stage:has(.tk[data-swipe='left']) .under {
+  background: var(--color-due-soft);
+  color: var(--color-due-ink);
+}
+
+.home .stage:has(.tk[data-swipe='right']) .under-left,
+.home .stage:has(.tk[data-swipe='left']) .under-right {
+  visibility: hidden;
+}
+
+.home .stage:has(.tk[data-armed]) .under span {
+  text-decoration: underline;
+}
+
+/* What a ticket leaves behind: a dashed line, the stamp and Undo. */
+.home .left {
+  position: relative;
+  min-height: var(--line-min-height);
+  padding: var(--space-3);
+  overflow: hidden;
+  border: var(--stroke-tree) dashed;
+  border-radius: var(--radius-panel);
+  font-size: var(--text-caption);
+}
+
+.home .left[data-kind='done'] {
+  border-color: var(--color-done);
+  background: var(--color-done-soft);
+}
+
+.home .left[data-kind='snooze'] {
+  border-color: var(--color-due);
+  background: var(--color-due-soft);
+}
+
+.home .left[data-kind='unneeded'] {
+  border-color: var(--color-missing);
+  background: var(--color-missing-soft);
+}
+
+.home .left .txt {
+  position: relative;
+  z-index: 1;
+}
+
+.home .left[data-kind='done'] .txt,
+.home .left[data-kind='snooze'] .txt {
+  max-width: 60%;
+}
+
+.home .left output {
+  display: block;
+}
+
+.home .left s {
+  color: var(--color-text-muted);
+}
+
+.home .left .u {
+  margin-block-start: var(--space-2);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+
+.home .left .u:hover {
+  text-decoration: underline;
+}
+
+.home .left .u[aria-disabled='true'] {
+  opacity: var(--opacity-dim);
+  cursor: default;
+}
+
+.home .stamp {
+  position: absolute;
+  inset-inline-end: var(--space-3);
+  inset-block-start: 50%;
+  padding: var(--space-1) var(--space-2);
+  border: var(--stroke-hollow) solid;
+  border-radius: var(--radius-control);
+  font-weight: var(--weight-strong);
+  line-height: var(--text-caption-line);
+  letter-spacing: var(--tracking-stamp);
+  text-align: center;
+  transform: translateY(-50%) rotate(var(--stamp-turn));
+  animation: stamp var(--dur-short) var(--ease) both;
+}
+
+.home .stamp small {
+  display: block;
+  font-size: var(--text-caption);
+  letter-spacing: 0;
+}
+
+.home .left[data-kind='done'] .stamp {
+  border-color: var(--color-done);
+  color: var(--color-done-ink);
+}
+
+.home .left[data-kind='snooze'] .stamp {
+  border-color: var(--color-due);
+  color: var(--color-due-ink);
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) rotate(var(--stamp-turn)) scale(var(--stamp-scale));
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(-50%) rotate(var(--stamp-turn)) scale(1);
+  }
+}
+
+/* What went wrong with the last action, under the ticket it was for. */
+.home .tk-problem {
+  margin-block-start: var(--space-2);
+  color: var(--color-danger);
+  font-size: var(--text-caption);
+}
+
+/* A ticket that is flung does not move when motion is reduced; it is replaced by its line. */
+@media (prefers-reduced-motion: reduce) {
+  .home .tk[data-fling] {
+    transform: none;
+    opacity: 1;
+  }
 }
 
 .home .tk .pv {

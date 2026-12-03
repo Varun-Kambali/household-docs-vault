@@ -2,17 +2,18 @@
 // Pointing at a person in the sidebar fades everything that is not theirs (`spot`, passed down by
 // the app); clicking a face keeps only theirs until it is cleared. Nothing here is a search box:
 // the toolbar's box opens the palette.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { NamedDot } from '../common/Person.tsx'
 import { type PersonMark, usePersonMarks } from '../common/personColour.ts'
-import { type Column, COLUMNS, counts } from './board.ts'
+import { type Column, COLUMNS, type Counts, type TicketData } from './board.ts'
 import { Faces } from './Faces.tsx'
 import { RecentCard } from './RecentCard.tsx'
 import { Summary } from './Summary.tsx'
 import { Ticket } from './Ticket.tsx'
 import { useBoard } from './useBoard.ts'
 import { useRecent } from './useRecent.ts'
+import { useTicketActions } from './useTicketActions.ts'
 
 const FLASH_MS = 700
 
@@ -23,11 +24,69 @@ function dayWords(now: Date): { day: string; date: string } {
   }
 }
 
-export function HomePage({ spot }: { spot: string | null }) {
+// The first control of the next ticket in the column; with none, the column's heading. It is only
+// moved when the keyboard was on the ticket whose line is closing.
+function moveOnFrom(key: string): void {
+  const slot = [...document.querySelectorAll<HTMLElement>('.home [data-ticket]')].find(
+    (el) => el.dataset.ticket === key,
+  )
+  if (slot === undefined || !slot.contains(document.activeElement)) return
+  let next = slot.nextElementSibling
+  while (next !== null && next.querySelector('.left') !== null) next = next.nextElementSibling
+  const target =
+    next?.querySelector<HTMLElement>('.act a, .act button') ??
+    next?.querySelector<HTMLElement>('.ti a')
+  const heading = slot.closest('section')?.querySelector<HTMLElement>('h3')
+  ;(target ?? heading)?.focus()
+}
+
+// The tickets below a slot that is about to leave, and how far they will move up. Once the slot is
+// gone they start where they were and slide to their place, so the space closes by transform
+// alone. With reduced motion they just move.
+type Below = { moving: HTMLElement[]; by: number }
+
+function measureBelow(key: string): Below | null {
+  const slot = [...document.querySelectorAll<HTMLElement>('.home [data-ticket]')].find(
+    (el) => el.dataset.ticket === key,
+  )
+  const next = slot?.nextElementSibling
+  if (slot === undefined || !(next instanceof HTMLElement)) return null
+  const moving: HTMLElement[] = []
+  for (let el: Element | null = next; el instanceof HTMLElement; el = el.nextElementSibling)
+    moving.push(el)
+  return { moving, by: next.getBoundingClientRect().top - slot.getBoundingClientRect().top }
+}
+
+function slideUp({ moving, by }: Below): void {
+  const calm =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (calm || by === 0) return
+  for (const el of moving) {
+    el.style.transition = 'none'
+    el.style.transform = `translateY(${by}px)`
+  }
+  void document.body.offsetHeight // the start is drawn before the slide
+  for (const el of moving) {
+    el.style.transition = 'transform var(--dur-short) var(--ease)'
+    el.style.transform = ''
+    el.addEventListener('transitionend', () => (el.style.transition = ''), { once: true })
+  }
+}
+
+export function HomePage({ spot, onChanged }: { spot: string | null; onChanged?: () => void }) {
   const marks = usePersonMarks()
   // The day is read once, when Home opens.
   const [now] = useState(() => dayWords(new Date()))
-  const { board, errors, retry, busy } = useBoard()
+  const { board, errors, notes, retry, busy } = useBoard()
+  const below = useRef<Below | null>(null)
+  const tickets = useTicketActions({
+    onClosing: moveOnFrom,
+    onRemoving: (key) => {
+      below.current = measureBelow(key)
+    },
+    onChanged: () => onChanged?.(),
+  })
   const { recent, error: recentError, loading: recentBusy, retry: retryRecent } = useRecent()
   const [picked, setPicked] = useState<string | null>(null)
   const [flash, setFlash] = useState<Column | null>(null)
@@ -50,12 +109,29 @@ export function HomePage({ spot }: { spot: string | null }) {
     return () => document.removeEventListener('keydown', onKey)
   }, [picked])
 
+  const removed = tickets.gone
+  useLayoutEffect(() => {
+    if (below.current === null) return
+    slideUp(below.current)
+    below.current = null
+    // Runs when a ticket has left the page; `removed` only says that one has.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [removed])
+
   useEffect(() => {
     const target = refocusRef.current
     if (target === null) return
-    const failed = target === 'recent' ? recentError !== null : errors[target] !== undefined
+    const failed =
+      target === 'recent'
+        ? recentError !== null
+        : errors[target] !== undefined || notes[target] !== undefined
     const loading = target === 'recent' ? recentBusy : busy[target] === true
-    if (failed || loading) return
+    if (loading) return
+    if (failed) {
+      // The read failed again: the button is still there, and a later read must not take the focus.
+      refocusRef.current = null
+      return
+    }
     document.getElementById(target === 'recent' ? 'home-recent' : `home-col-${target}`)?.focus()
     refocusRef.current = null
   })
@@ -97,7 +173,20 @@ export function HomePage({ spot }: { spot: string | null }) {
     faces.current?.querySelector<HTMLElement>(`[data-person="${CSS.escape(id ?? '')}"]`)?.focus()
   }
 
-  const total = board === null ? null : counts(board)
+  // What is on the page: this person's (when a face is picked), and not what was already dealt
+  // with. A ticket that left a line behind no longer needs anyone, so the counts have dropped.
+  const live = (ticket: TicketData): boolean =>
+    keeps(ticket.owners) && !tickets.gone.has(ticket.key)
+  const needing = (ticket: TicketData): boolean => live(ticket) && !tickets.lines.has(ticket.key)
+  const total: Counts | null =
+    board === null
+      ? null
+      : {
+          answer: board.answer.filter(needing).length,
+          due: board.due.filter(needing).length,
+          expired: board.expired.filter(needing).length,
+          missing: board.missing.filter(needing).length,
+        }
   const cards = recent?.cards.filter((card) => keeps(card.people)) ?? []
 
   return (
@@ -122,7 +211,13 @@ export function HomePage({ spot }: { spot: string | null }) {
         </output>
       )}
       {total !== null && (
-        <Summary counts={total} errors={errors} filed={recent?.filedThisWeek ?? null} onGo={go} />
+        <Summary
+          counts={total}
+          errors={errors}
+          partial={Object.keys(notes) as Column[]}
+          filed={recent?.filedThisWeek ?? null}
+          onGo={go}
+        />
       )}
       <h2 className="secth">Needs you</h2>
       {board === null ? (
@@ -132,9 +227,9 @@ export function HomePage({ spot }: { spot: string | null }) {
       ) : (
         <div className="board">
           {COLUMNS.map(({ id, title, empty }) => {
-            const all = board[id]
-            const shown = all.filter((t) => keeps(t.owners))
+            const shown = board[id].filter(live)
             const failure = errors[id]
+            const note = notes[id]
             return (
               <section
                 key={id}
@@ -150,7 +245,7 @@ export function HomePage({ spot }: { spot: string | null }) {
                   <h3 id={`home-col-${id}`} tabIndex={-1}>
                     {title}
                   </h3>
-                  <span className="c">{failure === undefined ? shown.length : ''}</span>
+                  <span className="c">{failure === undefined ? (total?.[id] ?? 0) : ''}</span>
                 </div>
                 {failure !== undefined ? (
                   <div className="col-error">
@@ -166,21 +261,46 @@ export function HomePage({ spot }: { spot: string | null }) {
                       Try again
                     </button>
                   </div>
-                ) : shown.length === 0 ? (
-                  <p className="col-empty">
-                    {named === undefined ? empty : `Nothing for ${named.short} here.`}
-                  </p>
                 ) : (
-                  <ul>
-                    {shown.map((ticket) => (
-                      <Ticket
-                        key={ticket.key}
-                        ticket={ticket}
-                        owners={owned(ticket.owners)}
-                        dim={fades(ticket.owners)}
-                      />
-                    ))}
-                  </ul>
+                  <>
+                    {note !== undefined && (
+                      <div className="col-error">
+                        <p role="alert">Reminders could not be read. {note}</p>
+                        <button
+                          type="button"
+                          className="b s"
+                          aria-disabled={busy[id] === true || undefined}
+                          onClick={() => {
+                            if (busy[id] !== true) again(id)
+                          }}
+                        >
+                          Try again
+                        </button>
+                      </div>
+                    )}
+                    {shown.length === 0 ? (
+                      <p className="col-empty">
+                        {named === undefined ? empty : `Nothing for ${named.short} here.`}
+                      </p>
+                    ) : (
+                      <ul>
+                        {shown.map((ticket) => (
+                          <Ticket
+                            key={ticket.key}
+                            ticket={ticket}
+                            owners={owned(ticket.owners)}
+                            dim={fades(ticket.owners)}
+                            line={tickets.lines.get(ticket.key)}
+                            busy={tickets.busy.has(ticket.key)}
+                            problem={tickets.problems.get(ticket.key)}
+                            flung={tickets.flung.get(ticket.key)}
+                            onAct={tickets.act}
+                            onUndo={tickets.undo}
+                          />
+                        ))}
+                      </ul>
+                    )}
+                  </>
                 )}
               </section>
             )

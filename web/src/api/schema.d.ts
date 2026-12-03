@@ -777,6 +777,8 @@ export interface components {
     ComingUpOut: {
       /** Count Due Now */
       count_due_now: number
+      /** Handled Documents */
+      handled_documents: string[]
       /** Reminders */
       reminders: components['schemas']['ReminderOut'][]
     }

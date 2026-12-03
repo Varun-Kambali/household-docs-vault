@@ -42,6 +42,11 @@ export function App() {
     setCountsRound((n) => n + 1)
   }, [refreshInbox])
   const { count: due, refresh: refreshDue } = useComingCount()
+  // Home acts on reminders and checklists: the sidebar's due count and paper counts follow.
+  const homeChanged = useCallback(() => {
+    refresh()
+    refreshDue()
+  }, [refresh, refreshDue])
   const counts = useCounts(countsRound)
   const [spot, setSpot] = useState<string | null>(null)
   const main = useRef<HTMLElement>(null)
@@ -191,7 +196,7 @@ export function App() {
             {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
             {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
             {route.name === 'coming' && <ComingScreen onChanged={refreshDue} />}
-            {route.name === 'home' && <HomeScreen spot={spot} />}
+            {route.name === 'home' && <HomeScreen spot={spot} onChanged={homeChanged} />}
             {route.name === 'person' && <PersonScreen id={route.id} />}
             {route.name === 'area' && <AreaScreen area={route.area} list={route.list} />}
             {route.name === 'doc' && (

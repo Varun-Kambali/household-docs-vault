@@ -283,3 +283,15 @@ def test_remind_me_again_after_remove_brings_the_reminder_back(client):
     assert key in [r["key"] for r in coming(client, days=365)["reminders"]]
     third = client.post("/v1/reminders", json=body).json()
     assert third["created"] is False  # a live one is still "already set"
+
+
+def test_coming_up_names_the_documents_whose_reminder_was_handled(client):
+    key = renewals(coming(client))[0]["key"]
+    assert coming(client)["handled_documents"] == []
+    client.post(f"/v1/reminders/{key}/done")
+    assert coming(client)["handled_documents"] == [HEALTH]
+    client.delete(f"/v1/reminders/{key}/state")
+    assert coming(client)["handled_documents"] == []
+    # snoozed to a later day counts; once that day comes the reminder is listed again
+    client.post(f"/v1/reminders/{key}/snooze", json={"until": "2026-11-25"})
+    assert coming(client)["handled_documents"] == [HEALTH]

@@ -13,7 +13,7 @@ import {
 import { buildBoard, counts, headline } from './board.ts'
 
 const TODAY = '2026-11-29'
-const NO_REMINDERS = { reminders: [], count_due_now: 0 }
+const NO_REMINDERS = { reminders: [], count_due_now: 0, handled_documents: [] }
 
 function board(over: Partial<Parameters<typeof buildBoard>[0]> = {}) {
   return buildBoard({
@@ -30,6 +30,7 @@ describe('buildBoard', () => {
     const result = board({
       coming: {
         count_due_now: 2,
+        handled_documents: [],
         reminders: [
           reminder({ key: 'a', due: TODAY, title: 'Renew passport' }),
           reminder({ key: 'b', due: '2026-12-20', title: 'Pay premium' }),
@@ -74,6 +75,7 @@ describe('buildBoard', () => {
       summaries: new Map([['p1', summary()]]),
       coming: {
         count_due_now: 1,
+        handled_documents: [],
         reminders: [
           reminder({
             key: 'pp',
@@ -85,6 +87,18 @@ describe('buildBoard', () => {
       },
     })
     expect(result.expired.map((t) => t.title)).toEqual(['Renew passport'])
+  })
+
+  test('an expired row whose reminder was marked done or snoozed is left out', () => {
+    const result = board({
+      summaries: new Map([['p1', summary()]]),
+      coming: { reminders: [], count_due_now: 0, handled_documents: ['doc-pp'] },
+    })
+    expect(result.expired).toEqual([])
+    // A paper that was not handled still shows.
+    expect(board({ summaries: new Map([['p1', summary()]]) }).expired.map((t) => t.title)).toEqual([
+      'Passport',
+    ])
   })
 
   test('a paper that two people hold is one expired ticket with both owners', () => {

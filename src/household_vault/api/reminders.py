@@ -29,6 +29,7 @@ from household_vault.reminders.compute import (
     Reminder,
     ReminderSettings,
     custom_key,
+    handled_documents,
     load_settings,
     reminders,
 )
@@ -102,6 +103,7 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
         return ComingUpOut(
             reminders=[reminder_out(r) for r in found],
             count_due_now=sum(r.fire <= now for r in found),
+            handled_documents=sorted(handled_documents(store, now, settings)),
         )
 
     @app.post("/v1/reminders/{key}/done", status_code=204)

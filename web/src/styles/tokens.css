@@ -222,6 +222,12 @@
   --page-line-head: 0.375rem; /* 6 px: the drawn heading */
   --opacity-dim: 0.32; /* what the Spotlight fades a paper to */
   --lift: -3px; /* a page rises this far when its card is pointed at */
+  --fling-distance: 27.5rem; /* 440 px: how far a swiped ticket leaves */
+  --fling-turn: 8deg; /* and how far it tips as it goes */
+  --stamp-turn: -8deg; /* the DONE and SNOOZED stamp sits a little crooked */
+  --stamp-scale: 1.5; /* and lands from this size */
+  --tracking-stamp: 0.08em;
+  --line-min-height: 5.75rem; /* 92 px: the line a ticket leaves behind */
 
   /* Motion: transform and opacity only. */
   --ease: cubic-bezier(0.16, 1, 0.3, 1);

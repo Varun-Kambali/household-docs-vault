@@ -14,7 +14,7 @@ function selectors(): string[] {
   const found: string[] = []
   for (const match of css.matchAll(/([^{}]+)\{/g)) {
     const head = match[1]!.trim()
-    if (head.startsWith('@')) continue
+    if (head.startsWith('@') || /^(from|to|\d+%)$/.test(head)) continue // at-rules and keyframe steps
     // A declaration block may hold `;`-ended lines before a nested `{`: none here, so the head is whole.
     for (const part of head.split(',')) found.push(part.trim())
   }
@@ -26,4 +26,14 @@ test('every selector in home.css sits under the Home root', () => {
   expect(list.length).toBeGreaterThan(20)
   const loose = list.filter((s) => s !== '.home' && !s.startsWith('.home '))
   expect(loose).toEqual([])
+})
+
+test('the board clips sideways overflow, so a flung ticket never scrolls the page', () => {
+  const rule = /\.home \.board \{([^}]*)\}/.exec(css)![1]!
+  expect(rule).toContain('overflow-x: clip')
+})
+
+test('the space of a closed ticket is not animated by layout', () => {
+  expect(css).not.toContain('grid-template-rows')
+  expect(css).not.toContain('margin-block-end: calc(var(--space-3) * -1)')
 })

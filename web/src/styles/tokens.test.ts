@@ -136,6 +136,13 @@ describe('tokens.css', () => {
     expect(light('--opacity-dim')).toBe('0.32')
     expect(light('--band-opacity')).toBe('0.6')
     expect(dark('--band-opacity')).toBe('0.25')
+    // The swipe, the stamp and the line a ticket leaves behind.
+    expect(light('--fling-distance')).toBe('27.5rem')
+    expect(light('--fling-turn')).toBe('8deg')
+    expect(light('--stamp-turn')).toBe('-8deg')
+    expect(light('--stamp-scale')).toBe('1.5')
+    expect(light('--tracking-stamp')).toBe('0.08em')
+    expect(light('--line-min-height')).toBe('5.75rem')
     for (const name of ['--preview-height', '--thumb-height', '--size-chip', '--bar-height'])
       expect(light(name)).toBeDefined()
   })

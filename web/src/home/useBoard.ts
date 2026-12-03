@@ -10,7 +10,7 @@ import { todayIso } from '../coming/dates.ts'
 import { type Board, type Column, buildBoard } from './board.ts'
 import { useRead } from './useRead.ts'
 
-const NO_REMINDERS: ComingUpOut = { reminders: [], count_due_now: 0 }
+const NO_REMINDERS: ComingUpOut = { reminders: [], count_due_now: 0, handled_documents: [] }
 
 async function readSummaries(signal: AbortSignal): Promise<Map<string, SummaryOut>> {
   const people = await api<PersonOut[]>('/v1/people', { signal })
@@ -24,7 +24,8 @@ async function readSummaries(signal: AbortSignal): Promise<Map<string, SummaryOu
 
 export function useBoard(): {
   board: Board | null
-  errors: Partial<Record<Column, string>>
+  errors: Partial<Record<Column, string>> // the column could not be drawn at all
+  notes: Partial<Record<Column, string>> // the column is drawn, but not all of it could be read
   retry: (column: Column) => void
   busy: Partial<Record<Column, boolean>> // a Try again is on its way
 } {
@@ -47,12 +48,15 @@ export function useBoard(): {
     [settled, needs.data, coming.data, summaries.data, today],
   )
 
-  const timing = coming.error ?? summaries.error
+  // The expired column holds the papers that expired (read with each person's What we have) and
+  // the reminders that are past. Without the reminders it still shows the papers, with a note.
   const errors: Partial<Record<Column, string>> = {
     ...(needs.error !== null && { answer: needs.error }),
     ...(coming.error !== null && { due: coming.error }),
-    ...(timing !== null && { expired: timing }),
-    ...(summaries.error !== null && { missing: summaries.error }),
+    ...(summaries.error !== null && { expired: summaries.error, missing: summaries.error }),
+  }
+  const notes: Partial<Record<Column, string>> = {
+    ...(coming.error !== null && summaries.error === null && { expired: coming.error }),
   }
 
   const reloadNeeds = needs.reload
@@ -77,5 +81,5 @@ export function useBoard(): {
     expired: coming.loading || summaries.loading,
     missing: summaries.loading,
   }
-  return { board, errors, retry, busy }
+  return { board, errors, notes, retry, busy }
 }
