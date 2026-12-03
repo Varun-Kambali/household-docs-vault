@@ -37,6 +37,7 @@ type World = {
   summaries?: Record<string, SummaryOut>
   activity?: ActivityOut[]
   rows?: RowOut[]
+  handled?: string[] // documents whose reminder was dealt with
   fail?: string[] // paths that answer with a refusal
   extra?: (call: Call) => ReturnType<Parameters<typeof stubApi>[0]>
 }
@@ -51,7 +52,13 @@ function serve(world: World = {}) {
     if (path === '/v1/people') return { body: world.people ?? FOUR }
     if (path === '/v1/needs-a-look') return { body: world.needs ?? [] }
     if (path === '/v1/coming-up')
-      return { body: { reminders: world.reminders ?? [], count_due_now: 0 } }
+      return {
+        body: {
+          reminders: world.reminders ?? [],
+          count_due_now: 0,
+          handled_documents: world.handled ?? [],
+        },
+      }
     if (path === '/v1/activity') return { body: world.activity ?? [] }
     if (path === '/v1/search/list') return { body: listOut({ rows: world.rows ?? [] }) }
     const read = /^\/v1\/people\/([^/]+)\/what-we-have$/.exec(path)
@@ -97,14 +104,16 @@ describe('the summary', () => {
     expect(await screen.findByText('Nothing needs you today')).toBeInTheDocument()
   })
 
-  test('filed this week counts activity entries that filed a paper in the last seven days', async () => {
+  test('filed this week counts filings of the last seven days whose paper is still in the list', async () => {
     const at = (day: string, over: Partial<ActivityOut> = {}) =>
       activityEntry({ time: `${day}T09:00:00+05:30`, ...over })
     serve({
+      rows: ['a', 'b', 'c'].map((id) => row({ document_id: `doc-${id}` })),
       activity: [
-        at('2026-11-29', { id: 9 }),
-        at('2026-11-23', { id: 8 }), // six days ago: in
-        at('2026-11-22', { id: 7 }), // seven days ago: out
+        at('2026-11-29', { id: 9, document_id: 'doc-a' }),
+        at('2026-11-29', { id: 10, document_id: 'doc-undone' }), // its paper is gone: not counted
+        at('2026-11-23', { id: 8, document_id: 'doc-b' }), // six days ago: in
+        at('2026-11-22', { id: 7, document_id: 'doc-c' }), // seven days ago: out
         at('2026-11-28', {
           id: 6,
           outcome: 'needs_a_look',
@@ -344,7 +353,7 @@ describe('links', () => {
     expect(window.location.pathname).toBe('/inbox')
   })
 
-  test('each column offers its two actions as links to where the work can be undone', async () => {
+  test('Answer, Replace and Add it are links to the Inbox; Done, Snooze and Not needed are buttons', async () => {
     serve({
       ...SIX,
       reminders: [
@@ -356,19 +365,21 @@ describe('links', () => {
     const href = (region: HTMLElement, name: string) =>
       within(region).getByRole('link', { name }).getAttribute('href')
     const due = await column('Due soon')
-    expect(href(due, 'Done: Renew vehicle insurance')).toBe('/coming-up')
-    expect(href(due, 'Snooze: Renew vehicle insurance')).toBe('/coming-up')
+    expect(within(due).getByRole('button', { name: 'Done: Renew vehicle insurance' })).toBeVisible()
+    expect(
+      within(due).getByRole('button', { name: 'Snooze: Renew vehicle insurance' }),
+    ).toBeVisible()
     const expired = await column('Expired')
     // A reminder can be snoozed; a paper that only expired cannot.
     expect(href(expired, 'Replace: Renew passport')).toBe('/inbox')
-    expect(href(expired, 'Snooze: Renew passport')).toBe('/coming-up')
+    expect(within(expired).getByRole('button', { name: 'Snooze: Renew passport' })).toBeVisible()
     expect(href(expired, 'Replace: Passport')).toBe('/inbox')
     expect(
-      within(expired).queryByRole('link', { name: 'Snooze: Passport' }),
+      within(expired).queryByRole('button', { name: 'Snooze: Passport' }),
     ).not.toBeInTheDocument()
     const missing = await column('Missing')
     expect(href(missing, 'Add it: PAN card')).toBe('/inbox')
-    expect(href(missing, 'Not needed: PAN card')).toBe('/people/p1')
+    expect(within(missing).getByRole('button', { name: 'Not needed: PAN card' })).toBeVisible()
     const answer = await column('Needs your answer')
     expect(within(answer).getAllByRole('link', { name: /Answer|Unlock/ })).toHaveLength(2)
     expect(within(answer).queryByRole('button')).not.toBeInTheDocument()
@@ -471,5 +482,105 @@ describe('reads that fail', () => {
     view.unmount()
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('carried from the Home review', () => {
+  test('the summary bar scrolls to a column with the mouse and stays hidden from a screen reader', async () => {
+    serve(SIX)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { container } = render(<HomePage spot={null} />)
+    await screen.findByText('6 things need you today')
+    const bar = container.querySelector('.bar')!
+    expect(bar).toHaveAttribute('aria-hidden', 'true')
+    expect(within(bar as HTMLElement).queryByRole('button')).not.toBeInTheDocument()
+    await user.click(bar.querySelector('.bar-due')!)
+    const [element] = vi.mocked(Element.prototype.scrollIntoView).mock.contexts
+    expect(element).toBe(await column('Due soon'))
+  })
+
+  test("with a face picked, the summary and the column counts are that person's and agree", async () => {
+    serve(SIX)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<HomePage spot={null} />)
+    await screen.findByText('6 things need you today')
+    await user.click(screen.getByRole('button', { name: "Only Kiran's papers" }))
+    // Kiran owns the vehicle insurance reminder and is a guess on the question.
+    expect(screen.getByRole('button', { name: '1 due soon' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '0 missing' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '0 expired' })).toBeInTheDocument()
+    expect(screen.getByText('1 thing needs you today')).toBeInTheDocument()
+    const missing = await column('Missing')
+    expect(missing.querySelector('.c')).toHaveTextContent('0')
+    expect((await column('Due soon')).querySelector('.c')).toHaveTextContent('1')
+  })
+
+  test('when reminders cannot be read the Expired column still shows the expired papers, with a note and Try again', async () => {
+    const api = serve({ ...SIX, fail: ['/v1/coming-up'] })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<HomePage spot={null} />)
+    const expired = await column('Expired')
+    // Ravi's passport expired and has no reminder of its own to read.
+    expect(await within(expired).findByRole('link', { name: 'Replace: Passport' })).toBeVisible()
+    expect(within(expired).getByRole('alert')).toHaveTextContent('Reminders could not be read.')
+    const before = api.calls.filter((c) => c.path === '/v1/coming-up').length
+    const people = api.calls.filter((c) => c.path === '/v1/people').length
+    await user.click(within(expired).getByRole('button', { name: 'Try again' }))
+    await waitFor(() =>
+      expect(api.calls.filter((c) => c.path === '/v1/coming-up').length).toBe(before + 1),
+    )
+    // Only the read that failed is asked again.
+    expect(api.calls.filter((c) => c.path === '/v1/people').length).toBe(people)
+  })
+
+  test('an expired paper whose reminder was handled does not come back as an expired ticket', async () => {
+    serve({ ...SIX, handled: ['doc-pp'] })
+    render(<HomePage spot={null} />)
+    await screen.findByText('5 things need you today')
+    expect(within(await column('Expired')).queryByText('Passport')).not.toBeInTheDocument()
+  })
+
+  test('Try again on Recently filed hands the keyboard to its heading once it reads', async () => {
+    let up = false
+    serve({
+      extra: (call) =>
+        call.path.startsWith('/v1/activity') && !up
+          ? { status: 500, body: { detail: 'The filings could not be read.' } }
+          : undefined,
+    })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<HomePage spot={null} />)
+    const region = await screen.findByRole('region', { name: 'Recently filed' })
+    up = true
+    await user.click(await within(region).findByRole('button', { name: 'Try again' }))
+    await within(region).findByText('Nothing has been filed yet.')
+    expect(within(region).getByRole('heading', { name: 'Recently filed' })).toHaveFocus()
+  })
+
+  test('a Try again that fails again leaves the focus alone, and a later read does not take it', async () => {
+    let state: 'down' | 'up' = 'down'
+    let reads = 0
+    serve({
+      extra: (call) => {
+        if (!call.path.startsWith('/v1/activity')) return undefined
+        reads += 1
+        return state === 'down'
+          ? { status: 500, body: { detail: 'The filings could not be read.' } }
+          : undefined
+      },
+    })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<HomePage spot={null} />)
+    const region = await screen.findByRole('region', { name: 'Recently filed' })
+    const retry = await within(region).findByRole('button', { name: 'Try again' })
+    await user.click(retry)
+    await waitFor(() => expect(reads).toBe(2))
+    await waitFor(() => expect(retry).not.toHaveAttribute('aria-disabled'))
+    expect(retry).toHaveFocus() // still on the button; nothing took it
+    // The next click starts a new wish; the old one was dropped when the read failed.
+    state = 'up'
+    await user.click(retry)
+    await within(region).findByText('Nothing has been filed yet.')
+    expect(within(region).getByRole('heading', { name: 'Recently filed' })).toHaveFocus()
   })
 })

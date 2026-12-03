@@ -355,6 +355,7 @@ class RemindMeOut(ReminderOut):
 class ComingUpOut(BaseModel):
     reminders: list[ReminderOut]
     count_due_now: int
+    handled_documents: list[str]  # papers whose reminder was marked done or snoozed ahead
 
 
 class SnoozeIn(Strict):

@@ -89,6 +89,9 @@ export function buildBoard(input: {
   }
 
   const reminded = new Set<string>()
+  // A paper whose reminder was marked done or snoozed has been dealt with: it does not come back
+  // as an expired What we have row.
+  const handled = new Set(input.coming.handled_documents)
   const reminders = [...input.coming.reminders].sort(
     (a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title),
   )
@@ -128,7 +131,7 @@ export function buildBoard(input: {
           detail: row.area === 'identity' ? 'on the ID checklist' : 'on the checklist',
         })
       } else if (row.status === 'expired' && row.document_id !== null) {
-        if (reminded.has(row.document_id)) continue
+        if (reminded.has(row.document_id) || handled.has(row.document_id)) continue
         // A paper two people hold is one ticket with both of them on it.
         const have = byDocument.get(row.document_id)
         if (have !== undefined) {

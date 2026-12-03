@@ -14,7 +14,7 @@ function selectors(): string[] {
   const found: string[] = []
   for (const match of css.matchAll(/([^{}]+)\{/g)) {
     const head = match[1]!.trim()
-    if (head.startsWith('@')) continue
+    if (head.startsWith('@') || /^(from|to|\d+%)$/.test(head)) continue // at-rules and keyframe steps
     // A declaration block may hold `;`-ended lines before a nested `{`: none here, so the head is whole.
     for (const part of head.split(',')) found.push(part.trim())
   }

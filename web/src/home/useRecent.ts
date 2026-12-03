@@ -36,7 +36,9 @@ const isFiling = (entry: ActivityOut): boolean =>
 export function buildRecent(log: ActivityOut[], list: ListOut, today: string): Recent {
   const rows = new Map(list.rows.map((row) => [row.document_id, row]))
   const filings = log.filter(isFiling)
+  // A filing whose paper is no longer in the list was undone, so it is not counted.
   const filedThisWeek = filings.filter((e) => {
+    if (!rows.has(e.document_id!)) return false
     const ago = daysBetween(e.time.slice(0, 10), today)
     return ago >= 0 && ago < WEEK
   }).length
