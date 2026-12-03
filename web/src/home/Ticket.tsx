@@ -1,6 +1,7 @@
-// One thing that needs attention, drawn as a paper with its owners pinned on it. Buttons only for
-// now: the swipe, the stamp and Undo come with the next task. Every state has words as well as
-// colour: the status line carries an icon and a sentence.
+// One thing that needs attention, drawn as a paper with its owners pinned on it. Its two actions
+// are links to where the work is done and can be undone: the Inbox, Coming up, a person's page.
+// The swipe, the stamp and Undo that do it in place come with the next task. Every state has
+// words as well as colour: the status line carries an icon and a sentence.
 import type { MouseEvent } from 'react'
 
 import { Icon, type IconName } from '../app/icons.tsx'
@@ -27,28 +28,43 @@ function go(href: string) {
   }
 }
 
+function Action({
+  href,
+  primary,
+  label,
+  name,
+}: {
+  href: string
+  primary: boolean
+  label: string
+  name?: string
+}) {
+  return (
+    <a className={primary ? 'b p' : 'b s'} href={href} aria-label={name} onClick={go(href)}>
+      {label}
+    </a>
+  )
+}
+
 export function Ticket({
   ticket,
   owners,
   dim,
-  busy,
-  onDone,
-  onSnooze,
 }: {
   ticket: TicketData
   owners: PersonMark[]
   dim: boolean
-  busy: boolean
-  onDone: (ticket: TicketData) => void
-  onSnooze: (ticket: TicketData) => void
 }) {
   const locked = ticket.column === 'answer' && ticket.title === LOCKED_TITLE
   const inbox = hrefFor({ name: 'inbox' })
+  const coming = hrefFor({ name: 'coming' })
   const document =
     ticket.documentId === null
       ? null
       : hrefFor({ name: 'doc', id: ticket.documentId, page: 0, lines: null })
-  const act = ticket.reminderKey !== null
+  const person =
+    ticket.checklist === null ? null : hrefFor({ name: 'person', id: ticket.checklist.personId })
+  const asksWho = ticket.column === 'answer' && ticket.maybe
 
   return (
     <li className={`slot tk-${ticket.column}`} data-dim={dim || undefined}>
@@ -89,9 +105,16 @@ export function Ticket({
               </a>
             )}
           </p>
-          {owners.length > 0 && (
+          {(owners.length > 0 || ticket.detail !== null) && (
             <p className="meta">
+              {asksWho && <span>Names on it:</span>}
               <Owners people={owners} maybe={ticket.maybe} />
+              {ticket.detail !== null && (
+                <span>
+                  {owners.length > 0 ? '· ' : ''}
+                  {ticket.detail}
+                </span>
+              )}
             </p>
           )}
           <p className="stt">
@@ -100,45 +123,42 @@ export function Ticket({
           </p>
           <div className="act">
             {ticket.column === 'answer' && (
-              <a className="b p" href={inbox} onClick={go(inbox)}>
-                {locked ? 'Unlock' : 'Answer'}
-              </a>
+              <Action href={inbox} primary label={locked ? 'Unlock' : 'Answer'} />
             )}
-            {ticket.column === 'missing' && (
-              <a className="b p" href={inbox} onClick={go(inbox)}>
-                Add it
-              </a>
-            )}
-            {act && (
+            {ticket.column === 'due' && (
               <>
-                <button
-                  type="button"
-                  className="b p"
-                  aria-label={`Done: ${ticket.title}`}
-                  aria-disabled={busy || undefined}
-                  onClick={() => {
-                    if (!busy) onDone(ticket)
-                  }}
-                >
-                  Done
-                </button>
-                <button
-                  type="button"
-                  className="b s"
-                  aria-label={`Snooze: ${ticket.title}`}
-                  aria-disabled={busy || undefined}
-                  onClick={() => {
-                    if (!busy) onSnooze(ticket)
-                  }}
-                >
-                  Snooze
-                </button>
+                <Action href={coming} primary label="Done" name={`Done: ${ticket.title}`} />
+                <Action
+                  href={coming}
+                  primary={false}
+                  label="Snooze"
+                  name={`Snooze: ${ticket.title}`}
+                />
               </>
             )}
-            {ticket.column === 'expired' && !act && document !== null && (
-              <a className="b p" href={document} onClick={go(document)}>
-                Open
-              </a>
+            {ticket.column === 'expired' && (
+              <>
+                <Action href={inbox} primary label="Replace" name={`Replace: ${ticket.title}`} />
+                {ticket.reminderKey !== null && (
+                  <Action
+                    href={coming}
+                    primary={false}
+                    label="Snooze"
+                    name={`Snooze: ${ticket.title}`}
+                  />
+                )}
+              </>
+            )}
+            {ticket.column === 'missing' && person !== null && (
+              <>
+                <Action href={inbox} primary label="Add it" name={`Add it: ${ticket.title}`} />
+                <Action
+                  href={person}
+                  primary={false}
+                  label="Not needed"
+                  name={`Not needed: ${ticket.title}`}
+                />
+              </>
             )}
           </div>
         </div>

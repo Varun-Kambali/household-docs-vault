@@ -3,7 +3,16 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { App } from './App.tsx'
-import { PEOPLE, idle, listOut, row, stubApi, summary, waitingItem } from '../test/api.ts'
+import {
+  PEOPLE,
+  homeReply,
+  idle,
+  listOut,
+  row,
+  stubApi,
+  summary,
+  waitingItem,
+} from '../test/api.ts'
 import { AREAS } from './areas.ts'
 
 // One paper in every area, for the whole vault; an area's own list, asked with an area in the
@@ -81,7 +90,7 @@ describe('the shell', () => {
         )
         return { body: listOut({ rows }) }
       }
-      return { body: [] }
+      return homeReply(call) ?? { body: [] }
     })
     open('/')
     render(<App />)

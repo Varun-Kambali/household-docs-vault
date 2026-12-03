@@ -65,6 +65,7 @@ export function buildRecent(log: ActivityOut[], list: ListOut, today: string): R
 export function useRecent(): {
   recent: Recent | null
   error: string | null
+  loading: boolean
   retry: () => void
 } {
   const read = useRead(async (signal) => {
@@ -78,5 +79,5 @@ export function useRecent(): {
     ])
     return buildRecent(Array.isArray(log) ? log : [], list, todayIso())
   }, 'recent')
-  return { recent: read.data, error: read.error, retry: read.reload }
+  return { recent: read.data, error: read.error, loading: read.loading, retry: read.reload }
 }

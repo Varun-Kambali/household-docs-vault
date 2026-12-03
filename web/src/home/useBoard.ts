@@ -1,41 +1,39 @@
 // The four columns of Home, read from three places: Needs a look, Coming up, and each person's
-// What we have page. A read that fails takes down only the columns that need it; the others keep
-// their tickets and the failed ones show the sentence the API gave, with a way to ask again.
+// What we have page (the household is read first, in the same read). A read that fails takes down
+// only the columns that need it; the others keep their tickets and the failed ones show the
+// sentence the API gave, with a way to ask again that leaves everything else where it is.
 import { useCallback, useMemo } from 'react'
 
 import { api } from '../api/client.ts'
-import type { ComingUpOut, NeedsALookOut, SummaryOut } from '../api/types.ts'
+import type { ComingUpOut, NeedsALookOut, PersonOut, SummaryOut } from '../api/types.ts'
 import { todayIso } from '../coming/dates.ts'
-import { usePeopleList } from '../common/usePeopleList.ts'
 import { type Board, type Column, buildBoard } from './board.ts'
 import { useRead } from './useRead.ts'
 
 const NO_REMINDERS: ComingUpOut = { reminders: [], count_due_now: 0 }
 
+async function readSummaries(signal: AbortSignal): Promise<Map<string, SummaryOut>> {
+  const people = await api<PersonOut[]>('/v1/people', { signal })
+  const pages = await Promise.all(
+    people.map((p) =>
+      api<SummaryOut>(`/v1/people/${encodeURIComponent(p.id)}/what-we-have`, { signal }),
+    ),
+  )
+  return new Map(people.map((p, i) => [p.id, pages[i]!] as const))
+}
+
 export function useBoard(): {
   board: Board | null
   errors: Partial<Record<Column, string>>
   retry: (column: Column) => void
+  busy: Partial<Record<Column, boolean>> // a Try again is on its way
 } {
-  const people = usePeopleList()
   const needs = useRead((signal) => api<NeedsALookOut[]>('/v1/needs-a-look', { signal }), 'needs')
   const coming = useRead((signal) => api<ComingUpOut>('/v1/coming-up', { signal }), 'coming')
-  const ids = people.people?.map((p) => p.id) ?? []
-  const summaries = useRead(
-    async (signal) => {
-      const pages = await Promise.all(
-        ids.map((id) =>
-          api<SummaryOut>(`/v1/people/${encodeURIComponent(id)}/what-we-have`, { signal }),
-        ),
-      )
-      return new Map(ids.map((id, i) => [id, pages[i]!] as const))
-    },
-    ids.join(','),
-    people.people !== null,
-  )
+  const summaries = useRead(readSummaries, 'summaries')
 
   const today = todayIso()
-  const settled = needs.settled && coming.settled && (summaries.settled || people.error !== null)
+  const settled = needs.settled && coming.settled && summaries.settled
   const board = useMemo(
     () =>
       settled
@@ -49,30 +47,35 @@ export function useBoard(): {
     [settled, needs.data, coming.data, summaries.data, today],
   )
 
-  const rows = summaries.error ?? people.error
-  const timing = coming.error ?? rows
+  const timing = coming.error ?? summaries.error
   const errors: Partial<Record<Column, string>> = {
     ...(needs.error !== null && { answer: needs.error }),
     ...(coming.error !== null && { due: coming.error }),
     ...(timing !== null && { expired: timing }),
-    ...(rows !== null && { missing: rows }),
+    ...(summaries.error !== null && { missing: summaries.error }),
   }
 
   const reloadNeeds = needs.reload
   const reloadComing = coming.reload
   const reloadSummaries = summaries.reload
-  const reloadPeople = people.reload
-  const failedPeople = people.error !== null
   const retry = useCallback(
     (column: Column) => {
       if (column === 'answer') reloadNeeds()
-      if (column === 'due' || column === 'expired') reloadComing()
-      if (column === 'expired' || column === 'missing') {
-        if (failedPeople) reloadPeople()
-        reloadSummaries()
+      if (column === 'due') reloadComing()
+      if (column === 'expired') {
+        // Only the read that failed is asked again.
+        if (coming.error !== null) reloadComing()
+        if (summaries.error !== null) reloadSummaries()
       }
+      if (column === 'missing') reloadSummaries()
     },
-    [reloadNeeds, reloadComing, reloadSummaries, reloadPeople, failedPeople],
+    [reloadNeeds, reloadComing, reloadSummaries, coming.error, summaries.error],
   )
-  return { board, errors, retry }
+  const busy: Partial<Record<Column, boolean>> = {
+    answer: needs.loading,
+    due: coming.loading,
+    expired: coming.loading || summaries.loading,
+    missing: summaries.loading,
+  }
+  return { board, errors, retry, busy }
 }

@@ -64,6 +64,7 @@ describe('buildBoard', () => {
         itemId: null,
         reminderKey: null,
         checklist: null,
+        detail: null,
       },
     ])
   })
@@ -112,6 +113,7 @@ describe('buildBoard', () => {
         itemId: null,
         reminderKey: null,
         checklist: { personId: 'p1', docType: 'pan' },
+        detail: 'on the ID checklist',
       },
     ])
   })
@@ -143,6 +145,7 @@ describe('buildBoard', () => {
       owners: [],
       maybe: false,
       status: 'Needs its password',
+      detail: 'policy-locked.pdf',
     })
   })
 

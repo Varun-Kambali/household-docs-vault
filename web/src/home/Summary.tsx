@@ -4,6 +4,8 @@
 import { Icon } from '../app/icons.tsx'
 import { type Column, type Counts, COLUMNS, headline } from './board.ts'
 
+const UNREAD = 'Some of this could not be read'
+
 const WORDS: Record<Column, (n: number) => string> = {
   answer: (n) => (n === 1 ? 'needs your answer' : 'need your answer'),
   due: () => 'due soon',
@@ -13,26 +15,38 @@ const WORDS: Record<Column, (n: number) => string> = {
 
 export function Summary({
   counts,
+  errors,
   filed,
   onGo,
 }: {
   counts: Counts
+  errors: Partial<Record<Column, string>>
   filed: number | null
   onGo: (column: Column) => void
 }) {
   return (
     <section className="summary" aria-label="Summary">
-      <p className="sumt">{headline(counts)}</p>
+      <p className="sumt">{Object.keys(errors).length > 0 ? UNREAD : headline(counts)}</p>
       <div className="bar" aria-hidden="true">
         {COLUMNS.map(({ id }) => (
-          <span key={id} className={`bar-${id}`} style={{ flexGrow: counts[id] }} />
+          <span
+            key={id}
+            className={`bar-${id}`}
+            style={{ flexGrow: errors[id] === undefined ? counts[id] : 0 }}
+          />
         ))}
       </div>
       <div className="keys">
-        {COLUMNS.map(({ id }) => (
+        {COLUMNS.map(({ id, title }) => (
           <button key={id} type="button" className={`key key-${id}`} onClick={() => onGo(id)}>
             <i aria-hidden="true" />
-            <b>{counts[id]}</b> <span>{WORDS[id](counts[id])}</span>
+            {errors[id] === undefined ? (
+              <>
+                <b>{counts[id]}</b> <span>{WORDS[id](counts[id])}</span>
+              </>
+            ) : (
+              <span>{title}: not read</span>
+            )}
           </button>
         ))}
       </div>

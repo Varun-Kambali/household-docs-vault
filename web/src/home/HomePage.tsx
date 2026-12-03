@@ -2,14 +2,11 @@
 // Pointing at a person in the sidebar fades everything that is not theirs (`spot`, passed down by
 // the app); clicking a face keeps only theirs until it is cleared. Nothing here is a search box:
 // the toolbar's box opens the palette.
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { api } from '../api/client.ts'
-import { DueRefresh } from '../app/DueRefresh.ts'
-import { addDays, todayIso } from '../coming/dates.ts'
 import { NamedDot } from '../common/Person.tsx'
 import { type PersonMark, usePersonMarks } from '../common/personColour.ts'
-import { type Column, COLUMNS, type TicketData, counts } from './board.ts'
+import { type Column, COLUMNS, counts } from './board.ts'
 import { Faces } from './Faces.tsx'
 import { RecentCard } from './RecentCard.tsx'
 import { Summary } from './Summary.tsx'
@@ -18,7 +15,6 @@ import { useBoard } from './useBoard.ts'
 import { useRecent } from './useRecent.ts'
 
 const FLASH_MS = 700
-const SNOOZE_DAYS = 7
 
 function dayWords(now: Date): { day: string; date: string } {
   return {
@@ -31,13 +27,13 @@ export function HomePage({ spot }: { spot: string | null }) {
   const marks = usePersonMarks()
   // The day is read once, when Home opens.
   const [now] = useState(() => dayWords(new Date()))
-  const { board, errors, retry } = useBoard()
-  const { recent, error: recentError, retry: retryRecent } = useRecent()
-  const refreshDue = useContext(DueRefresh)
+  const { board, errors, retry, busy } = useBoard()
+  const { recent, error: recentError, loading: recentBusy, retry: retryRecent } = useRecent()
   const [picked, setPicked] = useState<string | null>(null)
   const [flash, setFlash] = useState<Column | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [refusal, setRefusal] = useState<string | null>(null)
+  // The part whose Try again was pressed: once it reads, the keyboard goes to its heading, because
+  // the button it was on is gone.
+  const refocusRef = useRef<Column | 'recent' | null>(null)
   const columns = useRef(new Map<Column, HTMLElement>())
   const faces = useRef<HTMLDivElement>(null)
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -53,6 +49,21 @@ export function HomePage({ spot }: { spot: string | null }) {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [picked])
+
+  useEffect(() => {
+    const target = refocusRef.current
+    if (target === null) return
+    const failed = target === 'recent' ? recentError !== null : errors[target] !== undefined
+    const loading = target === 'recent' ? recentBusy : busy[target] === true
+    if (failed || loading) return
+    document.getElementById(target === 'recent' ? 'home-recent' : `home-col-${target}`)?.focus()
+    refocusRef.current = null
+  })
+
+  function again(column: Column): void {
+    refocusRef.current = column
+    retry(column)
+  }
 
   const people = [...marks.values()].filter((p) => p.slot !== null)
   const named = picked === null ? undefined : marks.get(picked)
@@ -86,27 +97,6 @@ export function HomePage({ spot }: { spot: string | null }) {
     faces.current?.querySelector<HTMLElement>(`[data-person="${CSS.escape(id ?? '')}"]`)?.focus()
   }
 
-  async function actOn(ticket: TicketData, kind: 'done' | 'snooze'): Promise<void> {
-    if (ticket.reminderKey === null) return
-    setBusy(ticket.key)
-    setRefusal(null)
-    try {
-      const path = `/v1/reminders/${encodeURIComponent(ticket.reminderKey)}/${kind}`
-      await api(
-        path,
-        kind === 'done'
-          ? { method: 'POST' }
-          : { method: 'POST', body: JSON.stringify({ until: addDays(todayIso(), SNOOZE_DAYS) }) },
-      )
-      retry('due')
-      refreshDue()
-    } catch (reason) {
-      setRefusal((reason as Error).message)
-    } finally {
-      setBusy(null)
-    }
-  }
-
   const total = board === null ? null : counts(board)
   const cards = recent?.cards.filter((card) => keeps(card.people)) ?? []
 
@@ -131,13 +121,10 @@ export function HomePage({ spot }: { spot: string | null }) {
           </button>
         </output>
       )}
-      {total !== null && <Summary counts={total} filed={recent?.filedThisWeek ?? null} onGo={go} />}
-      <h2 className="secth">Needs you</h2>
-      {refusal !== null && (
-        <p className="home-refusal" role="alert">
-          {refusal}
-        </p>
+      {total !== null && (
+        <Summary counts={total} errors={errors} filed={recent?.filedThisWeek ?? null} onGo={go} />
       )}
+      <h2 className="secth">Needs you</h2>
       {board === null ? (
         <p className="home-wait" aria-busy="true">
           Loading what needs you.
@@ -160,13 +147,22 @@ export function HomePage({ spot }: { spot: string | null }) {
                 aria-labelledby={`home-col-${id}`}
               >
                 <div className="colh">
-                  <h3 id={`home-col-${id}`}>{title}</h3>
+                  <h3 id={`home-col-${id}`} tabIndex={-1}>
+                    {title}
+                  </h3>
                   <span className="c">{failure === undefined ? shown.length : ''}</span>
                 </div>
                 {failure !== undefined ? (
                   <div className="col-error">
                     <p role="alert">{failure}</p>
-                    <button type="button" className="b s" onClick={() => retry(id)}>
+                    <button
+                      type="button"
+                      className="b s"
+                      aria-disabled={busy[id] === true || undefined}
+                      onClick={() => {
+                        if (busy[id] !== true) again(id)
+                      }}
+                    >
                       Try again
                     </button>
                   </div>
@@ -182,9 +178,6 @@ export function HomePage({ spot }: { spot: string | null }) {
                         ticket={ticket}
                         owners={owned(ticket.owners)}
                         dim={fades(ticket.owners)}
-                        busy={busy === ticket.key}
-                        onDone={(t) => void actOn(t, 'done')}
-                        onSnooze={(t) => void actOn(t, 'snooze')}
                       />
                     ))}
                   </ul>
@@ -195,13 +188,22 @@ export function HomePage({ spot }: { spot: string | null }) {
         </div>
       )}
       <section className="recent" aria-labelledby="home-recent">
-        <h2 id="home-recent" className="secth">
+        <h2 id="home-recent" className="secth" tabIndex={-1}>
           Recently filed
         </h2>
         {recentError !== null ? (
           <div className="col-error">
             <p role="alert">{recentError}</p>
-            <button type="button" className="b s" onClick={retryRecent}>
+            <button
+              type="button"
+              className="b s"
+              aria-disabled={recentBusy || undefined}
+              onClick={() => {
+                if (recentBusy) return
+                refocusRef.current = 'recent'
+                retryRecent()
+              }}
+            >
               Try again
             </button>
           </div>

@@ -24,6 +24,7 @@ export type TicketData = {
   itemId: number | null
   reminderKey: string | null
   checklist: { personId: string; docType: string } | null
+  detail: string | null // a second line: the file of a locked PDF, or where a missing paper is listed
 }
 
 export const COLUMNS: { id: Column; title: string; empty: string }[] = [
@@ -57,6 +58,7 @@ function answerTicket(item: NeedsALookOut): TicketData {
     itemId: item.id,
     reminderKey: null,
     checklist: null,
+    detail: locked ? item.name : null,
   }
 }
 
@@ -104,6 +106,7 @@ export function buildBoard(input: {
       itemId: null,
       reminderKey: r.key,
       checklist: null,
+      detail: null,
     })
   }
 
@@ -122,6 +125,7 @@ export function buildBoard(input: {
           itemId: null,
           reminderKey: null,
           checklist: { personId, docType: row.doc_type },
+          detail: row.area === 'identity' ? 'on the ID checklist' : 'on the checklist',
         })
       } else if (row.status === 'expired' && row.document_id !== null) {
         if (reminded.has(row.document_id)) continue
@@ -142,6 +146,7 @@ export function buildBoard(input: {
           itemId: null,
           reminderKey: null,
           checklist: null,
+          detail: null,
         }
         byDocument.set(row.document_id, ticket)
         board.expired.push(ticket)
