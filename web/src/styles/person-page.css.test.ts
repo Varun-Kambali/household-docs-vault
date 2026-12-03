@@ -1,0 +1,30 @@
+/// <reference types="node" />
+// The person page's stylesheet loads on every screen, so a bare class name in it would restyle
+// whatever else uses that name. Every selector has to start at the page's root.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+
+const css = readFileSync(join(import.meta.dirname, 'person-page.css'), 'utf8').replace(
+  /\/\*[\s\S]*?\*\//g,
+  '',
+)
+
+function selectors(): string[] {
+  const found: string[] = []
+  for (const match of css.matchAll(/([^{}]+)\{/g)) {
+    const head = match[1]!.trim()
+    if (head.startsWith('@') || /^(from|to|\d+%)$/.test(head)) continue
+    for (const part of head.split(',')) found.push(part.trim())
+  }
+  return found
+}
+
+test('every selector in person-page.css sits under the person page root', () => {
+  const list = selectors()
+  expect(list.length).toBeGreaterThan(5)
+  const loose = list.filter(
+    (s) => s !== '.person-page' && !s.startsWith('.person-page ') && !s.startsWith('.person-page.'),
+  )
+  expect(loose).toEqual([])
+})

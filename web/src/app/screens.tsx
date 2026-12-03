@@ -7,7 +7,7 @@ import { navigate } from './location.ts'
 import { hrefFor } from './route.ts'
 
 import { SearchPage as SearchScreen } from '../search/SearchPage.tsx'
-import { WhatWeHavePage } from '../people/WhatWeHavePage.tsx'
+import { PersonPage } from '../people/PersonPage.tsx'
 
 export { SearchScreen }
 
@@ -17,10 +17,8 @@ export { ComingUpPage as ComingScreen } from '../coming/ComingUpPage.tsx'
 
 export { HomePage as HomeScreen } from '../home/HomePage.tsx'
 
-// The person page is a stand-in until the new one replaces it: it shows What we have.
-
-export function PersonScreen({ id }: { id: string }) {
-  return <WhatWeHavePage person={id} />
+export function PersonScreen({ id, onChanged }: { id: string; onChanged?: () => void }) {
+  return <PersonPage id={id} onChanged={onChanged} />
 }
 
 export function AreaScreen({ area, list }: { area: AreaId; list?: ListQuery }) {

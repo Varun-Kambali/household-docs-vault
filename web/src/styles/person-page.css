@@ -1,0 +1,83 @@
+/* The person page: a header, what needs attention, then the papers by area. It borrows Home's
+ * tickets and cards, so its root also carries `.home`; every rule here starts at `.person-page`.
+ * Every value is a token. */
+
+.person-page {
+  /* Home's root pulls up into its photo; this page has none. */
+  margin-block-start: 0;
+}
+
+.person-page .pp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.person-page .pp-who {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.person-page .pp-counts {
+  margin-block-start: var(--space-1);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.person-page .pp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.person-page .pp-pdf {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-start: var(--space-3);
+}
+
+.person-page .pp-pdf p,
+.person-page .pp-pdf .reveal-note {
+  margin: 0;
+}
+
+.person-page .pp-path {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  overflow-wrap: anywhere;
+}
+
+.person-page .pp-section {
+  margin-block-start: var(--space-6);
+}
+
+.person-page .pp-areah {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.person-page .pp-n {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.person-page .pp-needs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--column-min), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+  /* A swiped ticket leaves sideways; clip keeps it from scrolling the page. */
+  overflow-x: clip;
+  overflow-clip-margin: var(--space-1);
+}
+
+@media (max-width: 47.5rem) {
+  .person-page .pp-needs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
