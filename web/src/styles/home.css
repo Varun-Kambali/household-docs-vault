@@ -250,6 +250,9 @@
 /* The board */
 
 .home .board {
+  /* A swiped ticket leaves sideways; clip, unlike hidden, keeps the headers sticky. */
+  overflow-x: clip;
+  overflow-clip-margin: var(--space-1);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--column-min), 1fr));
   gap: var(--space-4);
@@ -355,26 +358,13 @@
 }
 
 .home .slot {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition:
-    opacity var(--dur-micro) var(--ease),
-    grid-template-rows var(--dur-short) var(--ease),
-    margin-block-end var(--dur-short) var(--ease);
+  transition: opacity var(--dur-micro) var(--ease);
 }
 
+/* The line fades; the slot is then taken out and the tickets below slide up (see HomePage). */
 .home .slot[data-closing] {
-  grid-template-rows: 0fr;
-  margin-block-end: calc(var(--space-3) * -1);
   opacity: 0;
-}
-
-.home .slot-in {
-  min-height: 0;
-}
-
-.home .slot[data-closing] .slot-in {
-  overflow: hidden;
+  transition-duration: var(--dur-short);
 }
 
 .home .stage {

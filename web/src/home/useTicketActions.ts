@@ -27,9 +27,12 @@ export type Line = {
   closing: boolean
 }
 
-type Kept = Line & { previous: ChecklistOut['checklist'] | null }
+// What Undo of a Not needed puts back: the paper, on that person's list, where it was.
+type Restore = { personId: string; docType: string; index: number }
 
-const asLine = ({ previous: _previous, ...line }: Kept): Line => line
+type Kept = Line & { restore: Restore | null }
+
+const asLine = ({ restore: _restore, ...line }: Kept): Line => line
 
 let counter = 0
 
@@ -48,6 +51,8 @@ const drop = <T>(set: Setter<T>, key: string): void =>
 export function useTicketActions(options: {
   // The line is about to close: a chance to move the keyboard before its Undo goes.
   onClosing: (key: string) => void
+  // The slot is about to leave the page: a chance to measure what is below it.
+  onRemoving: (key: string) => void
   onChanged: () => void
 }) {
   const [kept, setKept] = useState<ReadonlyMap<string, Kept>>(new Map())
@@ -57,6 +62,31 @@ export function useTicketActions(options: {
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const inFlight = useRef(new Set<string>())
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  // The checklist is one stored value that a write replaces whole. Every change to it reads it
+  // fresh and writes it back one at a time, and changes only the one paper, so two tickets (or an
+  // Undo and a new action) never undo each other.
+  const checklistQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const changeChecklist = useCallback(
+    <T>(
+      change: (list: Record<string, string[]>) => { list: Record<string, string[]>; out: T } | null,
+    ) => {
+      const run = checklistQueue.current
+        .catch(() => undefined)
+        .then(async (): Promise<T | null> => {
+          const read = await api<ChecklistOut>('/v1/settings/checklist')
+          const made = change(read.checklist)
+          if (made === null) return null
+          await api<ChecklistOut>('/v1/settings/checklist', {
+            method: 'PUT',
+            body: JSON.stringify({ checklist: made.list }),
+          })
+          return made.out
+        })
+      checklistQueue.current = run
+      return run
+    },
+    [],
+  )
   const latest = useRef(options)
   useEffect(() => {
     latest.current = options
@@ -101,6 +131,7 @@ export function useTicketActions(options: {
           key,
           setTimeout(() => {
             timers.current.delete(key)
+            latest.current.onRemoving(key)
             setGone((have) => new Set(have).add(key))
             setKept((have) => {
               const next = new Map(have)
@@ -124,17 +155,18 @@ export function useTicketActions(options: {
       drop(setProblems, key)
       if (side !== null) put(setFlung, key, side)
       const today = todayIso()
-      let previous: ChecklistOut['checklist'] | null = null
+      let restore: Restore | null = null
       let until = ''
       try {
         if (kind === 'unneeded') {
-          const list = await api<ChecklistOut>('/v1/settings/checklist')
-          previous = list.checklist
           const { personId, docType } = ticket.checklist!
-          const mine = (previous[personId] ?? []).filter((t) => t !== docType)
-          await api<ChecklistOut>('/v1/settings/checklist', {
-            method: 'PUT',
-            body: JSON.stringify({ checklist: { ...previous, [personId]: mine } }),
+          restore = await changeChecklist((list) => {
+            const mine = list[personId] ?? []
+            const index = mine.indexOf(docType)
+            return {
+              list: { ...list, [personId]: mine.filter((t) => t !== docType) },
+              out: index < 0 ? null : { personId, docType, index },
+            }
           })
         } else if (kind === 'done') {
           await api(`/v1/reminders/${encodeURIComponent(ticket.reminderKey!)}/done`, {
@@ -158,7 +190,7 @@ export function useTicketActions(options: {
         id: counter,
         kind,
         closing: false,
-        previous,
+        restore,
         text:
           kind === 'done'
             ? 'Marked done today.'
@@ -180,7 +212,7 @@ export function useTicketActions(options: {
       startTimer(key)
       latest.current.onChanged()
     },
-    [hold, release, startTimer],
+    [hold, release, startTimer, changeChecklist],
   )
 
   const undo = useCallback(
@@ -190,12 +222,18 @@ export function useTicketActions(options: {
       if (line === undefined || line.closing || !hold(key)) return
       drop(setProblems, key)
       try {
-        if (line.kind === 'unneeded')
-          await api<ChecklistOut>('/v1/settings/checklist', {
-            method: 'PUT',
-            body: JSON.stringify({ checklist: line.previous }),
-          })
-        else
+        if (line.kind === 'unneeded') {
+          const back = line.restore
+          // A paper that was not on the list when it was taken off has nothing to put back.
+          if (back !== null)
+            await changeChecklist((list) => {
+              const mine = list[back.personId] ?? []
+              if (mine.includes(back.docType)) return null
+              const restored = [...mine]
+              restored.splice(Math.min(back.index, restored.length), 0, back.docType)
+              return { list: { ...list, [back.personId]: restored }, out: null }
+            })
+        } else
           await api(`/v1/reminders/${encodeURIComponent(ticket.reminderKey!)}/state`, {
             method: 'DELETE',
           })
@@ -211,7 +249,7 @@ export function useTicketActions(options: {
       release(key)
       latest.current.onChanged()
     },
-    [kept, hold, release, startTimer],
+    [kept, hold, release, startTimer, changeChecklist],
   )
 
   const lines = new Map([...kept].map(([key, line]) => [key, asLine(line)] as const))

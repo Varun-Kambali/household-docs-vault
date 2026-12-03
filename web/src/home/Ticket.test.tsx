@@ -31,7 +31,7 @@ afterEach(() => {
 })
 
 const FOUR = [...PEOPLE, { id: 'p3', name: 'Kiran Rao' }, { id: 'p4', name: 'Suresh Rao' }]
-const CHECKLIST = { p1: ['passport', 'pan'], p2: ['aadhaar'] }
+const CHECKLIST = { p1: ['passport', 'pan', 'aadhaar'], p2: ['aadhaar'] }
 
 type World = {
   extra?: (call: Call) => Reply | undefined
@@ -61,10 +61,16 @@ const LICENCE_EXPIRED = reminder({
 })
 
 function serve(world: World = {}) {
+  // The checklist is kept as it was last saved, as the server keeps it.
+  let saved: Record<string, string[]> = structuredClone(world.checklist ?? CHECKLIST)
   const summaries: Record<string, SummaryOut> = {
-    p1: summary({ person_id: 'p1', attention: [PAN_MISSING], groups: [] }),
+    p1: summary({
+      person_id: 'p1',
+      attention: [PAN_MISSING, { ...PAN_MISSING, doc_type: 'aadhaar', type_label: 'Aadhaar card' }],
+      groups: [],
+    }),
   }
-  return stubApi((call) => {
+  const api = stubApi((call) => {
     const mine = world.extra?.(call)
     if (mine !== undefined) return mine
     const path = call.path.split('?')[0]!
@@ -85,15 +91,15 @@ function serve(world: World = {}) {
       return {
         body: summaries[read[1]!] ?? summary({ person_id: read[1]!, attention: [], groups: [] }),
       }
-    if (path === '/v1/settings/checklist')
-      return {
-        body: {
-          checklist: call.method === 'PUT' ? (call.body as never) : (world.checklist ?? CHECKLIST),
-        },
-      }
+    if (path === '/v1/settings/checklist') {
+      if (call.method === 'PUT')
+        saved = structuredClone((call.body as { checklist: Record<string, string[]> }).checklist)
+      return { body: { checklist: saved } }
+    }
     if (/^\/v1\/reminders\/[^/]+\/(done|snooze|state)$/.test(path)) return { status: 204 }
     return undefined
   })
+  return { ...api, saved: () => saved }
 }
 
 // Draw Home, then let time be moved by hand.
@@ -117,6 +123,7 @@ const KEYS: Record<string, string> = {
   'Renew vehicle insurance': 'reminder:k1',
   'Renew licence': 'reminder:k3',
   'PAN card': 'missing:p1:pan',
+  'Aadhaar card': 'missing:p1:aadhaar',
 }
 
 // A ticket's slot, whether it shows the ticket or the line it left behind.
@@ -254,7 +261,9 @@ describe('Not needed', () => {
     await pass()
     const put = writes(api).filter((c) => c.method === 'PUT')
     expect(put).toHaveLength(1)
-    expect(put[0]?.body).toEqual({ checklist: { p1: ['passport'], p2: ['aadhaar'] } })
+    expect(put[0]?.body).toEqual({
+      checklist: { p1: ['passport', 'aadhaar'], p2: ['aadhaar'] },
+    })
     const line = ticket('PAN card')
     expect(within(line).getByText("Taken off Ravi's checklist.")).toBeInTheDocument()
     expect(line.querySelector('.stamp')).toBeNull() // only DONE and SNOOZED are stamped
@@ -342,11 +351,18 @@ describe('swipe', () => {
 
 describe('when it goes wrong', () => {
   test('a failed action puts the ticket back and says what went wrong next to that ticket, not above the board', async () => {
+    let tries = 0
+    let hold: (reply: Reply) => void = () => undefined
     const { user } = await open({
-      extra: (call) =>
-        call.path === '/v1/reminders/k2/done'
+      extra: (call) => {
+        if (call.path !== '/v1/reminders/k2/done') return undefined
+        tries += 1
+        return tries === 1
           ? { status: 500, body: { detail: 'The reminder could not be saved.' } }
-          : undefined,
+          : new Promise<Reply>((resolve) => {
+              hold = resolve
+            })
+      },
     })
     const done = screen.getByRole('button', { name: 'Done: Renew passport' })
     await user.click(done)
@@ -360,10 +376,13 @@ describe('when it goes wrong', () => {
     expect(screen.getByRole('region', { name: 'Due soon' }).querySelector('.c')).toHaveTextContent(
       '2',
     )
-    // Trying again clears it.
+    // Trying again clears the message while the new try is on its way.
     await user.click(done)
     await pass()
-    expect(within(li).getAllByRole('alert')).toHaveLength(1)
+    expect(within(li).queryByRole('alert')).not.toBeInTheDocument()
+    hold({ status: 204 })
+    await pass()
+    expect(li.querySelector('.left')).not.toBeNull()
   })
 
   test('a failed Undo keeps the line, says why beside it, and gives time to try again', async () => {
@@ -420,5 +439,130 @@ describe('when it goes wrong', () => {
     waiting.get('/v1/reminders/k2/done')!({ status: 204 })
     await pass()
     expect(ticket('Renew passport').querySelector('.left')).not.toBeNull()
+  })
+})
+
+describe('the checklist is changed one paper at a time', () => {
+  test('with two Not needed lines open, Undo of the first leaves the second removed', async () => {
+    const { api, user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
+    await pass()
+    await user.click(screen.getByRole('button', { name: 'Not needed: Aadhaar card' }))
+    await pass()
+    expect(api.saved().p1).toEqual(['passport'])
+    await user.click(screen.getByRole('button', { name: 'Undo: PAN card' }))
+    await pass()
+    // PAN is back, in its old place, and the Aadhaar card stays off Ravi's list.
+    expect(api.saved()).toEqual({ p1: ['passport', 'pan'], p2: ['aadhaar'] })
+    await user.click(screen.getByRole('button', { name: 'Undo: Aadhaar card' }))
+    await pass()
+    // Both papers are back (the order follows where each was when it was taken off).
+    expect(api.saved().p1).toHaveLength(3)
+    expect(api.saved().p1).toEqual(expect.arrayContaining(CHECKLIST.p1))
+    expect(api.saved().p2).toEqual(['aadhaar'])
+  })
+
+  test('two removals in flight at once both land', async () => {
+    const { api, user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
+    await user.click(screen.getByRole('button', { name: 'Not needed: Aadhaar card' }))
+    await pass()
+    expect(api.saved()).toEqual({ p1: ['passport'], p2: ['aadhaar'] })
+    expect(ticket('PAN card').querySelector('.left')).not.toBeNull()
+    expect(ticket('Aadhaar card').querySelector('.left')).not.toBeNull()
+  })
+})
+
+describe('where the keyboard is when a line arrives', () => {
+  test('an answer that arrives after the keyboard moved on does not pull it back', async () => {
+    let answer: (reply: Reply) => void = () => undefined
+    const { user } = await open({
+      extra: (call) =>
+        call.path === '/v1/reminders/k2/done'
+          ? new Promise<Reply>((resolve) => {
+              answer = resolve
+            })
+          : undefined,
+    })
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    const elsewhere = screen.getByRole('button', { name: 'Snooze: Renew vehicle insurance' })
+    elsewhere.focus()
+    answer({ status: 204 })
+    await pass()
+    expect(ticket('Renew passport').querySelector('.left')).not.toBeNull()
+    expect(elsewhere).toHaveFocus()
+  })
+
+  test('a ticket that comes back with its line open does not take the keyboard from the face', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass()
+    await user.click(screen.getByRole('button', { name: "Only Kiran's papers" }))
+    expect(ticket('Renew passport')).toBeNull() // Ravi's paper is not on the page
+    await user.click(screen.getByRole('button', { name: 'Show everyone' }))
+    const face = screen.getByRole('button', { name: "Only Kiran's papers" })
+    expect(face).toHaveFocus()
+    expect(ticket('Renew passport').querySelector('.left')).not.toBeNull()
+    expect(face).toHaveFocus()
+  })
+})
+
+describe('what a screen reader is told', () => {
+  test('Undo is described by what was done', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass()
+    expect(
+      screen.getByRole('button', { name: 'Undo: Renew passport' }),
+    ).toHaveAccessibleDescription('Marked done today.')
+    await user.click(screen.getByRole('button', { name: 'Snooze: Renew vehicle insurance' }))
+    await pass()
+    expect(
+      screen.getByRole('button', { name: 'Undo: Renew vehicle insurance' }),
+    ).toHaveAccessibleDescription('Back on 6 Dec 2026.')
+  })
+})
+
+describe('the space closes by transform alone', () => {
+  const rect = (top: number) => ({ top }) as DOMRect
+
+  test('the tickets below start where they were and slide up; with reduced motion they just move', async () => {
+    const { user } = await open()
+    const paper = ticket('Renew passport')
+    const below = ticket('Renew vehicle insurance')
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return rect(this === below ? 200 : this === paper ? 80 : 0)
+    })
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass(4100)
+    expect(below.style.transition).toBe('')
+    await pass(300)
+    // It was moved down by the height that closed, then released to slide.
+    expect(below.style.transition).toContain('transform')
+    expect(below.style.transform).toBe('')
+    expect(paper).not.toBeInTheDocument()
+    vi.restoreAllMocks()
+  })
+
+  test('with reduced motion the tickets below are not animated', async () => {
+    const { user } = await open()
+    const paper = ticket('Renew passport')
+    const below = ticket('Renew vehicle insurance')
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return rect(this === below ? 200 : this === paper ? 80 : 0)
+    })
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => Pick<MediaQueryList, 'matches'>>(() => ({ matches: true })),
+    )
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass(4500)
+    expect(below.style.transition).toBe('')
+    expect(paper).not.toBeInTheDocument()
+    vi.restoreAllMocks()
   })
 })

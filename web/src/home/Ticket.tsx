@@ -3,7 +3,7 @@
 // by button, or by swiping the ticket (right is Done, left is Snooze, where it has a reminder).
 // An acted ticket leaves a line behind with a stamp and Undo for four seconds. Every state has
 // words as well as colour: the status line carries an icon and a sentence.
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
 import { Icon, type IconName } from '../app/icons.tsx'
 import { hrefFor } from '../app/route.ts'
@@ -91,7 +91,7 @@ export function Ticket({
 }) {
   const locked = ticket.column === 'answer' && ticket.title === LOCKED_TITLE
   const inbox = hrefFor({ name: 'inbox' })
-  const document =
+  const paperHref =
     ticket.documentId === null
       ? null
       : hrefFor({ name: 'doc', id: ticket.documentId, page: 0, lines: null })
@@ -115,14 +115,22 @@ export function Ticket({
   const undo = useRef<HTMLButtonElement>(null)
   const shown = line !== undefined
   const had = useRef(false)
+  const slot = useRef<HTMLLIElement>(null)
+  const said = useId()
   useEffect(() => {
-    if (shown) undo.current?.focus()
-    else if (had.current) card.current?.querySelector<HTMLElement>('.act a, .act button')?.focus()
+    if (shown) {
+      // Only when the keyboard is still on this ticket (or nowhere): an answer that arrives late
+      // must not pull it away from what the person is doing now.
+      const on = document.activeElement
+      if (on === null || on === document.body || slot.current?.contains(on) === true)
+        undo.current?.focus()
+    } else if (had.current) card.current?.querySelector<HTMLElement>('.act a, .act button')?.focus()
     had.current = shown
   }, [shown])
 
   return (
     <li
+      ref={slot}
       className={`slot tk-${ticket.column}`}
       data-ticket={ticket.key}
       data-dim={dim || undefined}
@@ -165,10 +173,10 @@ export function Ticket({
             )}
             <div className="in">
               <p className="ti">
-                {document === null ? (
+                {paperHref === null ? (
                   ticket.title
                 ) : (
-                  <a href={document} onClick={go(document)}>
+                  <a href={paperHref} onClick={go(paperHref)}>
                     {ticket.title}
                   </a>
                 )}
@@ -246,12 +254,13 @@ export function Ticket({
                 <p className="what">
                   <s>{ticket.title}</s>
                 </p>
-                <output>{line.text}</output>
+                <output id={said}>{line.text}</output>
                 <button
                   ref={undo}
                   type="button"
                   className="u"
                   aria-label={`Undo: ${ticket.title}`}
+                  aria-describedby={said}
                   aria-disabled={busy || undefined}
                   onClick={() => {
                     if (!busy) onUndo(ticket)
