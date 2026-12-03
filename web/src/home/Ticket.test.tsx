@@ -99,7 +99,12 @@ function serve(world: World = {}) {
     if (/^\/v1\/reminders\/[^/]+\/(done|snooze|state)$/.test(path)) return { status: 204 }
     return undefined
   })
-  return { ...api, saved: () => saved }
+  return {
+    ...api,
+    saved: () => saved,
+    // Someone else changed the checklist in the meantime.
+    change: (next: Record<string, string[]>) => (saved = next),
+  }
 }
 
 // Draw Home, then let time be moved by hand.
@@ -564,5 +569,104 @@ describe('the space closes by transform alone', () => {
     expect(below.style.transition).toBe('')
     expect(paper).not.toBeInTheDocument()
     vi.restoreAllMocks()
+  })
+})
+
+describe('edges of the actions', () => {
+  test('two clicks before the screen has drawn the first send one request', async () => {
+    const { api } = await open()
+    const done = screen.getByRole('button', { name: 'Done: Renew passport' })
+    act(() => {
+      fireEvent.click(done)
+      fireEvent.click(done)
+    })
+    await pass()
+    expect(posts(api, '/k2/done')).toHaveLength(1)
+  })
+
+  test('an Undo still on its way when the four seconds end keeps the line open until it answers', async () => {
+    let answer: (reply: Reply) => void = () => undefined
+    const { user } = await open({
+      extra: (call) =>
+        call.method === 'DELETE'
+          ? new Promise<Reply>((resolve) => {
+              answer = resolve
+            })
+          : undefined,
+    })
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass(3900)
+    await user.click(screen.getByRole('button', { name: 'Undo: Renew passport' }))
+    await pass(500) // the four seconds are over, and the answer has not come
+    expect(ticket('Renew passport')).not.toHaveAttribute('data-closing')
+    answer({ status: 204 })
+    await pass()
+    expect(screen.getByRole('button', { name: 'Done: Renew passport' })).toBeVisible()
+    await pass(5000)
+    expect(ticket('Renew passport').querySelector('.left')).toBeNull()
+  })
+
+  test('Undo does nothing once the line has started to close', async () => {
+    const { api } = await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass(4100)
+    expect(ticket('Renew passport')).toHaveAttribute('data-closing')
+    fireEvent.click(screen.getByRole('button', { name: 'Undo: Renew passport' }))
+    await pass()
+    expect(api.calls.filter((c) => c.method === 'DELETE')).toEqual([])
+  })
+
+  test('Undo of Not needed leaves the checklist alone when the paper is already back on it', async () => {
+    const { api, user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
+    await pass()
+    api.change({ p1: ['passport', 'pan'], p2: ['aadhaar'] }) // put back by someone else
+    const puts = writes(api).filter((c) => c.method === 'PUT').length
+    await user.click(screen.getByRole('button', { name: 'Undo: PAN card' }))
+    await pass()
+    expect(writes(api).filter((c) => c.method === 'PUT')).toHaveLength(puts)
+    expect(screen.getByRole('button', { name: 'Not needed: PAN card' })).toBeVisible()
+  })
+
+  test('a paper that was not on the list has nothing to put back', async () => {
+    const { api, user } = await open({ checklist: { p2: ['aadhaar'] } })
+    await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
+    await pass()
+    const puts = () => writes(api).filter((c) => c.method === 'PUT').length
+    const before = puts()
+    await user.click(screen.getByRole('button', { name: 'Undo: PAN card' }))
+    await pass()
+    expect(puts()).toBe(before) // it was never there, so Undo writes nothing
+    expect(api.saved()).toEqual({ p2: ['aadhaar'], p1: [] })
+  })
+
+  test("Undo makes the person's list again when it has gone since", async () => {
+    const { api, user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Not needed: Aadhaar card' }))
+    await pass()
+    api.change({ p2: ['aadhaar'] })
+    await user.click(screen.getByRole('button', { name: 'Undo: Aadhaar card' }))
+    await pass()
+    expect(api.saved()).toEqual({ p1: ['aadhaar'], p2: ['aadhaar'] })
+  })
+
+  test('a checklist change that fails does not hold up the ones queued behind it', async () => {
+    let first = true
+    const { api, user } = await open({
+      extra: (call) => {
+        if (call.path !== '/v1/settings/checklist' || call.method !== 'GET' || !first)
+          return undefined
+        first = false
+        return { status: 500, body: { detail: 'The checklist could not be read.' } }
+      },
+    })
+    await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
+    await user.click(screen.getByRole('button', { name: 'Not needed: Aadhaar card' }))
+    await pass()
+    expect(within(ticket('PAN card')).getByRole('alert')).toHaveTextContent(
+      'The checklist could not be read.',
+    )
+    expect(ticket('Aadhaar card').querySelector('.left')).not.toBeNull()
+    expect(api.saved().p1).toEqual(['passport', 'pan'])
   })
 })
