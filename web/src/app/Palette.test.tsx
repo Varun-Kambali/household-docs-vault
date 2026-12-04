@@ -349,7 +349,9 @@ describe('what it offers', () => {
     const user = userEvent.setup()
     mount()
     await user.type(screen.getByRole('combobox'), 'ravi')
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Could not load documents.'))
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not load documents.'),
+    )
     expect(screen.getByRole('option', { name: /Ravi's papers/ })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: /^Ask: "ravi"/ })).toBeInTheDocument()
   })

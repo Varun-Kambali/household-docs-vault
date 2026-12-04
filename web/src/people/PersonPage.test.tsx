@@ -225,7 +225,7 @@ describe('an unknown person', () => {
     expect(document.title).toBe('Not in this household - Arca')
   })
 
-  test('does not show the read\'s 404 detail while the people list is still on its way', async () => {
+  test("does not show the read's 404 detail while the people list is still on its way", async () => {
     const waiting: ((reply: Reply) => void)[] = []
     show('nobody', {
       extra: (call) =>

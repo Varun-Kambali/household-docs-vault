@@ -53,7 +53,13 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
   const name = summary?.name ?? mark?.name ?? null
   const unknown = people !== null && mark === undefined
   usePageTitle(
-    unknown ? 'Not in this household' : name === null ? null : id === HOME_ID ? 'Home papers' : name,
+    unknown
+      ? 'Not in this household'
+      : name === null
+        ? null
+        : id === HOME_ID
+          ? 'Home papers'
+          : name,
   )
 
   // This person's tickets: they are among the owners (a guess counts). A ticket that was dealt with

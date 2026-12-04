@@ -12,7 +12,6 @@ import { type AreaSort, hrefFor } from '../app/route.ts'
 import { Tile } from '../app/sidebarParts.tsx'
 import { todayIso } from '../coming/dates.ts'
 import { formatDate } from '../common/format.ts'
-import { typeLabel } from '../common/labels.ts'
 import { Owners, Pins } from '../common/Person.tsx'
 import { HOME_ID, usePersonMarks } from '../common/personColour.ts'
 import { go, isPlainClick } from '../home/go.ts'
@@ -139,16 +138,18 @@ export function AreaPage({
     )
   }
 
-  // People are the household's own: Home is not a person, and an id the household does not know
-  // (once its people are read) is not counted.
-  const known = (id: string): boolean => id !== HOME_ID && (marks.size <= 1 || marks.has(id))
-  const people = new Set(rows.flatMap((row) => row.people).filter(known))
+  // People are the household's own: Home is not a person, an id the household does not know is not
+  // counted, and none are counted before the people are read.
+  const read = marks.size > 1 // the people list is read once there is someone besides Home
+  const people = new Set(
+    rows.flatMap((row) => row.people).filter((id) => marks.has(id) && id !== HOME_ID),
+  )
   const counts =
     out === null
       ? ''
       : [
           plural(rows.length, 'paper', 'papers'),
-          people.size > 0 ? plural(people.size, 'person', 'people') : '',
+          read && people.size > 0 ? plural(people.size, 'person', 'people') : '',
         ]
           .filter((part) => part !== '')
           .join(' · ')
@@ -219,7 +220,6 @@ export function AreaPage({
               choose(item.document_id)
             } else go(open)(event)
           }}
-          onDoubleClick={() => wide && navigate(open)}
         >
           <span className="thumb" aria-hidden="true">
             <span className="page">
@@ -239,7 +239,6 @@ export function AreaPage({
                 <time dateTime={item.date}>{formatDate(item.date)}</time>
               )}
             </span>
-            <span className="row-type">{typeLabel(item.doc_type)}</span>
           </span>
         </a>
         {remindMe(item, 'row')}

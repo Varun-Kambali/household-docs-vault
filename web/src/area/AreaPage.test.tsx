@@ -180,6 +180,8 @@ describe('the rows', () => {
     expect(first).toHaveTextContent('Kavita')
     expect(first).toHaveTextContent('20 Dec 2026')
     expect(first.querySelector('.thumb')).toHaveAttribute('aria-hidden', 'true')
+    // The kind is in the name once, not again beside the owners.
+    expect(first.querySelector('.row-type')).toBeNull()
     // Two owners are two named dots.
     expect(screen.getAllByRole('link')[2]).toHaveTextContent('Ravi, Kiran')
   })
@@ -643,8 +645,19 @@ describe('opening a chosen paper on a wide screen', () => {
     const user = userEvent.setup()
     show()
     await screen.findByRole('list', { name: 'Documents' })
+    const push = vi.spyOn(window.history, 'pushState')
     await user.dblClick(screen.getAllByRole('link')[1]!)
     expect(window.location.pathname).toBe('/doc/doc-b')
+    // The first click chose the row and the second opened it: one move, with no handler of its own.
+    expect(push.mock.calls.filter((c) => String(c[2]).startsWith('/doc/doc-b'))).toHaveLength(1)
+  })
+
+  test('a bare double-click event does nothing: only clicks choose and open', async () => {
+    wide()
+    show()
+    await screen.findByRole('list', { name: 'Documents' })
+    fireEvent.dblClick(screen.getAllByRole('link')[1]!)
+    expect(window.location.pathname).toBe('/area/insurance')
   })
 })
 
@@ -671,6 +684,20 @@ describe('a read that fails after a filter change', () => {
 })
 
 describe('the people count', () => {
+  test('says only the papers until the household is read, then adds the people', async () => {
+    const waiting: ((reply: Reply) => void)[] = []
+    show('/area/insurance', {
+      extra: (call) =>
+        call.path === '/v1/people'
+          ? new Promise<Reply>((resolve) => waiting.push(resolve))
+          : undefined,
+    })
+    await screen.findByRole('list', { name: 'Documents' })
+    expect(screen.getByText('3 papers')).toBeInTheDocument()
+    for (const arrive of waiting) arrive({ body: FOUR })
+    expect(await screen.findByText('3 papers · 3 people')).toBeInTheDocument()
+  })
+
   test('leaves Home out, and says only the papers when no person owns them', async () => {
     show('/area/insurance', { rows: [NO_DATE] })
     await screen.findByRole('list', { name: 'Documents' })
