@@ -86,7 +86,7 @@ export function Ticket({
   busy: boolean // an action or an Undo is on its way
   problem: string | undefined // what went wrong with the last one
   flung: Side | undefined // a swipe is on its way
-  onAct: (ticket: TicketData, kind: Act, who: string | null, side: Side | null) => void
+  onAct: (ticket: TicketData, kind: Act, who: string, side: Side | null) => void
   onUndo: (ticket: TicketData) => void
 }) {
   const locked = ticket.column === 'answer' && ticket.title === LOCKED_TITLE
@@ -96,7 +96,7 @@ export function Ticket({
       ? null
       : hrefFor({ name: 'doc', id: ticket.documentId, page: 0, lines: null })
   const asksWho = ticket.column === 'answer' && ticket.maybe
-  const who = owners[0]?.short ?? null
+  const who = owners[0]?.short ?? 'this person'
   const act = (kind: Act, side: Side | null = null): void => onAct(ticket, kind, who, side)
 
   // Only a ticket with a reminder swipes. Right is Done, left is Snooze; an expired paper offers

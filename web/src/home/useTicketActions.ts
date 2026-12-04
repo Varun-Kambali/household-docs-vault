@@ -123,10 +123,12 @@ export function useTicketActions(options: {
         }
         timers.current.delete(key)
         latest.current.onClosing(key)
-        setKept((have) => {
-          const line = have.get(key)
-          return line === undefined ? have : new Map(have).set(key, { ...line, closing: true })
-        })
+        setKept(
+          (have) =>
+            new Map(
+              [...have].map(([at, line]) => [at, at === key ? { ...line, closing: true } : line]),
+            ),
+        )
         timers.current.set(
           key,
           setTimeout(() => {
@@ -149,7 +151,7 @@ export function useTicketActions(options: {
   }, [startTimer])
 
   const act = useCallback(
-    async (ticket: TicketData, kind: Act, who: string | null, side: Side | null): Promise<void> => {
+    async (ticket: TicketData, kind: Act, who: string, side: Side | null): Promise<void> => {
       const { key } = ticket
       if (!hold(key)) return
       drop(setProblems, key)
@@ -196,9 +198,7 @@ export function useTicketActions(options: {
             ? 'Marked done today.'
             : kind === 'snooze'
               ? `Back on ${formatDate(until)}.`
-              : who === null
-                ? 'Taken off the checklist.'
-                : `Taken off ${who}'s checklist.`,
+              : `Taken off ${who}'s checklist.`,
         stamp:
           kind === 'done'
             ? { word: 'DONE', date: formatDate(today) }
