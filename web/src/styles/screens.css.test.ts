@@ -105,5 +105,9 @@ test('Coming up rows have three fixed action slots above the phone breakpoint, f
     /@media \(min-width: 60\.0625rem\) \{\s*\.coming-page \.reminder-actions \{([^}]*)\}/.exec(css)
   expect(wide).not.toBeNull()
   expect(wide![1]).toContain('display: grid')
-  expect(wide![1]).toContain('repeat(3, var(--action-slot-width))')
+  expect(wide![1]).toMatch(
+    /var\(\s*--action-slot-done\s*\)\s+var\(\s*--action-slot-snooze\s*\)\s+var\(\s*--action-slot-calendar\s*\)/,
+  )
+  // The dead margin rule for the actions' link-buttons is gone: only the snooze menu has any.
+  expect(css).not.toMatch(/\.reminder-actions \.link-button\s*\{\s*margin-inline-start/)
 })

@@ -173,7 +173,11 @@
   --list-type-width: 9rem; /* a list row: kind of document */
   --list-people-width: 11rem; /* a list row: people */
   --list-remind-width: 15rem; /* a list row: Remind me, and the line that replaces it */
-  --action-slot-width: 9rem; /* a Coming up row on a wide screen: one of the three button slots */
+  /* A Coming up row on a wide screen has three button slots, each as wide as its widest action
+     (Remove, Snooze, Add to calendar), so the actions line up down the list without wide gaps. */
+  --action-slot-done: 4.75rem;
+  --action-slot-snooze: 4.625rem;
+  --action-slot-calendar: 8rem;
   --number-width: 5rem; /* a number box in the reminder times dialog */
   --dialog-wide-width: 48rem; /* the checklist dialog: two columns of areas */
   --check-column-width: 14rem; /* a column of one area's kinds in the checklist dialog */

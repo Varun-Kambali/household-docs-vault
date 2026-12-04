@@ -169,17 +169,15 @@
   padding: var(--space-3);
 }
 
-.coming-page .reminder-actions .link-button {
-  margin-inline-start: 0;
-}
-
 /* Wider than the phone: three fixed slots (Done or Remove, Snooze, Add to calendar), so a row with
    no calendar link leaves its slot empty and each action stays under the same one on every row. */
 
 @media (min-width: 60.0625rem) {
   .coming-page .reminder-actions {
     display: grid;
-    grid-template-columns: repeat(3, var(--action-slot-width));
+    grid-template-columns: var(--action-slot-done) var(--action-slot-snooze) var(
+        --action-slot-calendar
+      );
     justify-items: start;
   }
 }
