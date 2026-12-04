@@ -34,7 +34,7 @@ test('a paper card is narrow, so a detail stacks its label over its value at eve
   expect(pair).not.toContain('grid-template-columns')
 })
 
-test('the page margin names both classes, so Home\'s margin cannot win by import order', () => {
+test("the page margin names both classes, so Home's margin cannot win by import order", () => {
   expect(css).toContain('.person-page.home {')
   expect(css).not.toMatch(/^\.person-page \{/m)
 })
