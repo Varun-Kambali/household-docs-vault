@@ -22,7 +22,7 @@ import { usePersonMarks } from '../common/personColour.ts'
 import { keyParts } from '../search/rowText.ts'
 import { Icon } from './icons.tsx'
 import { navigate } from './location.ts'
-import { Tile } from './Sidebar.tsx'
+import { Tile } from './sidebarParts.tsx'
 import type { Counts } from './useCounts.ts'
 import { type Item, usePalette } from './usePalette.ts'
 

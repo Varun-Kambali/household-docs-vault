@@ -1,11 +1,21 @@
+import type { ComponentProps } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { PEOPLE, listOut, row, stubApi } from '../test/api.ts'
+import { areaList } from '../search/listQuery.ts'
 import { AREAS } from './areas.ts'
+import { hrefFor } from './route.ts'
 import type { Route } from './route.ts'
-import { Sidebar } from './Sidebar.tsx'
+import { marksOf, usePersonMarks } from '../common/personColour.ts'
+import { Sidebar as RealSidebar } from './Sidebar.tsx'
+
+// The app reads the people once and hands the marks down; this stands in for it.
+function Sidebar(props: Omit<ComponentProps<typeof RealSidebar>, 'marks'>) {
+  const marks = usePersonMarks()
+  return <RealSidebar marks={marks} {...props} />
+}
 
 const ROWS = [
   row({ document_id: 'a', owner: 'p1', people: ['p1'], area: 'identity' }),
@@ -301,5 +311,101 @@ describe('the highlight that glides', () => {
     home.focus()
     home.blur()
     expect(glide.style.opacity).toBe('0')
+  })
+})
+
+describe('what the sidebar leaves to the app', () => {
+  test('reads the counts but not the people: it is handed their marks', async () => {
+    const { calls } = stubApi((call) =>
+      call.path === '/v1/search/list' ? { body: listOut({ rows: ROWS }) } : undefined,
+    )
+    render(
+      <RealSidebar
+        route={{ name: 'home' }}
+        marks={marksOf(PEOPLE)}
+        open={false}
+        onClose={() => undefined}
+        onSpot={() => undefined}
+        waiting={0}
+        due={0}
+        countsRound={0}
+      />,
+    )
+    expect(await screen.findByRole('link', { name: 'Ravi 2 papers' })).toBeInTheDocument()
+    expect(calls.filter((c) => c.path === '/v1/people')).toHaveLength(0)
+  })
+})
+
+describe('the Home papers row', () => {
+  test('reports the spotlight on focus as well as on the pointer, and null on leaving', async () => {
+    const onSpot = vi.fn<(id: string | null) => void>()
+    const user = userEvent.setup()
+    mount({ onSpot })
+    const home = await screen.findByRole('link', { name: 'Home papers 1 paper' })
+    await user.hover(home)
+    expect(onSpot).toHaveBeenLastCalledWith('home')
+    await user.unhover(home)
+    expect(onSpot).toHaveBeenLastCalledWith(null)
+    onSpot.mockClear()
+    home.focus()
+    expect(onSpot).toHaveBeenLastCalledWith('home')
+    await user.tab()
+    expect(onSpot).toHaveBeenLastCalledWith(null)
+  })
+})
+
+describe('the fold of empty areas', () => {
+  test('on an empty area it says shut, and opening and shutting it keeps that area reachable', async () => {
+    const user = userEvent.setup()
+    mount({ route: { name: 'area', area: 'tax' } })
+    const fold = await screen.findByRole('button', { name: '9 empty areas' })
+    expect(fold).toHaveAttribute('aria-expanded', 'false')
+    const list = screen.getByRole('list', { name: 'Empty areas' })
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Tax'])
+    await user.click(fold)
+    expect(fold).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      within(screen.getByRole('list', { name: 'Empty areas' })).getAllByRole('link'),
+    ).toHaveLength(9)
+    await user.click(fold)
+    expect(fold).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('link', { name: 'Tax' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('link', { name: 'Rent' })).not.toBeInTheDocument()
+  })
+
+  test('the list of empty areas has a name', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: '9 empty areas' }))
+    expect(screen.getByRole('list', { name: 'Empty areas' })).toBeInTheDocument()
+  })
+})
+
+describe('an area filtered to one person', () => {
+  const route: Route = {
+    name: 'area',
+    area: 'insurance',
+    list: { ...areaList('insurance'), people: ['p1'] },
+  }
+
+  test('marks the area row while that person is folded, and their own row once unfolded', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', hrefFor(route))
+    mount({ route })
+    const area = await screen.findByRole('link', { name: 'Insurance 2 papers' })
+    expect(area).toHaveAttribute('aria-current', 'page')
+    await user.click(screen.getByRole('button', { name: "Ravi's areas" }))
+    expect(area).not.toHaveAttribute('aria-current')
+    const branch = within(document.getElementById('branch-p1')!)
+    expect(branch.getByRole('link', { name: 'Insurance' })).toHaveAttribute('aria-current', 'page')
+    await user.click(screen.getByRole('button', { name: "Ravi's areas" }))
+    expect(screen.getByRole('link', { name: 'Insurance 2 papers' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   })
 })

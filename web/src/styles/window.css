@@ -196,13 +196,6 @@
   cursor: pointer;
 }
 
-.chev::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline: calc((var(--hit-target) - var(--icon-chevron)) / -2);
-}
-
 .chev .ic {
   width: var(--icon-chevron);
   height: var(--icon-chevron);
@@ -429,6 +422,15 @@
   .it,
   .it.sub {
     height: var(--hit-target);
+  }
+
+  /* On a phone the chevron is a 44 px target; on a wide screen its box is its icon, so it does
+   * not cover the end of a long name. */
+  .chev::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline: calc((var(--hit-target) - var(--icon-chevron)) / -2);
   }
 
   .toolbar {

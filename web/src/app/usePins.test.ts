@@ -53,7 +53,7 @@ describe('usePins', () => {
     localStorage.setItem(KEY, JSON.stringify([kiran]))
     const { result, rerender } = renderHook(
       ({ known }: { known: (pin: Pin) => boolean }) => usePins(known),
-      { initialProps: { known: () => false } },
+      { initialProps: { known: (): boolean => false } },
     )
     expect(result.current.pins).toEqual([])
     act(() => result.current.toggle(tax))
@@ -63,7 +63,11 @@ describe('usePins', () => {
   })
 
   test('ignores a stored value that is not a list of pins', () => {
-    for (const bad of ['not json', '{"kind":"area"}', '[1,null,{"kind":"type","id":"x"},{"kind":"area"}]']) {
+    for (const bad of [
+      'not json',
+      '{"kind":"area"}',
+      '[1,null,{"kind":"type","id":"x"},{"kind":"area"}]',
+    ]) {
       localStorage.setItem(KEY, bad)
       expect(renderHook(() => usePins()).result.current.pins).toEqual([])
     }
