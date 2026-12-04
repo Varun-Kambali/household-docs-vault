@@ -710,3 +710,40 @@ describe('the people count', () => {
     expect(await screen.findByText('2 papers · 1 person')).toBeInTheDocument()
   })
 })
+
+describe('what else narrows the rows', () => {
+  test('an address with a kind says so above the rows, and Show all keeps Who, When and Sort', async () => {
+    const user = userEvent.setup()
+    show('/area/insurance?types=health_policy&people=p1&from=2025-01-01&sort=name')
+    await screen.findByRole('list', { name: 'Documents' })
+    const note = screen.getByRole('status')
+    expect(note).toHaveTextContent('Only: Health policy')
+    await user.click(within(note).getByRole('link', { name: 'Show all' }))
+    expect(window.location.pathname).toBe('/area/insurance')
+    const params = new URLSearchParams(window.location.search)
+    expect(params.get('people')).toBe('p1')
+    expect(params.get('from')).toBe('2025-01-01')
+    expect(params.get('sort')).toBe('name')
+    expect(params.has('types')).toBe(false)
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+  })
+
+  test('a page that nothing else narrows has no note', async () => {
+    show('/area/insurance?people=p1')
+    await screen.findByRole('list', { name: 'Documents' })
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  test('says so, and how to see the rest, when the list was cut at its limit', async () => {
+    const many = Array.from({ length: 500 }, (_, i) => row({ document_id: `d${i}` }))
+    show('/area/insurance', { rows: many })
+    await screen.findByRole('list', { name: 'Documents' })
+    expect(screen.getByText(/first 500 papers/)).toHaveTextContent('Narrow with Who or When')
+  })
+
+  test('a list under the limit has no such line', async () => {
+    show()
+    await screen.findByRole('list', { name: 'Documents' })
+    expect(screen.queryByText(/first 500/)).toBeNull()
+  })
+})

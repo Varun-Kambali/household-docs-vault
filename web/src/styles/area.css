@@ -310,6 +310,13 @@
   margin: 0;
 }
 
+.area-page .area-note {
+  display: block;
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+
 .area-page .area-error {
   display: grid;
   justify-items: start;

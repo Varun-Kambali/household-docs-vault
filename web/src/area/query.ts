@@ -5,7 +5,8 @@ import type { RowOut } from '../api/types.ts'
 import type { AreaSort } from '../app/route.ts'
 import { FIELD_LABELS } from '../common/fieldLabels.ts'
 import { typeLabel } from '../common/labels.ts'
-import type { ListQuery } from '../search/listQuery.ts'
+import { maskCards } from '../common/maskCards.ts'
+import { EMPTY_LIST, type ListQuery } from '../search/listQuery.ts'
 import { keyParts } from '../search/rowText.ts'
 
 export type When = 'any' | 'this-year' | 'last-year' | 'older'
@@ -79,4 +80,42 @@ export function sortRows(rows: RowOut[], sort: Sort): RowOut[] {
 export function fieldLabel(name: string): string {
   const spaced = FIELD_LABELS[name] ?? name.replace(/_/g, ' ')
   return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
+const ROLE_WORDS: Record<string, string> = {
+  expiry: 'expiry dates',
+  renewal: 'renewal dates',
+  due: 'due dates',
+  purchase: 'purchase dates',
+  issue: 'issue dates',
+  document: 'document dates',
+}
+
+// What else narrows a list that the page has no control for (kinds, the date's role, a place,
+// words, and the phrases the search could not place), in words; null when nothing does. The page
+// says it above the rows, so a link's narrowing is never silent.
+export function alsoNarrowing(list: ListQuery): string | null {
+  const only = [
+    ...(list.types.length > 0 ? [list.types.map(typeLabel).join(', ')] : []),
+    ...(list.place !== null ? [`place ${list.place}`] : []),
+    ...(list.words !== '' ? [`words "${maskCards(list.words)}"`] : []),
+    ...list.unread.map(maskCards),
+  ]
+  const role = list.role === null ? null : (ROLE_WORDS[list.role] ?? list.role)
+  const parts = [
+    ...(only.length > 0 ? [`Only: ${only.join(', ')}`] : []),
+    ...(role === null ? [] : [`Dates are ${role}`]),
+  ]
+  return parts.length === 0 ? null : parts.join('. ')
+}
+
+// The same list with only Who, When and the area left.
+export function withoutOthers(list: ListQuery): ListQuery {
+  return {
+    ...EMPTY_LIST,
+    areas: list.areas,
+    people: list.people,
+    from: list.from,
+    to: list.to,
+  }
 }

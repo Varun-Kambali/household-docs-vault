@@ -29,7 +29,25 @@ test('every selector in area.css sits under the area page root', () => {
   expect(loose).toEqual([])
 })
 
-test('rules that override Home name both classes, so import order cannot decide them', () => {
+// Home's rules start at `.home .X`. A rule here of the same weight (`.area-page .X`) would be
+// decided by import order, so any selector that names a class Home styles that way has to name
+// both roots (`.area-page.home .X`), unless it is deeper than Home's rule and wins on weight.
+const DEEPER = ['.area-page .area-head .tile .ic']
+
+test('every rule that overrides a Home class names both roots, so import order cannot decide it', () => {
+  const home = readFileSync(join(import.meta.dirname, 'home.css'), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  )
+  const homeClasses = new Set([...home.matchAll(/\.home \.([\w-]+)/g)].map((m) => m[1]!))
+  const overriding = selectors().filter((s) =>
+    [...s.matchAll(/\.([\w-]+)/g)].some(
+      ([, name]) => name !== 'home' && homeClasses.has(name!),
+    ),
+  )
+  expect(overriding.length).toBeGreaterThan(3)
+  const loose = overriding.filter((s) => !s.startsWith('.area-page.home ') && !DEEPER.includes(s))
+  expect(loose).toEqual([])
   expect(css).toContain('.area-page.home {')
 })
 

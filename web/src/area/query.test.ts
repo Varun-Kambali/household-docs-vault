@@ -1,7 +1,16 @@
 import { expect, test } from 'vitest'
 
 import { row } from '../test/api.ts'
-import { fieldLabel, rangeOf, rowTitle, sortRows, whenOf } from './query.ts'
+import { EMPTY_LIST } from '../search/listQuery.ts'
+import {
+  alsoNarrowing,
+  fieldLabel,
+  rangeOf,
+  rowTitle,
+  sortRows,
+  whenOf,
+  withoutOthers,
+} from './query.ts'
 
 test('each When is a range from today: this year, last year, older', () => {
   expect(rangeOf('any', '2026-11-20')).toEqual({ from: null, to: null })
@@ -43,4 +52,40 @@ test('the order: dates, with an undated paper last either way, and ties by name'
 test('a stored field is named in words', () => {
   expect(fieldLabel('policy_number')).toBe('Policy number')
   expect(fieldLabel('mystery_thing')).toBe('Mystery thing')
+})
+
+test('what else narrows a list is said in words, and Who, When and the area are not counted', () => {
+  expect(
+    alsoNarrowing({ ...EMPTY_LIST, areas: ['insurance'], people: ['p1'], from: '2026-01-01' }),
+  ).toBe(null)
+  expect(alsoNarrowing({ ...EMPTY_LIST, types: ['health_policy'] })).toBe('Only: Health policy')
+  expect(
+    alsoNarrowing({ ...EMPTY_LIST, types: ['health_policy', 'life_policy'], role: 'expiry' }),
+  ).toBe('Only: Health policy, Life policy. Dates are expiry dates')
+  expect(alsoNarrowing({ ...EMPTY_LIST, place: 'Pune', words: 'renewal' })).toBe(
+    'Only: place Pune, words "renewal"',
+  )
+  expect(alsoNarrowing({ ...EMPTY_LIST, unread: ['the blue one'] })).toBe('Only: the blue one')
+})
+
+test('taking the rest off keeps Who, When and the area', () => {
+  const list = {
+    ...EMPTY_LIST,
+    areas: ['insurance'],
+    people: ['p1'],
+    from: '2026-01-01',
+    to: '2026-12-31',
+    types: ['health_policy'],
+    role: 'expiry',
+    place: 'Pune',
+    words: 'x',
+    unread: ['y'],
+  }
+  expect(withoutOthers(list)).toEqual({
+    ...EMPTY_LIST,
+    areas: ['insurance'],
+    people: ['p1'],
+    from: '2026-01-01',
+    to: '2026-12-31',
+  })
 })

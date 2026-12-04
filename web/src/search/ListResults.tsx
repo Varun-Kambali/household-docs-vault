@@ -2,7 +2,7 @@
 // link that opens the file in the viewer, so Tab, Enter and "open in a new tab" all work. The
 // date is the one the list is about (the expiry for an expiry list, the document date when no
 // date is named), and a row with no such date says so.
-import { useEffect, useLayoutEffect } from 'react'
+import { useLayoutEffect } from 'react'
 
 import type { RowOut } from '../api/types.ts'
 import { todayIso } from '../coming/dates.ts'
@@ -10,6 +10,7 @@ import { formatDate } from '../common/format.ts'
 import { CARD_NOTE, isCard, typeLabel } from '../common/labels.ts'
 import { Owners } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
+import { useUndoShortcut } from '../common/useUndoShortcut.ts'
 import { canRemind } from './canRemind.ts'
 import { keyParts } from './rowText.ts'
 import { openRow } from './openAt.ts'
@@ -19,10 +20,6 @@ import { useRemindMe } from './useRemindMe.ts'
 
 // The API stops a list at this many rows (the default limit of Searcher.list in search/retrieve.py).
 export const LIST_LIMIT = 500
-
-const FIELDS = ['INPUT', 'SELECT', 'TEXTAREA']
-const editable = (el: HTMLElement): boolean =>
-  el.isContentEditable || el.closest('[contenteditable]:not([contenteditable="false"])') !== null
 
 export function ListResults({
   rows,
@@ -52,16 +49,7 @@ export function ListResults({
     target?.focus()
   })
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent): void {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return
-      const on = event.target instanceof HTMLElement ? event.target : null
-      if (on !== null && (FIELDS.includes(on.tagName) || editable(on))) return
-      if (undoLatest()) event.preventDefault()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [undoLatest])
+  useUndoShortcut(undoLatest)
   return (
     <>
       <p className="list-count">
