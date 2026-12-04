@@ -370,6 +370,19 @@
   padding-inline: 0;
 }
 
+/* Inside this page the reminder line wraps, so a narrow card never cuts the date off: the shared
+   `.remind-note` is a no-wrap row for the search list. Undo drops to the next line when it must. */
+.area-page .list-remind,
+.area-page .remind-note {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.area-page .remind-note {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* The card's focus ring sits inside it, as on the person page. */
 .area-page.home .file-item {
   overflow: hidden;

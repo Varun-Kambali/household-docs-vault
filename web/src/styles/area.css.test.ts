@@ -32,3 +32,13 @@ test('every selector in area.css sits under the area page root', () => {
 test('rules that override Home name both classes, so import order cannot decide them', () => {
   expect(css).toContain('.area-page.home {')
 })
+
+test('the reminder line may wrap on this page, so a narrow card never cuts the date off', () => {
+  const note = [...css.matchAll(/\.area-page \.remind-note \{([^}]*)\}/g)]
+    .map((m) => m[1])
+    .join('\n')
+  expect(note).toContain('white-space: normal')
+  expect(note).not.toContain('nowrap')
+  const row = /\.area-page \.list-remind,\s*\.area-page \.remind-note \{([^}]*)\}/.exec(css)![1]!
+  expect(row).toContain('flex-wrap: wrap')
+})
