@@ -28,3 +28,8 @@ test('every selector in person-page.css sits under the person page root', () => 
   )
   expect(loose).toEqual([])
 })
+
+test('a paper card is narrow, so a detail stacks its label over its value at every width', () => {
+  const pair = /\.person-page \.pp-pair \{([^}]*)\}/.exec(css)![1]!
+  expect(pair).not.toContain('grid-template-columns')
+})

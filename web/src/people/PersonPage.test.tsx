@@ -587,11 +587,15 @@ describe('moving between people', () => {
 })
 
 describe('a paper card', () => {
-  test('the owner and the status line are split by a separator, and the name keeps its commas', async () => {
+  test('the owner is on one line and the status under it, its parts split by a middle dot', async () => {
     show('p1')
     const insurance = await screen.findByRole('region', { name: 'Insurance' })
     const card = within(insurance).getByRole('link', { name: /^Life insurance policy/ })
-    expect(card).toHaveTextContent(/Ravi\s*· On file · Due 1 Mar 2030 · No nominee found/)
+    const sub = card.querySelector('.sub') as HTMLElement
+    expect(sub.children).toHaveLength(2)
+    expect(sub.children[0]).toHaveTextContent('Ravi')
+    expect(sub.children[1]).toHaveTextContent('On file · Due 1 Mar 2030 · No nominee found')
+    expect(sub.children[1]!.textContent!.startsWith('·')).toBe(false)
     expect(card).toHaveAccessibleName(
       'Life insurance policy, Ravi, On file · Due 1 Mar 2030 · No nominee found',
     )
