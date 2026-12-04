@@ -285,7 +285,7 @@
 }
 
 .coming-page .snooze-menu input:disabled {
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 

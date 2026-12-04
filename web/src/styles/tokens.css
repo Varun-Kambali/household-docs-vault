@@ -229,6 +229,7 @@
   --page-line-short: 60%; /* a short drawn line of text on a small page */
   --page-line: 0.1875rem; /* 3 px: a drawn line of text on a small page */
   --page-line-head: 0.375rem; /* 6 px: the drawn heading */
+  --opacity-disabled: 0.55; /* what a disabled control fades to */
   --opacity-dim: 0.32; /* what the Spotlight fades a paper to */
   --lift: -3px; /* a page rises this far when its card is pointed at */
   --fling-distance: 27.5rem; /* 440 px: how far a swiped ticket leaves */
