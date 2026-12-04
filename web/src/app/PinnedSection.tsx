@@ -49,7 +49,12 @@ export function PinnedSection({
       root.current
         ?.closest('nav')
         ?.querySelector<HTMLElement>(`[data-pin="${key}"][data-from="${from}"]`)
-    const next = find(target.key, target.from) ?? root.current?.closest('nav')?.querySelector('a')
+    const nav = root.current?.closest('nav')
+    // An area whose own row is shut away in the fold of empty areas: the keyboard goes to the fold.
+    const fold = target.key.startsWith('area:')
+      ? nav?.querySelector<HTMLElement>('button.fold')
+      : null
+    const next = find(target.key, target.from) ?? fold ?? nav?.querySelector('a')
     next?.focus()
     // `shown` changing is the sign that the unpin has landed.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
@@ -57,7 +62,7 @@ export function PinnedSection({
 
   const unpinning: PinControl = {
     isPinned: control.isPinned,
-    toggle: (pin, from) => {
+    toggle: (pin) => {
       const at = shown.findIndex((p) => pinKey(p) === pinKey(pin))
       const neighbour = shown[at + 1] ?? shown[at - 1]
       after.current =
@@ -66,7 +71,7 @@ export function PinnedSection({
           : { key: pinKey(neighbour), from: 'pinned' }
       // The removed row never sees its pointer leave or its blur, so the spotlight is cleared here.
       if (pin.kind === 'person') onSpot(null)
-      control.toggle(pin, from)
+      control.toggle(pin)
     },
   }
 
@@ -81,7 +86,8 @@ export function PinnedSection({
         <ul aria-labelledby="side-pinned">
           {shown.map((pin) => {
             if (pin.kind === 'area') {
-              const area = AREAS.find((a) => a.id === pin.id)!
+              const area = AREAS.find((a) => a.id === pin.id)
+              if (area === undefined) return null
               return (
                 <li key={pinKey(pin)}>
                   <PinRow
@@ -101,7 +107,8 @@ export function PinnedSection({
                 </li>
               )
             }
-            const person = marks.get(pin.id)!
+            const person = marks.get(pin.id)
+            if (person === undefined) return null
             const name = pin.id === 'home' ? 'Home papers' : person.short
             const current = route.name === 'person' && route.id === pin.id
             return (

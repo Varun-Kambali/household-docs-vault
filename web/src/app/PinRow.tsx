@@ -12,7 +12,7 @@ export type PinPlace = 'list' | 'pinned'
 
 export type PinControl = {
   isPinned: (pin: Pin) => boolean
-  toggle: (pin: Pin, from: PinPlace) => void
+  toggle: (pin: Pin) => void
 }
 
 export function PinRow({
@@ -44,7 +44,7 @@ export function PinRow({
         data-pinned={pinned}
         data-pin={pinKey(pin)}
         data-from={from}
-        onClick={() => control.toggle(pin, from)}
+        onClick={() => control.toggle(pin)}
       >
         <Icon name="pin" />
       </button>
