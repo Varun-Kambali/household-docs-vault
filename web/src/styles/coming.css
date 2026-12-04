@@ -147,9 +147,8 @@
   flex: none;
 }
 
-/* A text link in a row or under the title is a 40 px control (44 px on a phone). */
+/* A text link under the title (Change, Undo, a rule's Remove) is a 40 px control (44 px on a phone). */
 
-.coming-page .reminder-actions .link-button,
 .coming-page .coming-lead .link-button,
 .coming-page .lead-rule .link-button {
   display: inline-flex;
@@ -157,17 +156,15 @@
   min-height: var(--control-height);
 }
 
-/* Three fixed slots (Done, Snooze, Add to calendar), so a row with no calendar link leaves its
-   slot empty and Done stays under Done on every row. */
+/* A row's actions are the ticket's buttons: the first (Done, or Remove on a reminder you added)
+   in the brand colour, the others outlined. They wrap onto a second line rather than overflow. */
 
 .coming-page .reminder-actions {
-  display: grid;
-  grid-template-columns: repeat(3, var(--action-slot-width));
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-items: start;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-2);
   position: relative;
-  min-height: var(--control-height);
   padding: var(--space-3);
 }
 
@@ -246,7 +243,6 @@
   gap: var(--space-2);
 }
 
-.coming-page .lead-number,
 .coming-page .snooze-menu input {
   height: var(--control-height);
   padding: 0 var(--space-3);
@@ -276,13 +272,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.coming-page .lead-number:disabled,
 .coming-page .snooze-menu input:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
-.coming-page .lead-number:active,
 .coming-page .snooze-menu input:active {
   background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
 }
@@ -317,12 +311,7 @@
     padding-block-end: 0;
   }
 
-  .coming-page .reminder-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-4);
-  }
-
+  .coming-page .reminder-actions .b,
   .coming-page .reminder-actions .link-button,
   .coming-page .coming-note .link-button,
   .coming-page .lead-rule .link-button,
@@ -333,7 +322,6 @@
     min-height: var(--hit-target);
   }
 
-  .coming-page .lead-number,
   .coming-page .snooze-menu input {
     min-height: var(--hit-target);
   }

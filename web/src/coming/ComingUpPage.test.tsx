@@ -167,12 +167,15 @@ describe('the list', () => {
     expect(within(rowOf('Renew passport')).queryByText('Added by you')).not.toBeInTheDocument()
   })
 
-  test('the actions sit in fixed slots, so Done is under Done on every row', async () => {
+  test("the actions are the ticket's buttons: Done filled, the others outlined, wrapping", async () => {
     loadStyles()
     show()
-    await screen.findByRole('link', { name: 'Check Lease deed' })
-    const actions = rowOf('Check Lease deed').querySelector('.reminder-actions') as Element
-    expect(getComputedStyle(actions).display).toBe('grid')
+    await screen.findByRole('link', { name: 'Renew passport' })
+    const row = rowOf('Renew passport')
+    const actions = row.querySelector('.reminder-actions') as Element
+    expect(getComputedStyle(actions).flexWrap).toBe('wrap')
+    expect(within(row).getByRole('button', { name: /^Done:/ })).toHaveClass('b', 'p')
+    expect(within(row).getByRole('button', { name: /^Snooze:/ })).toHaveClass('b', 's')
   })
 
   test('says what failed and offers Try again', async () => {

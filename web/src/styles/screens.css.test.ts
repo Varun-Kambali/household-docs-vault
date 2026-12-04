@@ -75,3 +75,26 @@ describe('the shared parts live in app.css, not in a screen', () => {
 test('have.css is gone: its checklist rules are in checklist.css', () => {
   expect(() => readFileSync(join(import.meta.dirname, 'have.css'))).toThrow(/ENOENT/)
 })
+
+describe('shared rules a screen root would otherwise hide', () => {
+  const app = selectorsOf('app.css')
+  test.each(['.inbox-screen', '.coming-page', '.search-page'])(
+    'the h1 under %s keeps the heading gap `.main > h1` gives',
+    (root) => {
+      expect(app).toContain(`${root} > h1`)
+    },
+  )
+  test('the days input is shared: the checklist dialog uses it outside the Coming up page', () => {
+    expect(app).toContain('.lead-number')
+    expect(
+      selectorsOf('coming.css').filter((s) => /^\.coming-page \.lead-number(?!:)/.test(s)),
+    ).toEqual(['.coming-page .lead-number'])
+  })
+  test.each(['.b', '.b.p', '.b.s'])(
+    'the ticket button %s is shared by Home and Coming up',
+    (name) => {
+      expect(app).toContain(name)
+      expect(selectorsOf('home.css').filter((s) => /^\.home \.b(?![\w-])/.test(s))).toEqual([])
+    },
+  )
+})
