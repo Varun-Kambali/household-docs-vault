@@ -13,11 +13,13 @@ export function RecentCard({
   owners,
   dim,
   extra,
+  joined = false,
 }: {
   card: RecentData
   owners: PersonMark[]
   dim: boolean
   extra?: ReactNode // below the card, outside its link (a Details disclosure)
+  joined?: boolean // a " · " between the owners and the line, for a line of several parts
 }) {
   const href = hrefFor({ name: 'doc', id: card.documentId, page: 0, lines: null })
   const names = owners.map((o) => o.short).join(', ')
@@ -44,7 +46,7 @@ export function RecentCard({
           <span className="nm">{card.title}</span>
           <span className="sub">
             <Owners people={owners} />
-            <span>{card.when}</span>
+            <span>{joined ? `· ${card.when}` : card.when}</span>
           </span>
         </span>
       </a>

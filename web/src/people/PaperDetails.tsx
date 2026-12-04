@@ -24,7 +24,12 @@ export function PaperDetails({ row }: { row: SummaryRowOut }) {
   const noted = row.paper.trim() !== '' || row.login.trim() !== ''
   return (
     <details className="pp-details">
-      <summary>Details</summary>
+      <summary>
+        <svg className="pp-chev" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+        Details
+      </summary>
       <dl className="pp-dl">
         {row.key_details
           .filter((detail) => detail.value.trim() !== '')

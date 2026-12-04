@@ -255,6 +255,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
                       owners={mark === undefined ? [] : [mark]}
                       dim={false}
                       extra={<PaperDetails row={row} />}
+                      joined
                     />
                   ))}
                 </ul>

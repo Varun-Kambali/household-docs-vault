@@ -585,3 +585,36 @@ describe('moving between people', () => {
     field.remove()
   })
 })
+
+describe('a paper card', () => {
+  test('the owner and the status line are split by a separator, and the name keeps its commas', async () => {
+    show('p1')
+    const insurance = await screen.findByRole('region', { name: 'Insurance' })
+    const card = within(insurance).getByRole('link', { name: /^Life insurance policy/ })
+    expect(card).toHaveTextContent(/Ravi\s*· On file · Due 1 Mar 2030 · No nominee found/)
+    expect(card).toHaveAccessibleName(
+      'Life insurance policy, Ravi, On file · Due 1 Mar 2030 · No nominee found',
+    )
+  })
+
+  test('Details is a keyboard-reachable control that opens and closes under the card', async () => {
+    show('p1')
+    const identity = await screen.findByRole('region', { name: 'Identity' })
+    const card = within(identity)
+      .getByRole('link', { name: /^Passport/ })
+      .closest('li')!
+    const details = card.querySelector('details') as HTMLDetailsElement
+    // Outside the link, so nothing interactive is nested.
+    expect(card.querySelector('a')!.contains(details)).toBe(false)
+    const toggle = within(card).getByText('Details').closest('summary') as HTMLElement
+    expect(toggle.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(details.open).toBe(false)
+    const user = userEvent.setup()
+    toggle.focus()
+    expect(toggle).toHaveFocus()
+    await user.click(toggle)
+    expect(details.open).toBe(true)
+    await user.click(toggle)
+    expect(details.open).toBe(false)
+  })
+})
