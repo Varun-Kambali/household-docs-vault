@@ -1,0 +1,248 @@
+/* The viewer: the pages, the inspector, the fields and the notes. Every rule starts at `.viewer`,
+   the screen's root. Every value is a token. */
+
+.viewer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--inspector-width);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.viewer .viewer-pages {
+  border-radius: var(--radius-panel);
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  background: var(--color-canvas);
+  justify-items: center;
+  overflow-x: auto;
+}
+
+.viewer .viewer-page {
+  max-width: 100%;
+  background: var(--color-bg);
+  aspect-ratio: 1 / 1.414;
+}
+
+.viewer .viewer-page[data-size='actual'] {
+  /* Until its image loads the frame still has a width, so its height (from the ratio) is real
+     and the pages not yet near the screen stay unloaded. */
+  min-width: var(--inspector-width);
+  width: max-content;
+  max-width: none;
+}
+
+.viewer .viewer-page[data-size='actual'] img {
+  width: auto;
+  max-width: none;
+}
+
+.viewer .inspector {
+  position: sticky;
+  inset-block-start: calc(var(--toolbar-height) + var(--space-2));
+  max-height: calc(100dvh - var(--toolbar-height) - var(--space-4));
+  overflow-y: auto;
+  padding: var(--space-4);
+  background: var(--color-raised);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+}
+
+.viewer .inspector-title {
+  margin-block-end: var(--space-1);
+}
+
+/* The file name is a caption: it says which file, and is not the loudest thing in the panel. */
+
+.viewer .inspector-path {
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+.viewer .size-control {
+  display: inline-flex;
+  margin-block-start: var(--space-3);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+}
+
+.viewer .size-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  cursor: pointer;
+}
+
+.viewer .size-option + .size-option {
+  border-inline-start: 1px solid var(--color-control-border);
+}
+
+.viewer .size-option input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.viewer .size-option:has(input:checked) {
+  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
+  font-weight: var(--weight-strong);
+}
+
+.viewer .size-option:has(input:focus-visible) {
+  outline: var(--outline-width) solid var(--color-focus);
+  outline-offset: var(--outline-offset);
+}
+
+.viewer .fields {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+}
+
+.viewer .field dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+/* The field the answer came from: marked by weight as well as colour, as a selected row is. */
+
+.viewer .field[aria-current='true'] {
+  margin-inline: calc(var(--space-2) * -1);
+  padding: var(--space-1) var(--space-2);
+  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
+  border-radius: var(--radius-control);
+  font-weight: var(--weight-strong);
+}
+
+.viewer .field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A field with a line on the page is a quiet row that moves the cited box to that line. */
+
+.viewer .field-go {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  margin-inline: calc(var(--space-2) * -1);
+  width: calc(100% + var(--space-2) * 2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  font-variant-numeric: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* The chosen field: the button carries the selected-row style, not the row around it. */
+
+.viewer .field[aria-current='true']:has(.field-go) {
+  margin-inline: 0;
+  padding: 0;
+  background: none;
+}
+
+.viewer .field-go[aria-pressed='true'] {
+  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
+  font-weight: var(--weight-strong);
+}
+
+.viewer .field-go .field-icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.viewer .field-go[aria-pressed='true'] .field-icon {
+  color: var(--color-primary);
+}
+
+@media (hover: hover) {
+  .viewer .field-go:hover {
+    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+  }
+}
+
+.viewer .field-go:active {
+  background: color-mix(in oklch, var(--color-text) 10%, transparent);
+}
+
+.viewer .masked + .field-go {
+  margin-block-start: var(--space-1);
+}
+
+@media (max-width: 60rem) {
+  .viewer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .viewer .inspector {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .viewer .size-option,
+  .viewer .field-go {
+    min-height: var(--hit-target);
+  }
+}
+
+/* The notes in the viewer's inspector: where the paper is, where the login is. */
+
+.viewer .notes {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.viewer .notes-field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* A note's label is a muted caption, as a field's label is in the same panel. */
+
+.viewer .notes-field label {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+.viewer .notes-field input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.viewer .notes-left,
+.viewer .notes-hint,
+.viewer .notes-field .region-error {
+  margin: 0;
+}
+
+/* The line keeps its height, so "Saved" appearing moves nothing. */
+
+.viewer .notes-saved {
+  display: block;
+  min-height: calc(var(--text-caption) * var(--text-caption-line));
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}

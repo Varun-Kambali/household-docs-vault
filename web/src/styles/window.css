@@ -42,7 +42,7 @@
   margin-block-start: var(--space-1);
   color: var(--color-text-faint);
   font-size: var(--text-caption);
-  line-height: 1;
+  line-height: var(--line-tight);
 }
 
 .side-list {
@@ -68,7 +68,7 @@
 .sec {
   display: flex;
   align-items: center;
-  height: 1.5rem;
+  height: var(--size-section);
   margin-block-start: var(--space-4);
   padding: 0 var(--space-2);
   color: var(--color-text-faint);
@@ -80,7 +80,7 @@
  * count in the sidebar ends on one edge and every lead starts on one. */
 .it {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
   display: grid;
   grid-template-columns: var(--lead-width) 1fr var(--icon-chevron) var(--count-width);
   align-items: center;
@@ -155,7 +155,7 @@
 }
 
 .it:focus-visible {
-  z-index: 2;
+  z-index: var(--z-lift);
 }
 
 .tile {
@@ -185,7 +185,7 @@
  * column of its own and stays in view (the query further down). */
 .pin {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-lift);
   inset-block: 0;
   inset-inline-end: var(--space-2);
   display: grid;
@@ -246,7 +246,7 @@
 
 .chev {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-lift);
   inset-block: 0;
   inset-inline-end: calc(var(--space-2) + var(--count-width) + var(--space-2));
   display: grid;
@@ -331,7 +331,7 @@
 .toolbar {
   position: sticky;
   inset-block-start: 0;
-  z-index: 5;
+  z-index: var(--z-toolbar);
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -344,7 +344,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: var(--z-under);
   background: var(--color-raised);
   border-block-end: 1px solid var(--color-border);
   opacity: 0;
@@ -451,7 +451,7 @@
     position: fixed;
     inset-block: 0;
     inset-inline-start: 0;
-    z-index: 20;
+    z-index: var(--z-sheet);
     width: var(--sidebar-width);
     max-width: calc(100% - var(--space-7));
     box-shadow: var(--shadow);
@@ -472,7 +472,7 @@
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 19;
+    z-index: var(--z-sheet-scrim);
     background: var(--color-scrim);
     animation: scrim-in var(--dur-short) var(--ease) both;
   }

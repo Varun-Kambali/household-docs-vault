@@ -119,6 +119,11 @@
   gap: var(--space-1);
 }
 
+/* On a wide screen the pair adds no box of its own. */
+.area-page .f-pair {
+  display: contents;
+}
+
 .area-page .chip {
   display: inline-flex;
   align-items: center;
@@ -145,7 +150,54 @@
   font-weight: var(--weight-strong);
 }
 
+/* A phone: Who is one row and When with Sort another. A row that does not fit scrolls sideways
+   inside itself, so the page never does. The padding keeps a chip's focus ring from being cut. */
 @media (max-width: 47.5rem) {
+  .area-page .filters {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+  }
+
+  .area-page .f-group,
+  .area-page .f-pair {
+    flex-wrap: nowrap;
+  }
+
+  .area-page .f-pair {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none; /* the cut-off chip at the edge says it scrolls */
+    padding: var(--outline-width);
+  }
+
+  .area-page .f-pair > .f-group {
+    flex: none;
+  }
+
+  .area-page .f-group > .f-label,
+  .area-page .chip {
+    flex: none;
+  }
+
+  .area-page .f-chips {
+    flex-wrap: nowrap;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: var(--outline-width);
+  }
+
+  .area-page .f-pair .f-chips {
+    overflow: visible;
+    flex: none;
+    padding: 0;
+  }
+
   .area-page .chip {
     min-height: var(--hit-target);
   }

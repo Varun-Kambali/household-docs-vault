@@ -1,0 +1,34 @@
+/* A page drawn as an image with its outlines on top. The search answer and the viewer both use it,
+   so its rules start at its own two names. Every value is a token. */
+
+.page-frame {
+  position: relative;
+  width: 100%;
+  min-height: var(--space-8);
+  background: var(--color-canvas);
+  border: 1px solid var(--color-border);
+}
+
+.page-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.outline {
+  position: absolute;
+  padding: 0;
+  background: var(--color-cite-fill);
+  border: 0;
+  outline: var(--outline-width) solid var(--color-cite);
+  outline-offset: var(--outline-offset);
+  cursor: pointer;
+}
+
+/* Focus adds a second ring, so it reads as different from rest even where the two blues are close. */
+
+.outline:focus-visible {
+  outline-width: var(--outline-width-strong);
+  outline-color: var(--color-focus);
+  box-shadow: 0 0 0 calc(var(--outline-offset) + var(--outline-width-strong)) var(--color-focus);
+}

@@ -21,7 +21,12 @@ function show(
       return { body: call.body }
     return undefined
   })
-  render(<NotesEditor documentId="doc-a" />)
+  // The viewer's stylesheet starts at its root, so the notes are drawn inside it, as in the app.
+  render(
+    <div className="viewer">
+      <NotesEditor documentId="doc-a" />
+    </div>,
+  )
   return api
 }
 
@@ -182,7 +187,11 @@ describe('NotesEditor', () => {
     )
     const { rerender } = render(<NotesEditor documentId="doc-a" />)
     expect(await screen.findByLabelText('Where the paper is')).toHaveValue('Steel cupboard')
-    rerender(<NotesEditor documentId="doc-b" />)
+    rerender(
+      <div className="viewer">
+        <NotesEditor documentId="doc-b" />
+      </div>,
+    )
     await waitFor(() => expect(screen.getByLabelText('Where the paper is')).toHaveValue('Locker'))
     expect(api.calls.length).toBe(2)
   })

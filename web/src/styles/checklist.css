@@ -1,0 +1,25 @@
+/* The checklist dialog on a person's page: its width and its columns of areas. Every rule starts at
+   `.check-` or at the dialog that holds a checklist. Every value is a token. */
+
+.dialog:has(.check-form) {
+  max-width: var(--dialog-wide-width);
+}
+
+.check-areas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--check-column-width), 1fr));
+  gap: var(--space-4) var(--space-5);
+}
+
+.check-area {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.check-area legend {
+  padding: 0;
+  margin-block-end: var(--space-1);
+  font-weight: var(--weight-strong);
+}

@@ -12,7 +12,7 @@
   color: var(--color-on-person);
   font-size: var(--text-face-list);
   font-weight: var(--weight-strong);
-  line-height: 1;
+  line-height: var(--line-tight);
   box-shadow: 0 0 0 var(--stroke-ring) var(--color-sidebar);
 }
 

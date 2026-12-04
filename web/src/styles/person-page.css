@@ -2,7 +2,7 @@
  * tickets and cards, so its root also carries `.home`; every rule here starts at `.person-page`.
  * Every value is a token. */
 
-.person-page {
+.person-page.home {
   /* Home's root pulls up into its photo; this page has none. */
   margin-block-start: 0;
 }
@@ -174,13 +174,6 @@
 .person-page .pp-pair {
   display: grid;
   gap: 0;
-}
-
-/* The owner on one line and the status under it, as on the tickets above. */
-.person-page .file .sub {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1) 0;
 }
 
 .person-page .pp-pair dt,

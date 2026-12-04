@@ -4,6 +4,7 @@
 import { useCallback, useState } from 'react'
 
 import { Region } from '../app/Region.tsx'
+import { usePersonMarks } from '../common/personColour.ts'
 import { Activity } from './Activity.tsx'
 import { CardUpload } from './CardUpload.tsx'
 import { FilingNotice, type Pending } from './FilingNotice.tsx'
@@ -18,6 +19,7 @@ export function InboxPage({ onChanged }: { onChanged: () => void }) {
   const [mine, setMine] = useState(0)
   const version = worked + mine
   const { items, error } = useNeedsALook(version)
+  const marks = usePersonMarks()
   const [pending, setPending] = useState<Pending[]>([])
   const [focus, setFocus] = useState<Focus | null>(null)
   const [dialog, setDialog] = useState<'card' | 'secrets' | null>(null)
@@ -36,7 +38,7 @@ export function InboxPage({ onChanged }: { onChanged: () => void }) {
   const state = error !== null && items === null ? 'error' : items === null ? 'loading' : 'full'
 
   return (
-    <>
+    <div className="inbox-screen">
       <h1 tabIndex={-1}>Inbox</h1>
       <Progress progress={progress} />
       <div className="actions inbox-tools">
@@ -61,6 +63,7 @@ export function InboxPage({ onChanged }: { onChanged: () => void }) {
           <NeedsALook
             items={items ?? []}
             focus={focus}
+            marks={marks}
             onChanged={changed}
             onAnswered={(seen) =>
               setPending((have) => [
@@ -81,6 +84,6 @@ export function InboxPage({ onChanged }: { onChanged: () => void }) {
       />
       <CardUpload open={dialog === 'card'} onClose={close} onDone={changed} />
       <SecretsDialog open={dialog === 'secrets'} onClose={close} onDone={changed} />
-    </>
+    </div>
   )
 }

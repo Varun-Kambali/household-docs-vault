@@ -3,7 +3,7 @@
 .pal-scrim {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: var(--z-palette-scrim);
   background: var(--color-scrim);
   animation: pal-fade var(--dur-short) var(--ease) both;
 }
@@ -20,7 +20,7 @@
 
 .pal {
   position: fixed;
-  z-index: 41;
+  z-index: var(--z-palette);
   top: var(--palette-top);
   inset-inline: 0;
   width: var(--palette-width);
@@ -93,7 +93,7 @@
   padding: var(--space-1) var(--space-2);
   color: var(--color-text-faint);
   font-size: var(--text-caption);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .pal-row {

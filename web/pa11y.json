@@ -765,7 +765,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .snooze > .link-button",
+        "click element .snooze > .b",
         "wait for element .snooze-menu to be visible"
       ]
     },
@@ -829,7 +829,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .snooze > .link-button",
+        "click element .snooze > .b",
         "wait for element .snooze-menu to be visible"
       ]
     },
@@ -842,7 +842,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .reminder-actions > .link-button",
+        "click element .reminder-actions > .b.p",
         "wait for element .coming-note .link-button to be visible"
       ]
     },
@@ -856,7 +856,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .reminder-actions > .link-button",
+        "click element .reminder-actions > .b.p",
         "wait for element .coming-note .link-button to be visible"
       ]
     },
@@ -1065,23 +1065,18 @@
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=desktop&screen=pinned",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=desktop&screen=pinned&pins=person:p3,area:insurance",
       "viewport": {
         "width": 1440,
         "height": 900
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element [data-pin=\"person:p3\"][data-from=list] to be added",
-        "click element [data-pin=\"person:p3\"][data-from=list]",
-        "wait for element [aria-labelledby=side-pinned] li to be visible",
-        "wait for element [data-pin=\"area:insurance\"][data-from=list] to be added",
-        "click element [data-pin=\"area:insurance\"][data-from=list]",
         "wait for element [aria-labelledby=side-pinned] li:nth-child(2) to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=pinned",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=pinned&pins=person:p3,area:insurance",
       "viewport": {
         "width": 375,
         "height": 812,
@@ -1092,12 +1087,34 @@
         "click element .tool-menu",
         "wait for element .sidebar[data-open=true] to be visible",
         "screen capture /tmp/pa11y-sheet-open.png",
-        "wait for element [data-pin=\"person:p3\"][data-from=list] to be visible",
-        "click element [data-pin=\"person:p3\"][data-from=list]",
-        "wait for element [aria-labelledby=side-pinned] li to be visible",
-        "wait for element [data-pin=\"area:insurance\"][data-from=list] to be visible",
-        "click element [data-pin=\"area:insurance\"][data-from=list]",
         "wait for element [aria-labelledby=side-pinned] li:nth-child(2) to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=desktop&screen=palette-open",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "click element .tool-search",
+        "wait for element .pal to be visible",
+        "wait for element .pal input to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=palette-open",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "click element .tool-search",
+        "wait for element .pal to be visible",
+        "wait for element .pal input to be visible"
       ]
     }
   ]

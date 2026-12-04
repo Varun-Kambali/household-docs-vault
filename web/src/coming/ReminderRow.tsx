@@ -1,5 +1,5 @@
 // One reminder: its due date, its title (a link to the document), who it is about, what state it
-// is in, and its actions as quiet text links. What happened after an action is said by the page,
+// is in, and its actions as the ticket's buttons. What happened after an action is said by the page,
 // in the one line under the count, so a row has nothing to show after it leaves.
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 
@@ -87,7 +87,11 @@ export function ReminderRow({
   }
 
   return (
-    <li className="reminder" data-reminder-row={r.key}>
+    <li
+      className="reminder"
+      data-reminder-row={r.key}
+      data-status={status.past ? 'expired' : 'running'}
+    >
       <time className="reminder-date" dateTime={r.due}>
         {formatDate(r.due)}
       </time>
@@ -109,7 +113,7 @@ export function ReminderRow({
         <>
           <button
             type="button"
-            className="link-button"
+            className={r.custom ? 'b s' : 'b p'}
             aria-label={`${verb}: ${r.title}`}
             aria-disabled={busy || undefined}
             onClick={() => {
@@ -122,7 +126,7 @@ export function ReminderRow({
             <button
               type="button"
               ref={opener}
-              className="link-button"
+              className="b s"
               aria-label={`Snooze: ${r.title}`}
               aria-expanded={menu !== 'closed'}
               onClick={() => setMenu(menu === 'closed' ? 'list' : 'closed')}
@@ -184,7 +188,7 @@ export function ReminderRow({
           </span>
           {r.calendar_link !== null && (
             <a
-              className="link-button"
+              className="b s"
               href={r.calendar_link}
               aria-disabled={busy || undefined}
               onClick={(event) => {

@@ -44,6 +44,36 @@ describe('the fixture API', () => {
     expect(((await broken.json()) as { detail: string }).detail).toMatch(/Nothing was changed/)
   })
 
+  test('pins are seeded by a page that stores them and then goes on to the path', async () => {
+    const base = await start()
+    const seeded = await fetch(`${base}/__scenario/waiting?to=/&pins=person:p3,area:insurance`, {
+      redirect: 'manual',
+    })
+    expect(seeded.status).toBe(200)
+    const page = await seeded.text()
+    expect(page).toContain(
+      String.raw`localStorage.setItem('arca.pins', "[{\"kind\":\"person\",\"id\":\"p3\"},{\"kind\":\"area\",\"id\":\"insurance\"}]")`,
+    )
+    expect(page).toContain('location.replace("/")')
+  })
+
+  test('pins of another kind, or with odd characters, are refused', async () => {
+    const base = await start()
+    for (const pins of ['doc:d1', 'person:p3;x', 'person:', "person:p'3", 'person:p3,']) {
+      const refused = await fetch(
+        `${base}/__scenario/waiting?to=/&pins=${encodeURIComponent(pins)}`,
+        { redirect: 'manual' },
+      )
+      expect(refused.status).toBe(400)
+    }
+  })
+
+  test('without pins the scenario still answers its 302', async () => {
+    const base = await start()
+    const moved = await fetch(`${base}/__scenario/waiting?to=/inbox`, { redirect: 'manual' })
+    expect(moved.status).toBe(302)
+  })
+
   test('only a path on this site can be gone to', async () => {
     const base = await start()
     const moved = await fetch(`${base}/__scenario/empty?to=//elsewhere.example`, {

@@ -132,7 +132,7 @@ export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
             : 'full'
 
   return (
-    <>
+    <div className="search-page">
       <h1 tabIndex={-1}>Search</h1>
       <input
         ref={box}
@@ -215,6 +215,6 @@ export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
             {revealed.text}
           </p>
         ))}
-    </>
+    </div>
   )
 }

@@ -1,6 +1,8 @@
-/* Coming up: reminders in groups, a row each. Every value is a token. */
+/* Coming up: reminders as tickets in one column, grouped by month. Every rule starts at
+   `.coming-page`, the screen's root, so no name here can restyle another screen. Every value is a
+   token. */
 
-.coming-lead {
+.coming-page .coming-lead {
   display: flex;
   align-items: center;
   color: var(--color-text-muted);
@@ -9,12 +11,13 @@
 }
 
 /* The line that says what just happened is always there, so a line appearing moves nothing. */
-.coming-slot {
+
+.coming-page .coming-slot {
   min-height: var(--control-height);
   margin-block-end: var(--space-3);
 }
 
-.coming-note {
+.coming-page .coming-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -24,60 +27,82 @@
   line-height: var(--text-caption-line);
 }
 
-.coming-slot .coming-refusal {
+.coming-page .coming-slot .coming-refusal {
   margin: 0;
 }
 
-.coming-note .link-button {
+.coming-page .coming-note .link-button {
   display: inline-flex;
   align-items: center;
   min-height: var(--control-height);
   margin-inline-start: 0;
 }
 
-.coming-retry {
+.coming-page .coming-retry {
   margin-block-start: var(--space-3);
 }
 
-.coming-group + .coming-group {
+.coming-page .coming-group + .coming-group {
   margin-block-start: var(--space-6);
 }
 
-.coming-group > h2 {
+.coming-page .coming-group > h2 {
   margin-block-end: var(--space-2);
 }
 
-.reminder-rows {
-  border-block-start: 1px solid var(--color-border);
+.coming-page .reminder-rows {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.reminder {
+/* A reminder is a ticket: the date on a stub at the left, torn off along a dashed edge, then what
+   it is, who it is about, and what can be done. The stub takes the status colour, so the colour is
+   never alone: the status chip says it in words as well. */
+
+.coming-page .reminder {
   display: grid;
   grid-template-columns: var(--list-date-width) minmax(0, 1fr) auto;
-  gap: var(--space-4);
-  align-items: start;
-  padding: var(--space-3);
-  border-block-end: 1px solid var(--color-border);
+  align-items: stretch;
+  background: var(--color-raised);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
 }
 
 @media (hover: hover) {
-  .reminder:hover {
-    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+  .coming-page .reminder:hover {
+    box-shadow: 0 0 0 1px var(--color-line-strong);
   }
 }
 
-.reminder-date {
+.coming-page .reminder-date {
+  display: flex;
+  align-items: center;
+  padding: var(--space-3);
+  background: var(--color-due-soft);
+  color: var(--color-due-ink);
+  font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
-  padding-block: var(--space-1);
+  border-inline-end: var(--stroke-tree) dashed var(--color-line-strong);
+  border-radius: var(--radius-panel) 0 0 var(--radius-panel);
 }
 
-.reminder-main {
+.coming-page .reminder[data-status='expired'] .reminder-date {
+  background: var(--color-expired-soft);
+  color: var(--color-expired-ink);
+}
+
+.coming-page .reminder-main {
   display: grid;
+  align-content: center;
   gap: var(--space-1);
   min-width: 0;
+  padding: var(--space-3);
 }
 
-.reminder-title {
+.coming-page .reminder-title {
   justify-self: start;
   padding-block: var(--space-1);
   color: var(--color-text);
@@ -85,69 +110,89 @@
   overflow-wrap: anywhere;
 }
 
-.reminder-title:active {
+.coming-page .reminder-title:active {
   color: var(--color-primary);
 }
 
-.reminder-meta {
+.coming-page .reminder-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-4);
+  margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
 }
 
-.status {
+/* A status chip is square (a person is round) and carries its icon. */
+
+.coming-page .status {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--color-text);
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-due-soft);
+  color: var(--color-due-ink);
+  font-weight: var(--weight-strong);
+  border-radius: var(--radius-control);
 }
 
-.status-expired {
-  color: var(--color-danger);
+.coming-page .status-expired {
+  background: var(--color-expired-soft);
+  color: var(--color-expired-ink);
 }
 
-.status-icon {
+.coming-page .status-icon {
   flex: none;
 }
 
-/* A text link in a row or under the title is a 40 px control (44 px on a phone). */
-.reminder-actions .link-button,
-.coming-lead .link-button,
-.lead-rule .link-button {
+/* A text link under the title (Change, Undo, a rule's Remove) is a 40 px control (44 px on a phone). */
+
+.coming-page .coming-lead .link-button,
+.coming-page .lead-rule .link-button {
   display: inline-flex;
   align-items: center;
   min-height: var(--control-height);
 }
 
-/* Three fixed slots (Done, Snooze, Add to calendar), so a row with no calendar link leaves its
-   slot empty and Done stays under Done on every row. */
-.reminder-actions {
-  display: grid;
-  grid-template-columns: repeat(3, var(--action-slot-width));
+/* A row's actions are the ticket's buttons: Done in the brand colour, the others outlined (Remove,
+   on a reminder you added, is outlined: it has no Done and so no filled button). On a phone they
+   wrap onto a second line rather than overflow. */
+
+.coming-page .reminder-actions {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-items: start;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-2);
   position: relative;
-  min-height: var(--control-height);
+  padding: var(--space-3);
 }
 
-.reminder-actions .link-button {
+.coming-page .reminder-actions .link-button {
   margin-inline-start: 0;
 }
 
-.snooze {
+/* Wider than the phone: three fixed slots (Done or Remove, Snooze, Add to calendar), so a row with
+   no calendar link leaves its slot empty and each action stays under the same one on every row. */
+
+@media (min-width: 60.0625rem) {
+  .coming-page .reminder-actions {
+    display: grid;
+    grid-template-columns: repeat(3, var(--action-slot-width));
+    justify-items: start;
+  }
+}
+
+.coming-page .snooze {
   position: relative;
 }
 
-.snooze-menu {
+.coming-page .snooze-menu {
   position: absolute;
   inset-block-start: 100%;
   inset-inline-end: 0;
-  z-index: 2;
+  z-index: var(--z-lift);
   display: grid;
   gap: var(--space-3);
   justify-items: start;
@@ -160,7 +205,7 @@
   box-shadow: var(--shadow);
 }
 
-.snooze-menu label {
+.coming-page .snooze-menu label {
   display: grid;
   gap: var(--space-1);
   color: var(--color-text-muted);
@@ -168,7 +213,7 @@
   line-height: var(--text-caption-line);
 }
 
-.snooze-hint {
+.coming-page .snooze-hint {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-caption);
@@ -176,23 +221,18 @@
 }
 
 /* Empty until the date is wrong: it takes no room then. */
-.snooze-range:empty {
-  display: none;
-}
 
-.link-button:disabled {
-  color: var(--color-text-muted);
-  cursor: not-allowed;
-  opacity: 0.55;
+.coming-page .snooze-range:empty {
+  display: none;
 }
 
 /* The reminder times dialog */
 
-.lead-form {
+.coming-page .lead-form {
   gap: var(--space-4);
 }
 
-.lead-rule {
+.coming-page .lead-rule {
   display: grid;
   gap: var(--space-2);
   justify-items: start;
@@ -202,21 +242,20 @@
   border: 0;
 }
 
-.lead-rule legend {
+.coming-page .lead-rule legend {
   padding: 0;
   margin-block-end: var(--space-2);
   font-weight: var(--weight-strong);
 }
 
-.lead-line {
+.coming-page .lead-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
-.lead-number,
-.snooze-menu input {
+.coming-page .snooze-menu input {
   height: var(--control-height);
   padding: 0 var(--space-3);
   background: var(--color-raised);
@@ -228,73 +267,78 @@
 
 /* A rule line's number, unit and Remove stay together on one line, also on a phone. The reason
    wraps below them, so a single-lead line is two rows at most. */
-.lead-controls {
+
+.coming-page .lead-controls {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-2);
 }
 
-.lead-rule .sentence-select {
+.coming-page .lead-rule .sentence-select {
   min-width: 0;
 }
 
-.lead-number {
+.coming-page .lead-number {
   width: var(--number-width);
   font-variant-numeric: tabular-nums;
 }
 
-.lead-number:disabled,
-.snooze-menu input:disabled {
+.coming-page .snooze-menu input:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
-.lead-number:active,
-.snooze-menu input:active {
+.coming-page .snooze-menu input:active {
   background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
 }
 
-.lead-why {
+.coming-page .lead-why {
   flex-basis: 100%;
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
 }
 
-.lead-add {
+.coming-page .lead-add {
   margin-inline-start: 0;
 }
 
 /* The Floor: under 60rem a row stacks, and every control is a 44 px target. */
+
 @media (max-width: 60rem) {
-  .reminder {
+  .coming-page .reminder {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
   }
 
-  .reminder-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-4);
+  /* The stub becomes a strip across the top, torn off along its lower edge. */
+
+  .coming-page .reminder-date {
+    border-inline-end: 0;
+    border-block-end: var(--stroke-tree) dashed var(--color-line-strong);
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
   }
 
-  .reminder-actions .link-button,
-  .coming-note .link-button,
-  .lead-rule .link-button,
-  .coming-lead .link-button,
-  .reminder-title {
+  .coming-page .reminder-main {
+    padding-block-end: 0;
+  }
+
+  .coming-page .reminder-actions .b,
+  .coming-page .reminder-actions .link-button,
+  .coming-page .coming-note .link-button,
+  .coming-page .lead-rule .link-button,
+  .coming-page .coming-lead .link-button,
+  .coming-page .reminder-title {
     display: inline-flex;
     align-items: center;
     min-height: var(--hit-target);
   }
 
-  .lead-number,
-  .snooze-menu input {
+  .coming-page .snooze-menu input {
     min-height: var(--hit-target);
   }
 
-  .snooze-menu {
+  .coming-page .snooze-menu {
     inset-inline-end: auto;
     inset-inline-start: 0;
   }

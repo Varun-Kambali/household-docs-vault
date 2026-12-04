@@ -17,6 +17,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import puppeteer from 'puppeteer'
+
 import { serve } from './fixture-api.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -33,9 +35,50 @@ const CHROMES = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ]
 
+interface Screen {
+  url: string
+  viewport?: { width: number; height?: number; isMobile?: boolean }
+  actions?: string[]
+}
+
 interface Config {
   defaults: { chromeLaunchConfig: { args: string[] } } & Record<string, unknown>
-  urls: unknown[]
+  urls: Screen[]
+}
+
+// A phone screen must never scroll sideways. html and body clip x-overflow (base.css) and screens
+// scroll inside `.window-main` (window.css), so the document can never read wider than the window:
+// the check measures `.window-main`, which is where a too-wide child shows up. Every 375 px screen
+// in pa11y.json is opened as it first loads (the actions are not run) and measured.
+const PHONE_MAX = 400
+const SETTLE_MS = 15000
+
+async function sidewaysOverflow(config: Config, executablePath: string): Promise<string[]> {
+  const phones = config.urls.filter((screen) => (screen.viewport?.width ?? Infinity) <= PHONE_MAX)
+  const browser = await puppeteer.launch({ executablePath, args: ['--no-sandbox'] })
+  const wide: string[] = []
+  try {
+    for (const screen of phones) {
+      const page = await browser.newPage()
+      try {
+        console.log(`measuring ${screen.url}`)
+        await page.setViewport({ height: 812, ...screen.viewport!, width: screen.viewport!.width })
+        await page.goto(screen.url, { waitUntil: 'networkidle0', timeout: SETTLE_MS })
+        await page.waitForSelector('#main h1', { visible: true, timeout: SETTLE_MS })
+        await page.waitForSelector('.window-main', { timeout: SETTLE_MS })
+        const [scroll, client] = (await page.evaluate(
+          "(() => { const e = document.querySelector('.window-main'); return [e.scrollWidth, e.clientWidth] })()",
+        )) as [number, number]
+        if (scroll > client) wide.push(`${screen.url} is ${scroll}px wide in a ${client}px window`)
+      } finally {
+        await page.close()
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+  console.log(`\nSideways overflow: ${phones.length} phone screens measured`)
+  return wide
 }
 
 function run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<number> {
@@ -58,6 +101,9 @@ async function main(): Promise<number> {
   const folder = await mkdtemp(path.join(tmpdir(), 'pa11y-'))
   let failed = false
   try {
+    const wide = await sidewaysOverflow(config, env.PUPPETEER_EXECUTABLE_PATH)
+    for (const line of wide) console.error(`overflow: ${line}`)
+    if (wide.length > 0) failed = true
     for (const [scheme, value] of SCHEMES) {
       const args = config.defaults.chromeLaunchConfig.args.map((arg) =>
         arg.startsWith(SCHEME_FLAG) ? `${SCHEME_FLAG}${value}` : arg,

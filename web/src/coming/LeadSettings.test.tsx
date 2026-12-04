@@ -15,7 +15,12 @@ function show(handler: Parameters<typeof stubApi>[0] = () => undefined) {
     if (call.method === 'GET') return { body: reminderSettings() }
     return { body: reminderSettings() }
   })
-  render(<LeadSettings open onClose={onClose} onSaved={onSaved} />)
+  // The screen's stylesheet starts at its root, so the dialog is drawn inside it, as in the app.
+  render(
+    <div className="coming-page">
+      <LeadSettings open onClose={onClose} onSaved={onSaved} />
+    </div>,
+  )
   return { onClose, onSaved, ...api }
 }
 

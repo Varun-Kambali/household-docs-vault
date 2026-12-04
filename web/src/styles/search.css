@@ -1,74 +1,32 @@
-/* The search screen and the viewer. Every value is a token. */
+/* The search screen: the one-line finder, the answer and the no-answer note. Every rule starts at
+   `.search-page`, the screen's root, so no name here can restyle another screen. Every value is a
+   token. */
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.button-primary {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-on-primary);
-}
-
-@media (hover: hover) {
-  .button-primary:hover {
-    background: color-mix(in oklch, var(--color-primary) 88%, var(--color-text));
-  }
-}
-
-.button-primary:active {
-  background: color-mix(in oklch, var(--color-primary) 78%, var(--color-text));
-}
-
-a.button {
-  text-decoration: none;
-}
-
-.link-button {
-  margin-inline-start: var(--space-2);
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--color-primary);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-block-start: var(--space-4);
-}
-
-.reveal-note {
-  display: block;
-  margin-block-start: var(--space-3);
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
-}
-
-.model-off {
+.search-page .model-off {
   color: var(--color-text);
 }
 
 /* Finder: one line a row */
 
-.finder {
+.search-page .finder {
   margin-block-start: var(--space-3);
-  border-block-start: 1px solid var(--color-border);
+  background: var(--color-raised);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
 }
 
-.finder-row {
+.search-page .finder-row:first-child {
+  border-start-start-radius: var(--radius-panel);
+  border-start-end-radius: var(--radius-panel);
+}
+
+.search-page .finder-row:last-child {
+  border-block-end: 0;
+  border-end-start-radius: var(--radius-panel);
+  border-end-end-radius: var(--radius-panel);
+}
+
+.search-page .finder-row {
   display: grid;
   grid-template-columns:
     var(--finder-type-width) var(--finder-people-width) minmax(0, 1.4fr)
@@ -81,91 +39,95 @@ a.button {
   cursor: pointer;
 }
 
-.finder-row > span {
+.search-page .finder-row > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.finder-type,
-.finder-fields strong,
-.finder-row strong {
+.search-page .finder-type,
+.search-page .finder-fields strong,
+.search-page .finder-row strong {
   font-weight: var(--weight-strong);
 }
 
-.finder-type {
+.search-page .finder-type {
   font-weight: var(--weight-regular);
 }
 
-.finder-path {
+.search-page .finder-path {
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
 }
 
 @media (hover: hover) {
-  .finder-row:hover {
+  .search-page .finder-row:hover {
     background: color-mix(in oklch, var(--color-text) 6%, transparent);
   }
 }
 
-.finder-row[data-active='true'] {
+.search-page .finder-row[data-active='true'] {
   background: color-mix(in oklch, var(--color-primary) 12%, transparent);
   box-shadow: inset var(--outline-width-strong) 0 0 var(--color-primary);
   font-weight: var(--weight-strong);
 }
 
-.finder-row:active {
+.search-page .finder-row:active {
   background: color-mix(in oklch, var(--color-text) 10%, transparent);
 }
 
 /* The Floor: under 60rem a row wraps to two lines instead of clipping. */
+
 @media (max-width: 60rem) {
-  .finder-row {
+  .search-page .finder-row {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-1) var(--space-3);
     min-height: var(--hit-target);
   }
 
   /* People and the second line wrap instead of clipping: they are what tells two files apart. */
-  .finder-row > span {
+
+  .search-page .finder-row > span {
     overflow: visible;
     text-overflow: clip;
     white-space: normal;
     overflow-wrap: anywhere;
   }
 
-  .finder-fields,
-  .finder-path {
+  .search-page .finder-fields,
+  .search-page .finder-path {
     grid-column: 1 / -1;
   }
 }
 
 /* Answer: the value is the focal point */
 
-.answer {
+.search-page .answer {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, var(--inspector-width));
   gap: var(--space-5);
   margin-block-start: var(--space-5);
-  padding-block: var(--space-4);
-  border-block: 1px solid var(--color-border);
+  padding: var(--space-4);
+  background: var(--color-raised);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
 }
 
-.answer-value {
+.search-page .answer-value {
   font-size: var(--text-answer);
   line-height: var(--text-answer-line);
   font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
-.answer-meta {
+.search-page .answer-meta {
   margin-block-start: var(--space-1);
   color: var(--color-text-muted);
 }
 
-.answer-file {
+.search-page .answer-file {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
@@ -174,338 +136,54 @@ a.button {
   line-height: var(--text-caption-line);
 }
 
-.answer-path {
+.search-page .answer-path {
   overflow-wrap: anywhere;
 }
 
-.answer-page {
+.search-page .answer-page {
   font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
 }
 
-.masked {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-}
-
-.masked .link-button {
-  font-size: var(--text-body);
-  font-weight: var(--weight-regular);
-}
-
-.no-answer {
+.search-page .no-answer {
   margin-block-start: var(--space-5);
 }
 
-.no-answer-title {
+.search-page .no-answer-title {
   font-size: var(--text-heading);
   line-height: var(--text-heading-line);
   font-weight: var(--weight-strong);
 }
 
-.no-answer-reason {
+.search-page .no-answer-reason {
   margin-block-start: var(--space-1);
 }
 
-.no-answer .hint {
+.search-page .no-answer .hint {
   margin-block-start: var(--space-3);
 }
 
 @media (max-width: 60rem) {
-  .answer {
+  .search-page .answer {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* A page drawn as an image, with its outlines on top */
-
-.page-frame {
-  position: relative;
-  width: 100%;
-  min-height: var(--space-8);
-  background: var(--color-canvas);
-  border: 1px solid var(--color-border);
-}
-
-.page-frame img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.outline {
-  position: absolute;
-  padding: 0;
-  background: var(--color-cite-fill);
-  border: 0;
-  outline: var(--outline-width) solid var(--color-cite);
-  outline-offset: var(--outline-offset);
-  cursor: pointer;
-}
-
-/* Focus adds a second ring, so it reads as different from rest even where the two blues are close. */
-.outline:focus-visible {
-  outline-width: var(--outline-width-strong);
-  outline-color: var(--color-focus);
-  box-shadow: 0 0 0 calc(var(--outline-offset) + var(--outline-width-strong)) var(--color-focus);
-}
-
-/* Viewer */
-
-.viewer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--inspector-width);
-  gap: var(--space-5);
-  align-items: start;
-}
-
-.viewer-pages {
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  background: var(--color-canvas);
-  justify-items: center;
-  overflow-x: auto;
-}
-
-.viewer-page {
-  max-width: 100%;
-  background: var(--color-bg);
-  aspect-ratio: 1 / 1.414;
-}
-
-.viewer-page[data-size='actual'] {
-  /* Until its image loads the frame still has a width, so its height (from the ratio) is real
-     and the pages not yet near the screen stay unloaded. */
-  min-width: var(--inspector-width);
-  width: max-content;
-  max-width: none;
-}
-
-.viewer-page[data-size='actual'] img {
-  width: auto;
-  max-width: none;
-}
-
-.inspector {
-  position: sticky;
-  inset-block-start: calc(var(--toolbar-height) + var(--space-2));
-  max-height: calc(100dvh - var(--toolbar-height) - var(--space-4));
-  overflow-y: auto;
-  padding: var(--space-4);
-  background: var(--color-raised);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
-}
-
-.inspector-title {
-  margin-block-end: var(--space-1);
-}
-
-/* The file name is a caption: it says which file, and is not the loudest thing in the panel. */
-.inspector-path {
-  overflow-wrap: anywhere;
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
-}
-
-.size-control {
-  display: inline-flex;
-  margin-block-start: var(--space-3);
-  border: 1px solid var(--color-control-border);
-  border-radius: var(--radius-control);
-}
-
-.finder-fields,
-.list-fields {
+.search-page .finder-fields,
+.search-page .list-fields {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
 }
 
-.finder-row > .finder-fields {
+.search-page .finder-row > .finder-fields {
   overflow: hidden;
 }
 
-.key-part {
+.search-page .key-part {
   min-width: 0;
 }
 
-.size-option {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height);
-  padding: 0 var(--space-3);
-  cursor: pointer;
-}
-
-.size-option + .size-option {
-  border-inline-start: 1px solid var(--color-control-border);
-}
-
-.size-option input {
-  position: absolute;
-  opacity: 0;
-  inset: 0;
-  margin: 0;
-  cursor: pointer;
-}
-
-.size-option:has(input:checked) {
-  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
-  font-weight: var(--weight-strong);
-}
-
-.size-option:has(input:focus-visible) {
-  outline: var(--outline-width) solid var(--color-focus);
-  outline-offset: var(--outline-offset);
-}
-
-.fields {
-  display: grid;
-  gap: var(--space-3);
-  margin: var(--space-4) 0 0;
-}
-
-.field dt {
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
-}
-
-/* The field the answer came from: marked by weight as well as colour, as a selected row is. */
-.field[aria-current='true'] {
-  margin-inline: calc(var(--space-2) * -1);
-  padding: var(--space-1) var(--space-2);
-  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
-  border-radius: var(--radius-control);
-  font-weight: var(--weight-strong);
-}
-
-.field dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-
-/* A field with a line on the page is a quiet row that moves the cited box to that line. */
-.field-go {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-height: var(--control-height);
-  padding: var(--space-1) var(--space-2);
-  margin-inline: calc(var(--space-2) * -1);
-  width: calc(100% + var(--space-2) * 2);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-control);
-  color: inherit;
-  font: inherit;
-  font-weight: inherit;
-  font-variant-numeric: inherit;
-  text-align: start;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-/* The chosen field: the button carries the selected-row style, not the row around it. */
-.field[aria-current='true']:has(.field-go) {
-  margin-inline: 0;
-  padding: 0;
-  background: none;
-}
-
-.field-go[aria-pressed='true'] {
-  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
-  font-weight: var(--weight-strong);
-}
-
-.field-go .field-icon {
-  flex: none;
-  color: var(--color-text-muted);
-}
-
-.field-go[aria-pressed='true'] .field-icon {
-  color: var(--color-primary);
-}
-
-@media (hover: hover) {
-  .field-go:hover {
-    background: color-mix(in oklch, var(--color-text) 6%, transparent);
-  }
-}
-
-.field-go:active {
-  background: color-mix(in oklch, var(--color-text) 10%, transparent);
-}
-
-.masked + .field-go {
-  margin-block-start: var(--space-1);
-}
-
-@media (max-width: 60rem) {
-  .viewer {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .inspector {
-    position: static;
-    max-height: none;
-    overflow-y: visible;
-  }
-
-  .size-option,
-  .field-go {
-    min-height: var(--hit-target);
-  }
-}
-
-.answer .sentence {
+.search-page .answer .sentence {
   margin-block-start: var(--space-3);
-}
-
-/* The notes in the viewer's inspector: where the paper is, where the login is. */
-.notes {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  border: 0;
-}
-
-.notes-field {
-  display: grid;
-  gap: var(--space-1);
-}
-
-/* A note's label is a muted caption, as a field's label is in the same panel. */
-.notes-field label {
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
-}
-
-.notes-field input[aria-invalid='true'] {
-  border-color: var(--color-danger);
-}
-
-.notes-left,
-.notes-hint,
-.notes-field .region-error {
-  margin: 0;
-}
-
-/* The line keeps its height, so "Saved" appearing moves nothing. */
-.notes-saved {
-  display: block;
-  min-height: calc(var(--text-caption) * var(--text-caption-line));
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
 }

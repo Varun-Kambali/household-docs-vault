@@ -37,3 +37,16 @@ test('the space of a closed ticket is not animated by layout', () => {
   expect(css).not.toContain('grid-template-rows')
   expect(css).not.toContain('margin-block-end: calc(var(--space-3) * -1)')
 })
+
+test('keyframe names are prefixed, so another stylesheet cannot take one over', () => {
+  const names = [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]!)
+  expect(names.length).toBeGreaterThan(0)
+  expect(names.filter((n) => !n.startsWith('home-'))).toEqual([])
+})
+
+test('a card names its owner on one line and the date under it, and its grid does not stretch', () => {
+  const sub = /\.home \.file \.sub \{([^}]*)\}/.exec(css)![1]!
+  expect(sub).toContain('flex-direction: column')
+  const grid = /\.home \.grid \{([^}]*)\}/.exec(css)![1]!
+  expect(grid).toContain('align-items: start')
+})
