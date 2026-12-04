@@ -1058,6 +1058,39 @@
         "wait for element #main h1 to be visible",
         "wait for element .notes input to be visible"
       ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=desktop&screen=pinned",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element [data-pin=\"person:p3\"][data-from=list] to be added",
+        "click element [data-pin=\"person:p3\"][data-from=list]",
+        "wait for element [data-pin=\"area:insurance\"][data-from=list] to be added",
+        "click element [data-pin=\"area:insurance\"][data-from=list]",
+        "wait for element [aria-labelledby=side-pinned] li to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=pinned",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "click element .tool-menu",
+        "wait for element .sidebar[data-open=true] to be visible",
+        "wait for element [data-pin=\"person:p3\"][data-from=list] to be added",
+        "click element [data-pin=\"person:p3\"][data-from=list]",
+        "wait for element [data-pin=\"area:insurance\"][data-from=list] to be added",
+        "click element [data-pin=\"area:insurance\"][data-from=list]",
+        "wait for element [aria-labelledby=side-pinned] li to be visible"
+      ]
     }
   ]
 }

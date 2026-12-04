@@ -7,6 +7,7 @@ import type { PersonMark } from '../common/personColour.ts'
 import { areaList } from '../search/listQuery.ts'
 import { AREAS } from './areas.ts'
 import { Icon } from './icons.tsx'
+import { type PinControl, PinRow } from './PinRow.tsx'
 import { type Route, hrefFor } from './route.ts'
 import { Count, Lead, Row, Tile } from './sidebarParts.tsx'
 import { papers, spotHandlers } from './sidebarHelpers.ts'
@@ -99,6 +100,7 @@ export function PersonRows({
   onFold,
   onSpot,
   onGo,
+  control,
 }: {
   people: readonly PersonMark[]
   home: PersonMark
@@ -108,6 +110,7 @@ export function PersonRows({
   onFold: (personId: string) => void
   onSpot: (personId: string | null) => void
   onGo: () => void
+  control: PinControl
 }) {
   const homeCount = counts?.byPerson.get('home') ?? 0
   return (
@@ -120,7 +123,13 @@ export function PersonRows({
           // the spot; the controls inside are what take the keyboard, and report the same.
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
           <li key={person.id} {...spotHandlers(person.id, onSpot)}>
-            <div className="person-row">
+            <PinRow
+              pin={{ kind: 'person', id: person.id }}
+              name={person.short}
+              control={control}
+              current={route.name === 'person' && route.id === person.id}
+              className="person-row"
+            >
               <PersonLink
                 person={person}
                 name={person.short}
@@ -140,7 +149,7 @@ export function PersonRows({
                   <Icon name="chev" />
                 </button>
               )}
-            </div>
+            </PinRow>
             {open && <Branch person={person} areas={areas} route={route} onGo={onGo} />}
           </li>
         )
@@ -148,13 +157,20 @@ export function PersonRows({
       {homeCount > 0 && (
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
         <li {...spotHandlers('home', onSpot)}>
-          <PersonLink
-            person={home}
+          <PinRow
+            pin={{ kind: 'person', id: 'home' }}
             name="Home papers"
-            n={homeCount}
+            control={control}
             current={route.name === 'person' && route.id === 'home'}
-            onGo={onGo}
-          />
+          >
+            <PersonLink
+              person={home}
+              name="Home papers"
+              n={homeCount}
+              current={route.name === 'person' && route.id === 'home'}
+              onGo={onGo}
+            />
+          </PinRow>
         </li>
       )}
     </ul>

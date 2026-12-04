@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { type AreaId, AREAS } from './areas.ts'
 import { Icon } from './icons.tsx'
+import { type PinControl, PinRow } from './PinRow.tsx'
 import { hrefFor } from './route.ts'
 import { Count, Lead, Row, Tile } from './sidebarParts.tsx'
 import { papers } from './sidebarHelpers.ts'
@@ -43,6 +44,7 @@ export function AreaRows({
   current,
   currentId,
   onGo,
+  control,
 }: {
   // The papers in each area, or null until they are read (then every area is listed, uncounted).
   byArea: ReadonlyMap<AreaId, number> | null
@@ -50,6 +52,7 @@ export function AreaRows({
   // The area whose page is open, so an empty one stays reachable while the fold is shut.
   currentId: AreaId | null
   onGo: () => void
+  control: PinControl
 }) {
   const [foldOpen, setFoldOpen] = useState(false)
   const filled = AREAS.filter((area) => byArea === null || (byArea.get(area.id) ?? 0) > 0)
@@ -58,7 +61,14 @@ export function AreaRows({
   const shown = foldOpen ? empty : empty.filter((area) => area.id === currentId)
   const row = (area: Area, n: number | null) => (
     <li key={area.id}>
-      <AreaLink area={area} n={n} current={current(area.id)} onGo={onGo} />
+      <PinRow
+        pin={{ kind: 'area', id: area.id }}
+        name={area.label}
+        control={control}
+        current={current(area.id)}
+      >
+        <AreaLink area={area} n={n} current={current(area.id)} onGo={onGo} />
+      </PinRow>
     </li>
   )
   return (

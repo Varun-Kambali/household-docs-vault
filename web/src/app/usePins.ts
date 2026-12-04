@@ -10,6 +10,9 @@ export type Pin = { kind: 'person' | 'area'; id: string }
 
 const KEY = 'arca.pins'
 
+// One string for a pin, for a key or an attribute.
+export const pinKey = (pin: Pin) => `${pin.kind}:${pin.id}`
+
 const same = (a: Pin, b: Pin) => a.kind === b.kind && a.id === b.id
 
 function isPin(value: unknown): value is Pin {

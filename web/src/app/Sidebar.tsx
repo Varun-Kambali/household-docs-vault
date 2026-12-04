@@ -3,19 +3,22 @@
 // One highlight glides between rows (useGlide), the selected row has its own background, and
 // pointing at or focusing a person reports them through onSpot, so the screen can fade the papers
 // that are not theirs. On a phone the sidebar is a sheet that the toolbar's menu button opens.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { PersonMark } from '../common/personColour.ts'
-import { type AreaId } from './areas.ts'
+import { type AreaId, isAreaId } from './areas.ts'
 import { AreaRows } from './AreaRows.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { Mark } from './Mark.tsx'
 import { PersonRows } from './PersonRows.tsx'
+import { PinnedSection } from './PinnedSection.tsx'
+import type { PinControl } from './PinRow.tsx'
 import { type Route, hrefFor } from './route.ts'
 import { Count, Lead, Row } from './sidebarParts.tsx'
 import { papers } from './sidebarHelpers.ts'
 import { type Counts, useCounts } from './useCounts.ts'
 import { useGlide } from './useGlide.ts'
+import { type Pin, usePins } from './usePins.ts'
 
 // "<surname> family · <n> papers" when every person's full name ends in the same word; the API
 // holds no household name, so this is as much as the names say.
@@ -77,6 +80,13 @@ export function Sidebar({
     if (open) nav.current?.querySelector('a')?.focus()
   }, [open])
   const { listRef, glideRef } = useGlide()
+  // A pin stays only while its person is in the household and its area is one of the twelve.
+  const known = useCallback(
+    (pin: Pin) => (pin.kind === 'area' ? isAreaId(pin.id) : marks.has(pin.id)),
+    [marks],
+  )
+  const { pins, toggle, isPinned } = usePins(known)
+  const control: PinControl = useMemo(() => ({ isPinned, toggle }), [isPinned, toggle])
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
 
   const people = [...marks.values()].filter((mark) => mark.slot !== null)
@@ -167,6 +177,17 @@ export function Sidebar({
           ))}
         </ul>
 
+        <PinnedSection
+          pins={pins}
+          marks={marks}
+          counts={counts}
+          route={route}
+          areaCurrent={areaCurrent}
+          control={control}
+          onSpot={onSpot}
+          onGo={onClose}
+        />
+
         <div className="sec" id="side-people">
           People
         </div>
@@ -179,6 +200,7 @@ export function Sidebar({
           onFold={fold}
           onSpot={onSpot}
           onGo={onClose}
+          control={control}
         />
 
         <div className="sec" id="side-areas">
@@ -189,6 +211,7 @@ export function Sidebar({
           current={areaCurrent}
           currentId={route.name === 'area' ? route.area : null}
           onGo={onClose}
+          control={control}
         />
       </div>
     </nav>
