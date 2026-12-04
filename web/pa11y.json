@@ -5,7 +5,11 @@
     "levelCapWhenNeedsReview": "warning",
     "timeout": 30000,
     "chromeLaunchConfig": {
-      "args": ["--no-sandbox", "--blink-settings=preferredColorScheme=1"]
+      "args": [
+        "--no-sandbox",
+        "--blink-settings=preferredColorScheme=1",
+        "--force-prefers-reduced-motion"
+      ]
     }
   },
   "urls": [
@@ -278,7 +282,8 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "click element .tool-menu",
-        "wait for element .sidebar[data-open=true] to be visible"
+        "wait for element .sidebar[data-open=true] to be visible",
+        "screen capture /tmp/pa11y-sheet-open.png"
       ]
     },
     {
@@ -1069,9 +1074,10 @@
         "wait for element #main h1 to be visible",
         "wait for element [data-pin=\"person:p3\"][data-from=list] to be added",
         "click element [data-pin=\"person:p3\"][data-from=list]",
+        "wait for element [aria-labelledby=side-pinned] li to be visible",
         "wait for element [data-pin=\"area:insurance\"][data-from=list] to be added",
         "click element [data-pin=\"area:insurance\"][data-from=list]",
-        "wait for element [aria-labelledby=side-pinned] li to be visible"
+        "wait for element [aria-labelledby=side-pinned] li:nth-child(2) to be visible"
       ]
     },
     {
@@ -1085,11 +1091,13 @@
         "wait for element #main h1 to be visible",
         "click element .tool-menu",
         "wait for element .sidebar[data-open=true] to be visible",
+        "screen capture /tmp/pa11y-sheet-open.png",
         "wait for element [data-pin=\"person:p3\"][data-from=list] to be visible",
         "click element [data-pin=\"person:p3\"][data-from=list]",
+        "wait for element [aria-labelledby=side-pinned] li to be visible",
         "wait for element [data-pin=\"area:insurance\"][data-from=list] to be visible",
         "click element [data-pin=\"area:insurance\"][data-from=list]",
-        "wait for element [aria-labelledby=side-pinned] li to be visible"
+        "wait for element [aria-labelledby=side-pinned] li:nth-child(2) to be visible"
       ]
     }
   ]
