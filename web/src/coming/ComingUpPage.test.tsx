@@ -170,12 +170,31 @@ describe('the list', () => {
   test("the actions are the ticket's buttons: Done filled, the others outlined, wrapping", async () => {
     loadStyles()
     show()
-    await screen.findByRole('link', { name: 'Renew passport' })
+    await screen.findByRole('link', { name: 'Check Lease deed' })
     const row = rowOf('Renew passport')
     const actions = row.querySelector('.reminder-actions') as Element
     expect(getComputedStyle(actions).flexWrap).toBe('wrap')
     expect(within(row).getByRole('button', { name: /^Done:/ })).toHaveClass('b', 'p')
     expect(within(row).getByRole('button', { name: /^Snooze:/ })).toHaveClass('b', 's')
+  })
+
+  test('the actions sit in fixed slots on a wide screen, so Done is under Done on every row', async () => {
+    show()
+    await screen.findByRole('link', { name: 'Check Lease deed' })
+    // Snooze is always the second slot's child, and Add to calendar the third, when present.
+    for (const title of ['Renew passport', 'Check Lease deed']) {
+      const kids = [...rowOf(title).querySelector('.reminder-actions')!.children]
+      expect(kids[0]!.textContent).toMatch(/^(Done|Remove)$/)
+      expect(kids[1]).toHaveClass('snooze')
+    }
+  })
+
+  test('Remove, on a reminder you added, is outlined: a row with no Done has no filled button', async () => {
+    show()
+    await screen.findByRole('link', { name: 'Check Lease deed' })
+    const remove = within(rowOf('Check Lease deed')).getByRole('button', { name: /^Remove:/ })
+    expect(remove).toHaveClass('b', 's')
+    expect(remove).not.toHaveClass('p')
   })
 
   test('says what failed and offers Try again', async () => {

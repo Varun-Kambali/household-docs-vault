@@ -156,8 +156,9 @@
   min-height: var(--control-height);
 }
 
-/* A row's actions are the ticket's buttons: the first (Done, or Remove on a reminder you added)
-   in the brand colour, the others outlined. They wrap onto a second line rather than overflow. */
+/* A row's actions are the ticket's buttons: Done in the brand colour, the others outlined (Remove,
+   on a reminder you added, is outlined: it has no Done and so no filled button). On a phone they
+   wrap onto a second line rather than overflow. */
 
 .coming-page .reminder-actions {
   display: flex;
@@ -170,6 +171,17 @@
 
 .coming-page .reminder-actions .link-button {
   margin-inline-start: 0;
+}
+
+/* Wider than the phone: three fixed slots (Done or Remove, Snooze, Add to calendar), so a row with
+   no calendar link leaves its slot empty and each action stays under the same one on every row. */
+
+@media (min-width: 60.0625rem) {
+  .coming-page .reminder-actions {
+    display: grid;
+    grid-template-columns: repeat(3, var(--action-slot-width));
+    justify-items: start;
+  }
 }
 
 .coming-page .snooze {

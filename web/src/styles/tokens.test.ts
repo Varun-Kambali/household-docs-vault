@@ -116,6 +116,7 @@ describe('tokens.css', () => {
     expect(light('--count-width')).toBe('1.75rem')
     expect(light('--lead-width')).toBe('1.25rem')
     expect(light('--stagger')).toBe('40ms')
+    expect(light('--action-slot-width')).toBe('9rem')
     expect(light('--color-scrim')).toBeDefined()
   })
 

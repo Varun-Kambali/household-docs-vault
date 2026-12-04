@@ -113,7 +113,7 @@ export function ReminderRow({
         <>
           <button
             type="button"
-            className="b p"
+            className={r.custom ? 'b s' : 'b p'}
             aria-label={`${verb}: ${r.title}`}
             aria-disabled={busy || undefined}
             onClick={() => {
