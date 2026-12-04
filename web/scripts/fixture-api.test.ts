@@ -57,6 +57,17 @@ describe('the fixture API', () => {
     expect(page).toContain('location.replace("/")')
   })
 
+  test("a path with </script> in it cannot close the page's script early", async () => {
+    const base = await start()
+    const to = encodeURIComponent('/</script><b>x')
+    const seeded = await fetch(`${base}/__scenario/waiting?to=${to}&pins=person:p3`, {
+      redirect: 'manual',
+    })
+    const page = await seeded.text()
+    expect(page.match(/<\/script>/g)).toHaveLength(1) // only the real closing tag
+    expect(page).toContain(String.raw`location.replace("/\u003c/script>\u003cb>x")`)
+  })
+
   test('pins of another kind, or with odd characters, are refused', async () => {
     const base = await start()
     for (const pins of ['doc:d1', 'person:p3;x', 'person:', "person:p'3", 'person:p3,']) {

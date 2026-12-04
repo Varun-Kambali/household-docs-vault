@@ -281,11 +281,13 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (pins === null) return send(response, 400, 'text/plain', 'pins must be kind:id pairs')
       scenario = picked
       if (pins !== undefined) {
-        // The values hold only word characters and the target is a path, so neither can close the string.
+        // The pins hold only word characters, but the target is any path: `<` is written as \u003c
+        // in the embedded JSON, so a `</script>` in the path cannot end the script early.
+        const embed = (value: unknown): string => JSON.stringify(value).replaceAll('<', '\\u003c')
         const page =
           `<!doctype html><title>Pins</title><script>localStorage.setItem('arca.pins', ` +
-          `${JSON.stringify(JSON.stringify(pins))});` +
-          `location.replace(${JSON.stringify(safeTarget(searchParams.get('to')))})</script>`
+          `${embed(JSON.stringify(pins))});` +
+          `location.replace(${embed(safeTarget(searchParams.get('to')))})</script>`
         return send(response, 200, TYPES['.html']!, page)
       }
       return send(response, 302, 'text/plain', '', { Location: safeTarget(searchParams.get('to')) })
