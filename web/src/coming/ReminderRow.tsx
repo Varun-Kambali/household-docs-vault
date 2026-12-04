@@ -37,6 +37,7 @@ export function ReminderRow({
   const wrap = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const status = statusOf(r, today)
+  const kind = status.past ? 'expired' : 'running'
   const href = hrefFor({ name: 'doc', id: r.document_id, page: 0, lines: null })
   const primary: Kind = r.custom ? 'removed' : 'done'
   const verb = r.custom ? 'Remove' : 'Done'
@@ -87,11 +88,7 @@ export function ReminderRow({
   }
 
   return (
-    <li
-      className="reminder"
-      data-reminder-row={r.key}
-      data-status={status.past ? 'expired' : 'running'}
-    >
+    <li className="reminder" data-reminder-row={r.key} data-status={kind}>
       <time className="reminder-date" dateTime={r.due}>
         {formatDate(r.due)}
       </time>
@@ -100,7 +97,7 @@ export function ReminderRow({
           {r.title}
         </a>
         <p className="reminder-meta">
-          <StatusLine kind={status.past ? 'expired' : 'running'} text={status.text} />
+          <StatusLine kind={kind} text={status.text} />
           {owners.length > 0 && (
             <span>
               <Owners people={owners} />

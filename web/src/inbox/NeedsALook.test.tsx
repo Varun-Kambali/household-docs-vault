@@ -4,16 +4,27 @@ import { describe, expect, test, vi } from 'vitest'
 
 import type { NeedsALookOut } from '../api/types.ts'
 import { lockedItem, stubApi, waitingItem } from '../test/api.ts'
+import { marksOf } from '../common/personColour.ts'
 import { NeedsALook } from './NeedsALook.tsx'
 
 type Seen = { id: number; name: string }
 
-function show(items: NeedsALookOut[], focusId: number | null = null) {
+function show(
+  items: NeedsALookOut[],
+  focusId: number | null = null,
+  marks?: ReturnType<typeof marksOf>,
+) {
   const focus = focusId === null ? null : { id: focusId, n: 1 }
   const onChanged = vi.fn<() => void>()
   const onAnswered = vi.fn<(seen: Seen[]) => void>()
   const view = render(
-    <NeedsALook items={items} focus={focus} onChanged={onChanged} onAnswered={onAnswered} />,
+    <NeedsALook
+      items={items}
+      focus={focus}
+      marks={marks}
+      onChanged={onChanged}
+      onAnswered={onAnswered}
+    />,
   )
   return { onChanged, onAnswered, ...view }
 }
@@ -41,6 +52,21 @@ describe('NeedsALook', () => {
     )
     expect(screen.getByRole('button', { name: 'File it' })).toBeDisabled()
     expect(screen.queryByRole('img', { name: /prescription-2/ })).not.toBeInTheDocument()
+  })
+
+  test("a person's answer is a named dot in their colour once the household is known", () => {
+    stubApi(() => OK)
+    const marks = marksOf([
+      { id: 'p1', name: 'Ravi Kumar Rao' },
+      { id: 'p2', name: 'Kavita Rao' },
+    ])
+    show([waitingItem()], null, marks)
+    const kavita = screen.getByRole('radio', { name: /Kavita/ }).closest('label')!
+    expect(kavita.querySelector('.own .pd')).not.toBeNull()
+    // The household's own papers are a house, not a person's colour.
+    expect(
+      screen.getByRole('radio', { name: 'Home' }).closest('label')!.querySelector('.pd-home'),
+    ).not.toBeNull()
   })
 
   test('File it sends the chosen answer, then tells the screen which file it was', async () => {
