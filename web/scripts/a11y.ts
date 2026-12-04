@@ -46,8 +46,10 @@ interface Config {
   urls: Screen[]
 }
 
-// A phone screen must never scroll sideways: its document is no wider than the window. Every 375 px
-// screen in pa11y.json is opened as it first loads (the actions are not run) and measured.
+// A phone screen must never scroll sideways. html and body clip x-overflow (base.css) and screens
+// scroll inside `.window-main` (window.css), so the document can never read wider than the window:
+// the check measures `.window-main`, which is where a too-wide child shows up. Every 375 px screen
+// in pa11y.json is opened as it first loads (the actions are not run) and measured.
 const PHONE_MAX = 400
 const SETTLE_MS = 15000
 
@@ -63,8 +65,9 @@ async function sidewaysOverflow(config: Config, executablePath: string): Promise
         await page.setViewport({ height: 812, ...screen.viewport!, width: screen.viewport!.width })
         await page.goto(screen.url, { waitUntil: 'networkidle0', timeout: SETTLE_MS })
         await page.waitForSelector('#main h1', { visible: true, timeout: SETTLE_MS })
+        await page.waitForSelector('.window-main', { timeout: SETTLE_MS })
         const [scroll, client] = (await page.evaluate(
-          '[document.documentElement.scrollWidth, document.documentElement.clientWidth]',
+          "(() => { const e = document.querySelector('.window-main'); return [e.scrollWidth, e.clientWidth] })()",
         )) as [number, number]
         if (scroll > client) wide.push(`${screen.url} is ${scroll}px wide in a ${client}px window`)
       } finally {
