@@ -20,7 +20,6 @@ export type Act = 'done' | 'snooze' | 'unneeded'
 export type Side = 'left' | 'right' // which way a swipe flung the ticket
 
 export type Line = {
-  id: number
   kind: Act
   text: string
   stamp: { word: string; date: string } | null
@@ -33,8 +32,6 @@ type Restore = { personId: string; docType: string; index: number }
 type Kept = Line & { restore: Restore | null }
 
 const asLine = ({ restore: _restore, ...line }: Kept): Line => line
-
-let counter = 0
 
 type Setter<T> = (fn: (have: ReadonlyMap<string, T>) => ReadonlyMap<string, T>) => void
 
@@ -165,9 +162,11 @@ export function useTicketActions(options: {
           restore = await changeChecklist((list) => {
             const mine = list[personId] ?? []
             const index = mine.indexOf(docType)
+            // Not on the list: there is nothing to change, so nothing is written.
+            if (index < 0) return null
             return {
               list: { ...list, [personId]: mine.filter((t) => t !== docType) },
-              out: index < 0 ? null : { personId, docType, index },
+              out: { personId, docType, index },
             }
           })
         } else if (kind === 'done') {
@@ -187,9 +186,7 @@ export function useTicketActions(options: {
         release(key)
         return
       }
-      counter += 1
       const line: Kept = {
-        id: counter,
         kind,
         closing: false,
         restore,

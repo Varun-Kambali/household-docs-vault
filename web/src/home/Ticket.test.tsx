@@ -159,6 +159,16 @@ describe('Done and Snooze', () => {
     ).toHaveTextContent('1')
   })
 
+  test('only a Done line is struck through; Snooze and Not needed lines are not', async () => {
+    const { user } = await open()
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
+    await pass()
+    expect(ticket('Renew passport').querySelector('.left s')).not.toBeNull()
+    expect(ticket('PAN card').querySelector('.left s')).toBeNull()
+    expect(ticket('PAN card').querySelector('.left .what')).toHaveTextContent('PAN card')
+  })
+
   test('Snooze snoozes for a week and stamps SNOOZED with the new date', async () => {
     const { api, user } = await open()
     await user.click(screen.getByRole('button', { name: 'Snooze: Renew vehicle insurance' }))
@@ -242,7 +252,7 @@ describe('Undo and the closing of the space', () => {
 })
 
 describe('Needs your answer does not swipe', () => {
-  test('a needs-your-answer ticket does not swipe; Answer opens that item in Inbox', async () => {
+  test('a needs-your-answer ticket does not swipe; Answer opens the Inbox', async () => {
     const { api, user } = await open()
     const li = screen.getByRole('link', { name: 'Unlock' }).closest('li')!
     const card = li.querySelector('.tk')!
@@ -628,6 +638,14 @@ describe('edges of the actions', () => {
     expect(screen.getByRole('button', { name: 'Not needed: PAN card' })).toBeVisible()
   })
 
+  test('Not needed writes nothing when the paper is not on the list', async () => {
+    const { api, user } = await open({ checklist: { p2: ['aadhaar'] } })
+    await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
+    await pass()
+    expect(writes(api).filter((c) => c.method === 'PUT')).toEqual([])
+    expect(api.saved()).toEqual({ p2: ['aadhaar'] })
+  })
+
   test('a paper that was not on the list has nothing to put back', async () => {
     const { api, user } = await open({ checklist: { p2: ['aadhaar'] } })
     await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
@@ -637,7 +655,7 @@ describe('edges of the actions', () => {
     await user.click(screen.getByRole('button', { name: 'Undo: PAN card' }))
     await pass()
     expect(puts()).toBe(before) // it was never there, so Undo writes nothing
-    expect(api.saved()).toEqual({ p2: ['aadhaar'], p1: [] })
+    expect(api.saved()).toEqual({ p2: ['aadhaar'] })
   })
 
   test("Undo makes the person's list again when it has gone since", async () => {
