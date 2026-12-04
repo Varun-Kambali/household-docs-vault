@@ -21,6 +21,10 @@
 //   filing of that file as it happens now (so "Filed in ... Undo" shows after File it); failed
 //   logs a file the app could not read, with a retry. These three are built from the recorded
 //   replies here, so they hold no more than those do.
+// - /__scenario/<name>?to=/path&pins=person:p3,area:insurance does the same, but first answers a
+//   small page that stores those pins as the app keeps them (localStorage `arca.pins`) and then
+//   goes on to the path, so a scan can start from a Pinned section without clicking pins. Only the
+//   kinds person and area and ids of word characters are accepted; anything else is a 400.
 // - Home reads the same replies: the waiting files, the dated reminders, each person's page, the
 //   activity (with two filings of today and yesterday for the Recently filed row) and the list.
 // - GET /v1/coming-up answers reminders dated from today (overdue, this week, three months, one
@@ -214,6 +218,12 @@ function safeTarget(to: string | null): string {
   return to !== null && /^\/(?!\/)/.test(to) ? to : '/'
 }
 
+// "person:p3,area:insurance" as the pins the app stores, or null when any part is not one.
+function parsePins(raw: string): { kind: string; id: string }[] | null {
+  const pins = raw.split(',').map((part) => /^(person|area):(\w+)$/.exec(part))
+  return pins.every((m) => m !== null) ? pins.map((m) => ({ kind: m![1]!, id: m![2]! })) : null
+}
+
 export async function serve(options: { port?: number; dist?: string } = {}): Promise<Server> {
   const DIST = options.dist ?? BUILT
   const one = await readFile(path.join(FIXTURES, 'needs-a-look-one.json'), 'utf8')
@@ -266,7 +276,18 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     const { pathname, searchParams } = new URL(url, `http://127.0.0.1:${PORT}`)
     const picked = /^\/__scenario\/(\w+)$/.exec(pathname)?.[1] as Scenario | undefined
     if (picked !== undefined && SCENARIOS.includes(picked)) {
+      const wanted = searchParams.get('pins')
+      const pins = wanted === null ? undefined : parsePins(wanted)
+      if (pins === null) return send(response, 400, 'text/plain', 'pins must be kind:id pairs')
       scenario = picked
+      if (pins !== undefined) {
+        // The values hold only word characters and the target is a path, so neither can close the string.
+        const page =
+          `<!doctype html><title>Pins</title><script>localStorage.setItem('arca.pins', ` +
+          `${JSON.stringify(JSON.stringify(pins))});` +
+          `location.replace(${JSON.stringify(safeTarget(searchParams.get('to')))})</script>`
+        return send(response, 200, TYPES['.html']!, page)
+      }
       return send(response, 302, 'text/plain', '', { Location: safeTarget(searchParams.get('to')) })
     }
     if (pathname === '/healthz') return send(response, 200, TYPES['.json']!, health)
