@@ -43,7 +43,9 @@ export function RecentCard({
         <span className="m2">
           <span className="nm">{card.title}</span>
           <span className="sub">
-            <Owners people={owners} />
+            <span>
+              <Owners people={owners} />
+            </span>
             <span>{card.when}</span>
           </span>
         </span>
