@@ -176,6 +176,70 @@
 }
 
 /* A person: the row is a link, with the chevron laid over the empty column beside the name. */
+.pin-row {
+  position: relative;
+}
+
+/* The pin button sits over the count's column and shows on hover or keyboard focus in the row, in place of
+ * the count. It is a sibling of the row's link. A touch screen has no hover, so there it has a
+ * column of its own and stays in view (the query further down). */
+.pin {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  inset-inline-end: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: var(--count-width);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-micro) var(--ease);
+}
+
+.pin .ic {
+  width: var(--icon-row);
+  height: var(--icon-row);
+}
+
+.pin[data-pinned='true'] {
+  color: var(--color-brand);
+}
+
+.pin[data-pinned='true'] .ic {
+  fill: currentColor;
+}
+
+.pin-row .n {
+  transition: opacity var(--dur-micro) var(--ease);
+}
+
+.pin-row:hover .pin,
+.pin-row:has(:focus-visible) .pin {
+  opacity: 1;
+}
+
+.pin-row:hover .n,
+.pin-row:has(:focus-visible) .n {
+  opacity: 0;
+}
+
+.pin:hover {
+  color: var(--color-brand);
+}
+
+.pinned-empty {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+
+/* A person: the row is a link, with the chevron laid over the empty column beside the name. */
 .person-row {
   position: relative;
 }
@@ -464,9 +528,36 @@
   }
 }
 
+/* No hover to reveal the pin, or a phone: the pin button is always in view, in a 44 px column of its
+ * own at the end of the row, and the count keeps its place. */
+@media (hover: none), (max-width: 47.5rem) {
+  .pin-row {
+    padding-inline-end: var(--hit-target);
+  }
+
+  .pin {
+    inset-inline-end: 0;
+    width: var(--hit-target);
+    opacity: 1;
+  }
+
+  .pin-row:hover .n,
+  .pin-row:has(:focus-visible) .n {
+    opacity: 1;
+  }
+
+  .person-row .chev {
+    inset-inline-end: calc(
+      var(--hit-target) + var(--space-2) + var(--count-width) + var(--space-2)
+    );
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .glide,
   .chev .ic,
+  .pin,
+  .pin-row .n,
   .toolbar::before,
   .tool-title,
   .it.sub,
