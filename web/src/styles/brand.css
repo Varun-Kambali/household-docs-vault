@@ -62,7 +62,7 @@
 .wordmark {
   font-family: var(--font-serif);
   font-size: var(--text-heading);
-  line-height: 1;
+  line-height: var(--line-tight);
   font-weight: var(--weight-strong);
   color: var(--color-brand);
   letter-spacing: var(--tracking-wordmark);

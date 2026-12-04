@@ -147,7 +147,7 @@
   position: absolute;
   inset-block-start: 100%;
   inset-inline-end: 0;
-  z-index: 2;
+  z-index: var(--z-lift);
   display: grid;
   gap: var(--space-3);
   justify-items: start;

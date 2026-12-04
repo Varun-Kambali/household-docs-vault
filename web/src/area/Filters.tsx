@@ -61,32 +61,35 @@ export function Filters({
           )
         })}
       </Group>
-      <Group label="When">
-        {WHENS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            className="chip"
-            aria-pressed={when === id}
-            onClick={() => onWhen(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </Group>
-      <Group label="Sort">
-        {SORTS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            className="chip"
-            aria-pressed={sort === id}
-            onClick={() => onSort(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </Group>
+      {/* One row on a phone, where Who has its own; on a wide screen the wrapper is not there. */}
+      <div className="f-pair">
+        <Group label="When">
+          {WHENS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              className="chip"
+              aria-pressed={when === id}
+              onClick={() => onWhen(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </Group>
+        <Group label="Sort">
+          {SORTS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              className="chip"
+              aria-pressed={sort === id}
+              onClick={() => onSort(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </Group>
+      </div>
     </div>
   )
 }

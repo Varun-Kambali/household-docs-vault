@@ -15,7 +15,7 @@
   inset-block-start: calc(var(--space-2) - var(--toolbar-height) - var(--space-5));
   inset-inline: calc(var(--space-5) * -1);
   height: var(--band-height);
-  z-index: -1;
+  z-index: var(--z-under);
   background:
     url('/home-band.jpg') center 42% / cover,
     linear-gradient(120deg, var(--color-brand-soft), var(--color-paper));
@@ -69,7 +69,7 @@
 
 .home .whob:hover,
 .home .whob:focus-visible {
-  z-index: 1;
+  z-index: var(--z-raised);
 }
 
 .home .whob[aria-pressed='true'] .av {
@@ -210,7 +210,7 @@
 
 .home .filed b {
   font-size: var(--text-title);
-  line-height: 1;
+  line-height: var(--line-tight);
   font-variant-numeric: tabular-nums;
 }
 
@@ -273,7 +273,7 @@
 .home .colh {
   position: sticky;
   inset-block-start: var(--toolbar-height);
-  z-index: 3;
+  z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -470,12 +470,12 @@
 
 .home .left .txt {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
 }
 
 .home .left[data-kind='done'] .txt,
 .home .left[data-kind='snooze'] .txt {
-  max-width: 60%;
+  max-width: var(--stamp-text-max);
 }
 
 .home .left output {
@@ -519,7 +519,7 @@
   letter-spacing: var(--tracking-stamp);
   text-align: center;
   transform: translateY(-50%) rotate(var(--stamp-turn));
-  animation: stamp var(--dur-short) var(--ease) both;
+  animation: home-stamp var(--dur-short) var(--ease) both;
 }
 
 .home .stamp small {
@@ -538,7 +538,7 @@
   color: var(--color-due-ink);
 }
 
-@keyframes stamp {
+@keyframes home-stamp {
   from {
     opacity: 0;
     transform: translateY(-50%) rotate(var(--stamp-turn)) scale(var(--stamp-scale));
@@ -611,7 +611,7 @@
 }
 
 .home .page i.s {
-  width: 60%;
+  width: var(--page-line-short);
 }
 
 .home .page-lock {
@@ -743,6 +743,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--column-min), 1fr));
   gap: var(--space-4);
+  align-items: start; /* a card that opens its Details does not stretch the others in its row */
 }
 
 .home .file {
@@ -790,9 +791,9 @@
 
 .home .file .sub {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-1);
+  flex-direction: column; /* the owner on one line and the date under it */
+  align-items: flex-start;
+  gap: var(--space-1) 0;
   margin-block-start: var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--text-caption);

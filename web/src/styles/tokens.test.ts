@@ -1,7 +1,7 @@
 /// <reference types="node" />
 // The token file is the design system's one source of values. These tests read it as text, so a
 // token that goes missing in one theme, or a person colour that drifts from the spec, fails here.
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 
@@ -145,5 +145,46 @@ describe('tokens.css', () => {
     expect(light('--line-min-height')).toBe('5.75rem')
     for (const name of ['--preview-height', '--thumb-height', '--size-chip', '--bar-height'])
       expect(light(name)).toBeDefined()
+  })
+
+  test('the window tokens added with the Finder shell keep their values', () => {
+    expect(light('--search-width')).toBe('18.75rem')
+    expect(light('--control-compact')).toBe('2rem')
+    expect(light('--icon-row')).toBe('1rem')
+    expect(light('--icon-tile')).toBe('0.75rem')
+    expect(light('--icon-chevron')).toBe('0.75rem')
+    expect(light('--stroke-tree')).toBe('1.5px')
+    expect(light('--tree-offset')).toBe('1.0625rem')
+  })
+
+  test('the scrim is a veil in light and a darker one in dark, so it reads over #121614', () => {
+    expect(light('--color-scrim')).toBe('rgb(23 32 28 / 0.4)')
+    expect(dark('--color-scrim')).toBe('rgb(0 0 0 / 0.6)')
+    expect(systemDark.get('--color-scrim')).toBe(dark('--color-scrim'))
+  })
+
+  test('layers come from the z-index scale, in order', () => {
+    const z = (name: string) => Number(light(name))
+    expect(z('--z-under')).toBeLessThan(0)
+    const scale = ['--z-raised', '--z-lift', '--z-sticky', '--z-toolbar', '--z-sheet-scrim']
+    const values = scale.map(z)
+    expect(values).toEqual([...values].sort((a, b) => a - b))
+    expect(z('--z-sheet')).toBe(z('--z-sheet-scrim') + 1)
+    expect(z('--z-skip')).toBeGreaterThan(z('--z-sheet'))
+    expect(z('--z-palette-scrim')).toBeGreaterThan(z('--z-skip'))
+    expect(z('--z-palette')).toBe(z('--z-palette-scrim') + 1)
+  })
+
+  test('no stylesheet sets a literal z-index, a raw font weight or a raw line height of 1', () => {
+    const files = readdirSync(import.meta.dirname).filter(
+      (name) => name.endsWith('.css') && name !== 'tokens.css',
+    )
+    const found: string[] = []
+    for (const name of files) {
+      const text = readFileSync(join(import.meta.dirname, name), 'utf8')
+      for (const m of text.matchAll(/(z-index|font-weight|line-height):\s*(-?\d+)\s*;/g))
+        found.push(`${name}: ${m[0]}`)
+    }
+    expect(found).toEqual([])
   })
 })

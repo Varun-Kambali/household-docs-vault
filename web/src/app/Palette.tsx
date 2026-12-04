@@ -26,7 +26,15 @@ import { Tile } from './sidebarParts.tsx'
 import type { Counts } from './useCounts.ts'
 import { type Item, usePalette } from './usePalette.ts'
 
-const LEAVE_MS = 190 // a little over the 180 ms close, so the last frame is not cut
+const LEAVE_FALLBACK_MS = 180 // used only where the token cannot be read (a test without CSS)
+const LEAVE_SLACK_MS = 10 // a little over the close, so the last frame is not cut
+
+// The close takes --dur-palette-out; reading it keeps the stylesheet the one place it is set.
+function leaveMs(): number {
+  const value = getComputedStyle(document.documentElement).getPropertyValue('--dur-palette-out')
+  const ms = /^\s*([\d.]+)ms\s*$/.exec(value)
+  return (ms === null ? LEAVE_FALLBACK_MS : Number(ms[1])) + LEAVE_SLACK_MS
+}
 
 function reducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -115,7 +123,7 @@ function Panel({
     if (to.width === 0 || to.height === 0) return
     el.style.transition = 'none'
     el.style.transform = fromBox(startedFrom.current, to)
-    el.style.opacity = '0.4'
+    el.style.opacity = 'var(--opacity-grow)'
     const frame = requestAnimationFrame(() => {
       el.style.transition =
         'transform var(--dur-palette) var(--ease), opacity var(--dur-short) var(--ease)'
@@ -140,7 +148,7 @@ function Panel({
         el.style.opacity = '0'
       }
     }
-    const timer = window.setTimeout(onGone, LEAVE_MS)
+    const timer = window.setTimeout(onGone, leaveMs())
     return () => window.clearTimeout(timer)
   }, [leaving, origin, onGone])
 

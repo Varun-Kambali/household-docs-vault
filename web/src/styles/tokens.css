@@ -198,6 +198,8 @@
   --tree-offset: 1.0625rem; /* 17 px: from the row's edge to the tree line, under the face's centre */
   --stroke-icon: 2; /* the sun's rays, in viewBox units */
   --press-scale: 0.94; /* a control pressed */
+  --size-section: 1.5rem; /* 24 px: a sidebar section heading */
+  --line-tight: 1; /* a line of one-line text: counts, the household line */
   --outline-width: 2px;
   --outline-width-strong: 3px; /* the marker on the active row */
 
@@ -223,6 +225,8 @@
   --row-page-width: 2.25rem; /* 36 px: the small page drawn in it */
   --row-page-height: 2.75rem; /* 44 px */
   --icon-area: 1.25rem; /* 20 px: the icon in the area page's 40 px tile */
+  --stamp-text-max: 60%; /* the words beside a stamp leave room for it */
+  --page-line-short: 60%; /* a short drawn line of text on a small page */
   --page-line: 0.1875rem; /* 3 px: a drawn line of text on a small page */
   --page-line-head: 0.375rem; /* 6 px: the drawn heading */
   --opacity-dim: 0.32; /* what the Spotlight fades a paper to */
@@ -233,6 +237,18 @@
   --stamp-scale: 1.5; /* and lands from this size */
   --tracking-stamp: 0.08em;
   --line-min-height: 5.75rem; /* 92 px: the line a ticket leaves behind */
+
+  /* Layers, lowest first. A screen's own stacking stays under the toolbar. */
+  --z-under: -1; /* a backdrop that sits behind its parent's content */
+  --z-raised: 1; /* a row or card lifted over its neighbours */
+  --z-lift: 2; /* a focused row, a pin or chevron button, a menu */
+  --z-sticky: 3; /* a sticky column heading on Home */
+  --z-toolbar: 5;
+  --z-sheet: 20; /* the sidebar sheet on a phone; its scrim sits one under */
+  --z-sheet-scrim: 19;
+  --z-skip: 30; /* the skip link */
+  --z-palette-scrim: 40;
+  --z-palette: 41;
 
   /* Motion: transform and opacity only. */
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -245,6 +261,7 @@
   --dur-palette-out: 180ms; /* and shrinking back into it */
   --palette-row-delay: 60ms; /* the rows fade in once it has started to grow, 24 ms apart */
   --palette-row-stagger: 24ms;
+  --opacity-grow: 0.4; /* the palette's opacity as it starts to grow out of the search box */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -314,6 +331,7 @@
     /* Dark mode has no drop shadow: a higher layer is a lighter surface, and a ring marks the edge. */
     --shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
     --band-opacity: 0.25;
+    --color-scrim: rgb(0 0 0 / 0.6);
   }
 }
 
@@ -388,4 +406,5 @@
   /* Dark mode has no drop shadow: a higher layer is a lighter surface, and a ring marks the edge. */
   --shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
   --band-opacity: 0.25;
+  --color-scrim: rgb(0 0 0 / 0.6);
 }
