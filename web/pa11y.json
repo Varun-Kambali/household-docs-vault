@@ -765,7 +765,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .snooze > .link-button",
+        "click element .snooze > .b",
         "wait for element .snooze-menu to be visible"
       ]
     },
@@ -829,7 +829,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .snooze > .link-button",
+        "click element .snooze > .b",
         "wait for element .snooze-menu to be visible"
       ]
     },
@@ -842,7 +842,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .reminder-actions > .link-button",
+        "click element .reminder-actions > .b.p",
         "wait for element .coming-note .link-button to be visible"
       ]
     },
@@ -856,7 +856,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .reminder-actions > .link-button",
+        "click element .reminder-actions > .b.p",
         "wait for element .coming-note .link-button to be visible"
       ]
     },
