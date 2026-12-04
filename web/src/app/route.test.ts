@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
+import { EMPTY_LIST } from '../search/listQuery.ts'
 import { AREAS } from './areas.ts'
 import { hrefFor, parseRoute } from './route.ts'
 
@@ -40,6 +41,29 @@ describe('parseRoute', () => {
     expect(parseRoute('/coming-up/', '')).toEqual({ name: 'coming' })
     expect(parseRoute('/area/tax', '')).toEqual({ name: 'area', area: 'tax' })
     expect(parseRoute('/area/nonsense', '')).toEqual({ name: 'notfound' })
+  })
+
+  test('an area page may carry its own sort; newest is not written, and nonsense is ignored', () => {
+    expect(parseRoute('/area/tax', '?sort=oldest')).toEqual({
+      name: 'area',
+      area: 'tax',
+      sort: 'oldest',
+    })
+    expect(parseRoute('/area/tax', '?sort=name&people=p1')).toMatchObject({
+      sort: 'name',
+      list: { people: ['p1'] },
+    })
+    expect(parseRoute('/area/tax', '?sort=newest')).toEqual({ name: 'area', area: 'tax' })
+    expect(parseRoute('/area/tax', '?sort=sideways')).toEqual({ name: 'area', area: 'tax' })
+    expect(hrefFor({ name: 'area', area: 'tax', sort: 'oldest' })).toBe('/area/tax?sort=oldest')
+    expect(
+      hrefFor({
+        name: 'area',
+        area: 'tax',
+        list: { ...EMPTY_LIST, areas: ['tax'], people: ['p1'] },
+        sort: 'name',
+      }),
+    ).toBe('/area/tax?people=p1&areas=tax&sort=name')
     expect(parseRoute('/doc/', '')).toEqual({ name: 'notfound' })
     expect(parseRoute('/elsewhere', '')).toEqual({ name: 'notfound' })
   })
