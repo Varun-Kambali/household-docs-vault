@@ -1099,6 +1099,33 @@
         "click element [data-pin=\"area:insurance\"][data-from=list]",
         "wait for element [aria-labelledby=side-pinned] li:nth-child(2) to be visible"
       ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=desktop&screen=palette-open",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "click element .tool-search",
+        "wait for element .pal to be visible",
+        "wait for element .pal input to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=palette-open",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "click element .tool-search",
+        "wait for element .pal to be visible",
+        "wait for element .pal input to be visible"
+      ]
     }
   ]
 }
