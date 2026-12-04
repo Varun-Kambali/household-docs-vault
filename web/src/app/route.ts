@@ -2,6 +2,8 @@
 import { type ListQuery, listFromParams, listParams } from '../search/listQuery.ts'
 import { type AreaId, isAreaId } from './areas.ts'
 
+export type AreaSort = 'oldest' | 'name'
+
 export type Route =
   // A search is a prompt, or (once a list has been narrowed, or linked to) the list's own query.
   | { name: 'search'; q: string; list?: ListQuery }
@@ -11,7 +13,8 @@ export type Route =
   | { name: 'coming' }
   | { name: 'home' }
   | { name: 'person'; id: string }
-  | { name: 'area'; area: AreaId; list?: ListQuery }
+  // `sort` is the area page's own order; newest is the default and is left out of the address.
+  | { name: 'area'; area: AreaId; list?: ListQuery; sort?: AreaSort }
   | { name: 'notfound' }
   // An address from before Home existed. App replaces it in history with `to`.
   | { name: 'redirect'; to: string }
@@ -63,7 +66,13 @@ export function parseRoute(pathname: string, search: string): Route {
   }
   if (parts.length === 2 && head === 'area' && tail !== undefined && isAreaId(tail)) {
     const list = listFromParams(params)
-    return { name: 'area', area: tail, ...(list !== null && { list }) }
+    const sort = params.get('sort')
+    return {
+      name: 'area',
+      area: tail,
+      ...(list !== null && { list }),
+      ...((sort === 'oldest' || sort === 'name') && { sort }),
+    }
   }
   return { name: 'notfound' }
 }
@@ -83,10 +92,11 @@ export function hrefFor(route: Route): string {
       return '/inbox'
     case 'coming':
       return '/coming-up'
-    case 'area':
-      return route.list !== undefined
-        ? `/area/${route.area}?${listParams(route.list).toString()}`
-        : `/area/${route.area}`
+    case 'area': {
+      const query = route.list !== undefined ? listParams(route.list) : new URLSearchParams()
+      if (route.sort !== undefined) query.set('sort', route.sort)
+      return query.size > 0 ? `/area/${route.area}?${query.toString()}` : `/area/${route.area}`
+    }
     case 'doc': {
       const query = new URLSearchParams()
       if (route.page > 0) query.set('page', String(route.page))

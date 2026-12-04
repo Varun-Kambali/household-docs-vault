@@ -1,0 +1,417 @@
+/* The area page: a header, the filters, then the papers as a list with a details pane, or as cards.
+ * It borrows Home's cards and buttons, so its root also carries `.home`; every rule here starts at
+ * `.area-page.home` or `.area-page` so none depends on the order the stylesheets load in.
+ * Every value is a token. Motion is opacity and transform only. */
+
+.area-page.home {
+  /* Home's root pulls up into its photo; this page has none. */
+  margin-block-start: 0;
+}
+
+.area-page .area-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+/* The area's tile, larger than the sidebar's: 40 px. */
+.area-page .area-head .tile {
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: var(--radius-panel);
+}
+
+.area-page .area-head .tile .ic {
+  width: var(--icon-area);
+  height: var(--icon-area);
+}
+
+.area-page .area-who {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.area-page .area-counts {
+  margin-block-start: var(--space-1);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The list and grid buttons: a pair, one pressed. */
+.area-page .area-views {
+  display: flex;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.area-page .vbtn {
+  display: grid;
+  place-items: center;
+  width: var(--control-compact);
+  height: var(--control-compact);
+  padding: 0;
+  background: var(--color-raised);
+  color: var(--color-text);
+  border: 0;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease);
+}
+
+.area-page .vbtn + .vbtn {
+  border-inline-start: 1px solid var(--color-control-border);
+}
+
+.area-page .vbtn:hover {
+  background: var(--color-well);
+}
+
+.area-page .vbtn[aria-pressed='true'] {
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+
+.area-page .vbtn:focus-visible {
+  outline-offset: var(--outline-inset);
+}
+
+.area-page .vicon {
+  width: var(--icon-row);
+  height: var(--icon-row);
+  stroke-width: var(--stroke-icon);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 47.5rem) {
+  .area-page .vbtn {
+    width: var(--hit-target);
+    height: var(--hit-target);
+  }
+}
+
+/* The filters */
+.area-page .filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin-block-start: var(--space-4);
+}
+
+.area-page .f-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.area-page .f-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-strong);
+}
+
+.area-page .f-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.area-page .chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-compact);
+  padding: 0 var(--space-3);
+  background: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-caption);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease);
+}
+
+.area-page .chip:hover {
+  background: var(--color-well);
+}
+
+.area-page .chip[aria-pressed='true'] {
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+  border-color: var(--color-brand);
+  font-weight: var(--weight-strong);
+}
+
+@media (max-width: 47.5rem) {
+  .area-page .chip {
+    min-height: var(--hit-target);
+  }
+}
+
+/* The list */
+.area-page .area-list {
+  margin-block-start: var(--space-5);
+}
+
+.area-page .area-split {
+  display: block;
+}
+
+.area-page .area-rows {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.area-page .area-item {
+  overflow: hidden;
+  background: var(--color-raised);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+  transition: box-shadow var(--dur-micro) var(--ease);
+}
+
+.area-page .area-item:has(.area-row:hover) {
+  box-shadow: 0 0 0 1px var(--color-line-strong);
+}
+
+.area-page .area-item:has(.area-row[aria-current='true']) {
+  box-shadow: 0 0 0 var(--outline-width) var(--color-brand);
+}
+
+.area-page .area-row {
+  display: grid;
+  grid-template-columns: var(--row-thumb-width) minmax(0, 1fr);
+  grid-template-areas:
+    'thumb name'
+    'thumb meta';
+  column-gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+.area-page .area-row:focus-visible {
+  outline-offset: var(--outline-inset);
+}
+
+/* Remind me sits under the row or the card, outside its link, under a hairline. */
+.area-page .item-remind {
+  padding-inline: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.area-page.home .area-row .thumb {
+  grid-area: thumb;
+  width: var(--row-thumb-width);
+  height: var(--row-thumb-height);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.area-page.home .area-row .thumb .page {
+  width: var(--row-page-width);
+  height: var(--row-page-height);
+  padding: var(--space-1);
+}
+
+.area-page.home .area-row .thumb .pins {
+  inset-inline-start: var(--space-1);
+}
+
+.area-page .row-name {
+  grid-area: name;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.area-page .row-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+
+.area-page .row-date {
+  font-variant-numeric: tabular-nums;
+}
+
+.area-page .area-none {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.area-page .area-none .region-empty {
+  margin: 0;
+}
+
+.area-page .area-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+
+/* The card grid is Home's; here it follows the page's width. */
+.area-page.home .grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The details pane: beside the list on a wide screen only. */
+.area-page .area-pane {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .area-page .area-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--inspector-width);
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  .area-page .area-pane {
+    position: sticky;
+    inset-block-start: calc(var(--toolbar-height) + var(--space-4));
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    background: var(--color-raised);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+}
+
+.area-page .pane-empty {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.area-page .pane-page {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--color-page);
+  border: 1px solid var(--color-page-line);
+  border-radius: var(--radius-control);
+}
+
+.area-page .pane-title {
+  margin: 0;
+  font-size: var(--text-heading);
+  line-height: var(--text-heading-line);
+  overflow-wrap: anywhere;
+}
+
+.area-page .pane-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+
+.area-page .pane-fields {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-caption);
+}
+
+.area-page .pane-pair {
+  display: grid;
+}
+
+.area-page .pane-pair dt {
+  color: var(--color-text-muted);
+}
+
+.area-page .pane-pair dt,
+.area-page .pane-pair dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.area-page .pane-pair dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.area-page .pane-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* Remind me is the list's own; here it sits beside Open, not in a row's column. */
+.area-page .pane-actions .list-remind,
+.area-page .item-remind .list-remind {
+  grid-column: auto;
+  grid-row: auto;
+  min-height: 0;
+  padding-inline: 0;
+}
+
+/* Inside this page the reminder line wraps, so a narrow card never cuts the date off: the shared
+   `.remind-note` is a no-wrap row for the search list. Undo drops to the next line when it must. */
+.area-page .list-remind,
+.area-page .remind-note {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.area-page .remind-note {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The card's focus ring sits inside it, as on the person page. */
+.area-page.home .file-item {
+  overflow: hidden;
+  background: var(--color-raised);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+  transition: box-shadow var(--dur-micro) var(--ease);
+}
+
+.area-page.home .file-item:has(.file:hover) {
+  box-shadow: 0 0 0 1px var(--color-line-strong);
+}
+
+.area-page.home .file,
+.area-page.home .file:hover {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.area-page.home .file:focus-visible {
+  outline-offset: var(--outline-inset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .area-page .area-item,
+  .area-page.home .file-item,
+  .area-page .vbtn,
+  .area-page .chip {
+    transition: none;
+  }
+}

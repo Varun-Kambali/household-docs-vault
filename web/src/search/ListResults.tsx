@@ -5,11 +5,12 @@
 import { useEffect, useLayoutEffect } from 'react'
 
 import type { RowOut } from '../api/types.ts'
-import { daysBetween, todayIso } from '../coming/dates.ts'
+import { todayIso } from '../coming/dates.ts'
 import { formatDate } from '../common/format.ts'
 import { CARD_NOTE, isCard, typeLabel } from '../common/labels.ts'
 import { Owners } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
+import { canRemind } from './canRemind.ts'
 import { keyParts } from './rowText.ts'
 import { openRow } from './openAt.ts'
 import { orderRows } from './order.ts'
@@ -22,14 +23,6 @@ export const LIST_LIMIT = 500
 const FIELDS = ['INPUT', 'SELECT', 'TEXTAREA']
 const editable = (el: HTMLElement): boolean =>
   el.isContentEditable || el.closest('[contenteditable]:not([contenteditable="false"])') !== null
-const MAX_AHEAD_DAYS = 365 // the API's furthest Remind me
-
-// Remind me is offered for a date from tomorrow to a year ahead, the span the API accepts.
-function canRemind(date: string | null, today: string): date is string {
-  if (date === null) return false
-  const away = daysBetween(today, date)
-  return away >= 1 && away <= MAX_AHEAD_DAYS
-}
 
 export function ListResults({
   rows,

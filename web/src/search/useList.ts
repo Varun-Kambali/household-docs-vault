@@ -29,6 +29,8 @@ export type ListState = {
   changeError: string | null
   updating: boolean
   change: (part: PartChange) => void
+  // Asks again for a list that could not be read.
+  retry: () => void
 }
 
 export function useList({
@@ -51,6 +53,7 @@ export function useList({
   const [failure, setFailure] = useState<Failure | null>(null)
   const [changeError, setChangeError] = useState<string | null>(null)
   const [pending, setPending] = useState(0)
+  const [round, setRound] = useState(0)
   const epoch = useRef(0)
   const own = useRef<string | null>(null)
   const latest = useRef<ListQuery | null>(null)
@@ -91,7 +94,9 @@ export function useList({
         setFailure({ key, text: (error as Error).message })
       })
     return () => controller.abort()
-  }, [key, unreadable, held?.key])
+    // `round` only asks for another read.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [key, unreadable, held?.key, round])
 
   const view = source === null ? seed : held?.key === key ? held.out : null
   useEffect(() => {
@@ -154,6 +159,11 @@ export function useList({
     [drain],
   )
 
+  const retry = useCallback(() => {
+    setFailure(null)
+    setRound((n) => n + 1)
+  }, [])
+
   return {
     view,
     loading: source !== null && !unreadable && view === null && failure?.key !== key,
@@ -162,5 +172,6 @@ export function useList({
     changeError,
     updating: pending > 0,
     change,
+    retry,
   }
 }

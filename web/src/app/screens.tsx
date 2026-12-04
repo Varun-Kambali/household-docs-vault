@@ -1,10 +1,7 @@
-import { AREAS, type AreaId } from './areas.ts'
-import { usePersonMarks } from '../common/personColour.ts'
-import { ListPanel } from '../search/ListPanel.tsx'
-import { type ListQuery, areaList, listKey } from '../search/listQuery.ts'
-import { useList } from '../search/useList.ts'
-import { navigate } from './location.ts'
-import { hrefFor } from './route.ts'
+import { type AreaId } from './areas.ts'
+import { AreaPage } from '../area/AreaPage.tsx'
+import { type ListQuery } from '../search/listQuery.ts'
+import { type AreaSort, hrefFor } from './route.ts'
 
 import { SearchPage as SearchScreen } from '../search/SearchPage.tsx'
 import { PersonPage } from '../people/PersonPage.tsx'
@@ -21,38 +18,17 @@ export function PersonScreen({ id, onChanged }: { id: string; onChanged?: () => 
   return <PersonPage id={id} onChanged={onChanged} />
 }
 
-export function AreaScreen({ area, list }: { area: AreaId; list?: ListQuery }) {
-  const label = AREAS.find((a) => a.id === area)?.label ?? area
-  const people = usePersonMarks()
-  const whole = areaList(area)
-  const source = list ?? whole
-  const key = listKey(source)
-  const state = useList({
-    source,
-    scope: key,
-    seed: null,
-    // Back to the area with nothing narrowed is the bare path.
-    onApplied: (query) =>
-      navigate(
-        hrefFor(
-          listKey(query) === listKey(whole)
-            ? { name: 'area', area }
-            : { name: 'area', area, list: query },
-        ),
-      ),
-  })
-  return (
-    <>
-      <h1 tabIndex={-1}>{label}</h1>
-      <ListPanel
-        list={state}
-        people={people}
-        empty={
-          key === listKey(whole) ? `Nothing filed under ${label} yet.` : 'No documents match this.'
-        }
-      />
-    </>
-  )
+export function AreaScreen({
+  area,
+  list,
+  sort,
+}: {
+  area: AreaId
+  list?: ListQuery
+  sort?: AreaSort
+}) {
+  // Another area is another page, so nothing of the last one carries over.
+  return <AreaPage key={area} area={area} list={list} sort={sort} />
 }
 
 export { PageViewer as DocScreen } from '../viewer/PageViewer.tsx'
