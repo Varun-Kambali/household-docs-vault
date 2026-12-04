@@ -752,71 +752,90 @@
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fp1&view=desktop&screen=have-full",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople%2Fp1&view=desktop&screen=person-full",
       "viewport": {
         "width": 1440,
         "height": 900
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .have-rows to be visible"
+        "wait for element .pp-section .grid .file-item to be visible",
+        "wait for element .pp-needs .slot to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fp2&view=desktop&screen=have-attention-empty",
+      "url": "http://127.0.0.1:4173/__scenario/comingempty?to=%2Fpeople%2Fp2&view=desktop&screen=person-attention-empty",
       "viewport": {
         "width": 1440,
         "height": 900
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .have-none to be visible"
+        "wait for element .pp-section .grid .file-item to be visible",
+        "wait for element #pp-attention ~ .col-empty to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fp3&view=desktop&screen=have-nothing",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople%2Fp3&view=desktop&screen=person-nothing",
       "viewport": {
         "width": 1440,
         "height": 900
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .region-empty to be visible"
+        "wait for element .person-page > .col-empty to be visible",
+        "wait for element .pp-needs .slot to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fhome&view=desktop&screen=have-no-pdf",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople%2Fhome&view=desktop&screen=person-home-no-pdf",
       "viewport": {
         "width": 1440,
         "height": 900
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .have-pdf .have-muted to be visible"
+        "wait for element .pp-pdf .pp-path to be visible",
+        "wait for element #pp-attention ~ .col-empty to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/havedown?to=%2Fwhat-we-have%2Fp1&view=desktop&screen=have-error",
+      "url": "http://127.0.0.1:4173/__scenario/havedown?to=%2Fpeople%2Fp1&view=desktop&screen=person-error",
       "viewport": {
         "width": 1440,
         "height": 900
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element [role=alert] to be visible"
+        "wait for element .region-error[role=alert] to be visible",
+        "wait for element .col-error [role=alert] to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fp1&view=desktop&screen=have-checklist",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople%2Fp1&view=desktop&screen=person-checklist",
       "viewport": {
         "width": 1440,
         "height": 900
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .have-rows to be visible",
-        "click element .have-title .link-button",
+        "wait for element .pp-section .grid .file-item to be visible",
+        "click element .pp-actions > button:first-child",
         "wait for element dialog[open] .check-area to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople%2Fp1&view=desktop&screen=person-details",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .pp-section .grid .file-item to be visible",
+        "wait for element .pp-needs .slot to be visible",
+        "click element .pp-details summary",
+        "wait for element .pp-details[open] .pp-pair to be visible"
       ]
     },
     {
@@ -831,7 +850,7 @@
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fp1&view=phone&screen=have-full",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople%2Fp1&view=phone&screen=person-full",
       "viewport": {
         "width": 375,
         "height": 812,
@@ -839,11 +858,12 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .have-rows to be visible"
+        "wait for element .pp-section .grid .file-item to be visible",
+        "wait for element .pp-needs .slot to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fp2&view=phone&screen=have-attention-empty",
+      "url": "http://127.0.0.1:4173/__scenario/comingempty?to=%2Fpeople%2Fp2&view=phone&screen=person-attention-empty",
       "viewport": {
         "width": 375,
         "height": 812,
@@ -851,11 +871,12 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .have-none to be visible"
+        "wait for element .pp-section .grid .file-item to be visible",
+        "wait for element #pp-attention ~ .col-empty to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fp3&view=phone&screen=have-nothing",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople%2Fp3&view=phone&screen=person-nothing",
       "viewport": {
         "width": 375,
         "height": 812,
@@ -863,11 +884,12 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .region-empty to be visible"
+        "wait for element .person-page > .col-empty to be visible",
+        "wait for element .pp-needs .slot to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fhome&view=phone&screen=have-no-pdf",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople%2Fhome&view=phone&screen=person-home-no-pdf",
       "viewport": {
         "width": 375,
         "height": 812,
@@ -875,11 +897,12 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .have-pdf .have-muted to be visible"
+        "wait for element .pp-pdf .pp-path to be visible",
+        "wait for element #pp-attention ~ .col-empty to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/havedown?to=%2Fwhat-we-have%2Fp1&view=phone&screen=have-error",
+      "url": "http://127.0.0.1:4173/__scenario/havedown?to=%2Fpeople%2Fp1&view=phone&screen=person-error",
       "viewport": {
         "width": 375,
         "height": 812,
@@ -887,11 +910,12 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element [role=alert] to be visible"
+        "wait for element .region-error[role=alert] to be visible",
+        "wait for element .col-error [role=alert] to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fwhat-we-have%2Fp1&view=phone&screen=have-checklist",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople%2Fp1&view=phone&screen=person-checklist",
       "viewport": {
         "width": 375,
         "height": 812,
@@ -899,9 +923,24 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .have-rows to be visible",
-        "click element .have-title .link-button",
+        "wait for element .pp-section .grid .file-item to be visible",
+        "click element .pp-actions > button:first-child",
         "wait for element dialog[open] .check-area to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople%2Fp1&view=phone&screen=person-details",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .pp-section .grid .file-item to be visible",
+        "wait for element .pp-needs .slot to be visible",
+        "click element .pp-details summary",
+        "wait for element .pp-details[open] .pp-pair to be visible"
       ]
     },
     {
