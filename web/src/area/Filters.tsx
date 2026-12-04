@@ -1,0 +1,92 @@
+// The area page's filters: Who (a chip for each person, several allowed), When (one of four) and
+// Sort (one of three). Each is a labelled group of buttons that say whether they are on, so the
+// keyboard and a screen reader get what a pointer does. A person's chip carries their name beside
+// the dot, so the colour never stands alone.
+import { type ReactNode, useId } from 'react'
+
+import { NamedDot } from '../common/Person.tsx'
+import type { PersonMark } from '../common/personColour.ts'
+import { type Sort, type When, SORTS, WHENS } from './query.ts'
+
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <div className="f-group">
+      <span className="f-label" id={id}>
+        {label}
+      </span>
+      {/* A labelled set of buttons; a fieldset would bring its own border and legend layout. */}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+      <div className="f-chips" role="group" aria-labelledby={id}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function Filters({
+  marks,
+  people,
+  when,
+  sort,
+  onPeople,
+  onWhen,
+  onSort,
+}: {
+  marks: ReadonlyMap<string, PersonMark>
+  people: string[]
+  when: When | null
+  sort: Sort
+  onPeople: (people: string[]) => void
+  onWhen: (when: When) => void
+  onSort: (sort: Sort) => void
+}) {
+  return (
+    <div className="filters">
+      <Group label="Who">
+        {[...marks.values()].map((mark) => {
+          const on = people.includes(mark.id)
+          return (
+            <button
+              key={mark.id}
+              type="button"
+              className="chip"
+              aria-pressed={on}
+              onClick={() =>
+                onPeople(on ? people.filter((id) => id !== mark.id) : [...people, mark.id])
+              }
+            >
+              <NamedDot person={mark} />
+            </button>
+          )
+        })}
+      </Group>
+      <Group label="When">
+        {WHENS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            className="chip"
+            aria-pressed={when === id}
+            onClick={() => onWhen(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </Group>
+      <Group label="Sort">
+        {SORTS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            className="chip"
+            aria-pressed={sort === id}
+            onClick={() => onSort(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </Group>
+    </div>
+  )
+}
