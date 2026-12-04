@@ -409,16 +409,14 @@ describe('old addresses', () => {
     stubApi((call) =>
       call.path === '/v1/people'
         ? { body: PEOPLE }
-        : call.path === '/v1/people/p2/what-we-have'
+        : /^\/v1\/people\/(p\d)\/what-we-have$/.test(call.path)
           ? { body: summary({ person_id: 'p2', name: 'Kavita Rao', attention: [], groups: [] }) }
           : { body: [] },
     )
     open('/what-we-have/p2')
     render(<App />)
     await vi.waitFor(() => expect(window.location.pathname).toBe('/people/p2'))
-    expect(
-      await screen.findByRole('heading', { level: 1, name: /^What we have/ }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Kavita Rao' })).toBeInTheDocument()
   })
 
   test('the bare /what-we-have is replaced by Home', async () => {
@@ -502,10 +500,8 @@ describe('What we have', () => {
     })
     open('/people/p2')
     render(<App />)
-    expect(
-      await screen.findByRole('heading', { level: 1, name: /^What we have/ }),
-    ).toBeInTheDocument()
-    await vi.waitFor(() => expect(document.title).toBe('What we have: Kavita Rao - Arca'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Kavita Rao' })).toBeInTheDocument()
+    await vi.waitFor(() => expect(document.title).toBe('Kavita Rao - Arca'))
     expect(await screen.findByRole('link', { name: 'Kavita' })).toHaveAttribute(
       'aria-current',
       'page',

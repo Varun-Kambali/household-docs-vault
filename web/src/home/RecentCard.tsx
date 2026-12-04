@@ -1,5 +1,7 @@
 // One recently filed paper: a small page with a pin per owner, its name, and a named dot per
 // owner beside when it was filed. The whole card opens the paper.
+import type { ReactNode } from 'react'
+
 import { hrefFor } from '../app/route.ts'
 import { Owners, Pins } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
@@ -10,10 +12,12 @@ export function RecentCard({
   card,
   owners,
   dim,
+  extra,
 }: {
   card: RecentData
   owners: PersonMark[]
   dim: boolean
+  extra?: ReactNode // below the card, outside its link (a Details disclosure)
 }) {
   const href = hrefFor({ name: 'doc', id: card.documentId, page: 0, lines: null })
   const names = owners.map((o) => o.short).join(', ')
@@ -44,6 +48,7 @@ export function RecentCard({
           </span>
         </span>
       </a>
+      {extra}
     </li>
   )
 }

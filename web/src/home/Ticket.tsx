@@ -201,7 +201,15 @@ export function Ticket({
                 {ticket.column === 'answer' && (
                   <Link href={inbox} primary label={locked ? 'Unlock' : 'Answer'} />
                 )}
-                {ticket.column === 'due' && (
+                {ticket.column === 'due' && ticket.open === true && paperHref !== null && (
+                  <Link
+                    href={paperHref}
+                    primary={false}
+                    label="Open"
+                    name={`Open: ${ticket.title}`}
+                  />
+                )}
+                {ticket.column === 'due' && ticket.open !== true && (
                   <>
                     <Do
                       primary

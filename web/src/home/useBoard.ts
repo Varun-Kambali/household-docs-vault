@@ -7,6 +7,7 @@ import { useCallback, useMemo } from 'react'
 import { api } from '../api/client.ts'
 import type { ComingUpOut, NeedsALookOut, PersonOut, SummaryOut } from '../api/types.ts'
 import { todayIso } from '../coming/dates.ts'
+import { HOME_ID } from '../common/personColour.ts'
 import { type Board, type Column, buildBoard } from './board.ts'
 import { useRead } from './useRead.ts'
 
@@ -14,12 +15,17 @@ const NO_REMINDERS: ComingUpOut = { reminders: [], count_due_now: 0, handled_doc
 
 async function readSummaries(signal: AbortSignal): Promise<Map<string, SummaryOut>> {
   const people = await api<PersonOut[]>('/v1/people', { signal })
+  // The household's own papers (the owner `home`) are not in the list of people.
+  const ids = [...people.map((p) => p.id), HOME_ID]
   const pages = await Promise.all(
-    people.map((p) =>
-      api<SummaryOut>(`/v1/people/${encodeURIComponent(p.id)}/what-we-have`, { signal }),
+    ids.map((id) =>
+      api<SummaryOut>(`/v1/people/${encodeURIComponent(id)}/what-we-have`, { signal }),
     ),
   )
-  return new Map(people.map((p, i) => [p.id, pages[i]!] as const))
+  // A page that is not a summary (an answer that cannot be used) is left out, as for the other reads.
+  return new Map(
+    ids.flatMap((id, i) => (Array.isArray(pages[i]?.attention) ? [[id, pages[i]!] as const] : [])),
+  )
 }
 
 export function useBoard(): {

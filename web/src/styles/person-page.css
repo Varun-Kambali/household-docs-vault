@@ -1,0 +1,204 @@
+/* The person page: a header, what needs attention, then the papers by area. It borrows Home's
+ * tickets and cards, so its root also carries `.home`; every rule here starts at `.person-page`.
+ * Every value is a token. */
+
+.person-page {
+  /* Home's root pulls up into its photo; this page has none. */
+  margin-block-start: 0;
+}
+
+.person-page .pp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.person-page .pp-who {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.person-page .pp-counts {
+  margin-block-start: var(--space-1);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.person-page .pp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.person-page .pp-pdf {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-start: var(--space-3);
+}
+
+.person-page .pp-pdf p,
+.person-page .pp-pdf .reveal-note {
+  margin: 0;
+}
+
+.person-page .pp-path {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  overflow-wrap: anywhere;
+}
+
+.person-page .pp-section {
+  margin-block-start: var(--space-6);
+}
+
+.person-page .pp-areah {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.person-page .pp-n {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.person-page .pp-needs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--column-min), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+  /* A swiped ticket leaves sideways; clip keeps it from scrolling the page. */
+  overflow-x: clip;
+  overflow-clip-margin: var(--space-1);
+}
+
+@media (max-width: 47.5rem) {
+  .person-page .pp-needs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.person-page .pp-people-error {
+  margin-block-start: var(--space-2);
+  color: var(--color-danger);
+}
+
+/* On this page the card's surface is the list item, so the Details footer is part of the card.
+   The link inside keeps its hover and focus look. */
+.person-page .file-item {
+  overflow: hidden;
+  background: var(--color-raised);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+  transition:
+    opacity var(--dur-micro) var(--ease),
+    box-shadow var(--dur-micro) var(--ease);
+}
+
+.person-page .file-item:has(.file:hover) {
+  box-shadow: 0 0 0 1px var(--color-line-strong);
+}
+
+.person-page .file,
+.person-page .file:hover {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.person-page .file:focus-visible {
+  outline-offset: var(--outline-inset);
+}
+
+/* A card's Details: the card's footer, under a hairline, closed until asked for. */
+.person-page .pp-details {
+  padding-inline: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+  font-size: var(--text-caption);
+}
+
+.person-page .pp-details[open] {
+  padding-block-end: var(--space-3);
+}
+
+.person-page .pp-details summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--hit-target);
+  cursor: pointer;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-weight: var(--weight-strong);
+}
+
+.person-page .pp-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.person-page .pp-details summary:focus-visible {
+  outline-offset: var(--outline-inset);
+}
+
+.person-page .pp-chev {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke-icon);
+  transition: transform var(--dur-micro) var(--ease);
+}
+
+.person-page .pp-details[open] .pp-chev {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .person-page .pp-chev {
+    transition: none;
+  }
+}
+
+.person-page .pp-dl {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+/* A card is narrow (two to a row on a phone): the label sits over its value at every width. */
+.person-page .pp-pair {
+  display: grid;
+  gap: 0;
+}
+
+/* The owner on one line and the status under it, as on the tickets above. */
+.person-page .file .sub {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1) 0;
+}
+
+.person-page .pp-pair dt,
+.person-page .pp-muted {
+  color: var(--color-text-muted);
+}
+
+.person-page .pp-pair dt,
+.person-page .pp-pair dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.person-page .pp-pair dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.person-page .pp-details .pp-muted,
+.person-page .pp-details .pp-path {
+  margin: var(--space-1) 0 0;
+}

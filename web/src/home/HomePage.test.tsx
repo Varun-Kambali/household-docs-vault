@@ -152,6 +152,26 @@ describe('the board', () => {
     expect(await screen.findByText('Nothing has been filed yet.')).toBeInTheDocument()
   })
 
+  test("the household's own expired paper is on the board, with Home as its owner", async () => {
+    const rent = {
+      ...PAN_MISSING,
+      document_id: 'ra',
+      doc_type: 'rent_agreement',
+      type_label: 'rent agreement',
+      status: 'expired' as const,
+      due: '2026-11-01',
+    }
+    serve({
+      summaries: {
+        home: summary({ person_id: 'home', name: 'Home', attention: [rent], groups: [] }),
+      },
+    })
+    render(<HomePage spot={null} />)
+    const expired = await column('Expired')
+    expect(await within(expired).findByRole('link', { name: 'Rent agreement' })).toBeInTheDocument()
+    expect(within(expired).getByText('Home')).toBeInTheDocument()
+  })
+
   test("one failed read shows that column's error with Try again and leaves the others", async () => {
     const api = serve({ ...SIX, fail: ['/v1/coming-up'] })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })

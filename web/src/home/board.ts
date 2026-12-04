@@ -25,6 +25,7 @@ export type TicketData = {
   reminderKey: string | null
   checklist: { personId: string; docType: string } | null
   detail: string | null // a second line: the file of a locked PDF, or where a missing paper is listed
+  open?: boolean // the only action is to open the paper (a policy with no nominee found)
 }
 
 export const COLUMNS: { id: Column; title: string; empty: string }[] = [
@@ -38,7 +39,7 @@ export const LOCKED_TITLE = 'Locked PDF'
 
 export type Board = Record<Column, TicketData[]>
 
-const sentenceCase = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+export const sentenceCase = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
 function answerTicket(item: NeedsALookOut): TicketData {
   const locked = item.question.reason === 'locked' || item.question.answer_kind === 'unlock'
@@ -174,4 +175,31 @@ export function headline(n: Counts): string {
   const total = n.answer + n.due + n.expired + n.missing
   if (total === 0) return 'Nothing needs you today'
   return `${total} ${total === 1 ? 'thing needs' : 'things need'} you today`
+}
+
+const NO_NOMINEE = /no nominee found/i
+
+// The papers of one person that name nobody to inherit (an insurance policy with no nominee found).
+// They are not one of Home's columns: the person's page lists them beside its other tickets.
+export function nomineeTickets(summary: SummaryOut): TicketData[] {
+  const found = new Map<string, TicketData>()
+  for (const row of [...summary.attention, ...summary.groups.flatMap((g) => g.rows)]) {
+    if (row.document_id === null || row.reason === null || !NO_NOMINEE.test(row.reason)) continue
+    if (found.has(row.document_id)) continue
+    found.set(row.document_id, {
+      key: `nominee:${row.document_id}`,
+      column: 'due',
+      title: sentenceCase(row.type_label),
+      owners: [summary.person_id],
+      maybe: false,
+      status: 'No nominee found',
+      documentId: row.document_id,
+      itemId: null,
+      reminderKey: null,
+      checklist: null,
+      detail: null,
+      open: true,
+    })
+  }
+  return [...found.values()]
 }

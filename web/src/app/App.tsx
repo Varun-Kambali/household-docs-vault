@@ -62,7 +62,9 @@ export function App() {
       ? `area/${route.area}`
       : route.name === 'doc'
         ? `doc/${route.id}`
-        : route.name
+        : route.name === 'person'
+          ? `person/${route.id}`
+          : route.name
   useEffect(() => {
     // Every screen starts at its top.
     if (scroller.current !== null) scroller.current.scrollTop = 0
@@ -197,7 +199,7 @@ export function App() {
             {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
             {route.name === 'coming' && <ComingScreen onChanged={refreshDue} />}
             {route.name === 'home' && <HomeScreen spot={spot} onChanged={homeChanged} />}
-            {route.name === 'person' && <PersonScreen id={route.id} />}
+            {route.name === 'person' && <PersonScreen id={route.id} onChanged={homeChanged} />}
             {route.name === 'area' && <AreaScreen area={route.area} list={route.list} />}
             {route.name === 'doc' && (
               <DocScreen id={route.id} page={route.page} lines={route.lines} field={route.field} />
