@@ -14,6 +14,7 @@ import {
   stubApi,
   summary,
   type Call,
+  type Reply,
 } from '../test/api.ts'
 import { PersonPage } from './PersonPage.tsx'
 
@@ -139,6 +140,10 @@ describe('the header', () => {
     const title = await screen.findByRole('heading', { level: 1, name: 'Home papers' })
     const head = title.closest('header') as HTMLElement
     expect(head.querySelector('.house')).not.toBeNull()
+    // The house takes no person's colour: it is drawn in the muted text colour.
+    expect(head.querySelector<HTMLElement>('.av')!.style.getPropertyValue('--c')).toBe(
+      'var(--color-text-muted)',
+    )
     expect(await screen.findByRole('region', { name: 'Rent' })).toBeInTheDocument()
     await waitFor(() => expect(head).toHaveTextContent('1 paper · 0 need attention'))
   })
@@ -212,6 +217,29 @@ describe('an unknown person', () => {
     expect(await screen.findByText('That person is not in this household.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
   })
+
+  test('names the tab for the not-found page, not the screen before it', async () => {
+    document.title = 'Coming up - Arca'
+    show('nobody')
+    await screen.findByText('That person is not in this household.')
+    expect(document.title).toBe('Not in this household - Arca')
+  })
+
+  test('does not show the read\'s 404 detail while the people list is still on its way', async () => {
+    const waiting: ((reply: Reply) => void)[] = []
+    show('nobody', {
+      extra: (call) =>
+        call.path === '/v1/people'
+          ? new Promise<Reply>((resolve) => waiting.push(resolve))
+          : undefined,
+    })
+    // The page's own read is refused with "No." at once; the household is not known yet.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByText('No.')).toBeNull()
+    for (const arrive of waiting) arrive({ body: FOUR })
+    expect(await screen.findByText('That person is not in this household.')).toBeInTheDocument()
+    expect(screen.queryByText('No.')).toBeNull()
+  })
 })
 
 describe('states', () => {
@@ -233,7 +261,11 @@ describe('states', () => {
     ).toBeInTheDocument()
     await user.keyboard('{Escape}')
     fail = false
-    await user.click(screen.getAllByRole('button', { name: 'Try again' }).at(-1)!)
+    // The papers' Try again is the button right after their own error line.
+    const failed = screen.getAllByRole('alert').find((el) => el.classList.contains('region-error'))!
+    const retry = failed.nextElementSibling as HTMLElement
+    expect(retry).toHaveAccessibleName('Try again')
+    await user.click(retry)
     expect(await screen.findByRole('region', { name: 'Insurance' })).toBeInTheDocument()
   })
 
@@ -254,6 +286,22 @@ describe('states', () => {
     expect(await screen.findByRole('region', { name: 'Insurance' })).toBeInTheDocument()
     expect(await screen.findByText(/Coming up is not answering/)).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Try again' }).length).toBeGreaterThan(0)
+  })
+})
+
+describe('a paper card', () => {
+  test('a paper with no file path has no path line, and one with notes is not told "No note yet"', async () => {
+    const bare = { ...PASSPORT, rel_path: null, paper: '', login: '' }
+    show('p1', {
+      summaries: {
+        p1: summary({ attention: [], groups: [{ area: 'identity', rows: [bare] }] }),
+      },
+    })
+    const identity = await screen.findByRole('region', { name: 'Identity' })
+    const card = within(identity).getByRole('link', { name: /^Passport/ })
+    const details = card.closest('li')!.querySelector('details')!
+    expect(details.querySelector('.pp-path')).toBeNull()
+    expect(details).toHaveTextContent('No note yet')
   })
 })
 

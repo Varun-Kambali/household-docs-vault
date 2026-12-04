@@ -41,14 +41,20 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
   const { people, error: peopleError, reload: reloadPeople } = usePeopleList()
   const marks = useMemo(() => marksOf(Array.isArray(people) ? people : []), [people])
   const mark = people === null && id !== HOME_ID ? undefined : marks.get(id)
-  const { summary, error, reload } = useSummary(id)
+  const { summary, error: readError, reload } = useSummary(id)
+  // Until the household is known, a refused read may only mean the id is not in it: wait, so the
+  // refusal's detail does not flash before the not-found page.
+  const error = people === null && peopleError === null && id !== HOME_ID ? null : readError
   const { board, errors, notes, retry } = useBoard()
   const tickets = useTicketFlow(() => onChanged?.())
   const [checklist, setChecklist] = useState(false)
   const [pdfNote, setPdf] = useState<{ person: string; ok: boolean; text: string } | null>(null)
 
   const name = summary?.name ?? mark?.name ?? null
-  usePageTitle(name === null ? null : id === HOME_ID ? 'Home papers' : name)
+  const unknown = people !== null && mark === undefined
+  usePageTitle(
+    unknown ? 'Not in this household' : name === null ? null : id === HOME_ID ? 'Home papers' : name,
+  )
 
   // This person's tickets: they are among the owners (a guess counts). A ticket that was dealt with
   // leaves a line behind and no longer needs anyone.
@@ -102,7 +108,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
     }
   }
 
-  if (people !== null && mark === undefined) {
+  if (unknown) {
     return (
       <div className="person-page home">
         <h1 tabIndex={-1}>Not in this household</h1>
