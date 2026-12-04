@@ -344,9 +344,19 @@ describe('an area page', () => {
         }),
       }),
     })
+    // Beside the details pane (a wide screen), choosing the paper shows its Remind me.
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('min-width'),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
     open('/area/insurance')
     render(<App />)
     await wait(1000)
+    fireEvent.click(
+      within(screen.getByRole('list', { name: 'Documents' })).getAllByRole('link')[0]!,
+    )
     const comingReads = () => calls.filter((c) => c.path === '/v1/coming-up').length
     const before = comingReads()
     fireEvent.click(screen.getByRole('button', { name: /^Remind me/ }))
@@ -368,26 +378,23 @@ describe('an area page', () => {
     expect(screen.getByText('Nothing filed under Rent yet.')).toBeInTheDocument()
   })
 
-  test('can be narrowed from the sentence, and keeps its path with the params', async () => {
+  test('can be narrowed by a person, and keeps its path with the params', async () => {
     const { calls } = api({
-      list: (call) => ({
-        body: listOut({
-          query: listQuery({
-            types: [],
-            areas: ['insurance'],
-            role: null,
-            people: (call.body as { change?: unknown }).change === undefined ? [] : ['p2'],
-          }),
-        }),
+      list: () => ({
+        body: listOut({ query: listQuery({ types: [], areas: ['insurance'], role: null }) }),
       }),
     })
     open('/area/insurance')
     render(<App />)
     await wait(0)
-    await pick('Person', 'Kavita Rao')
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Who' })).getByRole('button', { name: 'Kavita' }),
+    )
+    await wait(0)
     expect(window.location.pathname).toBe('/area/insurance')
     expect(window.location.search).toBe('?people=p2&areas=insurance')
     expect(lists(calls)).toHaveLength(2)
+    expect(lists(calls)[1]?.body).toMatchObject({ query: { people: ['p2'], areas: ['insurance'] } })
     expect(searches(calls)).toHaveLength(0)
   })
 
@@ -397,11 +404,14 @@ describe('an area page', () => {
         body: listOut({ query: listQuery({ types: [], areas: ['insurance'], role: null }) }),
       }),
     })
-    open('/area/insurance')
+    open('/area/insurance?people=p2&areas=insurance')
     render(<App />)
     await wait(0)
-    await pick('Person', 'everyone')
-    expect(window.location.search).toBe('')
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Who' })).getByRole('button', { name: 'Kavita' }),
+    )
+    await wait(0)
+    expect(window.location.pathname + window.location.search).toBe('/area/insurance')
   })
 
   test('an area page reloaded with params lists from them', async () => {

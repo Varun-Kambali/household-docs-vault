@@ -59,7 +59,49 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .list-rows to be visible"
+        "wait for element .area-rows to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Farea%2Finsurance&view=desktop&screen=area-filtered",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .area-rows to be visible",
+        "click element .f-chips .chip",
+        "wait for element .f-chips .chip[aria-pressed=true] to be visible",
+        "wait for element .area-list[aria-busy=false] to be visible",
+        "wait for element .area-rows to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Farea%2Finsurance&view=desktop&screen=area-pane",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .area-rows to be visible",
+        "click element .area-row",
+        "wait for element .area-pane .pane-title to be visible",
+        "wait for element .pane-fields to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Farea%2Fidentity&view=desktop&screen=area-grid",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .area-rows to be visible",
+        "click element button[aria-label='Grid view']",
+        "wait for element .grid .file to be visible"
       ]
     },
     {
@@ -70,8 +112,10 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .list-rows to be visible",
-        "click element .remind-link",
+        "wait for element .area-rows to be visible",
+        "click element .area-row",
+        "wait for element .area-pane .remind-link to be visible",
+        "click element .area-pane .remind-link",
         "wait for element .remind-undo to be visible"
       ]
     },
@@ -138,11 +182,11 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .list-rows to be visible"
+        "wait for element .area-rows to be visible"
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/remind?to=%2Farea%2Finsurance&view=phone&screen=area-remind",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Farea%2Finsurance&view=phone&screen=area-filtered",
       "viewport": {
         "width": 375,
         "height": 812,
@@ -150,9 +194,25 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .list-rows to be visible",
-        "click element .remind-link",
-        "wait for element .remind-undo to be visible"
+        "wait for element .area-rows to be visible",
+        "click element .f-chips .chip",
+        "wait for element .f-chips .chip[aria-pressed=true] to be visible",
+        "wait for element .area-list[aria-busy=false] to be visible",
+        "wait for element .area-rows to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Farea%2Fidentity&view=phone&screen=area-grid",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .area-rows to be visible",
+        "click element button[aria-label='Grid view']",
+        "wait for element .grid .file to be visible"
       ]
     },
     {
@@ -340,7 +400,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .sentence to be visible",
+        "wait for element .filters to be visible",
         "wait for element .region-empty to be visible"
       ]
     },
@@ -392,7 +452,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .sentence to be visible",
+        "wait for element .filters to be visible",
         "wait for element .region-empty to be visible"
       ]
     },

@@ -200,7 +200,9 @@ export function App() {
             {route.name === 'coming' && <ComingScreen onChanged={refreshDue} />}
             {route.name === 'home' && <HomeScreen spot={spot} onChanged={homeChanged} />}
             {route.name === 'person' && <PersonScreen id={route.id} onChanged={homeChanged} />}
-            {route.name === 'area' && <AreaScreen area={route.area} list={route.list} />}
+            {route.name === 'area' && (
+              <AreaScreen area={route.area} list={route.list} sort={route.sort} />
+            )}
             {route.name === 'doc' && (
               <DocScreen id={route.id} page={route.page} lines={route.lines} field={route.field} />
             )}
