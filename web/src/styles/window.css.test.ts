@@ -33,3 +33,14 @@ test('the pin button is in view without hover on a touch screen or a phone', () 
   expect(touch).toMatch(/\.pin\s*\{[^}]*width:\s*var\(--hit-target\)/)
   expect(css.replace(touch, '')).toMatch(/\.pin\s*\{[^}]*opacity:\s*0/)
 })
+
+test('on a touch screen every row ends where a pin row does, so the counts share one edge', () => {
+  const touch = block('@media (hover: none), (max-width: 47.5rem)')
+  // A pin row pads its end by the pin's column; a row without a pin (a place, a sub area, the
+  // fold) gets the same space, so its count and the glide's width do not move.
+  expect(touch).toMatch(/\.pin-row\s*\{[^}]*padding-inline-end:\s*var\(--hit-target\)/)
+  expect(touch).toMatch(
+    /\.side-list li > \.it\s*\{[^}]*padding-inline-end:\s*calc\(var\(--space-2\) \+ var\(--hit-target\)\)/,
+  )
+  expect(css.replace(touch, '')).not.toMatch(/\.side-list li > \.it\s*\{/)
+})
