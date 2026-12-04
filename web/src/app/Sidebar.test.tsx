@@ -628,6 +628,19 @@ describe('pinned', () => {
     expect(onSpot).toHaveBeenLastCalledWith(null)
   })
 
+  test('unpinning a person from Pinned clears the spotlight on them', async () => {
+    const onSpot = vi.fn<(id: string | null) => void>()
+    const user = userEvent.setup()
+    mount({ onSpot })
+    await user.click(await screen.findByRole('button', { name: 'Pin Kavita' }))
+    await user.click(screen.getByRole('button', { name: 'Pin Insurance' }))
+    await user.hover(within(pinnedList()).getAllByRole('link')[0]!)
+    expect(onSpot).toHaveBeenLastCalledWith('p2')
+    await user.click(within(pinnedList()).getByRole('button', { name: 'Unpin Kavita' }))
+    expect(onSpot).toHaveBeenLastCalledWith(null)
+    expect(within(pinnedList()).getByRole('button', { name: 'Unpin Insurance' })).toHaveFocus()
+  })
+
   test('marks the pinned row of the page you are on, as the row below is', async () => {
     localStorage.setItem('arca.pins', JSON.stringify([{ kind: 'person', id: 'p2' }]))
     mount({ route: { name: 'person', id: 'p2' } })

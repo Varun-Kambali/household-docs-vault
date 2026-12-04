@@ -64,6 +64,8 @@ export function PinnedSection({
         neighbour === undefined
           ? { key: pinKey(pin), from: 'list' }
           : { key: pinKey(neighbour), from: 'pinned' }
+      // The removed row never sees its pointer leave or its blur, so the spotlight is cleared here.
+      if (pin.kind === 'person') onSpot(null)
       control.toggle(pin, from)
     },
   }
