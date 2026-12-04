@@ -105,6 +105,21 @@
       ]
     },
     {
+      "url": "http://127.0.0.1:4173/__scenario/remind?to=%2Farea%2Fidentity&view=desktop&screen=area-grid-remind",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .area-rows to be visible",
+        "click element button[aria-label='Grid view']",
+        "wait for element .grid .file to be visible",
+        "click element .grid .remind-link",
+        "wait for element .remind-undo to be visible"
+      ]
+    },
+    {
       "url": "http://127.0.0.1:4173/__scenario/remind?to=%2Farea%2Finsurance&view=desktop&screen=area-remind",
       "viewport": {
         "width": 1440,
@@ -113,9 +128,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .area-rows to be visible",
-        "click element .area-row",
-        "wait for element .area-pane .remind-link to be visible",
-        "click element .area-pane .remind-link",
+        "click element .item-remind .remind-link",
         "wait for element .remind-undo to be visible"
       ]
     },
@@ -183,6 +196,20 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .area-rows to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/remind?to=%2Farea%2Finsurance&view=phone&screen=area-remind",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .area-rows to be visible",
+        "click element .item-remind .remind-link",
+        "wait for element .remind-undo to be visible"
       ]
     },
     {

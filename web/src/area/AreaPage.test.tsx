@@ -101,6 +101,9 @@ function show(
     if (mine !== undefined) return mine
     if (call.path === '/v1/people') return { body: FOUR }
     if (call.method === 'POST' && call.path === '/v1/reminders') return { body: remindMade() }
+    if (call.method === 'DELETE' && call.path.startsWith('/v1/reminders/custom/')) {
+      return { status: 204 }
+    }
     if (call.path === '/v1/documents/doc-a') {
       return {
         body: docOut({ field_lines: { policy_number: { page: 1, lines: [4] } } }),
@@ -566,5 +569,117 @@ describe('when there is nothing to show', () => {
     const { calls } = show('/area/insurance?people=p2&areas=tax')
     await screen.findByRole('list', { name: 'Documents' })
     expect(listCalls(calls)[0]?.body).toMatchObject({ query: { areas: ['insurance'] } })
+  })
+})
+
+describe('Remind me on a row, a card and the pane', () => {
+  const remindCalls = (calls: Call[]) =>
+    calls.filter((c) => c.method === 'POST' && c.path === '/v1/reminders')
+
+  test('a row with a date to come has its own, beside its link and at every width', async () => {
+    const user = userEvent.setup()
+    const { calls } = show()
+    await screen.findByRole('list', { name: 'Documents' })
+    const items = screen.getAllByRole('listitem').filter((li) => li.querySelector('.area-row'))
+    // Only the paper dated ahead can be reminded.
+    expect(screen.getAllByRole('button', { name: /^Remind me/ })).toHaveLength(1)
+    const button = within(items[0]!).getByRole('button', { name: /^Remind me/ })
+    expect(items[0]!.querySelector('.area-row')!.contains(button)).toBe(false)
+    await user.click(button)
+    await waitFor(() => expect(remindCalls(calls)).toHaveLength(1))
+    expect(await within(items[0]!).findByText('Reminder set for 20 Dec 2026')).toBeInTheDocument()
+    const undo = within(items[0]!).getByRole('button', { name: /^Undo/ })
+    await waitFor(() => expect(undo).toHaveFocus())
+    await user.click(undo)
+    expect(await within(items[0]!).findByRole('button', { name: /^Remind me/ })).toBeInTheDocument()
+  })
+
+  test('a card has one in its footer, outside the card link', async () => {
+    const user = userEvent.setup()
+    const { calls } = show()
+    await screen.findByRole('list', { name: 'Documents' })
+    await user.click(screen.getByRole('button', { name: 'Grid view' }))
+    const cards = document.querySelectorAll('.grid .file-item')
+    expect(cards).toHaveLength(3)
+    expect(screen.getAllByRole('button', { name: /^Remind me/ })).toHaveLength(1)
+    const button = within(cards[0] as HTMLElement).getByRole('button', { name: /^Remind me/ })
+    expect(cards[0]!.querySelector('.file')!.contains(button)).toBe(false)
+    await user.click(button)
+    await waitFor(() => expect(remindCalls(calls)).toHaveLength(1))
+    expect(await screen.findByText('Reminder set for 20 Dec 2026')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(cards[0] as HTMLElement).getByRole('button', { name: /^Undo/ })).toHaveFocus(),
+    )
+  })
+
+  test('beside the pane, the focus stays in the place that was clicked', async () => {
+    wide()
+    const user = userEvent.setup()
+    show()
+    await screen.findByRole('list', { name: 'Documents' })
+    await user.click(screen.getAllByRole('link')[0]!)
+    const pane = screen.getByRole('complementary', { name: /^Details: Health/ })
+    expect(screen.getAllByRole('button', { name: /^Remind me/ })).toHaveLength(2)
+    await user.click(within(pane).getByRole('button', { name: /^Remind me/ }))
+    await waitFor(() => expect(within(pane).getByRole('button', { name: /^Undo/ })).toHaveFocus())
+  })
+})
+
+describe('opening a chosen paper on a wide screen', () => {
+  test('Enter chooses, and Enter again on the chosen row opens the paper', async () => {
+    wide()
+    const user = userEvent.setup()
+    show()
+    await screen.findByRole('list', { name: 'Documents' })
+    screen.getAllByRole('link')[0]!.focus()
+    await user.keyboard('{Enter}')
+    expect(window.location.pathname).toBe('/area/insurance')
+    await user.keyboard('{Enter}')
+    expect(window.location.pathname + window.location.search).toBe('/doc/doc-a?page=1&lines=3')
+  })
+
+  test('a double-click opens the paper, as in Finder', async () => {
+    wide()
+    const user = userEvent.setup()
+    show()
+    await screen.findByRole('list', { name: 'Documents' })
+    await user.dblClick(screen.getAllByRole('link')[1]!)
+    expect(window.location.pathname).toBe('/doc/doc-b')
+  })
+})
+
+describe('a read that fails after a filter change', () => {
+  test('shows the error and the filters, not the old rows, and nothing is busy', async () => {
+    const user = userEvent.setup()
+    show('/area/insurance', {
+      extra: (call) =>
+        call.path === '/v1/search/list' && (call.body as { query: QueryIn }).query.people.length > 0
+          ? { status: 500, body: { detail: 'Something went wrong. Nothing was changed.' } }
+          : undefined,
+    })
+    await screen.findByRole('list', { name: 'Documents' })
+    await user.click(screen.getByRole('button', { name: 'Ravi' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong.')
+    expect(screen.queryByRole('list', { name: 'Documents' })).not.toBeInTheDocument()
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull()
+    // The filter can still be undone.
+    const ravi = screen.getByRole('button', { name: 'Ravi' })
+    expect(ravi).toHaveAttribute('aria-pressed', 'true')
+    await user.click(ravi)
+    expect(await screen.findByRole('list', { name: 'Documents' })).toBeInTheDocument()
+  })
+})
+
+describe('the people count', () => {
+  test('leaves Home out, and says only the papers when no person owns them', async () => {
+    show('/area/insurance', { rows: [NO_DATE] })
+    await screen.findByRole('list', { name: 'Documents' })
+    expect(screen.getByText('1 paper')).toBeInTheDocument()
+    expect(screen.queryByText(/person|people/)).not.toBeInTheDocument()
+  })
+
+  test('counts only the household people when Home papers are mixed in', async () => {
+    show('/area/insurance', { rows: [NO_DATE, LIFE] })
+    expect(await screen.findByText('2 papers · 1 person')).toBeInTheDocument()
   })
 })

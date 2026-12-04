@@ -87,9 +87,9 @@ export function DetailsPane({
 }: {
   row: RowOut | null
   marks: ReadonlyMap<string, PersonMark>
-  remind: Remind
+  remind: Remind | null
 }) {
-  if (row === null) {
+  if (row === null || remind === null) {
     return (
       <aside className="area-pane" aria-label="Details">
         <p className="pane-empty">Choose a paper to see its details.</p>
@@ -100,7 +100,12 @@ export function DetailsPane({
   const owners = row.people.map((id) => marks.get(id)).filter((mark) => mark !== undefined)
   const open = openRow(row)
   return (
-    <aside className="area-pane" aria-label={`Details: ${title}`} data-doc={row.document_id}>
+    <aside
+      className="area-pane"
+      aria-label={`Details: ${title}`}
+      data-doc={row.document_id}
+      data-where="pane"
+    >
       <Page key={row.document_id} row={row} title={title} />
       <h2 className="pane-title">{title}</h2>
       <p className="pane-meta">

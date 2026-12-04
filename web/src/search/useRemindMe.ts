@@ -41,6 +41,14 @@ export function firstReminder(
   return first > today && first < due ? first : null
 }
 
+// A paper can be on screen in more than one place (its row and a details pane); the focus is in
+// whichever of them holds it.
+function holdsFocus(doc: string): boolean {
+  return [...document.querySelectorAll(`[data-doc="${CSS.escape(doc)}"]`)].some((el) =>
+    el.contains(document.activeElement),
+  )
+}
+
 export function useRemindMe() {
   const refreshDue = useContext(DueRefresh)
   const [states, setStates] = useState<ReadonlyMap<string, RemindState>>(new Map())
@@ -86,8 +94,7 @@ export function useRemindMe() {
       stopTimer(doc)
       // A timer runs only while the row is set, so there is a set to close.
       const set = statesRef.current.get(doc)!.set!
-      const el = document.querySelector(`[data-doc="${CSS.escape(doc)}"]`)
-      if (el?.contains(document.activeElement)) focus.current = { doc, to: 'row' }
+      if (holdsFocus(doc)) focus.current = { doc, to: 'row' }
       patch(doc, { set: { ...set, undoable: false }, error: null })
     },
     [patch, stopTimer],
@@ -110,8 +117,7 @@ export function useRemindMe() {
         if (!made.created) {
           // Already there from before: show it, but never offer to remove what this click did not
           // make. The link is gone, so the focus stays on the row.
-          const el = document.querySelector(`[data-doc="${CSS.escape(doc)}"]`)
-          if (el?.contains(document.activeElement)) focus.current = { doc, to: 'row' }
+          if (holdsFocus(doc)) focus.current = { doc, to: 'row' }
           patch(doc, { set: { id: made.id, due, undoable: false, existing: true }, error: null })
           return
         }

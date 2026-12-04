@@ -14,15 +14,16 @@ import { todayIso } from '../coming/dates.ts'
 import { formatDate } from '../common/format.ts'
 import { typeLabel } from '../common/labels.ts'
 import { Owners, Pins } from '../common/Person.tsx'
-import { usePersonMarks } from '../common/personColour.ts'
+import { HOME_ID, usePersonMarks } from '../common/personColour.ts'
 import { go, isPlainClick } from '../home/go.ts'
 import { RecentCard } from '../home/RecentCard.tsx'
+import { RemindMe } from '../search/RemindMe.tsx'
 import { canRemind } from '../search/canRemind.ts'
 import { type ListQuery, areaList, listKey } from '../search/listQuery.ts'
 import { openRow } from '../search/openAt.ts'
 import { useList } from '../search/useList.ts'
 import { useRemindMe } from '../search/useRemindMe.ts'
-import { DetailsPane } from './DetailsPane.tsx'
+import { DetailsPane, type Remind } from './DetailsPane.tsx'
 import { Filters } from './Filters.tsx'
 import { type Sort, type When, rangeOf, rowTitle, sortRows, whenOf } from './query.ts'
 import { useView } from './useView.ts'
@@ -34,6 +35,8 @@ const editable = (el: HTMLElement): boolean =>
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 const nothing = (): void => undefined
+
+type Where = 'row' | 'card' | 'pane'
 
 function ListIcon() {
   return (
@@ -76,11 +79,14 @@ export function AreaPage({
   const [view, chooseView] = useView(area)
   const [chosen, choose] = useState<string | null>(null)
   const { states, busy, remind, undo, undoLatest, takeFocus } = useRemindMe()
+  // Where the last Remind me click was (a row, a card or the pane), so the focus goes back there.
+  const [origin, setOrigin] = useState<Where>('row')
 
   // The rows on screen stay while a changed filter is on its way, so the page does not blink.
   const [kept, setKept] = useState<ListOut | null>(null)
   if (state.view !== null && state.view !== kept) setKept(state.view)
-  const out = state.view ?? kept
+  // A read that failed leaves nothing of the filter before it: the error and the filters stay.
+  const out = state.view ?? (state.error === null ? kept : null)
 
   const rows: RowOut[] = out === null ? [] : sortRows(out.rows, sort)
   const paper = chosen === null ? null : (rows.find((row) => row.document_id === chosen) ?? null)
@@ -103,13 +109,17 @@ export function AreaPage({
   useLayoutEffect(() => {
     const wish = takeFocus()
     if (wish === null) return
-    const pane = document.querySelector('.area-pane')
+    const at = document.querySelector(
+      `[data-doc="${CSS.escape(wish.doc)}"][data-where="${origin}"]`,
+    )
     const target =
       wish.to === 'undo'
-        ? pane?.querySelector<HTMLElement>('.remind-undo')
+        ? at?.querySelector<HTMLElement>('.remind-undo')
         : wish.to === 'remind'
-          ? pane?.querySelector<HTMLElement>('.remind-link')
-          : document.querySelector<HTMLElement>(`[data-row="${CSS.escape(wish.doc)}"] .area-row`)
+          ? at?.querySelector<HTMLElement>('.remind-link')
+          : origin === 'pane'
+            ? document.querySelector<HTMLElement>(`[data-row="${CSS.escape(wish.doc)}"] .area-row`)
+            : (at?.closest('li')?.querySelector<HTMLElement>('.area-row, .file') ?? null)
     target?.focus()
   })
 
@@ -129,11 +139,53 @@ export function AreaPage({
     )
   }
 
-  const people = new Set(rows.flatMap((row) => row.people))
+  // People are the household's own: Home is not a person, and an id the household does not know
+  // (once its people are read) is not counted.
+  const known = (id: string): boolean => id !== HOME_ID && (marks.size <= 1 || marks.has(id))
+  const people = new Set(rows.flatMap((row) => row.people).filter(known))
   const counts =
     out === null
       ? ''
-      : `${plural(rows.length, 'paper', 'papers')} · ${plural(people.size, 'person', 'people')}`
+      : [
+          plural(rows.length, 'paper', 'papers'),
+          people.size > 0 ? plural(people.size, 'person', 'people') : '',
+        ]
+          .filter((part) => part !== '')
+          .join(' · ')
+
+  // The Remind me of one paper, for the row, the card or the pane it is shown in.
+  function remindFor(item: RowOut, where: Where): Remind {
+    return {
+      show: canRemind(item.date, today) || states.get(item.document_id)?.set != null,
+      state: states.get(item.document_id),
+      busy: busy.has(item.document_id),
+      onRemind: (doc, due) => {
+        setOrigin(where)
+        void remind(doc, due)
+      },
+      onUndo: (doc) => {
+        setOrigin(where)
+        void undo(doc)
+      },
+    }
+  }
+  function remindMe(item: RowOut, where: Where) {
+    const mine = remindFor(item, where)
+    if (!mine.show) return null
+    return (
+      <div className="item-remind" data-doc={item.document_id} data-where={where}>
+        <RemindMe
+          doc={item.document_id}
+          docType={item.doc_type}
+          due={item.date ?? ''}
+          state={mine.state}
+          busy={mine.busy}
+          onRemind={mine.onRemind}
+          onUndo={mine.onUndo}
+        />
+      </div>
+    )
+  }
 
   if (state.unreadable) {
     return (
@@ -160,12 +212,14 @@ export function AreaPage({
           href={open}
           aria-current={on ? 'true' : undefined}
           onClick={(event) => {
-            // Beside the pane, a click chooses the paper; a modified click still opens a new tab.
-            if (wide && isPlainClick(event)) {
+            // Beside the pane, the first click chooses the paper and the next one on it opens it
+            // (so does Enter again); a modified click still opens a new tab.
+            if (wide && isPlainClick(event) && !on) {
               event.preventDefault()
               choose(item.document_id)
             } else go(open)(event)
           }}
+          onDoubleClick={() => wide && navigate(open)}
         >
           <span className="thumb" aria-hidden="true">
             <span className="page">
@@ -188,6 +242,7 @@ export function AreaPage({
             <span className="row-type">{typeLabel(item.doc_type)}</span>
           </span>
         </a>
+        {remindMe(item, 'row')}
       </li>
     )
   }
@@ -223,6 +278,7 @@ export function AreaPage({
             }}
             owners={item.people.map((id) => marks.get(id)).filter((mark) => mark !== undefined)}
             dim={false}
+            extra={remindMe(item, 'card')}
           />
         ))}
       </ul>
@@ -234,15 +290,7 @@ export function AreaPage({
         <DetailsPane
           row={paper}
           marks={marks}
-          remind={{
-            show:
-              paper !== null &&
-              (canRemind(paper.date, today) || states.get(paper.document_id)?.set != null),
-            state: paper === null ? undefined : states.get(paper.document_id),
-            busy: paper !== null && busy.has(paper.document_id),
-            onRemind: (doc, due) => void remind(doc, due),
-            onUndo: (doc) => void undo(doc),
-          }}
+          remind={paper === null ? null : remindFor(paper, 'pane')}
         />
       </div>
     )
@@ -277,7 +325,7 @@ export function AreaPage({
           </button>
         </div>
       </header>
-      {out !== null && (
+      {(out !== null || state.error !== null) && (
         <Filters
           marks={marks}
           people={source.people}
@@ -300,7 +348,11 @@ export function AreaPage({
       )}
       {out === null && state.error === null && <Region state="loading" what="the list" />}
       {out !== null && (
-        <section className="area-list" aria-label="List" aria-busy={state.view === null}>
+        <section
+          className="area-list"
+          aria-label="List"
+          aria-busy={state.view === null && state.error === null}
+        >
           {body}
         </section>
       )}

@@ -344,19 +344,9 @@ describe('an area page', () => {
         }),
       }),
     })
-    // Beside the details pane (a wide screen), choosing the paper shows its Remind me.
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query.includes('min-width'),
-      media: query,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }))
     open('/area/insurance')
     render(<App />)
     await wait(1000)
-    fireEvent.click(
-      within(screen.getByRole('list', { name: 'Documents' })).getAllByRole('link')[0]!,
-    )
     const comingReads = () => calls.filter((c) => c.path === '/v1/coming-up').length
     const before = comingReads()
     fireEvent.click(screen.getByRole('button', { name: /^Remind me/ }))
