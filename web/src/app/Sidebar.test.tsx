@@ -1,11 +1,21 @@
+import type { ComponentProps } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { PEOPLE, listOut, row, stubApi } from '../test/api.ts'
+import { areaList } from '../search/listQuery.ts'
 import { AREAS } from './areas.ts'
+import { hrefFor } from './route.ts'
 import type { Route } from './route.ts'
-import { Sidebar } from './Sidebar.tsx'
+import { marksOf, usePersonMarks } from '../common/personColour.ts'
+import { Sidebar as RealSidebar } from './Sidebar.tsx'
+
+// The app reads the people once and hands the marks down; this stands in for it.
+function Sidebar(props: Omit<ComponentProps<typeof RealSidebar>, 'marks'>) {
+  const marks = usePersonMarks()
+  return <RealSidebar marks={marks} {...props} />
+}
 
 const ROWS = [
   row({ document_id: 'a', owner: 'p1', people: ['p1'], area: 'identity' }),
@@ -40,7 +50,10 @@ function mount(
   )
 }
 
-beforeEach(() => serve())
+beforeEach(() => {
+  localStorage.clear()
+  serve()
+})
 afterEach(() => {
   vi.unstubAllGlobals()
   window.history.replaceState(null, '', '/')
@@ -301,5 +314,349 @@ describe('the highlight that glides', () => {
     home.focus()
     home.blur()
     expect(glide.style.opacity).toBe('0')
+  })
+})
+
+describe('what the sidebar leaves to the app', () => {
+  test('reads the counts but not the people: it is handed their marks', async () => {
+    const { calls } = stubApi((call) =>
+      call.path === '/v1/search/list' ? { body: listOut({ rows: ROWS }) } : undefined,
+    )
+    render(
+      <RealSidebar
+        route={{ name: 'home' }}
+        marks={marksOf(PEOPLE)}
+        open={false}
+        onClose={() => undefined}
+        onSpot={() => undefined}
+        waiting={0}
+        due={0}
+        countsRound={0}
+      />,
+    )
+    expect(await screen.findByRole('link', { name: 'Ravi 2 papers' })).toBeInTheDocument()
+    expect(calls.filter((c) => c.path === '/v1/people')).toHaveLength(0)
+  })
+})
+
+describe('the Home papers row', () => {
+  test('reports the spotlight on focus as well as on the pointer, and null on leaving', async () => {
+    const onSpot = vi.fn<(id: string | null) => void>()
+    const user = userEvent.setup()
+    mount({ onSpot })
+    const home = await screen.findByRole('link', { name: 'Home papers 1 paper' })
+    await user.hover(home)
+    expect(onSpot).toHaveBeenLastCalledWith('home')
+    await user.unhover(home)
+    expect(onSpot).toHaveBeenLastCalledWith(null)
+    onSpot.mockClear()
+    home.focus()
+    expect(onSpot).toHaveBeenLastCalledWith('home')
+    await user.tab() // its pin button: still the same row, so still the spot
+    expect(onSpot).toHaveBeenLastCalledWith('home')
+    await user.tab()
+    expect(onSpot).toHaveBeenLastCalledWith(null)
+  })
+})
+
+describe('the fold of empty areas', () => {
+  test('on an empty area it says shut, and opening and shutting it keeps that area reachable', async () => {
+    const user = userEvent.setup()
+    mount({ route: { name: 'area', area: 'tax' } })
+    const fold = await screen.findByRole('button', { name: '9 empty areas' })
+    expect(fold).toHaveAttribute('aria-expanded', 'false')
+    const list = screen.getByRole('list', { name: 'Empty areas' })
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['Tax'])
+    await user.click(fold)
+    expect(fold).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      within(screen.getByRole('list', { name: 'Empty areas' })).getAllByRole('link'),
+    ).toHaveLength(9)
+    await user.click(fold)
+    expect(fold).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('link', { name: 'Tax' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('link', { name: 'Rent' })).not.toBeInTheDocument()
+  })
+
+  test('the list of empty areas has a name', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: '9 empty areas' }))
+    expect(screen.getByRole('list', { name: 'Empty areas' })).toBeInTheDocument()
+  })
+})
+
+describe('an area filtered to one person', () => {
+  const route: Route = {
+    name: 'area',
+    area: 'insurance',
+    list: { ...areaList('insurance'), people: ['p1'] },
+  }
+
+  test('marks the area row while that person is folded, and their own row once unfolded', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', hrefFor(route))
+    mount({ route })
+    const area = await screen.findByRole('link', { name: 'Insurance 2 papers' })
+    expect(area).toHaveAttribute('aria-current', 'page')
+    await user.click(screen.getByRole('button', { name: "Ravi's areas" }))
+    expect(area).not.toHaveAttribute('aria-current')
+    const branch = within(document.getElementById('branch-p1')!)
+    expect(branch.getByRole('link', { name: 'Insurance' })).toHaveAttribute('aria-current', 'page')
+    await user.click(screen.getByRole('button', { name: "Ravi's areas" }))
+    expect(screen.getByRole('link', { name: 'Insurance 2 papers' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+})
+
+describe('pinned', () => {
+  const pinnedList = () => screen.getByRole('list', { name: 'Pinned' })
+  const pinnedLinks = () =>
+    within(pinnedList())
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('aria-label'))
+
+  test('says how to pin while nothing is pinned', async () => {
+    mount()
+    await screen.findByRole('link', { name: 'Ravi 2 papers' })
+    expect(screen.getByText('Pin a person or area to keep it here.')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Pinned' })).not.toBeInTheDocument()
+    expect(screen.getByText('Pinned')).toBeInTheDocument()
+  })
+
+  test('has a pin button on every person, Home papers and area row, named for it', async () => {
+    const user = userEvent.setup()
+    mount()
+    await screen.findByRole('link', { name: 'Ravi 2 papers' })
+    for (const name of [
+      'Pin Ravi',
+      'Pin Kavita',
+      'Pin Home papers',
+      'Pin Insurance',
+      'Pin Utilities',
+    ]) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    }
+    await user.click(screen.getByRole('button', { name: '9 empty areas' }))
+    expect(screen.getByRole('button', { name: 'Pin Tax' })).toBeInTheDocument()
+    // Nothing on the places, and no pin button inside any link.
+    expect(
+      screen.queryByRole('button', { name: /Pin (Home|Inbox|Coming up)$/ }),
+    ).not.toBeInTheDocument()
+    for (const link of screen.getAllByRole('link')) {
+      expect(within(link).queryByRole('button')).not.toBeInTheDocument()
+    }
+  })
+
+  test('pins and unpins a person from their row; the Pinned row goes to the same place', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'Pin Kavita' }))
+    expect(pinnedLinks()).toEqual(['Kavita 1 paper'])
+    const pinned = within(pinnedList()).getByRole('link')
+    expect(pinned).toHaveAttribute('href', '/people/p2')
+    expect(pinned).toHaveTextContent('Kavita1')
+    expect(within(pinned).getByRole('img', { name: 'Kavita Rao' })).toBeInTheDocument()
+    expect(screen.queryByText('Pin a person or area to keep it here.')).not.toBeInTheDocument()
+    // The row below has its own button, which now reads Unpin, and so does the pinned one.
+    expect(screen.getAllByRole('button', { name: 'Unpin Kavita' })).toHaveLength(2)
+    await user.click(screen.getAllByRole('button', { name: 'Unpin Kavita' })[1]!)
+    expect(screen.queryByRole('list', { name: 'Pinned' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pin Kavita' })).toBeInTheDocument()
+  })
+
+  test('pins an area, and Home papers, and a pin shows the count of its row', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'Pin Insurance' }))
+    await user.click(screen.getByRole('button', { name: 'Pin Home papers' }))
+    const [area, home] = within(pinnedList()).getAllByRole('link')
+    expect(area).toHaveAttribute('href', '/area/insurance')
+    expect(area).toHaveAttribute('aria-label', 'Insurance 2 papers')
+    expect(area).toHaveTextContent('Insurance2')
+    expect(home).toHaveAttribute('href', '/people/home')
+    expect(home).toHaveAttribute('aria-label', 'Home papers 1 paper')
+    expect(within(pinnedList()).getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  test('keeps pins in the order they were pinned', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'Pin Kavita' }))
+    await user.click(screen.getByRole('button', { name: 'Pin Insurance' }))
+    await user.click(screen.getByRole('button', { name: 'Pin Ravi' }))
+    expect(pinnedLinks()).toEqual(['Kavita 1 paper', 'Insurance 2 papers', 'Ravi 2 papers'])
+    await user.click(within(pinnedList()).getAllByRole('button', { name: 'Unpin Kavita' })[0]!)
+    await user.click(screen.getByRole('button', { name: 'Pin Kavita' }))
+    expect(pinnedLinks()).toEqual(['Insurance 2 papers', 'Ravi 2 papers', 'Kavita 1 paper'])
+  })
+
+  test('remembers the pins in this browser', async () => {
+    const user = userEvent.setup()
+    const { unmount } = mount()
+    await user.click(await screen.findByRole('button', { name: 'Pin Ravi' }))
+    expect(JSON.parse(localStorage.getItem('arca.pins')!)).toEqual([{ kind: 'person', id: 'p1' }])
+    unmount()
+    mount()
+    expect(await screen.findByRole('list', { name: 'Pinned' })).toBeInTheDocument()
+    expect(pinnedLinks()).toEqual(['Ravi 2 papers'])
+  })
+
+  test('ignores a stored pin for someone or somewhere that is gone', async () => {
+    localStorage.setItem(
+      'arca.pins',
+      JSON.stringify([
+        { kind: 'person', id: 'p9' },
+        { kind: 'area', id: 'gone' },
+        { kind: 'type', id: 'health_policy' },
+        { kind: 'area', id: 'utilities' },
+      ]),
+    )
+    mount()
+    await screen.findByRole('link', { name: 'Ravi 2 papers' })
+    expect(pinnedLinks()).toEqual(['Utilities 1 paper'])
+  })
+
+  test('a pin of Home papers waits for the household to own a paper', async () => {
+    localStorage.setItem('arca.pins', JSON.stringify([{ kind: 'person', id: 'home' }]))
+    serve(ROWS.slice(0, 3))
+    mount()
+    await screen.findByRole('link', { name: 'Ravi 2 papers' })
+    expect(screen.queryByRole('list', { name: 'Pinned' })).not.toBeInTheDocument()
+    expect(screen.getByText('Pin a person or area to keep it here.')).toBeInTheDocument()
+  })
+
+  test('keeps the pins of people while the household is still being read', async () => {
+    localStorage.setItem('arca.pins', JSON.stringify([{ kind: 'person', id: 'p2' }]))
+    const user = userEvent.setup()
+    let release!: (people: typeof PEOPLE) => void
+    const held = new Promise<{ body: typeof PEOPLE }>((resolve) => {
+      release = (people) => resolve({ body: people })
+    })
+    stubApi((call) =>
+      call.path === '/v1/people'
+        ? held
+        : call.path === '/v1/search/list'
+          ? { body: listOut({ rows: ROWS }) }
+          : undefined,
+    )
+    mount()
+    await screen.findByRole('link', { name: 'Insurance 2 papers' })
+    await user.click(screen.getByRole('button', { name: 'Pin Insurance' }))
+    expect(pinnedLinks()).toEqual(['Insurance 2 papers'])
+    release(PEOPLE)
+    await screen.findByRole('link', { name: 'Ravi 2 papers' })
+    expect(pinnedLinks()).toEqual(['Kavita 1 paper', 'Insurance 2 papers'])
+  })
+
+  test('the pin button can be reached and used with the keyboard alone', async () => {
+    const user = userEvent.setup()
+    mount()
+    const link = await screen.findByRole('link', { name: 'Ravi 2 papers' })
+    link.focus()
+    await user.tab() // the chevron
+    await user.tab()
+    const button = screen.getByRole('button', { name: 'Pin Ravi' })
+    expect(button).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(pinnedLinks()).toEqual(['Ravi 2 papers'])
+    // The same button stays where the keyboard was.
+    expect(screen.getAllByRole('button', { name: 'Unpin Ravi' })[1]).toHaveFocus()
+  })
+
+  test('with storage off the pins last for the session and the sidebar works', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('off', 'SecurityError')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'Pin Ravi' }))
+    expect(pinnedLinks()).toEqual(['Ravi 2 papers'])
+    vi.restoreAllMocks()
+  })
+
+  test('unpinning from Pinned moves the keyboard to the pin that takes its place', async () => {
+    const user = userEvent.setup()
+    mount()
+    for (const name of ['Pin Kavita', 'Pin Insurance', 'Pin Ravi']) {
+      await user.click(await screen.findByRole('button', { name }))
+    }
+    const unpin = (name: string) =>
+      within(pinnedList()).getByRole('button', { name: `Unpin ${name}` })
+    await user.click(unpin('Insurance'))
+    expect(unpin('Ravi')).toHaveFocus() // the one that moved up
+    await user.click(unpin('Ravi'))
+    expect(unpin('Kavita')).toHaveFocus() // nothing after it: the one before
+    await user.click(unpin('Kavita'))
+    // Nothing left: the keyboard goes to the same row below, now offering Pin again.
+    expect(screen.getByRole('button', { name: 'Pin Kavita' })).toHaveFocus()
+  })
+
+  test('unpinning the last pin of a folded empty area leaves the keyboard in the sidebar', async () => {
+    const user = userEvent.setup()
+    mount()
+    const fold = await screen.findByRole('button', { name: '9 empty areas' })
+    await user.click(fold)
+    await user.click(screen.getByRole('button', { name: 'Pin Tax' }))
+    await user.click(fold) // shut again: the row below is gone
+    await user.click(within(pinnedList()).getByRole('button', { name: 'Unpin Tax' }))
+    expect(document.body).not.toHaveFocus()
+    expect(screen.getByRole('navigation', { name: 'Vault' })).toContainElement(
+      document.activeElement as HTMLElement,
+    )
+  })
+
+  test('a pinned person reports the spotlight like their row does', async () => {
+    const onSpot = vi.fn<(id: string | null) => void>()
+    const user = userEvent.setup()
+    mount({ onSpot })
+    await user.click(await screen.findByRole('button', { name: 'Pin Kavita' }))
+    onSpot.mockClear()
+    const pinned = within(pinnedList()).getByRole('link')
+    await user.hover(pinned)
+    expect(onSpot).toHaveBeenLastCalledWith('p2')
+    await user.unhover(pinned)
+    expect(onSpot).toHaveBeenLastCalledWith(null)
+  })
+
+  test('unpinning a person from Pinned clears the spotlight on them', async () => {
+    const onSpot = vi.fn<(id: string | null) => void>()
+    const user = userEvent.setup()
+    mount({ onSpot })
+    await user.click(await screen.findByRole('button', { name: 'Pin Kavita' }))
+    await user.click(screen.getByRole('button', { name: 'Pin Insurance' }))
+    await user.hover(within(pinnedList()).getAllByRole('link')[0]!)
+    expect(onSpot).toHaveBeenLastCalledWith('p2')
+    await user.click(within(pinnedList()).getByRole('button', { name: 'Unpin Kavita' }))
+    expect(onSpot).toHaveBeenLastCalledWith(null)
+    expect(within(pinnedList()).getByRole('button', { name: 'Unpin Insurance' })).toHaveFocus()
+  })
+
+  test('marks the pinned row of the page you are on, as the row below is', async () => {
+    localStorage.setItem('arca.pins', JSON.stringify([{ kind: 'person', id: 'p2' }]))
+    mount({ route: { name: 'person', id: 'p2' } })
+    await screen.findByRole('list', { name: 'Pinned' })
+    const rows = screen.getAllByRole('link', { name: 'Kavita 1 paper' })
+    expect(rows).toHaveLength(2)
+    for (const each of rows) expect(each).toHaveAttribute('aria-current', 'page')
+  })
+
+  test('choosing a pinned row asks the sheet to close', async () => {
+    const onClose = vi.fn<() => void>()
+    const user = userEvent.setup()
+    mount({ onClose })
+    await user.click(await screen.findByRole('button', { name: 'Pin Kavita' }))
+    await user.click(within(pinnedList()).getByRole('link'))
+    expect(window.location.pathname).toBe('/people/p2')
+    expect(onClose).toHaveBeenCalled()
   })
 })

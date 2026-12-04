@@ -3,6 +3,10 @@
 // wide, in the light theme and then the dark one. Issues axe says need a person to review are
 // reported as warnings and do not fail the check; every other issue does.
 //
+// Chrome is told to prefer reduced motion (pa11y.json), so every transition is off and a scan sees
+// the settled screen, not a sheet still sliding in.
+// The phone scenarios that open the sheet take a screen capture right after, as a settle step: Chrome
+// needs a frame before it hit-tests, and scans, a sheet that has just become visible.
 // pa11y.json is the light run as it is. The dark run is the same with Chrome told to prefer dark.
 // Chrome is the system's (Google Chrome on the CI runner and on a Mac), or PUPPETEER_EXECUTABLE_PATH.
 

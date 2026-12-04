@@ -3,99 +3,28 @@
 // One highlight glides between rows (useGlide), the selected row has its own background, and
 // pointing at or focusing a person reports them through onSpot, so the screen can fade the papers
 // that are not theirs. On a phone the sidebar is a sheet that the toolbar's menu button opens.
-import {
-  type CSSProperties,
-  type MouseEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { Face } from '../common/Person.tsx'
-import { type PersonMark, usePersonMarks } from '../common/personColour.ts'
-import { areaList } from '../search/listQuery.ts'
-import { AREAS, type AreaId } from './areas.ts'
+import type { PersonMark } from '../common/personColour.ts'
+import { type AreaId, isAreaId } from './areas.ts'
+import { AreaRows } from './AreaRows.tsx'
 import { Icon, type IconName } from './icons.tsx'
-import { navigate } from './location.ts'
 import { Mark } from './Mark.tsx'
+import { PersonRows } from './PersonRows.tsx'
+import { PinnedSection } from './PinnedSection.tsx'
+import type { PinControl } from './PinRow.tsx'
 import { type Route, hrefFor } from './route.ts'
+import { Count, Lead, Row } from './sidebarParts.tsx'
+import { papers } from './sidebarHelpers.ts'
 import { type Counts, useCounts } from './useCounts.ts'
 import { useGlide } from './useGlide.ts'
-
-const papers = (n: number) => `${n} ${n === 1 ? 'paper' : 'papers'}`
-
-// A link that moves inside the page. A click with a modifier, or a middle click, is left to the
-// browser, so "open in a new tab" still works.
-function Row({
-  href,
-  current,
-  onGo,
-  label,
-  className = 'it',
-  style,
-  children,
-}: {
-  href: string
-  current: boolean
-  onGo: () => void
-  // The name a screen reader hears when the visible words carry a bare number: it starts with
-  // them (label in name) and adds what the number counts.
-  label?: string
-  className?: string
-  style?: CSSProperties
-  children: ReactNode
-}) {
-  function go(event: MouseEvent<HTMLAnchorElement>): void {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-      return
-    event.preventDefault()
-    navigate(href)
-    onGo()
-  }
-  return (
-    <a
-      className={className}
-      data-glide=""
-      data-current={current}
-      href={href}
-      aria-current={current ? 'page' : undefined}
-      aria-label={label}
-      style={style}
-      onClick={go}
-    >
-      {children}
-    </a>
-  )
-}
-
-function Lead({ children }: { children: ReactNode }) {
-  return <span className="lead">{children}</span>
-}
-
-export function Tile({ area }: { area: (typeof AREAS)[number] }) {
-  const style = {
-    '--tile': `var(--color-area-${area.id})`,
-    '--tile-ink': `var(--color-area-${area.id}-ink)`,
-  } as CSSProperties
-  return (
-    <span className="tile" style={style}>
-      <Icon name={area.icon} />
-    </span>
-  )
-}
-
-function Count({ n, hot = false }: { n: number | null; hot?: boolean }) {
-  return <span className={hot ? 'n hot' : 'n'}>{n !== null && n > 0 ? n : ''}</span>
-}
+import { type Pin, usePins } from './usePins.ts'
 
 // "<surname> family · <n> papers" when every person's full name ends in the same word; the API
 // holds no household name, so this is as much as the names say.
-function householdLine(marks: ReadonlyMap<string, PersonMark>, total: number | null): string {
+function householdLine(people: readonly PersonMark[], total: number | null): string {
   if (total === null) return ''
-  const words = [...marks.values()]
-    .filter((mark) => mark.slot !== null)
-    .map((mark) => mark.name.trim().split(/\s+/))
+  const words = people.map((mark) => mark.name.trim().split(/\s+/))
   const last = words[0]?.at(-1)
   const shared =
     last !== undefined &&
@@ -103,8 +32,20 @@ function householdLine(marks: ReadonlyMap<string, PersonMark>, total: number | n
   return shared ? `${last} family · ${papers(total)}` : papers(total)
 }
 
+type Place = {
+  label: string
+  icon: IconName
+  route: Route
+  current: boolean
+  count: number | null
+  // The name a screen reader hears when the number says something more than itself.
+  name?: string
+  hot?: boolean
+}
+
 export function Sidebar({
   route,
+  marks,
   open,
   onClose,
   onSpot,
@@ -115,6 +56,8 @@ export function Sidebar({
   inert = false,
 }: {
   route: Route
+  // Each person by id, read once by the app (the people list is not read again here).
+  marks: ReadonlyMap<string, PersonMark>
   // The sheet on a phone; on a wide screen the sidebar is always there.
   open: boolean
   onClose: () => void
@@ -129,7 +72,6 @@ export function Sidebar({
   // Out of reach of the keyboard and the pointer while the palette is open over it.
   inert?: boolean
 }) {
-  const marks = usePersonMarks()
   const own = useCounts(countsRound, given === undefined)
   const counts = given === undefined ? own : given
   const nav = useRef<HTMLElement>(null)
@@ -138,47 +80,63 @@ export function Sidebar({
     if (open) nav.current?.querySelector('a')?.focus()
   }, [open])
   const { listRef, glideRef } = useGlide()
+  // A pin stays only while its person is in the household and its area is one of the twelve.
+  const known = useCallback(
+    (pin: Pin) => (pin.kind === 'area' ? isAreaId(pin.id) : marks.has(pin.id)),
+    [marks],
+  )
+  const { pins, toggle, isPinned } = usePins(known)
+  const control: PinControl = useMemo(() => ({ isPinned, toggle }), [isPinned, toggle])
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
-  const [foldOpen, setFoldOpen] = useState(false)
 
   const people = [...marks.values()].filter((mark) => mark.slot !== null)
   const home = marks.get('home')!
-  const homeCount = counts?.byPerson.get('home') ?? 0
-  const filled = AREAS.filter((area) => counts === null || (counts.byArea.get(area.id) ?? 0) > 0)
-  const empty = counts === null ? [] : AREAS.filter((area) => !filled.includes(area))
-  const onEmptyArea = route.name === 'area' && empty.some((area) => area.id === route.area)
-  const foldShown = foldOpen || onEmptyArea
 
+  const places: Place[] = [
+    {
+      label: 'Home',
+      icon: 'home',
+      route: { name: 'home' },
+      current: route.name === 'home',
+      count: null,
+    },
+    {
+      label: 'Inbox',
+      icon: 'inbox',
+      route: { name: 'inbox' },
+      current: route.name === 'inbox',
+      count: waiting,
+      name: waiting !== null && waiting > 0 ? `Inbox ${waiting} waiting` : undefined,
+      hot: true,
+    },
+    {
+      label: 'Coming up',
+      icon: 'cal',
+      route: { name: 'coming' },
+      current: route.name === 'coming',
+      count: due,
+      name: due !== null && due > 0 ? `Coming up ${due} due now` : undefined,
+    },
+  ]
+
+  // An area row is the current one unless the person's own row for that area, unfolded under
+  // them, shows it.
+  const filter = route.name === 'area' ? (route.list?.people ?? []) : []
   const areaCurrent = (id: AreaId) =>
-    route.name === 'area' && route.area === id && (route.list?.people.length ?? 0) === 0
+    route.name === 'area' &&
+    route.area === id &&
+    !(
+      filter.length === 1 &&
+      unfolded.has(filter[0]!) &&
+      counts?.areasOf.get(filter[0]!)?.includes(id)
+    )
 
-  function toggle(id: string): void {
+  function fold(id: string): void {
     setUnfolded((was) => {
       const next = new Set(was)
       if (!next.delete(id)) next.add(id)
       return next
     })
-  }
-
-  function areaRow(area: (typeof AREAS)[number], withCount: boolean) {
-    const n = withCount ? (counts?.byArea.get(area.id) ?? 0) : null
-    return (
-      <li key={area.id}>
-        <Row
-          href={hrefFor({ name: 'area', area: area.id })}
-          current={areaCurrent(area.id)}
-          onGo={onClose}
-          label={n === null ? undefined : `${area.label} ${papers(n)}`}
-        >
-          <Lead>
-            <Tile area={area} />
-          </Lead>
-          <span className="label">{area.label}</span>
-          <span className="gap" />
-          <Count n={n} />
-        </Row>
-      </li>
-    )
   }
 
   return (
@@ -194,178 +152,67 @@ export function Sidebar({
         <Mark size={28} animate />
         <div>
           <span className="wordmark">Arca</span>
-          <span className="household">{householdLine(marks, counts?.total ?? null)}</span>
+          <span className="household">{householdLine(people, counts?.total ?? null)}</span>
         </div>
       </div>
       <div className="side-list" ref={listRef}>
         <div className="glide" ref={glideRef} aria-hidden="true" />
         <ul>
-          {(
-            [
-              ['Home', 'home', { name: 'home' }, route.name === 'home', null, undefined],
-              [
-                'Inbox',
-                'inbox',
-                { name: 'inbox' },
-                route.name === 'inbox',
-                waiting,
-                waiting !== null && waiting > 0 ? `Inbox ${waiting} waiting` : undefined,
-              ],
-              [
-                'Coming up',
-                'cal',
-                { name: 'coming' },
-                route.name === 'coming',
-                due,
-                due !== null && due > 0 ? `Coming up ${due} due now` : undefined,
-              ],
-            ] satisfies [string, IconName, Route, boolean, number | null, string | undefined][]
-          ).map(([label, icon, to, current, n, name]) => (
-            <li key={label}>
-              <Row href={hrefFor(to)} current={current} onGo={onClose} label={name}>
+          {places.map((place) => (
+            <li key={place.label}>
+              <Row
+                href={hrefFor(place.route)}
+                current={place.current}
+                onGo={onClose}
+                label={place.name}
+              >
                 <Lead>
-                  <Icon name={icon} />
+                  <Icon name={place.icon} />
                 </Lead>
-                <span className="label">{label}</span>
+                <span className="label">{place.label}</span>
                 <span className="gap" />
-                <Count n={n} hot={label === 'Inbox'} />
+                <Count n={place.count} hot={place.hot} />
               </Row>
             </li>
           ))}
         </ul>
 
+        <PinnedSection
+          pins={pins}
+          marks={marks}
+          counts={counts}
+          route={route}
+          areaCurrent={areaCurrent}
+          control={control}
+          onSpot={onSpot}
+          onGo={onClose}
+        />
+
         <div className="sec" id="side-people">
           People
         </div>
-        <ul aria-labelledby="side-people">
-          {people.map((person) => {
-            const n = counts?.byPerson.get(person.id) ?? null
-            const areas = counts?.areasOf.get(person.id) ?? []
-            const unfoldedNow = unfolded.has(person.id)
-            const current = route.name === 'person' && route.id === person.id
-            return (
-              // The handlers sit on the item so pointing at the chevron or the unfolded areas keeps
-              // the spot; the controls inside are what take the keyboard, and report the same.
-              // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-              <li
-                key={person.id}
-                onPointerEnter={() => onSpot(person.id)}
-                onPointerLeave={() => onSpot(null)}
-                onFocus={() => onSpot(person.id)}
-                onBlur={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget)) onSpot(null)
-                }}
-              >
-                <div className="person-row">
-                  <Row
-                    href={hrefFor({ name: 'person', id: person.id })}
-                    current={current}
-                    onGo={onClose}
-                    label={n === null ? person.short : `${person.short} ${papers(n)}`}
-                  >
-                    <Lead>
-                      <Face person={person} size="list" />
-                    </Lead>
-                    <span className="label">{person.short}</span>
-                    <span className="gap" />
-                    <Count n={n === null ? null : n} />
-                  </Row>
-                  {areas.length > 0 && (
-                    <button
-                      type="button"
-                      className="chev"
-                      aria-label={`${person.short}'s areas`}
-                      aria-expanded={unfoldedNow}
-                      aria-controls={`branch-${person.id}`}
-                      onClick={() => toggle(person.id)}
-                    >
-                      <Icon name="chev" />
-                    </button>
-                  )}
-                </div>
-                {unfoldedNow && (
-                  <ul className="branch" id={`branch-${person.id}`}>
-                    {areas.map((id, i) => {
-                      const area = AREAS.find((a) => a.id === id)!
-                      return (
-                        <li key={id}>
-                          <Row
-                            className="it sub"
-                            href={hrefFor({
-                              name: 'area',
-                              area: id,
-                              list: { ...areaList(id), people: [person.id] },
-                            })}
-                            current={
-                              route.name === 'area' &&
-                              route.area === id &&
-                              route.list?.people.length === 1 &&
-                              route.list.people[0] === person.id
-                            }
-                            onGo={onClose}
-                            style={{ '--i': i } as CSSProperties}
-                          >
-                            <Tile area={area} />
-                            <span className="label">{area.label}</span>
-                            <span className="go">
-                              <Icon name="arrow" />
-                            </span>
-                          </Row>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                )}
-              </li>
-            )
-          })}
-          {homeCount > 0 && (
-            <li onPointerEnter={() => onSpot('home')} onPointerLeave={() => onSpot(null)}>
-              <Row
-                href={hrefFor({ name: 'person', id: 'home' })}
-                current={route.name === 'person' && route.id === 'home'}
-                onGo={onClose}
-                label={`Home papers ${papers(homeCount)}`}
-              >
-                <Lead>
-                  <Face person={home} size="list" />
-                </Lead>
-                <span className="label">Home papers</span>
-                <span className="gap" />
-                <Count n={homeCount} />
-              </Row>
-            </li>
-          )}
-        </ul>
+        <PersonRows
+          people={people}
+          home={home}
+          counts={counts}
+          route={route}
+          unfolded={unfolded}
+          onFold={fold}
+          onSpot={onSpot}
+          onGo={onClose}
+          control={control}
+        />
 
         <div className="sec" id="side-areas">
           Areas
         </div>
-        <ul aria-labelledby="side-areas">
-          {filled.map((area) => areaRow(area, counts !== null))}
-          {empty.length > 0 && (
-            <li>
-              <button
-                type="button"
-                className="it fold"
-                data-glide=""
-                aria-expanded={foldShown}
-                aria-controls="empty-areas"
-                onClick={() => setFoldOpen((was) => !was)}
-              >
-                <Lead>
-                  <Icon name="more" />
-                </Lead>
-                <span className="label">
-                  {empty.length} empty {empty.length === 1 ? 'area' : 'areas'}
-                </span>
-              </button>
-            </li>
-          )}
-        </ul>
-        {foldShown && empty.length > 0 && (
-          <ul id="empty-areas">{empty.map((area) => areaRow(area, false))}</ul>
-        )}
+        <AreaRows
+          byArea={counts?.byArea ?? null}
+          current={areaCurrent}
+          currentId={route.name === 'area' ? route.area : null}
+          onGo={onClose}
+          control={control}
+        />
       </div>
     </nav>
   )

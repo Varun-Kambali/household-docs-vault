@@ -173,6 +173,7 @@ export function App() {
       </a>
       <Sidebar
         route={route}
+        marks={marks}
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
         onSpot={setSpot}
