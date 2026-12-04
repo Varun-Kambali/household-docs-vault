@@ -148,3 +148,158 @@
     padding: var(--space-4);
   }
 }
+
+/* Parts that several screens share: utilities, buttons, form rows and the dialog. They start at
+   their own names, not at a screen's root. */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.button-primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+@media (hover: hover) {
+  .button-primary:hover {
+    background: color-mix(in oklch, var(--color-primary) 88%, var(--color-text));
+  }
+}
+
+.button-primary:active {
+  background: color-mix(in oklch, var(--color-primary) 78%, var(--color-text));
+}
+
+a.button {
+  text-decoration: none;
+}
+
+.link-button {
+  margin-inline-start: var(--space-2);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+
+.reveal-note {
+  display: block;
+  margin-block-start: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+.masked {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.masked .link-button {
+  font-size: var(--text-body);
+  font-weight: var(--weight-regular);
+}
+
+.check-row input {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--hit-target);
+}
+
+.field-row {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-end: var(--space-3);
+}
+
+.button-danger {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.link-button:active {
+  color: color-mix(in oklch, var(--color-primary) 78%, var(--color-text));
+}
+
+/* Dialogs: a focused step for a password */
+
+.dialog {
+  width: calc(100% - var(--space-6));
+  max-width: var(--dialog-width);
+  max-height: calc(100dvh - var(--space-6));
+  padding: 0;
+  background: var(--color-raised);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+}
+
+.dialog::backdrop {
+  background: color-mix(in oklch, var(--color-bg) 70%, transparent);
+}
+
+.dialog-body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.dialog-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.dialog-form .actions,
+.dialog-body .actions {
+  margin-block-start: var(--space-2);
+}
+
+/* A long form keeps its action row in view: Save is never two screens away. */
+
+.dialog-form .actions {
+  position: sticky;
+  inset-block-end: 0;
+  padding-block: var(--space-3);
+  background: var(--color-raised);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.dialog-result {
+  display: block;
+}
+
+.link-button:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 0.55;
+}

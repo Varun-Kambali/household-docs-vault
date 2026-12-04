@@ -5,6 +5,8 @@
 import { useEffect, useId, useState } from 'react'
 
 import type { NeedsALookOut } from '../api/types.ts'
+import { NamedDot } from '../common/Person.tsx'
+import type { PersonMark } from '../common/personColour.ts'
 import { doubtOf } from './doubt.ts'
 import { formatWhen } from './steps.ts'
 
@@ -59,8 +61,11 @@ function Doubt({ what }: { what: string }) {
   )
 }
 
+const NO_MARKS: ReadonlyMap<string, PersonMark> = new Map()
+
 export function Question({
   item,
+  marks = NO_MARKS,
   others,
   chosen,
   onToggle,
@@ -72,6 +77,7 @@ export function Question({
   onSkip,
 }: {
   item: NeedsALookOut
+  marks?: ReadonlyMap<string, PersonMark>
   others: Seen[]
   chosen: ReadonlySet<number>
   onToggle: (id: number) => void
@@ -170,7 +176,11 @@ export function Question({
                   checked={value === option.value}
                   onChange={() => setValue(option.value)}
                 />
-                <span>{option.label}</span>
+                {kind === 'person' && marks.get(option.value) !== undefined ? (
+                  <NamedDot person={marks.get(option.value)!} label={option.label} />
+                ) : (
+                  <span>{option.label}</span>
+                )}
               </label>
             ))}
           </div>

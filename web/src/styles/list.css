@@ -1,10 +1,13 @@
-/* Lists: the sentence over them and their rows. Every value is a token. */
+/* Lists: the sentence over them and their rows. Rules start at `.search-page`, the screen that holds
+   them, except three shared parts that carry their own names: `.sentence-select` (also in the
+   reminder times dialog) and the Remind me column and note (also on the area page). Every value is
+   a token. */
 
-.list {
+.search-page .list {
   margin-block-start: var(--space-4);
 }
 
-.sentence-line {
+.search-page .sentence-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -14,7 +17,7 @@
 }
 
 .sentence-select,
-.sentence-range input {
+.search-page .sentence-range input {
   height: var(--control-height);
   padding: 0 var(--space-3);
   background: var(--color-raised);
@@ -29,14 +32,14 @@
   cursor: pointer;
 }
 
-.sentence-range {
+.search-page .sentence-range {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
   margin-block-start: var(--space-3);
 }
 
-.sentence-range label {
+.search-page .sentence-range label {
   display: grid;
   gap: var(--space-1);
   color: var(--color-text-muted);
@@ -44,13 +47,13 @@
   line-height: var(--text-caption-line);
 }
 
-.sentence-range input {
+.search-page .sentence-range input {
   color: var(--color-text);
   font-size: var(--text-body);
   line-height: var(--text-body-line);
 }
 
-.sentence-doubt {
+.search-page .sentence-doubt {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -58,44 +61,58 @@
   color: var(--color-doubt);
 }
 
-.doubt-icon {
+.search-page .doubt-icon {
   flex: none;
 }
 
-.list > .region-note,
-.sentence > .region-note {
+.search-page .list > .region-note,
+.search-page .sentence > .region-note {
   display: block;
   margin-block-start: var(--space-2);
 }
 
-.list > .region-error {
+.search-page .list > .region-error {
   margin-block-start: var(--space-3);
 }
 
-.list > .region-empty {
+.search-page .list > .region-empty {
   padding-block: var(--space-6);
 }
 
-.list-count {
+.search-page .list-count {
   margin-block-start: var(--space-4);
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
 }
 
-.list-rows {
+.search-page .list-rows {
   margin-block-start: var(--space-2);
-  border-block-start: 1px solid var(--color-border);
+  background: var(--color-raised);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
 }
 
-.list-item {
+.search-page .list-item:last-child {
+  border-block-end: 0;
+}
+
+.search-page .list-item:first-child .list-row {
+  border-start-start-radius: var(--radius-panel);
+}
+
+.search-page .list-item:last-child .list-row {
+  border-end-start-radius: var(--radius-panel);
+}
+
+.search-page .list-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--list-remind-width);
   align-items: center;
   border-block-end: 1px solid var(--color-border);
 }
 
-.list-row {
+.search-page .list-row {
   display: grid;
   grid-template-columns:
     var(--list-date-width) var(--list-type-width) var(--list-people-width) minmax(0, 1.4fr)
@@ -110,6 +127,7 @@
 
 /* Remind me sits beside the row, not inside its link. The column is always there, so the rows
    keep their columns, and the link and the line that replaces it take the same room. */
+
 .list-remind {
   grid-column: 2;
   grid-row: 1;
@@ -146,22 +164,22 @@
   color: var(--color-danger);
 }
 
-.list-row > span {
+.search-page .list-row > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.list-date {
+.search-page .list-date {
   font-variant-numeric: tabular-nums;
 }
 
-.list-fields {
+.search-page .list-fields {
   font-variant-numeric: tabular-nums;
 }
 
-.list-path {
+.search-page .list-path {
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
@@ -170,9 +188,10 @@
 /* Only a row with the Remind me column is narrowed by it. There the people, the key fields and the
    path wrap instead of clipping, so no text is cut off or sits under the new column. Other rows
    keep the ellipsis and the full path in the title. */
-.has-remind > .list-row > .list-people,
-.has-remind > .list-row > .list-fields,
-.has-remind > .list-row > .list-path {
+
+.search-page .has-remind > .list-row > .list-people,
+.search-page .has-remind > .list-row > .list-fields,
+.search-page .has-remind > .list-row > .list-path {
   overflow: visible;
   text-overflow: clip;
   white-space: normal;
@@ -180,29 +199,30 @@
 }
 
 @media (hover: hover) {
-  .list-row:hover {
+  .search-page .list-row:hover {
     background: color-mix(in oklch, var(--color-text) 6%, transparent);
   }
 }
 
-.list-row:active {
+.search-page .list-row:active {
   background: color-mix(in oklch, var(--color-text) 10%, transparent);
 }
 
 .sentence-select:disabled,
-.sentence-range input:disabled {
+.search-page .sentence-range input:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
 .sentence-select:active,
-.sentence-range input:active {
+.search-page .sentence-range input:active {
   background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
 }
 
 /* The Floor: under 60rem a row wraps to lines instead of clipping. */
+
 @media (max-width: 60rem) {
-  .list-item {
+  .search-page .list-item {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -216,27 +236,27 @@
     min-height: var(--hit-target);
   }
 
-  .list-row {
+  .search-page .list-row {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-1) var(--space-3);
     min-height: var(--hit-target);
   }
 
-  .list-row > span {
+  .search-page .list-row > span {
     overflow: visible;
     text-overflow: clip;
     white-space: normal;
     overflow-wrap: anywhere;
   }
 
-  .list-people,
-  .list-fields,
-  .list-path {
+  .search-page .list-people,
+  .search-page .list-fields,
+  .search-page .list-path {
     grid-column: 1 / -1;
   }
 }
 
-.sentence-range-note {
+.search-page .sentence-range-note {
   display: flex;
   align-items: center;
   gap: var(--space-2);

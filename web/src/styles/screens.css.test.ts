@@ -1,0 +1,77 @@
+/// <reference types="node" />
+// Every stylesheet loads on every screen, so a bare class name in one would restyle whatever else
+// uses that name. Each screen's stylesheet may only name its own root (or, where a part is shared by
+// design, that part's own name, listed here with the reason).
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, test } from 'vitest'
+
+function selectorsOf(file: string): string[] {
+  const css = readFileSync(join(import.meta.dirname, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const found: string[] = []
+  for (const match of css.matchAll(/([^{}]+)\{/g)) {
+    const head = match[1]!.trim()
+    if (head.startsWith('@') || /^(from|to|\d+%)$/.test(head)) continue
+    for (const part of head.split(',')) found.push(part.trim())
+  }
+  return found
+}
+
+// A selector sits under a root when it is the root, or the root followed by a space, a dot, a
+// colon, a bracket or a combinator.
+const under = (selector: string, root: string): boolean =>
+  selector === root ||
+  new RegExp(`^${root.replace(/[.\\[\]()]/g, '\\$&')}[\\s.:\\[>+~]`).test(selector)
+
+const SCREENS: { file: string; roots: string[]; why?: string }[] = [
+  { file: 'inbox.css', roots: ['.inbox-screen'] },
+  { file: 'coming.css', roots: ['.coming-page'] },
+  { file: 'search.css', roots: ['.search-page'] },
+  { file: 'viewer.css', roots: ['.viewer'] },
+  {
+    file: 'list.css',
+    roots: ['.search-page', '.sentence-select', '.list-remind', '.remind-note', '.remind-error'],
+    why: 'the sentence select is also in the reminder times dialog; Remind me is also on the area page',
+  },
+  {
+    file: 'page.css',
+    roots: ['.page-frame', '.outline'],
+    why: 'a page image with outlines is drawn by both the search answer and the viewer',
+  },
+  {
+    file: 'checklist.css',
+    roots: ['.check-areas', '.check-area', '.dialog:has(.check-form)'],
+    why: 'the checklist dialog',
+  },
+]
+
+describe('a screen stylesheet only names its own root', () => {
+  for (const { file, roots } of SCREENS) {
+    test(`${file} starts every selector at ${roots.join(' or ')}`, () => {
+      const list = selectorsOf(file)
+      expect(list.length).toBeGreaterThan(3)
+      expect(list.filter((s) => !roots.some((root) => under(s, root)))).toEqual([])
+    })
+  }
+})
+
+describe('the shared parts live in app.css, not in a screen', () => {
+  const app = selectorsOf('app.css')
+  test.each([
+    '.visually-hidden',
+    '.button-primary',
+    '.link-button',
+    '.link-button:disabled',
+    '.actions',
+    '.field-row',
+    '.check-row',
+    '.dialog',
+    '.dialog-body',
+  ])('%s', (name) => {
+    expect(app).toContain(name)
+  })
+})
+
+test('have.css is gone: its checklist rules are in checklist.css', () => {
+  expect(() => readFileSync(join(import.meta.dirname, 'have.css'))).toThrow(/ENOENT/)
+})

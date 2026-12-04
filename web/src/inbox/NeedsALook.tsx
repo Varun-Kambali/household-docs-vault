@@ -7,6 +7,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { api, ApiError } from '../api/client.ts'
 import type { NeedsALookOut } from '../api/types.ts'
+import type { PersonMark } from '../common/personColour.ts'
 import { Question, type Answer, type Seen } from './Question.tsx'
 import { UnlockDialog } from './UnlockDialog.tsx'
 
@@ -56,10 +57,13 @@ function partlyAnswered(
 export function NeedsALook({
   items,
   focus,
+  marks,
   onChanged,
   onAnswered,
 }: {
   items: NeedsALookOut[]
+  // The household's people, so a "who is this for" answer shows each person's colour and name.
+  marks?: ReadonlyMap<string, PersonMark>
   // Show this file now (Open in the activity list); `n` makes the same file ask again.
   focus: Focus | null
   onChanged: () => void
@@ -164,6 +168,7 @@ export function NeedsALook({
       <Fragment key={item.id}>
         <Question
           item={item}
+          marks={marks}
           others={others.map((o) => ({ id: o.id, name: o.name }))}
           chosen={chosen}
           onToggle={(id) =>

@@ -1,18 +1,5 @@
-/* The status words of What we have and the checklist dialog (the page itself is the person page). Every value is a token. */
-
-/* The other statuses of the table in coming-up.md; "expired" is in coming.css. */
-.status-missing {
-  color: var(--color-text-muted);
-}
-
-/* Colour is for what needs action: a healthy row is a muted tick, not green (D-021). A renewed
-   document is replaced by a newer one, so it is muted too. */
-.status-renewed,
-.status-on-file {
-  color: var(--color-text-muted);
-}
-
-/* The checklist dialog */
+/* The checklist dialog on a person's page: its width and its columns of areas. Every rule starts at
+   `.check-` or at the dialog that holds a checklist. Every value is a token. */
 
 .dialog:has(.check-form) {
   max-width: var(--dialog-wide-width);

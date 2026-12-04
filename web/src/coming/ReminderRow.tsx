@@ -87,7 +87,11 @@ export function ReminderRow({
   }
 
   return (
-    <li className="reminder" data-reminder-row={r.key}>
+    <li
+      className="reminder"
+      data-reminder-row={r.key}
+      data-status={status.past ? 'expired' : 'running'}
+    >
       <time className="reminder-date" dateTime={r.due}>
         {formatDate(r.due)}
       </time>

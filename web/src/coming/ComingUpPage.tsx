@@ -250,7 +250,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
   }, [])
 
   return (
-    <>
+    <div className="coming-page">
       <h1 tabIndex={-1} ref={heading}>
         Coming up
       </h1>
@@ -332,6 +332,6 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
           onChanged()
         }}
       />
-    </>
+    </div>
   )
 }
