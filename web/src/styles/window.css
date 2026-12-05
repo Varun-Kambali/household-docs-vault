@@ -365,8 +365,8 @@
      the colours behind it from going grey in the blur. */
   background: var(--glass);
   box-shadow: 0 0 0 1px var(--glass-line);
-  -webkit-backdrop-filter: blur(var(--blur-toolbar)) saturate(1.4);
-  backdrop-filter: blur(var(--blur-toolbar)) saturate(1.4);
+  -webkit-backdrop-filter: blur(var(--blur-toolbar)) saturate(1.4) var(--glass-dim);
+  backdrop-filter: blur(var(--blur-toolbar)) saturate(1.4) var(--glass-dim);
 }
 
 .tool-history {
@@ -383,7 +383,7 @@
   border: 0;
   border-radius: var(--radius-control);
   background: none;
-  color: var(--color-text-muted);
+  color: var(--color-text-on-glass);
   cursor: pointer;
   transition: transform var(--dur-micro) var(--ease);
 }
@@ -432,7 +432,7 @@
   border: 1px solid var(--glass-line);
   border-radius: var(--radius-control);
   background: var(--glass-field);
-  color: var(--color-text-muted);
+  color: var(--color-text-on-glass);
   font: inherit;
   text-align: start;
   cursor: pointer;
@@ -446,7 +446,7 @@
   padding: 0 var(--space-1);
   border: 1px solid var(--glass-line);
   border-radius: var(--radius-control);
-  color: var(--color-text-muted);
+  color: var(--color-text-on-glass);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-caption);

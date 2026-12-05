@@ -78,12 +78,14 @@
   --band-opacity: 0.85; /* the photo at 85 percent; the dark page shows it at 75 with a filter */
   --band-filter: none;
   --date-on-band: var(--color-text-muted);
-  --color-text-on-glass: #414c46; /* muted text on the frosted summary, where the photo shows through */
+  --color-text-on-glass: #3a4540; /* muted text on the frosted summary, where the photo shows through */
   --page-dim: none;
   /* Glass: a translucent fill with a hairline ring, blurred over what is behind it. */
   --glass: rgb(255 255 255 / 0.58);
   --glass-line: rgb(23 32 28 / 0.1);
   --glass-field: rgb(255 255 255 / 0.5);
+  /* What shows through the glass is dimmed in dark, so a bright scan cannot wash the text out. */
+  --glass-dim: brightness(1);
   /* The palette floats above everything, so it casts a long shadow; its edge is the border colour. */
   --shadow-palette: 0 24px 60px rgb(10 20 15 / 0.28), 0 0 0 1px var(--color-border);
   /* State colours. A veil over what is under it: hover is a little of the text colour, press a
@@ -398,6 +400,7 @@
     --glass: rgb(18 23 21 / 0.55);
     --glass-line: rgb(255 255 255 / 0.1);
     --glass-field: rgb(255 255 255 / 0.04);
+    --glass-dim: brightness(0.35);
     --color-scrim: rgb(0 0 0 / 0.6);
   }
 }
@@ -483,5 +486,6 @@
   --glass: rgb(18 23 21 / 0.55);
   --glass-line: rgb(255 255 255 / 0.1);
   --glass-field: rgb(255 255 255 / 0.04);
+  --glass-dim: brightness(0.35);
   --color-scrim: rgb(0 0 0 / 0.6);
 }
