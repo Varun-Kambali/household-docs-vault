@@ -6,6 +6,7 @@ import { isPlainClick } from '../home/go.ts'
 import { AREAS } from './areas.ts'
 import { Icon } from './icons.tsx'
 import { navigate } from './location.ts'
+import { type MorphKind, morphNavigate } from './morph.ts'
 
 // A link that moves inside the page. A click with a modifier, or a middle click, is left to the
 // browser, so "open in a new tab" still works.
@@ -16,6 +17,7 @@ export function Row({
   label,
   className = 'it',
   style,
+  morph,
   children,
 }: {
   href: string
@@ -26,12 +28,15 @@ export function Row({
   label?: string
   className?: string
   style?: CSSProperties
+  // When set, the click grows this row's face into the page it opens (see morph.ts).
+  morph?: MorphKind
   children: ReactNode
 }) {
   function go(event: MouseEvent<HTMLAnchorElement>): void {
     if (!isPlainClick(event)) return
     event.preventDefault()
-    navigate(href)
+    if (morph === undefined) navigate(href)
+    else morphNavigate(href, morph, event.currentTarget)
     onGo()
   }
   return (

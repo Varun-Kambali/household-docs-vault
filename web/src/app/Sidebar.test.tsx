@@ -662,3 +662,88 @@ describe('pinned', () => {
     expect(onClose).toHaveBeenCalled()
   })
 })
+
+describe('the morph from a person row', () => {
+  // A View Transitions stand-in: it notes the row's face name at call time and runs the update
+  // callback in a microtask, as the browser does.
+  function stubTransition() {
+    const seen = { calls: 0, names: [] as string[], updated: null as Promise<void> | null }
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: (change: () => Promise<void> | void) => {
+        seen.calls++
+        seen.names.push(
+          document.querySelector<HTMLElement>('.it .av')?.style.viewTransitionName ?? '',
+        )
+        const updateCallbackDone = Promise.resolve().then(change)
+        seen.updated = updateCallbackDone
+        return {
+          finished: updateCallbackDone,
+          ready: updateCallbackDone.then(() => undefined),
+          updateCallbackDone,
+          skipTransition: () => undefined,
+        }
+      },
+    })
+    return seen
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'startViewTransition')
+    document.documentElement.classList.remove('morphing')
+  })
+
+  function named(): Element[] {
+    return [...document.querySelectorAll<HTMLElement>('*')].filter(
+      (el) => (el.style.viewTransitionName ?? '') !== '',
+    )
+  }
+
+  test('clicking a person row morphs from its face', async () => {
+    const user = userEvent.setup()
+    const seen = stubTransition()
+    mount()
+    await user.click(await screen.findByRole('link', { name: 'Ravi 2 papers' }))
+    expect(seen.calls).toBe(1)
+    expect(seen.names).toEqual(['arca-person'])
+    expect(window.location.pathname).toBe('/people/p1')
+    await seen.updated
+    await waitFor(() => expect(document.documentElement).not.toHaveClass('morphing'))
+  })
+
+  test("the row's face gives up the name before the person page is captured", async () => {
+    const user = userEvent.setup()
+    const seen = stubTransition()
+    mount()
+    const link = await screen.findByRole('link', { name: 'Ravi 2 papers' })
+    await user.click(link)
+    await seen.updated
+    expect(link.querySelector<HTMLElement>('.av')!.style.viewTransitionName).toBe('')
+    expect(link).toBeInTheDocument()
+    await waitFor(() => expect(document.documentElement).not.toHaveClass('morphing'))
+  })
+
+  test('area and place rows navigate without a morph', async () => {
+    const user = userEvent.setup()
+    const seen = stubTransition()
+    mount()
+    await user.click(await screen.findByRole('link', { name: /^Insurance/ }))
+    expect(window.location.pathname).toBe('/area/insurance')
+    await user.click(screen.getByRole('link', { name: /^Inbox/ }))
+    expect(window.location.pathname).toBe('/inbox')
+    expect(seen.calls).toBe(0)
+  })
+
+  test('Home papers opens without a face to land on', async () => {
+    const user = userEvent.setup()
+    const seen = stubTransition()
+    mount()
+    await user.click(await screen.findByRole('link', { name: /^Home papers/ }))
+    expect(window.location.pathname).toBe('/people/home')
+    expect(seen.calls).toBe(1)
+    await waitFor(() => expect(document.documentElement).not.toHaveClass('morphing'), {
+      timeout: 1500,
+    })
+    expect(named()).toHaveLength(0)
+  })
+})
