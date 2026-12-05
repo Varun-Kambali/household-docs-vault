@@ -64,7 +64,7 @@ from household_vault.emergency import sheet_html
 from household_vault.fieldlines import field_lines_of
 from household_vault.filing.cardness import is_card_photo, shares_card_photo
 from household_vault.filing.filer import TargetGone, UndoError
-from household_vault.filing.questions import Option, Question, question_for
+from household_vault.filing.questions import Option, Question, copy_context, question_for
 from household_vault.filing.records import DocumentRecord
 from household_vault.logging_setup import configure
 from household_vault.reading.ollama import ModelUnavailable
@@ -404,7 +404,7 @@ def create_app(
         other_id = item.overrides.get("copy_of")
         other = state.store.document(other_id) if isinstance(other_id, str) else None
         if other is not None:
-            context["date"] = other.created_at.date().isoformat()
+            context = {**copy_context(other), "path": path}
         return question_for([question.reason], None, state.household, context)
 
     def question_out(question: Question) -> QuestionOut:

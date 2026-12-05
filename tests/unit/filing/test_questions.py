@@ -73,10 +73,21 @@ def test_field_questions_name_the_field_from_the_reading_or_the_context():
 
 
 def test_copy_questions():
-    ctx = {"path": "Ravi Kumar Rao/Insurance/x.pdf", "date": "2026-11-01"}
+    ctx = {"path": "Ravi Kumar Rao/Insurance/x.pdf", "date": "1 Nov 2026"}
+    named = {
+        **ctx,
+        "what": "Health policy - Care Health Insurance Limited",
+        "owner": HOUSEHOLD.people[0].id,
+    }
+    first = HOUSEHOLD.people[0].name.split()[0]
+    q = question_for([Reason.possible_copy], None, HOUSEHOLD, named)
+    assert q.text == (
+        f"This looks like a copy of {first}'s Health policy, Care Health Insurance Limited, "
+        "filed on 1 Nov 2026. Keep both, or discard this one?"
+    )
     q = question_for([Reason.possible_copy], None, HOUSEHOLD, ctx)
     assert q.text == (
-        "This looks like Ravi Kumar Rao/Insurance/x.pdf, filed on 2026-11-01. "
+        "This looks like Ravi Kumar Rao/Insurance/x.pdf, filed on 1 Nov 2026. "
         "Keep both, or discard this one?"
     )
     assert [o.value for o in q.options] == ["keep_both", "discard"] and q.answer_kind == "copy"
@@ -207,3 +218,19 @@ def test_a_lone_card_back_asks_for_the_front_and_back_together():
         "Upload the front and back together in the app, then discard this one."
     )
     assert q.answer_kind == "discard"
+
+
+def test_copy_context_writes_the_date_the_way_the_app_does():
+    from datetime import UTC, datetime
+
+    from household_vault.db import DocumentRow
+    from household_vault.filing.questions import copy_context
+
+    doc = DocumentRow(
+        id="d1", item_id=1, doc_type=DocType.health_policy, owner="ravi", area="Insurance",
+        rel_path="x/y.pdf", sha256="s", doc_date=datetime(2026, 9, 20).date(),
+        date_source="document", description="Health policy - Care Health",
+        created_at=datetime(2026, 11, 26, 9, tzinfo=UTC),
+    )  # fmt: skip
+    ctx = copy_context(doc)
+    assert ctx["date"] == "26 Nov 2026" and ctx["what"] == "Health policy - Care Health"

@@ -27,7 +27,12 @@ from household_vault.doctypes import LABEL, DocType
 from household_vault.filing.cardness import is_card_photo
 from household_vault.filing.decide import Overrides, base_field, decide
 from household_vault.filing.filer import BUSY, Filer, TargetGone
-from household_vault.filing.questions import Question, question_for, upload_again_question
+from household_vault.filing.questions import (
+    Question,
+    copy_context,
+    question_for,
+    upload_again_question,
+)
 from household_vault.filing.records import stored_reading
 from household_vault.intake.checks import CheckResult, check_file
 from household_vault.intake.sniff import FileKind
@@ -732,8 +737,7 @@ class Worker:
         if decision.possible_copy_of:
             other = self.store.document(decision.possible_copy_of)
             if other is not None:
-                context["path"] = other.rel_path
-                context["date"] = other.created_at.date().isoformat()
+                context.update(copy_context(other))
                 # Kept so a discard can check that this document is still there.
                 self.store.update_item(item.id, overrides={**item.overrides, "copy_of": other.id})
         self._ask(item, decision.reasons, reading, context, effective_reading(reading, ov))
