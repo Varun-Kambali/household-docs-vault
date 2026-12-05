@@ -301,6 +301,35 @@ describe('the fixture API', () => {
     expect((await send('PUT', '/v1/settings/reminders')).status).toBe(200)
   })
 
+  test("the every-document list holds the papers each person's page lists", async () => {
+    const base = await start()
+    const every = (await (
+      await fetch(`${base}/v1/search/list`, {
+        method: 'POST',
+        body: JSON.stringify({
+          query: {
+            intent: 'list',
+            people: [],
+            types: [],
+            areas: [],
+            field: null,
+            role: null,
+            range: null,
+            place: null,
+            words: '',
+            unread: [],
+          },
+        }),
+      })
+    ).json()) as { rows: { people: string[] }[] }
+    type Page = { groups: { rows: { document_id: string | null }[] }[] }
+    for (const id of ['p1', 'p2', 'p3', 'p4', 'home']) {
+      const page = (await (await fetch(`${base}/v1/people/${id}/what-we-have`)).json()) as Page
+      const papers = page.groups.flatMap((g) => g.rows).filter((r) => r.document_id !== null)
+      expect(every.rows.filter((r) => r.people.includes(id))).toHaveLength(papers.length)
+    }
+  })
+
   test('answers What we have for each person, the settings behind it and a viewer note', async () => {
     const base = await start()
     const ravi = (await (await fetch(`${base}/v1/people/p1/what-we-have`)).json()) as {

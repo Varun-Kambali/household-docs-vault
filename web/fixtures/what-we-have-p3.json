@@ -1,7 +1,38 @@
 {
   "attention": [],
   "generated": "2026-11-20",
-  "groups": [],
+  "groups": [
+    {
+      "area": "insurance",
+      "rows": [
+        {
+          "area": "insurance",
+          "date_missing": false,
+          "doc_type": "health_policy",
+          "document_id": "doc-photo",
+          "due": "2027-09-13",
+          "key_details": [
+            {
+              "identifier": false,
+              "label": "insurer",
+              "value": "Niva Bupa Health Insurance Company Limited"
+            },
+            {
+              "identifier": false,
+              "label": "end date",
+              "value": "13 Sep 2027"
+            }
+          ],
+          "login": "",
+          "paper": "",
+          "reason": null,
+          "rel_path": "Ravi Kumar Rao/Insurance/2026-09-14 Health policy - Niva Bupa Health Insurance Company Limited.jpg",
+          "status": "on file",
+          "type_label": "health insurance policy"
+        }
+      ]
+    }
+  ],
   "name": "Kiran Rao",
   "pdf_exists": true,
   "pdf_path": "Kiran Rao/Kiran Rao - What we have.pdf",

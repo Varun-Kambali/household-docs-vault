@@ -1,7 +1,38 @@
 {
   "attention": [],
   "generated": "2026-11-20",
-  "groups": [],
+  "groups": [
+    {
+      "area": "insurance",
+      "rows": [
+        {
+          "area": "insurance",
+          "date_missing": false,
+          "doc_type": "health_policy",
+          "document_id": "doc-pdf",
+          "due": "2027-09-19",
+          "key_details": [
+            {
+              "identifier": false,
+              "label": "insurer",
+              "value": "Care Health Insurance Limited"
+            },
+            {
+              "identifier": false,
+              "label": "end date",
+              "value": "13 Sep 2027"
+            }
+          ],
+          "login": "",
+          "paper": "",
+          "reason": null,
+          "rel_path": "Suresh Rao/Insurance/2026-09-20 Health policy - Care Health Insurance Limited.pdf",
+          "status": "on file",
+          "type_label": "health insurance policy"
+        }
+      ]
+    }
+  ],
   "name": "Suresh Rao",
   "pdf_exists": true,
   "pdf_path": "Suresh Rao/Suresh Rao - What we have.pdf",

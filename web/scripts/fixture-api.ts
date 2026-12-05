@@ -264,7 +264,16 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     prompt?: string
     full?: boolean
     change?: unknown
-    query?: { areas?: string[] }
+    query?: {
+      areas?: string[]
+      people?: string[]
+      types?: string[]
+      unread?: string[]
+      role?: string | null
+      range?: unknown
+      place?: string | null
+      words?: string
+    }
   }
 
   async function readBody(request: IncomingMessage): Promise<Body> {
@@ -433,6 +442,13 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     if (pathname === '/v1/search/list' && request.method === 'POST') {
       const asked = await readBody(request)
       const areas = asked.query?.areas ?? []
+      // The empty query is every document: the sidebar's counts, Home's recent row and the palette
+      // read it, so it holds the papers each person's page lists.
+      const q = asked.query
+      const every =
+        q !== undefined &&
+        [q.people, q.types, q.areas, q.unread].every((list) => (list ?? []).length === 0) &&
+        [q.role, q.range, q.place, q.words].every((part) => part === null || part === '')
       const file =
         asked.change !== undefined
           ? 'list-changed.json'
@@ -440,7 +456,9 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
             ? 'list-area-empty.json'
             : areas.length > 0
               ? 'list-area.json'
-              : 'search-list.json'
+              : every
+                ? 'list-all.json'
+                : 'search-list.json'
       const recordedList = await recorded(file)
       if (scenario !== 'remind') return send(response, 200, TYPES['.json']!, recordedList)
       // Remind me needs a date to come, and a recorded date is past, so the rows are redated.
