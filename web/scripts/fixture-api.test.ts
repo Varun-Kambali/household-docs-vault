@@ -245,8 +245,9 @@ describe('the fixture API', () => {
     const none = (await (await fetch(`${base}/v1/coming-up`)).json()) as {
       reminders: unknown[]
       count_due_now: number
+      handled_documents: string[]
     }
-    expect(none).toEqual({ reminders: [], count_due_now: 0 })
+    expect(none).toEqual({ reminders: [], count_due_now: 0, handled_documents: [] })
     await fetch(`${base}/__scenario/comingdown?to=/coming-up`, { redirect: 'manual' })
     expect((await fetch(`${base}/v1/coming-up`)).status).toBe(500)
   })
