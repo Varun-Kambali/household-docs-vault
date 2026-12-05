@@ -66,6 +66,17 @@ describe('FilingNotice', () => {
     expect(calls.some((c) => c.path === '/v1/documents/doc-a/undo')).toBe(true)
   })
 
+  test('the Cmd+Z listener is registered once, however often the notice re-renders', async () => {
+    const add = vi.spyOn(document, 'addEventListener')
+    show(PENDING, [fresh()])
+    await screen.findByText('Filed in Kavita Rao / Health')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(add.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1)
+    add.mockRestore()
+  })
+
   test('says so when the file was discarded', async () => {
     show(PENDING, [
       fresh({ step: 'discarded', detail: 'Discarded', actions: [], document_id: null }),
