@@ -267,6 +267,8 @@ describe('states', () => {
     expect(retry).toHaveAccessibleName('Try again')
     await user.click(retry)
     expect(await screen.findByRole('region', { name: 'Insurance' })).toBeInTheDocument()
+    // The button was under the keyboard and is gone: the keyboard goes to the page's title.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
   })
 
   test('shows loading first', () => {
@@ -286,6 +288,37 @@ describe('states', () => {
     expect(await screen.findByRole('region', { name: 'Insurance' })).toBeInTheDocument()
     expect(await screen.findByText(/Coming up is not answering/)).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Try again' }).length).toBeGreaterThan(0)
+  })
+})
+
+describe('Try again in Needs attention', () => {
+  test('is marked busy while it reads, and the keyboard goes to the section once it reads', async () => {
+    let mode: 'fail' | 'wait' | 'ok' = 'fail'
+    const waiting: ((reply: Reply) => void)[] = []
+    show('p1', {
+      extra: (call) => {
+        if (call.path !== '/v1/coming-up') return undefined
+        if (mode === 'fail') return { status: 500, body: { detail: 'Coming up is not answering.' } }
+        if (mode === 'wait') return new Promise<Reply>((resolve) => waiting.push(resolve))
+        return undefined
+      },
+    })
+    const user = userEvent.setup()
+    const section = within(
+      (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!,
+    )
+    const retry = await section.findByRole('button', { name: 'Try again' })
+    retry.focus()
+    mode = 'wait'
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(retry).toHaveAttribute('aria-disabled', 'true'))
+    await user.keyboard('{Enter}')
+    expect(waiting).toHaveLength(1) // a press while busy asks for nothing more
+    for (const arrive of waiting)
+      arrive({ body: { reminders: [], count_due_now: 0, handled_documents: [] } })
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Needs attention' })).toHaveFocus(),
+    )
   })
 })
 
