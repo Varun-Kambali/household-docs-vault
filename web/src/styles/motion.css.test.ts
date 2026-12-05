@@ -91,3 +91,13 @@ test('the phone sheet slides by transform over --dur-short and its scrim fades o
   )
   expect(css).toMatch(/animation: scrim-in var\(--dur-short\) var\(--ease\)/)
 })
+
+test('a flung card that is shown under reduced motion stays in place and opaque', () => {
+  const css = readFileSync(join(dir, 'home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const block = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(css)
+  expect(block).not.toBeNull()
+  const rule = /\.home \.tk\[data-fling\]\s*\{([^}]*)\}/.exec(block![1]!)
+  expect(rule).not.toBeNull()
+  expect(rule![1]).toMatch(/transform:\s*none/)
+  expect(rule![1]).toMatch(/opacity:\s*1/)
+})
