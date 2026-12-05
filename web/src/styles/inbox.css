@@ -107,8 +107,8 @@
 
 .inbox-screen .read dt {
   color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
+  font-size: var(--text-cap);
+  line-height: var(--text-cap-line);
 }
 
 .inbox-screen .read dd {
@@ -261,8 +261,8 @@
 .inbox-screen .activity-day > h3 {
   padding: var(--space-2) var(--space-3);
   color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
+  font-size: var(--text-cap);
+  line-height: var(--text-cap-line);
   font-weight: var(--weight-strong);
 }
 

@@ -137,7 +137,7 @@ describe('tokens.css', () => {
   test('Home sizes: a 168 px band, 232 px columns, a 0.32 fade, and a quieter photo in dark', () => {
     expect(light('--band-height')).toBe('10.5rem')
     expect(light('--column-min')).toBe('14.5rem')
-    expect(light('--text-hello')).toBe('1.875rem')
+    expect(light('--text-hello')).toBe('var(--text-xxl)')
     expect(light('--opacity-dim')).toBe('0.32')
     expect(light('--band-opacity')).toBe('0.6')
     expect(dark('--band-opacity')).toBe('0.25')
@@ -196,6 +196,37 @@ describe('tokens.css', () => {
 
   test('the two dark blocks hold the same values', () => {
     expect([...systemDark.entries()].sort()).toEqual([...darkBlock.entries()].sort())
+  })
+
+  test('the type scale is 12, 13, 14, 15, 17, 22 and 30 px, each with a line height', () => {
+    const scale: [string, string, string][] = [
+      ['cap', '0.75rem', '1.4'],
+      ['sm', '0.8125rem', '1.4'],
+      ['body', '0.875rem', '1.5'],
+      ['md', '0.9375rem', '1.4'],
+      ['lg', '1.0625rem', '1.3'],
+      ['xl', '1.375rem', '1.25'],
+      ['xxl', '1.875rem', '1.1'],
+    ]
+    for (const [name, size, line] of scale) {
+      expect(light(`--text-${name}`)).toBe(size)
+      expect(light(`--text-${name}-line`)).toBe(line)
+    }
+    expect(light('--text-field')).toBe('1rem')
+    expect(light('--weight-count')).toBe('700')
+    // The old names point at the new sizes.
+    expect(light('--text-caption')).toBe('var(--text-sm)')
+    expect(light('--text-heading')).toBe('var(--text-lg)')
+    expect(light('--text-title')).toBe('var(--text-xl)')
+    expect(light('--text-answer')).toBe('var(--text-xxl)')
+  })
+
+  test('the body is 16 px on a phone, and every text field is at least 16 px there', () => {
+    expect(css).toMatch(/@media \(max-width: 47\.5rem\) \{\s*:root \{\s*--text-body: 1rem;/)
+    const base = readFileSync(join(import.meta.dirname, 'base.css'), 'utf8')
+    expect(base).toMatch(
+      /@media \(max-width: 47\.5rem\) \{\s*input:not\(\[type='checkbox'\]\)[^{]*textarea \{\s*font-size: var\(--text-field\)/,
+    )
   })
 
   test('the wordmark face, the switch icon and the press keep their values', () => {

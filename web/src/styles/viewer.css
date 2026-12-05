@@ -107,8 +107,8 @@
 
 .viewer .field dt {
   color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
+  font-size: var(--text-cap);
+  line-height: var(--text-cap-line);
 }
 
 /* The field the answer came from: marked by weight as well as colour, as a selected row is. */

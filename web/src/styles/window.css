@@ -41,7 +41,7 @@
 .household {
   margin-block-start: var(--space-1);
   color: var(--color-text-faint);
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
   line-height: var(--line-tight);
 }
 
@@ -72,7 +72,7 @@
   margin-block-start: var(--space-4);
   padding: 0 var(--space-2);
   color: var(--color-text-faint);
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
   font-weight: var(--weight-strong);
 }
 
@@ -119,7 +119,7 @@
 /* Amber, and bolder: something is waiting for an answer. */
 .it .n.hot {
   color: var(--color-answer-ink);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-count);
 }
 
 .it .lead {
@@ -389,6 +389,7 @@
 .tool-title {
   min-width: 0;
   overflow: hidden;
+  font-size: var(--text-md);
   font-weight: var(--weight-strong);
   text-overflow: ellipsis;
   white-space: nowrap;

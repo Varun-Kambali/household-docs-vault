@@ -128,7 +128,7 @@
 }
 
 .home .sumt {
-  font-size: var(--text-heading);
+  font-size: var(--text-md);
   font-weight: var(--weight-strong);
 }
 
@@ -225,7 +225,7 @@
   align-items: center;
   gap: var(--space-1);
   color: var(--color-text-muted);
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
 }
 
 .home .filed .ic {
@@ -324,7 +324,7 @@
 .home .colh .c {
   margin-inline-start: auto;
   font-size: var(--text-caption);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-count);
   font-variant-numeric: tabular-nums;
 }
 
@@ -540,7 +540,7 @@
 
 .home .stamp small {
   display: block;
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
   letter-spacing: 0;
 }
 
@@ -666,6 +666,7 @@
 }
 
 .home .tk .ti {
+  font-size: var(--text-md);
   font-weight: var(--weight-strong);
   line-height: var(--text-caption-line);
 }
@@ -769,7 +770,7 @@
   gap: var(--space-1) 0;
   margin-block-start: var(--space-1);
   color: var(--color-text-muted);
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
 }
 
 @media (max-width: 47.5rem) {

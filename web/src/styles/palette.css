@@ -92,7 +92,7 @@
 .pal-label {
   padding: var(--space-1) var(--space-2);
   color: var(--color-text-faint);
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
   font-weight: var(--weight-strong);
 }
 
@@ -149,7 +149,7 @@
   margin-inline-start: auto;
   padding-inline-start: var(--space-3);
   color: var(--color-text-faint);
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
   white-space: nowrap;
 }
 

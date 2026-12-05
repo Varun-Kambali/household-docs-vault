@@ -101,8 +101,9 @@ describe('shared rules a screen root would otherwise hide', () => {
 
 test('Coming up rows have three fixed action slots above the phone breakpoint, from a token', () => {
   const css = readFileSync(join(import.meta.dirname, 'coming.css'), 'utf8')
-  const wide =
-    /@media \(width > 60rem\) \{\s*\.coming-page \.reminder-actions \{([^}]*)\}/.exec(css)
+  const wide = /@media \(width > 60rem\) \{\s*\.coming-page \.reminder-actions \{([^}]*)\}/.exec(
+    css,
+  )
   expect(wide).not.toBeNull()
   expect(wide![1]).toContain('display: grid')
   // Each slot is at least its token wide and grows to its button, so a wider font (another
