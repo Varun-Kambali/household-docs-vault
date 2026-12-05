@@ -1,10 +1,8 @@
 import { flushSync } from 'react-dom'
 
+import { cssMs } from '../common/cssMs.ts'
+import { reducedMotion } from '../common/reducedMotion.ts'
 import { useTheme } from '../common/theme.ts'
-
-function reducedMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-}
 
 // The sun turns into the moon. Where the browser can animate a page change (View Transitions), the
 // new theme spreads from the button as a circle; elsewhere, and with reduced motion, it just switches.
@@ -22,20 +20,21 @@ export function ThemeSwitch() {
     const x = box.left + box.width / 2
     const y = box.top + box.height / 2
     const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
-    const duration = Number.parseFloat(
-      getComputedStyle(root).getPropertyValue('--dur-spread') || '480',
-    )
+    const duration = cssMs('--dur-spread', 480)
     const transition = document.startViewTransition(() => flushSync(toggle))
-    void transition.ready.then(() =>
-      root.animate(
-        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
-        {
-          duration,
-          easing: getComputedStyle(root).getPropertyValue('--ease'),
-          pseudoElement: '::view-transition-new(root)',
-        },
-      ),
-    )
+    // A second click aborts the first transition and its `ready` rejects: nothing to do then.
+    void transition.ready
+      .then(() =>
+        root.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
+          {
+            duration,
+            easing: getComputedStyle(root).getPropertyValue('--ease'),
+            pseudoElement: '::view-transition-new(root)',
+          },
+        ),
+      )
+      .catch(() => undefined)
   }
 
   return (

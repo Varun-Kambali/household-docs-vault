@@ -73,7 +73,7 @@
 
 @media (hover: hover) {
   .coming-page .reminder:hover {
-    box-shadow: 0 0 0 1px var(--color-line-strong);
+    box-shadow: var(--shadow-hover);
   }
 }
 
@@ -174,7 +174,7 @@
    is at least its token wide and grows to its button, so a wider system font moves the next column
    along and a button never overlaps its neighbour. */
 
-@media (min-width: 60.0625rem) {
+@media (width > 60rem) {
   .coming-page .reminder-actions {
     display: grid;
     grid-template-columns:
@@ -291,7 +291,7 @@
 }
 
 .coming-page .snooze-menu input:active {
-  background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
+  background-image: linear-gradient(var(--color-hover), var(--color-hover));
 }
 
 .coming-page .lead-why {

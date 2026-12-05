@@ -2,6 +2,7 @@
 // (face, tile or icon), the tile and the count.
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 
+import { isPlainClick } from '../home/go.ts'
 import { AREAS } from './areas.ts'
 import { Icon } from './icons.tsx'
 import { navigate } from './location.ts'
@@ -28,8 +29,7 @@ export function Row({
   children: ReactNode
 }) {
   function go(event: MouseEvent<HTMLAnchorElement>): void {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-      return
+    if (!isPlainClick(event)) return
     event.preventDefault()
     navigate(href)
     onGo()

@@ -28,6 +28,9 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
+  /* On a phone the faces are 44 px each and do not overlap: with five or six people they drop
+     under the date, and the page never scrolls sideways. */
+  flex-wrap: wrap;
   gap: var(--space-4);
 }
 
@@ -104,8 +107,10 @@
   cursor: pointer;
 }
 
-.home .lnk:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .home .lnk:hover {
+    text-decoration: underline;
+  }
 }
 
 /* The summary */
@@ -123,7 +128,7 @@
 }
 
 .home .sumt {
-  font-size: var(--text-heading);
+  font-size: var(--text-md);
   font-weight: var(--weight-strong);
 }
 
@@ -182,8 +187,10 @@
   cursor: pointer;
 }
 
-.home .key:hover {
-  background: var(--color-well);
+@media (hover: hover) {
+  .home .key:hover {
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
+  }
 }
 
 .home .key i {
@@ -218,7 +225,7 @@
   align-items: center;
   gap: var(--space-1);
   color: var(--color-text-muted);
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
 }
 
 .home .filed .ic {
@@ -239,11 +246,6 @@
 .home .home-wait,
 .home .col-empty {
   color: var(--color-text-muted);
-}
-
-.home .home-refusal {
-  margin-block-end: var(--space-3);
-  color: var(--color-danger);
 }
 
 /* The board */
@@ -287,34 +289,42 @@
   font-weight: var(--weight-strong);
 }
 
-.home .colh::before {
-  content: '';
+/* The chip at the start of a column heading: the column's colour, with its status icon in white. */
+.home .colh-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
   width: var(--size-chip);
   height: var(--size-chip);
   border-radius: var(--radius-control);
-  order: -1;
+  color: var(--color-on-person);
 }
 
-.home .col-answer .colh::before {
+.home .colh-ic .ic {
+  width: var(--icon-chip);
+  height: var(--icon-chip);
+}
+
+.home .col-answer .colh-ic {
   background: var(--color-answer);
 }
 
-.home .col-due .colh::before {
+.home .col-due .colh-ic {
   background: var(--color-due);
 }
 
-.home .col-expired .colh::before {
+.home .col-expired .colh-ic {
   background: var(--color-expired);
 }
 
-.home .col-missing .colh::before {
+.home .col-missing .colh-ic {
   background: var(--color-missing);
 }
 
 .home .colh .c {
   margin-inline-start: auto;
   font-size: var(--text-caption);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-count);
   font-variant-numeric: tabular-nums;
 }
 
@@ -336,6 +346,11 @@
 .home .col-missing .c,
 .home .tk-missing .stt {
   color: var(--color-missing-ink);
+}
+
+/* A paper to open (no nominee found) belongs to no column, so it takes no column's colour. */
+.home .tk-open .stt {
+  color: var(--color-text-muted);
 }
 
 .home .col ul {
@@ -497,12 +512,14 @@
   cursor: pointer;
 }
 
-.home .left .u:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .home .left .u:hover {
+    text-decoration: underline;
+  }
 }
 
 .home .left .u[aria-disabled='true'] {
-  opacity: var(--opacity-dim);
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
@@ -523,7 +540,7 @@
 
 .home .stamp small {
   display: block;
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
   letter-spacing: 0;
 }
 
@@ -590,9 +607,11 @@
   transition: transform var(--dur-short) var(--ease);
 }
 
-.home .tk:hover .page,
-.home .file:hover .page {
-  transform: translateY(var(--lift));
+@media (hover: hover) {
+  .home .tk:hover .page,
+  .home .file:hover .page {
+    transform: translateY(var(--lift));
+  }
 }
 
 .home .page i {
@@ -647,6 +666,7 @@
 }
 
 .home .tk .ti {
+  font-size: var(--text-md);
   font-weight: var(--weight-strong);
   line-height: var(--text-caption-line);
 }
@@ -709,8 +729,10 @@
   text-decoration: none;
 }
 
-.home .file:hover {
-  box-shadow: 0 0 0 1px var(--color-line-strong);
+@media (hover: hover) {
+  .home .file:hover {
+    box-shadow: var(--shadow-hover);
+  }
 }
 
 .home .thumb {
@@ -748,10 +770,18 @@
   gap: var(--space-1) 0;
   margin-block-start: var(--space-1);
   color: var(--color-text-muted);
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
 }
 
 @media (max-width: 47.5rem) {
+  /* A tap target is 44 px: Undo on a ticket's line and "Show everyone" are text buttons. */
+  .home .left .u,
+  .home .lnk {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--hit-target);
+  }
+
   .home .home-band {
     inset-inline: calc(var(--space-4) * -1);
   }

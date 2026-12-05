@@ -8,6 +8,7 @@
 import {
   type CSSProperties,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -15,21 +16,23 @@ import {
   useState,
 } from 'react'
 
+import { cssMs } from '../common/cssMs.ts'
 import { formatDate } from '../common/format.ts'
 import { isCard, typeLabel } from '../common/labels.ts'
 import { Face, Owners } from '../common/Person.tsx'
 import { usePersonMarks } from '../common/personColour.ts'
+import { reducedMotion } from '../common/reducedMotion.ts'
 import { keyParts } from '../search/rowText.ts'
 import { Icon } from './icons.tsx'
 import { navigate } from './location.ts'
 import { Tile } from './sidebarParts.tsx'
 import type { Counts } from './useCounts.ts'
-import { leaveMs } from './leaveMs.ts'
 import { type Item, usePalette } from './usePalette.ts'
 
-function reducedMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-}
+// The palette stays on screen for its exit: the close's duration, and a little over so the last
+// frame is not cut.
+const LEAVE_SLACK_MS = 10
+const leaveMs = (): number => cssMs('--dur-palette-out', 180) + LEAVE_SLACK_MS
 
 // Whether there is a box to grow from: it was measured, and it is on screen.
 function grows(origin: DOMRect | null): origin is DOMRect {
@@ -58,6 +61,8 @@ export function Palette({
   const [was, setWas] = useState(open)
   const [leaving, setLeaving] = useState(false)
   const [session, setSession] = useState(0)
+  // Stable, so a render of the parent during the exit does not restart the exit timer.
+  const gone = useCallback(() => setLeaving(false), [])
   // Open and close are seen as the props change, so the closing palette can stay for its exit.
   if (open !== was) {
     setWas(open)
@@ -76,7 +81,7 @@ export function Palette({
       origin={origin}
       counts={counts}
       leaving={!open}
-      onGone={() => setLeaving(false)}
+      onGone={gone}
     />
   )
 }
@@ -145,13 +150,15 @@ function Panel({
 
   useEffect(() => {
     if (leaving) return
+    // In the capture phase, so the key is taken before a screen's own Escape (Home's face filter)
+    // sees it; that one skips a key that is already prevented.
     function onKey(event: KeyboardEvent): void {
       if (event.key !== 'Escape') return
       event.preventDefault()
       onClose()
     }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
   }, [leaving, onClose])
 
   const selected = items.find((item) => item.id === pick)

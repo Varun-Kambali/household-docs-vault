@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { useTheme } from './theme.ts'
+import { applyStoredTheme, useTheme } from './theme.ts'
 
 function systemSays(dark: boolean): void {
   vi.stubGlobal(
@@ -48,5 +48,21 @@ describe('useTheme', () => {
     localStorage.setItem('arca.theme', 'sepia')
     const { result } = renderHook(() => useTheme())
     expect(result.current.theme).toBe('light')
+  })
+})
+
+describe('applyStoredTheme', () => {
+  test('puts a stored choice on the page before anything renders', () => {
+    localStorage.setItem('arca.theme', 'dark')
+    applyStoredTheme()
+    expect(document.documentElement.dataset.theme).toBe('dark')
+  })
+
+  test('leaves the page alone when nothing is stored, or the value is not a theme', () => {
+    applyStoredTheme()
+    expect(document.documentElement.dataset.theme).toBeUndefined()
+    localStorage.setItem('arca.theme', 'sepia')
+    applyStoredTheme()
+    expect(document.documentElement.dataset.theme).toBeUndefined()
   })
 })

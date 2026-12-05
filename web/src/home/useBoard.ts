@@ -6,7 +6,7 @@ import { useCallback, useMemo } from 'react'
 
 import { api } from '../api/client.ts'
 import type { ComingUpOut, NeedsALookOut, PersonOut, SummaryOut } from '../api/types.ts'
-import { todayIso } from '../coming/dates.ts'
+import { useToday } from '../common/useToday.ts'
 import { HOME_ID } from '../common/personColour.ts'
 import { type Board, type Column, buildBoard } from './board.ts'
 import { useRead } from './useRead.ts'
@@ -39,7 +39,7 @@ export function useBoard(): {
   const coming = useRead((signal) => api<ComingUpOut>('/v1/coming-up', { signal }), 'coming')
   const summaries = useRead(readSummaries, 'summaries')
 
-  const today = todayIso()
+  const today = useToday()
   const settled = needs.settled && coming.settled && summaries.settled
   const board = useMemo(
     () =>

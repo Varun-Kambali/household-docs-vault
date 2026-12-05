@@ -6,7 +6,7 @@ import type { AreaSort } from '../app/route.ts'
 import { FIELD_LABELS } from '../common/fieldLabels.ts'
 import { typeLabel } from '../common/labels.ts'
 import { maskCards } from '../common/maskCards.ts'
-import { EMPTY_LIST, type ListQuery } from '../search/listQuery.ts'
+import { EMPTY_LIST, type ListQuery, ROLE_WORDS } from '../search/listQuery.ts'
 import { keyParts } from '../search/rowText.ts'
 
 export type When = 'any' | 'this-year' | 'last-year' | 'older'
@@ -82,24 +82,15 @@ export function fieldLabel(name: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
-const ROLE_WORDS: Record<string, string> = {
-  expiry: 'expiry dates',
-  renewal: 'renewal dates',
-  due: 'due dates',
-  purchase: 'purchase dates',
-  issue: 'issue dates',
-  document: 'document dates',
-}
-
-// What else narrows a list that the page has no control for (kinds, the date's role, a place,
-// words, and the phrases the search could not place), in words; null when nothing does. The page
+// What else narrows a list that the page has no control for (kinds, the date's role, a place and
+// words), in words; null when nothing does. The phrases the search could not place (`unread`) are
+// not listed: the API never filters by them, so they narrow nothing. The page
 // says it above the rows, so a link's narrowing is never silent.
 export function alsoNarrowing(list: ListQuery): string | null {
   const only = [
     ...(list.types.length > 0 ? [list.types.map(typeLabel).join(', ')] : []),
     ...(list.place !== null ? [`place ${list.place}`] : []),
     ...(list.words !== '' ? [`words "${maskCards(list.words)}"`] : []),
-    ...list.unread.map(maskCards),
   ]
   const role = list.role === null ? null : (ROLE_WORDS[list.role] ?? list.role)
   const parts = [

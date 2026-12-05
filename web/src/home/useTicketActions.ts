@@ -9,19 +9,22 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api/client.ts'
 import type { ChecklistOut } from '../api/types.ts'
 import { addDays, todayIso } from '../coming/dates.ts'
+import { cssMs } from '../common/cssMs.ts'
 import { formatDate } from '../common/format.ts'
 import { reducedMotion } from '../common/reducedMotion.ts'
 import type { TicketData } from './board.ts'
 
 export const LINE_MS = 4000 // how long the line stays, with Undo
-export const FLIGHT_MS = 400 // the longest a fling is waited for: its 240 ms and some slack
-export const CLOSE_MS = 240 // the space closing: the same as --dur-short
-
-// With reduced motion nothing fades or slides, so there is no close to wait for.
-function closeMs(): number {
-  return reducedMotion() ? 0 : CLOSE_MS
-}
 export const SNOOZE_DAYS = 7
+
+// The longest a fling is waited for: the fling's own time (--dur-short) and some slack.
+export const flightMs = (): number => cssMs('--dur-short', 240) + cssMs('--dur-micro', 160)
+
+// The space closing takes --dur-short. With reduced motion nothing fades or slides, so there is no
+// close to wait for.
+function closeMs(): number {
+  return reducedMotion() ? 0 : cssMs('--dur-short', 240)
+}
 
 export type Act = 'done' | 'snooze' | 'unneeded'
 export type Side = 'left' | 'right' // which way a swipe or a button flung the ticket
@@ -127,7 +130,7 @@ export function useTicketActions(options: {
     (key: string): Promise<void> =>
       new Promise((resolve) => {
         if (flown.current.delete(key)) return resolve()
-        const timer = setTimeout(() => landed(key), FLIGHT_MS)
+        const timer = setTimeout(() => landed(key), flightMs())
         waiting.current.set(key, { done: resolve, timer })
       }),
     [landed],

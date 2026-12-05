@@ -245,10 +245,23 @@ describe('the fixture API', () => {
     const none = (await (await fetch(`${base}/v1/coming-up`)).json()) as {
       reminders: unknown[]
       count_due_now: number
+      handled_documents: string[]
     }
-    expect(none).toEqual({ reminders: [], count_due_now: 0 })
+    expect(none).toEqual({ reminders: [], count_due_now: 0, handled_documents: [] })
     await fetch(`${base}/__scenario/comingdown?to=/coming-up`, { redirect: 'manual' })
     expect((await fetch(`${base}/v1/coming-up`)).status).toBe(500)
+  })
+
+  test('the sixpeople scenario has six people, each with a page', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/sixpeople?to=/`, { redirect: 'manual' })
+    const people = (await (await fetch(`${base}/v1/people`)).json()) as { id: string }[]
+    expect(people.map((p) => p.id)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5', 'p6'])
+    const page = (await (await fetch(`${base}/v1/people/p6/what-we-have`)).json()) as {
+      person_id: string
+      name: string
+    }
+    expect(page).toMatchObject({ person_id: 'p6', name: 'Arjun Rao' })
   })
 
   test('the remind scenario dates the area list from today and answers Remind me', async () => {

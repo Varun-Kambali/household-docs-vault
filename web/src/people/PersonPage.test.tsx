@@ -267,6 +267,8 @@ describe('states', () => {
     expect(retry).toHaveAccessibleName('Try again')
     await user.click(retry)
     expect(await screen.findByRole('region', { name: 'Insurance' })).toBeInTheDocument()
+    // The button was under the keyboard and is gone: the keyboard goes to the page's title.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
   })
 
   test('shows loading first', () => {
@@ -289,8 +291,39 @@ describe('states', () => {
   })
 })
 
+describe('Try again in Needs attention', () => {
+  test('is marked busy while it reads, and the keyboard goes to the section once it reads', async () => {
+    let mode: 'fail' | 'wait' | 'ok' = 'fail'
+    const waiting: ((reply: Reply) => void)[] = []
+    show('p1', {
+      extra: (call) => {
+        if (call.path !== '/v1/coming-up') return undefined
+        if (mode === 'fail') return { status: 500, body: { detail: 'Coming up is not answering.' } }
+        if (mode === 'wait') return new Promise<Reply>((resolve) => waiting.push(resolve))
+        return undefined
+      },
+    })
+    const user = userEvent.setup()
+    const section = within(
+      (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!,
+    )
+    const retry = await section.findByRole('button', { name: 'Try again' })
+    retry.focus()
+    mode = 'wait'
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(retry).toHaveAttribute('aria-disabled', 'true'))
+    await user.keyboard('{Enter}')
+    expect(waiting).toHaveLength(1) // a press while busy asks for nothing more
+    for (const arrive of waiting)
+      arrive({ body: { reminders: [], count_due_now: 0, handled_documents: [] } })
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Needs attention' })).toHaveFocus(),
+    )
+  })
+})
+
 describe('a paper card', () => {
-  test('a paper with no file path has no path line, and one with notes is not told "No note yet"', async () => {
+  test('a paper with no file path has no path line, and a paper with no notes says "No note yet"', async () => {
     const bare = { ...PASSPORT, rel_path: null, paper: '', login: '' }
     show('p1', {
       summaries: {
@@ -312,6 +345,7 @@ describe('What we have (PDF)', () => {
     })
     await userEvent.setup().click(await screen.findByRole('button', { name: 'What we have (PDF)' }))
     expect(await screen.findByText('Opened the folder.')).toBeInTheDocument()
+    expect(document.querySelector('.pp-nopdf')).toBeNull()
     expect(
       calls.some((c) => c.method === 'POST' && c.path === '/v1/people/p1/what-we-have/reveal'),
     ).toBe(true)
@@ -333,11 +367,15 @@ describe('What we have (PDF)', () => {
 
   test('with no PDF yet, one muted line stands in for the button', async () => {
     show('p1', { summaries: { p1: summary({ pdf_exists: false }) } })
-    expect(
-      await screen.findByText(
-        'No What we have page yet. It is written after the next filing or tonight.',
-      ),
-    ).toBeInTheDocument()
+    const line = await waitFor(() => {
+      const found = document.querySelector('.pp-nopdf')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(line).toHaveTextContent(
+      'No What we have page yet. It is written after the next filing or tonight.',
+    )
+    expect(document.querySelector('.pp-pdf .pp-path')).toBeNull()
     expect(screen.queryByRole('button', { name: 'What we have (PDF)' })).toBeNull()
   })
 
@@ -428,6 +466,14 @@ describe('no nominee found', () => {
       within(ticket).getByRole('link', { name: 'Open: Life insurance policy' }),
     ).toHaveAttribute('href', '/doc/doc-lp')
     expect(within(ticket).queryByRole('button')).toBeNull()
+  })
+
+  test('is not styled as a due reminder', async () => {
+    show('p1')
+    const section = await screen.findByRole('region', { name: 'Needs attention' })
+    const ticket = (await within(section).findByText('No nominee found')).closest('li')!
+    expect(ticket).toHaveClass('tk-open')
+    expect(ticket).not.toHaveClass('tk-due')
   })
 
   test('the card says it too', async () => {

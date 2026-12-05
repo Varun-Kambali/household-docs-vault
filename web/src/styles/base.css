@@ -93,3 +93,12 @@ h1:focus-visible {
     animation: none !important;
   }
 }
+
+/* A text field is at least 16 px on a phone: iOS zooms in on a smaller one when it takes focus. */
+@media (max-width: 47.5rem) {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  select,
+  textarea {
+    font-size: var(--text-field);
+  }
+}

@@ -42,7 +42,8 @@
   margin: 0;
 }
 
-.person-page .pp-path {
+.person-page .pp-path,
+.person-page .pp-nopdf {
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
@@ -88,7 +89,8 @@
 }
 
 /* On this page the card's surface is the list item, so the Details footer is part of the card.
-   The link inside keeps its hover and focus look. */
+   The link inside keeps its hover and focus look. The overrides of `.home .file` start at
+   `.person-page.home`, so they win by specificity and not by which file is imported last. */
 .person-page .file-item {
   overflow: hidden;
   background: var(--color-raised);
@@ -97,18 +99,20 @@
   transition: opacity var(--dur-micro) var(--ease);
 }
 
-.person-page .file-item:has(.file:hover) {
-  box-shadow: 0 0 0 1px var(--color-line-strong);
+@media (hover: hover) {
+  .person-page .file-item:has(.file:hover) {
+    box-shadow: var(--shadow-hover);
+  }
 }
 
-.person-page .file,
-.person-page .file:hover {
+.person-page.home .file,
+.person-page.home .file:hover {
   background: none;
   border-radius: 0;
   box-shadow: none;
 }
 
-.person-page .file:focus-visible {
+.person-page.home .file:focus-visible {
   outline-offset: var(--outline-inset);
 }
 

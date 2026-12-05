@@ -62,8 +62,10 @@
   border-inline-start: 1px solid var(--color-control-border);
 }
 
-.area-page .vbtn:hover {
-  background: var(--color-well);
+@media (hover: hover) {
+  .area-page .vbtn:hover {
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
+  }
 }
 
 .area-page .vbtn[aria-pressed='true'] {
@@ -108,7 +110,7 @@
 
 .area-page .f-label {
   color: var(--color-text-muted);
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
   font-weight: var(--weight-strong);
 }
 
@@ -137,8 +139,10 @@
   cursor: pointer;
 }
 
-.area-page .chip:hover {
-  background: var(--color-well);
+@media (hover: hover) {
+  .area-page .chip:hover {
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
+  }
 }
 
 .area-page .chip[aria-pressed='true'] {
@@ -227,8 +231,10 @@
   box-shadow: var(--shadow);
 }
 
-.area-page .area-item:has(.area-row:hover) {
-  box-shadow: 0 0 0 1px var(--color-line-strong);
+@media (hover: hover) {
+  .area-page .area-item:has(.area-row:hover) {
+    box-shadow: var(--shadow-hover);
+  }
 }
 
 .area-page .area-item:has(.area-row[aria-current='true']) {
@@ -256,6 +262,11 @@
 .area-page .item-remind {
   padding-inline: var(--space-3);
   border-block-start: 1px solid var(--color-border);
+}
+
+/* The card clips its edges, and the button fills this footer: a ring drawn outside would be cut. */
+.area-page .item-remind :focus-visible {
+  outline-offset: var(--outline-inset);
 }
 
 .area-page.home .area-row .thumb {
@@ -451,8 +462,10 @@
   box-shadow: var(--shadow);
 }
 
-.area-page.home .file-item:has(.file:hover) {
-  box-shadow: 0 0 0 1px var(--color-line-strong);
+@media (hover: hover) {
+  .area-page.home .file-item:has(.file:hover) {
+    box-shadow: var(--shadow-hover);
+  }
 }
 
 .area-page.home .file,

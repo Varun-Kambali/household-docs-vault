@@ -11,6 +11,7 @@ import {
   row,
   stubApi,
   summary,
+  reminder,
   waitingItem,
 } from '../test/api.ts'
 import { AREAS } from './areas.ts'
@@ -42,6 +43,10 @@ function answerWith(waiting: number | 'down'): void {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
           }),
+        )
+      if (url.startsWith('/v1/activity'))
+        return Promise.resolve(
+          new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }),
         )
       if (/^\/v1\/people\/[^/]+\/what-we-have$/.test(url))
         return Promise.resolve(
@@ -123,6 +128,26 @@ describe('the shell', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument()
   })
 
+  test('Esc that closes the palette leaves the face picked on Home', async () => {
+    stubApi((call) =>
+      call.path === '/v1/people' ? { body: PEOPLE } : (homeReply(call) ?? { body: [] }),
+    )
+    open('/')
+    const user = userEvent.setup()
+    render(<App />)
+    const face = await screen.findByRole('button', { name: "Only Kavita's papers" })
+    await user.click(face)
+    expect(face).toHaveAttribute('aria-pressed', 'true')
+    await user.keyboard('{Control>}k{/Control}')
+    await screen.findByRole('dialog', { name: 'Search and commands' })
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Search and commands' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: "Only Kavita's papers" })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
   test('/ and Cmd+K open the palette from anywhere, without leaving the screen', async () => {
     open('/area/tax')
     const user = userEvent.setup()
@@ -172,6 +197,23 @@ describe('the shell', () => {
     expect(button).toHaveAttribute('aria-expanded', 'true')
     await user.keyboard('{Escape}')
     expect(button).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('Esc that closes the list of places leaves the face picked on Home', async () => {
+    stubApi((call) =>
+      call.path === '/v1/people' ? { body: PEOPLE } : (homeReply(call) ?? { body: [] }),
+    )
+    open('/')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: "Only Kavita's papers" }))
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: "Only Kavita's papers" })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
   })
 
   test('choosing a place closes the menu', async () => {
@@ -231,6 +273,73 @@ describe('the Inbox count', () => {
     await user.click(screen.getByRole('link', { name: 'Coming up' }))
     const lists = vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/v1/needs-a-look')
     expect(lists).toHaveLength(1)
+  })
+
+  const listReads = (): number =>
+    vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/v1/search/list').length
+  const inboxReads = (): number =>
+    vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/v1/needs-a-look').length
+
+  test('is read again, with the paper counts, when the tab comes back to the front', async () => {
+    answerWith(1)
+    open('/search')
+    render(<App />)
+    await screen.findByRole('link', { name: 'Inbox 1 waiting' })
+    answerWith(3)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(await screen.findByRole('link', { name: 'Inbox 3 waiting' })).toBeInTheDocument()
+    expect(inboxReads()).toBeGreaterThan(0)
+    await vi.waitFor(() => expect(listReads()).toBeGreaterThan(0))
+  })
+
+  test.each(['Home', 'Inbox'])('is read again on arriving at %s', async (place) => {
+    answerWith(1)
+    open('/search')
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByRole('link', { name: 'Inbox 1 waiting' })
+    answerWith(2)
+    await user.click(screen.getByRole('link', { name: new RegExp(`^${place}`) }))
+    expect(await screen.findByRole('link', { name: 'Inbox 2 waiting' })).toBeInTheDocument()
+    await vi.waitFor(() => expect(listReads()).toBeGreaterThan(0))
+  })
+
+  test('is not read again by moving to another screen', async () => {
+    answerWith(1)
+    open('/search')
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByRole('link', { name: 'Inbox 1 waiting' })
+    const lists = listReads()
+    await user.click(screen.getByRole('link', { name: 'Coming up' }))
+    expect(listReads()).toBe(lists)
+  })
+
+  test('and the paper counts are read again after Remove on a reminder you added', async () => {
+    let reads = 0
+    stubApi((call) => {
+      if (call.path === '/v1/search/list') {
+        reads += 1
+        return { body: listOut({ rows: [] }) }
+      }
+      if (call.path === '/v1/coming-up')
+        return {
+          body: {
+            reminders: [reminder({ key: 'k', custom: true, title: 'Check Lease deed' })],
+            count_due_now: 0,
+            handled_documents: [],
+          },
+        }
+      if (call.path === '/v1/reminders/k/done') return { status: 204 }
+      return homeReply(call) ?? { body: [] }
+    })
+    open('/coming-up')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /^Remove:/ }))
+    await screen.findByText('Removed: Check Lease deed')
+    await vi.waitFor(() => expect(reads).toBeGreaterThan(1))
   })
 
   test('shows no number when the count cannot be read', async () => {
@@ -344,7 +453,7 @@ describe('the Inbox screen', () => {
   })
 })
 
-describe('search on /', () => {
+describe('search at /search', () => {
   test('?q= fills the box, and typing keeps the address in step', async () => {
     open('/search?q=kavita')
     const user = userEvent.setup()
@@ -403,6 +512,21 @@ describe('old addresses', () => {
     expect(window.location.search).toBe('?q=passport')
     expect(window.history.length).toBe(before)
     expect(screen.getByRole('combobox')).toHaveValue('passport')
+  })
+
+  test('an old address does not move the keyboard to the title on load', async () => {
+    stubApi((call) =>
+      call.path === '/v1/people'
+        ? { body: PEOPLE }
+        : /^\/v1\/people\/(p\d)\/what-we-have$/.test(call.path)
+          ? { body: summary({ person_id: 'p2', name: 'Kavita Rao', attention: [], groups: [] }) }
+          : { body: [] },
+    )
+    open('/what-we-have/p2')
+    render(<App />)
+    const title = await screen.findByRole('heading', { level: 1, name: 'Kavita Rao' })
+    expect(window.location.pathname).toBe('/people/p2')
+    expect(title).not.toHaveFocus()
   })
 
   test('/what-we-have/<id> is replaced by /people/<id>', async () => {
@@ -531,18 +655,27 @@ describe('the window', () => {
     expect(screen.getByRole('dialog', { name: 'Search and commands' })).toBeInTheDocument()
   })
 
-  test('pointing at a person marks the page with them, and leaving clears it', async () => {
+  test('the toolbar calls the household person Home papers, as the sidebar does', async () => {
     stubApi((call) => (call.path === '/v1/people' ? { body: PEOPLE } : { body: [] }))
-    open('/inbox')
+    open('/people/home')
+    const { container } = render(<App />)
+    expect(container.querySelector('.tool-title')).toHaveTextContent('Home papers')
+  })
+
+  test.each([
+    ['/', '/'],
+    ['Cmd+K', '{Control>}k{/Control}'],
+  ])('%s does nothing while a dialog is open', async (_name, keys) => {
+    stubApi(() => ({ body: [] }))
+    open('/')
     const user = userEvent.setup()
     render(<App />)
-    const main = screen.getByRole('main')
-    expect(main).not.toHaveAttribute('data-spot')
-    const ravi = await screen.findByRole('link', { name: 'Ravi' })
-    await user.hover(ravi)
-    expect(main).toHaveAttribute('data-spot', 'p1')
-    await user.unhover(ravi)
-    expect(main).not.toHaveAttribute('data-spot')
+    const sheet = document.createElement('dialog')
+    sheet.setAttribute('open', '')
+    document.body.append(sheet)
+    await user.keyboard(keys)
+    expect(screen.queryByRole('dialog', { name: 'Search and commands' })).not.toBeInTheDocument()
+    sheet.remove()
   })
 
   test('the toolbar names the screen once its title has scrolled away', () => {

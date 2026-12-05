@@ -2,7 +2,7 @@
 // tickets as Home, kept to this person), then their papers as cards, one grid for each area.
 // Notes are changed in the viewer. The household itself is a person page too (/people/home).
 // The address is the state, so each page can be bookmarked and Back works.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { api } from '../api/client.ts'
 import { AREAS } from '../app/areas.ts'
@@ -45,7 +45,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
   // Until the household is known, a refused read may only mean the id is not in it: wait, so the
   // refusal's detail does not flash before the not-found page.
   const error = people === null && peopleError === null && id !== HOME_ID ? null : readError
-  const { board, errors, notes, retry } = useBoard()
+  const { board, errors, notes, retry, busy } = useBoard()
   const tickets = useTicketFlow(() => onChanged?.())
   const [checklist, setChecklist] = useState(false)
   const [pdfNote, setPdf] = useState<{ person: string; ok: boolean; text: string } | null>(null)
@@ -77,6 +77,22 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
   const needing = mine.filter((t) => !tickets.lines.has(t.key)).length
   const failing = [...new Set([...Object.keys(errors), ...Object.keys(notes)])] as Column[]
   const problem = failing.length > 0 ? (errors[failing[0]!] ?? notes[failing[0]!]) : undefined
+  const retrying = failing.some((column) => busy[column] === true)
+
+  // When a Try again was pressed with the keyboard on it, the button goes once the read works, so
+  // the keyboard moves to the part that was read (the same as Home does). A read that fails again
+  // leaves the button, and a later read must not take the focus.
+  const refocus = useRef<'needs' | 'papers' | null>(null)
+  useEffect(() => {
+    if (refocus.current === 'needs') {
+      if (retrying) return
+      if (failing.length === 0) document.getElementById('pp-attention')?.focus()
+      refocus.current = null
+    } else if (refocus.current === 'papers') {
+      if (summary !== null) document.querySelector<HTMLElement>('.person-page h1')?.focus()
+      if (summary !== null || error !== null) refocus.current = null
+    }
+  })
 
   const papers = (summary?.groups ?? []).map((g) => ({
     area: g.area,
@@ -174,7 +190,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
           {summary.pdf_exists ? (
             <p className="pp-path">{summary.pdf_path}</p>
           ) : (
-            <p className="pp-path">{NO_PDF}</p>
+            <p className="pp-nopdf">{NO_PDF}</p>
           )}
           {pdf !== null &&
             (pdf.ok ? (
@@ -197,7 +213,12 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
             <button
               type="button"
               className="b s"
-              onClick={() => failing.forEach((column) => retry(column))}
+              aria-disabled={retrying || undefined}
+              onClick={(event) => {
+                if (retrying) return
+                if (document.activeElement === event.currentTarget) refocus.current = 'needs'
+                failing.forEach((column) => retry(column))
+              }}
             >
               Try again
             </button>
@@ -275,7 +296,14 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
             ))}
       </Region>
       {summary === null && error !== null && (
-        <button type="button" className="b s" onClick={reload}>
+        <button
+          type="button"
+          className="b s"
+          onClick={(event) => {
+            if (document.activeElement === event.currentTarget) refocus.current = 'papers'
+            reload()
+          }}
+        >
           Try again
         </button>
       )}

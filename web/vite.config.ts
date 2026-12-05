@@ -6,6 +6,11 @@ import { defineConfig } from 'vite'
 // and the API needs no CORS setting. The built app is served by the API itself.
 const API = 'http://127.0.0.1:8710'
 
+// The tests run in one fixed zone, ahead of UTC, so a day worked out from an ISO timestamp (UTC)
+// instead of the local day fails the same way on every machine and in CI. Set here, in the main
+// process, before the test workers start, so they all inherit it.
+process.env.TZ = 'Asia/Kolkata'
+
 export default defineConfig({
   plugins: [react()],
   build: {

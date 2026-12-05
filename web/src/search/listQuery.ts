@@ -122,9 +122,19 @@ export function toQueryIn(list: ListQuery): QueryIn {
   }
 }
 
+// The roles a date can have, with the words the area page says them in ("Dates are expiry dates").
+export const ROLE_WORDS: Readonly<Record<string, string>> = {
+  expiry: 'expiry dates',
+  renewal: 'renewal dates',
+  due: 'due dates',
+  purchase: 'purchase dates',
+  issue: 'issue dates',
+  document: 'document dates',
+}
+
 // What the API accepts (QueryIn in api/models.py), so a hand-made or damaged link is turned away
 // here, in words, and not posted to come back as a validation message.
-const ROLES = ['expiry', 'renewal', 'due', 'purchase', 'issue', 'document']
+const ROLES = Object.keys(ROLE_WORDS)
 const MAX_TEXT = 300
 const MAX_ID = 64
 const MAX_LISTED = 20

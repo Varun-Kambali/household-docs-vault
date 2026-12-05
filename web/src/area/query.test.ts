@@ -65,7 +65,8 @@ test('what else narrows a list is said in words, and Who, When and the area are 
   expect(alsoNarrowing({ ...EMPTY_LIST, place: 'Pune', words: 'renewal' })).toBe(
     'Only: place Pune, words "renewal"',
   )
-  expect(alsoNarrowing({ ...EMPTY_LIST, unread: ['the blue one'] })).toBe('Only: the blue one')
+  // A phrase the search could not place filters nothing, so the page does not claim it does.
+  expect(alsoNarrowing({ ...EMPTY_LIST, unread: ['the blue one'] })).toBeNull()
 })
 
 test('taking the rest off keeps Who, When and the area', () => {

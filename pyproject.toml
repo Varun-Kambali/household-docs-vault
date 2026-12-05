@@ -36,6 +36,7 @@ Repository = "https://github.com/Varun-Kambali/household-docs-vault"
 dev = [
     "pytest",
     "pytest-cov",
+    "pytest-xdist==3.8.0",
     "ruff",
     "mypy",
     "pre-commit",

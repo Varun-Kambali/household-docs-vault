@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { App } from './app/App.tsx'
+import { applyStoredTheme } from './common/theme.ts'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/app.css'
@@ -20,6 +21,7 @@ import './styles/home.css'
 import './styles/person-page.css'
 import './styles/area.css'
 
+applyStoredTheme()
 const root = document.getElementById('root')
 if (root === null) throw new Error('index.html has no #root')
 createRoot(root).render(

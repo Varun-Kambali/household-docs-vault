@@ -12,6 +12,8 @@ test('the Search list clips its rows to its rounded corners, and keeps focus rin
   expect(css).toMatch(/\.search-page \.list-rows\s*\{[^}]*overflow:\s*clip/)
   // A ring drawn outside would be cut by the clip at the panel's edge.
   expect(css).toMatch(
-    /\.search-page \.list-rows :focus-visible\s*\{[^}]*outline-offset:\s*var\(--outline-inset\)/,
+    /\.search-page \.list-row:focus-visible\s*\{[^}]*outline-offset:\s*var\(--outline-inset\)/,
   )
+  // Only the row itself: the Remind me and Undo buttons inside it keep the ordinary ring.
+  expect(css).not.toMatch(/\.list-rows :focus-visible/)
 })

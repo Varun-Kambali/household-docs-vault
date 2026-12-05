@@ -51,6 +51,8 @@ const themed = [
   '--color-brand-soft',
   '--color-brand-tint',
   '--color-on-person',
+  '--color-hover',
+  '--color-press',
   '--band-opacity',
   ...STATUSES.flatMap((s) => [`--color-${s}`, `--color-${s}-ink`, `--color-${s}-soft`]),
   ...PERSONS.map((n) => `--color-person-${n}`),
@@ -135,7 +137,7 @@ describe('tokens.css', () => {
   test('Home sizes: a 168 px band, 232 px columns, a 0.32 fade, and a quieter photo in dark', () => {
     expect(light('--band-height')).toBe('10.5rem')
     expect(light('--column-min')).toBe('14.5rem')
-    expect(light('--text-hello')).toBe('1.875rem')
+    expect(light('--text-hello')).toBe('var(--text-xxl)')
     expect(light('--opacity-dim')).toBe('0.32')
     expect(light('--band-opacity')).toBe('0.6')
     expect(dark('--band-opacity')).toBe('0.25')
@@ -169,6 +171,72 @@ describe('tokens.css', () => {
     expect(light('--opacity-disabled')).toBe('0.55')
   })
 
+  test('the focus ring on the page image is fixed, the same in both themes', () => {
+    expect(light('--color-focus-on-page')).toBe('#2B6553')
+    expect(dark('--color-focus-on-page')).toBe(light('--color-focus-on-page'))
+    expect(darkBlock.has('--color-focus-on-page')).toBe(false)
+    expect(light('--color-focus-on-page')).toBe(light('--color-focus')) // the light focus colour
+  })
+
+  test('state colours are named: hover and press lighten in dark, selected is the soft brand', () => {
+    expect(light('--color-hover')).toBe('rgb(23 32 28 / 0.06)')
+    expect(light('--color-press')).toBe('rgb(23 32 28 / 0.1)')
+    expect(dark('--color-hover')).toBe('rgb(255 255 255 / 0.07)')
+    expect(dark('--color-press')).toBe('rgb(255 255 255 / 0.11)')
+    expect(light('--color-selected')).toBe('var(--color-brand-soft)')
+    expect(darkBlock.has('--color-selected')).toBe(false) // soft brand already differs by theme
+    expect(light('--shadow-hover')).toBe('0 0 0 1px var(--color-line-strong)')
+  })
+
+  test('in dark mode the palette has no drop shadow, only its edge', () => {
+    expect(dark('--shadow-palette')).toBe('0 0 0 1px var(--color-border)')
+    expect(systemDark.get('--shadow-palette')).toBe(dark('--shadow-palette'))
+    expect(light('--shadow-palette')).toContain('0 24px 60px')
+  })
+
+  test('the two dark blocks hold the same values', () => {
+    expect([...systemDark.entries()].sort()).toEqual([...darkBlock.entries()].sort())
+  })
+
+  test('the type scale is 12, 13, 14, 15, 17, 22 and 30 px, each with a line height', () => {
+    const scale: [string, string, string][] = [
+      ['cap', '0.75rem', '1.4'],
+      ['sm', '0.8125rem', '1.4'],
+      ['body', '0.875rem', '1.5'],
+      ['md', '0.9375rem', '1.4'],
+      ['lg', '1.0625rem', '1.3'],
+      ['xl', '1.375rem', '1.25'],
+      ['xxl', '1.875rem', '1.1'],
+    ]
+    for (const [name, size, line] of scale) {
+      expect(light(`--text-${name}`)).toBe(size)
+      expect(light(`--text-${name}-line`)).toBe(line)
+    }
+    expect(light('--text-field')).toBe('1rem')
+    expect(light('--weight-count')).toBe('700')
+    // The old names point at the new sizes.
+    expect(light('--text-caption')).toBe('var(--text-sm)')
+    expect(light('--text-heading')).toBe('var(--text-lg)')
+    expect(light('--text-title')).toBe('var(--text-xl)')
+    expect(light('--text-answer')).toBe('var(--text-xxl)')
+  })
+
+  test('the body is 16 px on a phone, and every text field is at least 16 px there', () => {
+    expect(css).toMatch(/@media \(max-width: 47\.5rem\) \{\s*:root \{\s*--text-body: 1rem;/)
+    const base = readFileSync(join(import.meta.dirname, 'base.css'), 'utf8')
+    expect(base).toMatch(
+      /@media \(max-width: 47\.5rem\) \{\s*input:not\(\[type='checkbox'\]\)[^{]*textarea \{\s*font-size: var\(--text-field\)/,
+    )
+  })
+
+  test('the wordmark face, the switch icon and the press keep their values', () => {
+    expect(light('--font-serif')).toBe("ui-serif, 'New York', Georgia, serif")
+    expect(light('--tracking-wordmark')).toBe('-0.005em')
+    expect(light('--icon-switch')).toBe('1.125rem')
+    expect(light('--stroke-icon')).toBe('2')
+    expect(light('--press-scale')).toBe('0.94')
+  })
+
   test('the scrim is a veil in light and a darker one in dark, so it reads over #121614', () => {
     expect(light('--color-scrim')).toBe('rgb(23 32 28 / 0.4)')
     expect(dark('--color-scrim')).toBe('rgb(0 0 0 / 0.6)')
@@ -195,6 +263,11 @@ describe('tokens.css', () => {
     for (const name of files) {
       const text = readFileSync(join(import.meta.dirname, name), 'utf8')
       for (const m of text.matchAll(/(z-index|font-weight|line-height):\s*(-?\d+)\s*;/g))
+        found.push(`${name}: ${m[0]}`)
+      // Hover, press and selection are named tokens, not mixes built on the spot.
+      for (const m of text.matchAll(
+        /color-mix\(in oklch, var\(--color-(text|primary)\) (6|10|12)%/g,
+      ))
         found.push(`${name}: ${m[0]}`)
       // A disabled control is faded by the token, so every one fades alike.
       for (const m of text.matchAll(/opacity:\s*0\.55\s*;/g)) found.push(`${name}: ${m[0]}`)

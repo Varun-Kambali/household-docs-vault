@@ -19,6 +19,8 @@ import { RemindMe } from './RemindMe.tsx'
 import { useRemindMe } from './useRemindMe.ts'
 
 // The API stops a list at this many rows (the default limit of Searcher.list in search/retrieve.py).
+// That cap belongs to /v1/search list intents only: the area page asks the same endpoint, but its
+// own page says nothing of it, so do not copy this note there.
 export const LIST_LIMIT = 500
 
 export function ListResults({

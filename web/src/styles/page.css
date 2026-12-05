@@ -29,6 +29,7 @@
 
 .outline:focus-visible {
   outline-width: var(--outline-width-strong);
-  outline-color: var(--color-focus);
-  box-shadow: 0 0 0 calc(var(--outline-offset) + var(--outline-width-strong)) var(--color-focus);
+  outline-color: var(--color-focus-on-page);
+  box-shadow: 0 0 0 calc(var(--outline-offset) + var(--outline-width-strong))
+    var(--color-focus-on-page);
 }

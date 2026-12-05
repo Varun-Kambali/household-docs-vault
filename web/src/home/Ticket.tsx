@@ -5,21 +5,15 @@
 // words as well as colour: the status line carries an icon and a sentence.
 import { useEffect, useId, useRef } from 'react'
 
-import { Icon, type IconName } from '../app/icons.tsx'
+import { Icon } from '../app/icons.tsx'
 import { hrefFor } from '../app/route.ts'
 import { Owners, Pins } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
-import { type Column, LOCKED_TITLE, type TicketData } from './board.ts'
+import { LOCKED_TITLE, type TicketData } from './board.ts'
 import { go } from './go.ts'
+import { STATUS_ICON } from './statusIcon.ts'
 import type { Act, Line, Side } from './useTicketActions.ts'
 import { useSwipe } from './useSwipe.ts'
-
-const STATUS_ICON: Record<Column, IconName> = {
-  answer: 'help',
-  due: 'clock',
-  expired: 'x',
-  missing: 'dash',
-}
 
 function Link({
   href,
@@ -93,6 +87,8 @@ export function Ticket({
   onLanded: (key: string) => void // the card has finished flying
   onUndo: (ticket: TicketData) => void
 }) {
+  // A paper to open (no nominee found) is not a reminder: it has no Due colour or clock.
+  const look = ticket.open === true ? 'open' : ticket.column
   const locked = ticket.column === 'answer' && ticket.title === LOCKED_TITLE
   const inbox = hrefFor({ name: 'inbox' })
   const paperHref =
@@ -146,7 +142,7 @@ export function Ticket({
   return (
     <li
       ref={slot}
-      className={`slot tk-${ticket.column}`}
+      className={`slot tk-${look}`}
       data-ticket={ticket.key}
       data-dim={dim || undefined}
       data-closing={line?.closing || undefined}
@@ -218,7 +214,7 @@ export function Ticket({
                 </p>
               )}
               <p className="stt">
-                <Icon name={STATUS_ICON[ticket.column]} />
+                <Icon name={STATUS_ICON[look]} />
                 {ticket.status}
               </p>
               <div className="act">

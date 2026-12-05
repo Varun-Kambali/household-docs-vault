@@ -92,7 +92,7 @@
 .pal-label {
   padding: var(--space-1) var(--space-2);
   color: var(--color-text-faint);
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
   font-weight: var(--weight-strong);
 }
 
@@ -117,7 +117,7 @@
 }
 
 .pal-row.sel {
-  background: var(--color-brand-tint);
+  background: var(--color-selected);
   outline: var(--outline-width) solid var(--color-focus);
   outline-offset: calc(-1 * var(--outline-width));
 }
@@ -149,7 +149,7 @@
   margin-inline-start: auto;
   padding-inline-start: var(--space-3);
   color: var(--color-text-faint);
-  font-size: var(--text-caption);
+  font-size: var(--text-cap);
   white-space: nowrap;
 }
 
@@ -170,6 +170,10 @@
 }
 
 @media (max-width: 47.5rem) {
+  .pal-row {
+    min-height: var(--hit-target);
+  }
+
   .pal {
     inset-inline: var(--space-3);
     width: auto;

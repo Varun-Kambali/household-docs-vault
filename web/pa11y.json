@@ -14,7 +14,7 @@
   },
   "urls": [
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=desktop&screen=search",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=desktop&screen=home",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -145,7 +145,16 @@
       "actions": ["wait for element #main h1 to be visible"]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=search",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=home",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": ["wait for element #main h1 to be visible"]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/sixpeople?to=%2F&view=phone&weekday=wednesday&screen=home-six-people",
       "viewport": {
         "width": 375,
         "height": 812,
@@ -903,7 +912,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .pp-pdf .pp-path to be visible",
+        "wait for element .pp-pdf .pp-nopdf to be visible",
         "wait for element #pp-attention ~ .col-empty to be visible"
       ]
     },
@@ -1005,7 +1014,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .pp-pdf .pp-path to be visible",
+        "wait for element .pp-pdf .pp-nopdf to be visible",
         "wait for element #pp-attention ~ .col-empty to be visible"
       ]
     },

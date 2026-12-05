@@ -16,8 +16,9 @@
 //   "expire" in it reads as a list; with "diwali" too, a list with a part it could not read.
 // - GET /v1/people, /v1/documents/<doc-photo|doc-pdf>, its lines and its page image answer the
 //   recorded ones; Show in folder answers that it is not on the Mac.
-// - /__scenario/<waiting|one|group|empty|down|modeloff|unsure|filed|failed>?to=/path picks the
-//   scenario, then goes on to the path. unsure asks one question the app doubts; filed logs a
+// - /__scenario/<waiting|one|group|empty|down|modeloff|unsure|filed|failed|sixpeople>?to=/path picks the
+//   scenario, then goes on to the path. sixpeople has six people in the household (p5 and p6 are
+//   Kiran's page under their own names). unsure asks one question the app doubts; filed logs a
 //   filing of that file as it happens now (so "Filed in ... Undo" shows after File it); failed
 //   logs a file the app could not read, with a retry. These three are built from the recorded
 //   replies here, so they hold no more than those do.
@@ -78,6 +79,7 @@ type Scenario =
   | 'comingdown'
   | 'havedown'
   | 'remind'
+  | 'sixpeople'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -92,6 +94,12 @@ const SCENARIOS: Scenario[] = [
   'comingdown',
   'havedown',
   'remind',
+  'sixpeople',
+]
+// The two more people of the six-person household (the spec designs for six person slots).
+const SIX_EXTRA = [
+  { id: 'p5', name: 'Meera Rao' },
+  { id: 'p6', name: 'Arjun Rao' },
 ]
 const DOCS = ['doc-photo', 'doc-pdf']
 const DAY_MS = 86_400_000
@@ -199,6 +207,7 @@ function comingUp(): object {
   return {
     reminders,
     count_due_now: reminders.filter((r) => (r as { fire: string }).fire <= day(0)).length,
+    handled_documents: [],
   }
 }
 
@@ -299,7 +308,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     }
     if (pathname === '/v1/coming-up') {
       if (scenario === 'comingdown') return send(response, 500, TYPES['.json']!, refusal)
-      const none = { reminders: [], count_due_now: 0 }
+      const none = { reminders: [], count_due_now: 0, handled_documents: [] }
       return send(
         response,
         200,
@@ -321,7 +330,14 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
           'Show the PDF works only on the Mac that holds the vault. The PDF is at the path shown above.'
         return send(response, 409, TYPES['.json']!, JSON.stringify({ detail }))
       }
-      const found = await recorded(`what-we-have-${who}.json`).catch(() => null)
+      // The six-person household: two more Raos, whose pages are Kiran's with their own name.
+      const extra = scenario === 'sixpeople' ? SIX_EXTRA.find((p) => p.id === who) : undefined
+      const found =
+        extra === undefined
+          ? await recorded(`what-we-have-${who}.json`).catch(() => null)
+          : (await recorded('what-we-have-p3.json'))
+              .replace(/"p3"/g, `"${extra.id}"`)
+              .replace(/Kiran Rao/g, extra.name)
       if (found === null)
         return send(
           response,
@@ -405,8 +421,15 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         TYPES['.png']!,
         await readFile(path.join(FIXTURES, 'item-page-0.png')),
       )
-    if (pathname === '/v1/people')
-      return send(response, 200, TYPES['.json']!, await recorded('people.json'))
+    if (pathname === '/v1/people') {
+      const four = await recorded('people.json')
+      return send(
+        response,
+        200,
+        TYPES['.json']!,
+        scenario === 'sixpeople' ? JSON.stringify([...JSON.parse(four), ...SIX_EXTRA]) : four,
+      )
+    }
     if (pathname === '/v1/search/list' && request.method === 'POST') {
       const asked = await readBody(request)
       const areas = asked.query?.areas ?? []

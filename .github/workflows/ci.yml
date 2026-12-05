@@ -16,6 +16,7 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.0
@@ -30,10 +31,7 @@ jobs:
       - run: uv sync
       - run: make lint
       # On one core the suite took about nine minutes, most of this workflow's time. pytest-xdist
-      # spreads it over the runner's cores; it goes in on top of the locked environment, which
-      # `uv run` keeps, and make test reads PYTEST_ADDOPTS.
-      - name: Install pytest-xdist
-        run: uv pip install pytest-xdist==3.8.0
+      # (in the dev group) spreads it over the runner's cores, and make test reads PYTEST_ADDOPTS.
       - run: make test
         env:
           PYTEST_ADDOPTS: -n auto
@@ -41,6 +39,7 @@ jobs:
   # real worker, with no model, and fails when a number is below evals/thresholds.toml.
   eval-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.0
@@ -52,6 +51,7 @@ jobs:
   # API. The real app runs natively on a Mac.
   image:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t household-docs-vault .
@@ -97,6 +97,7 @@ jobs:
   # change that is not carried through to src/api/schema.d.ts fails here.
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     defaults:
       run:
         working-directory: web
@@ -129,6 +130,7 @@ jobs:
   # with replies recorded from the synthetic vault, so no model is called.
   a11y:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web
@@ -148,6 +150,7 @@ jobs:
           PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
   secrets-scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:

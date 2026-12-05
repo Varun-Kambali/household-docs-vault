@@ -41,10 +41,11 @@ describe('person colours', () => {
   })
 
   test('usePersonMarks reads the people once and adds home', async () => {
-    stubApi(() => ({ body: PEOPLE }))
+    const api = stubApi(() => ({ body: PEOPLE }))
     const { result } = renderHook(() => usePersonMarks())
     await waitFor(() => expect(result.current.get('p1')?.short).toBe('Ravi'))
     expect(result.current.get('home')?.slot).toBeNull()
+    expect(api.calls.filter((call) => call.path === '/v1/people')).toHaveLength(1)
   })
 
   test('with no list yet, only home is known', () => {

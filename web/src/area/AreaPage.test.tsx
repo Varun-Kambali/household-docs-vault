@@ -734,11 +734,11 @@ describe('what else narrows the rows', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  test('says so, and how to see the rest, when the list was cut at its limit', async () => {
+  test('has no cap note: the area list is the whole area, not a search', async () => {
     const many = Array.from({ length: 500 }, (_, i) => row({ document_id: `d${i}` }))
     show('/area/insurance', { rows: many })
     await screen.findByRole('list', { name: 'Documents' })
-    expect(screen.getByText(/first 500 papers/)).toHaveTextContent('Narrow with Who or When')
+    expect(screen.queryByText(/first 500/)).toBeNull()
   })
 
   test('a list under the limit has no such line', async () => {

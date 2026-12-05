@@ -6,10 +6,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { NamedDot } from '../common/Person.tsx'
 import { type PersonMark, usePersonMarks } from '../common/personColour.ts'
+import { reducedMotion } from '../common/reducedMotion.ts'
+import { useToday } from '../common/useToday.ts'
 import { type Column, COLUMNS, type Counts, type TicketData } from './board.ts'
 import { Faces } from './Faces.tsx'
 import { RecentCard } from './RecentCard.tsx'
 import { Summary } from './Summary.tsx'
+import { Icon } from '../app/icons.tsx'
+import { STATUS_ICON } from './statusIcon.ts'
 import { Ticket } from './Ticket.tsx'
 import { useBoard } from './useBoard.ts'
 import { useRecent } from './useRecent.ts'
@@ -17,7 +21,9 @@ import { useTicketFlow } from './useTicketFlow.ts'
 
 const FLASH_MS = 700
 
-function dayWords(now: Date): { day: string; date: string } {
+function dayWords(iso: string): { day: string; date: string } {
+  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number)
+  const now = new Date(y, m - 1, d)
   return {
     day: now.toLocaleDateString('en-GB', { weekday: 'long' }),
     date: now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
@@ -26,8 +32,9 @@ function dayWords(now: Date): { day: string; date: string } {
 
 export function HomePage({ spot, onChanged }: { spot: string | null; onChanged?: () => void }) {
   const marks = usePersonMarks()
-  // The day is read once, when Home opens.
-  const [now] = useState(() => dayWords(new Date()))
+  // The date line follows the Mac's day: it moves on at midnight and when the tab comes back.
+  const today = useToday()
+  const now = dayWords(today)
   const { board, errors, notes, retry, busy } = useBoard()
   const tickets = useTicketFlow(() => onChanged?.())
   const { recent, error: recentError, loading: recentBusy, retry: retryRecent } = useRecent()
@@ -88,10 +95,7 @@ export function HomePage({ spot, onChanged }: { spot: string | null; onChanged?:
 
   const go = useCallback((column: Column) => {
     const target = columns.current.get(column)
-    const calm =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    target?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
+    target?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' })
     setFlash(column)
     clearTimeout(flashTimer.current)
     flashTimer.current = setTimeout(() => setFlash(null), FLASH_MS)
@@ -176,6 +180,9 @@ export function HomePage({ spot, onChanged }: { spot: string | null; onChanged?:
                 aria-labelledby={`home-col-${id}`}
               >
                 <div className="colh">
+                  <span className="colh-ic" aria-hidden="true">
+                    <Icon name={STATUS_ICON[id]} />
+                  </span>
                   <h3 id={`home-col-${id}`} tabIndex={-1}>
                     {title}
                   </h3>

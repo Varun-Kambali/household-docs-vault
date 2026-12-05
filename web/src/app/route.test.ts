@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import { EMPTY_LIST } from '../search/listQuery.ts'
 import { AREAS } from './areas.ts'
-import { hrefFor, parseRoute } from './route.ts'
+import { hrefFor, parseRoute, type Route } from './route.ts'
 
 describe('parseRoute', () => {
   test('/ is Home', () => {
@@ -145,6 +145,29 @@ describe('the person page', () => {
   test('the person address round-trips through hrefFor', () => {
     for (const id of ['p2', 'a b', 'home'])
       expect(parseRoute(hrefFor({ name: 'person', id }), '')).toEqual({ name: 'person', id })
+  })
+
+  test('every screen round-trips through hrefFor', () => {
+    const routes: Route[] = [
+      { name: 'home' },
+      { name: 'inbox' },
+      { name: 'coming' },
+      { name: 'search', q: 'kavita policy' },
+      { name: 'search', q: '', list: { ...EMPTY_LIST, people: ['p1'], role: 'expiry' } },
+      { name: 'area', area: 'insurance' },
+      {
+        name: 'area',
+        area: 'tax',
+        list: { ...EMPTY_LIST, areas: ['tax'], people: ['p2'], from: '2026-01-01' },
+        sort: 'name',
+      },
+      { name: 'doc', id: 'd1', page: 0, lines: null },
+      { name: 'doc', id: 'd1', page: 2, lines: '3-5', field: 'policy_number' },
+    ]
+    for (const route of routes) {
+      const [path = '', search = ''] = hrefFor(route).split('?')
+      expect(parseRoute(path, search ? `?${search}` : '')).toEqual(route)
+    }
   })
 })
 
