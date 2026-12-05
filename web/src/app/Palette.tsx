@@ -8,6 +8,7 @@
 import {
   type CSSProperties,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -58,6 +59,8 @@ export function Palette({
   const [was, setWas] = useState(open)
   const [leaving, setLeaving] = useState(false)
   const [session, setSession] = useState(0)
+  // Stable, so a render of the parent during the exit does not restart the exit timer.
+  const gone = useCallback(() => setLeaving(false), [])
   // Open and close are seen as the props change, so the closing palette can stay for its exit.
   if (open !== was) {
     setWas(open)
@@ -76,7 +79,7 @@ export function Palette({
       origin={origin}
       counts={counts}
       leaving={!open}
-      onGone={() => setLeaving(false)}
+      onGone={gone}
     />
   )
 }

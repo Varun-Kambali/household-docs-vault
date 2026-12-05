@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
 import { leaveMs } from './leaveMs.ts'
 import { Palette } from './Palette.tsx'
+import { AREAS } from './areas.ts'
 import { type Counts, countRows } from './useCounts.ts'
 import { todayIso } from '../coming/dates.ts'
 import { PEOPLE, homeReply, listOut, row, stubApi } from '../test/api.ts'
@@ -175,6 +176,24 @@ describe('opening and closing', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  test('a render of the parent during the exit does not restart the exit timer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false })
+    try {
+      serve()
+      const { rerender } = render(
+        <Palette open onClose={vi.fn<() => void>()} origin={BOX} counts={COUNTS} />,
+      )
+      rerender(<Palette open={false} onClose={vi.fn<() => void>()} origin={BOX} counts={COUNTS} />)
+      expect(screen.getByRole('dialog', { hidden: true })).toBeInTheDocument()
+      act(() => void vi.advanceTimersByTime(leaveMs() - 20))
+      rerender(<Palette open={false} onClose={vi.fn<() => void>()} origin={BOX} counts={COUNTS} />)
+      act(() => void vi.advanceTimersByTime(25))
+      expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('with motion, it starts from the search box and settles in place', async () => {
     serve()
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -237,6 +256,29 @@ describe('what it offers', () => {
     expect(names[3]).toContain('Area · 2')
     expect(names[4]).toContain('Vehicle')
     expect(names).toHaveLength(5)
+  })
+
+  test('lists every area, without a count, while the counts are not known', async () => {
+    serve()
+    mount({ counts: null })
+    const jump = await screen.findByRole('group', { name: 'Jump to' })
+    const names = within(jump)
+      .getAllByRole('option')
+      .map((option) => option.textContent ?? '')
+    expect(names.filter((name) => name.includes('Area'))).toHaveLength(AREAS.length)
+    expect(names.some((name) => /Area · \d/.test(name))).toBe(false)
+    expect(names.some((name) => name.includes('Home papers'))).toBe(false)
+  })
+
+  test('each typed word has to start a word of the label', async () => {
+    serve()
+    const user = userEvent.setup()
+    mount()
+    await screen.findByRole('option', { name: /Ravi's papers/ })
+    await user.type(screen.getByRole('combobox'), 'kavita papers')
+    const jump = screen.getByRole('group', { name: 'Jump to' })
+    expect(within(jump).getAllByRole('option')).toHaveLength(1)
+    expect(within(jump).getByRole('option')).toHaveTextContent("Kavita's papers")
   })
 
   test('typing narrows Jump to by the start of any word', async () => {

@@ -37,14 +37,12 @@ export type Documents =
   | { state: 'error' }
   | { state: 'ready'; items: DocItem[] }
 
-// "kir" finds "Kiran's papers", "pap" every list of papers: the start of any word.
+// "kir" finds "Kiran's papers", "pap" every list of papers: each typed word has to start a word of
+// the label, so "kavita papers" still finds "Kavita's papers".
 export function matches(label: string, text: string): boolean {
-  const wanted = text.trim().toLowerCase()
-  if (wanted === '') return true
-  return label
-    .toLowerCase()
-    .split(/\s+/)
-    .some((word) => word.startsWith(wanted))
+  const wanted = text.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const words = label.toLowerCase().split(/\s+/)
+  return wanted.every((typed) => words.some((word) => word.startsWith(typed)))
 }
 
 type Read = { text: string; rows: RowOut[] | null } // rows null: the read failed
@@ -105,7 +103,8 @@ export function usePalette(text: string, counts: Counts | null) {
       })
     }
     for (const area of AREAS) {
-      const n = counts?.byArea.get(area.id) ?? 0
+      // Counts not read (yet, or the read failed): every area is offered, with no number.
+      const n = counts === null ? null : (counts.byArea.get(area.id) ?? 0)
       if (n === 0 || !matches(area.label, typed)) continue
       found.push({
         kind: 'area',
@@ -113,7 +112,7 @@ export function usePalette(text: string, counts: Counts | null) {
         href: hrefFor({ name: 'area', area: area.id }),
         area,
         label: area.label,
-        hint: `Area · ${n}`,
+        hint: n === null ? 'Area' : `Area · ${n}`,
       })
     }
     return found
