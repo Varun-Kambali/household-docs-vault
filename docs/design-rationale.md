@@ -20,7 +20,7 @@ What follows from the brief:
 
 I write colours as hex in the token file now, because I measure and compare them in tools that read hex, and I keep the OKLCH numbers in my notes. Lightness in OKLCH matches what the eye sees, so I used it to place each pair before I measured it.
 
-- **Brand, forest green `#1F4A3E`:** the Tijori is the Indian family safe, and its door is dark metal. Deep green reads as private, steady and old-fashioned in a good way, and it is far from the blue of every dashboard. It carries actions, selection, links, the wordmark and the citation box. Dark mode lifts it to `#7CC4A6`, lighter and softer, because a deep green is invisible on a dark surface. Brand on the canvas measures 9.27 in light and 8.96 in dark.
+- **Brand, forest green `#1F4A3E`:** the Tijori is the Indian family safe, and its door is dark metal. Deep green reads as private, steady and old-fashioned in a good way, and it is far from the blue of every dashboard. It carries actions, selection, links, the wordmark and the citation box. Dark mode lifts it to `#7CC4A6`, lighter and softer, because a deep green is invisible on a dark surface. Brand on the canvas measures 9.01 in light and 9.52 in dark.
 - **Neutrals:** about 95% of the pixels are background, text and lines, so they matter more than the brand. They are green-grey, so the page reads as one family instead of a grey frame around a green button. In the glass refresh (below) I moved them a step: light canvas `#F2F4F1`, sidebar `#EAEEE9`, raised white, well `#E8ECE7`, border `#D8DED7`, so the white glass has a grey to sit on. Dark mode is now an obsidian: canvas `#0B0E0D`, sidebar `#0F1211`, raised `#151A18`, well `#101413`, with borders drawn as white at 7% instead of a solid grey. A higher layer is still a lighter surface, because a shadow barely shows on dark.
 - **Paper `#F3EEDF`:** the colour of a document thumbnail and of the mark's dial. It stays the same in dark mode, because a scanned page stays white.
 - **Five statuses, each with a mid, an ink and a soft:** needs your answer (amber), due soon (slate blue), expired (red), not on file (grey) and done (green). I used to have one amber meaning "not sure" and one red meaning danger, and the rest was plain text. Home needs to sort papers into these five states at a glance, so each got its own colour. The mid colour fills a chip or an icon, the soft colour is the row or panel behind it, and the ink is the only one used for text, because the mids are too light to read as text (amber 3.21 on the canvas, done green 3.99). Every ink on its soft background is 6.4 or better in light and 8.2 or better in dark. A status is still an icon plus words, never colour alone.
@@ -30,30 +30,30 @@ I write colours as hex in the token file now, because I measure and compare them
 - **Area tiles:** each of twelve areas gets a soft tile and an ink for its icon. I fixed the lightness (tile 0.94, ink 0.45; dark 0.28 and 0.82) and moved only the hue, so the tiles look like one set. I spread the hues away from the status and person hues as far as twelve tiles allow. They are low in chroma and always have an icon and a label, so the tile is never the only signal.
 - **Citation, forest green in both modes:** the box is drawn on the page image, and a scanned page stays white in dark mode. A dark-mode brand colour would be too faint on white, so the citation uses the deep brand in both modes.
 
-**Measured pairs (WCAG 2.x ratios; 4.5 for text, 3 for borders, focus and non-text).** This table was measured on the neutrals before the glass refresh. The refresh changed the canvas, sidebar, well and border, and the dark surfaces, so the pairs that sit on them have moved. The one value I changed because of it is the light faint text, from `#646F68` to `#626D66`: the old one was 4.38:1 on the new well and the new one is 4.51. The pairs that matter for the glass surfaces are in "Glass and motion (December 2026)" below, measured again from real pixels.
+**Measured pairs (WCAG 2.x ratios; 4.5 for text, 3 for borders, focus and non-text).** The light faint text moved from `#646F68` to `#626D66`, because the old value was 4.38:1 on the new well and the new one is 4.51.
 
 | Pair | Light | Dark |
 |---|---|---|
-| Text on canvas | 15.50 | 14.85 |
-| Text on raised | 16.67 | 13.16 |
-| Text on sidebar | 14.47 | n/m |
-| Muted text on canvas | 5.93 | 7.79 |
-| Muted text on sidebar | 5.53 | n/m |
-| Muted text on raised | 6.38 | 6.90 |
-| Faint text on canvas | 4.86 | 5.88 |
-| Faint text on sidebar | 4.54 | 5.57 |
-| Faint text on raised | 5.23 | 5.22 |
-| Brand on canvas | 9.27 | 8.96 |
-| Brand on raised | n/m | 7.94 |
+| Text on canvas | 15.07 | 15.78 |
+| Text on raised | 16.67 | 14.32 |
+| Text on sidebar | 14.21 | n/m |
+| Muted text on canvas | 5.76 | 8.27 |
+| Muted text on sidebar | 5.44 | n/m |
+| Muted text on raised | 6.38 | 7.51 |
+| Faint text on canvas | 4.87 | 6.25 |
+| Faint text on sidebar | 4.59 | 6.07 |
+| Faint text on raised | 5.39 | 5.68 |
+| Brand on canvas | 9.01 | 9.52 |
+| Brand on raised | n/m | 8.64 |
 | Text on a brand button | 9.68 | 8.75 |
 | Text on a hovered brand button | 11.78 | 10.31 |
-| Brand on the selected row | 7.98 | n/m |
-| Text on the selected row | 13.35 | n/m |
-| Focus ring on canvas | 6.32 | 10.30 |
-| Focus ring on sidebar | 5.90 | n/m |
-| Focus ring on raised | 6.80 | 9.13 |
-| Control border on canvas | 3.47 | 3.91 |
-| Control border on raised | 3.73 | 3.47 |
+| Brand on the current row (the raised chip) | 9.97 | 8.64 |
+| Text on the current row (the raised chip) | 16.67 | 14.32 |
+| Focus ring on canvas | 6.15 | 10.94 |
+| Focus ring on sidebar | 5.80 | n/m |
+| Focus ring on raised | 6.80 | 9.93 |
+| Control border on canvas | 3.37 | 4.15 |
+| Control border on raised | 3.73 | 3.77 |
 | Answer ink on its soft | 6.42 | 9.60 |
 | Due ink on its soft | 7.81 | 9.79 |
 | Expired ink on its soft | 7.06 | 8.25 |
@@ -61,13 +61,13 @@ I write colours as hex in the token file now, because I measure and compare them
 | Done ink on its soft | 6.51 | 9.52 |
 | Person colours on raised, light (slots 1 to 6) | 8.25, 8.30, 5.27, 5.53, 8.47, 4.80 | |
 | Person colours on paper, light (pins; slots 1 to 6) | 7.11, 7.16, 4.55, 4.77, 7.30, 4.14 | |
-| Person colours on canvas, dark (slots 1 to 6) | | 8.97, 8.70, 6.13, 6.92, 6.96, 9.01 |
-| Person colours on raised, dark (slots 1 to 6) | | 7.95, 7.71, 5.43, 6.13, 6.17, 7.99 |
+| Person colours on canvas, dark (slots 1 to 6) | | 9.53, 9.24, 6.51, 7.35, 7.40, 9.58 |
+| Person colours on raised, dark (slots 1 to 6) | | 8.65, 8.39, 5.91, 6.67, 6.71, 8.70 |
 | Initial on a face (white on deep; near-black on lite) | 4.80 or better | 6.13 or better |
 
 n/m: not measured, because the pair does not occur in that theme.
 
-Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for borders with a small margin (3.47 in both themes on the surface a field sits on). The area tile pairs (icon ink on tile) are in the table below.
+Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for borders with a small margin: 3.37 in light on the canvas and 3.77 in dark on the raised surface. The area tile pairs (icon ink on tile) are in the table below.
 
 | Area | Ink on tile, light | Ink on tile, dark |
 |---|---|---|
