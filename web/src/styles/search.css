@@ -46,7 +46,6 @@
   white-space: nowrap;
 }
 
-.search-page .finder-type,
 .search-page .finder-fields strong,
 .search-page .finder-row strong {
   font-weight: var(--weight-strong);

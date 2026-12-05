@@ -53,12 +53,6 @@
   }
 }
 
-.brand-line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .wordmark {
   font-family: var(--font-serif);
   font-size: var(--text-heading);

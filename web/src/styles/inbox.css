@@ -353,18 +353,6 @@
     display: none;
   }
 
-  .inbox-screen .activity-day + .activity-day {
-    margin-block-start: var(--space-4);
-  }
-
-  .inbox-screen .activity-day > h3 {
-    padding: var(--space-2) var(--space-3);
-    color: var(--color-text-muted);
-    font-size: var(--text-caption);
-    line-height: var(--text-caption-line);
-    font-weight: var(--weight-strong);
-  }
-
   .inbox-screen .activity-row {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-1) var(--space-3);

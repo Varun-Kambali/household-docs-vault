@@ -244,11 +244,6 @@
   color: var(--color-text-muted);
 }
 
-.home .home-refusal {
-  margin-block-end: var(--space-3);
-  color: var(--color-danger);
-}
-
 /* The board */
 
 .home .board {
