@@ -14,7 +14,8 @@ import { go } from './go.ts'
 import type { Act, Line, Side } from './useTicketActions.ts'
 import { useSwipe } from './useSwipe.ts'
 
-const STATUS_ICON: Record<Column, IconName> = {
+const STATUS_ICON: Record<Column | 'open', IconName> = {
+  open: 'doc',
   answer: 'help',
   due: 'clock',
   expired: 'x',
@@ -93,6 +94,8 @@ export function Ticket({
   onLanded: (key: string) => void // the card has finished flying
   onUndo: (ticket: TicketData) => void
 }) {
+  // A paper to open (no nominee found) is not a reminder: it has no Due colour or clock.
+  const kind = ticket.open === true ? 'open' : ticket.column
   const locked = ticket.column === 'answer' && ticket.title === LOCKED_TITLE
   const inbox = hrefFor({ name: 'inbox' })
   const paperHref =
@@ -146,7 +149,7 @@ export function Ticket({
   return (
     <li
       ref={slot}
-      className={`slot tk-${ticket.column}`}
+      className={`slot tk-${kind}`}
       data-ticket={ticket.key}
       data-dim={dim || undefined}
       data-closing={line?.closing || undefined}
@@ -218,7 +221,7 @@ export function Ticket({
                 </p>
               )}
               <p className="stt">
-                <Icon name={STATUS_ICON[ticket.column]} />
+                <Icon name={STATUS_ICON[kind]} />
                 {ticket.status}
               </p>
               <div className="act">

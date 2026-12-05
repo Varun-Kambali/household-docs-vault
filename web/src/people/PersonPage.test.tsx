@@ -463,6 +463,14 @@ describe('no nominee found', () => {
     expect(within(ticket).queryByRole('button')).toBeNull()
   })
 
+  test('is not styled as a due reminder', async () => {
+    show('p1')
+    const section = await screen.findByRole('region', { name: 'Needs attention' })
+    const ticket = (await within(section).findByText('No nominee found')).closest('li')!
+    expect(ticket).toHaveClass('tk-open')
+    expect(ticket).not.toHaveClass('tk-due')
+  })
+
   test('the card says it too', async () => {
     show('p1')
     const insurance = await screen.findByRole('region', { name: 'Insurance' })

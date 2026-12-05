@@ -338,6 +338,11 @@
   color: var(--color-missing-ink);
 }
 
+/* A paper to open (no nominee found) belongs to no column, so it takes no column's colour. */
+.home .tk-open .stt {
+  color: var(--color-text-muted);
+}
+
 .home .col ul {
   display: grid;
   gap: var(--space-3);
