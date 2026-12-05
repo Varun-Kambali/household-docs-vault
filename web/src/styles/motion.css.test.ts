@@ -32,11 +32,11 @@ function namedProperties(file: string): string[] {
   const css = readFileSync(join(dir, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const named: string[] = []
   for (const match of css.matchAll(/(?<![\w-])(transition(?:-property)?)\s*:\s*([^;}]+)/g)) {
-    for (const item of splitList(match[2])) {
+    for (const item of splitList(match[2]!)) {
       const words = item.split(/\s+/)
-      if (match[1] === 'transition-property') named.push(words[0])
+      if (match[1] === 'transition-property') named.push(words[0]!)
       else if (words[0] === 'visibility' && words[1] === '0s') continue
-      else named.push(words[0])
+      else named.push(words[0]!)
     }
   }
   return named

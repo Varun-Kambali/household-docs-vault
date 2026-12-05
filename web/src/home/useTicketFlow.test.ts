@@ -26,11 +26,12 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-const calm = (matches: boolean): void =>
+const calm = (matches: boolean): void => {
   vi.stubGlobal(
     'matchMedia',
     vi.fn<(query: string) => Pick<MediaQueryList, 'matches'>>(() => ({ matches })),
   )
+}
 
 // A box that records what its inline transition was each time it is measured.
 function watch(el: HTMLElement, top: number, seen: string[]): void {
