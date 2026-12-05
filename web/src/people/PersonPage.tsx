@@ -227,6 +227,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
                 problem={tickets.problems.get(ticket.key)}
                 flung={tickets.flung.get(ticket.key)}
                 onAct={tickets.act}
+                onLanded={tickets.landed}
                 onUndo={tickets.undo}
               />
             ))}
