@@ -404,7 +404,9 @@ describe('the button path leaves like the swipe', () => {
   })
 
   test('Not needed flings left while the checklist is being saved', async () => {
-    const held1 = await held((call) => call.path === '/v1/settings/checklist' && call.method === 'PUT')
+    const held1 = await held(
+      (call) => call.path === '/v1/settings/checklist' && call.method === 'PUT',
+    )
     const card = cardOf('Not needed: PAN card')
     await held1.user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
     await pass()
@@ -630,6 +632,21 @@ describe('the space closes by transform alone', () => {
     expect(below.style.transition).toBe('')
     expect(paper).not.toBeInTheDocument()
     vi.restoreAllMocks()
+  })
+})
+
+describe('reduced motion closes the space at once', () => {
+  test('the line goes with the end of its four seconds, without the 240 ms close', async () => {
+    const { user } = await open()
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => Pick<MediaQueryList, 'matches'>>(() => ({ matches: true })),
+    )
+    const paper = ticket('Renew passport')
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass(4001)
+    expect(paper).not.toBeInTheDocument()
+    vi.unstubAllGlobals()
   })
 })
 

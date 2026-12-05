@@ -554,19 +554,3 @@
     );
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .glide,
-  .chev .ic,
-  .pin,
-  .pin-row .n,
-  .toolbar::before,
-  .tool-title,
-  .it.sub,
-  .it.sub .go,
-  .sidebar,
-  .scrim {
-    transition: none;
-    animation: none;
-  }
-}

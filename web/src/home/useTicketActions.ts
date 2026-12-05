@@ -10,10 +10,16 @@ import { api } from '../api/client.ts'
 import type { ChecklistOut } from '../api/types.ts'
 import { addDays, todayIso } from '../coming/dates.ts'
 import { formatDate } from '../common/format.ts'
+import { reducedMotion } from '../common/reducedMotion.ts'
 import type { TicketData } from './board.ts'
 
 export const LINE_MS = 4000 // how long the line stays, with Undo
 export const CLOSE_MS = 240 // the space closing: the same as --dur-short
+
+// With reduced motion nothing fades or slides, so there is no close to wait for.
+function closeMs(): number {
+  return reducedMotion() ? 0 : CLOSE_MS
+}
 export const SNOOZE_DAYS = 7
 
 export type Act = 'done' | 'snooze' | 'unneeded'
@@ -137,7 +143,7 @@ export function useTicketActions(options: {
               next.delete(key)
               return next
             })
-          }, CLOSE_MS),
+          }, closeMs()),
         )
       }, LINE_MS),
     )

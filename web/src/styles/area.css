@@ -465,12 +465,3 @@
 .area-page.home .file:focus-visible {
   outline-offset: var(--outline-inset);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .area-page .area-item,
-  .area-page.home .file-item,
-  .area-page .vbtn,
-  .area-page .chip {
-    transition: none;
-  }
-}

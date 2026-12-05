@@ -184,10 +184,3 @@
     display: none;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .pal-row,
-  .pal-scrim {
-    animation: none;
-  }
-}

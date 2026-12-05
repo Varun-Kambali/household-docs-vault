@@ -156,12 +156,6 @@
   transform: rotate(90deg);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .person-page .pp-chev {
-    transition: none;
-  }
-}
-
 .person-page .pp-dl {
   display: grid;
   gap: var(--space-1);
