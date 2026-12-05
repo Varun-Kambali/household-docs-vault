@@ -155,17 +155,20 @@ def custom_key(document_id: str, due: date, custom_id: int) -> str:
 def reminders(store: Store, today: date, settings: ReminderSettings) -> list[Reminder]:
     """Every reminder due to show: its fire day is on or before today plus the horizon, and its
     due date is at most 30 days past. Done ones are dropped, snoozed ones until their day."""
-    return _scan(store, today, settings)[0]
+    return scan(store, today, settings)[0]
 
 
 def handled_documents(store: Store, today: date, settings: ReminderSettings) -> set[str]:
     """The documents with a reminder that would be listed but was marked done or snoozed to a
     later day. The home board uses it so a paper that was dealt with does not come back as an
     expired one."""
-    return _scan(store, today, settings)[1]
+    return scan(store, today, settings)[1]
 
 
-def _scan(store: Store, today: date, settings: ReminderSettings) -> tuple[list[Reminder], set[str]]:
+def scan(store: Store, today: date, settings: ReminderSettings) -> tuple[list[Reminder], set[str]]:
+    """One pass over the documents: the reminders to list, and the documents whose reminder was
+    marked done or snoozed to a later day. A handled paper stays handled at any age, so one dealt
+    with more than 30 days past its due date does not come back on Home as an expired paper."""
     states = store.reminder_states()
     horizon = today + timedelta(days=settings.horizon_days)
     oldest = today - timedelta(days=PAST_DAYS)
@@ -214,9 +217,11 @@ def _scan(store: Store, today: date, settings: ReminderSettings) -> tuple[list[R
                     continue
                 for due, part in rule_dues(rule, doc):
                     key = f"{doc.id}:{rule.name}:{part or ''}:{due.isoformat()}"
-                    if due < oldest and not back_from_snooze(key):
-                        continue
                     fire = fire_for(due, leads)
+                    if due < oldest and not back_from_snooze(key):
+                        if fire is not None and hidden(key):
+                            handled.add(doc.id)
+                        continue
                     if fire is not None and hidden(key):
                         handled.add(doc.id)
                     elif fire is not None:
@@ -229,9 +234,11 @@ def _scan(store: Store, today: date, settings: ReminderSettings) -> tuple[list[R
                         )  # fmt: skip
     for c in store.custom_reminders():
         key = custom_key(c.document_id, c.due, c.id)
-        if (c.due >= oldest or back_from_snooze(key)) and c.due <= horizon:
+        if c.due <= horizon:
             if hidden(key):
                 handled.add(c.document_id)
+                continue
+            if c.due < oldest and not back_from_snooze(key):
                 continue
             found.append(
                 Reminder(key, "custom", c.document_id, _people(store, c.document_id), c.title,

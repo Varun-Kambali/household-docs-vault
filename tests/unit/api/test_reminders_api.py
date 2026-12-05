@@ -295,3 +295,39 @@ def test_coming_up_names_the_documents_whose_reminder_was_handled(client):
     # snoozed to a later day counts; once that day comes the reminder is listed again
     client.post(f"/v1/reminders/{key}/snooze", json={"until": "2026-11-25"})
     assert coming(client)["handled_documents"] == [HEALTH]
+
+
+OLD = "2026-09-30"  # 51 days before the clock, past the 30-day cut
+OLD_KEY = f"old1:policy_renewal::{OLD}"
+
+
+@pytest.fixture
+def old_policy(store):
+    add_doc(store, "old1", "health_policy", {"end_date": OLD}, ["x"])
+    return store
+
+
+def test_a_paper_marked_done_stays_handled_past_the_thirty_day_cut(client, old_policy):
+    assert "old1" not in coming(client)["handled_documents"]  # not done, past the cut: not handled
+    old_policy.set_reminder_state(OLD_KEY, "done", None)
+    assert "old1" in coming(client)["handled_documents"]
+    assert OLD_KEY not in [r["key"] for r in coming(client)["reminders"]]
+
+
+def test_a_paper_snoozed_across_the_cut_stays_handled(client, old_policy):
+    old_policy.set_reminder_state(OLD_KEY, "snoozed", date(2026, 11, 27))
+    assert "old1" in coming(client)["handled_documents"]
+    old_policy.set_reminder_state(OLD_KEY, "snoozed", date(2026, 11, 19))  # its day has passed
+    body = coming(client)  # back from its snooze: listed again, so not handled
+    assert OLD_KEY in [r["key"] for r in body["reminders"]]
+    assert "old1" not in body["handled_documents"]
+
+
+def test_a_custom_reminder_past_the_cut_follows_the_same_rule(client, old_policy):
+    cid = old_policy.add_custom_reminder("old1", date(2026, 10, 1), "Old")
+    key = f"old1:custom::2026-10-01:c{cid}"
+    assert "old1" not in coming(client)["handled_documents"]
+    old_policy.set_reminder_state(key, "done", None)
+    assert "old1" in coming(client)["handled_documents"]
+    old_policy.set_reminder_state(key, "snoozed", date(2026, 11, 27))
+    assert "old1" in coming(client)["handled_documents"]
