@@ -84,7 +84,8 @@
   --glass: rgb(255 255 255 / 0.58);
   --glass-line: rgb(23 32 28 / 0.1);
   --glass-field: rgb(255 255 255 / 0.5);
-  /* What shows through the glass is dimmed in dark, so a bright scan cannot wash the text out. */
+  /* Dims what is behind the floating glass (the toolbar and the column heads), so text stays
+     readable over any page. */
   --glass-dim: brightness(1);
   /* The palette floats above everything, so it casts a long shadow; its edge is the border colour. */
   --shadow-palette: 0 24px 60px rgb(10 20 15 / 0.28), 0 0 0 1px var(--color-border);

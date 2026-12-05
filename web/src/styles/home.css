@@ -146,8 +146,8 @@
   box-shadow:
     0 0 0 1px var(--glass-line),
     var(--shadow);
-  -webkit-backdrop-filter: blur(var(--blur-summary)) saturate(1.5) var(--glass-dim);
-  backdrop-filter: blur(var(--blur-summary)) saturate(1.5) var(--glass-dim);
+  -webkit-backdrop-filter: blur(var(--blur-summary)) saturate(1.5);
+  backdrop-filter: blur(var(--blur-summary)) saturate(1.5);
 }
 
 .home .sumt {
