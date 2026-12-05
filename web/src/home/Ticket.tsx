@@ -88,7 +88,7 @@ export function Ticket({
   busy: boolean // an action or an Undo is on its way
   problem: string | undefined // what went wrong with the last one
   flung: Side | undefined // a swipe or a button press is on its way
-  onAct: (ticket: TicketData, kind: Act, who: string, side: Side | null) => void
+  onAct: (ticket: TicketData, kind: Act, who: string, side: Side) => void
   onUndo: (ticket: TicketData) => void
 }) {
   const locked = ticket.column === 'answer' && ticket.title === LOCKED_TITLE

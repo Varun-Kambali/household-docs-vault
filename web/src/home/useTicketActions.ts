@@ -17,7 +17,7 @@ export const CLOSE_MS = 240 // the space closing: the same as --dur-short
 export const SNOOZE_DAYS = 7
 
 export type Act = 'done' | 'snooze' | 'unneeded'
-export type Side = 'left' | 'right' // which way a swipe flung the ticket
+export type Side = 'left' | 'right' // which way a swipe or a button flung the ticket
 
 export type Line = {
   kind: Act
@@ -148,11 +148,11 @@ export function useTicketActions(options: {
   }, [startTimer])
 
   const act = useCallback(
-    async (ticket: TicketData, kind: Act, who: string, side: Side | null): Promise<void> => {
+    async (ticket: TicketData, kind: Act, who: string, side: Side): Promise<void> => {
       const { key } = ticket
       if (!hold(key)) return
       drop(setProblems, key)
-      if (side !== null) put(setFlung, key, side)
+      put(setFlung, key, side)
       const today = todayIso()
       let restore: Restore | null = null
       let until = ''
