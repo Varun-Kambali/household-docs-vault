@@ -169,6 +169,13 @@ describe('tokens.css', () => {
     expect(light('--opacity-disabled')).toBe('0.55')
   })
 
+  test('the focus ring on the page image is fixed, the same in both themes', () => {
+    expect(light('--color-focus-on-page')).toBe('#2B6553')
+    expect(dark('--color-focus-on-page')).toBe(light('--color-focus-on-page'))
+    expect(darkBlock.has('--color-focus-on-page')).toBe(false)
+    expect(light('--color-focus-on-page')).toBe(light('--color-focus')) // the light focus colour
+  })
+
   test('the wordmark face, the switch icon and the press keep their values', () => {
     expect(light('--font-serif')).toBe("ui-serif, 'New York', Georgia, serif")
     expect(light('--tracking-wordmark')).toBe('-0.005em')

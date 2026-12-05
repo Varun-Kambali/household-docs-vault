@@ -109,6 +109,9 @@
   /* The citation box is drawn on the page image, which stays light in dark mode. */
   --color-cite: #1f4a3e;
   --color-cite-fill: rgb(31 74 62 / 0.14);
+  /* The focus ring on the page image, which stays light in both themes: the light focus colour,
+     fixed, so a dark theme's pale ring is not set on white. */
+  --color-focus-on-page: #2b6553;
 
   /* The veil behind the sidebar sheet on a phone. */
   --color-scrim: rgb(23 32 28 / 0.4);
