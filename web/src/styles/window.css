@@ -335,23 +335,15 @@
   align-items: center;
   gap: var(--space-3);
   height: var(--toolbar-height);
+  margin: var(--space-2) var(--space-3) 0;
   padding: 0 var(--space-4);
-}
-
-/* The hairline and the raised background fade in under the content, once it scrolls beneath. */
-.toolbar::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-under);
-  background: var(--color-raised);
-  border-block-end: 1px solid var(--color-border);
-  opacity: 0;
-  transition: opacity var(--dur-short) var(--ease);
-}
-
-.toolbar[data-scrolled='true']::before {
-  opacity: 1;
+  border-radius: var(--radius-panel);
+  /* A floating island of frosted glass over whatever scrolls beneath. The 1.4 saturate keeps
+     the colours behind it from going grey in the blur. */
+  background: var(--glass);
+  box-shadow: 0 0 0 1px var(--glass-line);
+  -webkit-backdrop-filter: blur(var(--blur-toolbar)) saturate(1.4);
+  backdrop-filter: blur(var(--blur-toolbar)) saturate(1.4);
 }
 
 .tool-history {
@@ -414,9 +406,9 @@
   height: var(--control-compact);
   margin-inline-start: auto;
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-control-border);
+  border: 1px solid var(--glass-line);
   border-radius: var(--radius-control);
-  background: var(--color-raised);
+  background: var(--glass-field);
   color: var(--color-text-muted);
   font: inherit;
   text-align: start;
@@ -429,7 +421,7 @@
 
 .tool-search kbd {
   padding: 0 var(--space-1);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--glass-line);
   border-radius: var(--radius-control);
   color: var(--color-text-faint);
   font-family: var(--font-mono);
@@ -557,5 +549,12 @@
     inset-inline-end: calc(
       var(--hit-target) + var(--space-2) + var(--count-width) + var(--space-2)
     );
+  }
+}
+
+/* No backdrop blur: the toolbar falls back to the solid raised colour. */
+@supports not (backdrop-filter: blur(1px)) {
+  .toolbar {
+    background: var(--color-raised);
   }
 }
