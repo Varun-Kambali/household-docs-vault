@@ -14,6 +14,7 @@ import {
   type Reply,
 } from '../test/api.ts'
 import { HomePage } from './HomePage.tsx'
+import { FLIGHT_MS } from './useTicketActions.ts'
 
 // Home runs on 2026-11-29. Once the board has drawn, the timers are faked too, so four seconds
 // can pass in a test without waiting.
@@ -364,6 +365,143 @@ describe('swipe', () => {
   })
 })
 
+describe('a ticket leaves when its answer has arrived', () => {
+  // jsdom loads no stylesheet, so the card is given the transition the real one has.
+  let sheet: HTMLStyleElement
+  beforeEach(() => {
+    sheet = document.createElement('style')
+    sheet.textContent = '.home .tk { transition-duration: 240ms; }'
+    document.head.append(sheet)
+  })
+  afterEach(() => {
+    sheet.remove()
+    vi.unstubAllGlobals()
+  })
+
+  // The answer to the action is held until the test lets it go.
+  async function held(match: (call: Call) => boolean) {
+    let answer: (reply: Reply) => void = () => undefined
+    const opened = await open({
+      extra: (call) =>
+        match(call)
+          ? new Promise<Reply>((resolve) => {
+              answer = resolve
+            })
+          : undefined,
+    })
+    return { ...opened, answer: (reply: Reply) => answer(reply) }
+  }
+  const cardOf = (name: string) => screen.getByRole('button', { name }).closest('.tk')!
+  const landed = (card: Element) => {
+    const event = new Event('transitionend', { bubbles: true })
+    Object.assign(event, { propertyName: 'transform' })
+    act(() => {
+      card.dispatchEvent(event)
+    })
+  }
+
+  test('while the answer is on its way the card stays put and the focused button stays visible', async () => {
+    const pending = await held((call) => call.path === '/v1/reminders/k2/done')
+    const button = screen.getByRole('button', { name: 'Done: Renew passport' })
+    const card = cardOf('Done: Renew passport')
+    button.focus()
+    await pending.user.keyboard('{Enter}')
+    await pass()
+    expect(card).not.toHaveAttribute('data-fling')
+    expect(card).not.toHaveAttribute('hidden')
+    expect(button).toBeVisible()
+    expect(button).toHaveFocus()
+  })
+
+  test.each([
+    ['Done: Renew passport', 'right'],
+    ['Snooze: Renew vehicle insurance', 'left'],
+  ])(
+    '%s flings when the answer arrives, and shows its line once the fling has ended',
+    async (name, side) => {
+      const { user } = await open()
+      const card = cardOf(name)
+      await user.click(screen.getByRole('button', { name }))
+      await pass()
+      expect(card).toHaveAttribute('data-fling', side)
+      expect(card).not.toHaveAttribute('hidden')
+      expect(ticket(name.split(': ')[1]!).querySelector('.stamp')).toBeNull()
+      landed(card)
+      await pass()
+      expect(card).toHaveAttribute('hidden')
+      expect(ticket(name.split(': ')[1]!).querySelector('.stamp')).not.toBeNull()
+    },
+  )
+
+  test('Not needed flings left when the checklist is saved, then shows its line', async () => {
+    const { user } = await open()
+    const card = cardOf('Not needed: PAN card')
+    await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
+    await pass()
+    expect(card).toHaveAttribute('data-fling', 'left')
+    expect(card).not.toHaveAttribute('hidden')
+    landed(card)
+    await pass()
+    expect(card).toHaveAttribute('hidden')
+    expect(screen.getByRole('button', { name: 'Undo: PAN card' })).toBeVisible()
+  })
+
+  test('with reduced motion there is no fling and the line shows as soon as the answer arrives', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => Pick<MediaQueryList, 'matches'>>(() => ({ matches: true })),
+    )
+    const { user } = await open()
+    const card = cardOf('Done: Renew passport')
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass()
+    expect(card).not.toHaveAttribute('data-fling')
+    expect(card).toHaveAttribute('hidden')
+    expect(ticket('Renew passport').querySelector('.stamp')).toHaveTextContent('DONE')
+  })
+
+  test('a swipe flings on release and its line shows once the answer is in and the fling has ended', async () => {
+    const pending = await held((call) => call.path === '/v1/reminders/k2/done')
+    const card = cardOf('Done: Renew passport')
+    fireEvent.pointerDown(card, { pointerId: 1, button: 0, clientX: 100 })
+    fireEvent.pointerMove(card, { pointerId: 1, clientX: 260 })
+    fireEvent.pointerUp(card, { pointerId: 1, clientX: 260 })
+    await pass()
+    expect(card).toHaveAttribute('data-fling', 'right') // on release, before any answer
+    landed(card) // the fling ended first
+    await pass()
+    expect(card).not.toHaveAttribute('hidden') // the answer is still on its way
+    pending.answer({ status: 204 })
+    await pass()
+    expect(card).toHaveAttribute('hidden')
+    expect(ticket('Renew passport').querySelector('.stamp')).toHaveTextContent('DONE')
+  })
+
+  test('a fling whose end event never comes does not hold the line back for ever', async () => {
+    const { user } = await open()
+    const card = cardOf('Done: Renew passport')
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass()
+    expect(card).not.toHaveAttribute('hidden')
+    await pass(FLIGHT_MS)
+    expect(card).toHaveAttribute('hidden')
+    expect(ticket('Renew passport').querySelector('.stamp')).toHaveTextContent('DONE')
+  })
+
+  test('a failed request leaves the card where it was, with its error', async () => {
+    const pending = await held((call) => call.path === '/v1/reminders/k2/done')
+    const card = cardOf('Done: Renew passport')
+    await pending.user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    pending.answer({ status: 500, body: { detail: 'The reminder could not be saved.' } })
+    await pass()
+    expect(card).not.toHaveAttribute('data-fling')
+    expect(card).not.toHaveAttribute('hidden')
+    expect(within(ticket('Renew passport')).getByRole('alert')).toHaveTextContent(
+      'The reminder could not be saved.',
+    )
+  })
+})
+
 describe('when it goes wrong', () => {
   test('a failed action puts the ticket back and says what went wrong next to that ticket, not above the board', async () => {
     let tries = 0
@@ -551,6 +689,7 @@ describe('the space closes by transform alone', () => {
       return rect(this === below ? 200 : this === paper ? 80 : 0)
     })
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass() // the answer is in and the card has landed
     await pass(4100)
     expect(below.style.transition).toBe('')
     await pass(300)
@@ -579,6 +718,21 @@ describe('the space closes by transform alone', () => {
     expect(below.style.transition).toBe('')
     expect(paper).not.toBeInTheDocument()
     vi.restoreAllMocks()
+  })
+})
+
+describe('reduced motion closes the space at once', () => {
+  test('the line goes with the end of its four seconds, without the 240 ms close', async () => {
+    const { user } = await open()
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => Pick<MediaQueryList, 'matches'>>(() => ({ matches: true })),
+    )
+    const paper = ticket('Renew passport')
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass(4001)
+    expect(paper).not.toBeInTheDocument()
+    vi.unstubAllGlobals()
   })
 })
 
@@ -619,6 +773,7 @@ describe('edges of the actions', () => {
   test('Undo does nothing once the line has started to close', async () => {
     const { api } = await open()
     fireEvent.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass() // the answer is in and the card has landed
     await pass(4100)
     expect(ticket('Renew passport')).toHaveAttribute('data-closing')
     fireEvent.click(screen.getByRole('button', { name: 'Undo: Renew passport' }))

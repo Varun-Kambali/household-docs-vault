@@ -158,6 +158,23 @@ describe('opening and closing', () => {
     expect(screen.getByRole('dialog').style.transform).toBe('')
   })
 
+  test('reduced motion closes it at once, without waiting for an exit', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({
+        matches: true,
+        addEventListener: vi.fn<() => void>(),
+        removeEventListener: vi.fn<() => void>(),
+      })),
+    )
+    serve()
+    const props = { onClose: vi.fn<() => void>(), origin: BOX, counts: COUNTS }
+    const { rerender } = render(<Palette open {...props} />)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    rerender(<Palette open={false} {...props} />)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   test('with motion, it starts from the search box and settles in place', async () => {
     serve()
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({

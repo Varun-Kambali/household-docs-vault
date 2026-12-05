@@ -26,18 +26,55 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+const calm = (matches: boolean): void => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn<(query: string) => Pick<MediaQueryList, 'matches'>>(() => ({ matches })),
+  )
+}
+
+// A box that records what its inline transition was each time it is measured.
+function watch(el: HTMLElement, top: number, seen: string[]): void {
+  el.getBoundingClientRect = () => {
+    seen.push(el.style.transition)
+    return {
+      left: 0,
+      top,
+      width: 10,
+      height: 10,
+      right: 10,
+      bottom: top + 10,
+      x: 0,
+      y: top,
+    } as DOMRect
+  }
+}
+
 describe('measuring the tickets below a slot', () => {
-  test('ignores a slide that is still running on them', () => {
-    const { next } = mount()
-    next.style.transform = 'translate(0px, 30px)'
-    const below = measureBelow('a')
-    expect(below?.from[0]?.top).toBe(100)
-    expect(next.style.transform).toBe('translate(0px, 30px)') // left as it was
+  test('stops a slide that is running on them while it measures, then lets it go on', () => {
+    calm(false)
+    const { slot, next } = mount()
+    const first = measureBelow('a')!
+    slot.remove()
+    place(next, 60)
+    slideUp(first) // the slide the code itself starts: an inline transition, no inline transform
+    const running = next.style.transition
+    expect(running).toContain('transform')
+    document.body.innerHTML = `<div class="home"><ul>
+      <li data-ticket="c"></li><li data-ticket="b"></li></ul></div>`
+    const again = document.querySelector<HTMLElement>('[data-ticket="b"]')!
+    again.style.transition = running
+    const seen: string[] = []
+    watch(again, 100, seen)
+    expect(measureBelow('c')?.from[0]?.top).toBe(100)
+    expect(seen).toEqual(['none']) // measured with its transition off
+    expect(again.style.transition).toBe(running) // and put back
   })
 })
 
 describe('sliding up', () => {
   test('starts from where the ticket was and clears its transition only when its own transform ends', () => {
+    calm(false)
     const { slot, next } = mount()
     const below = measureBelow('a')!
     slot.remove()
@@ -60,12 +97,36 @@ describe('sliding up', () => {
     expect(next.style.transition).toBe('')
   })
 
-  test('a second removal during a slide measures the new place without the running transform', () => {
-    const { next } = mount()
-    next.style.transform = 'translate(0px, 10px)' // an earlier slide, still running
-    place(next, 60) // where the layout puts it once the slot has gone
-    slideUp({ moving: [next], from: [{ top: 70, left: 0 } as DOMRect] })
-    // Measured through the old 10px it would read 70: a slide of 30 instead of 40, or none. The layout place is 60.
+  test('a second removal after a slide has started measures the new place and slides again', () => {
+    calm(false)
+    const { slot, next } = mount()
+    slot.remove()
+    place(next, 60)
+    slideUp({ moving: [next], from: [{ top: 100, left: 0 } as DOMRect] }) // the first slide, running
     expect(next.style.transition).toContain('transform')
+    place(next, 20) // a second slot above has gone too: the layout place is now 20
+    // At the forced reflow between the start and the release, the ticket must sit 40 px down.
+    const start: { transform: string; transition: string }[] = []
+    vi.spyOn(document.body, 'offsetHeight', 'get').mockImplementation(() => {
+      start.push({ transform: next.style.transform, transition: next.style.transition })
+      return 0
+    })
+    slideUp({ moving: [next], from: [{ top: 60, left: 0 } as DOMRect] })
+    expect(start).toEqual([{ transform: 'translate(0px, 40px)', transition: 'none' }])
+    expect(next.style.transition).toContain('transform')
+    expect(next.style.transform).toBe('') // released to slide from 60 to 20
+  })
+
+  test('with reduced motion nothing is set, so there is no end to wait for and nothing is left behind', () => {
+    calm(true)
+    const { slot, next } = mount()
+    const below = measureBelow('a')!
+    slot.remove()
+    place(next, 60)
+    const listen = vi.spyOn(next, 'addEventListener')
+    slideUp(below)
+    expect(listen).not.toHaveBeenCalled()
+    expect(next.style.transition).toBe('')
+    expect(next.style.transform).toBe('')
   })
 })

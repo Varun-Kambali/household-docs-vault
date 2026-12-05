@@ -229,6 +229,7 @@ export function HomePage({ spot, onChanged }: { spot: string | null; onChanged?:
                             problem={tickets.problems.get(ticket.key)}
                             flung={tickets.flung.get(ticket.key)}
                             onAct={tickets.act}
+                            onLanded={tickets.landed}
                             onUndo={tickets.undo}
                           />
                         ))}

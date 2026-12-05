@@ -94,9 +94,7 @@
   background: var(--color-raised);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
-  transition:
-    opacity var(--dur-micro) var(--ease),
-    box-shadow var(--dur-micro) var(--ease);
+  transition: opacity var(--dur-micro) var(--ease);
 }
 
 .person-page .file-item:has(.file:hover) {
@@ -156,12 +154,6 @@
 
 .person-page .pp-details[open] .pp-chev {
   transform: rotate(90deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .person-page .pp-chev {
-    transition: none;
-  }
 }
 
 .person-page .pp-dl {

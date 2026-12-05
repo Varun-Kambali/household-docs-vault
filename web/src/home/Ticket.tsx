@@ -68,6 +68,8 @@ function Do({
   )
 }
 
+const FLING_SIDE: Record<Act, Side> = { done: 'right', snooze: 'left', unneeded: 'left' }
+
 export function Ticket({
   ticket,
   owners,
@@ -77,6 +79,7 @@ export function Ticket({
   problem,
   flung,
   onAct,
+  onLanded,
   onUndo,
 }: {
   ticket: TicketData
@@ -85,8 +88,9 @@ export function Ticket({
   line: Line | undefined // what the ticket left behind once it was acted on
   busy: boolean // an action or an Undo is on its way
   problem: string | undefined // what went wrong with the last one
-  flung: Side | undefined // a swipe is on its way
-  onAct: (ticket: TicketData, kind: Act, who: string, side: Side | null) => void
+  flung: Side | undefined // a swipe or a button press is on its way
+  onAct: (ticket: TicketData, kind: Act, who: string, side: Side, swiped: boolean) => void
+  onLanded: (key: string) => void // the card has finished flying
   onUndo: (ticket: TicketData) => void
 }) {
   const locked = ticket.column === 'answer' && ticket.title === LOCKED_TITLE
@@ -97,7 +101,9 @@ export function Ticket({
       : hrefFor({ name: 'doc', id: ticket.documentId, page: 0, lines: null })
   const asksWho = ticket.column === 'answer' && ticket.maybe
   const who = owners[0]?.short ?? 'this person'
-  const act = (kind: Act, side: Side | null = null): void => onAct(ticket, kind, who, side)
+  // A button leaves the way its swipe does: Done to the right, Snooze and Not needed to the left.
+  const act = (kind: Act, swiped = false): void =>
+    onAct(ticket, kind, who, FLING_SIDE[kind], swiped)
 
   // Only a ticket with a reminder swipes. Right is Done, left is Snooze; an expired paper offers
   // Snooze only, so its swipe is left only and the keyboard has everything the swipe has.
@@ -107,13 +113,22 @@ export function Ticket({
   const card = useRef<HTMLDivElement>(null)
   useSwipe(card, {
     enabled: (canLeft || canRight) && !busy && line === undefined,
-    onRight: canRight ? () => act('done', 'right') : undefined,
-    onLeft: canLeft ? () => act('snooze', 'left') : undefined,
+    onRight: canRight ? () => act('done', true) : undefined,
+    onLeft: canLeft ? () => act('snooze', true) : undefined,
   })
 
   // The keyboard follows the ticket: to Undo while its line shows, back to its first button after.
   const undo = useRef<HTMLButtonElement>(null)
   const shown = line !== undefined
+  // The flung card has landed when its transform stops. Where the card has no transition (reduced
+  // motion turns them off), no end event will come, so it has landed at once.
+  useEffect(() => {
+    const el = card.current
+    if (flung === undefined || el === null) return
+    if (!(Number.parseFloat(getComputedStyle(el).transitionDuration) > 0)) onLanded(ticket.key)
+    // Runs when a fling starts; the callback and key do not change what it checks.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
+  }, [flung])
   const had = useRef(false)
   const slot = useRef<HTMLLIElement>(null)
   const said = useId()
@@ -144,7 +159,16 @@ export function Ticket({
               <span className="under-left">Snooze</span>
             </div>
           )}
-          <div className="tk" ref={card} hidden={shown} data-fling={flung}>
+          <div
+            className="tk"
+            ref={card}
+            hidden={shown}
+            data-fling={flung}
+            onTransitionEnd={(event) => {
+              if (event.target === card.current && event.propertyName === 'transform' && flung)
+                onLanded(ticket.key)
+            }}
+          >
             {ticket.column === 'missing' ? (
               <div className="pv miss" aria-hidden="true">
                 <span className="gap">

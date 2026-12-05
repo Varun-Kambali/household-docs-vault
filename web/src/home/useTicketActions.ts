@@ -10,14 +10,21 @@ import { api } from '../api/client.ts'
 import type { ChecklistOut } from '../api/types.ts'
 import { addDays, todayIso } from '../coming/dates.ts'
 import { formatDate } from '../common/format.ts'
+import { reducedMotion } from '../common/reducedMotion.ts'
 import type { TicketData } from './board.ts'
 
 export const LINE_MS = 4000 // how long the line stays, with Undo
+export const FLIGHT_MS = 400 // the longest a fling is waited for: its 240 ms and some slack
 export const CLOSE_MS = 240 // the space closing: the same as --dur-short
+
+// With reduced motion nothing fades or slides, so there is no close to wait for.
+function closeMs(): number {
+  return reducedMotion() ? 0 : CLOSE_MS
+}
 export const SNOOZE_DAYS = 7
 
 export type Act = 'done' | 'snooze' | 'unneeded'
-export type Side = 'left' | 'right' // which way a swipe flung the ticket
+export type Side = 'left' | 'right' // which way a swipe or a button flung the ticket
 
 export type Line = {
   kind: Act
@@ -59,6 +66,12 @@ export function useTicketActions(options: {
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const inFlight = useRef(new Set<string>())
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  // A fling that has ended before the answer is in is remembered; one the answer is waiting on
+  // resolves it. The timer is only a safety net for an end event that never comes.
+  const flown = useRef(new Set<string>())
+  const waiting = useRef(
+    new Map<string, { done: () => void; timer: ReturnType<typeof setTimeout> }>(),
+  )
   // The checklist is one stored value that a write replaces whole. Every change to it reads it
   // fresh and writes it back one at a time, and changes only the one paper, so two tickets (or an
   // Undo and a new action) never undo each other.
@@ -91,10 +104,34 @@ export function useTicketActions(options: {
 
   useEffect(() => {
     const held = timers.current
+    const flights = waiting.current
     return () => {
       for (const timer of held.values()) clearTimeout(timer)
+      for (const { timer } of flights.values()) clearTimeout(timer)
+      flights.clear()
     }
   }, [])
+
+  // The card of a ticket has finished its fling.
+  const landed = useCallback((key: string) => {
+    const flight = waiting.current.get(key)
+    if (flight === undefined) {
+      flown.current.add(key)
+      return
+    }
+    clearTimeout(flight.timer)
+    waiting.current.delete(key)
+    flight.done()
+  }, [])
+  const untilLanded = useCallback(
+    (key: string): Promise<void> =>
+      new Promise((resolve) => {
+        if (flown.current.delete(key)) return resolve()
+        const timer = setTimeout(() => landed(key), FLIGHT_MS)
+        waiting.current.set(key, { done: resolve, timer })
+      }),
+    [landed],
+  )
 
   const hold = useCallback((key: string): boolean => {
     if (inFlight.current.has(key)) return false
@@ -137,7 +174,7 @@ export function useTicketActions(options: {
               next.delete(key)
               return next
             })
-          }, CLOSE_MS),
+          }, closeMs()),
         )
       }, LINE_MS),
     )
@@ -148,11 +185,19 @@ export function useTicketActions(options: {
   }, [startTimer])
 
   const act = useCallback(
-    async (ticket: TicketData, kind: Act, who: string, side: Side | null): Promise<void> => {
+    async (
+      ticket: TicketData,
+      kind: Act,
+      who: string,
+      side: Side,
+      swiped: boolean,
+    ): Promise<void> => {
       const { key } = ticket
       if (!hold(key)) return
       drop(setProblems, key)
-      if (side !== null) put(setFlung, key, side)
+      flown.current.delete(key)
+      // A swipe flings the card as it is let go; a button flings it when the answer arrives.
+      if (swiped && !reducedMotion()) put(setFlung, key, side)
       const today = todayIso()
       let restore: Restore | null = null
       let until = ''
@@ -186,6 +231,11 @@ export function useTicketActions(options: {
         release(key)
         return
       }
+      // The card leaves, then its line shows. With reduced motion there is no fling to wait for.
+      if (!reducedMotion()) {
+        put(setFlung, key, side)
+        await untilLanded(key)
+      }
       const line: Kept = {
         kind,
         closing: false,
@@ -209,7 +259,7 @@ export function useTicketActions(options: {
       startTimer(key)
       latest.current.onChanged()
     },
-    [hold, release, startTimer, changeChecklist],
+    [hold, release, startTimer, changeChecklist, untilLanded],
   )
 
   const undo = useCallback(
@@ -250,5 +300,5 @@ export function useTicketActions(options: {
   )
 
   const lines = new Map([...kept].map(([key, line]) => [key, asLine(line)] as const))
-  return { lines, busy, problems, flung, gone, act, undo }
+  return { lines, busy, problems, flung, gone, act, undo, landed }
 }

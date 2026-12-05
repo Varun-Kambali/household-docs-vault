@@ -1,6 +1,7 @@
 // How a ticket leaves a page: where the keyboard goes, and how the space closes.
 import { useLayoutEffect, useRef } from 'react'
 
+import { reducedMotion } from '../common/reducedMotion.ts'
 import { useTicketActions } from './useTicketActions.ts'
 
 // The first control of the next ticket in the column; with none, the column's heading. It is only
@@ -48,10 +49,8 @@ export function measureBelow(key: string): Below | null {
 }
 
 export function slideUp({ moving, from }: Below): void {
-  const calm =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (calm) return
+  // No slide, so no end to wait for and nothing left behind on the tickets.
+  if (reducedMotion()) return
   const slid: HTMLElement[] = []
   moving.forEach((el, i) => {
     const now = layoutRect(el)

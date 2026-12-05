@@ -42,7 +42,6 @@
   font: inherit;
   border: 1px solid var(--color-control-border);
   border-radius: var(--radius-control);
-  transition: background-color var(--dur-micro) ease-out;
 }
 
 .prompt::placeholder {
@@ -76,7 +75,6 @@
   border: 1px solid var(--color-control-border);
   border-radius: var(--radius-control);
   cursor: pointer;
-  transition: background-color var(--dur-micro) ease-out;
 }
 
 .button::before {
@@ -323,9 +321,7 @@ a.button {
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   cursor: pointer;
-  transition:
-    background-color var(--dur-micro) var(--ease),
-    transform var(--dur-micro) var(--ease);
+  transition: transform var(--dur-micro) var(--ease);
 }
 
 .b:active {
