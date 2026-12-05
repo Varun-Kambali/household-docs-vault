@@ -71,7 +71,7 @@ export function stubApi(handler: (call: Call) => Reply | undefined) {
 // and every person's What we have page with nothing on it. A test that mounts the whole app on Home
 // takes these as its default.
 export function homeReply(call: Call): Reply | undefined {
-  if (call.path === '/v1/coming-up') return { body: { reminders: [], count_due_now: 0 } }
+  if (call.path === '/v1/coming-up') return { body: { reminders: [], count_due_now: 0, handled_documents: [] } }
   if (/^\/v1\/people\/[^/]+\/what-we-have$/.test(call.path)) return { body: { ...summaryEmpty() } }
   return undefined
 }

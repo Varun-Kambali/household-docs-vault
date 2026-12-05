@@ -199,6 +199,7 @@ function comingUp(): object {
   return {
     reminders,
     count_due_now: reminders.filter((r) => (r as { fire: string }).fire <= day(0)).length,
+    handled_documents: [],
   }
 }
 
@@ -299,7 +300,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     }
     if (pathname === '/v1/coming-up') {
       if (scenario === 'comingdown') return send(response, 500, TYPES['.json']!, refusal)
-      const none = { reminders: [], count_due_now: 0 }
+      const none = { reminders: [], count_due_now: 0, handled_documents: [] }
       return send(
         response,
         200,
