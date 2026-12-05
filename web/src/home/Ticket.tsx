@@ -127,7 +127,7 @@ export function Ticket({
     if (flung === undefined || el === null) return
     if (!(Number.parseFloat(getComputedStyle(el).transitionDuration) > 0)) onLanded(ticket.key)
     // Runs when a fling starts; the callback and key do not change what it checks.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [flung])
   const had = useRef(false)
   const slot = useRef<HTMLLIElement>(null)
