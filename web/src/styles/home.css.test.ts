@@ -55,3 +55,13 @@ test("Home's header wraps, so a phone with six faces of 44 px does not scroll si
   const rule = /\.home \.home-top \{([^}]*)\}/.exec(css)![1]!
   expect(rule).toContain('flex-wrap: wrap')
 })
+
+// The phone block of a stylesheet: from its 47.5rem query to the end of the file.
+const phoneBlock = css.slice(css.indexOf('@media (max-width: 47.5rem)'))
+
+test('on a phone, Undo on a ticket line and Show everyone are 44 px tall', () => {
+  const rule = /\.home \.left \.u,\s*\.home \.lnk \{([^}]*)\}/.exec(phoneBlock)![1]!
+  expect(rule).toContain('min-height: var(--hit-target)')
+  expect(rule).toContain('display: inline-flex')
+  expect(rule).toContain('align-items: center')
+})

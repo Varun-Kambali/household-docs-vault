@@ -170,6 +170,10 @@
 }
 
 @media (max-width: 47.5rem) {
+  .pal-row {
+    min-height: var(--hit-target);
+  }
+
   .pal {
     inset-inline: var(--space-3);
     width: auto;

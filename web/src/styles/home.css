@@ -760,6 +760,14 @@
 }
 
 @media (max-width: 47.5rem) {
+  /* A tap target is 44 px: Undo on a ticket's line and "Show everyone" are text buttons. */
+  .home .left .u,
+  .home .lnk {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--hit-target);
+  }
+
   .home .home-band {
     inset-inline: calc(var(--space-4) * -1);
   }
