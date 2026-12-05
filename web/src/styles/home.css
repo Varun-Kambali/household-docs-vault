@@ -28,6 +28,9 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
+  /* On a phone the faces are 44 px each and do not overlap: with five or six people they drop
+     under the date, and the page never scrolls sideways. */
+  flex-wrap: wrap;
   gap: var(--space-4);
 }
 

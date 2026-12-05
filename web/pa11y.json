@@ -154,6 +154,15 @@
       "actions": ["wait for element #main h1 to be visible"]
     },
     {
+      "url": "http://127.0.0.1:4173/__scenario/sixpeople?to=%2F&view=phone&weekday=wednesday&screen=home-six-people",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": ["wait for element #main h1 to be visible"]
+    },
+    {
       "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Finbox&view=phone&screen=inbox-waiting",
       "viewport": {
         "width": 375,

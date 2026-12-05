@@ -50,3 +50,8 @@ test('a card names its owner on one line and the date under it, and its grid doe
   const grid = /\.home \.grid \{([^}]*)\}/.exec(css)![1]!
   expect(grid).toContain('align-items: start')
 })
+
+test("Home's header wraps, so a phone with six faces of 44 px does not scroll sideways", () => {
+  const rule = /\.home \.home-top \{([^}]*)\}/.exec(css)![1]!
+  expect(rule).toContain('flex-wrap: wrap')
+})

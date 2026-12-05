@@ -52,6 +52,24 @@ interface Config {
 const PHONE_MAX = 400
 const SETTLE_MS = 15000
 
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+
+// Runs in the page before the app: `Date` is the real one shifted ahead to the next `want` day.
+function pinWeekday(want: number): void {
+  const Real = Date
+  const shift = ((want - new Real().getDay() + 7) % 7) * 86_400_000
+  class Shifted extends Real {
+    constructor(...args: unknown[]) {
+      // @ts-expect-error the spread of unknown arguments is what Date accepts
+      super(...(args.length === 0 ? [Real.now() + shift] : args))
+    }
+    static now(): number {
+      return Real.now() + shift
+    }
+  }
+  globalThis.Date = Shifted as DateConstructor
+}
+
 async function sidewaysOverflow(config: Config, executablePath: string): Promise<string[]> {
   const phones = config.urls.filter((screen) => (screen.viewport?.width ?? Infinity) <= PHONE_MAX)
   const browser = await puppeteer.launch({ executablePath, args: ['--no-sandbox'] })
@@ -62,6 +80,11 @@ async function sidewaysOverflow(config: Config, executablePath: string): Promise
       try {
         console.log(`measuring ${screen.url}`)
         await page.setViewport({ height: 812, ...screen.viewport!, width: screen.viewport!.width })
+        // A scenario that names a weekday is measured on a day with it: Home's title is the weekday,
+        // and the longest one is the widest. The clock moves ahead to the next one, so dates in
+        // the replies keep their offsets from today.
+        const weekday = new URL(screen.url).searchParams.get('weekday')
+        if (weekday !== null) await page.evaluateOnNewDocument(pinWeekday, WEEKDAYS.indexOf(weekday))
         await page.goto(screen.url, { waitUntil: 'networkidle0', timeout: SETTLE_MS })
         await page.waitForSelector('#main h1', { visible: true, timeout: SETTLE_MS })
         await page.waitForSelector('.window-main', { timeout: SETTLE_MS })
