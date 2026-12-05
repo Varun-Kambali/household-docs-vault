@@ -95,7 +95,7 @@ export function FilingNotice({
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  }, [undoLast])
 
   // The slot stays when nothing is pending, so a notice appearing moves nothing under the pointer.
   return (
