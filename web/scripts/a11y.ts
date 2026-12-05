@@ -82,8 +82,8 @@ async function sidewaysOverflow(config: Config, executablePath: string): Promise
         console.log(`measuring ${screen.url}`)
         await page.setViewport({ height: 812, ...screen.viewport!, width: screen.viewport!.width })
         // A scenario that names a weekday is measured on a day with it: Home's title is the weekday,
-        // and the longest one is the widest. The clock moves ahead to the next one, so dates in
-        // the replies keep their offsets from today.
+        // and the longest one is the widest. The page's clock moves ahead by 0 to 6 days
+        // (see pinWeekday); the replies are not changed.
         const weekday = new URL(screen.url).searchParams.get('weekday')
         if (weekday !== null)
           await page.evaluateOnNewDocument(pinWeekday, WEEKDAYS.indexOf(weekday))
