@@ -169,17 +169,18 @@
   padding: var(--space-3);
 }
 
-.coming-page .reminder-actions .link-button {
-  margin-inline-start: 0;
-}
-
-/* Wider than the phone: three fixed slots (Done or Remove, Snooze, Add to calendar), so a row with
-   no calendar link leaves its slot empty and each action stays under the same one on every row. */
+/* Wider than the phone: three slots (Done or Remove, Snooze, Add to calendar), so a row with no
+   calendar link leaves its slot empty and each action stays under the same one on every row. A slot
+   is at least its token wide and grows to its button, so a wider system font moves the next column
+   along and a button never overlaps its neighbour. */
 
 @media (min-width: 60.0625rem) {
   .coming-page .reminder-actions {
     display: grid;
-    grid-template-columns: repeat(3, var(--action-slot-width));
+    grid-template-columns:
+      minmax(var(--action-slot-done), max-content)
+      minmax(var(--action-slot-snooze), max-content)
+      minmax(var(--action-slot-calendar), max-content);
     justify-items: start;
   }
 }
@@ -285,7 +286,7 @@
 }
 
 .coming-page .snooze-menu input:disabled {
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 

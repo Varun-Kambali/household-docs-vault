@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { App } from './App.tsx'
+import { leaveMs } from './leaveMs.ts'
 import { Palette } from './Palette.tsx'
 import { type Counts, countRows } from './useCounts.ts'
 import { todayIso } from '../coming/dates.ts'
@@ -172,6 +173,19 @@ describe('opening and closing', () => {
   })
 })
 
+describe('the close timer', () => {
+  afterEach(() => document.documentElement.style.removeProperty('--dur-palette-out'))
+
+  test.each([
+    ['180ms', 190],
+    ['0.5s', 510],
+    ['', 190],
+  ])('reads %s from the token', (value, expected) => {
+    document.documentElement.style.setProperty('--dur-palette-out', value)
+    expect(leaveMs()).toBe(expected)
+  })
+})
+
 describe('what it offers', () => {
   test('arrow keys move the selection and wrap; Enter on a person opens their page', async () => {
     serve()
@@ -289,7 +303,7 @@ describe('what it offers', () => {
     await user.type(screen.getByRole('combobox'), 'renew')
     await user.keyboard('{ArrowDown}')
     expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Remind me')
-    await waitFor(() => expect(screen.getByText('Looking…')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Looking…'))
     arrive({ body: listOut({ rows: [row({ document_id: 'x' })] }) })
     await screen.findByRole('option', { name: /Health policy/ })
     expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Remind me')
@@ -315,7 +329,20 @@ describe('what it offers', () => {
     const user = userEvent.setup()
     mount()
     await user.type(screen.getByRole('combobox'), 'zzz')
-    expect(await screen.findByText('No documents match.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No documents match.'))
+  })
+
+  test('the status lines sit in live regions that exist before the text changes', async () => {
+    serve({ status: 500, body: { detail: 'broken' } })
+    const user = userEvent.setup()
+    mount()
+    const status = screen.getByRole('status')
+    const alert = screen.getByRole('alert')
+    expect(status).toBeEmptyDOMElement()
+    expect(alert).toBeEmptyDOMElement()
+    await user.type(screen.getByRole('combobox'), 'ravi')
+    await waitFor(() => expect(alert).toHaveTextContent('Could not load documents.'))
+    expect(screen.getByRole('status')).toBe(status)
   })
 
   test('says so when documents cannot be read, and the rest still works', async () => {
@@ -323,7 +350,9 @@ describe('what it offers', () => {
     const user = userEvent.setup()
     mount()
     await user.type(screen.getByRole('combobox'), 'ravi')
-    expect(await screen.findByText('Could not load documents.')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not load documents.'),
+    )
     expect(screen.getByRole('option', { name: /Ravi's papers/ })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: /^Ask: "ravi"/ })).toBeInTheDocument()
   })

@@ -180,6 +180,8 @@ describe('the rows', () => {
     expect(first).toHaveTextContent('Kavita')
     expect(first).toHaveTextContent('20 Dec 2026')
     expect(first.querySelector('.thumb')).toHaveAttribute('aria-hidden', 'true')
+    // The kind is in the name once, not again beside the owners.
+    expect(first.querySelector('.row-type')).toBeNull()
     // Two owners are two named dots.
     expect(screen.getAllByRole('link')[2]).toHaveTextContent('Ravi, Kiran')
   })
@@ -643,8 +645,19 @@ describe('opening a chosen paper on a wide screen', () => {
     const user = userEvent.setup()
     show()
     await screen.findByRole('list', { name: 'Documents' })
+    const push = vi.spyOn(window.history, 'pushState')
     await user.dblClick(screen.getAllByRole('link')[1]!)
     expect(window.location.pathname).toBe('/doc/doc-b')
+    // The first click chose the row and the second opened it: one move, with no handler of its own.
+    expect(push.mock.calls.filter((c) => String(c[2]).startsWith('/doc/doc-b'))).toHaveLength(1)
+  })
+
+  test('a bare double-click event does nothing: only clicks choose and open', async () => {
+    wide()
+    show()
+    await screen.findByRole('list', { name: 'Documents' })
+    fireEvent.dblClick(screen.getAllByRole('link')[1]!)
+    expect(window.location.pathname).toBe('/area/insurance')
   })
 })
 
@@ -671,6 +684,20 @@ describe('a read that fails after a filter change', () => {
 })
 
 describe('the people count', () => {
+  test('says only the papers until the household is read, then adds the people', async () => {
+    const waiting: ((reply: Reply) => void)[] = []
+    show('/area/insurance', {
+      extra: (call) =>
+        call.path === '/v1/people'
+          ? new Promise<Reply>((resolve) => waiting.push(resolve))
+          : undefined,
+    })
+    await screen.findByRole('list', { name: 'Documents' })
+    expect(screen.getByText('3 papers')).toBeInTheDocument()
+    for (const arrive of waiting) arrive({ body: FOUR })
+    expect(await screen.findByText('3 papers · 3 people')).toBeInTheDocument()
+  })
+
   test('leaves Home out, and says only the papers when no person owns them', async () => {
     show('/area/insurance', { rows: [NO_DATE] })
     await screen.findByRole('list', { name: 'Documents' })
@@ -681,5 +708,42 @@ describe('the people count', () => {
   test('counts only the household people when Home papers are mixed in', async () => {
     show('/area/insurance', { rows: [NO_DATE, LIFE] })
     expect(await screen.findByText('2 papers · 1 person')).toBeInTheDocument()
+  })
+})
+
+describe('what else narrows the rows', () => {
+  test('an address with a kind says so above the rows, and Show all keeps Who, When and Sort', async () => {
+    const user = userEvent.setup()
+    show('/area/insurance?types=health_policy&people=p1&from=2025-01-01&sort=name')
+    await screen.findByRole('list', { name: 'Documents' })
+    const note = screen.getByRole('status')
+    expect(note).toHaveTextContent('Only: Health policy')
+    await user.click(within(note).getByRole('link', { name: 'Show all' }))
+    expect(window.location.pathname).toBe('/area/insurance')
+    const params = new URLSearchParams(window.location.search)
+    expect(params.get('people')).toBe('p1')
+    expect(params.get('from')).toBe('2025-01-01')
+    expect(params.get('sort')).toBe('name')
+    expect(params.has('types')).toBe(false)
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+  })
+
+  test('a page that nothing else narrows has no note', async () => {
+    show('/area/insurance?people=p1')
+    await screen.findByRole('list', { name: 'Documents' })
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  test('says so, and how to see the rest, when the list was cut at its limit', async () => {
+    const many = Array.from({ length: 500 }, (_, i) => row({ document_id: `d${i}` }))
+    show('/area/insurance', { rows: many })
+    await screen.findByRole('list', { name: 'Documents' })
+    expect(screen.getByText(/first 500 papers/)).toHaveTextContent('Narrow with Who or When')
+  })
+
+  test('a list under the limit has no such line', async () => {
+    show()
+    await screen.findByRole('list', { name: 'Documents' })
+    expect(screen.queryByText(/first 500/)).toBeNull()
   })
 })

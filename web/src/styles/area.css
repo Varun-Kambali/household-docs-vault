@@ -150,7 +150,7 @@
   font-weight: var(--weight-strong);
 }
 
-/* A phone: Who is one row and When with Sort another. A row that does not fit scrolls sideways
+/* A phone: Who, When and Sort are a row each. A row that does not fit scrolls sideways
    inside itself, so the page never does. The padding keeps a chip's focus ring from being cut. */
 @media (max-width: 47.5rem) {
   .area-page .filters {
@@ -166,16 +166,20 @@
 
   .area-page .f-pair {
     display: flex;
-    align-items: center;
-    gap: var(--space-4);
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+    max-width: 100%;
+  }
+
+  /* When and Sort are a row each, so Sort is never off-screen at the end of When's row. A row
+     that still does not fit scrolls inside itself. */
+  .area-page .f-pair > .f-group {
+    flex: none;
     max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none; /* the cut-off chip at the edge says it scrolls */
     padding: var(--outline-width);
-  }
-
-  .area-page .f-pair > .f-group {
-    flex: none;
   }
 
   .area-page .f-group > .f-label,
@@ -308,6 +312,13 @@
 
 .area-page .area-none .region-empty {
   margin: 0;
+}
+
+.area-page .area-note {
+  display: block;
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
 }
 
 .area-page .area-error {

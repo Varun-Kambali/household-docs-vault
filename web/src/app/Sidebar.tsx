@@ -85,7 +85,7 @@ export function Sidebar({
     (pin: Pin) => (pin.kind === 'area' ? isAreaId(pin.id) : marks.has(pin.id)),
     [marks],
   )
-  const { pins, toggle, isPinned } = usePins(known)
+  const { pins, toggle, isPinned } = usePins(known, marks.size > 1) // the household is read once someone besides Home is in it
   const control: PinControl = useMemo(() => ({ isPinned, toggle }), [isPinned, toggle])
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
 

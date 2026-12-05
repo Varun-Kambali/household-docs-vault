@@ -260,7 +260,7 @@ export function Ticket({
             <div className="left" data-kind={line.kind}>
               <div className="txt">
                 <p className="what">
-                  <s>{ticket.title}</s>
+                  {line.kind === 'done' ? <s>{ticket.title}</s> : ticket.title}
                 </p>
                 <output id={said}>{line.text}</output>
                 <button

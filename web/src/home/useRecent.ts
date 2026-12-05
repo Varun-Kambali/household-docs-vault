@@ -6,6 +6,7 @@ import { api } from '../api/client.ts'
 import type { ActivityOut, ListOut } from '../api/types.ts'
 import { daysBetween } from '../common/days.ts'
 import { typeLabel } from '../common/labels.ts'
+import { dayKey } from '../inbox/steps.ts'
 import { EMPTY_LIST, toQueryIn } from '../search/listQuery.ts'
 import { keyParts } from '../search/rowText.ts'
 import { todayIso } from '../coming/dates.ts'
@@ -39,7 +40,7 @@ export function buildRecent(log: ActivityOut[], list: ListOut, today: string): R
   // A filing whose paper is no longer in the list was undone, so it is not counted.
   const filedThisWeek = filings.filter((e) => {
     if (!rows.has(e.document_id!)) return false
-    const ago = daysBetween(e.time.slice(0, 10), today)
+    const ago = daysBetween(dayKey(e.time), today)
     return ago >= 0 && ago < WEEK
   }).length
   const seen = new Set<string>()
@@ -57,7 +58,7 @@ export function buildRecent(log: ActivityOut[], list: ListOut, today: string): R
           ? typeLabel(row.doc_type)
           : `${typeLabel(row.doc_type)}, ${detail.text}`,
       people: row.people,
-      when: whenWords(daysBetween(entry.time.slice(0, 10), today)),
+      when: whenWords(daysBetween(dayKey(entry.time), today)),
     })
     if (cards.length === RECENT_CARDS) break
   }

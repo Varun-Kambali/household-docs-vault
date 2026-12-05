@@ -116,7 +116,9 @@ describe('tokens.css', () => {
     expect(light('--count-width')).toBe('1.75rem')
     expect(light('--lead-width')).toBe('1.25rem')
     expect(light('--stagger')).toBe('40ms')
-    expect(light('--action-slot-width')).toBe('9rem')
+    expect(light('--action-slot-done')).toBe('4.75rem')
+    expect(light('--action-slot-snooze')).toBe('4.625rem')
+    expect(light('--action-slot-calendar')).toBe('8rem')
     expect(light('--color-scrim')).toBeDefined()
   })
 
@@ -158,6 +160,15 @@ describe('tokens.css', () => {
     expect(light('--tree-offset')).toBe('1.0625rem')
   })
 
+  test('the sizes, lines and fades the redesign added keep their values', () => {
+    expect(light('--size-section')).toBe('1.5rem')
+    expect(light('--line-tight')).toBe('1')
+    expect(light('--stamp-text-max')).toBe('60%')
+    expect(light('--page-line-short')).toBe('60%')
+    expect(light('--opacity-grow')).toBe('0.4')
+    expect(light('--opacity-disabled')).toBe('0.55')
+  })
+
   test('the scrim is a veil in light and a darker one in dark, so it reads over #121614', () => {
     expect(light('--color-scrim')).toBe('rgb(23 32 28 / 0.4)')
     expect(dark('--color-scrim')).toBe('rgb(0 0 0 / 0.6)')
@@ -185,6 +196,8 @@ describe('tokens.css', () => {
       const text = readFileSync(join(import.meta.dirname, name), 'utf8')
       for (const m of text.matchAll(/(z-index|font-weight|line-height):\s*(-?\d+)\s*;/g))
         found.push(`${name}: ${m[0]}`)
+      // A disabled control is faded by the token, so every one fades alike.
+      for (const m of text.matchAll(/opacity:\s*0\.55\s*;/g)) found.push(`${name}: ${m[0]}`)
     }
     expect(found).toEqual([])
   })

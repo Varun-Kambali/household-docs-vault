@@ -175,7 +175,7 @@
   color: var(--tile-ink);
 }
 
-/* A person: the row is a link, with the chevron laid over the empty column beside the name. */
+/* A row that can be pinned: the link, with the pin button laid over the row's end. */
 .pin-row {
   position: relative;
 }
@@ -239,11 +239,7 @@
   font-size: var(--text-caption);
 }
 
-/* A person: the row is a link, with the chevron laid over the empty column beside the name. */
-.person-row {
-  position: relative;
-}
-
+/* A person: the chevron is laid over the empty column beside the name. */
 .chev {
   position: absolute;
   z-index: var(--z-lift);
@@ -533,6 +529,12 @@
 @media (hover: none), (max-width: 47.5rem) {
   .pin-row {
     padding-inline-end: var(--hit-target);
+  }
+
+  /* A row without a pin button (a place, an area under a person, the fold) keeps the same space,
+   * so every count ends on one edge and the glide is as wide. */
+  .side-list li > .it {
+    padding-inline-end: calc(var(--space-2) + var(--hit-target));
   }
 
   .pin {

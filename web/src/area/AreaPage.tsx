@@ -2,7 +2,7 @@
 // papers as a list or as cards, and on a wide screen the details of the paper chosen in the list.
 // The address is the state, so a filter can be linked to and Back works: Who and When are the
 // list's own query, Sort is the page's own parameter.
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 
 import type { ListOut, RowOut } from '../api/types.ts'
 import { type AreaId, AREAS } from '../app/areas.ts'
@@ -12,50 +12,38 @@ import { type AreaSort, hrefFor } from '../app/route.ts'
 import { Tile } from '../app/sidebarParts.tsx'
 import { todayIso } from '../coming/dates.ts'
 import { formatDate } from '../common/format.ts'
-import { typeLabel } from '../common/labels.ts'
 import { Owners, Pins } from '../common/Person.tsx'
 import { HOME_ID, usePersonMarks } from '../common/personColour.ts'
+import { useUndoShortcut } from '../common/useUndoShortcut.ts'
 import { go, isPlainClick } from '../home/go.ts'
 import { RecentCard } from '../home/RecentCard.tsx'
 import { RemindMe } from '../search/RemindMe.tsx'
 import { canRemind } from '../search/canRemind.ts'
 import { type ListQuery, areaList, listKey } from '../search/listQuery.ts'
+import { LIST_LIMIT } from '../search/ListResults.tsx'
 import { openRow } from '../search/openAt.ts'
 import { useList } from '../search/useList.ts'
 import { useRemindMe } from '../search/useRemindMe.ts'
+import { GridIcon, ListIcon } from './ViewIcons.tsx'
 import { DetailsPane, type Remind } from './DetailsPane.tsx'
 import { Filters } from './Filters.tsx'
-import { type Sort, type When, rangeOf, rowTitle, sortRows, whenOf } from './query.ts'
+import {
+  type Sort,
+  type When,
+  alsoNarrowing,
+  rangeOf,
+  rowTitle,
+  sortRows,
+  whenOf,
+  withoutOthers,
+} from './query.ts'
 import { useView } from './useView.ts'
 import { useWide } from './useWide.ts'
-
-const FIELDS = ['INPUT', 'SELECT', 'TEXTAREA']
-const editable = (el: HTMLElement): boolean =>
-  el.isContentEditable || el.closest('[contenteditable]:not([contenteditable="false"])') !== null
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 const nothing = (): void => undefined
 
 type Where = 'row' | 'card' | 'pane'
-
-function ListIcon() {
-  return (
-    <svg className="vicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-      <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
-    </svg>
-  )
-}
-
-function GridIcon() {
-  return (
-    <svg className="vicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-      <rect x="3" y="3" width="7" height="7" rx="1" />
-      <rect x="14" y="3" width="7" height="7" rx="1" />
-      <rect x="3" y="14" width="7" height="7" rx="1" />
-      <rect x="14" y="14" width="7" height="7" rx="1" />
-    </svg>
-  )
-}
 
 export function AreaPage({
   area,
@@ -91,18 +79,19 @@ export function AreaPage({
   const rows: RowOut[] = out === null ? [] : sortRows(out.rows, sort)
   const paper = chosen === null ? null : (rows.find((row) => row.document_id === chosen) ?? null)
   const narrowed = key !== listKey(whole)
+  // Whatever else the address narrows by, which this page has no control for, is said, not hidden.
+  const also = alsoNarrowing(source)
+  const showAll = (): string => {
+    const rest = withoutOthers(source)
+    return hrefFor({
+      name: 'area',
+      area,
+      ...(listKey(rest) !== listKey(whole) && { list: rest }),
+      ...(sort !== 'newest' && { sort }),
+    })
+  }
 
-  // Cmd+Z undoes the latest reminder whose Undo is still showing, as on every list.
-  useEffect(() => {
-    function onKey(event: KeyboardEvent): void {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return
-      const on = event.target instanceof HTMLElement ? event.target : null
-      if (on !== null && (FIELDS.includes(on.tagName) || editable(on))) return
-      if (undoLatest()) event.preventDefault()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [undoLatest])
+  useUndoShortcut(undoLatest)
 
   // The focus goes where the last Remind me click wanted it, once the page has drawn: Undo, back
   // to Remind me, or (when the line closes under the focus) the paper's row.
@@ -139,16 +128,18 @@ export function AreaPage({
     )
   }
 
-  // People are the household's own: Home is not a person, and an id the household does not know
-  // (once its people are read) is not counted.
-  const known = (id: string): boolean => id !== HOME_ID && (marks.size <= 1 || marks.has(id))
-  const people = new Set(rows.flatMap((row) => row.people).filter(known))
+  // People are the household's own: Home is not a person, an id the household does not know is not
+  // counted, and none are counted before the people are read.
+  const read = marks.size > 1 // the people list is read once there is someone besides Home
+  const people = new Set(
+    rows.flatMap((row) => row.people).filter((id) => marks.has(id) && id !== HOME_ID),
+  )
   const counts =
     out === null
       ? ''
       : [
           plural(rows.length, 'paper', 'papers'),
-          people.size > 0 ? plural(people.size, 'person', 'people') : '',
+          read && people.size > 0 ? plural(people.size, 'person', 'people') : '',
         ]
           .filter((part) => part !== '')
           .join(' · ')
@@ -219,7 +210,6 @@ export function AreaPage({
               choose(item.document_id)
             } else go(open)(event)
           }}
-          onDoubleClick={() => wide && navigate(open)}
         >
           <span className="thumb" aria-hidden="true">
             <span className="page">
@@ -239,7 +229,6 @@ export function AreaPage({
                 <time dateTime={item.date}>{formatDate(item.date)}</time>
               )}
             </span>
-            <span className="row-type">{typeLabel(item.doc_type)}</span>
           </span>
         </a>
         {remindMe(item, 'row')}
@@ -346,6 +335,14 @@ export function AreaPage({
           </button>
         </div>
       )}
+      {also !== null && (
+        <output className="area-note">
+          {also}.{' '}
+          <a href={showAll()} onClick={go(showAll())}>
+            Show all
+          </a>
+        </output>
+      )}
       {out === null && state.error === null && <Region state="loading" what="the list" />}
       {out !== null && (
         <section
@@ -353,6 +350,11 @@ export function AreaPage({
           aria-label="List"
           aria-busy={state.view === null && state.error === null}
         >
+          {out.rows.length >= LIST_LIMIT && (
+            <p className="area-note">
+              Showing the first {LIST_LIMIT} papers. Narrow with Who or When to see the rest.
+            </p>
+          )}
           {body}
         </section>
       )}

@@ -613,6 +613,8 @@ describe('pinned', () => {
     expect(screen.getByRole('navigation', { name: 'Vault' })).toContainElement(
       document.activeElement as HTMLElement,
     )
+    // The row it came from is shut away, so the keyboard goes to the fold that holds it, not Home.
+    expect(screen.getByRole('button', { name: '9 empty areas' })).toHaveFocus()
   })
 
   test('a pinned person reports the spotlight like their row does', async () => {

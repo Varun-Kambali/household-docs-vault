@@ -174,7 +174,7 @@
 }
 
 .inbox-screen .choice:has(input:disabled) {
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
@@ -255,7 +255,7 @@
   margin-block-start: var(--space-4);
 }
 
-.inbox-screen .activity-day:last-child .activity-row:last-child {
+.inbox-screen .activity > .activity-row:last-child {
   border-block-end: 0;
 }
 

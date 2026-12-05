@@ -29,7 +29,23 @@ test('every selector in area.css sits under the area page root', () => {
   expect(loose).toEqual([])
 })
 
-test('rules that override Home name both classes, so import order cannot decide them', () => {
+// Home's rules start at `.home .X`. A rule here of the same weight (`.area-page .X`) would be
+// decided by import order, so any selector that names a class Home styles that way has to name
+// both roots (`.area-page.home .X`), unless it is deeper than Home's rule and wins on weight.
+const DEEPER = ['.area-page .area-head .tile .ic']
+
+test('every rule that overrides a Home class names both roots, so import order cannot decide it', () => {
+  const home = readFileSync(join(import.meta.dirname, 'home.css'), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  )
+  const homeClasses = new Set([...home.matchAll(/\.home \.([\w-]+)/g)].map((m) => m[1]!))
+  const overriding = selectors().filter((s) =>
+    [...s.matchAll(/\.([\w-]+)/g)].some(([, name]) => name !== 'home' && homeClasses.has(name!)),
+  )
+  expect(overriding.length).toBeGreaterThan(3)
+  const loose = overriding.filter((s) => !s.startsWith('.area-page.home ') && !DEEPER.includes(s))
+  expect(loose).toEqual([])
   expect(css).toContain('.area-page.home {')
 })
 
@@ -41,4 +57,27 @@ test('the reminder line may wrap on this page, so a narrow card never cuts the d
   expect(note).not.toContain('nowrap')
   const row = /\.area-page \.list-remind,\s*\.area-page \.remind-note \{([^}]*)\}/.exec(css)![1]!
   expect(row).toContain('flex-wrap: wrap')
+})
+
+test('on a wide screen the Who and When pair adds no box; on a phone it is a row for each, scrolling inside itself', () => {
+  // The phone queries are the blocks that open with this line; everything outside them is wide.
+  const query = '@media (max-width: 47.5rem) {'
+  const phones: string[] = []
+  let wide = css
+  for (let at = css.indexOf(query); at >= 0; at = css.indexOf(query, at + 1)) {
+    let depth = 0
+    for (let i = at + query.length - 1; i < css.length; i++) {
+      if (css[i] === '{') depth++
+      if (css[i] === '}' && --depth === 0) {
+        phones.push(css.slice(at, i + 1))
+        break
+      }
+    }
+  }
+  for (const block of phones) wide = wide.replace(block, '')
+  const phone = phones.join('\n')
+  expect(wide).toMatch(/\.area-page \.f-pair\s*\{[^}]*display:\s*contents/)
+  expect(phone).toMatch(/\.area-page \.f-pair\s*\{[^}]*display:\s*flex/)
+  expect(phone).toMatch(/\.area-page \.f-pair\s*\{[^}]*flex-direction:\s*column/)
+  expect(phone).toMatch(/\.area-page \.f-pair > \.f-group\s*\{[^}]*overflow-x:\s*auto/)
 })

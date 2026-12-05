@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { type Pin, usePins } from './usePins.ts'
@@ -60,6 +61,29 @@ describe('usePins', () => {
     expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual([kiran, tax])
     rerender({ known: () => true })
     expect(result.current.pins).toEqual([kiran, tax])
+  })
+
+  test('saves once per change, even where React runs updaters twice', () => {
+    const set = vi.spyOn(Storage.prototype, 'setItem')
+    const { result } = renderHook(() => usePins(), { wrapper: StrictMode })
+    act(() => result.current.toggle(kiran))
+    expect(set).toHaveBeenCalledTimes(1)
+    act(() => {
+      result.current.toggle(tax)
+      result.current.toggle(ravi)
+    })
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual([kiran, tax, ravi])
+  })
+
+  test('once the household is read, pins of people it does not have are dropped from storage', () => {
+    localStorage.setItem(KEY, JSON.stringify([kiran, ravi, tax]))
+    const known = (pin: Pin): boolean => pin.kind === 'area' || pin.id === 'p1'
+    const { rerender } = renderHook(({ ready }: { ready: boolean }) => usePins(known, ready), {
+      initialProps: { ready: false },
+    })
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual([kiran, ravi, tax]) // not read yet
+    rerender({ ready: true })
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual([ravi, tax])
   })
 
   test('ignores a stored value that is not a list of pins', () => {

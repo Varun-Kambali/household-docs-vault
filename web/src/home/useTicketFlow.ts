@@ -24,7 +24,18 @@ function moveOnFrom(key: string): void {
 // list or in a grid of several columns. With reduced motion they just move.
 type Below = { moving: HTMLElement[]; from: DOMRect[] }
 
-function measureBelow(key: string): Below | null {
+// Where a box sits in the layout, whatever slide is still running on it.
+function layoutRect(el: HTMLElement): DOMRect {
+  const { transform, transition } = el.style
+  el.style.transition = 'none'
+  el.style.transform = ''
+  const rect = el.getBoundingClientRect()
+  el.style.transform = transform
+  el.style.transition = transition
+  return rect
+}
+
+export function measureBelow(key: string): Below | null {
   const slot = [...document.querySelectorAll<HTMLElement>('.home [data-ticket]')].find(
     (el) => el.dataset.ticket === key,
   )
@@ -33,17 +44,17 @@ function measureBelow(key: string): Below | null {
   const moving: HTMLElement[] = []
   for (let el: Element | null = next; el instanceof HTMLElement; el = el.nextElementSibling)
     moving.push(el)
-  return { moving, from: moving.map((el) => el.getBoundingClientRect()) }
+  return { moving, from: moving.map(layoutRect) }
 }
 
-function slideUp({ moving, from }: Below): void {
+export function slideUp({ moving, from }: Below): void {
   const calm =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (calm) return
   const slid: HTMLElement[] = []
   moving.forEach((el, i) => {
-    const now = el.getBoundingClientRect()
+    const now = layoutRect(el)
     const dx = from[i]!.left - now.left
     const dy = from[i]!.top - now.top
     if (dx === 0 && dy === 0) return
@@ -55,7 +66,13 @@ function slideUp({ moving, from }: Below): void {
   for (const el of slid) {
     el.style.transition = 'transform var(--dur-short) var(--ease)'
     el.style.transform = ''
-    el.addEventListener('transitionend', () => (el.style.transition = ''), { once: true })
+    const settle = (event: TransitionEvent): void => {
+      // Only this ticket's own slide ends it: a child's transition bubbles up here too.
+      if (event.target !== el || event.propertyName !== 'transform') return
+      el.style.transition = ''
+      el.removeEventListener('transitionend', settle)
+    }
+    el.addEventListener('transitionend', settle)
   }
 }
 

@@ -24,17 +24,8 @@ import { Icon } from './icons.tsx'
 import { navigate } from './location.ts'
 import { Tile } from './sidebarParts.tsx'
 import type { Counts } from './useCounts.ts'
+import { leaveMs } from './leaveMs.ts'
 import { type Item, usePalette } from './usePalette.ts'
-
-const LEAVE_FALLBACK_MS = 180 // used only where the token cannot be read (a test without CSS)
-const LEAVE_SLACK_MS = 10 // a little over the close, so the last frame is not cut
-
-// The close takes --dur-palette-out; reading it keeps the stylesheet the one place it is set.
-function leaveMs(): number {
-  const value = getComputedStyle(document.documentElement).getPropertyValue('--dur-palette-out')
-  const ms = /^\s*([\d.]+)ms\s*$/.exec(value)
-  return (ms === null ? LEAVE_FALLBACK_MS : Number(ms[1])) + LEAVE_SLACK_MS
-}
 
 function reducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -296,7 +287,9 @@ function Panel({
               'Documents',
               documents.state === 'ready' ? (
                 documents.items.length === 0 ? (
-                  <p className="pal-note">No documents match.</p>
+                  <p className="pal-note" aria-hidden="true">
+                    No documents match.
+                  </p>
                 ) : (
                   docItems.map((item, i) => {
                     if (item.kind !== 'doc') return null
@@ -327,9 +320,13 @@ function Panel({
                   })
                 )
               ) : documents.state === 'error' ? (
-                <p className="pal-note">Could not load documents.</p>
+                <p className="pal-note" aria-hidden="true">
+                  Could not load documents.
+                </p>
               ) : (
-                <p className="pal-note">Looking…</p>
+                <p className="pal-note" aria-hidden="true">
+                  Looking…
+                </p>
               ),
             )}
           {group(
@@ -346,6 +343,18 @@ function Panel({
               ),
             ),
           )}
+        </div>
+        {/* Live regions that exist before their text changes, so each change is announced. The
+            visible notes above are hidden from readers to avoid saying every line twice. */}
+        <div role="status" aria-live="polite" className="visually-hidden">
+          {documents.state === 'loading'
+            ? 'Looking…'
+            : documents.state === 'ready' && documents.items.length === 0
+              ? 'No documents match.'
+              : ''}
+        </div>
+        <div role="alert" className="visually-hidden">
+          {documents.state === 'error' ? 'Could not load documents.' : ''}
         </div>
         <div className="pal-foot" aria-hidden="true">
           <span>↑↓ move</span>

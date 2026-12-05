@@ -102,6 +102,9 @@ describe('the list', () => {
     const coming = rowOf('Renew passport')
     expect(coming.querySelector('.status.status-running [data-icon="clock"]')).not.toBeNull()
     expect(coming).toHaveTextContent('Runs out in 21 days')
+    // The ticket's stub is tinted by the same status the line says in words.
+    expect(past).toHaveAttribute('data-status', 'expired')
+    expect(coming).toHaveAttribute('data-status', 'running')
   })
 
   test('says what it covers, with a Change link', async () => {

@@ -1,5 +1,5 @@
 // The small parts every sidebar row is built from: the link that moves inside the page, the lead
-// (face, tile or icon), the tile, the count, and what pointing at or focusing a person reports.
+// (face, tile or icon), the tile and the count.
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 
 import { AREAS } from './areas.ts'

@@ -88,9 +88,15 @@
 
 .search-page .list-rows {
   margin-block-start: var(--space-2);
+  overflow: clip; /* a row's hover and press colour stops at the panel's rounded corners */
   background: var(--color-raised);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
+}
+
+/* The panel clips what is outside it, so a focus ring is drawn inside the row. */
+.search-page .list-rows :focus-visible {
+  outline-offset: var(--outline-inset);
 }
 
 .search-page .list-item:last-child {
@@ -210,7 +216,7 @@
 
 .sentence-select:disabled,
 .search-page .sentence-range input:disabled {
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 

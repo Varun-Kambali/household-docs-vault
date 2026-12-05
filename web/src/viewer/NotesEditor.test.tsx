@@ -187,11 +187,8 @@ describe('NotesEditor', () => {
     )
     const { rerender } = render(<NotesEditor documentId="doc-a" />)
     expect(await screen.findByLabelText('Where the paper is')).toHaveValue('Steel cupboard')
-    rerender(
-      <div className="viewer">
-        <NotesEditor documentId="doc-b" />
-      </div>,
-    )
+    // The same element type in the same place, so the editor stays mounted and only its id moves.
+    rerender(<NotesEditor documentId="doc-b" />)
     await waitFor(() => expect(screen.getByLabelText('Where the paper is')).toHaveValue('Locker'))
     expect(api.calls.length).toBe(2)
   })
