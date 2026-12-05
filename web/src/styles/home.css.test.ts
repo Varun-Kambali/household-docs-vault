@@ -71,3 +71,9 @@ test("a column heading's chip carries its status icon, white, at the chip icon s
   expect(css).toMatch(/\.home \.colh-ic \.ic \{[^}]*width: var\(--icon-chip\)/)
   expect(css).not.toContain('.colh::before')
 })
+
+test('the dot after an owner on a ticket has its own gap', () => {
+  expect(css).toMatch(
+    /\.home \.tk \.meta \.own \+ \.detail \{\s*margin-inline-start: var\(--space-2\)/,
+  )
+})

@@ -206,7 +206,7 @@ export function Ticket({
                   {asksWho && <span>Names on it:</span>}
                   <Owners people={owners} maybe={ticket.maybe} />
                   {ticket.detail !== null && (
-                    <span>
+                    <span className="detail">
                       {owners.length > 0 ? '· ' : ''}
                       {ticket.detail}
                     </span>

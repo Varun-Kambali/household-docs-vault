@@ -13,7 +13,14 @@ const GUARDED: Record<string, string[]> = {
     '.area-page .area-item:has(.area-row:hover)',
     '.area-page.home .file-item:has(.file:hover)',
   ],
-  'home.css': ['.home .lnk:hover', '.home .key:hover', '.home .left .u:hover', '.home .file:hover'],
+  'home.css': [
+    '.home .whob:hover',
+    '.home .tk .ti a:hover',
+    '.home .lnk:hover',
+    '.home .key:hover',
+    '.home .left .u:hover',
+    '.home .file:hover',
+  ],
   'person-page.css': ['.person-page .file-item:has(.file:hover)'],
   'window.css': ['.it:hover .lead .ic'],
 }

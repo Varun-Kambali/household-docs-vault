@@ -434,7 +434,10 @@ describe('links', () => {
     expect(question).toHaveTextContent('Names on it:')
     expect(locked).toHaveTextContent('policy-locked.pdf')
     expect(locked).not.toHaveTextContent('Names on it:')
-    expect(await column('Missing')).toHaveTextContent('on the ID checklist')
+    const missing = await column('Missing')
+    expect(missing).toHaveTextContent('on the ID checklist')
+    // The dot-and-place span follows the owner directly, so the owner's gap rule reaches it.
+    expect(missing.querySelector('.meta .own + .detail')).toHaveTextContent('· on the ID checklist')
   })
 
   test('says "needs" for one question and counts a single thing', async () => {

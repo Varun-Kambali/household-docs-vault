@@ -70,9 +70,14 @@
   box-shadow: 0 0 0 var(--outline-width) var(--color-bg);
 }
 
-.home .whob:hover,
 .home .whob:focus-visible {
   z-index: var(--z-raised);
+}
+
+@media (hover: hover) {
+  .home .whob:hover {
+    z-index: var(--z-raised);
+  }
 }
 
 .home .whob[aria-pressed='true'] .av {
@@ -676,8 +681,10 @@
   text-decoration: none;
 }
 
-.home .tk .ti a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .home .tk .ti a:hover {
+    text-decoration: underline;
+  }
 }
 
 .home .tk .meta {
@@ -687,6 +694,11 @@
   margin-block-start: var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--text-caption);
+}
+
+/* The meta line is a flex row, so the dot needs its own gap after the owner it follows. */
+.home .tk .meta .own + .detail {
+  margin-inline-start: var(--space-2);
 }
 
 .home .stt {
