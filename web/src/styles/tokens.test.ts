@@ -329,6 +329,7 @@ describe('tokens.css', () => {
       return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2)
     }
     const ratio = (a: string, b: string) => {
+      for (const value of [a, b]) expect(value).toMatch(/^#[0-9a-f]{6}$/i)
       const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
       return (hi! + 0.05) / (lo! + 0.05)
     }
