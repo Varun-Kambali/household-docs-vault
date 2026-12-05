@@ -323,7 +323,7 @@ describe('Try again in Needs attention', () => {
 })
 
 describe('a paper card', () => {
-  test('a paper with no file path has no path line, and one with notes is not told "No note yet"', async () => {
+  test('a paper with no file path has no path line, and a paper with no notes says "No note yet"', async () => {
     const bare = { ...PASSPORT, rel_path: null, paper: '', login: '' }
     show('p1', {
       summaries: {
