@@ -184,7 +184,7 @@
   --row-height-sub: 1.625rem; /* 26 px: an area unfolded under a person */
   --lead-width: 1.25rem; /* 20 px: the face, tile or icon at the start of a row */
   --count-width: 1.75rem; /* 28 px: the column every count in the sidebar ends in */
-  --control-compact: 2rem; /* 32 px: a toolbar button and the search box on a wide screen */
+  --control-compact: 2rem; /* 32 px: a toolbar button, the search box and a ticket button on a wide screen */
   --container-max: 75rem; /* 1200 px */
   --control-height: 2.5rem; /* 40 px; the hit target is 44 px */
   --hit-target: 2.75rem;

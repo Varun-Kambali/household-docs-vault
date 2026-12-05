@@ -311,7 +311,7 @@ a.button {
 .b {
   display: inline-flex;
   align-items: center;
-  height: var(--row-height);
+  height: var(--control-compact);
   padding: 0 var(--space-3);
   font: inherit;
   font-size: var(--text-caption);
