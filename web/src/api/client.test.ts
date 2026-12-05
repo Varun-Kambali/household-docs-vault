@@ -97,7 +97,7 @@ describe('api', () => {
       vi.fn<() => Promise<Response>>().mockResolvedValue(new Response('boom', { status: 500 })),
     )
     const second = await failure(api('/v1/search'))
-    expect(second.message).toBe("Couldn't load that. Try again.")
+    expect(second.message).toBe('This could not be read.')
     vi.stubGlobal(
       'fetch',
       vi.fn<() => Promise<Response>>().mockResolvedValue(new Response('boom', { status: 500 })),

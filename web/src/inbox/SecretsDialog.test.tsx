@@ -85,8 +85,8 @@ describe('SecretsDialog', () => {
   })
 
   test('shows the reason when the status cannot be read', async () => {
-    stubApi(() => ({ status: 500, body: { detail: 'Something went wrong. Nothing was changed.' } }))
+    stubApi(() => ({ status: 500, body: { detail: 'This could not be read.' } }))
     show()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This could not be read')
   })
 })

@@ -41,7 +41,7 @@ describe('the fixture API', () => {
     await fetch(`${base}/__scenario/down?to=/`, { redirect: 'manual' })
     const broken = await fetch(`${base}/v1/needs-a-look`)
     expect(broken.status).toBe(500)
-    expect(((await broken.json()) as { detail: string }).detail).toMatch(/Nothing was changed/)
+    expect(((await broken.json()) as { detail: string }).detail).toMatch(/could not be read/)
   })
 
   test('pins are seeded by a page that stores them and then goes on to the path', async () => {

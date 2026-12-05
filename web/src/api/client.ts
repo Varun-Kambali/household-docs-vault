@@ -3,9 +3,9 @@
 // wrote, so a screen can show it as it is.
 
 // A write that failed without a sentence says nothing was changed; a read changed nothing to begin
-// with, so it says only that it could not load.
+// with, so it says only that it could not be read.
 const FALLBACK = 'Something went wrong. Nothing was changed.'
-const READ_FALLBACK = "Couldn't load that. Try again."
+const READ_FALLBACK = 'This could not be read.'
 const UNREACHABLE = 'The vault is not answering. Check that it is running.'
 
 export class ApiError extends Error {

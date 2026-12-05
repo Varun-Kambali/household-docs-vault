@@ -356,7 +356,15 @@ def test_an_unexpected_failure_is_a_fixed_message(state):
     def boom() -> None:
         raise RuntimeError("document text 4111111111111111")
 
-    r = TestClient(app, raise_server_exceptions=False, base_url="http://localhost").get("/boom")
+    @app.post("/boom")
+    def boom_write() -> None:
+        raise RuntimeError("document text 4111111111111111")
+
+    http = TestClient(app, raise_server_exceptions=False, base_url="http://localhost")
+    r = http.get("/boom")
+    assert r.status_code == 500 and "4111" not in r.text
+    assert r.json() == {"detail": "This could not be read."}  # a read changed nothing to report
+    r = http.post("/boom")
     assert r.status_code == 500 and "4111" not in r.text
     assert r.json() == {"detail": "Something went wrong. Nothing was changed."}
 

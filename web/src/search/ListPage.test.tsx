@@ -260,13 +260,13 @@ describe('a list from the address', () => {
 
   test('shows a loading note, then an error in words when the list cannot be read', async () => {
     api({
-      list: () => ({ status: 500, body: { detail: 'Something went wrong. Nothing was changed.' } }),
+      list: () => ({ status: 500, body: { detail: 'This could not be read.' } }),
     })
     open('/search?list=1')
     render(<App />)
     expect(screen.getByText(/Loading/)).toBeInTheDocument()
     await wait(0)
-    expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong.')
+    expect(screen.getByRole('alert')).toHaveTextContent('This could not be read.')
   })
 
   test('a list with nothing in it says so', async () => {

@@ -253,7 +253,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     empty: '[]',
   }
   const health = await readFile(path.join(FIXTURES, 'healthz.json'), 'utf8')
-  const refusal = JSON.stringify({ detail: 'Something went wrong. Nothing was changed.' })
+  const refusal = JSON.stringify({ detail: 'This could not be read.' })
   let scenario: Scenario = 'waiting'
 
   const recorded = async (name: string): Promise<string> =>

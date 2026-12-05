@@ -113,6 +113,7 @@ SECRETS_MISSING = (
 )
 CARD_PHOTO_PRIVATE = "Card photos open from the secrets store."
 SOMETHING_WENT_WRONG = "Something went wrong. Nothing was changed."
+COULD_NOT_READ = "This could not be read."  # the same failure on a read, which changes nothing
 NOT_UNDERSTOOD = "The request was not understood."
 CARD_NOTE = "Card numbers go in Secrets.kdbx."
 
@@ -338,9 +339,10 @@ def create_app(
         return _detail(422, NOT_UNDERSTOOD, fields=where)
 
     @app.exception_handler(Exception)
-    async def _unexpected(_: Request, exc: Exception) -> JSONResponse:
+    async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
         log.warning("a request failed: %s", type(exc).__name__)
-        return _detail(500, SOMETHING_WENT_WRONG)
+        read = request.method in ("GET", "HEAD")
+        return _detail(500, COULD_NOT_READ if read else SOMETHING_WENT_WRONG)
 
     # -- helpers -------------------------------------------------------------------------------
 
