@@ -41,6 +41,7 @@ export function useCurrentChip(listRef: RefObject<HTMLElement | null>) {
     return () => {
       watcher?.disconnect()
       if (frame.current !== null) cancelAnimationFrame(frame.current)
+      frame.current = null
     }
   }, [listRef, place])
 

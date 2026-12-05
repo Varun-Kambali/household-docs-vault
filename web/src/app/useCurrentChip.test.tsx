@@ -1,5 +1,5 @@
 import { act, render } from '@testing-library/react'
-import { useRef } from 'react'
+import { StrictMode, useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useCurrentChip } from './useCurrentChip'
 
@@ -116,5 +116,23 @@ describe('useCurrentChip', () => {
     vi.stubGlobal('ResizeObserver', undefined)
     const { container } = render(<Harness current="a" />)
     expect(container.querySelector<HTMLElement>('.chip')!.dataset.shown).toBe('true')
+  })
+
+  it('schedules its first frame again after a remount', () => {
+    stubProto()
+    const queue = new Map<number, FrameRequestCallback>()
+    let next = 0
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      queue.set(++next, cb)
+      return next
+    })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => queue.delete(id))
+    const { container } = render(
+      <StrictMode>
+        <Harness current="a" />
+      </StrictMode>,
+    )
+    act(() => [...queue.values()].forEach((cb) => cb(0)))
+    expect(container.querySelector<HTMLElement>('.chip')!.dataset.ready).toBe('true')
   })
 })
