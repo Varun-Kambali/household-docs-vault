@@ -11,6 +11,8 @@ __pycache__/
 htmlcov/
 dist/
 build/
+# The web app's build plugins are source, not build output.
+!web/src/build/
 .DS_Store
 .cache/
 node_modules/
