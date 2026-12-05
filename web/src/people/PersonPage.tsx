@@ -188,7 +188,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
       {summary !== null && (
         <div className="pp-pdf">
           {summary.pdf_exists ? (
-            <p className="pp-path">{summary.pdf_path}</p>
+            <p className="pp-path">The PDF is in Drive at {summary.pdf_path}.</p>
           ) : (
             <p className="pp-nopdf">{NO_PDF}</p>
           )}
