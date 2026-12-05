@@ -114,6 +114,8 @@ SECRETS_MISSING = (
 CARD_PHOTO_PRIVATE = "Card photos open from the secrets store."
 SOMETHING_WENT_WRONG = "Something went wrong. Nothing was changed."
 COULD_NOT_READ = "This could not be read."  # the same failure on a read, which changes nothing
+# POST routes that only read (the query travels in the body). The web client keeps the same list.
+READ_POSTS = frozenset({"/v1/search", "/v1/search/list"})
 NOT_UNDERSTOOD = "The request was not understood."
 CARD_NOTE = "Card numbers go in Secrets.kdbx."
 
@@ -341,7 +343,7 @@ def create_app(
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
         log.warning("a request failed: %s", type(exc).__name__)
-        read = request.method in ("GET", "HEAD")
+        read = request.method in ("GET", "HEAD") or request.url.path in READ_POSTS
         return _detail(500, COULD_NOT_READ if read else SOMETHING_WENT_WRONG)
 
     # -- helpers -------------------------------------------------------------------------------
