@@ -110,7 +110,11 @@ export function App() {
   }, [paletteOpen])
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key === 'Escape' && menuOpen && !paletteOpen) {
+        // Taken in the capture phase, so Home's face filter keeps its pick.
+        event.preventDefault()
+        setMenuOpen(false)
+      }
       if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
         event.preventDefault()
         if (paletteOpen) closePalette()
@@ -120,9 +124,9 @@ export function App() {
         openPalette()
       }
     }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [paletteOpen, openPalette, closePalette])
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [paletteOpen, menuOpen, openPalette, closePalette])
 
   // An old address is swapped for its new one, so Back does not return to it.
   const redirectTo = route.name === 'redirect' ? route.to : null

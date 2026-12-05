@@ -145,13 +145,15 @@ function Panel({
 
   useEffect(() => {
     if (leaving) return
+    // In the capture phase, so the key is taken before a screen's own Escape (Home's face filter)
+    // sees it; that one skips a key that is already prevented.
     function onKey(event: KeyboardEvent): void {
       if (event.key !== 'Escape') return
       event.preventDefault()
       onClose()
     }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
   }, [leaving, onClose])
 
   const selected = items.find((item) => item.id === pick)

@@ -128,7 +128,25 @@ describe('the shell', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument()
   })
 
-  test('/ and Cmd+K open the palette from anywhere, without leaving the screen', async () => {
+  test('Esc that closes the palette leaves the face picked on Home', async () => {
+  stubApi((call) => (call.path === '/v1/people' ? { body: PEOPLE } : (homeReply(call) ?? { body: [] })))
+  open('/')
+  const user = userEvent.setup()
+  render(<App />)
+  const face = await screen.findByRole('button', { name: "Only Kavita's papers" })
+  await user.click(face)
+  expect(face).toHaveAttribute('aria-pressed', 'true')
+  await user.keyboard('{Control>}k{/Control}')
+  await screen.findByRole('dialog', { name: 'Search and commands' })
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog', { name: 'Search and commands' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: "Only Kavita's papers" })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})
+
+test('/ and Cmd+K open the palette from anywhere, without leaving the screen', async () => {
     open('/area/tax')
     const user = userEvent.setup()
     render(<App />)
@@ -177,6 +195,23 @@ describe('the shell', () => {
     expect(button).toHaveAttribute('aria-expanded', 'true')
     await user.keyboard('{Escape}')
     expect(button).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('Esc that closes the list of places leaves the face picked on Home', async () => {
+    stubApi((call) =>
+      call.path === '/v1/people' ? { body: PEOPLE } : (homeReply(call) ?? { body: [] }),
+    )
+    open('/')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: "Only Kavita's papers" }))
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: "Only Kavita's papers" })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
   })
 
   test('choosing a place closes the menu', async () => {
