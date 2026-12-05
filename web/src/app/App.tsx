@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { usePageTitle } from '../common/usePageTitle.ts'
+import { useWake } from '../common/useWake.ts'
 import { AREAS } from './areas.ts'
 import { Palette } from './Palette.tsx'
 import { Sidebar } from './Sidebar.tsx'
@@ -41,6 +42,17 @@ export function App() {
     refreshInbox()
     setCountsRound((n) => n + 1)
   }, [refreshInbox])
+  // The worker files papers in the background: a tab that comes back, or runs past midnight, reads
+  // the inbox count and the paper counts again. Home and Inbox re-read their own lists on open,
+  // so the sidebar re-reads when the route arrives at either (not on start, which has just read).
+  useWake(refresh)
+  const lastRoute = useRef<string | null>(null)
+  useEffect(() => {
+    const was = lastRoute.current
+    lastRoute.current = route.name
+    if (was !== null && was !== route.name && (route.name === 'home' || route.name === 'inbox'))
+      refresh()
+  }, [route.name, refresh])
   const { count: due, refresh: refreshDue } = useComingCount()
   // Home acts on reminders and checklists: the sidebar's due count and paper counts follow.
   const homeChanged = useCallback(() => {
@@ -198,7 +210,7 @@ export function App() {
           <main id="main" ref={main} className="main" data-spot={spot ?? undefined}>
             {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
             {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
-            {route.name === 'coming' && <ComingScreen onChanged={refreshDue} />}
+            {route.name === 'coming' && <ComingScreen onChanged={homeChanged} />}
             {route.name === 'home' && <HomeScreen spot={spot} onChanged={homeChanged} />}
             {route.name === 'person' && <PersonScreen id={route.id} onChanged={homeChanged} />}
             {route.name === 'area' && (

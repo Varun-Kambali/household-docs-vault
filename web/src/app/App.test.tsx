@@ -11,6 +11,7 @@ import {
   row,
   stubApi,
   summary,
+  reminder,
   waitingItem,
 } from '../test/api.ts'
 import { AREAS } from './areas.ts'
@@ -42,6 +43,10 @@ function answerWith(waiting: number | 'down'): void {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
           }),
+        )
+      if (url.startsWith('/v1/activity'))
+        return Promise.resolve(
+          new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }),
         )
       if (/^\/v1\/people\/[^/]+\/what-we-have$/.test(url))
         return Promise.resolve(
@@ -231,6 +236,73 @@ describe('the Inbox count', () => {
     await user.click(screen.getByRole('link', { name: 'Coming up' }))
     const lists = vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/v1/needs-a-look')
     expect(lists).toHaveLength(1)
+  })
+
+  const listReads = (): number =>
+    vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/v1/search/list').length
+  const inboxReads = (): number =>
+    vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/v1/needs-a-look').length
+
+  test('is read again, with the paper counts, when the tab comes back to the front', async () => {
+    answerWith(1)
+    open('/search')
+    render(<App />)
+    await screen.findByRole('link', { name: 'Inbox 1 waiting' })
+    answerWith(3)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(await screen.findByRole('link', { name: 'Inbox 3 waiting' })).toBeInTheDocument()
+    expect(inboxReads()).toBeGreaterThan(0)
+    await vi.waitFor(() => expect(listReads()).toBeGreaterThan(0))
+  })
+
+  test.each(['Home', 'Inbox'])('is read again on arriving at %s', async (place) => {
+    answerWith(1)
+    open('/search')
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByRole('link', { name: 'Inbox 1 waiting' })
+    answerWith(2)
+    await user.click(screen.getByRole('link', { name: new RegExp(`^${place}`) }))
+    expect(await screen.findByRole('link', { name: 'Inbox 2 waiting' })).toBeInTheDocument()
+    await vi.waitFor(() => expect(listReads()).toBeGreaterThan(0))
+  })
+
+  test('is not read again by moving to another screen', async () => {
+    answerWith(1)
+    open('/search')
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByRole('link', { name: 'Inbox 1 waiting' })
+    const lists = listReads()
+    await user.click(screen.getByRole('link', { name: 'Coming up' }))
+    expect(listReads()).toBe(lists)
+  })
+
+  test('and the paper counts are read again after Remove on a reminder you added', async () => {
+    let reads = 0
+    stubApi((call) => {
+      if (call.path === '/v1/search/list') {
+        reads += 1
+        return { body: listOut({ rows: [] }) }
+      }
+      if (call.path === '/v1/coming-up')
+        return {
+          body: {
+            reminders: [reminder({ key: 'k', custom: true, title: 'Check Lease deed' })],
+            count_due_now: 0,
+            handled_documents: [],
+          },
+        }
+      if (call.path === '/v1/reminders/k/done') return { status: 204 }
+      return homeReply(call) ?? { body: [] }
+    })
+    open('/coming-up')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: /^Remove:/ }))
+    await screen.findByText('Removed: Check Lease deed')
+    await vi.waitFor(() => expect(reads).toBeGreaterThan(1))
   })
 
   test('shows no number when the count cannot be read', async () => {
