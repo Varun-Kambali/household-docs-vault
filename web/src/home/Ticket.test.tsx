@@ -849,3 +849,50 @@ describe('edges of the actions', () => {
     expect(api.saved().p1).toEqual(['passport', 'pan'])
   })
 })
+
+describe('a paper card grows into the viewer', () => {
+  function canMorph(source: () => HTMLElement | undefined) {
+    const seen: (string | undefined)[] = []
+    const start = vi.fn<(change: () => void) => unknown>((change) => {
+      seen.push(source()?.style.viewTransitionName)
+      void Promise.resolve().then(change)
+      return {
+        finished: Promise.resolve(),
+        ready: Promise.resolve(),
+        updateCallbackDone: Promise.resolve(),
+        skipTransition: () => undefined,
+      }
+    })
+    Object.defineProperty(document, 'startViewTransition', { configurable: true, value: start })
+    return { start, seen }
+  }
+  afterEach(() => Reflect.deleteProperty(document, 'startViewTransition'))
+
+  test("clicking a paper's title morphs from its card's page", async () => {
+    const { user } = await open()
+    const card = ticket('Renew passport')
+    const { start, seen } = canMorph(
+      () => card.querySelector<HTMLElement>('.pv .page') ?? undefined,
+    )
+    await user.click(within(card).getByRole('link', { name: 'Renew passport' }))
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(seen).toEqual(['arca-paper'])
+  })
+
+  test("a modifier click on a paper's title leaves it to the browser", async () => {
+    await open()
+    const { start } = canMorph(() => undefined)
+    const link = within(ticket('Renew passport')).getByRole('link', { name: 'Renew passport' })
+    // The browser would follow the link now; the test only reads whether the app got in its way.
+    let prevented: boolean | null = null
+    const watch = (event: Event): void => {
+      prevented = event.defaultPrevented
+      event.preventDefault()
+    }
+    document.addEventListener('click', watch)
+    fireEvent.click(link, { ctrlKey: true })
+    document.removeEventListener('click', watch)
+    expect(prevented).toBe(false)
+    expect(start).not.toHaveBeenCalled()
+  })
+})

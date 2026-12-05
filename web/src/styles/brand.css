@@ -142,3 +142,46 @@
   animation: none;
   mix-blend-mode: normal;
 }
+
+/* A card that grows into its screen (app/morph.ts): the named element moves and resizes at the
+   usual short speed; the rest of the page cross-fades only while a morph runs. */
+::view-transition-group(arca-paper),
+::view-transition-group(arca-person) {
+  animation-duration: var(--dur-short);
+  animation-timing-function: var(--ease);
+}
+
+::view-transition-old(arca-paper),
+::view-transition-new(arca-paper) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+@keyframes morph-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes morph-in {
+  from {
+    opacity: 0;
+  }
+}
+
+:root.morphing::view-transition-old(root) {
+  animation: morph-out var(--dur-short) var(--ease) both;
+}
+
+:root.morphing::view-transition-new(root) {
+  animation: morph-in var(--dur-short) var(--ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}
