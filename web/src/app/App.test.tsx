@@ -453,7 +453,7 @@ describe('the Inbox screen', () => {
   })
 })
 
-describe('search on /', () => {
+describe('search at /search', () => {
   test('?q= fills the box, and typing keeps the address in step', async () => {
     open('/search?q=kavita')
     const user = userEvent.setup()
