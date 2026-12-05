@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { NamedDot } from '../common/Person.tsx'
 import { type PersonMark, usePersonMarks } from '../common/personColour.ts'
+import { reducedMotion } from '../common/reducedMotion.ts'
 import { useToday } from '../common/useToday.ts'
 import { type Column, COLUMNS, type Counts, type TicketData } from './board.ts'
 import { Faces } from './Faces.tsx'
@@ -92,10 +93,7 @@ export function HomePage({ spot, onChanged }: { spot: string | null; onChanged?:
 
   const go = useCallback((column: Column) => {
     const target = columns.current.get(column)
-    const calm =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    target?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
+    target?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' })
     setFlash(column)
     clearTimeout(flashTimer.current)
     flashTimer.current = setTimeout(() => setFlash(null), FLASH_MS)

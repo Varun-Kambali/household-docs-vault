@@ -14,7 +14,7 @@ import {
   type Reply,
 } from '../test/api.ts'
 import { HomePage } from './HomePage.tsx'
-import { FLIGHT_MS } from './useTicketActions.ts'
+import { flightMs } from './useTicketActions.ts'
 
 // Home runs on 2026-11-29. Once the board has drawn, the timers are faked too, so four seconds
 // can pass in a test without waiting.
@@ -483,7 +483,7 @@ describe('a ticket leaves when its answer has arrived', () => {
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await pass()
     expect(card).not.toHaveAttribute('hidden')
-    await pass(FLIGHT_MS)
+    await pass(flightMs())
     expect(card).toHaveAttribute('hidden')
     expect(ticket('Renew passport').querySelector('.stamp')).toHaveTextContent('DONE')
   })

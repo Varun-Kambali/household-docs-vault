@@ -16,21 +16,23 @@ import {
   useState,
 } from 'react'
 
+import { cssMs } from '../common/cssMs.ts'
 import { formatDate } from '../common/format.ts'
 import { isCard, typeLabel } from '../common/labels.ts'
 import { Face, Owners } from '../common/Person.tsx'
 import { usePersonMarks } from '../common/personColour.ts'
+import { reducedMotion } from '../common/reducedMotion.ts'
 import { keyParts } from '../search/rowText.ts'
 import { Icon } from './icons.tsx'
 import { navigate } from './location.ts'
 import { Tile } from './sidebarParts.tsx'
 import type { Counts } from './useCounts.ts'
-import { leaveMs } from './leaveMs.ts'
 import { type Item, usePalette } from './usePalette.ts'
 
-function reducedMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-}
+// The palette stays on screen for its exit: the close's duration, and a little over so the last
+// frame is not cut.
+const LEAVE_SLACK_MS = 10
+const leaveMs = (): number => cssMs('--dur-palette-out', 180) + LEAVE_SLACK_MS
 
 // Whether there is a box to grow from: it was measured, and it is on screen.
 function grows(origin: DOMRect | null): origin is DOMRect {

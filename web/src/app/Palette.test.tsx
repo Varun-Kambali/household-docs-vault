@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { App } from './App.tsx'
-import { leaveMs } from './leaveMs.ts'
+import { cssMs } from '../common/cssMs.ts'
 import { Palette } from './Palette.tsx'
 import { AREAS } from './areas.ts'
 import { type Counts, countRows } from './useCounts.ts'
@@ -185,7 +185,7 @@ describe('opening and closing', () => {
       )
       rerender(<Palette open={false} onClose={vi.fn<() => void>()} origin={BOX} counts={COUNTS} />)
       expect(screen.getByRole('dialog', { hidden: true })).toBeInTheDocument()
-      act(() => void vi.advanceTimersByTime(leaveMs() - 20))
+      act(() => void vi.advanceTimersByTime(cssMs('--dur-palette-out', 180) - 10))
       rerender(<Palette open={false} onClose={vi.fn<() => void>()} origin={BOX} counts={COUNTS} />)
       act(() => void vi.advanceTimersByTime(25))
       expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument()
@@ -206,19 +206,6 @@ describe('opening and closing', () => {
     const dialog = screen.getByRole('dialog')
     expect(dialog.style.transform).toContain('scale(')
     await waitFor(() => expect(dialog.style.transform).toBe('none'))
-  })
-})
-
-describe('the close timer', () => {
-  afterEach(() => document.documentElement.style.removeProperty('--dur-palette-out'))
-
-  test.each([
-    ['180ms', 190],
-    ['0.5s', 510],
-    ['', 190],
-  ])('reads %s from the token', (value, expected) => {
-    document.documentElement.style.setProperty('--dur-palette-out', value)
-    expect(leaveMs()).toBe(expected)
   })
 })
 

@@ -87,8 +87,7 @@ export function App() {
       firstRoute.current = false
       return
     }
-    if (screen !== 'search' && screen !== 'home')
-      main.current?.querySelector('h1')?.focus()
+    if (screen !== 'search' && screen !== 'home') main.current?.querySelector('h1')?.focus()
   }, [screen])
 
   // The palette grows out of the search box; on a phone with the box hidden it opens in place.
