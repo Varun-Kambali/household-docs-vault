@@ -180,7 +180,6 @@
   font-size: var(--text-caption);
   text-align: start;
   cursor: pointer;
-  transition: background-color var(--dur-micro) var(--ease);
 }
 
 .home .key:hover {
@@ -708,7 +707,6 @@
   box-shadow: var(--shadow);
   color: inherit;
   text-decoration: none;
-  transition: box-shadow var(--dur-micro) var(--ease);
 }
 
 .home .file:hover {
