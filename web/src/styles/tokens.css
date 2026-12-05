@@ -78,6 +78,7 @@
   --band-opacity: 0.85; /* the photo at 85 percent; the dark page shows it at 75 with a filter */
   --band-filter: none;
   --date-on-band: var(--color-text-muted);
+  --color-text-on-glass: #414c46; /* muted text on the frosted summary, where the photo shows through */
   --page-dim: none;
   /* Glass: a translucent fill with a hairline ring, blurred over what is behind it. */
   --glass: rgb(255 255 255 / 0.58);
@@ -390,8 +391,9 @@
     --color-hover: rgb(255 255 255 / 0.05);
     --color-press: rgb(255 255 255 / 0.11);
     --band-opacity: 0.75;
-    --band-filter: brightness(0.55) saturate(0.9);
-    --date-on-band: rgb(255 255 255 / 0.72);
+    --band-filter: brightness(0.45) saturate(0.9);
+    --date-on-band: var(--color-text);
+    --color-text-on-glass: var(--color-text-muted);
     --page-dim: brightness(0.82);
     --glass: rgb(18 23 21 / 0.55);
     --glass-line: rgb(255 255 255 / 0.1);
@@ -474,8 +476,9 @@
   --color-hover: rgb(255 255 255 / 0.05);
   --color-press: rgb(255 255 255 / 0.11);
   --band-opacity: 0.75;
-  --band-filter: brightness(0.55) saturate(0.9);
-  --date-on-band: rgb(255 255 255 / 0.72);
+  --band-filter: brightness(0.45) saturate(0.9);
+  --date-on-band: var(--color-text);
+  --color-text-on-glass: var(--color-text-muted);
   --page-dim: brightness(0.82);
   --glass: rgb(18 23 21 / 0.55);
   --glass-line: rgb(255 255 255 / 0.1);

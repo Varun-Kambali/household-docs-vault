@@ -446,7 +446,7 @@
   padding: 0 var(--space-1);
   border: 1px solid var(--glass-line);
   border-radius: var(--radius-control);
-  color: var(--color-text-faint);
+  color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-caption);
