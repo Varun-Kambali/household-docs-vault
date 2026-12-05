@@ -638,18 +638,27 @@ describe('the window', () => {
     expect(screen.getByRole('dialog', { name: 'Search and commands' })).toBeInTheDocument()
   })
 
-  test('pointing at a person marks the page with them, and leaving clears it', async () => {
+  test('the toolbar calls the household person Home papers, as the sidebar does', async () => {
     stubApi((call) => (call.path === '/v1/people' ? { body: PEOPLE } : { body: [] }))
-    open('/inbox')
+    open('/people/home')
+    const { container } = render(<App />)
+    expect(container.querySelector('.tool-title')).toHaveTextContent('Home papers')
+  })
+
+  test.each([
+    ['/', '/'],
+    ['Cmd+K', '{Control>}k{/Control}'],
+  ])('%s does nothing while a dialog is open', async (_name, keys) => {
+    stubApi(() => ({ body: [] }))
+    open('/')
     const user = userEvent.setup()
     render(<App />)
-    const main = screen.getByRole('main')
-    expect(main).not.toHaveAttribute('data-spot')
-    const ravi = await screen.findByRole('link', { name: 'Ravi' })
-    await user.hover(ravi)
-    expect(main).toHaveAttribute('data-spot', 'p1')
-    await user.unhover(ravi)
-    expect(main).not.toHaveAttribute('data-spot')
+    const sheet = document.createElement('dialog')
+    sheet.setAttribute('open', '')
+    document.body.append(sheet)
+    await user.keyboard(keys)
+    expect(screen.queryByRole('dialog', { name: 'Search and commands' })).not.toBeInTheDocument()
+    sheet.remove()
   })
 
   test('the toolbar names the screen once its title has scrolled away', () => {

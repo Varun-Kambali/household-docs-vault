@@ -7,7 +7,7 @@ import { Palette } from './Palette.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { Toolbar } from './Toolbar.tsx'
 import { DueRefresh } from './DueRefresh.ts'
-import { usePersonMarks } from '../common/personColour.ts'
+import { HOME_ID, usePersonMarks } from '../common/personColour.ts'
 import { navigate, useRoute } from './location.ts'
 import {
   AreaScreen,
@@ -110,16 +110,19 @@ export function App() {
   }, [paletteOpen])
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
+      // A dialog that is open (a checklist, the unlock sheet) owns the keyboard.
+      const covered = document.querySelector('dialog[open]') !== null
       if (event.key === 'Escape' && menuOpen && !paletteOpen) {
         // Taken in the capture phase, so Home's face filter keeps its pick.
         event.preventDefault()
         setMenuOpen(false)
       }
       if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
+        if (covered) return
         event.preventDefault()
         if (paletteOpen) closePalette()
         else openPalette()
-      } else if (event.key === '/' && !isTyping(event.target) && !paletteOpen) {
+      } else if (event.key === '/' && !isTyping(event.target) && !paletteOpen && !covered) {
         event.preventDefault()
         openPalette()
       }
@@ -175,7 +178,9 @@ export function App() {
           : route.name === 'area'
             ? (AREAS.find((area) => area.id === route.area)?.label ?? route.area)
             : route.name === 'person'
-              ? (marks.get(route.id)?.name ?? 'What we have')
+              ? route.id === HOME_ID
+                ? 'Home papers'
+                : (marks.get(route.id)?.name ?? 'Papers')
               : route.name === 'search'
                 ? 'Search'
                 : route.name === 'doc'
@@ -211,7 +216,7 @@ export function App() {
           menuRef={menuButton}
         />
         <DueRefresh.Provider value={refreshDue}>
-          <main id="main" ref={main} className="main" data-spot={spot ?? undefined}>
+          <main id="main" ref={main} className="main">
             {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
             {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
             {route.name === 'coming' && <ComingScreen onChanged={homeChanged} />}

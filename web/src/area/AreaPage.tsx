@@ -20,7 +20,6 @@ import { RecentCard } from '../home/RecentCard.tsx'
 import { RemindMe } from '../search/RemindMe.tsx'
 import { canRemind } from '../search/canRemind.ts'
 import { type ListQuery, areaList, listKey } from '../search/listQuery.ts'
-import { LIST_LIMIT } from '../search/ListResults.tsx'
 import { openRow } from '../search/openAt.ts'
 import { useList } from '../search/useList.ts'
 import { useRemindMe } from '../search/useRemindMe.ts'
@@ -350,11 +349,6 @@ export function AreaPage({
           aria-label="List"
           aria-busy={state.view === null && state.error === null}
         >
-          {out.rows.length >= LIST_LIMIT && (
-            <p className="area-note">
-              Showing the first {LIST_LIMIT} papers. Narrow with Who or When to see the rest.
-            </p>
-          )}
           {body}
         </section>
       )}
