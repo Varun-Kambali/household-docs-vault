@@ -10,7 +10,7 @@
         {
           "identifier": true,
           "label": "number",
-          "value": "\u2022\u2022\u2022\u2022 4567"
+          "value": "•••• 4567"
         },
         {
           "identifier": false,
@@ -35,7 +35,7 @@
         {
           "identifier": true,
           "label": "number",
-          "value": "\u2022\u2022\u2022\u2022 5678"
+          "value": "•••• 5678"
         },
         {
           "identifier": false,
@@ -79,7 +79,7 @@
         {
           "identifier": true,
           "label": "policy number",
-          "value": "\u2022\u2022\u2022\u2022 9182"
+          "value": "•••• 9182"
         },
         {
           "identifier": false,
@@ -104,6 +104,31 @@
           "area": "insurance",
           "date_missing": false,
           "doc_type": "health_policy",
+          "document_id": "doc-photo",
+          "due": "2027-09-13",
+          "key_details": [
+            {
+              "identifier": false,
+              "label": "insurer",
+              "value": "Niva Bupa Health Insurance Company Limited"
+            },
+            {
+              "identifier": false,
+              "label": "end date",
+              "value": "13 Sep 2027"
+            }
+          ],
+          "login": "",
+          "paper": "",
+          "reason": null,
+          "rel_path": "Ravi Kumar Rao/Insurance/2026-09-14 Health policy - Niva Bupa Health Insurance Company Limited.jpg",
+          "status": "on file",
+          "type_label": "health insurance policy"
+        },
+        {
+          "area": "insurance",
+          "date_missing": false,
+          "doc_type": "health_policy",
           "document_id": "hp",
           "due": "2028-01-10",
           "key_details": [
@@ -115,7 +140,7 @@
             {
               "identifier": true,
               "label": "policy number",
-              "value": "\u2022\u2022\u2022\u2022 5525"
+              "value": "•••• 5525"
             },
             {
               "identifier": false,
@@ -145,7 +170,7 @@
             {
               "identifier": true,
               "label": "policy number",
-              "value": "\u2022\u2022\u2022\u2022 9182"
+              "value": "•••• 9182"
             },
             {
               "identifier": false,
@@ -200,7 +225,7 @@
             {
               "identifier": true,
               "label": "number",
-              "value": "\u2022\u2022\u2022\u2022 4567"
+              "value": "•••• 4567"
             },
             {
               "identifier": false,
@@ -211,7 +236,7 @@
           "login": "Use the mobile number",
           "paper": "Steel cupboard, top shelf",
           "reason": "Expired",
-          "rel_path": "Ravi Kumar Rao/Insurance/pp.pdf",
+          "rel_path": "Ravi Kumar Rao/Identity/pp.pdf",
           "status": "expired",
           "type_label": "passport"
         },
@@ -225,7 +250,7 @@
             {
               "identifier": true,
               "label": "number",
-              "value": "\u2022\u2022\u2022\u2022 5678"
+              "value": "•••• 5678"
             },
             {
               "identifier": false,
@@ -236,7 +261,7 @@
           "login": "",
           "paper": "",
           "reason": "Runs out in 25 days",
-          "rel_path": "Ravi Kumar Rao/Insurance/dl.pdf",
+          "rel_path": "Ravi Kumar Rao/Identity/dl.pdf",
           "status": "running out",
           "type_label": "driving licence"
         },
@@ -250,13 +275,13 @@
             {
               "identifier": true,
               "label": "number",
-              "value": "\u2022\u2022\u2022\u2022 1234"
+              "value": "•••• 1234"
             }
           ],
           "login": "",
           "paper": "",
           "reason": null,
-          "rel_path": "Ravi Kumar Rao/Insurance/aa.pdf",
+          "rel_path": "Ravi Kumar Rao/Identity/aa.pdf",
           "status": "on file",
           "type_label": "Aadhaar card"
         },

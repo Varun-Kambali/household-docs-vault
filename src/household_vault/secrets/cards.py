@@ -33,7 +33,7 @@ from household_vault.db import Item, Store
 from household_vault.doctypes import DocType
 from household_vault.filing.decide import Decision, decide
 from household_vault.filing.filer import Filer
-from household_vault.filing.questions import question_for, upload_again_question
+from household_vault.filing.questions import copy_context, question_for, upload_again_question
 from household_vault.filing.records import DocumentRecord, stored_reading
 from household_vault.intake.sniff import EXTENSION, FileKind, sniff
 from household_vault.people import Household
@@ -248,8 +248,7 @@ class CardIntake:
         if decision.possible_copy_of:
             other = self.store.document(decision.possible_copy_of)
             if other is not None:
-                context["path"] = other.rel_path
-                context["date"] = other.created_at.date().isoformat()
+                context.update(copy_context(other))
                 self.store.update_item(item.id, overrides={**item.overrides, "copy_of": other.id})
         return context
 

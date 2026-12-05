@@ -64,7 +64,7 @@ from household_vault.emergency import sheet_html
 from household_vault.fieldlines import field_lines_of
 from household_vault.filing.cardness import is_card_photo, shares_card_photo
 from household_vault.filing.filer import TargetGone, UndoError
-from household_vault.filing.questions import Option, Question, question_for
+from household_vault.filing.questions import Option, Question, copy_context, question_for
 from household_vault.filing.records import DocumentRecord
 from household_vault.logging_setup import configure
 from household_vault.reading.ollama import ModelUnavailable
@@ -113,6 +113,9 @@ SECRETS_MISSING = (
 )
 CARD_PHOTO_PRIVATE = "Card photos open from the secrets store."
 SOMETHING_WENT_WRONG = "Something went wrong. Nothing was changed."
+COULD_NOT_READ = "This could not be read."  # the same failure on a read, which changes nothing
+# POST routes that only read (the query travels in the body). The web client keeps the same list.
+READ_POSTS = frozenset({"/v1/search", "/v1/search/list"})
 NOT_UNDERSTOOD = "The request was not understood."
 CARD_NOTE = "Card numbers go in Secrets.kdbx."
 
@@ -338,9 +341,10 @@ def create_app(
         return _detail(422, NOT_UNDERSTOOD, fields=where)
 
     @app.exception_handler(Exception)
-    async def _unexpected(_: Request, exc: Exception) -> JSONResponse:
+    async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
         log.warning("a request failed: %s", type(exc).__name__)
-        return _detail(500, SOMETHING_WENT_WRONG)
+        read = request.method in ("GET", "HEAD") or request.url.path in READ_POSTS
+        return _detail(500, COULD_NOT_READ if read else SOMETHING_WENT_WRONG)
 
     # -- helpers -------------------------------------------------------------------------------
 
@@ -404,7 +408,7 @@ def create_app(
         other_id = item.overrides.get("copy_of")
         other = state.store.document(other_id) if isinstance(other_id, str) else None
         if other is not None:
-            context["date"] = other.created_at.date().isoformat()
+            context = {**copy_context(other), "path": path}
         return question_for([question.reason], None, state.household, context)
 
     def question_out(question: Question) -> QuestionOut:

@@ -356,9 +356,34 @@ def test_an_unexpected_failure_is_a_fixed_message(state):
     def boom() -> None:
         raise RuntimeError("document text 4111111111111111")
 
-    r = TestClient(app, raise_server_exceptions=False, base_url="http://localhost").get("/boom")
+    @app.post("/boom")
+    def boom_write() -> None:
+        raise RuntimeError("document text 4111111111111111")
+
+    http = TestClient(app, raise_server_exceptions=False, base_url="http://localhost")
+    r = http.get("/boom")
+    assert r.status_code == 500 and "4111" not in r.text
+    assert r.json() == {"detail": "This could not be read."}  # a read changed nothing to report
+    r = http.post("/boom")
     assert r.status_code == 500 and "4111" not in r.text
     assert r.json() == {"detail": "Something went wrong. Nothing was changed."}
+
+
+def test_a_failed_search_post_is_a_failed_read(state, monkeypatch):
+    """`/v1/search/list` and `/v1/search` are POSTs that only read, so their failure is a read's."""
+    app = create_app(state, start_worker=False)
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("document text 4111111111111111")
+
+    monkeypatch.setattr(state.searcher, "list", boom)
+    monkeypatch.setattr(state.searcher, "quick", boom)
+    http = TestClient(app, raise_server_exceptions=False, base_url="http://localhost")
+    empty = {"intent": "list", "people": [], "types": [], "areas": [], "unread": [], "words": ""}
+    r = http.post("/v1/search/list", json={"query": empty})
+    assert r.status_code == 500 and r.json() == {"detail": "This could not be read."}
+    r = http.post("/v1/search", json={"prompt": "policy"})
+    assert r.status_code == 500 and r.json() == {"detail": "This could not be read."}
 
 
 def test_the_emergency_sheet(client):

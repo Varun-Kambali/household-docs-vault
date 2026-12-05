@@ -545,10 +545,10 @@ describe('when there is nothing to show', () => {
     show('/area/insurance', {
       extra: (call) =>
         call.path === '/v1/search/list' && down
-          ? { status: 500, body: { detail: 'Something went wrong. Nothing was changed.' } }
+          ? { status: 500, body: { detail: 'This could not be read.' } }
           : undefined,
     })
-    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This could not be read.')
     down = false
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('list', { name: 'Documents' })).toBeInTheDocument()
@@ -667,12 +667,12 @@ describe('a read that fails after a filter change', () => {
     show('/area/insurance', {
       extra: (call) =>
         call.path === '/v1/search/list' && (call.body as { query: QueryIn }).query.people.length > 0
-          ? { status: 500, body: { detail: 'Something went wrong. Nothing was changed.' } }
+          ? { status: 500, body: { detail: 'This could not be read.' } }
           : undefined,
     })
     await screen.findByRole('list', { name: 'Documents' })
     await user.click(screen.getByRole('button', { name: 'Ravi' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This could not be read.')
     expect(screen.queryByRole('list', { name: 'Documents' })).not.toBeInTheDocument()
     expect(document.querySelector('[aria-busy="true"]')).toBeNull()
     // The filter can still be undone.

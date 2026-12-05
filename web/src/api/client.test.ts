@@ -97,13 +97,24 @@ describe('api', () => {
       vi.fn<() => Promise<Response>>().mockResolvedValue(new Response('boom', { status: 500 })),
     )
     const second = await failure(api('/v1/search'))
-    expect(second.message).toBe("Couldn't load that. Try again.")
+    expect(second.message).toBe('This could not be read.')
     vi.stubGlobal(
       'fetch',
       vi.fn<() => Promise<Response>>().mockResolvedValue(new Response('boom', { status: 500 })),
     )
-    const third = await failure(api('/v1/search', { method: 'POST', body: '{}' }))
+    const third = await failure(api('/v1/documents/1/undo', { method: 'POST', body: '{}' }))
     expect(third.message).toBe('Something went wrong. Nothing was changed.')
+  })
+
+  test('a POST that only reads fails as a read does', async () => {
+    for (const path of ['/v1/search', '/v1/search/list']) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn<() => Promise<Response>>().mockResolvedValue(new Response('boom', { status: 500 })),
+      )
+      const error = await failure(api(path, { method: 'POST', body: '{}' }))
+      expect(error.message).toBe('This could not be read.')
+    }
   })
 
   test('a network failure says the app cannot be reached', async () => {

@@ -44,13 +44,13 @@ describe('InboxPage', () => {
   test('shows the reason when the list cannot be read', async () => {
     stubApi((call) =>
       call.path === '/v1/needs-a-look'
-        ? { status: 500, body: { detail: 'Something went wrong. Nothing was changed.' } }
+        ? { status: 500, body: { detail: 'This could not be read.' } }
         : call.path === '/v1/inbox/progress'
           ? { body: idle() }
           : { body: [] },
     )
     render(<InboxPage onChanged={vi.fn<() => void>()} />)
-    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent('Something went wrong')
+    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent('This could not be read')
   })
 
   test('an answer says it is filing, tells the sidebar and reads the list again', async () => {
@@ -124,7 +124,7 @@ describe('InboxPage', () => {
     let listed = 0
     server([waitingItem()], (call) =>
       call.path === '/v1/needs-a-look' && ++listed > 1
-        ? { status: 500, body: { detail: 'Something went wrong. Nothing was changed.' } }
+        ? { status: 500, body: { detail: 'This could not be read.' } }
         : undefined,
     )
     const user = userEvent.setup()
@@ -133,7 +133,7 @@ describe('InboxPage', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     await user.click(screen.getByRole('radio', { name: 'Home' }))
     await user.click(screen.getByRole('button', { name: 'File it' }))
-    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent('Something went wrong')
+    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent('This could not be read')
   })
 
   test('Undo on the line saying where the file went sends it back and the line goes', async () => {

@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from household_vault.db import DocumentRow
 from household_vault.doctypes import LABEL, DocType
 from household_vault.filing.decide import required_problems
 from household_vault.people import Household, match_person
@@ -72,6 +73,31 @@ def _mid(label: str) -> str:
 
 def _a(doc_type: DocType) -> str:
     return f"{ARTICLE[doc_type]} {_mid(LABEL[doc_type])}"
+
+
+def copy_context(other: DocumentRow) -> dict[str, str]:
+    """What the copy question needs to know about the paper already filed: where it is, what it
+    is called, whose it is and when it was filed (written as `26 Nov 2026`)."""
+    day = other.created_at.date()
+    return {
+        "path": other.rel_path,
+        "what": other.description,
+        "owner": other.owner,
+        "date": f"{day.day} {day:%b} {day.year}",
+    }
+
+
+def _copy_of(household: Household, context: Mapping[str, str]) -> str:
+    """The filed paper in words: "a copy of Suresh's Health policy, Care Health", or its path when
+    the context has no title."""
+    what = context.get("what", "").replace(" - ", ", ").strip()
+    if not what:
+        return context.get("path", "another file")
+    try:
+        first = household.by_id(context.get("owner", "")).name.split()[0]
+    except (KeyError, IndexError):
+        return f"a copy of {what}"
+    return f"a copy of {first}'s {what}"
 
 
 def _people(household: Household, first: Sequence[str] = ()) -> list[Option]:
@@ -168,7 +194,8 @@ def question_for(
             return Question(reason, text, "field", [], name)
         case Reason.possible_copy:
             text = (
-                f"This looks like {path}, filed on {context.get('date', '')}. "
+                f"This looks like {_copy_of(household, context)}, "
+                f"filed on {context.get('date', '')}. "
                 "Keep both, or discard this one?"
             )
             options = [Option("keep_both", "Keep both"), Option("discard", "Discard this one")]

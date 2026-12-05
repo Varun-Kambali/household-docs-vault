@@ -155,7 +155,7 @@ describe('Activity', () => {
   })
 
   test('shows the reason when it cannot be read', async () => {
-    stubApi(() => ({ status: 500, body: { detail: 'Something went wrong. Nothing was changed.' } }))
+    stubApi(() => ({ status: 500, body: { detail: 'This could not be read.' } }))
     render(
       <Activity
         version={0}
@@ -163,7 +163,7 @@ describe('Activity', () => {
         onShow={vi.fn<(id?: number) => void>()}
       />,
     )
-    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This could not be read')
   })
 
   test('a refused Show older says why and keeps what is shown', async () => {
@@ -172,13 +172,13 @@ describe('Activity', () => {
     )
     stubApi((call) =>
       call.path.includes('before')
-        ? { status: 500, body: { detail: 'Something went wrong. Nothing was changed.' } }
+        ? { status: 500, body: { detail: 'This could not be read.' } }
         : { body: page },
     )
     const user = userEvent.setup()
     render(<Activity version={0} onChanged={vi.fn<() => void>()} onShow={vi.fn<() => void>()} />)
     await user.click(await screen.findByRole('button', { name: 'Show older' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This could not be read')
     expect(screen.getAllByRole('listitem')).toHaveLength(20)
   })
 

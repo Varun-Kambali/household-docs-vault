@@ -37,7 +37,7 @@ const CUSTOM = reminder({
   rule: 'custom',
   document_id: 'doc-c',
   due: '2027-01-10',
-  title: 'Check Lease deed',
+  title: 'Check lease deed',
   custom: true,
   calendar_link: null,
 })
@@ -89,7 +89,7 @@ describe('the list', () => {
       'Renew health policy, Care Health',
       'Renew vehicle insurance policy, Tata AIG',
       'Renew passport',
-      'Check Lease deed',
+      'Check lease deed',
     ])
   })
 
@@ -151,7 +151,7 @@ describe('the list', () => {
     expect(
       within(rowOf('Renew health policy, Care Health')).getByText('Expired 9 days ago'),
     ).toBeInTheDocument()
-    expect(within(rowOf('Check Lease deed')).getByText('Due in 42 days')).toBeInTheDocument()
+    expect(within(rowOf('Check lease deed')).getByText('Due in 42 days')).toBeInTheDocument()
   })
 
   test('is empty with one sentence', async () => {
@@ -165,15 +165,15 @@ describe('the list', () => {
 
   test('marks a reminder you added, and only that one', async () => {
     show()
-    await screen.findByRole('link', { name: 'Check Lease deed' })
-    expect(within(rowOf('Check Lease deed')).getByText('Added by you')).toBeInTheDocument()
+    await screen.findByRole('link', { name: 'Check lease deed' })
+    expect(within(rowOf('Check lease deed')).getByText('Added by you')).toBeInTheDocument()
     expect(within(rowOf('Renew passport')).queryByText('Added by you')).not.toBeInTheDocument()
   })
 
   test("the actions are the ticket's buttons: Done filled, the others outlined, wrapping", async () => {
     loadStyles()
     show()
-    await screen.findByRole('link', { name: 'Check Lease deed' })
+    await screen.findByRole('link', { name: 'Check lease deed' })
     const row = rowOf('Renew passport')
     const actions = row.querySelector('.reminder-actions') as Element
     expect(getComputedStyle(actions).flexWrap).toBe('wrap')
@@ -183,9 +183,9 @@ describe('the list', () => {
 
   test('the actions sit in fixed slots on a wide screen, so Done is under Done on every row', async () => {
     show()
-    await screen.findByRole('link', { name: 'Check Lease deed' })
+    await screen.findByRole('link', { name: 'Check lease deed' })
     // Snooze is always the second slot's child, and Add to calendar the third, when present.
-    for (const title of ['Renew passport', 'Check Lease deed']) {
+    for (const title of ['Renew passport', 'Check lease deed']) {
       const kids = [...rowOf(title).querySelector('.reminder-actions')!.children]
       expect(kids[0]!.textContent).toMatch(/^(Done|Remove)$/)
       expect(kids[1]).toHaveClass('snooze')
@@ -194,8 +194,8 @@ describe('the list', () => {
 
   test('Remove, on a reminder you added, is outlined: a row with no Done has no filled button', async () => {
     show()
-    await screen.findByRole('link', { name: 'Check Lease deed' })
-    const remove = within(rowOf('Check Lease deed')).getByRole('button', { name: /^Remove:/ })
+    await screen.findByRole('link', { name: 'Check lease deed' })
+    const remove = within(rowOf('Check lease deed')).getByRole('button', { name: /^Remove:/ })
     expect(remove).toHaveClass('b', 's')
     expect(remove).not.toHaveClass('p')
   })
@@ -434,11 +434,11 @@ describe('one request for one action', () => {
     const wait = held()
     const { calls } = show(ALL, (call) => (call.method === 'POST' ? wait.reply : undefined))
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    await screen.findByRole('link', { name: 'Check Lease deed' })
-    screen.getByRole('link', { name: 'Check Lease deed' }).focus()
+    await screen.findByRole('link', { name: 'Check lease deed' })
+    screen.getByRole('link', { name: 'Check lease deed' }).focus()
     await user.keyboard('dd')
     wait.release()
-    await screen.findByText('Removed: Check Lease deed')
+    await screen.findByText('Removed: Check lease deed')
     expect(writes(calls)).toHaveLength(1)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -466,8 +466,8 @@ describe('where the focus goes', () => {
     await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: /^Done/ }))
     await screen.findByText(`Marked done: ${VEHICLE}`)
     expect(screen.getByRole('link', { name: 'Renew passport' })).toHaveFocus()
-    await user.click(within(rowOf('Check Lease deed')).getByRole('button', { name: /^Remove/ }))
-    await screen.findByText('Removed: Check Lease deed')
+    await user.click(within(rowOf('Check lease deed')).getByRole('button', { name: /^Remove/ }))
+    await screen.findByText('Removed: Check lease deed')
     expect(screen.getByRole('link', { name: 'Renew passport' })).toHaveFocus()
   })
 
@@ -610,16 +610,16 @@ describe('Remove', () => {
       return undefined
     })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    await screen.findByRole('link', { name: 'Check Lease deed' })
-    const row = within(rowOf('Check Lease deed'))
+    await screen.findByRole('link', { name: 'Check lease deed' })
+    const row = within(rowOf('Check lease deed'))
     expect(row.queryByRole('button', { name: /^Done/ })).not.toBeInTheDocument()
     await user.click(row.getByRole('button', { name: /^Remove/ }))
     expect(writes(calls)[0]).toMatchObject({
       method: 'POST',
       path: `/v1/reminders/${encodeURIComponent(CUSTOM.key)}/done`,
     })
-    expect(await screen.findByText('Removed: Check Lease deed')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Check Lease deed' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Removed: Check lease deed')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Check lease deed' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     // No new reminder is made, so a past date is no obstacle: the same key is let out again.
     expect(writes(calls)[1]).toMatchObject({
@@ -627,10 +627,10 @@ describe('Remove', () => {
       path: `/v1/reminders/${encodeURIComponent(CUSTOM.key)}/state`,
     })
     expect(writes(calls).some((c) => c.path === '/v1/reminders')).toBe(false)
-    const back = await screen.findByRole('link', { name: 'Check Lease deed' })
+    const back = await screen.findByRole('link', { name: 'Check lease deed' })
     expect(reads).toBe(2)
     expect(back.closest('li')).toHaveAttribute('data-reminder-row', CUSTOM.key)
-    expect(screen.queryByText('Removed: Check Lease deed')).not.toBeInTheDocument()
+    expect(screen.queryByText('Removed: Check lease deed')).not.toBeInTheDocument()
     await waitFor(() => expect(back).toHaveFocus())
   })
 })
@@ -685,7 +685,7 @@ describe('the keyboard', () => {
     await user.keyboard('d')
     expect(writes(calls)[0]?.path).toBe(`/v1/reminders/${encodeURIComponent(DEC.key)}/done`)
     await screen.findByText('Marked done: Renew passport')
-    screen.getByRole('link', { name: 'Check Lease deed' }).focus()
+    screen.getByRole('link', { name: 'Check lease deed' }).focus()
     await user.keyboard('d')
     expect(writes(calls)[1]).toMatchObject({
       method: 'POST',

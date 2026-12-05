@@ -326,7 +326,7 @@ describe('the Inbox count', () => {
       if (call.path === '/v1/coming-up')
         return {
           body: {
-            reminders: [reminder({ key: 'k', custom: true, title: 'Check Lease deed' })],
+            reminders: [reminder({ key: 'k', custom: true, title: 'Check lease deed' })],
             count_due_now: 0,
             handled_documents: [],
           },
@@ -338,7 +338,7 @@ describe('the Inbox count', () => {
     const user = userEvent.setup()
     render(<App />)
     await user.click(await screen.findByRole('button', { name: /^Remove:/ }))
-    await screen.findByText('Removed: Check Lease deed')
+    await screen.findByText('Removed: Check lease deed')
     await vi.waitFor(() => expect(reads).toBeGreaterThan(1))
   })
 

@@ -41,7 +41,7 @@ describe('the fixture API', () => {
     await fetch(`${base}/__scenario/down?to=/`, { redirect: 'manual' })
     const broken = await fetch(`${base}/v1/needs-a-look`)
     expect(broken.status).toBe(500)
-    expect(((await broken.json()) as { detail: string }).detail).toMatch(/Nothing was changed/)
+    expect(((await broken.json()) as { detail: string }).detail).toMatch(/could not be read/)
   })
 
   test('pins are seeded by a page that stores them and then goes on to the path', async () => {
@@ -299,6 +299,81 @@ describe('the fixture API', () => {
     expect((await send('DELETE', '/v1/reminders/k/state')).status).toBe(204)
     expect((await send('DELETE', '/v1/reminders/custom/3')).status).toBe(204)
     expect((await send('PUT', '/v1/settings/reminders')).status).toBe(200)
+  })
+
+  test("the every-document list holds the papers each person's page lists", async () => {
+    const base = await start()
+    const every = (await (
+      await fetch(`${base}/v1/search/list`, {
+        method: 'POST',
+        body: JSON.stringify({
+          query: {
+            intent: 'list',
+            people: [],
+            types: [],
+            areas: [],
+            field: null,
+            role: null,
+            range: null,
+            place: null,
+            words: '',
+            unread: [],
+          },
+        }),
+      })
+    ).json()) as { rows: { people: string[] }[] }
+    type Page = { groups: { rows: { document_id: string | null }[] }[] }
+    for (const id of ['p1', 'p2', 'p3', 'p4', 'home']) {
+      const page = (await (await fetch(`${base}/v1/people/${id}/what-we-have`)).json()) as Page
+      const papers = page.groups.flatMap((g) => g.rows).filter((r) => r.document_id !== null)
+      expect(every.rows.filter((r) => r.people.includes(id))).toHaveLength(papers.length)
+    }
+  })
+
+  test("an area's list has as many papers as the sidebar counts for it", async () => {
+    const base = await start()
+    const ask = async (
+      query: object,
+    ): Promise<{
+      rows: { area: string; people: string[]; drive_path: string; owner: string }[]
+      sentence: { text: string }
+    }> =>
+      (await (
+        await fetch(`${base}/v1/search/list`, {
+          method: 'POST',
+          body: JSON.stringify({
+            query: {
+              intent: 'list',
+              people: [],
+              types: [],
+              areas: [],
+              field: null,
+              role: null,
+              range: null,
+              place: null,
+              words: '',
+              unread: [],
+              ...query,
+            },
+          }),
+        })
+      ).json()) as never
+    const every = await ask({})
+    const areas = ['insurance', 'identity', 'rent', 'vehicle', 'medical']
+    for (const area of areas) {
+      const sidebar = every.rows.filter((r) => r.area === area).length
+      const list = await ask({ areas: [area] })
+      expect(list.rows).toHaveLength(sidebar)
+      expect(list.rows.every((r) => r.area === area)).toBe(true)
+    }
+    expect((await ask({ areas: ['vehicle'] })).rows).toHaveLength(0)
+    const mine = await ask({ areas: ['insurance'], people: ['p4'] })
+    expect(mine.rows.map((r) => r.owner)).toEqual(['p4'])
+    expect(mine.sentence.text).toBe(
+      'Showing insurance documents for Suresh Rao that are dated any time',
+    )
+    for (const row of every.rows)
+      expect(row.drive_path).toMatch(/^My Drive\/Family Vault\/[^/]+\/[A-Z][a-z]+\//)
   })
 
   test('answers What we have for each person, the settings behind it and a viewer note', async () => {

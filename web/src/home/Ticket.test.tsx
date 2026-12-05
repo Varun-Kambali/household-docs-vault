@@ -115,6 +115,9 @@ async function open(world: World = {}) {
   render(<HomePage spot={null} />)
   await screen.findByText('Renew passport')
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW })
+  // findByText resolves when the DOM changes, outside act, so the cards' effects (useSwipe's
+  // listeners) can still be waiting on the scheduler. Flush them before a test drags a card.
+  await act(async () => {})
   return { api, user }
 }
 

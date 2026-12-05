@@ -10,14 +10,14 @@ describe('useNeedsALook', () => {
     stubApi(() =>
       ++reads === 1
         ? { body: [waitingItem()] }
-        : { status: 500, body: { detail: 'Something went wrong. Nothing was changed.' } },
+        : { status: 500, body: { detail: 'This could not be read.' } },
     )
     const { result, rerender } = renderHook(({ v }) => useNeedsALook(v), {
       initialProps: { v: 0 },
     })
     await waitFor(() => expect(result.current.items).toHaveLength(1))
     rerender({ v: 1 })
-    await waitFor(() => expect(result.current.error).toMatch(/Something went wrong/))
+    await waitFor(() => expect(result.current.error).toMatch(/could not be read/))
     expect(result.current.items).toHaveLength(1)
   })
 

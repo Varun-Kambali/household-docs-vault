@@ -113,6 +113,16 @@ describe('the header', () => {
     expect(within(head).getByRole('button', { name: 'What we have (PDF)' })).toBeInTheDocument()
   })
 
+  test('the PDF line says what the path is', async () => {
+    show('p1')
+    const line = await waitFor(() => {
+      const found = document.querySelector('.pp-pdf .pp-path')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(line).toHaveTextContent(/^The PDF is in Drive at .+\/.+ - What we have\.pdf\.$/)
+  })
+
   test('a single paper and a single ticket use the singular', async () => {
     const one = summary({
       attention: [PAN_MISSING],

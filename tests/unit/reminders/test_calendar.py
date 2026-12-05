@@ -2,6 +2,7 @@ import re
 from datetime import date
 from urllib.parse import parse_qs, urlsplit
 
+from household_vault.api.reminders import CUSTOM_RULE
 from household_vault.db import DocumentRow
 from household_vault.doctypes import DocType
 from household_vault.reminders import calendar
@@ -64,6 +65,15 @@ def test_a_title_has_the_verb_label_part_and_place(store):
     assert title_of(RULES_BY_NAME["warranty_end"], doc_of(store, "w"), "compressor") == (
         "Warranty ends for warranty card, compressor, LG"
     )
+
+
+def test_a_type_name_inside_a_title_is_lower_case_unless_it_is_a_name(store):
+    add_doc(store, "h", "health_policy",
+            {"insurer": "Care Health", "end_date": "2027-03-14"}, ["x"])  # fmt: skip
+    add_doc(store, "a", "aadhaar", {}, ["x"])
+    premium = title_of(RULES_BY_NAME["premium_due"], doc_of(store, "h"), None)
+    assert premium == "Pay premium for health insurance policy, Care Health"
+    assert title_of(CUSTOM_RULE, doc_of(store, "a"), None) == "Check Aadhaar card"
 
 
 def test_a_title_is_clipped_to_60_characters_on_a_word_boundary(store):

@@ -13,7 +13,14 @@ const GUARDED: Record<string, string[]> = {
     '.area-page .area-item:has(.area-row:hover)',
     '.area-page.home .file-item:has(.file:hover)',
   ],
-  'home.css': ['.home .lnk:hover', '.home .key:hover', '.home .left .u:hover', '.home .file:hover'],
+  'home.css': [
+    '.home .whob:hover',
+    '.home .tk .ti a:hover',
+    '.home .lnk:hover',
+    '.home .key:hover',
+    '.home .left .u:hover',
+    '.home .file:hover',
+  ],
   'person-page.css': ['.person-page .file-item:has(.file:hover)'],
   'window.css': ['.it:hover .lead .ic'],
 }
@@ -41,4 +48,10 @@ test('the Coming up queries leave no gap between 60rem and the wide layout', () 
   const css = readFileSync(join(import.meta.dirname, 'coming.css'), 'utf8')
   expect(css).toContain('@media (width > 60rem)')
   expect(css).not.toContain('60.0625rem')
+})
+
+test('a ticket button is 32 px on a wide screen and 44 px on a phone', () => {
+  const css = readFileSync(join(import.meta.dirname, 'app.css'), 'utf8')
+  expect(css).toMatch(/\n\.b \{[^}]*height: var\(--control-compact\);/)
+  expect(css).toMatch(/@media \(max-width: 47\.5rem\) \{\s*\.b \{\s*height: var\(--hit-target\);/)
 })

@@ -1,7 +1,7 @@
 // A file never disappears from the list without a line saying where it went. After an answer the
 // line says "Filing <file>", then (read from the activity log) "Filed in <folders>" with Undo for
 // ten seconds, or that it was discarded. Cmd+Z does the Undo of the last filing.
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
 import type { ActivityOut } from '../api/types.ts'
@@ -75,18 +75,27 @@ export function FilingNotice({
   }
 
   const last = [...notes].reverse().find((n) => n.note.kind === 'filed')
+  // The key reads the current note through a ref, so it never sees an older render's: the listener
+  // is registered once. The ref is set in a layout effect, in the same commit as the note.
+  const undoLast = useRef<() => boolean>(() => false)
+  useLayoutEffect(() => {
+    undoLast.current = () => {
+      if (last === undefined || last.note.kind !== 'filed' || last.note.documentId === null)
+        return false
+      void undo(last.p, last.note.documentId)
+      return true
+    }
+  })
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
         return
-      if (last === undefined || last.note.kind !== 'filed' || last.note.documentId === null) return
-      event.preventDefault()
-      void undo(last.p, last.note.documentId)
+      if (undoLast.current()) event.preventDefault()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  })
+  }, [undoLast])
 
   // The slot stays when nothing is pending, so a notice appearing moves nothing under the pointer.
   return (
