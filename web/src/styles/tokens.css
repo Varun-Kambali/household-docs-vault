@@ -193,7 +193,7 @@
   --text-face-list: 0.625rem; /* the initial in a list face */
   --text-face-header: 0.75rem; /* the initial in a header face */
   --stroke-ring: 1.5px; /* the ring that separates a mark from what is under it */
-  --stroke-hollow: 2px; /* the line of a hollow pin; a hollow dot uses the same */
+  --stroke-hollow: 2px; /* the line of a hollow pin; a hollow dot (.pd.maybe) uses --stroke-ring */
   --icon-switch: 1.125rem; /* the sun and moon in the theme switch */
   --icon-row: 1rem; /* a line icon in the sidebar and toolbar: 16 px */
   --icon-tile: 0.75rem; /* the icon inside an area tile: 12 px */

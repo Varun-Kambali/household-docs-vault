@@ -94,21 +94,14 @@
   box-shadow: var(--shadow);
 }
 
-/* The panel clips what is outside it, so a focus ring is drawn inside the row. */
-.search-page .list-rows :focus-visible {
+/* The panel clips what is outside it, so a row's focus ring is drawn inside the row. The Remind
+   me and Undo buttons keep the ordinary ring. */
+.search-page .list-row:focus-visible {
   outline-offset: var(--outline-inset);
 }
 
 .search-page .list-item:last-child {
   border-block-end: 0;
-}
-
-.search-page .list-item:first-child .list-row {
-  border-start-start-radius: var(--radius-panel);
-}
-
-.search-page .list-item:last-child .list-row {
-  border-end-start-radius: var(--radius-panel);
 }
 
 .search-page .list-item {
