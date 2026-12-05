@@ -68,6 +68,8 @@ function Do({
   )
 }
 
+const FLING_SIDE: Record<Act, Side> = { done: 'right', snooze: 'left', unneeded: 'left' }
+
 export function Ticket({
   ticket,
   owners,
@@ -85,7 +87,7 @@ export function Ticket({
   line: Line | undefined // what the ticket left behind once it was acted on
   busy: boolean // an action or an Undo is on its way
   problem: string | undefined // what went wrong with the last one
-  flung: Side | undefined // a swipe is on its way
+  flung: Side | undefined // a swipe or a button press is on its way
   onAct: (ticket: TicketData, kind: Act, who: string, side: Side | null) => void
   onUndo: (ticket: TicketData) => void
 }) {
@@ -97,7 +99,8 @@ export function Ticket({
       : hrefFor({ name: 'doc', id: ticket.documentId, page: 0, lines: null })
   const asksWho = ticket.column === 'answer' && ticket.maybe
   const who = owners[0]?.short ?? 'this person'
-  const act = (kind: Act, side: Side | null = null): void => onAct(ticket, kind, who, side)
+  // A button leaves the way its swipe does: Done to the right, Snooze and Not needed to the left.
+  const act = (kind: Act): void => onAct(ticket, kind, who, FLING_SIDE[kind])
 
   // Only a ticket with a reminder swipes. Right is Done, left is Snooze; an expired paper offers
   // Snooze only, so its swipe is left only and the keyboard has everything the swipe has.
@@ -107,8 +110,8 @@ export function Ticket({
   const card = useRef<HTMLDivElement>(null)
   useSwipe(card, {
     enabled: (canLeft || canRight) && !busy && line === undefined,
-    onRight: canRight ? () => act('done', 'right') : undefined,
-    onLeft: canLeft ? () => act('snooze', 'left') : undefined,
+    onRight: canRight ? () => act('done') : undefined,
+    onLeft: canLeft ? () => act('snooze') : undefined,
   })
 
   // The keyboard follows the ticket: to Undo while its line shows, back to its first button after.

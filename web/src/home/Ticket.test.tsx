@@ -364,6 +364,57 @@ describe('swipe', () => {
   })
 })
 
+describe('the button path leaves like the swipe', () => {
+  // The answer is held back, so the card is caught while it is on its way.
+  async function held(match: (call: Call) => boolean) {
+    let answer: (reply: Reply) => void = () => undefined
+    const opened = await open({
+      extra: (call) =>
+        match(call)
+          ? new Promise<Reply>((resolve) => {
+              answer = resolve
+            })
+          : undefined,
+    })
+    return { ...opened, answer: (reply: Reply) => answer(reply) }
+  }
+  const cardOf = (name: string) => screen.getByRole('button', { name }).closest('.tk')!
+
+  test('Done flings right, as its swipe does, and the card comes back if it fails', async () => {
+    const held1 = await held((call) => call.path === '/v1/reminders/k2/done')
+    const card = cardOf('Done: Renew passport')
+    await held1.user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await pass()
+    expect(card).toHaveAttribute('data-fling', 'right')
+    held1.answer({ status: 500, body: { detail: 'no' } })
+    await pass()
+    expect(card).not.toHaveAttribute('data-fling')
+  })
+
+  test('Snooze pressed from the keyboard flings left, as its swipe does', async () => {
+    const held1 = await held((call) => call.path === '/v1/reminders/k1/snooze')
+    const card = cardOf('Snooze: Renew vehicle insurance')
+    screen.getByRole('button', { name: 'Snooze: Renew vehicle insurance' }).focus()
+    await held1.user.keyboard('{Enter}')
+    await pass()
+    expect(card).toHaveAttribute('data-fling', 'left')
+    held1.answer({ status: 500, body: { detail: 'no' } })
+    await pass()
+    expect(card).not.toHaveAttribute('data-fling')
+  })
+
+  test('Not needed flings left while the checklist is being saved', async () => {
+    const held1 = await held((call) => call.path === '/v1/settings/checklist' && call.method === 'PUT')
+    const card = cardOf('Not needed: PAN card')
+    await held1.user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
+    await pass()
+    expect(card).toHaveAttribute('data-fling', 'left')
+    held1.answer({ status: 500, body: { detail: 'no' } })
+    await pass()
+    expect(card).not.toHaveAttribute('data-fling')
+  })
+})
+
 describe('when it goes wrong', () => {
   test('a failed action puts the ticket back and says what went wrong next to that ticket, not above the board', async () => {
     let tries = 0
