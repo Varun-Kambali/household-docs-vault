@@ -48,3 +48,46 @@ test.each(sheets)('%s transitions only transform and opacity', (file) => {
   )
   expect(stray).toEqual([])
 })
+
+// The movements the design names, each on its tokens. Their reduced-motion end state is the one
+// rule in base.css (base.css.test.ts), which turns every transition and animation off.
+function declarations(file: string, selector: string): string {
+  const css = readFileSync(join(dir, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const at = css.search(
+    new RegExp(`(^|\\n)\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{`),
+  )
+  if (at < 0) throw new Error(`${file} has no rule for ${selector}`)
+  return css.slice(css.indexOf('{', at), css.indexOf('}', at))
+}
+
+test.each([
+  ['the mark turns once', 'brand.css', '.mark-turn', ['--dur-mark', '--ease', ' 1 ']],
+  ['areas unfold 40 ms apart', 'window.css', '.it.sub', ['--dur-short', '--ease', '--stagger']],
+  ['one highlight glides between rows', 'window.css', '.glide', ['--dur-micro', '--ease']],
+  ['a ticket is flung', 'home.css', '.home .tk', ['--dur-short', '--ease']],
+  ['the stamp lands', 'home.css', '.home .stamp', ['--dur-short', '--ease']],
+  [
+    'the line fades as the space closes',
+    'home.css',
+    '.home .slot\\[data-closing\\]',
+    ['--dur-short'],
+  ],
+  ['the palette backdrop fades in', 'palette.css', '.pal-scrim', ['--dur-short', '--ease']],
+  [
+    'the palette rows fade in in turn',
+    'palette.css',
+    '.pal-row',
+    ['--dur-short', '--palette-row-stagger'],
+  ],
+])('%s on tokens', (_name, file, selector, tokens) => {
+  const body = declarations(file, selector.replace(/\\/g, ''))
+  for (const token of tokens) expect(body).toContain(token)
+})
+
+test('the phone sheet slides by transform over --dur-short and its scrim fades over it', () => {
+  const css = readFileSync(join(dir, 'window.css'), 'utf8')
+  expect(css).toMatch(
+    /transform: translateX\(-100%\);[\s\S]*?transition:\s*transform var\(--dur-short\) var\(--ease\)/,
+  )
+  expect(css).toMatch(/animation: scrim-in var\(--dur-short\) var\(--ease\)/)
+})
