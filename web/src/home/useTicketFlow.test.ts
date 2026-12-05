@@ -105,7 +105,14 @@ describe('sliding up', () => {
     slideUp({ moving: [next], from: [{ top: 100, left: 0 } as DOMRect] }) // the first slide, running
     expect(next.style.transition).toContain('transform')
     place(next, 20) // a second slot above has gone too: the layout place is now 20
+    // At the forced reflow between the start and the release, the ticket must sit 40 px down.
+    const start: { transform: string; transition: string }[] = []
+    vi.spyOn(document.body, 'offsetHeight', 'get').mockImplementation(() => {
+      start.push({ transform: next.style.transform, transition: next.style.transition })
+      return 0
+    })
     slideUp({ moving: [next], from: [{ top: 60, left: 0 } as DOMRect] })
+    expect(start).toEqual([{ transform: 'translate(0px, 40px)', transition: 'none' }])
     expect(next.style.transition).toContain('transform')
     expect(next.style.transform).toBe('') // released to slide from 60 to 20
   })
