@@ -335,7 +335,9 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const found =
         extra === undefined
           ? await recorded(`what-we-have-${who}.json`).catch(() => null)
-          : (await recorded('what-we-have-p3.json')).replace(/"p3"/g, `"${extra.id}"`).replace(/Kiran Rao/g, extra.name)
+          : (await recorded('what-we-have-p3.json'))
+              .replace(/"p3"/g, `"${extra.id}"`)
+              .replace(/Kiran Rao/g, extra.name)
       if (found === null)
         return send(
           response,

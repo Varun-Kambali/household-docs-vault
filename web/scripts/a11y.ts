@@ -84,7 +84,8 @@ async function sidewaysOverflow(config: Config, executablePath: string): Promise
         // and the longest one is the widest. The clock moves ahead to the next one, so dates in
         // the replies keep their offsets from today.
         const weekday = new URL(screen.url).searchParams.get('weekday')
-        if (weekday !== null) await page.evaluateOnNewDocument(pinWeekday, WEEKDAYS.indexOf(weekday))
+        if (weekday !== null)
+          await page.evaluateOnNewDocument(pinWeekday, WEEKDAYS.indexOf(weekday))
         await page.goto(screen.url, { waitUntil: 'networkidle0', timeout: SETTLE_MS })
         await page.waitForSelector('#main h1', { visible: true, timeout: SETTLE_MS })
         await page.waitForSelector('.window-main', { timeout: SETTLE_MS })
