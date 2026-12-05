@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -340,6 +340,16 @@ describe('the hello', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Sunday' })).toBeInTheDocument()
     expect(screen.getByText('29 November 2026')).toBeInTheDocument()
     await screen.findByText('Nothing needs you today')
+  })
+
+  test('moves on to the next day when the tab comes back after midnight', async () => {
+    serve()
+    render(<HomePage spot={null} />)
+    await screen.findByText('Nothing needs you today')
+    vi.setSystemTime(new Date(2026, 10, 30, 8, 0, 0))
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(screen.getByRole('heading', { level: 1, name: 'Monday' })).toBeInTheDocument()
+    expect(screen.getByText('30 November 2026')).toBeInTheDocument()
   })
 })
 
