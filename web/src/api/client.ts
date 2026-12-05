@@ -6,6 +6,8 @@
 // with, so it says only that it could not be read.
 const FALLBACK = 'Something went wrong. Nothing was changed.'
 const READ_FALLBACK = 'This could not be read.'
+// POSTs that only read (the query travels in the body); the backend keeps the same list.
+const READ_POSTS = new Set(['/v1/search', '/v1/search/list'])
 const UNREACHABLE = 'The vault is not answering. Check that it is running.'
 
 export class ApiError extends Error {
@@ -60,7 +62,8 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     const body = (await response.json().catch(() => null)) as
       ({ detail?: Detail } & Record<string, unknown>) | null
     const { detail, ...rest } = body ?? {}
-    const read = (init.method ?? 'GET').toUpperCase() === 'GET'
+    const read =
+      (init.method ?? 'GET').toUpperCase() === 'GET' || READ_POSTS.has(path.split('?')[0]!)
     throw new ApiError(sentence(detail, read), response.status, rest)
   }
   // 204: the request worked and there is nothing to read (Show in folder).
