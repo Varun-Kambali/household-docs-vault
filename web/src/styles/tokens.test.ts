@@ -169,6 +169,14 @@ describe('tokens.css', () => {
     expect(light('--opacity-disabled')).toBe('0.55')
   })
 
+  test('the wordmark face, the switch icon and the press keep their values', () => {
+    expect(light('--font-serif')).toBe("ui-serif, 'New York', Georgia, serif")
+    expect(light('--tracking-wordmark')).toBe('-0.005em')
+    expect(light('--icon-switch')).toBe('1.125rem')
+    expect(light('--stroke-icon')).toBe('2')
+    expect(light('--press-scale')).toBe('0.94')
+  })
+
   test('the scrim is a veil in light and a darker one in dark, so it reads over #121614', () => {
     expect(light('--color-scrim')).toBe('rgb(23 32 28 / 0.4)')
     expect(dark('--color-scrim')).toBe('rgb(0 0 0 / 0.6)')
