@@ -54,7 +54,8 @@ const SETTLE_MS = 15000
 
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 
-// Runs in the page before the app: `Date` is the real one shifted ahead to the next `want` day.
+// Runs in the page before the app: `Date` is the real one with its clock moved ahead by 0 to 6
+// days, so that today falls on the `want` weekday (no move when it already does).
 function pinWeekday(want: number): void {
   const Real = Date
   const shift = ((want - new Real().getDay() + 7) % 7) * 86_400_000
