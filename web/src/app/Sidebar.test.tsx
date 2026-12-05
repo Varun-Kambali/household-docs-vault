@@ -297,7 +297,7 @@ describe('the highlight that glides', () => {
     await user.hover(home)
     expect(glide.style.opacity).toBe('1')
     expect(glide.style.transform).toMatch(/^translate\(/)
-    // The selected row has its own background, so the highlight stays off it.
+    // The current row has the chip, so the highlight stays off it.
     await user.hover(screen.getByRole('link', { name: 'Inbox 3 waiting' }))
     expect(glide.style.opacity).toBe('0')
     // A move over something that is not a row changes nothing.

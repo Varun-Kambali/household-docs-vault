@@ -65,6 +65,30 @@
     opacity var(--dur-micro) var(--ease);
 }
 
+/* One raised chip slides to the current row. The rows sit above it (z-raised). It is placed
+ * without a slide the first time; data-ready turns the slide on. Only transform and opacity
+ * animate (the rows are one size, so the width and height just follow). */
+.chip {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-raised);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chip[data-shown='true'] {
+  opacity: 1;
+}
+
+.chip[data-ready='true'] {
+  transition:
+    transform var(--dur-short) var(--ease),
+    opacity var(--dur-micro) var(--ease);
+}
+
 .sec {
   display: flex;
   align-items: center;
@@ -145,10 +169,9 @@
   }
 }
 
-/* The selected row has the soft brand background, and its weight shows it without colour. */
+/* The selected row sits on the chip, and its weight shows it without colour. */
 .it[data-current='true'] {
-  background: var(--color-brand-soft);
-  color: var(--color-brand);
+  color: var(--color-text);
   font-weight: var(--weight-strong);
 }
 

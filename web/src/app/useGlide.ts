@@ -1,6 +1,6 @@
 // One highlight that glides to the row under the pointer or the keyboard. The rows carry
 // `data-glide`; the highlight is a single element that moves with a transform, so the motion
-// costs no layout. It hides over the selected row, which has its own background, and when the
+// costs no layout. It hides over the current row, which has the chip, and when the
 // pointer or focus leaves the list.
 import { useEffect, useRef } from 'react'
 

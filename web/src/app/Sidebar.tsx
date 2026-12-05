@@ -1,6 +1,6 @@
 // The window's source list, in the manner of Finder: the places (Home, Inbox, Coming up), the
 // people with the areas each one has papers in, and the twelve areas. Every row is a real link.
-// One highlight glides between rows (useGlide), the selected row has its own background, and
+// One highlight glides between rows (useGlide), the current row sits on a sliding chip (useCurrentChip), and
 // pointing at or focusing a person reports them through onSpot, so the screen can fade the papers
 // that are not theirs. On a phone the sidebar is a sheet that the toolbar's menu button opens.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -17,6 +17,7 @@ import { type Route, hrefFor } from './route.ts'
 import { Count, Lead, Row } from './sidebarParts.tsx'
 import { papers } from './sidebarHelpers.ts'
 import { type Counts, useCounts } from './useCounts.ts'
+import { useCurrentChip } from './useCurrentChip.ts'
 import { useGlide } from './useGlide.ts'
 import { type Pin, usePins } from './usePins.ts'
 
@@ -80,6 +81,7 @@ export function Sidebar({
     if (open) nav.current?.querySelector('a')?.focus()
   }, [open])
   const { listRef, glideRef } = useGlide()
+  const chipRef = useCurrentChip(listRef)
   // A pin stays only while its person is in the household and its area is one of the twelve.
   const known = useCallback(
     (pin: Pin) => (pin.kind === 'area' ? isAreaId(pin.id) : marks.has(pin.id)),
@@ -157,6 +159,7 @@ export function Sidebar({
       </div>
       <div className="side-list" ref={listRef}>
         <div className="glide" ref={glideRef} aria-hidden="true" />
+        <div className="chip" ref={chipRef} aria-hidden="true" />
         <ul>
           {places.map((place) => (
             <li key={place.label}>
