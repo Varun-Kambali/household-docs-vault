@@ -42,7 +42,8 @@
   margin: 0;
 }
 
-.person-page .pp-path {
+.person-page .pp-path,
+.person-page .pp-nopdf {
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);

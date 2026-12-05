@@ -345,6 +345,7 @@ describe('What we have (PDF)', () => {
     })
     await userEvent.setup().click(await screen.findByRole('button', { name: 'What we have (PDF)' }))
     expect(await screen.findByText('Opened the folder.')).toBeInTheDocument()
+    expect(document.querySelector('.pp-nopdf')).toBeNull()
     expect(
       calls.some((c) => c.method === 'POST' && c.path === '/v1/people/p1/what-we-have/reveal'),
     ).toBe(true)
@@ -366,11 +367,15 @@ describe('What we have (PDF)', () => {
 
   test('with no PDF yet, one muted line stands in for the button', async () => {
     show('p1', { summaries: { p1: summary({ pdf_exists: false }) } })
-    expect(
-      await screen.findByText(
-        'No What we have page yet. It is written after the next filing or tonight.',
-      ),
-    ).toBeInTheDocument()
+    const line = await waitFor(() => {
+      const found = document.querySelector('.pp-nopdf')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(line).toHaveTextContent(
+      'No What we have page yet. It is written after the next filing or tonight.',
+    )
+    expect(document.querySelector('.pp-pdf .pp-path')).toBeNull()
     expect(screen.queryByRole('button', { name: 'What we have (PDF)' })).toBeNull()
   })
 
