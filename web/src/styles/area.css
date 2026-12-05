@@ -62,8 +62,10 @@
   border-inline-start: 1px solid var(--color-control-border);
 }
 
-.area-page .vbtn:hover {
-  background: var(--color-well);
+@media (hover: hover) {
+  .area-page .vbtn:hover {
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
+  }
 }
 
 .area-page .vbtn[aria-pressed='true'] {
@@ -137,8 +139,10 @@
   cursor: pointer;
 }
 
-.area-page .chip:hover {
-  background: var(--color-well);
+@media (hover: hover) {
+  .area-page .chip:hover {
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
+  }
 }
 
 .area-page .chip[aria-pressed='true'] {
@@ -227,8 +231,10 @@
   box-shadow: var(--shadow);
 }
 
-.area-page .area-item:has(.area-row:hover) {
-  box-shadow: 0 0 0 1px var(--color-line-strong);
+@media (hover: hover) {
+  .area-page .area-item:has(.area-row:hover) {
+    box-shadow: var(--shadow-hover);
+  }
 }
 
 .area-page .area-item:has(.area-row[aria-current='true']) {
@@ -451,8 +457,10 @@
   box-shadow: var(--shadow);
 }
 
-.area-page.home .file-item:has(.file:hover) {
-  box-shadow: 0 0 0 1px var(--color-line-strong);
+@media (hover: hover) {
+  .area-page.home .file-item:has(.file:hover) {
+    box-shadow: var(--shadow-hover);
+  }
 }
 
 .area-page.home .file,

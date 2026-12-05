@@ -51,6 +51,8 @@ const themed = [
   '--color-brand-soft',
   '--color-brand-tint',
   '--color-on-person',
+  '--color-hover',
+  '--color-press',
   '--band-opacity',
   ...STATUSES.flatMap((s) => [`--color-${s}`, `--color-${s}-ink`, `--color-${s}-soft`]),
   ...PERSONS.map((n) => `--color-person-${n}`),
@@ -176,6 +178,26 @@ describe('tokens.css', () => {
     expect(light('--color-focus-on-page')).toBe(light('--color-focus')) // the light focus colour
   })
 
+  test('state colours are named: hover and press lighten in dark, selected is the soft brand', () => {
+    expect(light('--color-hover')).toBe('rgb(23 32 28 / 0.06)')
+    expect(light('--color-press')).toBe('rgb(23 32 28 / 0.1)')
+    expect(dark('--color-hover')).toBe('rgb(255 255 255 / 0.07)')
+    expect(dark('--color-press')).toBe('rgb(255 255 255 / 0.11)')
+    expect(light('--color-selected')).toBe('var(--color-brand-soft)')
+    expect(darkBlock.has('--color-selected')).toBe(false) // soft brand already differs by theme
+    expect(light('--shadow-hover')).toBe('0 0 0 1px var(--color-line-strong)')
+  })
+
+  test('in dark mode the palette has no drop shadow, only its edge', () => {
+    expect(dark('--shadow-palette')).toBe('0 0 0 1px var(--color-border)')
+    expect(systemDark.get('--shadow-palette')).toBe(dark('--shadow-palette'))
+    expect(light('--shadow-palette')).toContain('0 24px 60px')
+  })
+
+  test('the two dark blocks hold the same values', () => {
+    expect([...systemDark.entries()].sort()).toEqual([...darkBlock.entries()].sort())
+  })
+
   test('the wordmark face, the switch icon and the press keep their values', () => {
     expect(light('--font-serif')).toBe("ui-serif, 'New York', Georgia, serif")
     expect(light('--tracking-wordmark')).toBe('-0.005em')
@@ -210,6 +232,11 @@ describe('tokens.css', () => {
     for (const name of files) {
       const text = readFileSync(join(import.meta.dirname, name), 'utf8')
       for (const m of text.matchAll(/(z-index|font-weight|line-height):\s*(-?\d+)\s*;/g))
+        found.push(`${name}: ${m[0]}`)
+      // Hover, press and selection are named tokens, not mixes built on the spot.
+      for (const m of text.matchAll(
+        /color-mix\(in oklch, var\(--color-(text|primary)\) (6|10|12)%/g,
+      ))
         found.push(`${name}: ${m[0]}`)
       // A disabled control is faded by the token, so every one fades alike.
       for (const m of text.matchAll(/opacity:\s*0\.55\s*;/g)) found.push(`${name}: ${m[0]}`)

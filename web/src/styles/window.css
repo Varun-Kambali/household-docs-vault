@@ -57,7 +57,7 @@
   width: 100%;
   height: var(--row-height);
   border-radius: var(--radius-control);
-  background: color-mix(in oklch, var(--color-text) 6%, transparent);
+  background: var(--color-hover);
   opacity: 0;
   pointer-events: none;
   transition:
@@ -138,8 +138,10 @@
   color: var(--color-text-muted);
 }
 
-.it:hover .lead .ic {
-  color: var(--color-brand);
+@media (hover: hover) {
+  .it:hover .lead .ic {
+    color: var(--color-brand);
+  }
 }
 
 /* The selected row has the soft brand background, and its weight shows it without colour. */
@@ -372,7 +374,7 @@
 
 @media (hover: hover) {
   .tool-button:hover {
-    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+    background: var(--color-hover);
   }
 }
 

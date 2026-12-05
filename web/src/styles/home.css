@@ -107,8 +107,10 @@
   cursor: pointer;
 }
 
-.home .lnk:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .home .lnk:hover {
+    text-decoration: underline;
+  }
 }
 
 /* The summary */
@@ -185,8 +187,10 @@
   cursor: pointer;
 }
 
-.home .key:hover {
-  background: var(--color-well);
+@media (hover: hover) {
+  .home .key:hover {
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
+  }
 }
 
 .home .key i {
@@ -500,12 +504,14 @@
   cursor: pointer;
 }
 
-.home .left .u:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .home .left .u:hover {
+    text-decoration: underline;
+  }
 }
 
 .home .left .u[aria-disabled='true'] {
-  opacity: var(--opacity-dim);
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
@@ -593,9 +599,11 @@
   transition: transform var(--dur-short) var(--ease);
 }
 
-.home .tk:hover .page,
-.home .file:hover .page {
-  transform: translateY(var(--lift));
+@media (hover: hover) {
+  .home .tk:hover .page,
+  .home .file:hover .page {
+    transform: translateY(var(--lift));
+  }
 }
 
 .home .page i {
@@ -712,8 +720,10 @@
   text-decoration: none;
 }
 
-.home .file:hover {
-  box-shadow: 0 0 0 1px var(--color-line-strong);
+@media (hover: hover) {
+  .home .file:hover {
+    box-shadow: var(--shadow-hover);
+  }
 }
 
 .home .thumb {

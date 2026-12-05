@@ -75,9 +75,16 @@
   --color-area-utilities: #f8e9d2;
   --color-area-utilities-ink: #714e04;
   --shadow: 0 1px 2px rgb(23 32 28 / 0.06), 0 0 0 1px rgb(23 32 28 / 0.06);
-  --band-opacity: 0.6; /* the photo is quieter on a dark surface */
+  --band-opacity: 0.6; /* the photo at full strength: the light page is bright enough to carry it */
   /* The palette floats above everything, so it casts a long shadow; its edge is the border colour. */
   --shadow-palette: 0 24px 60px rgb(10 20 15 / 0.28), 0 0 0 1px var(--color-border);
+  /* State colours. A veil over what is under it: hover is a little of the text colour, press a
+     little more. In dark mode the veil is light, so a hover lightens a surface and never darkens
+     it. Selected is the soft brand, on every screen. The hover edge is the ring a card gets. */
+  --color-hover: rgb(23 32 28 / 0.06);
+  --color-press: rgb(23 32 28 / 0.1);
+  --color-selected: var(--color-brand-soft);
+  --shadow-hover: 0 0 0 1px var(--color-line-strong);
 
   /* Fixed in both themes. The paper stays light in dark mode, so a pin on a page thumbnail uses the
    * deep person colour; the mark sits on a dark green square in both, so its pips use the lite ones. */
@@ -338,6 +345,9 @@
     --color-area-utilities-ink: #e8bc78;
     /* Dark mode has no drop shadow: a higher layer is a lighter surface, and a ring marks the edge. */
     --shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
+    --shadow-palette: 0 0 0 1px var(--color-border);
+    --color-hover: rgb(255 255 255 / 0.07);
+    --color-press: rgb(255 255 255 / 0.11);
     --band-opacity: 0.25;
     --color-scrim: rgb(0 0 0 / 0.6);
   }
@@ -413,6 +423,9 @@
   --color-area-utilities-ink: #e8bc78;
   /* Dark mode has no drop shadow: a higher layer is a lighter surface, and a ring marks the edge. */
   --shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-palette: 0 0 0 1px var(--color-border);
+  --color-hover: rgb(255 255 255 / 0.07);
+  --color-press: rgb(255 255 255 / 0.11);
   --band-opacity: 0.25;
   --color-scrim: rgb(0 0 0 / 0.6);
 }

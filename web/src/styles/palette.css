@@ -117,7 +117,7 @@
 }
 
 .pal-row.sel {
-  background: var(--color-brand-tint);
+  background: var(--color-selected);
   outline: var(--outline-width) solid var(--color-focus);
   outline-offset: calc(-1 * var(--outline-width));
 }

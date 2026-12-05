@@ -158,18 +158,18 @@
 }
 
 .inbox-screen .choice[data-checked='true'] {
-  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
+  background: var(--color-selected);
   font-weight: var(--weight-strong);
 }
 
 @media (hover: hover) {
   .inbox-screen .choice:hover {
-    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+    background: var(--color-hover);
   }
 }
 
 .inbox-screen .choice:active {
-  background: color-mix(in oklch, var(--color-text) 10%, transparent);
+  background: var(--color-press);
 }
 
 .inbox-screen .choice:has(input:disabled) {
@@ -334,11 +334,11 @@
 }
 
 .inbox-screen .file-input:hover::file-selector-button {
-  background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
+  background-image: linear-gradient(var(--color-hover), var(--color-hover));
 }
 
 .inbox-screen .file-input:active::file-selector-button {
-  background: color-mix(in oklch, var(--color-text) 10%, var(--color-raised));
+  background-image: linear-gradient(var(--color-press), var(--color-press));
 }
 
 @media (max-width: 60rem) {

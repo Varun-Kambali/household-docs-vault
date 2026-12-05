@@ -98,8 +98,10 @@
   transition: opacity var(--dur-micro) var(--ease);
 }
 
-.person-page .file-item:has(.file:hover) {
-  box-shadow: 0 0 0 1px var(--color-line-strong);
+@media (hover: hover) {
+  .person-page .file-item:has(.file:hover) {
+    box-shadow: var(--shadow-hover);
+  }
 }
 
 .person-page .file,

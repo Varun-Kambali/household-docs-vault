@@ -63,18 +63,18 @@
 
 @media (hover: hover) {
   .search-page .finder-row:hover {
-    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+    background: var(--color-hover);
   }
 }
 
 .search-page .finder-row[data-active='true'] {
-  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
+  background: var(--color-selected);
   box-shadow: inset var(--outline-width-strong) 0 0 var(--color-primary);
   font-weight: var(--weight-strong);
 }
 
 .search-page .finder-row:active {
-  background: color-mix(in oklch, var(--color-text) 10%, transparent);
+  background: var(--color-press);
 }
 
 /* The Floor: under 60rem a row wraps to two lines instead of clipping. */

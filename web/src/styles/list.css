@@ -199,12 +199,12 @@
 
 @media (hover: hover) {
   .search-page .list-row:hover {
-    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+    background: var(--color-hover);
   }
 }
 
 .search-page .list-row:active {
-  background: color-mix(in oklch, var(--color-text) 10%, transparent);
+  background: var(--color-press);
 }
 
 .sentence-select:disabled,
@@ -215,7 +215,7 @@
 
 .sentence-select:active,
 .search-page .sentence-range input:active {
-  background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
+  background-image: linear-gradient(var(--color-hover), var(--color-hover));
 }
 
 /* The Floor: under 60rem a row wraps to lines instead of clipping. */

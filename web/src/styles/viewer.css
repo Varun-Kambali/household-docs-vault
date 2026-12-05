@@ -90,7 +90,7 @@
 }
 
 .viewer .size-option:has(input:checked) {
-  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
+  background: var(--color-selected);
   font-weight: var(--weight-strong);
 }
 
@@ -116,7 +116,7 @@
 .viewer .field[aria-current='true'] {
   margin-inline: calc(var(--space-2) * -1);
   padding: var(--space-1) var(--space-2);
-  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
+  background: var(--color-selected);
   border-radius: var(--radius-control);
   font-weight: var(--weight-strong);
 }
@@ -159,7 +159,7 @@
 }
 
 .viewer .field-go[aria-pressed='true'] {
-  background: color-mix(in oklch, var(--color-primary) 12%, transparent);
+  background: var(--color-selected);
   font-weight: var(--weight-strong);
 }
 
@@ -174,12 +174,12 @@
 
 @media (hover: hover) {
   .viewer .field-go:hover {
-    background: color-mix(in oklch, var(--color-text) 6%, transparent);
+    background: var(--color-hover);
   }
 }
 
 .viewer .field-go:active {
-  background: color-mix(in oklch, var(--color-text) 10%, transparent);
+  background: var(--color-press);
 }
 
 .viewer .masked + .field-go {

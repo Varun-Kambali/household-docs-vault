@@ -86,12 +86,12 @@
 
 @media (hover: hover) {
   .button:hover {
-    background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
   }
 }
 
 .button:active {
-  background: color-mix(in oklch, var(--color-text) 10%, var(--color-raised));
+  background-image: linear-gradient(var(--color-press), var(--color-press));
 }
 
 .button:disabled {
@@ -172,7 +172,7 @@
 
 @media (hover: hover) {
   .button-primary:hover {
-    background: color-mix(in oklch, var(--color-primary) 88%, var(--color-text));
+    background: var(--color-brand-hover);
   }
 }
 
@@ -333,8 +333,10 @@ a.button {
   color: var(--color-on-primary);
 }
 
-.b.p:hover {
-  background: var(--color-brand-hover);
+@media (hover: hover) {
+  .b.p:hover {
+    background: var(--color-brand-hover);
+  }
 }
 
 .b.s {
@@ -343,12 +345,14 @@ a.button {
   color: var(--color-text);
 }
 
-.b.s:hover {
-  background: var(--color-well);
+@media (hover: hover) {
+  .b.s:hover {
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
+  }
 }
 
 .b[aria-disabled='true'] {
-  opacity: var(--opacity-dim);
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
@@ -376,7 +380,7 @@ a.button {
 }
 
 .lead-number:active {
-  background: color-mix(in oklch, var(--color-text) 6%, var(--color-raised));
+  background-image: linear-gradient(var(--color-hover), var(--color-hover));
 }
 
 @media (max-width: 60rem) {
