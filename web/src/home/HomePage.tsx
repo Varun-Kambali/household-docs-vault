@@ -12,7 +12,8 @@ import { type Column, COLUMNS, type Counts, type TicketData } from './board.ts'
 import { Faces } from './Faces.tsx'
 import { RecentCard } from './RecentCard.tsx'
 import { Summary } from './Summary.tsx'
-import { Ticket } from './Ticket.tsx'
+import { Icon } from '../app/icons.tsx'
+import { STATUS_ICON, Ticket } from './Ticket.tsx'
 import { useBoard } from './useBoard.ts'
 import { useRecent } from './useRecent.ts'
 import { useTicketFlow } from './useTicketFlow.ts'
@@ -178,6 +179,9 @@ export function HomePage({ spot, onChanged }: { spot: string | null; onChanged?:
                 aria-labelledby={`home-col-${id}`}
               >
                 <div className="colh">
+                  <span className="colh-ic" aria-hidden="true">
+                    <Icon name={STATUS_ICON[id]} />
+                  </span>
                   <h3 id={`home-col-${id}`} tabIndex={-1}>
                     {title}
                   </h3>

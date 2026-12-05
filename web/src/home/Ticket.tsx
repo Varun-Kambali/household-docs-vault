@@ -14,7 +14,8 @@ import { go } from './go.ts'
 import type { Act, Line, Side } from './useTicketActions.ts'
 import { useSwipe } from './useSwipe.ts'
 
-const STATUS_ICON: Record<Column | 'open', IconName> = {
+// Each column's icon, on its tickets' status line and in its heading's chip.
+export const STATUS_ICON: Record<Column | 'open', IconName> = {
   open: 'doc',
   answer: 'help',
   due: 'clock',

@@ -65,3 +65,9 @@ test('on a phone, Undo on a ticket line and Show everyone are 44 px tall', () =>
   expect(rule).toContain('display: inline-flex')
   expect(rule).toContain('align-items: center')
 })
+
+test("a column heading's chip carries its status icon, white, at the chip icon size", () => {
+  expect(css).toMatch(/\.home \.colh-ic \{[^}]*color: var\(--color-on-person\)/)
+  expect(css).toMatch(/\.home \.colh-ic \.ic \{[^}]*width: var\(--icon-chip\)/)
+  expect(css).not.toContain('.colh::before')
+})

@@ -333,6 +333,17 @@ describe('people', () => {
   })
 })
 
+describe('the column headings', () => {
+  test('each has its status icon in a chip', async () => {
+    serve()
+    render(<HomePage spot={null} />)
+    await screen.findByText('Nothing needs you today')
+    const chips = document.querySelectorAll('.colh .colh-ic')
+    expect(chips).toHaveLength(4)
+    for (const chip of chips) expect(chip.querySelector('svg')).not.toBeNull()
+  })
+})
+
 describe('the hello', () => {
   test('names the day and the date, once, as the title of the page', async () => {
     serve()

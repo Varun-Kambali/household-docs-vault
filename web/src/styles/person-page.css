@@ -89,7 +89,8 @@
 }
 
 /* On this page the card's surface is the list item, so the Details footer is part of the card.
-   The link inside keeps its hover and focus look. */
+   The link inside keeps its hover and focus look. The overrides of `.home .file` start at
+   `.person-page.home`, so they win by specificity and not by which file is imported last. */
 .person-page .file-item {
   overflow: hidden;
   background: var(--color-raised);
@@ -104,14 +105,14 @@
   }
 }
 
-.person-page .file,
-.person-page .file:hover {
+.person-page.home .file,
+.person-page.home .file:hover {
   background: none;
   border-radius: 0;
   box-shadow: none;
 }
 
-.person-page .file:focus-visible {
+.person-page.home .file:focus-visible {
   outline-offset: var(--outline-inset);
 }
 

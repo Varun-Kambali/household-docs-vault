@@ -289,27 +289,35 @@
   font-weight: var(--weight-strong);
 }
 
-.home .colh::before {
-  content: '';
+/* The chip at the start of a column heading: the column's colour, with its status icon in white. */
+.home .colh-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
   width: var(--size-chip);
   height: var(--size-chip);
   border-radius: var(--radius-control);
-  order: -1;
+  color: var(--color-on-person);
 }
 
-.home .col-answer .colh::before {
+.home .colh-ic .ic {
+  width: var(--icon-chip);
+  height: var(--icon-chip);
+}
+
+.home .col-answer .colh-ic {
   background: var(--color-answer);
 }
 
-.home .col-due .colh::before {
+.home .col-due .colh-ic {
   background: var(--color-due);
 }
 
-.home .col-expired .colh::before {
+.home .col-expired .colh-ic {
   background: var(--color-expired);
 }
 
-.home .col-missing .colh::before {
+.home .col-missing .colh-ic {
   background: var(--color-missing);
 }
 

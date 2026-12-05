@@ -174,7 +174,7 @@
    is at least its token wide and grows to its button, so a wider system font moves the next column
    along and a button never overlaps its neighbour. */
 
-@media (min-width: 60.0625rem) {
+@media (width > 60rem) {
   .coming-page .reminder-actions {
     display: grid;
     grid-template-columns:

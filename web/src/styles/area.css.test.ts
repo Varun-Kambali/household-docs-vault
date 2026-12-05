@@ -81,3 +81,9 @@ test('on a wide screen the Who and When pair adds no box; on a phone it is a row
   expect(phone).toMatch(/\.area-page \.f-pair\s*\{[^}]*flex-direction:\s*column/)
   expect(phone).toMatch(/\.area-page \.f-pair > \.f-group\s*\{[^}]*overflow-x:\s*auto/)
 })
+
+test("Remind me's and Undo's focus ring is drawn inside the clipped card", () => {
+  expect(css).toMatch(
+    /\.area-page \.item-remind :focus-visible\s*\{[^}]*outline-offset:\s*var\(--outline-inset\)/,
+  )
+})

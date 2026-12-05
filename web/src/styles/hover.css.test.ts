@@ -36,3 +36,9 @@ test('the filled brand button has one hover colour', () => {
   expect(css).toMatch(/\.button-primary:hover \{\s*background: var\(--color-brand-hover\)/)
   expect(css).toMatch(/\.b\.p:hover \{\s*background: var\(--color-brand-hover\)/)
 })
+
+test('the Coming up queries leave no gap between 60rem and the wide layout', () => {
+  const css = readFileSync(join(import.meta.dirname, 'coming.css'), 'utf8')
+  expect(css).toContain('@media (width > 60rem)')
+  expect(css).not.toContain('60.0625rem')
+})

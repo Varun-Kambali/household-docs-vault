@@ -38,3 +38,8 @@ test("the page margin names both classes, so Home's margin cannot win by import 
   expect(css).toContain('.person-page.home {')
   expect(css).not.toMatch(/^\.person-page \{/m)
 })
+
+test("the card overrides beat Home's `.home .file` by specificity, not by import order", () => {
+  expect(css).toMatch(/\.person-page\.home \.file,\s*\.person-page\.home \.file:hover\s*\{/)
+  expect(css).not.toMatch(/^\.person-page \.file[ ,:{]/m)
+})

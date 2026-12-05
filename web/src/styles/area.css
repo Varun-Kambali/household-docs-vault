@@ -264,6 +264,11 @@
   border-block-start: 1px solid var(--color-border);
 }
 
+/* The card clips its edges, and the button fills this footer: a ring drawn outside would be cut. */
+.area-page .item-remind :focus-visible {
+  outline-offset: var(--outline-inset);
+}
+
 .area-page.home .area-row .thumb {
   grid-area: thumb;
   width: var(--row-thumb-width);
