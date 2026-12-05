@@ -38,7 +38,7 @@ export function NotFoundScreen() {
     <>
       <h1 tabIndex={-1}>Page not found</h1>
       <p>
-        <a href={hrefFor({ name: 'notfound' })}>Go to Home</a>
+        <a href={hrefFor({ name: 'home' })}>Go to Home</a>
       </p>
     </>
   )

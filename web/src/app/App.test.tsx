@@ -514,6 +514,21 @@ describe('old addresses', () => {
     expect(screen.getByRole('combobox')).toHaveValue('passport')
   })
 
+  test('an old address does not move the keyboard to the title on load', async () => {
+    stubApi((call) =>
+      call.path === '/v1/people'
+        ? { body: PEOPLE }
+        : /^\/v1\/people\/(p\d)\/what-we-have$/.test(call.path)
+          ? { body: summary({ person_id: 'p2', name: 'Kavita Rao', attention: [], groups: [] }) }
+          : { body: [] },
+    )
+    open('/what-we-have/p2')
+    render(<App />)
+    const title = await screen.findByRole('heading', { level: 1, name: 'Kavita Rao' })
+    expect(window.location.pathname).toBe('/people/p2')
+    expect(title).not.toHaveFocus()
+  })
+
   test('/what-we-have/<id> is replaced by /people/<id>', async () => {
     stubApi((call) =>
       call.path === '/v1/people'

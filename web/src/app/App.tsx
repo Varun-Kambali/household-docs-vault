@@ -78,13 +78,16 @@ export function App() {
           ? `person/${route.id}`
           : route.name
   useEffect(() => {
+    // An old address is on screen for one render before it is swapped: that is not the first
+    // screen, so it leaves the first-load rule to the screen it becomes.
+    if (screen === 'redirect') return
     // Every screen starts at its top.
     if (scroller.current !== null) scroller.current.scrollTop = 0
     if (firstRoute.current) {
       firstRoute.current = false
       return
     }
-    if (screen !== 'search' && screen !== 'home' && screen !== 'redirect')
+    if (screen !== 'search' && screen !== 'home')
       main.current?.querySelector('h1')?.focus()
   }, [screen])
 

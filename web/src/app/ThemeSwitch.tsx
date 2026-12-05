@@ -26,16 +26,19 @@ export function ThemeSwitch() {
       getComputedStyle(root).getPropertyValue('--dur-spread') || '480',
     )
     const transition = document.startViewTransition(() => flushSync(toggle))
-    void transition.ready.then(() =>
-      root.animate(
-        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
-        {
-          duration,
-          easing: getComputedStyle(root).getPropertyValue('--ease'),
-          pseudoElement: '::view-transition-new(root)',
-        },
-      ),
-    )
+    // A second click aborts the first transition and its `ready` rejects: nothing to do then.
+    void transition.ready
+      .then(() =>
+        root.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
+          {
+            duration,
+            easing: getComputedStyle(root).getPropertyValue('--ease'),
+            pseudoElement: '::view-transition-new(root)',
+          },
+        ),
+      )
+      .catch(() => undefined)
   }
 
   return (

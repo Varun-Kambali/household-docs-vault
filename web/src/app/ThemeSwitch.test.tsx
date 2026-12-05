@@ -73,3 +73,26 @@ test('with reduced motion the theme switches with no spread', async () => {
   expect(document.documentElement.dataset.theme).toBe('dark')
   expect(animate).not.toHaveBeenCalled()
 })
+
+test('a transition that is aborted by a second click leaves no unhandled rejection', async () => {
+  const user = userEvent.setup()
+  const { animate } = canAnimatePageChanges()
+  Object.defineProperty(document, 'startViewTransition', {
+    configurable: true,
+    value: (change: () => void) => {
+      change()
+      return { ready: Promise.reject(new DOMException('Skipped', 'AbortError')) }
+    },
+  })
+  const unhandled = vi.fn<(reason: unknown) => void>()
+  process.on('unhandledRejection', unhandled)
+  try {
+    render(<ThemeSwitch />)
+    await user.click(screen.getByRole('button', { name: 'Switch to dark mode' }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(unhandled).not.toHaveBeenCalled()
+    expect(animate).not.toHaveBeenCalled()
+  } finally {
+    process.off('unhandledRejection', unhandled)
+  }
+})
