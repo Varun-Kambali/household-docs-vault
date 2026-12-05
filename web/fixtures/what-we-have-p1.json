@@ -236,7 +236,7 @@
           "login": "Use the mobile number",
           "paper": "Steel cupboard, top shelf",
           "reason": "Expired",
-          "rel_path": "Ravi Kumar Rao/Insurance/pp.pdf",
+          "rel_path": "Ravi Kumar Rao/Identity/pp.pdf",
           "status": "expired",
           "type_label": "passport"
         },
@@ -261,7 +261,7 @@
           "login": "",
           "paper": "",
           "reason": "Runs out in 25 days",
-          "rel_path": "Ravi Kumar Rao/Insurance/dl.pdf",
+          "rel_path": "Ravi Kumar Rao/Identity/dl.pdf",
           "status": "running out",
           "type_label": "driving licence"
         },
@@ -281,7 +281,7 @@
           "login": "",
           "paper": "",
           "reason": null,
-          "rel_path": "Ravi Kumar Rao/Insurance/aa.pdf",
+          "rel_path": "Ravi Kumar Rao/Identity/aa.pdf",
           "status": "on file",
           "type_label": "Aadhaar card"
         },

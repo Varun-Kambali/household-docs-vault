@@ -11,8 +11,9 @@
 // - GET /healthz answers the recorded health reply.
 // - POST /v1/search answers the recorded quick, answer, no-answer and model-off replies; a prompt
 //   with "anil" in it is the one that gets no answer.
-// - POST /v1/search/list answers the recorded lists: the area lists (an empty one for rent), the
-//   list a change makes, and the list a linked address names. A full search for a prompt with
+// - POST /v1/search/list answers the recorded lists: the area and people lists (an area with no papers, such as vehicle, is empty), the
+//   list a change makes, and the list a linked address names. A list narrowed to areas or people
+//   is cut from the every-document list, so it agrees with the sidebar. A full search for a prompt with
 //   "expire" in it reads as a list; with "diwali" too, a list with a part it could not read.
 // - GET /v1/people, /v1/documents/<doc-photo|doc-pdf>, its lines and its page image answer the
 //   recorded ones; Show in folder answers that it is not on the Mac.
@@ -276,6 +277,60 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     }
   }
 
+  // Every document, cut down to the asked areas and people, with the query and the sentence that
+  // say so (the area reply the recorder keeps is the template for the sentence's parts).
+  async function narrowed(all: string, q: NonNullable<Body['query']>): Promise<string> {
+    const every = JSON.parse(all) as {
+      rows: { area: string; people: string[] }[]
+      query: object
+      sentence: {
+        parts: {
+          slot: string
+          text: string
+          value: unknown
+          options: { value: string; label: string }[]
+        }[]
+        text: string
+      }
+    }
+    const areas = q.areas ?? []
+    const people = q.people ?? []
+    const names = new Map(
+      (JSON.parse(await recorded('people.json')) as { id: string; name: string }[]).map((p) => [
+        p.id,
+        p.name,
+      ]),
+    )
+    const rows = every.rows.filter(
+      (r) =>
+        (areas.length === 0 || areas.includes(r.area)) &&
+        (people.length === 0 || r.people.some((id) => people.includes(id))),
+    )
+    const template = JSON.parse(await recorded('list-area.json')) as typeof every
+    const label = (id: string): string =>
+      template.sentence.parts[0]!.options.find((o) => o.value === `area:${id}`)?.label ?? id
+    const joined = (list: string[]): string =>
+      list.length < 3 ? list.join(' and ') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`
+    const what = areas.length > 0 ? joined(areas.map((a) => `${label(a)} documents`)) : 'documents'
+    const who =
+      people.length > 0
+        ? joined(people.map((id) => names.get(id) ?? (id === 'home' ? 'the household' : id)))
+        : 'everyone'
+    const parts = template.sentence.parts.map((part) =>
+      part.slot === 'what'
+        ? { ...part, text: what }
+        : part.slot === 'who'
+          ? { ...part, text: who, value: people }
+          : part,
+    )
+    return JSON.stringify({
+      ...every,
+      rows,
+      query: q,
+      sentence: { parts, text: `Showing ${what} for ${who} that are dated any time` },
+    })
+  }
+
   async function readBody(request: IncomingMessage): Promise<Body> {
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(chunk as Buffer)
@@ -449,17 +504,23 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         q !== undefined &&
         [q.people, q.types, q.areas, q.unread].every((list) => (list ?? []).length === 0) &&
         [q.role, q.range, q.place, q.words].every((part) => part === null || part === '')
+      // A list narrowed by areas and/or people only is a subset of every document, as the real
+      // list is: the rows whose area and people match, with the sentence for what was asked.
+      const plain =
+        q !== undefined &&
+        asked.change === undefined &&
+        (areas.length > 0 || (q.people ?? []).length > 0) &&
+        (q.types ?? []).length === 0 &&
+        (q.unread ?? []).length === 0 &&
+        [q.role, q.range, q.place, q.words].every((part) => part === null || part === '')
       const file =
         asked.change !== undefined
           ? 'list-changed.json'
-          : areas.includes('rent')
-            ? 'list-area-empty.json'
-            : areas.length > 0
-              ? 'list-area.json'
-              : every
-                ? 'list-all.json'
-                : 'search-list.json'
-      const recordedList = await recorded(file)
+          : every || plain
+            ? 'list-all.json'
+            : 'search-list.json'
+      let recordedList = await recorded(file)
+      if (plain) recordedList = await narrowed(recordedList, q)
       if (scenario !== 'remind') return send(response, 200, TYPES['.json']!, recordedList)
       // Remind me needs a date to come, and a recorded date is past, so the rows are redated.
       const out = JSON.parse(recordedList) as { rows: { date: string | null }[] }

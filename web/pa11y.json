@@ -450,7 +450,7 @@
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Farea%2Frent&view=desktop&screen=area-empty",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Farea%2Fvehicle&view=desktop&screen=area-empty",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -501,7 +501,7 @@
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Farea%2Frent&view=phone&screen=area-empty",
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Farea%2Fvehicle&view=phone&screen=area-empty",
       "viewport": {
         "width": 375,
         "height": 812,

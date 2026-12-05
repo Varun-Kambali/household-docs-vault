@@ -330,6 +330,52 @@ describe('the fixture API', () => {
     }
   })
 
+  test("an area's list has as many papers as the sidebar counts for it", async () => {
+    const base = await start()
+    const ask = async (
+      query: object,
+    ): Promise<{
+      rows: { area: string; people: string[]; drive_path: string; owner: string }[]
+      sentence: { text: string }
+    }> =>
+      (await (
+        await fetch(`${base}/v1/search/list`, {
+          method: 'POST',
+          body: JSON.stringify({
+            query: {
+              intent: 'list',
+              people: [],
+              types: [],
+              areas: [],
+              field: null,
+              role: null,
+              range: null,
+              place: null,
+              words: '',
+              unread: [],
+              ...query,
+            },
+          }),
+        })
+      ).json()) as never
+    const every = await ask({})
+    const areas = ['insurance', 'identity', 'rent', 'vehicle', 'medical']
+    for (const area of areas) {
+      const sidebar = every.rows.filter((r) => r.area === area).length
+      const list = await ask({ areas: [area] })
+      expect(list.rows).toHaveLength(sidebar)
+      expect(list.rows.every((r) => r.area === area)).toBe(true)
+    }
+    expect((await ask({ areas: ['vehicle'] })).rows).toHaveLength(0)
+    const mine = await ask({ areas: ['insurance'], people: ['p4'] })
+    expect(mine.rows.map((r) => r.owner)).toEqual(['p4'])
+    expect(mine.sentence.text).toBe(
+      'Showing insurance documents for Suresh Rao that are dated any time',
+    )
+    for (const row of every.rows)
+      expect(row.drive_path).toMatch(/^My Drive\/Family Vault\/[^/]+\/[A-Z][a-z]+\//)
+  })
+
   test('answers What we have for each person, the settings behind it and a viewer note', async () => {
     const base = await start()
     const ravi = (await (await fetch(`${base}/v1/people/p1/what-we-have`)).json()) as {
