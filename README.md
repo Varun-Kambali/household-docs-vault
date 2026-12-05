@@ -277,6 +277,8 @@ docs/                  requirements, architecture, case study, decisions
 
 Home photo: "Green and brown mountain under blue sky during daytime" by Smaran Alva, https://unsplash.com/photos/b3NFD0PM7cU, Unsplash License.
 
+Fonts: Geist and Geist Mono by Vercel, SIL Open Font License 1.1, bundled from Fontsource.
+
 ## License and data
 
 MIT. All test and evaluation documents are synthetic and marked as specimens; their sources and licence will be listed here. No real document is in this repository.

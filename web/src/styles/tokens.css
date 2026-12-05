@@ -125,8 +125,9 @@
 
   /* Type */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --font-serif: ui-serif, 'New York', Georgia, serif; /* the wordmark only */
   --tracking-wordmark: -0.005em;
   /* The type scale: 12, 13, 14, 15, 17, 22 and 30 px, as home-v9 draws them. The body is 14 px on a
