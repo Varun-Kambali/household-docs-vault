@@ -68,17 +68,25 @@ export function morphNavigate(href: string, kind: MorphKind, link: HTMLElement):
     running--
     if (running === 0) root.classList.remove('morphing')
   }
-  const transition = document.startViewTransition(async () => {
-    // The new screen is drawn before the browser takes the "after" picture.
-    flushSync(() => navigate(href))
-    // The source may still be on screen; two elements with one name would void the transition.
-    source.style.viewTransitionName = ''
-    const found = await waitForElement(spec.target, 300)
-    if (found instanceof HTMLElement) {
-      target = found
-      found.style.viewTransitionName = spec.name
-    }
-  })
+  let transition: ViewTransition
+  try {
+    transition = document.startViewTransition(async () => {
+      // The new screen is drawn before the browser takes the "after" picture.
+      flushSync(() => navigate(href))
+      // The source may still be on screen; two elements with one name would void the transition.
+      source.style.viewTransitionName = ''
+      const found = await waitForElement(spec.target, 300)
+      if (found instanceof HTMLElement) {
+        target = found
+        found.style.viewTransitionName = spec.name
+      }
+    })
+  } catch {
+    // The browser refused to start: undo what was set and just change the page.
+    clean()
+    navigate(href)
+    return
+  }
   // A second morph skips this one; its promises can reject, and `finished` still settles.
   transition.ready.catch(() => undefined)
   transition.updateCallbackDone.catch(() => undefined)

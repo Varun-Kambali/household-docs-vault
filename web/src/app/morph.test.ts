@@ -156,3 +156,24 @@ test('a person link morphs from its face to the page head', async () => {
   await vi.waitFor(() => expect(document.documentElement).not.toHaveClass('morphing'))
   expect(named()).toHaveLength(0)
 })
+
+test('a transition that throws at start still navigates and leaves nothing behind', async () => {
+  const { link, page } = card()
+  Object.defineProperty(document, 'startViewTransition', {
+    configurable: true,
+    value: () => {
+      throw new Error('cannot start')
+    },
+  })
+  morphNavigate('/doc/a', 'paper', link)
+  expect(window.location.pathname).toBe('/doc/a')
+  expect(named()).toHaveLength(0)
+  expect(page.style.viewTransitionName).toBe('')
+  expect(document.documentElement).not.toHaveClass('morphing')
+
+  canMorph(page)
+  openViewer()
+  morphNavigate('/doc/b', 'paper', link)
+  await vi.waitFor(() => expect(document.documentElement).not.toHaveClass('morphing'))
+  expect(named()).toHaveLength(0)
+})

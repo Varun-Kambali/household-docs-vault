@@ -181,7 +181,9 @@
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
-  ::view-transition-new(*) {
+  ::view-transition-new(*),
+  :root.morphing::view-transition-old(root),
+  :root.morphing::view-transition-new(root) {
     animation: none;
   }
 }
