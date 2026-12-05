@@ -48,7 +48,8 @@ h2 {
 h1 {
   font-size: var(--text-title);
   line-height: var(--text-title-line);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-title);
+  letter-spacing: var(--tracking-title);
 }
 
 h2 {

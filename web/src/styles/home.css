@@ -37,6 +37,7 @@
 .home .home-top h1 {
   font-size: var(--text-hello);
   line-height: var(--text-hello-line);
+  letter-spacing: var(--tracking-hello);
 }
 
 .home .home-top .date {
@@ -205,6 +206,7 @@
 }
 
 .home .key b {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -222,6 +224,7 @@
 .home .filed b {
   font-size: var(--text-title);
   line-height: var(--line-tight);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -330,6 +333,7 @@
   margin-inline-start: auto;
   font-size: var(--text-caption);
   font-weight: var(--weight-count);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
