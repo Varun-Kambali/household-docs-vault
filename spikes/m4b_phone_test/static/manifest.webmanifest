@@ -1,0 +1,20 @@
+{
+  "name": "Arca test",
+  "short_name": "Arca test",
+  "display": "standalone",
+  "start_url": "/",
+  "background_color": "#1f2a44",
+  "theme_color": "#1f2a44",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ],
+  "share_target": {
+    "action": "/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [{"name": "files", "accept": ["application/pdf", "image/*"]}]
+    }
+  }
+}
