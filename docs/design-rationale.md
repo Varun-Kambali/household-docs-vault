@@ -358,7 +358,7 @@ I ran the fifteen questions on Home, a person's page and an area page, at 1440 p
 | 3 | Does it pass the squint test? | Yes | Squinting, Home reads as four columns told apart by their status chips. On the other two screens, the heading and the first row of papers stand out |
 | 4 | Does every text and background pair meet contrast in light and dark? | Yes | 89 of 89 screens pass axe in each theme. The focused citation box in dark mode moved from 1.76:1 to 6.74:1 |
 | 5 | Is focus visible on every control? | Yes | A keyboard walk from the skip link through the sidebar, the toolbar and Home found a ring on every stop. The ring shows at once, with no fade |
-| 6 | Do all controls have their states? | Yes | Each has default, hover (only on devices that hover), focus, pressed, disabled (one look everywhere), busy (Try again) and error |
+| 6 | Do all controls have their states? | Yes | Each has default, hover (only on devices that hover), focus, pressed, disabled (one look everywhere), busy (a button stays put and ignores a second press; a loading area says what it is loading) and error (it says what happened, with Try again on a read) |
 | 7 | Are all spacings from the scale? | Yes | Every length is a token on the 4-point scale, apart from 1 px hairlines. The rendered lint scan passes |
 | 8 | Are all font sizes from the type scale? | Yes | 12, 13, 14, 15, 17, 22 and 30 px, plus 34 px for page titles and 44 px for Home's day name; the body is 14 px on a desktop and 16 px on a phone |
 | 9 | At most two font families? | No, three, on purpose | Geist does all the work. The system serif sets only the name "Arca", like lettering on a safe. Geist Mono sets only identifiers (policy and ID numbers), so 0 and O stay apart |
