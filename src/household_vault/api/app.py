@@ -33,7 +33,7 @@ from household_vault import __version__
 from household_vault.access.gate import SignInGate
 from household_vault.actions import AnswerError, PartlyAnswered
 from household_vault.activity import ActivityEntry
-from household_vault.api.access import add_access_routes
+from household_vault.api.access import add_access_routes, from_the_mac
 from household_vault.api.models import (
     ActivityOut,
     AnswerIn,
@@ -282,7 +282,7 @@ def create_app(
     # then the app (ADR 0029). A name that is not ours is refused as such, never answered 401.
     guard_hosts = settings.host in ("localhost", "127.0.0.1", "::1")
     app.add_middleware(SameOrigin)
-    app.add_middleware(SignInGate, state=state, strict=guard_hosts)
+    app.add_middleware(SignInGate, state=state)
     if guard_hosts:
         # A page on another site cannot reach this app through a name that points here. The
         # tailnet name is allowed too, when it is known: phones arrive under it.
@@ -499,7 +499,7 @@ def create_app(
 
     @app.get("/healthz", response_model=Health)
     def healthz(request: Request) -> Response | Health:
-        if getattr(request.state, "kind", "mac") != "mac":
+        if not from_the_mac(request):
             return JSONResponse({"status": "ok"})  # through serve: nothing else about this Mac
         return Health(status="ok", version=__version__, reader=settings.reader)
 

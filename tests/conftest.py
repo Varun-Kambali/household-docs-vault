@@ -69,6 +69,9 @@ def no_real_commands(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 MASTER_PASSWORD = "synthetic-master-password"
+HOUSEHOLD_PASSWORD = "synthetic-household-password"
+WRONG_PASSWORD_GUESS = HOUSEHOLD_PASSWORD + "-wrong-guess"
+NEW_HOUSEHOLD_PASSWORD = HOUSEHOLD_PASSWORD + "-replacement"
 
 SPIKE_DIR = Path(__file__).resolve().parents[1] / "evals" / "datasets" / "spike-v0"
 

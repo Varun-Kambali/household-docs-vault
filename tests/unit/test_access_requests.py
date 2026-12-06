@@ -18,6 +18,15 @@ def test_tailscale_headers_make_a_request_remote():
     assert classify("VAULT.x.ts.net:443", LOGIN, TS) == "tailnet"
 
 
+def test_any_tailscale_header_makes_a_loopback_request_not_the_mac():
+    assert classify("127.0.0.1", {"Tailscale-User-Name": "A"}, TS) != "mac"
+    assert classify("127.0.0.1", {"tailscale-app-capabilities": "{}"}, TS) != "mac"
+    assert classify("127.0.0.1", {"Tailscale-User-Login": "  "}, TS) != "mac"
+    assert classify("127.0.0.1", {"Tailscale-User-Login": ""}, TS) != "mac"
+    assert classify("127.0.0.1", {"Tailscale-User-Name": "A"}, None) is None
+    assert classify("127.0.0.1", {"X-Tailscale": "1", "Accept": "*/*"}, TS) == "mac"
+
+
 def test_tailnet_host_without_identity_is_refused():
     assert classify(TS, {}, TS) is None
     assert classify(TS, {"Tailscale-User-Login": "  "}, TS) is None

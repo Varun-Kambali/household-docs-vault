@@ -13,10 +13,11 @@ from household_vault.api.access import NO_PASSWORD_YET, SIGN_IN, TOO_MANY, WRONG
 from household_vault.api.app import create_app
 from household_vault.app_state import build_app_state
 from household_vault.reading.engines import Engines
+from tests.conftest import HOUSEHOLD_PASSWORD, WRONG_PASSWORD_GUESS
 from tests.fakes import TruthModels, TruthPages
 
 TS = "vault.test.ts.net"
-PASSWORD = "the household password"
+PASSWORD = HOUSEHOLD_PASSWORD
 ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel) Chrome/130 Mobile Safari/537.36"
 
 
@@ -105,7 +106,7 @@ def test_the_mac_session_answer(app):
 def test_wrong_password_and_slowed_retries(app, clock):
     client = phone(app)
     for _ in range(3):
-        r = sign_in(client, "nope")
+        r = sign_in(client, WRONG_PASSWORD_GUESS)
         assert (r.status_code, r.json()) == (403, {"detail": WRONG_PASSWORD})
     slowed = sign_in(client, PASSWORD)  # even the right one waits its turn
     assert slowed.status_code == 429
@@ -117,7 +118,7 @@ def test_wrong_password_and_slowed_retries(app, clock):
 
 def test_another_login_is_not_slowed_by_the_first(app):
     for _ in range(4):
-        sign_in(phone(app, "a@x"), "nope")
+        sign_in(phone(app, "a@x"), WRONG_PASSWORD_GUESS)
     assert sign_in(phone(app, "b@x")).status_code == 200
 
 
@@ -235,7 +236,7 @@ def test_the_origin_check_still_runs_for_a_signed_in_phone(app):
 def test_nothing_secret_in_logs(app, state, caplog):
     caplog.set_level(logging.DEBUG)
     client = phone(app)
-    sign_in(client, "wrong one 123")
+    sign_in(client, WRONG_PASSWORD_GUESS)
     sign_in(client)
     raw = client.cookies["__Host-arca_session"]
     client.get("/v1/activity")
@@ -247,5 +248,69 @@ def test_nothing_secret_in_logs(app, state, caplog):
             if f.is_file():
                 texts.append(f.read_text(errors="replace"))
     blob = "\n".join(texts)
-    for secret in (PASSWORD, "wrong one 123", raw, "a@x"):
+    for secret in (PASSWORD, WRONG_PASSWORD_GUESS, raw, "a@x"):
         assert secret not in blob
+
+
+def test_parallel_wrong_sign_ins_get_only_the_free_tries_through(app):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def attempt(_):
+        r = sign_in(phone(app), WRONG_PASSWORD_GUESS)
+        return r.status_code, r.headers.get("retry-after")
+
+    with ThreadPoolExecutor(max_workers=24) as pool:
+        results = list(pool.map(attempt, range(24)))
+    assert sum(code == 403 for code, _ in results) == 3
+    slowed = [(code, after) for code, after in results if code != 403]
+    assert len(slowed) == 21
+    assert all(code == 429 and after and int(after) >= 1 for code, after in slowed)
+
+
+def test_the_no_password_path_is_throttled_too(app, state):
+    state.store.conn.execute("delete from settings where key = ?", (PASSWORD_KEY,))
+    codes = [sign_in(phone(app)).status_code for _ in range(5)]
+    assert codes == [503, 503, 503, 429, 429]
+
+
+def test_a_request_with_an_identity_and_no_known_tailnet_name_is_refused(
+    settings, tmp_path, clock, dist, fast_hashing
+):
+    people = tmp_path / "household.json"
+    people.write_text(HOUSEHOLD.model_dump_json())
+    ready = settings.model_copy(update={"household_path": people, "settle_seconds": 0.0})
+    s = build_app_state(ready, engines=Engines(TruthPages(), TruthModels()), clock=clock)
+    try:
+        assert s.tailnet_host is None
+        client = TestClient(
+            create_app(s, start_worker=False, web_dist=dist),
+            base_url="http://127.0.0.1",
+            headers={"Tailscale-User-Login": "a@x"},
+        )
+        assert client.get("/v1/activity").status_code == 401
+        assert client.get("/v1/session").status_code == 401
+    finally:
+        s.gate.lock()
+        s.store.conn.close()
+
+
+def test_with_the_host_check_off_an_unknown_host_still_needs_a_session(
+    settings, tmp_path, clock, dist, fast_hashing
+):
+    """The image binds all addresses: no host check, but the gate still refuses a name it cannot
+    classify, and never calls it the Mac."""
+    people = tmp_path / "household.json"
+    people.write_text(HOUSEHOLD.model_dump_json())
+    wide = settings.model_copy(
+        update={"household_path": people, "settle_seconds": 0.0, "host": "0.0.0.0"}
+    )
+    s = build_app_state(wide, engines=Engines(TruthPages(), TruthModels()), clock=clock)
+    try:
+        app = create_app(s, start_worker=False, web_dist=dist)
+        other = TestClient(app, base_url="http://vault.example")
+        assert other.get("/v1/activity").status_code == 401
+        assert other.get("/healthz").json() == {"status": "ok"}
+        assert TestClient(app, base_url="http://localhost").get("/v1/activity").status_code == 200
+    finally:
+        s.gate.lock()
+        s.store.conn.close()

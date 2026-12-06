@@ -7,10 +7,11 @@ from household_vault.access.password import PASSWORD_KEY, hash_password
 from household_vault.api.app import create_app
 from household_vault.api.pages import NOT_HERE
 from household_vault.api.summary import PDF_NOT_HERE
+from tests.conftest import HOUSEHOLD_PASSWORD
 from tests.unit.api.conftest import _build, _file
 
 TS = "vault.test.ts.net"
-PASSWORD = "the household password"
+PASSWORD = HOUSEHOLD_PASSWORD
 COOKIE = "__Host-arca_session"
 
 
@@ -66,3 +67,15 @@ def test_the_mac_itself_still_reveals(phone_world):
     assert mac.post(f"/v1/documents/{doc_id}/reveal").status_code == 204
     assert mac.post("/v1/people/p1/what-we-have/reveal").status_code == 204
     assert len(revealer.paths) == 2
+
+
+def test_a_phone_that_is_not_the_mac_gets_the_exact_wording(phone_world):
+    app, raw, doc_id, _ = phone_world
+    phone = _loopback_with_identity(app, raw)
+    assert phone.post(f"/v1/documents/{doc_id}/reveal").json()["detail"] == (
+        "Show in folder works on the Mac itself, so the Drive path was copied instead."
+    )
+    assert phone.post("/v1/people/p1/what-we-have/reveal").json()["detail"] == (
+        "Show the PDF works only on the Mac that holds the vault. "
+        "The PDF is at the path shown above."
+    )

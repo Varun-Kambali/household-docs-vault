@@ -31,15 +31,24 @@ def tailnet_login(headers: Mapping[str, str]) -> str | None:
     return None
 
 
+def _has_tailscale_header(headers: Mapping[str, str]) -> bool:
+    return any(name.lower().startswith("tailscale-") for name in headers)
+
+
 def classify(host: str, headers: Mapping[str, str], ts_host: str | None) -> RequestKind | None:
-    """`mac` or `tailnet`; None means refuse. Without a known tailnet name a request that carries
-    a tailnet identity cannot be checked, so it is refused."""
+    """`mac` or `tailnet`; None means refuse.
+
+    A request is the Mac only when its host is a loopback name and it carries no `Tailscale-*`
+    header at all. Any such header, even one without a usable login, makes it a tailnet request;
+    with no login it can never match a session, so it fails closed. Without a known tailnet name
+    a request that carries a tailnet header cannot be checked, so it is refused."""
     name = hostname(host)
     login = tailnet_login(headers)
-    if login is not None and ts_host is None:
+    tagged = _has_tailscale_header(headers)
+    if tagged and ts_host is None:
         return None
     if name in _LOOPBACK:
-        return "tailnet" if login else "mac"
+        return "tailnet" if tagged else "mac"
     if ts_host is not None and name == ts_host.lower():
         return "tailnet" if login else None
     return None

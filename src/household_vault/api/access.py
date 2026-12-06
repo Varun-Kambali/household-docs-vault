@@ -108,7 +108,7 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
             )
         if kind != "tailnet" or login is None:  # the gate refuses these first
             return _detail(401, SIGN_IN)
-        wait = state.throttle.wait(login)
+        wait = state.throttle.reserve(login)  # counts this try now, before the slow verify
         if wait > 0:
             return _detail(429, TOO_MANY, **{"Retry-After": str(max(1, math.ceil(wait)))})
         stored = state.store.setting(PASSWORD_KEY)
@@ -116,7 +116,6 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
             burn_verify(body.password)
             return _detail(503, NO_PASSWORD_YET)
         if not verify_password(stored, body.password):
-            state.throttle.failed(login)
             return _detail(403, WRONG_PASSWORD)
         state.throttle.succeeded(login)
         raw, session = state.sessions.create(login, request.headers.get("user-agent", ""))
@@ -135,7 +134,7 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
 
     @app.get("/v1/session")
     def session_status(request: Request) -> SessionStatusOut:
-        kind = getattr(request.state, "kind", None) or "mac"
+        kind: Literal["mac", "tailnet"] = "mac" if from_the_mac(request) else "tailnet"
         this = here(request)
         mine = next((d for d in state.sessions.devices() if d.id == this), None)
         return SessionStatusOut(kind=kind, device=None if mine is None else _out(mine, this))

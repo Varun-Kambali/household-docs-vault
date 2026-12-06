@@ -189,28 +189,6 @@ def test_reveal_runs_on_the_mac_only(search_client, search_state, fake_revealer,
     assert r.status_code in (400, 409) and len(fake_revealer.paths) == 1
 
 
-def test_reveal_answers_409_from_its_own_check(settings, tmp_path, clock, fake_revealer):
-    from fastapi.testclient import TestClient
-
-    from household_vault.api.app import create_app
-    from tests.unit.api.conftest import _build, _file
-
-    wide = settings.model_copy(update={"host": "0.0.0.0"})  # no host allow-list: the route decides
-    s = _build(wide, tmp_path, clock, revealer=fake_revealer)
-    try:
-        _file(s, "tax_invoice-1-photo")
-        (doc_id,) = _ids(s)
-        c = TestClient(create_app(s, start_worker=False), base_url="http://vault.example.ts.net")
-        r = c.post(f"/v1/documents/{doc_id}/reveal")
-        assert r.status_code == 409 and r.json()["detail"] == (
-            "Show in folder works on the Mac itself, so the Drive path was copied instead."
-        )
-        assert fake_revealer.paths == []
-    finally:
-        s.gate.lock()
-        s.store.conn.close()
-
-
 def test_reveal_refuses_a_card_photo_and_an_unknown_document(
     search_client, search_state, filed_ids, fake_revealer
 ):

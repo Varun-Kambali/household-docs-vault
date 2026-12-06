@@ -6,6 +6,7 @@ from household_vault.access.password import PASSWORD_KEY, verify_password
 from household_vault.access.sessions import SessionStore
 from household_vault.cli import main
 from household_vault.db import Store, connect, migrate
+from tests.conftest import HOUSEHOLD_PASSWORD, NEW_HOUSEHOLD_PASSWORD, WRONG_PASSWORD_GUESS
 
 
 @pytest.fixture
@@ -40,26 +41,26 @@ def _store(tmp_path) -> Store:
 
 
 def test_vault_password_sets_and_replacing_signs_everyone_out(dev_env, monkeypatch, capsys, clock):
-    asked = _answers(monkeypatch, "first household pw", "first household pw")
+    asked = _answers(monkeypatch, HOUSEHOLD_PASSWORD, HOUSEHOLD_PASSWORD)
     main(["password"])
     assert len(asked) == 2  # asked twice
     store = _store(dev_env)
     stored = store.setting(PASSWORD_KEY)
-    assert stored and verify_password(stored, "first household pw")
-    assert "first household pw" not in capsys.readouterr().out
+    assert stored and verify_password(stored, HOUSEHOLD_PASSWORD)
+    assert HOUSEHOLD_PASSWORD not in capsys.readouterr().out
     raw, _ = SessionStore(store, clock).create("a@x", "Android")
     store.conn.close()
 
-    _answers(monkeypatch, "second household pw", "second household pw")
+    _answers(monkeypatch, NEW_HOUSEHOLD_PASSWORD, NEW_HOUSEHOLD_PASSWORD)
     main(["password"])
     store = _store(dev_env)
-    assert verify_password(store.setting(PASSWORD_KEY), "second household pw")
+    assert verify_password(store.setting(PASSWORD_KEY), NEW_HOUSEHOLD_PASSWORD)
     assert SessionStore(store, clock).find(raw, "a@x") is None
     store.conn.close()
 
 
 def test_a_mismatch_or_a_short_password_is_refused(dev_env, monkeypatch, capsys):
-    _answers(monkeypatch, "first household pw", "other household pw")
+    _answers(monkeypatch, HOUSEHOLD_PASSWORD, WRONG_PASSWORD_GUESS)
     with pytest.raises(SystemExit) as stop:
         main(["password"])
     assert stop.value.code == 2

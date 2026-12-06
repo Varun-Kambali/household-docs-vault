@@ -33,13 +33,11 @@ def _is_api(path: str) -> bool:
 
 
 class SignInGate:
-    """`strict` is on whenever the host check is on. Off, an unknown host cannot be classified
-    (the stand-in reader on all addresses, tests only): it is let through and is never "mac"."""
+    """A request that is not the Mac, or that cannot be classified, needs a session on `/v1/*`."""
 
-    def __init__(self, app: ASGIApp, state: AppState, strict: bool = True) -> None:
+    def __init__(self, app: ASGIApp, state: AppState) -> None:
         self.app = app
         self.state = state
-        self.strict = strict
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -50,14 +48,12 @@ class SignInGate:
         mine = scope.setdefault("state", {})
         mine["kind"] = kind
         mine["login"] = tailnet_login(headers)
-        if kind == "mac" or (kind is None and not self.strict):
-            # Not strict means no host check, so an unknown name cannot be classified (tests with
-            # the stand-in reader on all addresses): it is let through, but it is never "mac".
+        if kind == "mac":
             mine["device_id"] = MAC_DEVICE
         elif _is_api(scope["path"]) and (kind is None or not _is_sign_in(scope)):
             raw = cookie_parser(headers.get("cookie", "")).get(COOKIE, "")
             session = None
-            if kind == "tailnet" and raw:
+            if kind == "tailnet" and raw and mine["login"]:
                 session = await run_in_threadpool(self.state.sessions.find, raw, mine["login"])
             if session is None:
                 await _unauthorised(send)
