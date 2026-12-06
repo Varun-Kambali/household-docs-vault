@@ -183,7 +183,7 @@ test('a morph calls `after` once, after the address has changed', async () => {
   canMorph(page)
   openViewer()
   let pathAtAfter = ''
-  const after = vi.fn(() => {
+  const after = vi.fn<() => void>(() => {
     pathAtAfter = window.location.pathname
   })
   morphNavigate('/doc/a', 'paper', link, after)
@@ -194,7 +194,7 @@ test('a morph calls `after` once, after the address has changed', async () => {
 
 test('`after` also runs on the reduced-motion path and on the throw path', () => {
   const { link, page } = card()
-  const plain = vi.fn()
+  const plain = vi.fn<() => void>()
   morphNavigate('/doc/a', 'paper', link, plain)
   expect(plain).toHaveBeenCalledTimes(1)
 
@@ -203,7 +203,7 @@ test('`after` also runs on the reduced-motion path and on the throw path', () =>
     'matchMedia',
     vi.fn((query: string) => ({ matches: query.includes('reduce'), media: query })),
   )
-  const reduced = vi.fn()
+  const reduced = vi.fn<() => void>()
   morphNavigate('/doc/b', 'paper', link, reduced)
   expect(reduced).toHaveBeenCalledTimes(1)
   vi.unstubAllGlobals()
@@ -214,7 +214,7 @@ test('`after` also runs on the reduced-motion path and on the throw path', () =>
       throw new Error('cannot start')
     },
   })
-  const thrown = vi.fn()
+  const thrown = vi.fn<() => void>()
   morphNavigate('/doc/c', 'paper', link, thrown)
   expect(thrown).toHaveBeenCalledTimes(1)
   expect(window.location.pathname).toBe('/doc/c')
@@ -224,7 +224,7 @@ test('a click on the address you are already on starts no transition and names n
   const { link, page } = card()
   const seen = canMorph(page)
   window.history.replaceState(null, '', '/doc/a?x=1')
-  const after = vi.fn()
+  const after = vi.fn<() => void>()
   morphNavigate('/doc/a?x=1', 'paper', link, after)
   expect(seen.calls).toBe(0)
   expect(named()).toHaveLength(0)
