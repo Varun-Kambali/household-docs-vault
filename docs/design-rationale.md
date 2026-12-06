@@ -293,14 +293,23 @@ Text on glass has to pass AA over the worst thing that can be behind it, not ove
 
 ### Measured pairs
 
-Every pair below is the worst pixel behind each text run, sampled from the rendered page at 1440 x 900. The day name is large text and needs 3:1. Everything else needs 4.5:1, except the icon buttons, which are non-text and need 3:1.
+Every pair below is the worst pixel behind each text run, sampled from the rendered page. The Home table is at 1440 x 900, and the phone and tablet table below it is at the widths it names. The day name is large text and needs 3:1. Everything else needs 4.5:1, except the icon buttons, which are non-text and need 3:1.
 
 Home over the photo and glass (0 failures in 68 samples):
 
 | Theme | Day name | Date | Summary's small text | Column-head count | Toolbar text |
 |---|---|---|---|---|---|
-| Light | 16.39 | 6.27 | 5.86 | 6.84 | 9.37 |
-| Dark | 5.64 | 5.64 | 7.94 | 9.63 | 6.76 |
+| Light | 16.39 | 9.81 | 5.62 | 6.87 | 9.37 |
+| Dark | 5.64 | 5.64 | 7.93 | 9.63 | 6.76 |
+
+The photo is cropped to fit the band, so each width shows a different part of it. Home at four narrower widths (0 failures in 172 samples: 38 at 375, 38 at 390, 42 at 430 and 54 at 768):
+
+| Width | Light day name | Light date | Light summary | Dark day name | Dark date | Dark summary |
+|---|---|---|---|---|---|---|
+| 375 x 812 | 15.65 | 7.23 | 8.89 | 5.64 | 5.64 | 7.98 |
+| 390 x 844 | 15.82 | 7.42 | 8.99 | 5.64 | 5.64 | 7.98 |
+| 430 x 932 | 16.01 | 8.05 | 9.37 | 5.64 | 5.64 | 7.98 |
+| 768 x 1024 | 15.84 | 8.06 | 6.39 | 5.64 | 5.64 | 7.92 |
 
 The toolbar over the worst backdrop (0 failures in 14 samples):
 
@@ -309,7 +318,7 @@ The toolbar over the worst backdrop (0 failures in 14 samples):
 | Light, over black | 5.5 | 6.09 | 3.29 |
 | Dark, over white | 10.08 | 4.74 | 5.29 |
 
-I also sampled the toolbar across five screens at five scroll positions per theme (0 failures in 132) and the Home column heads at five scroll positions (0 failures in 138).
+I also sampled the toolbar across five screens at five scroll positions per theme (0 failures in 132) and the Home column heads at five scroll positions (0 failures in 122).
 
 ### Vibe check
 
