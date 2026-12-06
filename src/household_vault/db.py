@@ -24,7 +24,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 ItemState = Literal[
     "queued",
@@ -172,6 +172,26 @@ create table custom_reminders (
 create table settings (key text primary key, value text not null);
 """
 
+# Schema 4: the phones that have signed in and their sessions. A session id is stored only as a
+# hash, so the database never holds a value that could be used as a cookie.
+_SCHEMA_4 = """
+create table devices (
+    id text primary key,
+    name text not null,
+    platform text not null check (platform in ('android', 'iphone', 'mac', 'other')),
+    created_at text not null,
+    last_used_at text not null
+);
+create table sessions (
+    id_hash text primary key,
+    device_id text not null references devices (id) on delete cascade,
+    login text,
+    created_at text not null,
+    expires_at text not null
+);
+create index sessions_by_device on sessions (device_id);
+"""
+
 log = logging.getLogger(__name__)
 
 
@@ -196,7 +216,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if has_meta is None:
         version_row = f"insert into meta values ('schema_version', '{SCHEMA_VERSION}');"
         try:
-            conn.executescript("begin;" + _SCHEMA + _SCHEMA_2 + _SCHEMA_3 + version_row + "commit;")
+            conn.executescript(
+                "begin;" + _SCHEMA + _SCHEMA_2 + _SCHEMA_3 + _SCHEMA_4 + version_row + "commit;"
+            )
         except BaseException:
             if conn.in_transaction:
                 conn.execute("rollback")
@@ -210,6 +232,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 2:
         _upgrade_2_to_3(conn)
         version = 3
+    if version == 3:
+        _upgrade_3_to_4(conn)
+        version = 4
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     return version
@@ -236,6 +261,16 @@ def _upgrade_2_to_3(conn: sqlite3.Connection) -> None:
             if statement.strip():
                 conn.execute(statement)
         conn.execute("update meta set value = '3' where key = 'schema_version'")
+
+
+def _upgrade_3_to_4(conn: sqlite3.Connection) -> None:
+    """Add the devices and sessions tables, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_4.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '4' where key = 'schema_version'")
 
 
 class StateChanged(Exception):

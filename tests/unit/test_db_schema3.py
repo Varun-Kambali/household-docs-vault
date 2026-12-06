@@ -32,19 +32,20 @@ def v2_database(tmp_path, store):
     return store.conn
 
 
-def test_a_new_database_is_at_schema_3_with_the_new_tables(store):
-    assert SCHEMA_VERSION == 3
+def test_a_new_database_has_the_schema_3_tables(store):
+    assert SCHEMA_VERSION >= 3
     assert set(NEW_TABLES) <= _tables(store.conn)
     assert (
-        store.conn.execute("select value from meta where key='schema_version'").fetchone()[0] == "3"
+        int(store.conn.execute("select value from meta where key='schema_version'").fetchone()[0])
+        == SCHEMA_VERSION
     )
 
 
-def test_a_schema_2_database_upgrades_to_3_and_keeps_its_documents(v2_database):
-    assert migrate(v2_database) == 3
+def test_a_schema_2_database_upgrades_and_keeps_its_documents(v2_database):
+    assert migrate(v2_database) == SCHEMA_VERSION
     assert set(NEW_TABLES) <= _tables(v2_database)
     assert v2_database.execute("select id from documents").fetchall()[0][0] == "d1"
-    assert migrate(v2_database) == 3
+    assert migrate(v2_database) == SCHEMA_VERSION
 
 
 def test_a_failed_upgrade_leaves_the_schema_2_database_as_it_was(v2_database, monkeypatch):
@@ -60,14 +61,14 @@ def test_a_failed_upgrade_leaves_the_schema_2_database_as_it_was(v2_database, mo
     assert not set(NEW_TABLES) & _tables(v2_database)
 
 
-def test_a_schema_1_database_walks_through_to_3(tmp_path):
+def test_a_schema_1_database_walks_through_to_the_current_schema(tmp_path):
     from tests.schema_v1 import SCHEMA_1
 
     conn = connect(tmp_path / "old" / "v.db", tmp_path / "vault")
     conn.executescript(
         "begin;" + SCHEMA_1 + "insert into meta values ('schema_version', '1');commit;"
     )
-    assert migrate(conn) == 3
+    assert migrate(conn) == SCHEMA_VERSION
     assert set(NEW_TABLES) <= _tables(conn)
 
 
