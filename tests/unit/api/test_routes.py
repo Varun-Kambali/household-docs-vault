@@ -772,6 +772,9 @@ _ROUTES_WITHOUT_BYTES = {
     ("POST", "/v1/people/{person_id}/what-we-have/reveal"),  # the summary PDF
     ("PUT", "/v1/settings/checklist"), ("GET", "/v1/settings/summary"),
     ("PUT", "/v1/settings/summary"),
+    ("POST", "/v1/session"), ("GET", "/v1/session"), ("DELETE", "/v1/session"),
+    ("GET", "/v1/devices"), ("PATCH", "/v1/devices/{device_id}"),
+    ("DELETE", "/v1/devices/{device_id}"),
 }  # fmt: skip
 _FRAMEWORK_PATHS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 _FILER_ENTRIES = {
