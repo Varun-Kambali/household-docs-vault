@@ -44,7 +44,7 @@ I write colours as hex in the token file now, because I measure and compare them
 | Faint text on sidebar | 4.59 | 6.07 |
 | Faint text on raised | 5.39 | 5.68 |
 | Brand on canvas | 9.01 | 9.52 |
-| Brand on raised | n/m | 8.64 |
+| Brand on raised | 9.97 | 8.64 |
 | Text on a brand button | 9.68 | 8.75 |
 | Text on a hovered brand button | 11.78 | 10.31 |
 | Brand on the current row (the raised chip) | 9.97 | 8.64 |
@@ -91,7 +91,7 @@ Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for bo
 - **Fonts are bundled, never fetched.** Geist and Geist Mono 5.3.0 (Vercel, SIL Open Font License 1.1) come from the Fontsource packages, Latin subset, one variable-weight file each, and are served by the app itself. A font CDN would still add a network request from a private, offline app, so there is none. They use `font-display: optional`: the file loads from this Mac, so it is used if it is ready at first paint, and the text never shifts. I preload the Geist file from the page head at build time. Without the preload, the first visit after every install or update showed the system font. With it, the first paint is already in Geist.
 - **Geist Mono** for identifiers only: policy, account, ID and serial numbers. These get read character by character and compared, and a mono face keeps 0 and O, 1 and l apart. The command key glyph in the search hint is not in Geist Mono's Latin subset, so that one glyph falls back to the system mono font.
 - **Tabular figures** on every date and amount, so columns of numbers line up like a bank statement.
-- **Scale and sizes:** body sizes keep the 1.2 ratio from a 16 px base: 13, 16, 19 and 28. 16 px body is the smallest that reads without zoom on a phone. The answer value at 28 px is the largest body-level thing on Search, because it is what I came for. The glass refresh made the two display sizes bigger on purpose: `--text-title` is 2.125rem (34 px, line 1.15, was 22 px) and Home's day name `--text-hello` is 2.75rem (44 px, line 1.1, was 30 px). On a phone they are 1.75rem and 2.25rem. A big title next to small body text is the type contrast I wanted, so the title now reads first and the rest stays quiet.
+- **Scale and sizes:** the sizes are 12, 13, 14, 15, 17, 22 and 30 px (`--text-cap`, `--text-sm`, `--text-body`, `--text-md`, `--text-lg`, `--text-xl`, `--text-xxl`), and I do not claim a ratio between them. Body is 14 px, and 16 px on a phone, because 16 px is the smallest that reads without zoom there. The answer value at 30 px is the largest body-level thing on Search, because it is what I came for. The filed-this-week number stays at 22 px. The glass refresh made the two display sizes bigger on purpose: `--text-title` is 2.125rem (34 px, line 1.15, was 22 px) and Home's day name `--text-hello` is 2.75rem (44 px, line 1.1, was 30 px). On a phone they are 1.75rem and 2.25rem. A big title next to small body text is the type contrast I wanted, so the title now reads first and the rest stays quiet.
 - **Tight titles:** titles use weight 600 (`--weight-title`) with tracking of -0.025em, and the hello -0.03em. Large type looks loose at default spacing, so I pull it in a little. The global `h1` takes both.
 - **Line height and weights:** 1.5 for body and 1.15 to 1.3 for headings, with two weights (400 and 600). Hierarchy comes from size and weight, not colour.
 
@@ -112,7 +112,7 @@ Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for bo
 - **Status words for dates (M4a):** expired is red with an X, running out is ordinary text with a clock, not on file is muted with a dashed circle, and on file is a muted tick. On file was green at first. A healthy row is the normal case, and a green tick repeated on every one of them was the loudest mark on a page whose point is "Needs attention", so colour now stays only for what needs action and the tick keeps its icon and words. I kept amber out of it: amber already means "the app is not sure", and if it also meant "due soon" I would have to stop and work out which one a yellow row is. A renewal date is plain information, so it gets plain text, and the clock and the words carry it.
 - **Coming up (M4a):** rows are grouped as Overdue, This week, then one heading per month, the way Things 3 shows what is upcoming. The nearest things get the most room and later months shrink to a heading each. Done and Snooze leave a line with Undo for 10 seconds, the same promise the Inbox makes: nothing disappears without a trace. The count beside it in the sidebar is only what needs acting on today, so it can reach zero.
 - **What we have (M4a):** one sidebar entry, and a row of names plus Home on the page to switch, so the sidebar grows by one line instead of five. Each name is a link with its own address, so Back works. "Needs attention" comes first because that is the reason to open the page. Notes on where the paper and the login are kept are edited only in the viewer: a note with two places to edit it ends up in two versions.
-- **One shadow.** Dialogs and the Snooze menu used to carry a large soft drop shadow. They now use the one `--shadow`: a 1 px ring plus a 2 px blur in light mode, and a ring alone in dark mode. A big blur reads as a floating card, which is the dashboard look I am avoiding, and the ring draws the same edge in both themes. Having one shadow also means I never choose between several. In dark mode a higher layer is a lighter surface, and the ring only marks its edge.
+- **One shadow.** Dialogs and the Snooze menu used to carry a large soft drop shadow. They now use the one `--shadow`: a 1 px ring plus a soft drop in both modes (a deeper one in dark). A big blur reads as a floating card, which is the dashboard look I am avoiding, and the ring draws the same edge in both themes. Having one shadow also means I never choose between several. In dark mode a higher layer is a lighter surface, and the ring only marks its edge.
 - **Round means a person, square means a status.** It is the rule from the Palette, applied to every mark: a face, a pin and a dot are circles, and a status chip is a rounded square.
 - **The theme switch.** It is one button in the DOM, so a keyboard user meets it once. On a desktop it sits in the corner of the sidebar, beside the brand, where Finder keeps its window controls. On a phone it sits at the right of the top bar. It is 44 px, not the 32 px of my mockup, because a phone tap target needs 44 and the same size on the Mac keeps the two layouts identical. Its name says what it will do ("Switch to dark mode"), not what the state is.
 - **The mark and the wordmark.** The mark's door and fold are the one gradient in the app, because it is a logo and not a surface. The wordmark is the one serif. Both are in the brand line and nowhere else, so the identity does not spread into the screens.
@@ -243,7 +243,7 @@ I gave the app depth and continuity without changing its layout, copy, routes or
 - **Fonts:** Geist and Geist Mono, bundled (see Type).
 - **Type:** bigger, tighter titles (see Type).
 - **Neutrals:** a slightly greyer light page, and an obsidian dark (see Palette).
-- **Glass:** exactly three frosted surfaces: the floating toolbar, Home's summary and Home's column heads. A taller photo band sits behind them.
+- **Glass:** exactly three frosted surfaces: the floating toolbar, Home's summary and Home's column heads. A taller photo band sits behind them. The toolbar stays 8 px (`--space-2`) from the top edge even when the page scrolls, and the column heads stick to its bottom (`--toolbar-bottom`).
 - **Motion:** a raised chip that slides between sidebar rows, and two morphs.
 
 ### Why: three mechanisms
@@ -261,7 +261,7 @@ Glass is a translucent fill with a hairline ring, blurred over what is behind it
 | Token | Light | Dark | Where |
 |---|---|---|---|
 | `--glass` | white at 58% | `#121715` at 55% | the fill of all three |
-| `--glass-line` | `#17201C` at 10% | white at 10% | the 1 px ring (glass adds no other shadow) |
+| `--glass-line` | `#17201C` at 10% | white at 10% | the 1 px ring (the toolbar and the column heads add nothing else; the summary adds the one shared `--shadow`) |
 | `--glass-field` | white at 50% | white at 4% | the search field inside the toolbar |
 | `--blur-toolbar` | 18px | same | the floating toolbar |
 | `--blur-summary` | 24px | same | Home's summary |
@@ -282,8 +282,8 @@ Two other options lost quickly. Motion alone on today's look would have left the
 
 Text on glass has to pass AA over the worst thing that can be behind it, not over the screens I happened to sample. The summary only ever sits over the photo, which I control. The toolbar and the sticky column heads are different: they float over content that Arca does not control, which is my household's own document scans and paper thumbnails. A scan can be a pure black page in light mode, or a pure white page in dark mode. If the muted text passes only over the photo, the first odd scan breaks it. So the rule is that the toolbar and the column heads must pass over a pure black scan in light and a pure white page in dark. Three tokens came out of it:
 
-- **`--color-text-on-glass`:** `#3A4540` in light, and the muted text colour in dark. It is the muted text for things that sit on glass: the toolbar's icon buttons, the search field's text and its key hint, and the summary's small labels. It is darker than the ordinary muted colour in light, because the photo shows through the glass.
-- **`--glass-dim`:** `brightness(1)` in light and `brightness(0.35)` in dark. It is part of the backdrop filter on the toolbar and the column heads only. It darkens what shows through in dark mode, so a white page behind the toolbar cannot wash the text out. The summary scrolls with the page and only sits over the photo, so it keeps the clear glass.
+- **`--color-text-on-glass`:** `#3A4540` in light, and the muted text colour in dark. It is the muted text for things that sit on glass: the toolbar's icon buttons, the search field's text and its key hint, and the summary's small labels. The date over the photo uses it too in light, because the photo shows a different part at each phone width. It is darker than the ordinary muted colour in light, because the photo shows through the glass.
+- **`--glass-dim`:** `brightness(1)` in light and `brightness(0.35)` in dark. It is part of the backdrop filter on the toolbar and the column heads only. In light it does nothing; in dark it darkens what shows through, so a white page behind the toolbar cannot wash the text out. The summary scrolls with the page and only sits over the photo, so it keeps the clear glass.
 - **Dark `--date-on-band`:** now the full text colour, with dark `--band-filter` at `brightness(0.45) saturate(0.9)`, so the date over the photo passes. In light, `--date-on-band` is the muted text colour and `--band-filter` is `none`.
 
 ### The sidebar chip and the morphs

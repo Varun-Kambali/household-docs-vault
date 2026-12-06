@@ -103,18 +103,18 @@ Dark values are in `tokens.css`.
 
 ### Layers
 
-`--shadow` is the one shadow: `0 0 0 1px rgb(23 32 28 / 0.07), 0 8px 20px -14px rgb(23 32 28 / 0.35)` in light, and `0 0 0 1px rgb(255 255 255 / 0.07), 0 10px 24px -16px rgb(0 0 0 / 0.8)` in dark: a one-pixel ring plus a soft lift. A higher layer in dark is also a lighter surface. Glass surfaces add only a 1 px `--glass-line` ring, no other shadow.
+`--shadow` is the one shadow: `0 0 0 1px rgb(23 32 28 / 0.07), 0 8px 20px -14px rgb(23 32 28 / 0.35)` in light, and `0 0 0 1px rgb(255 255 255 / 0.07), 0 10px 24px -16px rgb(0 0 0 / 0.8)` in dark: a one-pixel ring plus a soft lift. A higher layer in dark is also a lighter surface. The toolbar and the column heads carry only the 1 px `--glass-line` ring; the summary carries that ring plus the one shared `--shadow`.
 
 ### Glass
 
-Exactly three surfaces are frosted: the floating toolbar, Home's summary and Home's column heads. Nothing else is. Each is a translucent fill with a hairline ring over a blurred backdrop. Without `backdrop-filter` support, the fill is a solid `--color-raised`.
+Exactly three surfaces are frosted: the floating toolbar, Home's summary and Home's column heads. Nothing else is. The toolbar stays inset `--space-2` from the top edge even when the page scrolls; `--toolbar-bottom` (its height plus that gap) is where sticky heads and side panes start. Each is a translucent fill with a hairline ring over a blurred backdrop. Without `backdrop-filter` support, the fill is a solid `--color-raised`.
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
 | `--glass` | white at 58% | `#121715` at 55% | the fill of all three |
 | `--glass-line` | `#17201C` at 10% | white at 10% | the 1 px ring |
 | `--glass-field` | white at 50% | white at 4% | the search field inside the toolbar |
-| `--glass-dim` | `brightness(1)` | `brightness(0.35)` | part of the backdrop filter on the toolbar and the column heads only. The summary does not use it: it scrolls with the page and only sits over the photo |
+| `--glass-dim` | `brightness(1)` | `brightness(0.35)` | part of the backdrop filter on the toolbar and the column heads only; it is for dark, since light is `brightness(1)`, which does nothing. The summary does not use it: it scrolls with the page and only sits over the photo |
 | `--blur-toolbar` | 18px | 18px | the toolbar's backdrop blur |
 | `--blur-summary` | 24px | 24px | the summary's |
 | `--blur-colh` | 16px | 16px | the column heads' |
@@ -136,14 +136,17 @@ The current row is a raised chip: `--color-raised` with `--shadow`. It slides to
 
 | Token | Size / line height | Weight | Use |
 |---|---|---|---|
-| `--text-caption` | 13 / 1.4 | 400 | metadata, the part labels of the "what I understood" sentence |
-| `--text-body` | 16 / 1.5 | 400 | body, list rows, inputs |
-| `--text-heading` | 19 / 1.3 | 600 | panel and section headings |
+| `--text-cap` | 12 / 1.4 | 400 | section labels, dates under a name |
+| `--text-sm` (`--text-caption`) | 13 / 1.4 | 400 | metadata, captions, buttons, the part labels of the "what I understood" sentence |
+| `--text-body` | 14 / 1.5; 16 on a phone | 400 | body, list rows, inputs |
+| `--text-md` | 15 / 1.4 | 400 | a ticket's title, the summary sentence |
+| `--text-lg` (`--text-heading`) | 17 / 1.3 | 600 | panel and section headings |
+| `--text-xl` | 22 / 1.25 | 600 | the filed-this-week number |
 | `--text-title` | 34 (2.125rem) / 1.15; 28 (1.75rem) on a phone | 600 (`--weight-title`) | screen title (one per screen), tracking `--tracking-title` -0.025em |
 | `--text-hello` | 44 (2.75rem) / 1.1; 36 (2.25rem) on a phone | 600 | Home's day name, tracking `--tracking-hello` -0.03em |
-| `--text-answer` | 28 / 1.2 | 600 | the answer value on Search, the focal point |
+| `--text-xxl` (`--text-answer`) | 30 / 1.1 | 600 | the answer value on Search, the focal point |
 
-Body sizes keep the 1.2 ratio from 16; the two display sizes (title and hello) are larger on purpose, for type contrast. The global `h1` takes the title weight and tracking. Sentence case for every heading and button. At most three text emphasis levels on a screen. No all-caps labels, no labels above headings, no italic emphasis words.
+The sizes are the ones in `tokens.css`, not a ratio; a text field is 16 px on a phone so nothing zooms. The two display sizes (title and hello) are larger on purpose, for type contrast. The global `h1` takes the title weight and tracking. Sentence case for every heading and button. At most three text emphasis levels on a screen. No all-caps labels, no labels above headings, no italic emphasis words.
 
 ## Space and layout
 
@@ -167,7 +170,7 @@ Body sizes keep the 1.2 ratio from 16; the two display sizes (title and hello) a
 - **Phone menu:** under 60rem the Menu button opens the navigation inline, above the page, and carries `aria-expanded`. An overlay menu comes with M4's phone work.
 - **Icons:** one SVG set (Lucide), stroke 1.5 px, 16 or 20 px, always with a text label or an `aria-label`.
 - **Every control has every state:** default, hover, focus-visible (`--outline-width` `--color-focus` ring, `--outline-offset`), active, disabled, loading, error, empty. Rows, selects and date inputs have `:active` and `:disabled` rules too. The citation box adds a second ring (box-shadow) when it has focus, so focus differs from rest.
-- **Layers:** `--shadow` for floating layers only; dark mode uses lighter surfaces instead.
+- **Layers:** `--shadow` for floating layers only. In dark it is a white ring at 7% plus a deep soft drop, and a higher layer is also a lighter surface.
 
 ## Motion
 

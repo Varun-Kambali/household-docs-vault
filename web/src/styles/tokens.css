@@ -79,14 +79,14 @@
   --band-filter: none;
   /* The photo shows a different part at each width, so the date uses the darker grey. */
   --date-on-band: var(--color-text-on-glass);
-  --color-text-on-glass: #3a4540; /* muted text on the frosted summary, where the photo shows through */
+  --color-text-on-glass: #3a4540; /* muted text on the frosted summary and toolbar, where what is behind shows through */
   --page-dim: none;
   /* Glass: a translucent fill with a hairline ring, blurred over what is behind it. */
   --glass: rgb(255 255 255 / 0.58);
   --glass-line: rgb(23 32 28 / 0.1);
   --glass-field: rgb(255 255 255 / 0.5);
-  /* Dims what is behind the floating glass (the toolbar and the column heads), so text stays
-     readable over any page. */
+  /* Dims what is behind the floating glass (the toolbar and the column heads) in dark, so text stays
+     readable over a white page. Light is brightness(1), which does nothing. */
   --glass-dim: brightness(1);
   /* The palette floats above everything, so it casts a long shadow; its edge is the border colour. */
   --shadow-palette: 0 24px 60px rgb(10 20 15 / 0.28), 0 0 0 1px var(--color-border);
@@ -142,7 +142,8 @@
   --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --font-serif: ui-serif, 'New York', Georgia, serif; /* the wordmark only */
   --tracking-wordmark: -0.005em;
-  /* The type scale: 12, 13, 14, 15, 17, 22 and 30 px, as home-v9 draws them. The body is 14 px on a
+  /* The type scale: 12, 13, 14, 15, 17, 22 and 30 px, as home-v9 draws them, plus the two display
+     sizes (34 and 44 px) below. The body is 14 px on a
      wide screen and 16 px on a phone (see the phone block below), so iOS does not zoom a field. */
   --text-cap: 0.75rem; /* 12 px: section labels, dates under a name */
   --text-cap-line: 1.4;
@@ -154,9 +155,9 @@
   --text-md-line: 1.4;
   --text-lg: 1.0625rem; /* 17 px: headings */
   --text-lg-line: 1.3;
-  --text-xl: 1.375rem; /* 22 px: page titles */
+  --text-xl: 1.375rem; /* 22 px: the filed-this-week number */
   --text-xl-line: 1.25;
-  --text-xxl: 1.875rem; /* 30 px: the day's name, the answer on Search */
+  --text-xxl: 1.875rem; /* 30 px: the answer on Search */
   --text-xxl-line: 1.1;
   --text-field: 1rem; /* 16 px: a text field on a phone */
   /* The names the stylesheets already use, now on the new sizes. */
@@ -164,7 +165,7 @@
   --text-caption-line: var(--text-sm-line);
   --text-heading: var(--text-lg);
   --text-heading-line: var(--text-lg-line);
-  --text-title: 2.125rem; /* 34 px: page titles */
+  --text-title: 2.125rem; /* 34 px: page titles (the day's name is --text-hello, 44 px) */
   --text-title-line: 1.15;
   --tracking-title: -0.025em;
   --tracking-hello: -0.03em;
@@ -392,7 +393,8 @@
     --color-area-rent-ink: #77d2f5;
     --color-area-utilities: #342611;
     --color-area-utilities-ink: #e8bc78;
-    /* Dark mode has no drop shadow: a higher layer is a lighter surface, and a ring marks the edge. */
+    /* Dark shadow: a white 1 px ring marks the edge and a deep soft drop sits below; a higher layer is
+     also a lighter surface. */
     --shadow: 0 0 0 1px rgb(255 255 255 / 0.07), 0 10px 24px -16px rgb(0 0 0 / 0.8);
     --shadow-palette: 0 0 0 1px var(--color-border);
     --color-hover: rgb(255 255 255 / 0.05);
@@ -478,7 +480,8 @@
   --color-area-rent-ink: #77d2f5;
   --color-area-utilities: #342611;
   --color-area-utilities-ink: #e8bc78;
-  /* Dark mode has no drop shadow: a higher layer is a lighter surface, and a ring marks the edge. */
+  /* Dark shadow: a white 1 px ring marks the edge and a deep soft drop sits below; a higher layer is
+     also a lighter surface. */
   --shadow: 0 0 0 1px rgb(255 255 255 / 0.07), 0 10px 24px -16px rgb(0 0 0 / 0.8);
   --shadow-palette: 0 0 0 1px var(--color-border);
   --color-hover: rgb(255 255 255 / 0.05);
