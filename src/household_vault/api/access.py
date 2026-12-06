@@ -81,6 +81,13 @@ def _out(device: Device, this: str) -> DeviceOut:
     )
 
 
+def from_the_mac(request: Request) -> bool:
+    """True only when the sign-in gate classified this request as made on the Mac itself: a
+    loopback host and no Tailscale identity header. Every Mac-only route asks this, never the Host
+    header, which a phone can set to anything."""
+    return getattr(request.state, "kind", None) == "mac"
+
+
 def add_access_routes(app: FastAPI, state: AppState) -> None:
     def here(request: Request) -> str:
         return getattr(request.state, "device_id", "")
@@ -128,7 +135,7 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
 
     @app.get("/v1/session")
     def session_status(request: Request) -> SessionStatusOut:
-        kind = getattr(request.state, "kind", "mac")
+        kind = getattr(request.state, "kind", None) or "mac"
         this = here(request)
         mine = next((d for d in state.sessions.devices() if d.id == this), None)
         return SessionStatusOut(kind=kind, device=None if mine is None else _out(mine, this))

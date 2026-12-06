@@ -13,7 +13,7 @@ What the real serve does (measured on the phone test, Task 63): it keeps the Hos
 - **A session is bound to the tailnet login it was made for.** A cookie carried to a request from another login is refused.
 - **Each sign-in is a new device**, named from the browser ("Android phone", "iPhone", "Mac browser", "Browser"). The device list never carries the login. A device can be renamed or signed out from the Mac or from any signed-in phone.
 - **The gate:** for a request that came through serve, every `/v1/*` route except `POST /v1/session` needs a session. The page, its files and `/healthz` stay public so the sign-in screen can load, and through serve `/healthz` says only `ok`.
-- **The loopback exemption:** a request with a loopback Host and no Tailscale identity header is the Mac and needs no session. A loopback request that does carry an identity header is treated as remote. When this Mac's tailnet name is unknown, requests that carry an identity are refused.
+- **The loopback exemption:** a request with a loopback Host and no Tailscale identity header is the Mac and needs no session. A loopback request that does carry an identity header is treated as remote. Every Mac-only route (Show in folder, Show the PDF) asks the gate's classification, never the Host header, which a phone can set to anything. When this Mac's tailnet name is unknown, requests that carry an identity are refused.
 - **Middleware order**, outermost first: body limit, host check, sign-in gate, same-origin check, the app. A name that is not ours is refused by the host check (400) and never answered 401. Starlette wraps the middleware added last outermost, so they are added in the reverse order.
 - **Failed sign-ins slow down per login:** three free tries, then waits of 2 s doubling to 5 minutes, kept in memory. The throttle keys on any opaque string so later checks (a secrets reveal on a device) can use it.
 - **A failed sign-in always waits for an Argon2 verify**, against a dummy hash when no password is set, so the time does not tell a set password from none.
@@ -40,7 +40,7 @@ I picked 128 MiB and t = 5: about half a second, well over the floor, and 128 Mi
 - **A password hint on the screen.** NIST forbids it (D-034).
 
 ## Consequences
-- A tagged device on the tailnet that sends `Host: 127.0.0.1` carries no identity header and would be classed as the Mac. The access rule in Tailscale limits who can reach this Mac at all; the app does not defend against a device the rule lets in.
+- **A stated limit:** serve adds identity headers only for a tailnet's member users. A tagged device gets none, so one that sent a loopback Host would be classed as the Mac. The control is the access rule, which lets in only the tailnet's member users, and tagged devices are not members. The app does not defend against a device the rule lets in.
 - The tailnet name is looked up once, so if Tailscale is not running when the app starts, phones are refused until the app restarts.
 - The throttle forgets on a restart.
 - Signing in again from the same phone makes a second device until the first one's session ends; the device list lets me remove it.

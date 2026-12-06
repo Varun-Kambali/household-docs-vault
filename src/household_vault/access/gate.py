@@ -34,7 +34,7 @@ def _is_api(path: str) -> bool:
 
 class SignInGate:
     """`strict` is on whenever the host check is on. Off, an unknown host cannot be classified
-    (the stand-in reader on all addresses, tests only) and is treated as made on the Mac."""
+    (the stand-in reader on all addresses, tests only): it is let through and is never "mac"."""
 
     def __init__(self, app: ASGIApp, state: AppState, strict: bool = True) -> None:
         self.app = app
@@ -47,12 +47,12 @@ class SignInGate:
             return
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
         kind = classify(headers.get("host", ""), headers, self.state.tailnet_host)
-        if kind is None and not self.strict:
-            kind = "mac"
         mine = scope.setdefault("state", {})
         mine["kind"] = kind
         mine["login"] = tailnet_login(headers)
-        if kind == "mac":
+        if kind == "mac" or (kind is None and not self.strict):
+            # Not strict means no host check, so an unknown name cannot be classified (tests with
+            # the stand-in reader on all addresses): it is let through, but it is never "mac".
             mine["device_id"] = MAC_DEVICE
         elif _is_api(scope["path"]) and (kind is None or not _is_sign_in(scope)):
             raw = cookie_parser(headers.get("cookie", "")).get(COOKIE, "")

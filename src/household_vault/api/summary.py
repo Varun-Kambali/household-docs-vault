@@ -6,6 +6,7 @@ from datetime import date
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
+from household_vault.api.access import from_the_mac
 from household_vault.api.models import (
     ChecklistIO,
     ChecklistOut,
@@ -15,7 +16,6 @@ from household_vault.api.models import (
     SummaryRowOut,
     SummarySettingsIO,
 )
-from household_vault.api.pages import _hostname, is_mac_request
 from household_vault.app_state import AppState
 from household_vault.doctypes import AREA, DocType
 from household_vault.periods import local_today
@@ -100,7 +100,7 @@ def add_summary_routes(app: FastAPI, state: AppState) -> None:
     def reveal_what_we_have(person_id: str, request: Request) -> Response:
         if person_id not in valid_owner_ids(store):
             raise HTTPException(404, NO_PERSON)
-        if not is_mac_request(_hostname(request.headers.get("host", ""))):
+        if not from_the_mac(request):
             return JSONResponse(status_code=409, content={"detail": PDF_NOT_HERE})
         try:
             rel = summary_path(person_id, store.household())

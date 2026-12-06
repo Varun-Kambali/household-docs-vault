@@ -11,6 +11,7 @@ from typing import Annotated, Any
 from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
 
+from household_vault.api.access import from_the_mac
 from household_vault.api.models import LineOut, PageLinesOut
 from household_vault.app_state import AppState
 from household_vault.filing.cardness import is_card_photo, shares_card_photo
@@ -24,7 +25,6 @@ from household_vault.vaultroot import SECRETS_FILE, VaultPathError
 NOT_HERE = "Show in folder works on the Mac itself, so the Drive path was copied instead."
 NO_PAGE = "That page is not available."
 CANNOT_DRAW = "That page cannot be drawn."
-_MAC_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 _DRAWABLE = (FileKind.pdf, FileKind.jpeg, FileKind.png, FileKind.heic)
 
 NOT_OPENED = "Show in folder did not work. Open the Drive path instead."
@@ -32,19 +32,6 @@ NO_FILE = "That file is not available."
 
 PageNo = Annotated[int, Path(ge=0, le=10_000)]
 Width = Annotated[int, Query(ge=320, le=2000)]
-
-
-def is_mac_request(host: str) -> bool:
-    """True only for the names that reach this app from the Mac itself."""
-    return host.lower() in _MAC_HOSTS
-
-
-def _hostname(header: str) -> str:
-    """The host part of a Host header, without its port."""
-    host = header.strip().lower()
-    if host.startswith("["):
-        return host[: host.find("]") + 1]
-    return host.split(":", 1)[0]
 
 
 def _private(rel: str) -> bool:
@@ -146,7 +133,7 @@ def add_page_routes(
         doc = known_document(doc_id)
         if is_card_photo(state.store, doc.sha256):
             return card_private()
-        if not is_mac_request(_hostname(request.headers.get("host", ""))):
+        if not from_the_mac(request):
             return JSONResponse(status_code=409, content={"detail": NOT_HERE})
         if _private(doc.rel_path):
             raise HTTPException(404, NO_PAGE)

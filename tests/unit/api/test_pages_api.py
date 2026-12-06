@@ -4,7 +4,6 @@ import pytest
 from PIL import Image
 
 from household_vault import pages
-from household_vault.api.pages import is_mac_request
 from household_vault.intake.sniff import FileKind
 from household_vault.reading.render import page_count
 from household_vault.reasons import Reason
@@ -188,8 +187,6 @@ def test_reveal_runs_on_the_mac_only(search_client, search_state, fake_revealer,
         f"/v1/documents/{doc_id}/reveal", headers={"host": "vault.example.ts.net"}
     )
     assert r.status_code in (400, 409) and len(fake_revealer.paths) == 1
-    assert is_mac_request("127.0.0.1") and is_mac_request("localhost") and is_mac_request("[::1]")
-    assert not is_mac_request("vault.example.ts.net") and not is_mac_request("")
 
 
 def test_reveal_answers_409_from_its_own_check(settings, tmp_path, clock, fake_revealer):
