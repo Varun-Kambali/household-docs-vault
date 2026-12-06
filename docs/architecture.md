@@ -84,7 +84,7 @@ Built in M4a:
 - **Summary and PDF.** `summary/model.py` builds a page for each person and for Home, with identifiers masked to the last four and notes through one mask. `summary/pdf.py` draws it with reportlab and writes it only when its bytes change. A summary job in the worker rewrites every changed owner, and one owner's failure does not stop the others ([ADR 0024](decisions/0024-what-we-have-and-its-pdf.md)).
 - **Nightly run.** After 02:00 each day (or at the first tick after the Mac wakes), the database is copied through SQLite's backup API into `_system/backup/`, 14 kept, and every page is written again.
 - **Launch agent and lock.** `vault agent install`, `status` and `uninstall` manage a launchd plist. A lock file beside the database allows one app process at a time ([ADR 0025](decisions/0025-the-nightly-run-and-one-app-at-a-time.md)).
-- **Screens.** Coming up (groups, done, snooze, calendar link, lead settings), What we have (a page per person, an editable checklist, notes beside each document, the PDF) and Remind me on list results.
+- **Screens.** Home (a board of what needs me, then the recently filed papers), the person page (an editable checklist, notes beside each document, the PDF), an area page, Coming up (groups, done, snooze, calendar link, lead settings), and Remind me on list results. The design is in [ADR 0027](decisions/0027-arca-home-board-and-person-colours.md) and [ADR 0028](decisions/0028-glass-surfaces-geist-and-two-morphs.md).
 
 Planned, from M4b:
 
@@ -171,3 +171,5 @@ The reasoning behind the main choices is in `docs/decisions/`:
 - 0024 What we have: one masked summary, shown on screen and drawn to a PDF
 - 0025 The nightly run, the launch agent and one app at a time
 - 0026 A renewal retires the document it replaces
+- 0027 Arca: a home board and a colour for each person
+- 0028 Glass surfaces, Geist and two morphs
