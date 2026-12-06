@@ -1,8 +1,22 @@
 # household-docs-vault
 
-Work in progress. A private document vault that runs on my Mac: it files bills, policies and IDs from one inbox, finds them from a short prompt, and reminds me before renewals.
+Work in progress. A private document vault that runs on my Mac: it files bills, policies and IDs from one inbox, finds them from a short prompt, and reminds me before renewals. The web app is called Arca.
 
 [![CI](https://github.com/Varun-Kambali/household-docs-vault/actions/workflows/ci.yml/badge.svg)](https://github.com/Varun-Kambali/household-docs-vault/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) · **[Case study](docs/case-study.md)**
+
+## What it looks like
+
+These screens are Arca on the synthetic demo household (the Rao family), with no real document in them. The type is Geist.
+
+![Home in light mode: the day name over a mountain photo, a frosted summary panel counting what needs me, and a board of four columns of tickets.](docs/images/arca-home.png)
+
+![Home in dark mode: the same board over the dimmed photo, with the floating toolbar and the dark sidebar.](docs/images/arca-home-dark.png)
+
+![A person's page: their name and two buttons, a Needs attention row of tickets, then their papers grouped by area.](docs/images/arca-person.png)
+
+![The Insurance area page: a list of papers with Who, When and Sort filters, and a details pane beside it.](docs/images/arca-area.png)
+
+![Home on a phone: the floating toolbar with the menu button and search box, the day name over the photo, and the frosted summary panel.](docs/images/arca-phone.png)
 
 [Demo GIF arrives with the last milestone.]
 
@@ -84,21 +98,23 @@ The quick finder (no prompt reading) has the right document in its first three f
 
 ## Search
 
-Type a short prompt in the box. The quick finder updates as you type, and Enter runs the full search, where a local model reads the prompt and code works out who, what and when. Every prompt stands alone; there is no chat and no history.
+Search is the box at the top right of every screen. Cmd+K (or Ctrl+K) opens a palette that jumps to any person, area or paper as you type. Enter on free text opens the search screen with that prompt. Type a short prompt in the box. The quick finder updates as you type, and Enter runs the full search, where a local model reads the prompt and code works out who, what and when. Every prompt stands alone; there is no chat and no history.
 
 These examples work on the synthetic vault that `make vault` fills (three insurance policies, each also as a photo, a scan and a locked PDF).
 
 - **Ask for one value:** `What is Suresh's health policy number?` answers with the number, the page beside it and the line outlined. `When does Kiran's vehicle insurance end?` answers with the date.
 - **Find a document:** `Suresh health policy` lists the matching files with type, person, key fields and path.
-- **List documents:** `Which insurance policies expire before March 2027?` shows how the app read the question as a sentence, with each part a menu, so a person, a type or a date can be changed without asking the model again. The sidebar also lists each area (insurance, purchases, identity and so on) in one click.
+- **List documents:** `Which insurance policies expire before March 2027?` shows how the app read the question as a sentence, with each part a menu, so a person, a type or a date can be changed without asking the model again. The sidebar lists each area (insurance, purchases, identity and so on) with its paper count, and the empty areas fold under one line, so browsing an area needs no typing and no model.
 
 An answer is built by code from the document's stored fields and is shown only when a line on the page prints it, and the answer cites its page and lines. When there is no support, or the question names someone outside the household, the app says "No direct answer" and shows the closest files. ID numbers show their last four digits until I choose to show them. Card numbers and passwords are never searched; they stay in the encrypted file.
 
-## Coming up and What we have
+## Home, the person page and Coming up
+
+**Home** is a board. Under the day and a summary of what needs me, four columns hold tickets: needs your answer, due soon, expired and missing. Each ticket has its own buttons (Done, Snooze, Replace, Add it, Not needed), and I can swipe a ticket too: Done goes right, Snooze and Not needed go left. A ticket I have handled leaves a stamp and an Undo. Below the board are the recently filed papers. A face for each person sits in the header, and each person has their own colour, chosen by measurement for colour-blind eyes ([ADR 0027](docs/decisions/0027-arca-home-board-and-person-colours.md)).
+
+**The person page** (`/people/<id>`) replaces the old What we have screen. There is one page per person, and one for the household's own papers under a house glyph. It lists what needs attention (expired, running out, not on file against a checklist I can edit, no nominee found on a policy), then each area's papers with status, key details and where the paper and the login are kept, which I type by hand. A document replaced by a newer one reads "Renewed" ([ADR 0026](docs/decisions/0026-a-renewal-retires-the-document-it-replaces.md)). Identifiers show their last four characters only. The same page is still written as `<Person> - What we have.pdf` in that person's folder ([ADR 0024](docs/decisions/0024-what-we-have-and-its-pdf.md)).
 
 **Coming up** lists what is due, grouped as Overdue, This week and then one heading per month, out to a window of 60 days that I can change (the line says how many are in the window and how many need me now). A reminder can be marked done, snoozed to a date, or added to Google Calendar through a link that carries a short title and nothing else. The lead times for each kind of date are editable. **Remind me** on a list result sets a reminder for that document's date. The reminders are worked out from the stored fields each time, not stored ([ADR 0023](docs/decisions/0023-reminders-are-worked-out-not-stored.md)).
-
-**What we have** has one page per person, and one for the household (Home). It lists what needs attention (expired, running out, not on file against a checklist I can edit, no nominee found on a policy), then each area's documents with status, key details and where the paper and the login are kept, which I type by hand. A document replaced by a newer one reads "Renewed" ([ADR 0026](docs/decisions/0026-a-renewal-retires-the-document-it-replaces.md)). Identifiers show their last four characters only. The same page is written as `<Person> - What we have.pdf` in that person's folder ([ADR 0024](docs/decisions/0024-what-we-have-and-its-pdf.md)).
 
 ## Architecture
 
@@ -118,7 +134,7 @@ See [docs/architecture.md](docs/architecture.md) for the diagram, the data flow 
 | Visit transcripts | Parakeet TDT 0.6B v2 (`parakeet-mlx`), medicine names checked | [ADR 0011](docs/decisions/0011-transcription-model.md) |
 | Fine-tune | PyTorch, Transformers, PEFT; merged and converted to GGUF for Ollama | [ADR 0007](docs/decisions/0007-fine-tune-in-pytorch.md), [ADR 0010](docs/decisions/0010-fine-tune-path.md) |
 | What we have PDF | reportlab, in invariant mode, from the masked summary | [ADR 0024](docs/decisions/0024-what-we-have-and-its-pdf.md) |
-| Frontend | React, TypeScript, Vite; types generated from the API's own description | Served by the API from one origin, with no fonts or scripts from anywhere else; the page is drawn by the server ([ADR 0022](docs/decisions/0022-the-apps-own-page-viewer.md)) |
+| Frontend | React, TypeScript, Vite; types generated from the API's own description; Arca's type is Geist and Geist Mono | Served by the API from one origin, with the fonts bundled and no scripts from anywhere else; the page is drawn by the server ([ADR 0022](docs/decisions/0022-the-apps-own-page-viewer.md)) |
 | Reminders and nightly run | Worked out from stored dates; a launch agent, a nightly database copy and a lock file | [ADR 0023](docs/decisions/0023-reminders-are-worked-out-not-stored.md), [ADR 0025](docs/decisions/0025-the-nightly-run-and-one-app-at-a-time.md) |
 
 ## Quickstart
@@ -255,6 +271,8 @@ docs/                  requirements, architecture, case study, decisions
 - [0024](docs/decisions/0024-what-we-have-and-its-pdf.md) What we have: one masked summary, shown on screen and drawn to a PDF.
 - [0025](docs/decisions/0025-the-nightly-run-and-one-app-at-a-time.md) The nightly run, the launch agent and one app at a time.
 - [0026](docs/decisions/0026-a-renewal-retires-the-document-it-replaces.md) A renewal retires the document it replaces.
+- [0027](docs/decisions/0027-arca-home-board-and-person-colours.md) Arca: a home board and a colour for each person.
+- [0028](docs/decisions/0028-glass-surfaces-geist-and-two-morphs.md) Glass surfaces, Geist and two morphs.
 
 ## Limitations and next steps
 
@@ -267,6 +285,7 @@ docs/                  requirements, architecture, case study, decisions
 - Search (M3) limits: a bare outsider's name with no possessive is not caught; place, area and date range are soft filters, so a shop the vault does not hold can be answered from another shop's invoice; a card number typed into the box is masked only once it is complete; list prompts that are only a place name can be read as a find. Details in the [case study](docs/case-study.md) and [ADR 0020](docs/decisions/0020-answers-from-fields-with-a-located-line.md).
 - Search scores are on synthetic documents and template-made questions.
 - Everyday views (M4a) limits: the What we have PDF uses Helvetica, which holds Latin-1 only, so a name or note in another script prints as "?". Undoing a filing drops that document's notes and reminders. Reminders show on Coming up and in a calendar link only: push notifications need the phone app (M4b). The M4a screens have no scores of their own.
+- Arca (the redesign) limits: pins are stored per browser, so they belong to this Mac and not to the vault. A seventh person reuses the first person's colour, and choosing a colour waits for household editing in M4b. The layout works at phone width, but its polish (a reminder is five stacked lines, and shortcuts are not shown on screen) waits for M4b. The screens have no scores of their own; they are checked with an accessibility run on every screen, a keyboard walk and a measured contrast table ([design rationale](docs/design-rationale.md)).
 - Next: the phone app, sign-in and access over Tailscale (M4b). Medical notes and the fine-tune are not built yet.
 
 ## What I learned
