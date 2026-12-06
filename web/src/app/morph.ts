@@ -47,11 +47,25 @@ export function waitForElement(selector: string, ms: number): Promise<Element | 
   })
 }
 
-export function morphNavigate(href: string, kind: MorphKind, link: HTMLElement): void {
+// `after` runs right after the address changes, on every path, so a caller can close a sheet
+// without focus landing on the sheet's button before the new screen takes it.
+export function morphNavigate(
+  href: string,
+  kind: MorphKind,
+  link: HTMLElement,
+  after?: () => void,
+): void {
+  // Already here: there is nothing to grow into, so skip the transition.
+  if (href === window.location.pathname + window.location.search) {
+    navigate(href)
+    after?.()
+    return
+  }
   const spec = MORPH[kind]
   const source = spec.source(link)
   if (typeof document.startViewTransition !== 'function' || reducedMotion() || source === null) {
     navigate(href)
+    after?.()
     return
   }
   const root = document.documentElement
@@ -72,7 +86,10 @@ export function morphNavigate(href: string, kind: MorphKind, link: HTMLElement):
   try {
     transition = document.startViewTransition(async () => {
       // The new screen is drawn before the browser takes the "after" picture.
-      flushSync(() => navigate(href))
+      flushSync(() => {
+        navigate(href)
+        after?.()
+      })
       // The source may still be on screen; two elements with one name would void the transition.
       source.style.viewTransitionName = ''
       const found = await waitForElement(spec.target, 300)
@@ -85,6 +102,7 @@ export function morphNavigate(href: string, kind: MorphKind, link: HTMLElement):
     // The browser refused to start: undo what was set and just change the page.
     clean()
     navigate(href)
+    after?.()
     return
   }
   // A second morph skips this one; its promises can reject, and `finished` still settles.

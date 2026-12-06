@@ -38,7 +38,10 @@ export function useCurrentChip(listRef: RefObject<HTMLElement | null>) {
     const watcher =
       list !== null && typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
     if (list !== null) watcher?.observe(list)
+    // A branch row slides in from 4 px left; place the chip again once that has finished.
+    list?.addEventListener('animationend', place)
     return () => {
+      list?.removeEventListener('animationend', place)
       watcher?.disconnect()
       if (frame.current !== null) cancelAnimationFrame(frame.current)
       frame.current = null

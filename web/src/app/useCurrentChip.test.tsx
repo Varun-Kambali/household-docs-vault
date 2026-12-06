@@ -110,6 +110,21 @@ describe('useCurrentChip', () => {
     ROWS.a = { left: 10, top: 100, width: 200, height: 32 }
   })
 
+  it('places the chip again when a row inside the list finishes an animation', () => {
+    stubProto()
+    frames()
+    const { container, getByTestId } = render(<Harness current="a" />)
+    const chip = container.querySelector<HTMLElement>('.chip')!
+    ROWS.a = { left: 6, top: 100, width: 200, height: 32 }
+    act(() => {
+      getByTestId('list')
+        .querySelector('[data-id="a"]')!
+        .dispatchEvent(new Event('animationend', { bubbles: true }))
+    })
+    expect(chip.style.transform).toBe('translate(-4px, 0px)')
+    ROWS.a = { left: 10, top: 100, width: 200, height: 32 }
+  })
+
   it('works without ResizeObserver', () => {
     stubProto()
     frames()

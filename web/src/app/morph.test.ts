@@ -177,3 +177,56 @@ test('a transition that throws at start still navigates and leaves nothing behin
   await vi.waitFor(() => expect(document.documentElement).not.toHaveClass('morphing'))
   expect(named()).toHaveLength(0)
 })
+
+test('a morph calls `after` once, after the address has changed', async () => {
+  const { link, page } = card()
+  canMorph(page)
+  openViewer()
+  let pathAtAfter = ''
+  const after = vi.fn(() => {
+    pathAtAfter = window.location.pathname
+  })
+  morphNavigate('/doc/a', 'paper', link, after)
+  await vi.waitFor(() => expect(document.documentElement).not.toHaveClass('morphing'))
+  expect(after).toHaveBeenCalledTimes(1)
+  expect(pathAtAfter).toBe('/doc/a')
+})
+
+test('`after` also runs on the reduced-motion path and on the throw path', () => {
+  const { link, page } = card()
+  const plain = vi.fn()
+  morphNavigate('/doc/a', 'paper', link, plain)
+  expect(plain).toHaveBeenCalledTimes(1)
+
+  canMorph(page)
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({ matches: query.includes('reduce'), media: query })),
+  )
+  const reduced = vi.fn()
+  morphNavigate('/doc/b', 'paper', link, reduced)
+  expect(reduced).toHaveBeenCalledTimes(1)
+  vi.unstubAllGlobals()
+
+  Object.defineProperty(document, 'startViewTransition', {
+    configurable: true,
+    value: () => {
+      throw new Error('cannot start')
+    },
+  })
+  const thrown = vi.fn()
+  morphNavigate('/doc/c', 'paper', link, thrown)
+  expect(thrown).toHaveBeenCalledTimes(1)
+  expect(window.location.pathname).toBe('/doc/c')
+})
+
+test('a click on the address you are already on starts no transition and names nothing', () => {
+  const { link, page } = card()
+  const seen = canMorph(page)
+  window.history.replaceState(null, '', '/doc/a?x=1')
+  const after = vi.fn()
+  morphNavigate('/doc/a?x=1', 'paper', link, after)
+  expect(seen.calls).toBe(0)
+  expect(named()).toHaveLength(0)
+  expect(after).toHaveBeenCalledTimes(1)
+})

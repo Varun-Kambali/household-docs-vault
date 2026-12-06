@@ -35,9 +35,10 @@ export function Row({
   function go(event: MouseEvent<HTMLAnchorElement>): void {
     if (!isPlainClick(event)) return
     event.preventDefault()
-    if (morph === undefined) navigate(href)
-    else morphNavigate(href, morph, event.currentTarget)
-    onGo()
+    if (morph === undefined) {
+      navigate(href)
+      onGo()
+    } else morphNavigate(href, morph, event.currentTarget, onGo)
   }
   return (
     <a
