@@ -14,3 +14,18 @@ test('the theme switch is 32 px like the rest of the toolbar, and 44 px on a pho
     /@media \(max-width: 47\.5rem\) \{\s*\.theme-switch \{[^}]*width: var\(--hit-target\)[^}]*height: var\(--hit-target\)/,
   )
 })
+
+test('reduced motion also stops the page-wide fade that a morph adds', () => {
+  const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
+  expect(block).toContain(':root.morphing::view-transition-old(root)')
+  expect(block).toContain(':root.morphing::view-transition-new(root)')
+})
+
+test('the morph keeps the browser blend for the page cross-fade, so the page does not dim', () => {
+  for (const pseudo of ['old', 'new'])
+    expect(css).toMatch(
+      new RegExp(
+        `:root\\.morphing::view-transition-${pseudo}\\(root\\) \\{[^}]*mix-blend-mode: plus-lighter`,
+      ),
+    )
+})

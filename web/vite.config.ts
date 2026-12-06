@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { fontPreload } from './src/build/fontPreload.ts'
 
 // The dev server sends API calls to `make run` on this machine, so the browser sees one origin
 // and the API needs no CORS setting. The built app is served by the API itself.
@@ -12,7 +13,7 @@ const API = 'http://127.0.0.1:8710'
 process.env.TZ = 'Asia/Kolkata'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), fontPreload()],
   build: {
     // The app's CSP lets styles, scripts and fonts come from its own origin only, and a data: URL
     // is not that. Every built file stays a file.

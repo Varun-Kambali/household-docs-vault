@@ -65,6 +65,30 @@
     opacity var(--dur-micro) var(--ease);
 }
 
+/* One raised chip slides to the current row. The rows sit above it (z-raised). It is placed
+ * without a slide the first time; data-ready turns the slide on. Only transform and opacity
+ * animate (the rows are one size, so the width and height just follow). */
+.chip {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-raised);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chip[data-shown='true'] {
+  opacity: 1;
+}
+
+.chip[data-ready='true'] {
+  transition:
+    transform var(--dur-short) var(--ease),
+    opacity var(--dur-micro) var(--ease);
+}
+
 .sec {
   display: flex;
   align-items: center;
@@ -112,6 +136,7 @@
 .it .n {
   text-align: end;
   color: var(--color-text-muted);
+  font-family: var(--font-mono);
   font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
 }
@@ -144,10 +169,9 @@
   }
 }
 
-/* The selected row has the soft brand background, and its weight shows it without colour. */
+/* The selected row sits on the chip, and its weight shows it without colour. */
 .it[data-current='true'] {
-  background: var(--color-brand-soft);
-  color: var(--color-brand);
+  color: var(--color-text);
   font-weight: var(--weight-strong);
 }
 
@@ -328,29 +352,22 @@
 
 .toolbar {
   position: sticky;
-  inset-block-start: 0;
+  /* A sticky box ignores its margin once it sticks, so the gap is repeated here. */
+  inset-block-start: var(--space-2);
   z-index: var(--z-toolbar);
   display: flex;
   align-items: center;
   gap: var(--space-3);
   height: var(--toolbar-height);
+  margin: var(--space-2) var(--space-3) 0;
   padding: 0 var(--space-4);
-}
-
-/* The hairline and the raised background fade in under the content, once it scrolls beneath. */
-.toolbar::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-under);
-  background: var(--color-raised);
-  border-block-end: 1px solid var(--color-border);
-  opacity: 0;
-  transition: opacity var(--dur-short) var(--ease);
-}
-
-.toolbar[data-scrolled='true']::before {
-  opacity: 1;
+  border-radius: var(--radius-panel);
+  /* A floating island of frosted glass over whatever scrolls beneath. The 1.4 saturate keeps
+     the colours behind it from going grey in the blur. */
+  background: var(--glass);
+  box-shadow: 0 0 0 1px var(--glass-line);
+  -webkit-backdrop-filter: blur(var(--blur-toolbar)) saturate(1.4) var(--glass-dim);
+  backdrop-filter: blur(var(--blur-toolbar)) saturate(1.4) var(--glass-dim);
 }
 
 .tool-history {
@@ -367,7 +384,7 @@
   border: 0;
   border-radius: var(--radius-control);
   background: none;
-  color: var(--color-text-muted);
+  color: var(--color-text-on-glass);
   cursor: pointer;
   transition: transform var(--dur-micro) var(--ease);
 }
@@ -413,10 +430,10 @@
   height: var(--control-compact);
   margin-inline-start: auto;
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-control-border);
+  border: 1px solid var(--glass-line);
   border-radius: var(--radius-control);
-  background: var(--color-raised);
-  color: var(--color-text-muted);
+  background: var(--glass-field);
+  color: var(--color-text-on-glass);
   font: inherit;
   text-align: start;
   cursor: pointer;
@@ -428,10 +445,11 @@
 
 .tool-search kbd {
   padding: 0 var(--space-1);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--glass-line);
   border-radius: var(--radius-control);
-  color: var(--color-text-faint);
+  color: var(--color-text-on-glass);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-caption);
 }
 
@@ -555,5 +573,12 @@
     inset-inline-end: calc(
       var(--hit-target) + var(--space-2) + var(--count-width) + var(--space-2)
     );
+  }
+}
+
+/* No backdrop blur: the toolbar falls back to the solid raised colour. */
+@supports not (backdrop-filter: blur(1px)) {
+  .toolbar {
+    background: var(--color-raised);
   }
 }

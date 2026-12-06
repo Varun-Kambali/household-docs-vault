@@ -176,6 +176,50 @@ describe('the shell', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Tax' })).toHaveFocus()
   })
 
+  test('Enter on a paper link morphs and the viewer heading gets focus', async () => {
+    stubApi((call) => {
+      if (call.path === '/v1/people') return { body: PEOPLE }
+      if (call.path === '/v1/coming-up')
+        return {
+          body: {
+            reminders: [reminder({ key: 'k1', title: 'Renew passport', document_id: 'doc-x' })],
+            count_due_now: 0,
+            handled_documents: [],
+          },
+        }
+      if (call.path.startsWith('/v1/documents/'))
+        return { status: 404, body: { detail: 'That file is not available.' } }
+      return homeReply(call) ?? { body: [] }
+    })
+    let finish = (): void => undefined
+    const finished = new Promise<void>((resolve) => (finish = resolve))
+    const start = vi.fn<(change: () => Promise<void> | void) => unknown>((change) => {
+      const done = Promise.resolve().then(change)
+      return {
+        finished: done.then(() => finished),
+        ready: done,
+        updateCallbackDone: done,
+        skipTransition: () => undefined,
+      }
+    })
+    Object.defineProperty(document, 'startViewTransition', { configurable: true, value: start })
+    try {
+      open('/')
+      const user = userEvent.setup()
+      render(<App />)
+      const title = await screen.findByRole('link', { name: 'Renew passport' })
+      title.focus()
+      await user.keyboard('{Enter}')
+      expect(start).toHaveBeenCalledTimes(1)
+      finish()
+      const heading = await screen.findByRole('heading', { level: 1, name: 'Document' })
+      await vi.waitFor(() => expect(heading).toHaveFocus())
+      expect(window.location.pathname).toBe('/doc/doc-x')
+    } finally {
+      Reflect.deleteProperty(document, 'startViewTransition')
+    }
+  })
+
   test('the back button returns to the earlier screen', async () => {
     open('/')
     const user = userEvent.setup()

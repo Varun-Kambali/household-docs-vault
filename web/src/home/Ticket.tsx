@@ -10,7 +10,8 @@ import { hrefFor } from '../app/route.ts'
 import { Owners, Pins } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
 import { LOCKED_TITLE, type TicketData } from './board.ts'
-import { go } from './go.ts'
+import type { MorphKind } from '../app/morph.ts'
+import { go, goMorph } from './go.ts'
 import { STATUS_ICON } from './statusIcon.ts'
 import type { Act, Line, Side } from './useTicketActions.ts'
 import { useSwipe } from './useSwipe.ts'
@@ -20,14 +21,21 @@ function Link({
   label,
   name,
   primary,
+  morph,
 }: {
   href: string
   label: string
   name?: string
   primary: boolean
+  morph?: MorphKind
 }) {
   return (
-    <a className={primary ? 'b p' : 'b s'} href={href} aria-label={name} onClick={go(href)}>
+    <a
+      className={primary ? 'b p' : 'b s'}
+      href={href}
+      aria-label={name}
+      onClick={morph === undefined ? go(href) : goMorph(href, morph)}
+    >
       {label}
     </a>
   )
@@ -196,7 +204,7 @@ export function Ticket({
                 {paperHref === null ? (
                   ticket.title
                 ) : (
-                  <a href={paperHref} onClick={go(paperHref)}>
+                  <a href={paperHref} onClick={goMorph(paperHref, 'paper')}>
                     {ticket.title}
                   </a>
                 )}
@@ -226,6 +234,7 @@ export function Ticket({
                     href={paperHref}
                     primary={false}
                     label="Open"
+                    morph="paper"
                     name={`Open: ${ticket.title}`}
                   />
                 )}

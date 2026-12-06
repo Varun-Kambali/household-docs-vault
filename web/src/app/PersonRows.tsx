@@ -32,6 +32,7 @@ export function PersonLink({
       href={hrefFor({ name: 'person', id: person.id })}
       current={current}
       onGo={onGo}
+      morph="person"
       label={n === null ? name : `${name} ${papers(n)}`}
     >
       <Lead>

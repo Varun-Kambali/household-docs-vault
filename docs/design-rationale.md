@@ -20,8 +20,8 @@ What follows from the brief:
 
 I write colours as hex in the token file now, because I measure and compare them in tools that read hex, and I keep the OKLCH numbers in my notes. Lightness in OKLCH matches what the eye sees, so I used it to place each pair before I measured it.
 
-- **Brand, forest green `#1F4A3E`:** the Tijori is the Indian family safe, and its door is dark metal. Deep green reads as private, steady and old-fashioned in a good way, and it is far from the blue of every dashboard. It carries actions, selection, links, the wordmark and the citation box. Dark mode lifts it to `#7CC4A6`, lighter and softer, because a deep green is invisible on a dark surface. Brand on the canvas measures 9.27 in light and 8.96 in dark.
-- **Neutrals:** about 95% of the pixels are background, text and lines, so they matter more than the brand. They are green-grey (canvas `#F6F7F4`, sidebar `#ECF0EB`, raised white, well `#EFF2EE`), so the page reads as one family instead of a grey frame around a green button. Dark mode uses `#121614`, `#171C19` and `#1C221F`: a higher layer is a lighter surface, because a shadow barely shows on dark.
+- **Brand, forest green `#1F4A3E`:** the Tijori is the Indian family safe, and its door is dark metal. Deep green reads as private, steady and old-fashioned in a good way, and it is far from the blue of every dashboard. It carries actions, selection, links, the wordmark and the citation box. Dark mode lifts it to `#7CC4A6`, lighter and softer, because a deep green is invisible on a dark surface. Brand on the canvas measures 9.01 in light and 9.52 in dark.
+- **Neutrals:** about 95% of the pixels are background, text and lines, so they matter more than the brand. They are green-grey, so the page reads as one family instead of a grey frame around a green button. In the glass refresh (below) I moved them a step: light canvas `#F2F4F1`, sidebar `#EAEEE9`, raised white, well `#E8ECE7`, border `#D8DED7`, so the white glass has a grey to sit on. Dark mode is now an obsidian: canvas `#0B0E0D`, sidebar `#0F1211`, raised `#151A18`, well `#101413`, with borders drawn as white at 7% instead of a solid grey. A higher layer is still a lighter surface, because a shadow barely shows on dark.
 - **Paper `#F3EEDF`:** the colour of a document thumbnail and of the mark's dial. It stays the same in dark mode, because a scanned page stays white.
 - **Five statuses, each with a mid, an ink and a soft:** needs your answer (amber), due soon (slate blue), expired (red), not on file (grey) and done (green). I used to have one amber meaning "not sure" and one red meaning danger, and the rest was plain text. Home needs to sort papers into these five states at a glance, so each got its own colour. The mid colour fills a chip or an icon, the soft colour is the row or panel behind it, and the ink is the only one used for text, because the mids are too light to read as text (amber 3.21 on the canvas, done green 3.99). Every ink on its soft background is 6.4 or better in light and 8.2 or better in dark. A status is still an icon plus words, never colour alone.
 - **People, six colours:** I wanted a face, a pin and a dot for each person that tell people apart at a glance, also for the one in twelve men who cannot tell red from green. I searched colour sets by computer and kept the set that maximises the smallest difference between any two people, measured as CIEDE2000 in normal vision and in simulated protan, deutan and tritan vision. The smallest difference between the four people of my family is now 14. The first set I tried (blue, purple, green, brown) had a smallest difference of 4.3, and its green person colour was 5.2 away from the "done" green, so a person could look like a status. With slots 5 and 6 added (magenta `#7D2A79`, grey-violet `#7D68A2`) the smallest difference in light is 8.3 (protan, slots 1 and 5), and in dark 6.3 (deutan, slots 1 and 5); a colour never appears without a name beside it, so that is enough.
@@ -30,30 +30,30 @@ I write colours as hex in the token file now, because I measure and compare them
 - **Area tiles:** each of twelve areas gets a soft tile and an ink for its icon. I fixed the lightness (tile 0.94, ink 0.45; dark 0.28 and 0.82) and moved only the hue, so the tiles look like one set. I spread the hues away from the status and person hues as far as twelve tiles allow. They are low in chroma and always have an icon and a label, so the tile is never the only signal.
 - **Citation, forest green in both modes:** the box is drawn on the page image, and a scanned page stays white in dark mode. A dark-mode brand colour would be too faint on white, so the citation uses the deep brand in both modes.
 
-**Measured pairs (WCAG 2.x ratios; 4.5 for text, 3 for borders, focus and non-text).**
+**Measured pairs (WCAG 2.x ratios; 4.5 for text, 3 for borders, focus and non-text).** The light faint text moved from `#646F68` to `#626D66`, because the old value was 4.38:1 on the new well and the new one is 4.51.
 
 | Pair | Light | Dark |
 |---|---|---|
-| Text on canvas | 15.50 | 14.85 |
-| Text on raised | 16.67 | 13.16 |
-| Text on sidebar | 14.47 | n/m |
-| Muted text on canvas | 5.93 | 7.79 |
-| Muted text on sidebar | 5.53 | n/m |
-| Muted text on raised | 6.38 | 6.90 |
-| Faint text on canvas | 4.86 | 5.88 |
-| Faint text on sidebar | 4.54 | 5.57 |
-| Faint text on raised | 5.23 | 5.22 |
-| Brand on canvas | 9.27 | 8.96 |
-| Brand on raised | n/m | 7.94 |
+| Text on canvas | 15.07 | 15.78 |
+| Text on raised | 16.67 | 14.32 |
+| Text on sidebar | 14.21 | n/m |
+| Muted text on canvas | 5.76 | 8.27 |
+| Muted text on sidebar | 5.44 | n/m |
+| Muted text on raised | 6.38 | 7.51 |
+| Faint text on canvas | 4.87 | 6.25 |
+| Faint text on sidebar | 4.59 | 6.07 |
+| Faint text on raised | 5.39 | 5.68 |
+| Brand on canvas | 9.01 | 9.52 |
+| Brand on raised | 9.97 | 8.64 |
 | Text on a brand button | 9.68 | 8.75 |
 | Text on a hovered brand button | 11.78 | 10.31 |
-| Brand on the selected row | 7.98 | n/m |
-| Text on the selected row | 13.35 | n/m |
-| Focus ring on canvas | 6.32 | 10.30 |
-| Focus ring on sidebar | 5.90 | n/m |
-| Focus ring on raised | 6.80 | 9.13 |
-| Control border on canvas | 3.47 | 3.91 |
-| Control border on raised | 3.73 | 3.47 |
+| Brand on the current row (the raised chip) | 9.97 | 8.64 |
+| Text on the current row (the raised chip) | 16.67 | 14.32 |
+| Focus ring on canvas | 6.15 | 10.94 |
+| Focus ring on sidebar | 5.80 | n/m |
+| Focus ring on raised | 6.80 | 9.93 |
+| Control border on canvas | 3.37 | 4.15 |
+| Control border on raised | 3.73 | 3.77 |
 | Answer ink on its soft | 6.42 | 9.60 |
 | Due ink on its soft | 7.81 | 9.79 |
 | Expired ink on its soft | 7.06 | 8.25 |
@@ -61,13 +61,13 @@ I write colours as hex in the token file now, because I measure and compare them
 | Done ink on its soft | 6.51 | 9.52 |
 | Person colours on raised, light (slots 1 to 6) | 8.25, 8.30, 5.27, 5.53, 8.47, 4.80 | |
 | Person colours on paper, light (pins; slots 1 to 6) | 7.11, 7.16, 4.55, 4.77, 7.30, 4.14 | |
-| Person colours on canvas, dark (slots 1 to 6) | | 8.97, 8.70, 6.13, 6.92, 6.96, 9.01 |
-| Person colours on raised, dark (slots 1 to 6) | | 7.95, 7.71, 5.43, 6.13, 6.17, 7.99 |
+| Person colours on canvas, dark (slots 1 to 6) | | 9.53, 9.24, 6.51, 7.35, 7.40, 9.58 |
+| Person colours on raised, dark (slots 1 to 6) | | 8.65, 8.39, 5.91, 6.67, 6.71, 8.70 |
 | Initial on a face (white on deep; near-black on lite) | 4.80 or better | 6.13 or better |
 
 n/m: not measured, because the pair does not occur in that theme.
 
-Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for borders with a small margin (3.47 in both themes on the surface a field sits on). The area tile pairs (icon ink on tile) are in the table below.
+Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for borders with a small margin: 3.37 in light on the canvas and 3.77 in dark on the raised surface. The area tile pairs (icon ink on tile) are in the table below.
 
 | Area | Ink on tile, light | Ink on tile, dark |
 |---|---|---|
@@ -86,13 +86,14 @@ Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for bo
 
 ## Type
 
-- **System sans** (SF Pro on the Mac) for everything. It is what Preview, Finder and Things use, so the app feels native.
+- **Geist for the interface** (December 2026). It replaced the system sans, which was SF Pro on the Mac. Geist has more character at large sizes, and the bigger titles of the glass refresh need that. The system stack stays behind it as the fallback.
 - **One serif, for the name only.** "Arca" is set in the system serif (New York on the Mac) at weight 600 in the brand colour. A name in a different voice from the interface reads as a signature, like the lettering on a safe door. It is the only serif, so it never competes with the sans text, and it costs no download.
-- **No web fonts.** A font CDN would add a network request from a private, offline app.
-- **System mono** for identifiers only: policy, account, ID and serial numbers. These get read character by character and compared, and a mono face keeps 0 and O, 1 and l apart.
+- **Fonts are bundled, never fetched.** Geist and Geist Mono 5.3.0 (Vercel, SIL Open Font License 1.1) come from the Fontsource packages, Latin subset, one variable-weight file each, and are served by the app itself. A font CDN would still add a network request from a private, offline app, so there is none. They use `font-display: optional`: the file loads from this Mac, so it is used if it is ready at first paint, and the text never shifts. I preload the Geist file from the page head at build time. Without the preload, the first visit after every install or update showed the system font. With it, the first paint is already in Geist.
+- **Geist Mono** for identifiers only: policy, account, ID and serial numbers. These get read character by character and compared, and a mono face keeps 0 and O, 1 and l apart. The command key glyph in the search hint is not in Geist Mono's Latin subset, so that one glyph falls back to the system mono font.
 - **Tabular figures** on every date and amount, so columns of numbers line up like a bank statement.
-- **Scale and sizes:** ratio 1.2 from a 16 px base: 13, 16, 19, 23 and 28. 16 px body is the smallest that reads without zoom on a phone. The answer value at 28 px is the largest thing on Search, because it is what I came for.
-- **Line height and weights:** 1.5 for body and 1.2 to 1.3 for headings, with two weights (400 and 600). Hierarchy comes from size and weight, not colour.
+- **Scale and sizes:** the sizes are 12, 13, 14, 15, 17, 22 and 30 px (`--text-cap`, `--text-sm`, `--text-body`, `--text-md`, `--text-lg`, `--text-xl`, `--text-xxl`), and I do not claim a ratio between them. Body is 14 px, and 16 px on a phone, because 16 px is the smallest that reads without zoom there. The answer value at 30 px is the largest body-level thing on Search, because it is what I came for. The filed-this-week number stays at 22 px. The glass refresh made the two display sizes bigger on purpose: `--text-title` is 2.125rem (34 px, line 1.15, was 22 px) and Home's day name `--text-hello` is 2.75rem (44 px, line 1.1, was 30 px). On a phone they are 1.75rem and 2.25rem. A big title next to small body text is the type contrast I wanted, so the title now reads first and the rest stays quiet.
+- **Tight titles:** titles use weight 600 (`--weight-title`) with tracking of -0.025em, and the hello -0.03em. Large type looks loose at default spacing, so I pull it in a little. The global `h1` takes both.
+- **Line height and weights:** 1.5 for body and 1.15 to 1.3 for headings, with two weights (400 and 600). Hierarchy comes from size and weight, not colour.
 
 ## Spacing and layout
 
@@ -111,7 +112,7 @@ Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for bo
 - **Status words for dates (M4a):** expired is red with an X, running out is ordinary text with a clock, not on file is muted with a dashed circle, and on file is a muted tick. On file was green at first. A healthy row is the normal case, and a green tick repeated on every one of them was the loudest mark on a page whose point is "Needs attention", so colour now stays only for what needs action and the tick keeps its icon and words. I kept amber out of it: amber already means "the app is not sure", and if it also meant "due soon" I would have to stop and work out which one a yellow row is. A renewal date is plain information, so it gets plain text, and the clock and the words carry it.
 - **Coming up (M4a):** rows are grouped as Overdue, This week, then one heading per month, the way Things 3 shows what is upcoming. The nearest things get the most room and later months shrink to a heading each. Done and Snooze leave a line with Undo for 10 seconds, the same promise the Inbox makes: nothing disappears without a trace. The count beside it in the sidebar is only what needs acting on today, so it can reach zero.
 - **What we have (M4a):** one sidebar entry, and a row of names plus Home on the page to switch, so the sidebar grows by one line instead of five. Each name is a link with its own address, so Back works. "Needs attention" comes first because that is the reason to open the page. Notes on where the paper and the login are kept are edited only in the viewer: a note with two places to edit it ends up in two versions.
-- **One shadow.** Dialogs and the Snooze menu used to carry a large soft drop shadow. They now use the one `--shadow`: a 1 px ring plus a 2 px blur in light mode, and a ring alone in dark mode. A big blur reads as a floating card, which is the dashboard look I am avoiding, and the ring draws the same edge in both themes. Having one shadow also means I never choose between several. In dark mode a higher layer is a lighter surface, and the ring only marks its edge.
+- **One shadow.** Dialogs and the Snooze menu used to carry a large soft drop shadow. They now use the one `--shadow`: a 1 px ring plus a soft drop in both modes (a deeper one in dark). A big blur reads as a floating card, which is the dashboard look I am avoiding, and the ring draws the same edge in both themes. Having one shadow also means I never choose between several. In dark mode a higher layer is a lighter surface, and the ring only marks its edge.
 - **Round means a person, square means a status.** It is the rule from the Palette, applied to every mark: a face, a pin and a dot are circles, and a status chip is a rounded square.
 - **The theme switch.** It is one button in the DOM, so a keyboard user meets it once. On a desktop it sits in the corner of the sidebar, beside the brand, where Finder keeps its window controls. On a phone it sits at the right of the top bar. It is 44 px, not the 32 px of my mockup, because a phone tap target needs 44 and the same size on the Mac keeps the two layouts identical. Its name says what it will do ("Switch to dark mode"), not what the state is.
 - **The mark and the wordmark.** The mark's door and fold are the one gradient in the app, because it is a logo and not a surface. The wordmark is the one serif. Both are in the brand line and nowhere else, so the identity does not spread into the screens.
@@ -122,9 +123,10 @@ Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for bo
 - **What moves:** feedback, and two plays that happen once. Hover and press take 160 ms and an unfold or tuck takes 240 ms, on one curve, `cubic-bezier(0.16, 1, 0.3, 1)`: it starts fast and settles slowly, so a control answers at once and then eases in, like something with weight. Only `transform` and `opacity` move, so nothing reflows the page.
 - **The mark's dial** turns once when the app opens (1.6 s). It says "the safe is opening" and then stays still.
 - **The theme switch** turns the sun into a moon, and the new theme spreads from the button as a circle (480 ms) where the browser supports View Transitions. It shows where the change came from, and the page never flashes through a half-light state. Without that support, the theme just changes.
+- **The sidebar chip and two morphs** (December 2026). The current row in the sidebar is a raised chip that slides to the new row, and two things grow into the next screen instead of cutting to it. Both are described in "Glass and motion (December 2026)" below. They use the same 240 ms and the same curve as everything else, so there is no new timing to learn.
 - **What doesn't:** no scroll reveals, no animation library and nothing that pulses. A pulsing dot fakes a "live" signal.
 - **Waiting:** a full search takes a median of 3.24 s and 3.84 s at the 95th percentile (`evals/results/2026-11-28_search_test_93a99db.json`, the reading call is most of it). The quick results show at once, and one line of text says it is reading the question.
-- **Reduced motion:** with it on, every transition and animation is off and the end state shows at once. The dial stays at rest and the theme switches without the circle.
+- **Reduced motion:** with it on, every transition and animation is off and the end state shows at once. The dial stays at rest, the theme switches without the circle, the chip jumps to the new row and the morphs are instant.
 
 ## Accessibility results
 
@@ -197,7 +199,7 @@ Every text pair is 4.5:1 or better in both themes. The lowest required pair is t
 | 4 | Contrast in both themes | Yes, every pair in the table above |
 | 5 | Focus visible on every control | Yes |
 | 6 | All control states | Yes. Rows, selects and file inputs were missing hover, pressed and disabled states and now have them; a disabled button now gives its reason |
-| 7, 8, 9 | Spacing, sizes and at most two font families, all from the tokens | Yes (system sans and system mono) |
+| 7, 8, 9 | Spacing, sizes and at most two font families, all from the tokens | Yes (Geist and Geist Mono) |
 | 10 | Colour never the only signal | Yes. Doubt is an icon and words, status is an icon and words |
 | 11 | Reduced motion, and content without JavaScript | Yes for motion. Without JavaScript the app shows a notice, which is right for a local app and is a recorded decision |
 | 12 | Phone width, no sideways scroll | Yes |
@@ -231,6 +233,100 @@ Every text pair is 4.5:1 or better in both themes. The lowest required pair is t
 - **Remind me names its first reminder** when the custom rule has lead times ("Reminder set for 20 Dec 2026 (first reminder 5 Dec 2026)"). With none, it says only the date: I do not invent a lead.
 
 Left for M4b: a reminder is five stacked lines on a phone (P3), and the shortcuts are not shown on screen (P4). The field buttons in the photo viewer wrap a long value and grow; I judged that right, not a defect (P15).
+
+## Glass and motion (December 2026)
+
+### What changed
+
+I gave the app depth and continuity without changing its layout, copy, routes or features. The forest green, the amber "needs your answer", the status colours and the four person colours are untouched. What moved:
+
+- **Fonts:** Geist and Geist Mono, bundled (see Type).
+- **Type:** bigger, tighter titles (see Type).
+- **Neutrals:** a slightly greyer light page, and an obsidian dark (see Palette).
+- **Glass:** exactly three frosted surfaces: the floating toolbar, Home's summary and Home's column heads. A taller photo band sits behind them. The toolbar stays 8 px (`--space-2`) from the top edge even when the page scrolls, and the column heads stick to its bottom (`--toolbar-bottom`).
+- **Motion:** a raised chip that slides between sidebar rows, and two morphs.
+
+### Why: three mechanisms
+
+I recorded designs that I find premium and modern, and I looked for what they share. I said at the time that there is an underlying layer that shows the user the product is modern and exciting, and I wanted to name that layer. Across 40 examples the shared things were restraint with one accent (35 of them), contrast between serif and sans (26), texture behind a sharp foreground (24), frosted surfaces (19) and morphing motion (17). I turned that into three mechanisms:
+
+1. **Depth behind sharp surfaces.** A photo with a soft grain behind a crisp, frosted surface gives the eye two layers to tell apart. The flat white-on-grey of the old Home had one. The band is taller now (`--band-height` 19rem, 304 px, was 168 px) and fades into the page at 70% (`--band-fade`). The grain is a small file, `public/grain.svg`.
+2. **Type contrast with one accent.** Big, tight, semibold titles over small quiet text, and forest green as the only accent. The recording's serif and sans contrast became size and weight contrast inside one family, because I do not want a serif display headline in this app (see below).
+3. **Nothing teleports.** When something changes place, the eye should be able to follow it. The chip slides to the new row. A paper on a Home card grows into the viewer's page, and a person's face in the sidebar grows into the face on their page.
+
+### The three glass surfaces
+
+Glass is a translucent fill with a hairline ring, blurred over what is behind it. Browsers without `backdrop-filter` get a solid `--color-raised`, so the surface is never see-through and unreadable.
+
+| Token | Light | Dark | Where |
+|---|---|---|---|
+| `--glass` | white at 58% | `#121715` at 55% | the fill of all three |
+| `--glass-line` | `#17201C` at 10% | white at 10% | the 1 px ring (the toolbar and the column heads add nothing else; the summary adds the one shared `--shadow`) |
+| `--glass-field` | white at 50% | white at 4% | the search field inside the toolbar |
+| `--blur-toolbar` | 18px | same | the floating toolbar |
+| `--blur-summary` | 24px | same | Home's summary |
+| `--blur-colh` | 16px | same | Home's column heads |
+
+I limited glass to three on purpose. Frosting is cheap to add and it stops meaning anything when everything has it. These three are the ones that sit over something: the toolbar over the page, the summary over the photo, the column heads over the cards that scroll under them.
+
+### Why B and not A
+
+I had mocked up two directions. Both added the three mechanisms.
+
+- **A, "Paper and ink":** Instrument Serif titles, warm paper and grain. I did not take it. It brings back a serif display headline, which I rejected on 2 December 2026, and cream, which has been on my Avoid list since 18 October 2026.
+- **B, "Glass and hairline":** Geist, frosted surfaces, hairline rings and an obsidian dark. It brings depth, type contrast and continuity without reopening either rejection. Forest green stays the one accent, and the person colours, the layout and the structure stay.
+
+Two other options lost quickly. Motion alone on today's look would have left the flat white-on-grey surfaces. A saffron accent is a trap: it collides with the amber of "needs your answer" and the ochre person colour, so a status could look like decoration. I chose B plus motion on 5 December 2026. One idea is parked as a stretch: the Home photo's light following the time of day.
+
+### The glass contrast rule
+
+Text on glass has to pass AA over the worst thing that can be behind it, not over the screens I happened to sample. The summary only ever sits over the photo, which I control. The toolbar and the sticky column heads are different: they float over content that Arca does not control, which is my household's own document scans and paper thumbnails. A scan can be a pure black page in light mode, or a pure white page in dark mode. If the muted text passes only over the photo, the first odd scan breaks it. So the rule is that the toolbar and the column heads must pass over a pure black scan in light and a pure white page in dark. Three tokens came out of it:
+
+- **`--color-text-on-glass`:** `#3A4540` in light, and the muted text colour in dark. It is the muted text for things that sit on glass: the toolbar's icon buttons, the search field's text and its key hint, and the summary's small labels. The date over the photo uses it too in light, because the photo shows a different part at each phone width. It is darker than the ordinary muted colour in light, because the photo shows through the glass.
+- **`--glass-dim`:** `brightness(1)` in light and `brightness(0.35)` in dark. It is part of the backdrop filter on the toolbar and the column heads only. In light it does nothing; in dark it darkens what shows through, so a white page behind the toolbar cannot wash the text out. The summary scrolls with the page and only sits over the photo, so it keeps the clear glass.
+- **Dark `--date-on-band`:** now the full text colour, with dark `--band-filter` at `brightness(0.45) saturate(0.9)`, so the date over the photo passes. In light, `--date-on-band` is the muted text colour and `--band-filter` is `none`.
+
+### The sidebar chip and the morphs
+
+- **The chip.** The current row is a raised chip (`--color-raised` with `--shadow`). It slides to the new row in 240 ms with the standard ease. On first paint it is placed with no slide, it hides when no row is current (on search and the viewer), and it is placed again when the phone sheet opens. Under reduced motion it moves instantly.
+- **Two morphs**, using same-document View Transitions, each 240 ms with the standard ease: a paper on a Home card into the viewer's page, and a person's face in the sidebar into the face on their page. They run only on a plain click or Enter, and focus ends on the new screen's heading, as before. They are instant under reduced motion and without View Transitions support. A morph whose target never appears gives up after 300 ms and leaves nothing behind, so a slow or failed read cannot leave the page stuck in a half state.
+
+### Measured pairs
+
+Every pair below is the worst pixel behind each text run, sampled from the rendered page. The Home table is at 1440 x 900, and the phone and tablet table below it is at the widths it names. The day name is large text and needs 3:1. Everything else needs 4.5:1, except the icon buttons, which are non-text and need 3:1.
+
+Home over the photo and glass (0 failures in 68 samples):
+
+| Theme | Day name | Date | Summary's small text | Column-head count | Toolbar text |
+|---|---|---|---|---|---|
+| Light | 16.39 | 9.81 | 5.62 | 6.87 | 9.37 |
+| Dark | 5.64 | 5.64 | 7.93 | 9.63 | 6.76 |
+
+The photo is cropped to fit the band, so each width shows a different part of it. Home at four narrower widths (0 failures in 172 samples: 38 at 375, 38 at 390, 42 at 430 and 54 at 768):
+
+| Width | Light day name | Light date | Light summary | Dark day name | Dark date | Dark summary |
+|---|---|---|---|---|---|---|
+| 375 x 812 | 15.65 | 7.23 | 8.89 | 5.64 | 5.64 | 7.98 |
+| 390 x 844 | 15.82 | 7.42 | 8.99 | 5.64 | 5.64 | 7.98 |
+| 430 x 932 | 16.01 | 8.05 | 9.37 | 5.64 | 5.64 | 7.98 |
+| 768 x 1024 | 15.84 | 8.06 | 6.39 | 5.64 | 5.64 | 7.92 |
+
+The toolbar over the worst backdrop (0 failures in 14 samples):
+
+| Theme | Title | Search text and key hint | Icon buttons (3:1) |
+|---|---|---|---|
+| Light, over black | 5.5 | 6.09 | 3.29 |
+| Dark, over white | 10.08 | 4.74 | 5.29 |
+
+I also sampled the toolbar across five screens at five scroll positions per theme (0 failures in 132) and the Home column heads at five scroll positions (0 failures in 122).
+
+### Vibe check
+
+- **Scan:** pass, 0 blockers and 0 tells. It raised one note about glass surfaces: check contrast while content scrolls under them. The worst-backdrop table above is the answer to it.
+- **Manual pass,** keyboard only, at 1440 and 375 px, in light and dark, with motion on and reduced: every focus stop shows a ring; Enter on a paper link opens the viewer with focus on its heading; the morph runs, and is instant under reduced motion; the search palette opens with Cmd K, closes with Escape and returns focus to the search box; the phone sheet places the chip on first open.
+- **Slow network:** under Slow 3G the day name already renders in Geist at first paint, because that file is preloaded. Geist Mono is not preloaded, so it arrives late and the search hint stays in the system mono for that visit. With `font-display: optional`, a font that arrives late is never swapped in, so nothing jumps.
+- **Empty data and an unreadable column:** Home reads correctly in both themes, with "Nothing is waiting for your answer." and "This could not be read." plus Try again.
+- **Verdict:** pass.
 
 ## Tried and rejected
 

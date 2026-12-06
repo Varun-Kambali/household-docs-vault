@@ -19,8 +19,20 @@
   background:
     url('/home-band.jpg') center 42% / cover,
     linear-gradient(120deg, var(--color-brand-soft), var(--color-paper));
+  filter: var(--band-filter);
   opacity: var(--band-opacity);
-  mask-image: linear-gradient(var(--color-text), var(--color-text) 50%, transparent);
+  mask-image: linear-gradient(var(--color-text), var(--color-text) var(--band-fade), transparent);
+}
+
+/* A fine grain over the photo only, so the photo reads as print and not as a flat screen. The
+   .07 opacity is part of this one recipe. */
+.home .home-band::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('/grain.svg');
+  opacity: 0.07;
+  mix-blend-mode: overlay;
 }
 
 .home .home-top {
@@ -37,11 +49,12 @@
 .home .home-top h1 {
   font-size: var(--text-hello);
   line-height: var(--text-hello-line);
+  letter-spacing: var(--tracking-hello);
 }
 
 .home .home-top .date {
   margin-block-start: var(--space-1);
-  color: var(--color-text-muted);
+  color: var(--date-on-band);
 }
 
 /* The faces: overlapped, and the one that is picked gets a ring of its own colour. */
@@ -125,11 +138,16 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3) var(--space-5);
-  margin-block: var(--space-5) var(--space-6);
+  margin-block: var(--space-6);
   padding: var(--space-4) var(--space-5);
-  background: var(--color-raised);
+  /* Frosted over the photo; the 1.5 saturate is part of this one recipe. */
+  background: var(--glass);
   border-radius: var(--radius-panel);
-  box-shadow: var(--shadow);
+  box-shadow:
+    0 0 0 1px var(--glass-line),
+    var(--shadow);
+  -webkit-backdrop-filter: blur(var(--blur-summary)) saturate(1.5);
+  backdrop-filter: blur(var(--blur-summary)) saturate(1.5);
 }
 
 .home .sumt {
@@ -205,6 +223,7 @@
 }
 
 .home .key b {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -220,8 +239,9 @@
 }
 
 .home .filed b {
-  font-size: var(--text-title);
+  font-size: var(--text-xl);
   line-height: var(--line-tight);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -229,7 +249,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--color-text-muted);
+  color: var(--color-text-on-glass);
   font-size: var(--text-cap);
 }
 
@@ -267,9 +287,10 @@
 
 .home .col {
   padding: 0 var(--space-3) var(--space-3);
-  background: var(--color-well);
+  background: transparent;
   border-radius: var(--radius-panel);
-  scroll-margin-block-start: var(--toolbar-height);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  scroll-margin-block-start: var(--toolbar-bottom);
 }
 
 .home .col[data-flash] {
@@ -278,15 +299,17 @@
 
 .home .colh {
   position: sticky;
-  inset-block-start: var(--toolbar-height);
+  inset-block-start: var(--toolbar-bottom);
   z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   gap: var(--space-2);
   height: var(--space-7);
   padding: 0 var(--space-1);
-  background: var(--color-well);
+  background: var(--glass);
   border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  -webkit-backdrop-filter: blur(var(--blur-colh)) saturate(1.4) var(--glass-dim);
+  backdrop-filter: blur(var(--blur-colh)) saturate(1.4) var(--glass-dim);
 }
 
 .home .colh h3 {
@@ -330,6 +353,7 @@
   margin-inline-start: auto;
   font-size: var(--text-caption);
   font-weight: var(--weight-count);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -609,6 +633,7 @@
   background: var(--color-page);
   border: 1px solid var(--color-page-line);
   border-block-end: 0;
+  filter: var(--page-dim);
   transition: transform var(--dur-short) var(--ease);
 }
 
@@ -836,5 +861,13 @@
 
   .home .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* No backdrop blur: the three glass surfaces fall back to the solid raised colour. */
+@supports not (backdrop-filter: blur(1px)) {
+  .home .summary,
+  .home .colh {
+    background: var(--color-raised);
   }
 }

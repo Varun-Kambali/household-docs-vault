@@ -87,3 +87,9 @@ test("Remind me's and Undo's focus ring is drawn inside the clipped card", () =>
     /\.area-page \.item-remind :focus-visible\s*\{[^}]*outline-offset:\s*var\(--outline-inset\)/,
   )
 })
+
+test('the sticky side pane sits below the floating toolbar', () => {
+  expect(css).toMatch(
+    /\.area-page \.area-pane \{[^}]*inset-block-start: calc\(var\(--toolbar-bottom\) \+ var\(--space-4\)\)/,
+  )
+})

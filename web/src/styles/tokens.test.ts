@@ -113,6 +113,7 @@ describe('tokens.css', () => {
   test('the window is 248 px of sidebar and a 52 px toolbar, with rows on a 28 px grid', () => {
     expect(light('--sidebar-width')).toBe('15.5rem')
     expect(light('--toolbar-height')).toBe('3.25rem')
+    expect(light('--toolbar-bottom')).toBe('calc(var(--toolbar-height) + var(--space-2))')
     expect(light('--row-height')).toBe('1.75rem')
     expect(light('--row-height-sub')).toBe('1.625rem')
     expect(light('--count-width')).toBe('1.75rem')
@@ -134,13 +135,13 @@ describe('tokens.css', () => {
     expect(light('--shadow-palette')).toContain('0 24px 60px')
   })
 
-  test('Home sizes: a 168 px band, 232 px columns, a 0.32 fade, and a quieter photo in dark', () => {
-    expect(light('--band-height')).toBe('10.5rem')
+  test('Home sizes: a 304 px band, 232 px columns, a 0.32 fade, and a quieter photo in dark', () => {
+    expect(light('--band-height')).toBe('19rem')
     expect(light('--column-min')).toBe('14.5rem')
-    expect(light('--text-hello')).toBe('var(--text-xxl)')
+    expect(light('--text-hello')).toBe('2.75rem')
     expect(light('--opacity-dim')).toBe('0.32')
-    expect(light('--band-opacity')).toBe('0.6')
-    expect(dark('--band-opacity')).toBe('0.25')
+    expect(light('--band-opacity')).toBe('0.85')
+    expect(dark('--band-opacity')).toBe('0.75')
     // The swipe, the stamp and the line a ticket leaves behind.
     expect(light('--fling-distance')).toBe('27.5rem')
     expect(light('--fling-turn')).toBe('8deg')
@@ -179,9 +180,9 @@ describe('tokens.css', () => {
   })
 
   test('state colours are named: hover and press lighten in dark, selected is the soft brand', () => {
-    expect(light('--color-hover')).toBe('rgb(23 32 28 / 0.06)')
+    expect(light('--color-hover')).toBe('rgb(23 32 28 / 0.05)')
     expect(light('--color-press')).toBe('rgb(23 32 28 / 0.1)')
-    expect(dark('--color-hover')).toBe('rgb(255 255 255 / 0.07)')
+    expect(dark('--color-hover')).toBe('rgb(255 255 255 / 0.05)')
     expect(dark('--color-press')).toBe('rgb(255 255 255 / 0.11)')
     expect(light('--color-selected')).toBe('var(--color-brand-soft)')
     expect(darkBlock.has('--color-selected')).toBe(false) // soft brand already differs by theme
@@ -217,12 +218,22 @@ describe('tokens.css', () => {
     // The old names point at the new sizes.
     expect(light('--text-caption')).toBe('var(--text-sm)')
     expect(light('--text-heading')).toBe('var(--text-lg)')
-    expect(light('--text-title')).toBe('var(--text-xl)')
+    // Page titles and Home's day name are sharper than the scale's 22 and 30 px (glass design).
+    expect(light('--text-title')).toBe('2.125rem')
+    expect(light('--text-title-line')).toBe('1.15')
+    expect(light('--text-hello-line')).toBe('1.1')
+    expect(light('--tracking-title')).toBe('-0.025em')
+    expect(light('--tracking-hello')).toBe('-0.03em')
+    expect(light('--weight-title')).toBe('var(--weight-strong)')
+    expect(light('--weight-strong')).toBe('600')
     expect(light('--text-answer')).toBe('var(--text-xxl)')
   })
 
   test('the body is 16 px on a phone, and every text field is at least 16 px there', () => {
     expect(css).toMatch(/@media \(max-width: 47\.5rem\) \{\s*:root \{\s*--text-body: 1rem;/)
+    const phone = block('@media (max-width: 47.5rem) {')
+    expect(phone.get('--text-title')).toBe('1.75rem')
+    expect(phone.get('--text-hello')).toBe('2.25rem')
     const base = readFileSync(join(import.meta.dirname, 'base.css'), 'utf8')
     expect(base).toMatch(
       /@media \(max-width: 47\.5rem\) \{\s*input:not\(\[type='checkbox'\]\)[^{]*textarea \{\s*font-size: var\(--text-field\)/,
@@ -273,5 +284,77 @@ describe('tokens.css', () => {
       for (const m of text.matchAll(/opacity:\s*0\.55\s*;/g)) found.push(`${name}: ${m[0]}`)
     }
     expect(found).toEqual([])
+  })
+
+  test('light neutrals match the approved design', () => {
+    expect(light('--color-bg')).toBe('#F2F4F1')
+    expect(light('--color-sidebar')).toBe('#EAEEE9')
+    expect(light('--color-well')).toBe('#E8ECE7')
+    expect(light('--color-raised')).toBe('#FFFFFF')
+    expect(light('--color-border')).toBe('#D8DED7')
+  })
+
+  test('dark neutrals match the approved design', () => {
+    expect(dark('--color-bg')).toBe('#0B0E0D')
+    expect(dark('--color-sidebar')).toBe('#0F1211')
+    expect(dark('--color-well')).toBe('#101413')
+    expect(dark('--color-raised')).toBe('#151A18')
+    expect(dark('--color-line-strong')).toBe('rgb(255 255 255 / 0.12)')
+  })
+
+  test('the glass tokens are defined in both themes, and the blur and band tokens once', () => {
+    for (const name of [
+      '--glass',
+      '--glass-line',
+      '--glass-field',
+      '--band-filter',
+      '--date-on-band',
+      '--page-dim',
+    ])
+      expect(light(name)).toBeDefined()
+    expect(dark('--glass')).toBe('rgb(18 23 21 / 0.55)')
+    expect(dark('--band-filter')).toBe('brightness(0.45) saturate(0.9)')
+    expect(light('--date-on-band')).toBe('var(--color-text-on-glass)')
+    expect(dark('--date-on-band')).toBe('var(--color-text)')
+    expect(light('--glass-dim')).toBe('brightness(1)')
+    expect(dark('--glass-dim')).toBe('brightness(0.35)')
+    expect(systemDark.get('--glass-dim')).toBe('brightness(0.35)')
+    expect(light('--color-text-on-glass')).toBe('#3A4540')
+    expect(dark('--color-text-on-glass')).toBe('var(--color-text-muted)')
+    expect(systemDark.get('--color-text-on-glass')).toBe('var(--color-text-muted)')
+    expect(systemDark.get('--band-filter')).toBe('brightness(0.45) saturate(0.9)')
+    expect(systemDark.get('--date-on-band')).toBe('var(--color-text)')
+    expect(dark('--page-dim')).toBe('brightness(0.82)')
+    expect(light('--band-filter')).toBe('none')
+    expect(light('--blur-toolbar')).toBe('18px')
+    expect(light('--blur-summary')).toBe('24px')
+    expect(light('--blur-colh')).toBe('16px')
+    expect(light('--band-fade')).toBe('70%')
+  })
+
+  test('every text colour passes AA on every surface', () => {
+    const luminance = (hex: string) => {
+      const channel = (i: number) => {
+        const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2)
+    }
+    const ratio = (a: string, b: string) => {
+      for (const value of [a, b]) expect(value).toMatch(/^#[0-9a-f]{6}$/i)
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+      return (hi! + 0.05) / (lo! + 0.05)
+    }
+    const surfaces = ['--color-bg', '--color-sidebar', '--color-well', '--color-raised']
+    const texts = ['--color-text', '--color-text-muted', '--color-text-faint']
+    const failures: string[] = []
+    for (const [theme, get] of [
+      ['light', light],
+      ['dark', dark],
+    ] as const)
+      for (const t of texts)
+        for (const s of surfaces)
+          if (ratio(get(t)!, get(s)!) < 4.5) failures.push(`${theme} ${t} on ${s}`)
+    expect(failures).toEqual([])
   })
 })
