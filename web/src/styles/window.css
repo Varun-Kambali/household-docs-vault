@@ -352,7 +352,8 @@
 
 .toolbar {
   position: sticky;
-  inset-block-start: 0;
+  /* A sticky box ignores its margin once it sticks, so the gap is repeated here. */
+  inset-block-start: var(--space-2);
   z-index: var(--z-toolbar);
   display: flex;
   align-items: center;

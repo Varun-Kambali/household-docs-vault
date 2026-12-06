@@ -44,3 +44,7 @@ test('on a touch screen every row ends where a pin row does, so the counts share
   )
   expect(css.replace(touch, '')).not.toMatch(/\.side-list li > \.it\s*\{/)
 })
+
+test('the toolbar floats: its sticky top is the same gap as its margin, so it stays an island', () => {
+  expect(block('.toolbar {')).toMatch(/position: sticky;\s*inset-block-start: var\(--space-2\)/)
+})

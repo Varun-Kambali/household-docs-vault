@@ -77,3 +77,12 @@ test('the dot after an owner on a ticket has its own gap', () => {
     /\.home \.tk \.meta \.own \+ \.detail \{\s*margin-inline-start: var\(--space-2\)/,
   )
 })
+
+test('the column heads and the scroll margin sit below the floating toolbar, not at its height', () => {
+  expect(css).toMatch(/\.home \.colh \{[^}]*inset-block-start: var\(--toolbar-bottom\)/)
+  expect(css).toMatch(/\.home \.col \{[^}]*scroll-margin-block-start: var\(--toolbar-bottom\)/)
+})
+
+test('the filed-this-week number is 22 px, not the page-title size', () => {
+  expect(css).toMatch(/\.home \.filed b \{[^}]*font-size: var\(--text-xl\)/)
+})

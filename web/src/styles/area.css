@@ -358,7 +358,7 @@
 
   .area-page .area-pane {
     position: sticky;
-    inset-block-start: calc(var(--toolbar-height) + var(--space-4));
+    inset-block-start: calc(var(--toolbar-bottom) + var(--space-4));
     display: grid;
     gap: var(--space-3);
     padding: var(--space-4);
