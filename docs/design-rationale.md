@@ -91,7 +91,7 @@ Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for bo
 - **Fonts are bundled, never fetched.** Geist and Geist Mono 5.3.0 (Vercel, SIL Open Font License 1.1) come from the Fontsource packages, Latin subset, one variable-weight file each, and are served by the app itself. A font CDN would still add a network request from a private, offline app, so there is none. They use `font-display: optional`: the file loads from this Mac, so it is used if it is ready at first paint, and the text never shifts. I preload the Geist file from the page head at build time. Without the preload, the first visit after every install or update showed the system font. With it, the first paint is already in Geist.
 - **Geist Mono** for identifiers only: policy, account, ID and serial numbers. These get read character by character and compared, and a mono face keeps 0 and O, 1 and l apart. The command key glyph in the search hint is not in Geist Mono's Latin subset, so that one glyph falls back to the system mono font.
 - **Tabular figures** on every date and amount, so columns of numbers line up like a bank statement.
-- **Scale and sizes:** body sizes keep the 1.2 ratio from a 16 px base: 13, 16, 19 and 28. 16 px body is the smallest that reads without zoom on a phone. The answer value at 28 px is the largest body-level thing on Search, because it is what I came for. The glass refresh made the two display sizes bigger on purpose: `--text-title` is 2.125rem (34 px, line 1.15, was 23 px) and Home's day name `--text-hello` is 2.75rem (44 px, line 1.1, was 30 px). On a phone they are 1.75rem and 2.25rem. A big title next to small body text is the type contrast I wanted, so the title now reads first and the rest stays quiet.
+- **Scale and sizes:** body sizes keep the 1.2 ratio from a 16 px base: 13, 16, 19 and 28. 16 px body is the smallest that reads without zoom on a phone. The answer value at 28 px is the largest body-level thing on Search, because it is what I came for. The glass refresh made the two display sizes bigger on purpose: `--text-title` is 2.125rem (34 px, line 1.15, was 22 px) and Home's day name `--text-hello` is 2.75rem (44 px, line 1.1, was 30 px). On a phone they are 1.75rem and 2.25rem. A big title next to small body text is the type contrast I wanted, so the title now reads first and the rest stays quiet.
 - **Tight titles:** titles use weight 600 (`--weight-title`) with tracking of -0.025em, and the hello -0.03em. Large type looks loose at default spacing, so I pull it in a little. The global `h1` takes both.
 - **Line height and weights:** 1.5 for body and 1.15 to 1.3 for headings, with two weights (400 and 600). Hierarchy comes from size and weight, not colour.
 
@@ -199,7 +199,7 @@ Every text pair is 4.5:1 or better in both themes. The lowest required pair is t
 | 4 | Contrast in both themes | Yes, every pair in the table above |
 | 5 | Focus visible on every control | Yes |
 | 6 | All control states | Yes. Rows, selects and file inputs were missing hover, pressed and disabled states and now have them; a disabled button now gives its reason |
-| 7, 8, 9 | Spacing, sizes and at most two font families, all from the tokens | Yes (system sans and system mono) |
+| 7, 8, 9 | Spacing, sizes and at most two font families, all from the tokens | Yes (Geist and Geist Mono) |
 | 10 | Colour never the only signal | Yes. Doubt is an icon and words, status is an icon and words |
 | 11 | Reduced motion, and content without JavaScript | Yes for motion. Without JavaScript the app shows a notice, which is right for a local app and is a recorded decision |
 | 12 | Phone width, no sideways scroll | Yes |
@@ -315,7 +315,7 @@ I also sampled the toolbar across five screens at five scroll positions per them
 
 - **Scan:** pass, 0 blockers and 0 tells. It raised one note about glass surfaces: check contrast while content scrolls under them. The worst-backdrop table above is the answer to it.
 - **Manual pass,** keyboard only, at 1440 and 375 px, in light and dark, with motion on and reduced: every focus stop shows a ring; Enter on a paper link opens the viewer with focus on its heading; the morph runs, and is instant under reduced motion; the search palette opens with Cmd K, closes with Escape and returns focus to the search box; the phone sheet places the chip on first open.
-- **Slow network:** under Slow 3G the first paint keeps the system font and nothing shifts, which is what `font-display: optional` is for.
+- **Slow network:** under Slow 3G the day name already renders in Geist at first paint, because that file is preloaded. Geist Mono is not preloaded, so it arrives late and the search hint stays in the system mono for that visit. With `font-display: optional`, a font that arrives late is never swapped in, so nothing jumps.
 - **Empty data and an unreadable column:** Home reads correctly in both themes, with "Nothing is waiting for your answer." and "This could not be read." plus Try again.
 - **Verdict:** pass.
 

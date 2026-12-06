@@ -32,7 +32,7 @@ One brand hue, forest green, for actions, selection, focus and the citation box.
 | `--color-text-on-glass` | `#3A4540` | the muted text colour | muted text on glass: the toolbar's icon buttons, the search field's text and key hint, the summary's small labels |
 | `--color-brand` | `#1F4A3E` | `#7CC4A6` | actions, selection, links, the wordmark (`--color-primary` is an alias) |
 | `--color-brand-hover` | `#183C32` | `#93D2B7` | a hovered brand button |
-| `--color-brand-soft` | `#DDE9E1` | `#1F3A30` | the selected row, a focus halo |
+| `--color-brand-soft` | `#DDE9E1` | `#1F3A30` | the selected row in a list (inbox, search, the palette, the viewer), a focus halo |
 | `--color-brand-tint` | `#E8F0EA` | `#1A2B24` | a faint brand wash |
 | `--color-on-primary` | `#FBFCF9` | `#0E1A15` | text on a brand button |
 | `--color-focus` | `#2B6553` | `#8FD0B4` | the focus ring |
@@ -159,7 +159,7 @@ Body sizes keep the 1.2 ratio from 16; the two display sizes (title and hello) a
 
 - **Radius:** `--radius-control` 6 (buttons, inputs, selected row), `--radius-panel` 10 (panels, dialogs, popovers). Page images have no radius. No pill shapes.
 - **Buttons:** primary (filled `--color-brand`, text `--color-on-primary`) and secondary (`--color-raised` with `--color-control-border`). One primary button per screen at most. Labels are verb plus object ("Open at page", "File it").
-- **Rows:** lists are rows separated by space or a 1 px `--color-border` line, as in Things. There are no cards per row. A selected row gets `--color-brand` at 12% behind it, and the selection is shown by the row's text weight as well as the colour.
+- **Rows:** lists are rows separated by space or a 1 px `--color-border` line, as in Things. There are no cards per row. A selected row in a list gets `--color-selected` (an alias of the soft brand, `--color-brand-soft`) behind it, and the selection is shown by the row's text weight as well as the colour. The sidebar's current row is the raised chip instead (see The sidebar chip).
 - **Panels:** one level of panel. A panel never holds another panel.
 - **Status:** shown as an icon plus words, never a coloured badge alone. Date statuses (expired, running out, not on file, on file) use the table in `pages/coming-up.md`, on Coming up and What we have alike; amber is never one of them. Two doubts, both amber with an icon: "Not sure: <what>" is for a value the app read but doubts (the name on a file), and "Couldn't read: <words>" is for a part of the prompt that code could not turn into a person or a date ("Couldn't read: before Diwali"). A disabled primary button says why in a line beside it ("Choose who this belongs to").
 - **Row actions:** in the activity list and beside a sentence, an action on a row is a quiet text link (`.link-button`), not an outlined button. Three equal buttons on every row read as an admin table.
