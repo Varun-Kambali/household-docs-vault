@@ -9,7 +9,7 @@
 - **Name:** Arca. **Mark:** `web/src/app/Mark.tsx`, a safe door in forest green with a paper dial, a red pointer, four pips in the first four person colours (their lite values, because the door is dark in both themes) and a folded corner. The dial turns once at launch (`--dur-mark`), skipped with reduced motion.
 - **Wordmark:** the system serif (`ui-serif, "New York", Georgia`), weight 600, `--color-brand`. It is the only serif in the app.
 - **Type, icon and press tokens:** `--font-serif` and `--tracking-wordmark` are for the wordmark only; `--icon-switch`, `--stroke-icon` and `--press-scale` size the theme switch's icon and its press. The remaining numbers in `brand.css` are viewBox coordinates inside the mark and the sun, which are drawing geometry, not layout.
-- **Theme switch:** `web/src/app/ThemeSwitch.tsx`, a sun that turns into a moon. The choice is kept in `localStorage['arca.theme']`; with none, the system setting decides. `data-theme` on `<html>` carries it.
+- **Theme switch:** `web/src/app/ThemeSwitch.tsx`, a sun that turns into a moon, at the right end of the toolbar: 32 px on a desktop, 44 px on a phone. The choice is kept in `localStorage['arca.theme']`; with none, the system setting decides. `data-theme` on `<html>` carries it.
 
 ## Colour
 
@@ -152,22 +152,22 @@ The sizes are the ones in `tokens.css`, not a ratio; a text field is 16 px on a 
 
 - **Spacing scale (4-point):** `--space-1` 4, `--space-2` 8, `--space-3` 12, `--space-4` 16, `--space-5` 24, `--space-6` 32, `--space-7` 48, `--space-8` 64. Nothing outside it.
 - **Proximity:** 8 inside a group, 24 or 32 between groups.
-- **Shell:** a sidebar of 240 px (source list, as in Finder) and the main area. The sidebar holds Search, Inbox, Coming up, What we have (one entry; the page switches person) and the twelve areas. Under 60rem the sidebar becomes a top bar with the same items.
-- **Main area:** `max-width: 1200px`, centred, padding 24 (16 on phones). The Viewer is the exception: its page canvas uses the full width.
+- **Shell:** a sidebar of 248 px (`--sidebar-width`, a source list as in Finder) and the main area, with a 52 px toolbar floating above the screen. The sidebar's groups are Home, Inbox and Coming up; Pinned; People (each person opens their page, with their areas under a chevron, and Home papers last); and Areas with counts, the empty ones folded. Search is the toolbar's box, and Cmd+K opens the palette. Under 47.5rem the sidebar is a sheet opened by the Menu button.
+- **Main area:** `max-width: 1200px` (`--container-max`), centred, padding 24 (16 on phones). The Viewer is the exception: its page canvas uses the full width.
 - **Inbox widths:** `--measure-bar` 30rem (the progress bar), `--question-width` 26rem (the question beside the page image), `--dialog-width` 32rem (a password dialog), `--activity-time-width` 5rem (the clock time) and `--activity-step-width` 7rem (the first two columns of an activity row; the day is a heading over its rows). The 60rem breakpoint stays a literal, as media queries cannot read tokens.
-- **Other named layout values:** `--inspector-width` 20rem (320 px: the viewer's inspector and the answer's page image), `--finder-type-width` 9rem and `--finder-people-width` 11rem (finder row columns), `--list-date-width` 7rem, `--list-type-width` 9rem and `--list-people-width` 11rem (list row columns), `--page-max-height` 70dvh (the Inbox page image), `--number-width` 5rem (a number box in the reminder times dialog), `--action-slot-width` 8rem (one of the three action slots in a Coming up row), `--dialog-wide-width` 48rem (the checklist dialog) and `--check-column-width` 14rem (a column of one area's kinds in it), `--outline-offset` 2px (the gap between a control and its focus ring), `--outline-inset` -2px (a ring drawn inside a row), `--outline-width` 2px and `--outline-width-strong` 3px (the active-row marker and the focused citation box). The measure of the loading skeleton is `--measure-bar`.
+- **Other named layout values:** `--inspector-width` 20rem (320 px: the viewer's inspector and the answer's page image), `--finder-type-width` 9rem and `--finder-people-width` 11rem (finder row columns), `--list-date-width` 7rem, `--list-type-width` 9rem and `--list-people-width` 11rem (list row columns), `--page-max-height` 70dvh (the Inbox page image), `--number-width` 5rem (a number box in the reminder times dialog), `--action-slot-done` 4.75rem, `--action-slot-snooze` 4.625rem and `--action-slot-calendar` 8rem (the three action slots in a Coming up row on a screen wider than 60rem), `--dialog-wide-width` 48rem (the checklist dialog) and `--check-column-width` 14rem (a column of one area's kinds in it), `--outline-offset` 2px (the gap between a control and its focus ring), `--outline-inset` -2px (a ring drawn inside a row), `--outline-width` 2px and `--outline-width-strong` 3px (the active-row marker and the focused citation box). The measure of the loading skeleton is `--measure-bar`.
 - **Alignment:** text is left-aligned. Only short empty-state messages are centred.
 
 ## Components
 
 - **Radius:** `--radius-control` 6 (buttons, inputs, selected row), `--radius-panel` 10 (panels, dialogs, popovers). Page images have no radius. No pill shapes.
 - **Buttons:** primary (filled `--color-brand`, text `--color-on-primary`) and secondary (`--color-raised` with `--color-control-border`). One primary button per screen at most. Labels are verb plus object ("Open at page", "File it").
-- **Rows:** lists are rows separated by space or a 1 px `--color-border` line, as in Things. There are no cards per row. A selected row in a list gets `--color-selected` (an alias of the soft brand, `--color-brand-soft`) behind it, and the selection is shown by the row's text weight as well as the colour. The sidebar's current row is the raised chip instead (see The sidebar chip).
+- **Rows and cards:** the papers on an area page are rows separated by space or a 1 px `--color-border` line, as in Things, with no card per row. A ticket on Home or a person's page is a card, because it is one thing to deal with and has its own buttons. A selected row in a list gets `--color-selected` (an alias of the soft brand, `--color-brand-soft`) behind it, and the selection is shown by the row's text weight as well as the colour. The sidebar's current row is the raised chip instead (see The sidebar chip).
 - **Panels:** one level of panel. A panel never holds another panel.
 - **Status:** shown as an icon plus words, never a coloured badge alone. Date statuses (expired, running out, not on file, on file) use the table in `pages/coming-up.md`, on Coming up and What we have alike; amber is never one of them. Two doubts, both amber with an icon: "Not sure: <what>" is for a value the app read but doubts (the name on a file), and "Couldn't read: <words>" is for a part of the prompt that code could not turn into a person or a date ("Couldn't read: before Diwali"). A disabled primary button says why in a line beside it ("Choose who this belongs to").
 - **Row actions:** in the activity list and beside a sentence, an action on a row is a quiet text link (`.link-button`), not an outlined button. Three equal buttons on every row read as an admin table.
-- **Hit targets:** on phones (under 60rem) every control, select, date input and row is at least `--hit-target` (44 px) tall, and a radio or checkbox row is one label, so the whole row is the target. Native file inputs take the `.button` look through `::file-selector-button`, which is also `--hit-target` tall on phones.
-- **Phone menu:** under 60rem the Menu button opens the navigation inline, above the page, and carries `aria-expanded`. An overlay menu comes with M4's phone work.
+- **Hit targets:** on phones (under 47.5rem; text fields and selects from 60rem down) every control, select, date input and row is at least `--hit-target` (44 px) tall, and a radio or checkbox row is one label, so the whole row is the target. Native file inputs take the `.button` look through `::file-selector-button`, which is also `--hit-target` tall on phones.
+- **Phone menu:** under 47.5rem the Menu button opens the sidebar as a sheet from the left, with a scrim, and carries `aria-expanded`.
 - **Icons:** one SVG set (Lucide), stroke 1.5 px, 16 or 20 px, always with a text label or an `aria-label`.
 - **Every control has every state:** default, hover, focus-visible (`--outline-width` `--color-focus` ring, `--outline-offset`), active, disabled, loading, error, empty. Rows, selects and date inputs have `:active` and `:disabled` rules too. The citation box adds a second ring (box-shadow) when it has focus, so focus differs from rest.
 - **Layers:** `--shadow` for floating layers only. In dark it is a white ring at 7% plus a deep soft drop, and a higher layer is also a lighter surface.
@@ -183,7 +183,7 @@ The sizes are the ones in `tokens.css`, not a ratio; a text field is 16 px on a 
 
 ## Anti-patterns (do not use)
 
-- A dashboard home: stat tiles, charts, KPI cards. The app opens on Search.
+- A dashboard home of stat tiles, charts and KPI cards. Home is a board of tickets to deal with, not a report.
 - Cards inside cards, a card for every row, badges or pills as decoration.
 - Labels above headings, display or italic serif headlines, one coloured word in a heading. The wordmark is the one serif.
 - Cream with terracotta or acid green, gradients, glow, a frosted surface beyond the three listed under Glass. The mark's door and fold are the one gradient, and it is a logo, not a surface.
@@ -194,4 +194,4 @@ The sizes are the ones in `tokens.css`, not a ratio; a text field is 16 px on a 
 
 ## Before a screen ships
 
-Run the critique checklist in `docs/design-rationale.md` (Accessibility results), at 1440 and 375 px, in light and dark, keyboard only.
+Run the critique checklist in `docs/design-rationale.md` ("Critique checklist and design audit"), at 1440 and 375 px, in light and dark, keyboard only.

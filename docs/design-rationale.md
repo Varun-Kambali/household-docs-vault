@@ -36,9 +36,9 @@ I write colours as hex in the token file now, because I measure and compare them
 |---|---|---|
 | Text on canvas | 15.07 | 15.78 |
 | Text on raised | 16.67 | 14.32 |
-| Text on sidebar | 14.21 | n/m |
+| Text on sidebar | 14.21 | 15.32 |
 | Muted text on canvas | 5.76 | 8.27 |
-| Muted text on sidebar | 5.44 | n/m |
+| Muted text on sidebar | 5.44 | 8.04 |
 | Muted text on raised | 6.38 | 7.51 |
 | Faint text on canvas | 4.87 | 6.25 |
 | Faint text on sidebar | 4.59 | 6.07 |
@@ -50,7 +50,7 @@ I write colours as hex in the token file now, because I measure and compare them
 | Brand on the current row (the raised chip) | 9.97 | 8.64 |
 | Text on the current row (the raised chip) | 16.67 | 14.32 |
 | Focus ring on canvas | 6.15 | 10.94 |
-| Focus ring on sidebar | 5.80 | n/m |
+| Focus ring on sidebar | 5.80 | 10.63 |
 | Focus ring on raised | 6.80 | 9.93 |
 | Control border on canvas | 3.37 | 4.15 |
 | Control border on raised | 3.73 | 3.77 |
@@ -65,7 +65,7 @@ I write colours as hex in the token file now, because I measure and compare them
 | Person colours on raised, dark (slots 1 to 6) | | 8.65, 8.39, 5.91, 6.67, 6.71, 8.70 |
 | Initial on a face (white on deep; near-black on lite) | 4.80 or better | 6.13 or better |
 
-n/m: not measured, because the pair does not occur in that theme.
+The sidebar and the selected row exist in both themes, so every pair above has a value in both. The three dark sidebar pairs (text, muted text and the focus ring on `#0F1211`) are worked out from the token values with the same WCAG formula that reproduces the faint-on-sidebar and faint-on-canvas numbers above (6.07 and 6.25), not read from a rendered page.
 
 Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for borders with a small margin: 3.37 in light on the canvas and 3.77 in dark on the raised surface. The area tile pairs (icon ink on tile) are in the table below.
 
@@ -91,46 +91,65 @@ Every text pair is 4.5:1 or better. The control border passes the 3:1 bar for bo
 - **Fonts are bundled, never fetched.** Geist and Geist Mono 5.3.0 (Vercel, SIL Open Font License 1.1) come from the Fontsource packages, Latin subset, one variable-weight file each, and are served by the app itself. A font CDN would still add a network request from a private, offline app, so there is none. They use `font-display: optional`: the file loads from this Mac, so it is used if it is ready at first paint, and the text never shifts. I preload the Geist file from the page head at build time. Without the preload, the first visit after every install or update showed the system font. With it, the first paint is already in Geist.
 - **Geist Mono** for identifiers only: policy, account, ID and serial numbers. These get read character by character and compared, and a mono face keeps 0 and O, 1 and l apart. The command key glyph in the search hint is not in Geist Mono's Latin subset, so that one glyph falls back to the system mono font.
 - **Tabular figures** on every date and amount, so columns of numbers line up like a bank statement.
-- **Scale and sizes:** the sizes are 12, 13, 14, 15, 17, 22 and 30 px (`--text-cap`, `--text-sm`, `--text-body`, `--text-md`, `--text-lg`, `--text-xl`, `--text-xxl`), and I do not claim a ratio between them. Body is 14 px, and 16 px on a phone, because 16 px is the smallest that reads without zoom there. The answer value at 30 px is the largest body-level thing on Search, because it is what I came for. The filed-this-week number stays at 22 px. The glass refresh made the two display sizes bigger on purpose: `--text-title` is 2.125rem (34 px, line 1.15, was 22 px) and Home's day name `--text-hello` is 2.75rem (44 px, line 1.1, was 30 px). On a phone they are 1.75rem and 2.25rem. A big title next to small body text is the type contrast I wanted, so the title now reads first and the rest stays quiet.
+- **Scale and sizes:** the sizes are 12, 13, 14, 15, 17, 22 and 30 px (`--text-cap`, `--text-sm`, `--text-body`, `--text-md`, `--text-lg`, `--text-xl`, `--text-xxl`), and I do not claim a ratio between them. Body is 14 px on a desktop and 16 px on a phone. I chose 14 on a desktop because the Home design I approved was set at it, and a window like Finder's carries more on screen at that size. I chose 16 on a phone because it is the smallest size iOS does not zoom into when a field takes focus. The answer value at 30 px is the largest body-level thing on Search, because it is what I came for. The filed-this-week number stays at 22 px. The glass refresh made the two display sizes bigger on purpose: `--text-title` is 2.125rem (34 px, line 1.15, was 22 px) and Home's day name `--text-hello` is 2.75rem (44 px, line 1.1, was 30 px). On a phone they are 1.75rem and 2.25rem. A big title next to small body text is the type contrast I wanted, so the title now reads first and the rest stays quiet.
 - **Tight titles:** titles use weight 600 (`--weight-title`) with tracking of -0.025em, and the hello -0.03em. Large type looks loose at default spacing, so I pull it in a little. The global `h1` takes both.
-- **Line height and weights:** 1.5 for body and 1.15 to 1.3 for headings, with two weights (400 and 600). Hierarchy comes from size and weight, not colour.
+- **Line height and weights:** 1.5 for body and 1.15 to 1.3 for headings. The weights are 400 and 600 (`--weight-strong`, which the titles alias), and a count is bold at 700 (`--weight-count`), the one place I allow it. Hierarchy comes from size and weight, not colour.
 
 ## Spacing and layout
 
 - **Spacing:** a 4-point scale (4, 8, 12, 16, 24, 32, 48, 64) and nothing outside it. Space inside a group is 8; space between groups is 24 or 32. Space then does the grouping, so I don't need boxes.
-- **Shell:** a 240 px sidebar as in Finder, which becomes a top bar under 60rem (960 px, the same breakpoint the code uses). The main area is capped at 1200 px and centred, so lines don't stretch on a wide screen.
+- **Shell:** a 248 px sidebar (`--sidebar-width`, 15.5rem) as in Finder, beside the main area, with a 52 px toolbar floating above the screen (`--toolbar-height`). Under 47.5rem (760 px) the sidebar becomes a sheet that slides in from the left, opened by a menu button. A second breakpoint at 60rem (960 px) keeps a 44 px floor under text fields and selects, and the Coming up action buttons sit in three columns only above it. The main area is capped at 1200 px (`--container-max`, 75rem) and centred, so lines don't stretch on a wide screen.
 - **Viewer:** uses the full width, because the page image is the content.
 - **Text:** left-aligned for easy scanning. Only a short empty-state message is centred.
 
 ## Components
 
 - **Radius:** 6 for controls and 10 for panels, both close to macOS. No pills: a pill shape says "badge", and the app has no decorative badges.
-- **Buttons:** one primary button per screen at most, so the next step is never in doubt. Labels say verb plus object ("Open page", "File it").
-- **Sidebar:** it holds Search, Inbox, Coming up, What we have and my twelve areas as one-click lists, as Finder's source list does. That way browsing an area needs no typing and no model, and it still works when a prompt is misread. The waiting count sits beside Inbox as plain text ("Inbox 3"), never a badge. Under 60rem it folds into a top bar with a Menu button.
-- **Lists:** rows, not cards. A card per row is a box doing the job that space can do. Panels are one level deep and never nested.
+- **Buttons:** one primary button per screen at most, so the next step is never in doubt. Labels say verb plus object ("Open page", "File it"). A ticket's buttons are 32 px tall on a desktop, the same as the toolbar (D-039), and 44 px on a phone.
+- **Sidebar:** four groups under the brand line, as in Finder's source list: Home, Inbox and Coming up; Pinned; People; Areas. Each person has a face, a name and a count, and a chevron unfolds the areas that person has papers in. Home papers, the household's own page, sit last under People with a house glyph. Areas show their counts and the empty ones fold under "<n> empty areas". Browsing an area still needs no typing and no model, and it works when a prompt is misread. The waiting count sits beside Inbox as plain text ("Inbox 3"), never a badge. Pins are kept in the browser, so they belong to this Mac. Under 47.5rem it is a sheet opened by the Menu button. Search is the toolbar's box at top right on every screen, and Cmd+K opens the palette from it.
+- **Rows and cards.** The papers on an area page are rows: a card per row is a box doing the job that space can do. A ticket on Home or on a person's page is a card, because a ticket is one thing to deal with and has its own buttons. The papers on a person's page, and the area page's grid view, are card grids. Panels are one level deep and never nested.
 - **Status:** always an icon plus words. The Inbox count is plain text beside its name, not a red dot.
 - **Status words for dates (M4a):** expired is red with an X, running out is ordinary text with a clock, not on file is muted with a dashed circle, and on file is a muted tick. On file was green at first. A healthy row is the normal case, and a green tick repeated on every one of them was the loudest mark on a page whose point is "Needs attention", so colour now stays only for what needs action and the tick keeps its icon and words. I kept amber out of it: amber already means "the app is not sure", and if it also meant "due soon" I would have to stop and work out which one a yellow row is. A renewal date is plain information, so it gets plain text, and the clock and the words carry it.
 - **Coming up (M4a):** rows are grouped as Overdue, This week, then one heading per month, the way Things 3 shows what is upcoming. The nearest things get the most room and later months shrink to a heading each. Done and Snooze leave a line with Undo for 10 seconds, the same promise the Inbox makes: nothing disappears without a trace. The count beside it in the sidebar is only what needs acting on today, so it can reach zero.
-- **What we have (M4a):** one sidebar entry, and a row of names plus Home on the page to switch, so the sidebar grows by one line instead of five. Each name is a link with its own address, so Back works. "Needs attention" comes first because that is the reason to open the page. Notes on where the paper and the login are kept are edited only in the viewer: a note with two places to edit it ends up in two versions.
+- **The person page (was What we have):** each person has a page at `/people/<id>`, and the household's own papers have one under a house glyph. The sidebar lists the people, so Back works and the sidebar needs no switcher row. "Needs attention" comes first, as tickets, because that is the reason to open the page; the checklist and the PDF are buttons in the header. Then the papers by area. Notes on where the paper and the login are kept are edited only in the viewer: a note with two places to edit it ends up in two versions.
 - **One shadow.** Dialogs and the Snooze menu used to carry a large soft drop shadow. They now use the one `--shadow`: a 1 px ring plus a soft drop in both modes (a deeper one in dark). A big blur reads as a floating card, which is the dashboard look I am avoiding, and the ring draws the same edge in both themes. Having one shadow also means I never choose between several. In dark mode a higher layer is a lighter surface, and the ring only marks its edge.
 - **Round means a person, square means a status.** It is the rule from the Palette, applied to every mark: a face, a pin and a dot are circles, and a status chip is a rounded square.
-- **The theme switch.** It is one button in the DOM, so a keyboard user meets it once. On a desktop it sits in the corner of the sidebar, beside the brand, where Finder keeps its window controls. On a phone it sits at the right of the top bar. It is 44 px, not the 32 px of my mockup, because a phone tap target needs 44 and the same size on the Mac keeps the two layouts identical. Its name says what it will do ("Switch to dark mode"), not what the state is.
+- **The theme switch.** It is one button in the DOM, so a keyboard user meets it once, and it sits at the right end of the toolbar. It is 32 px on a desktop, the same as the other toolbar controls, and 44 px on a phone, because a phone tap target needs 44. Its name says what it will do ("Switch to dark mode"), not what the state is.
 - **The mark and the wordmark.** The mark's door and fold are the one gradient in the app, because it is a logo and not a surface. The wordmark is the one serif. Both are in the brand line and nowhere else, so the identity does not spread into the screens.
 - **States:** every control has all of them (default, hover, focus-visible, active, disabled, loading, error, empty), because a control that only has a hover state feels broken the first time it is used from the keyboard.
 
 ## Motion
 
-- **What moves:** feedback, and two plays that happen once. Hover and press take 160 ms and an unfold or tuck takes 240 ms, on one curve, `cubic-bezier(0.16, 1, 0.3, 1)`: it starts fast and settles slowly, so a control answers at once and then eases in, like something with weight. Only `transform` and `opacity` move, so nothing reflows the page.
-- **The mark's dial** turns once when the app opens (1.6 s). It says "the safe is opening" and then stays still.
-- **The theme switch** turns the sun into a moon, and the new theme spreads from the button as a circle (480 ms) where the browser supports View Transitions. It shows where the change came from, and the page never flashes through a half-light state. Without that support, the theme just changes.
-- **The sidebar chip and two morphs** (December 2026). The current row in the sidebar is a raised chip that slides to the new row, and two things grow into the next screen instead of cutting to it. Both are described in "Glass and motion (December 2026)" below. They use the same 240 ms and the same curve as everything else, so there is no new timing to learn.
+- **What moves:** feedback, and a few plays that happen once. Hover and press take 160 ms (`--dur-micro`) and an unfold or tuck takes 240 ms (`--dur-short`), on one curve, `cubic-bezier(0.16, 1, 0.3, 1)`: it starts fast and settles slowly, so a control answers at once and then eases in, like something with weight. Only `transform` and `opacity` move, so nothing reflows the page. A test pins this for every stylesheet, and another pins each movement below to its duration and easing tokens.
+- **The movements as built:**
+  - **The dial** in the mark turns once when the app opens (1.6 s, `--dur-mark`). It says "the safe is opening" and then stays still.
+  - **Areas unfold** under a person 240 ms each, 40 ms apart (`--stagger`), when I open the chevron.
+  - **The sidebar's hover highlight** is one shape that glides to the row the pointer or the keyboard is on (160 ms). The current row is a raised chip that slides to the new row (240 ms, `--dur-short`, standard ease, transform and opacity only).
+  - **A ticket leaving:** a swiped or actioned ticket is flung off to its side and tips (240 ms), leaves a dashed line with a DONE or SNOOZED stamp that lands from 1.5 times its size (240 ms) and an Undo, then the space closes with a fade (240 ms).
+  - **The palette** grows out of the search box (280 ms, `--dur-palette`) and shrinks back into it (180 ms). Its backdrop fades in over 240 ms, and its rows fade in 24 ms apart once it has started to grow.
+  - **The phone sheet** (the sidebar as a drawer from the left) slides in by `transform` over 240 ms, and its scrim fades in over the same time.
+  - **The two morphs:** a paper on a Home card grows into the viewer's page, and a person's face in the sidebar grows into the face on their page. Each is 240 ms with the standard ease, and runs only on a plain click or Enter.
+  - **The theme switch** turns the sun into a moon, and the new theme spreads from the button as a circle (480 ms, `--dur-spread`) where the browser supports View Transitions. It shows where the change came from, and the page never flashes through a half-light state. Without that support, the theme just changes.
+  The chip and the morphs are described in "Glass and motion (December 2026)" below.
 - **What doesn't:** no scroll reveals, no animation library and nothing that pulses. A pulsing dot fakes a "live" signal.
 - **Waiting:** a full search takes a median of 3.24 s and 3.84 s at the 95th percentile (`evals/results/2026-11-28_search_test_93a99db.json`, the reading call is most of it). The quick results show at once, and one line of text says it is reading the question.
-- **Reduced motion:** with it on, every transition and animation is off and the end state shows at once. The dial stays at rest, the theme switches without the circle, the chip jumps to the new row and the morphs are instant.
+- **Reduced motion:** with it on, everything above is off and the end state shows at once (one rule in `base.css` turns every transition and animation off). The dial stays at rest, areas appear in place, a ticket's line and stamp are shown without the fling, the palette opens in place, the sheet appears without sliding, the theme switches without the circle, the chip jumps to the new row and the morphs are instant.
 
 ## Accessibility results
 
-_The contrast table below measured the blue palette that Arca replaced; it stays as the record of that audit. The Arca pairs are in the Palette section above. Every screen is measured again as it is rebuilt on the new tokens._
+### Arca results (December 2026)
+
+I measured the finished app on the synthetic household (the Rao family), in light and dark:
+
+- **89 of 89 screens pass axe in each theme.**
+- **45 phone-width screens with no sideways scroll**, including a household of six people on Home. With six people the faces drop under the date instead of overflowing.
+- **A keyboard walk with a visible ring on every stop**, from the skip link through the sidebar, the toolbar and Home. The ring shows at once, with no fade.
+- **The citation focus ring in dark mode moved from 1.76:1 to 6.74:1.** The focus ring in dark mode is a light mint, and the citation box is drawn on a page image that stays light, so the ring nearly vanished. The box now takes a fixed `--color-focus-on-page` (`#2B6553`) for its focus ring in both themes.
+- The Arca colour pairs are in the Palette section above, and the glass pairs are in "Measured pairs" below.
+
+### The M3 record: the blue palette
+
+_The contrast table below measured the blue palette that Arca replaced. It stays as the record of the M3 audit._
 
 Checked on the built app, on the synthetic vault, at 1440 px and 375 px, in light and dark, with the keyboard only; the same screens run through an automated accessibility checker in CI (pa11y), which has 0 errors on every screen, and a hand fix for what it cannot see. The pairs below were computed exactly from the OKLCH values after the audit at the end of M3, and the on-screen readings were within 0.06 of them.
 
@@ -204,7 +223,7 @@ Every text pair is 4.5:1 or better in both themes. The lowest required pair is t
 | 11 | Reduced motion, and content without JavaScript | Yes for motion. Without JavaScript the app shows a notice, which is right for a local app and is a recorded decision |
 | 12 | Phone width, no sideways scroll | Yes |
 | 13 | All content real | Yes (synthetic vault data) |
-| 14 | AI tells absent | Yes after the fix. List rows had fields joined by middle dots and the Inbox had three equal buttons on every row; rows now wrap their fields and the row actions are quiet until needed |
+| 14 | Signs of a template look absent | Yes after the fix. List rows had fields joined by middle dots and the Inbox had three equal buttons on every row; rows now wrap their fields and the row actions are quiet until needed |
 | 15 | Rationale written down | Yes, this file |
 
 **Coming up (M4a).** The screen uses only colour pairs already in the table above: `--color-text` and `--color-text-muted` for dates, titles and people, `--color-danger` for "Expired on" and "Was due on", and `--color-primary` for the text links, each on `--color-bg`. axe (through pa11y) passes the full list, the empty list, the error, the reminder times dialog and the open Snooze menu at 1440 and 375 px in both themes. Keyboard: Tab reaches every row's title and actions in reading order, the arrow keys move between titles, Enter opens the document, D and S act on the row in focus, Escape closes the Snooze menu and puts focus back on Snooze, and Cmd+Z undoes the last line while it shows. Each of these is a test; the check by hand in the browser is still to do. The status words are an icon and words, so colour is never the only signal. The "Undo" link under a title is a caption-size line with a 44 px hit area drawn by a `::before`, so the reserved line stays compact and rows do not grow.
@@ -226,7 +245,7 @@ Every text pair is 4.5:1 or better in both themes. The lowest required pair is t
 - **Renewed is muted.** A document a newer one has replaced shows a refresh icon and the word "Renewed" in muted text: it needs nothing from anyone, so it gets no colour.
 - **Remove on your own reminder can be undone.** It is now a done mark on the same key, like Done, so Undo works even once its date has passed. Making it again from a list row is refused for a past date.
 - **The arrows visit a document once.** A document listed under Needs attention and again in its area is one stop, not two.
-- **Errors say what happened.** A page that could not load says "Couldn't load that. Try again." (nothing was changed is true but is not the news), and Change and Edit checklist stay where they were. "Show the PDF" moved up beside "Edit checklist", because the page's own job includes it.
+- **Errors say what happened.** A page that could not load says "This could not be read." with a Try again ("nothing was changed" is true but is not the news, and a read changes nothing to begin with), and Change and Edit checklist stay where they were. A failed write keeps "Nothing was changed.", because there the news is that my action did not go through. "Show the PDF" moved up beside "Edit checklist", because the page's own job includes it.
 - **Counts in link names.** "Coming up 5" is announced as "Coming up 5 due now", and "Inbox 3" as "Inbox 3 waiting". The visible words stay at the start of the name.
 - **The count is fresh.** The sidebar count is read again when the tab comes back to the front and just after midnight, so a tab left open overnight does not show yesterday's number.
 - **Empty Coming up gives a next step.** "Add your own from the Remind me link on a list."
@@ -320,23 +339,71 @@ The toolbar over the worst backdrop (0 failures in 14 samples):
 
 I also sampled the toolbar across five screens at five scroll positions per theme (0 failures in 132) and the Home column heads at five scroll positions (0 failures in 122).
 
-### Vibe check
+### Design audit of the refresh
 
-- **Scan:** pass, 0 blockers and 0 tells. It raised one note about glass surfaces: check contrast while content scrolls under them. The worst-backdrop table above is the answer to it.
+- **Code scan:** pass, 0 blockers and 0 tells. It raised one note about glass surfaces: check contrast while content scrolls under them. The worst-backdrop table above is the answer to it.
 - **Manual pass,** keyboard only, at 1440 and 375 px, in light and dark, with motion on and reduced: every focus stop shows a ring; Enter on a paper link opens the viewer with focus on its heading; the morph runs, and is instant under reduced motion; the search palette opens with Cmd K, closes with Escape and returns focus to the search box; the phone sheet places the chip on first open.
 - **Slow network:** under Slow 3G the day name already renders in Geist at first paint, because that file is preloaded. Geist Mono is not preloaded, so it arrives late and the search hint stays in the system mono for that visit. With `font-display: optional`, a font that arrives late is never swapped in, so nothing jumps.
 - **Empty data and an unreadable column:** Home reads correctly in both themes, with "Nothing is waiting for your answer." and "This could not be read." plus Try again.
 - **Verdict:** pass.
 
+## Critique checklist and design audit (the redesign, December 2026)
+
+I ran the fifteen questions on Home, a person's page and an area page, at 1440 px and 375 px in both themes. The evidence comes from the accessibility run, a keyboard walk and the rendered audit on the final code. The numbers in it are on the demo household, the synthetic Rao family.
+
+| # | Question | Answer | Evidence |
+|---|---|---|---|
+| 1 | Is the job of each screen clear in five seconds? | Yes | Home opens on how many things need me today and the board, a person's page on their name and what needs attention, and an area page on its name, the filters and the list |
+| 2 | Is there exactly one focal point? | Yes | Home: the board. Person page: Needs attention. Area page: the list |
+| 3 | Does it pass the squint test? | Yes | Squinting, Home reads as four columns told apart by their status chips. On the other two screens, the heading and the first row of papers stand out |
+| 4 | Does every text and background pair meet contrast in light and dark? | Yes | 89 of 89 screens pass axe in each theme. The focused citation box in dark mode moved from 1.76:1 to 6.74:1 |
+| 5 | Is focus visible on every control? | Yes | A keyboard walk from the skip link through the sidebar, the toolbar and Home found a ring on every stop. The ring shows at once, with no fade |
+| 6 | Do all controls have their states? | Yes | Each has default, hover (only on devices that hover), focus, pressed, disabled (one look everywhere), busy (Try again) and error |
+| 7 | Are all spacings from the scale? | Yes | Every length is a token on the 4-point scale, apart from 1 px hairlines. The rendered lint scan passes |
+| 8 | Are all font sizes from the type scale? | Yes | 12, 13, 14, 15, 17, 22 and 30 px, plus 34 px for page titles and 44 px for Home's day name; the body is 14 px on a desktop and 16 px on a phone |
+| 9 | At most two font families? | No, three, on purpose | Geist does all the work. The system serif sets only the name "Arca", like lettering on a safe. Geist Mono sets only identifiers (policy and ID numbers), so 0 and O stay apart |
+| 10 | Is colour never the only signal? | Yes | Every status has an icon and words, and every person colour sits beside a name. Round marks are people and square marks are statuses |
+| 11 | Does it respect reduced motion and show content without JavaScript? | Reduced motion: yes. Without JavaScript: no, on purpose | Under reduced motion, nothing moves and the end state shows at once. Arca is a local app that runs its own script and has no public pages, so a no-script version would serve nobody; without JavaScript the page says "The vault needs JavaScript to run." |
+| 12 | Does it work at 375 px with no sideways scroll? | Yes | The accessibility run measures 45 phone-width screens, including a household of six on Home |
+| 13 | Is all content real? | Yes | Real screens on a synthetic household (the Rao family). No invented numbers |
+| 14 | Are the signs of a template look absent, or justified? | Justified | See "Kept on purpose" below: one middle dot between two facts, white raised surfaces in light mode, and cards on the board |
+| 15 | Is the rationale written down? | Yes | This file |
+
+### Kept on purpose
+
+- **One middle dot between two facts** ("Rao family · 11 papers", "Due in 3 days · 9 Dec 2026"). A line of facts joined by dots can read as template punctuation. One dot between two facts reads cleanly, it is in the design I approved, and I chose to keep it after the audit raised it.
+- **White raised surfaces in light mode.** Panels and cards are white on a green-grey canvas. The canvas carries the tint, and the white is what makes a card read as paper.
+- **Initials on a person's face.** In light mode they are white on the deep colour, at 4.80:1 or better; in dark mode they are near-black on the lite colour, at 6.13:1 or better. The person colours were chosen so that both pass.
+- **Cards on Home and the person page.** A ticket is one thing to deal with, with its own buttons, so it gets a card. The papers on an area page are rows by default, with a grid view one click away.
+- **The stamp's date at 12 px.** It is the smallest size in the scale, and a smaller one is too small to read comfortably.
+
+### What the audit changed
+
+- The type scale moved to the approved design: 14 px body on a desktop.
+- The ticket buttons are 32 px tall on a desktop, the same as the toolbar (D-039).
+- Copy fixes:
+  - type names are lower case inside a sentence ("Check lease deed");
+  - a failed read says "This could not be read." instead of "Nothing was changed.";
+  - a duplicate paper is named by its title, not its path in Drive.
+- On a phone, the controls on Home (the summary's keys, the face buttons, Undo and "Show everyone") grew to 44 px, and Home's header wraps for a large household.
+
+### The audit's verdict
+
+The code scan passes. The manual pass covered 375 and 1440 px, the keyboard only, reduced motion, a slow network, and empty and error data, in both themes. What it found is fixed (the list above) or kept on purpose (the list before it). The glass refresh had its own pass, under "Glass and motion" above.
+
 ## Tried and rejected
 
-- **A first generated draft:**
+- **A first draft of the design system:**
   - a landing-page layout (product demo, call to action) for what is an app, not a marketing page;
   - teal with an orange accent on a mint background;
   - a font described as friendly and SaaS-like;
   - scroll-reveal animations.
 
   Each one pulled toward the dashboard look the brief rules out, so I dropped them all.
-- **A second draft:** a blue with an amber accent. I kept the blue and moved amber to one meaning only, doubt. As a general accent, it would have made every "not sure" note look like decoration.
-- **Inter from a font CDN:** dropped for the system font. Same reason as above: no network requests from a private, offline app.
+- **A second draft:** a blue with an amber accent. I kept the blue and moved amber to one meaning only, doubt, because as a general accent it would have made every "not sure" note look like decoration.
+- **Inter from a font CDN:** dropped because a private, offline app should make no network requests. I used the system font until the glass refresh, which bundles Geist instead.
 - **The blue palette (hue 255) and its blue-tinted neutrals, replaced by Arca.** The brand was macOS selection blue, with amber for doubt, red for danger and green for success. It was calm but anonymous: it looked like any app on the Mac, and with one accent and three states it could not give each person or each state its own colour. Its first four person colours (blue `#3A72C0`, purple `#93579F`, green `#2C7F5B`, brown `#8C6E4A`) had a smallest colour-blind difference of 4.3, and the green was 5.2 from the "done" green. I replaced the whole set with the forest-green brand, the five statuses and the searched person colours.
+- **A bold palette for Arca** (an indigo sidebar and five festival colours): too much. A coloured sidebar is a common sign of a template, so colour stays in small places that carry meaning: a status chip, a count, a person's mark.
+- **Person colours picked by eye.** The first set had a pair that merged for colour-blind eyes, and a person who looked like a status. The searched set replaced it (see Palette).
+- **Keeping Search as the opening screen.** It was fast for a question but hid what needed doing, so Home is a board of what needs me and Search is the toolbar's box.
+- **Direction A, "Paper and ink"**, for the glass refresh: it brings back a serif display headline and cream, which I had already rejected (see "Why B and not A").
