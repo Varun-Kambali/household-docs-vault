@@ -26,7 +26,7 @@ def _tables(conn) -> set[str]:
 def v2_database(tmp_path, store):
     """A schema-2 database that holds one document: the new tables dropped, version put back."""
     _filed(store)
-    for table in NEW_TABLES:
+    for table in (*NEW_TABLES, "sessions", "devices"):  # sessions first: it points at devices
         store.conn.execute(f"drop table {table}")
     store.conn.execute("update meta set value = '2' where key = 'schema_version'")
     return store.conn
