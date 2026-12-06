@@ -1,6 +1,6 @@
 # Case study: Household docs vault
 
-Updated at the close of M3 (search). Every number comes from a results file in `evals/results/`; numbers for later milestones are still [brackets].
+Updated at the close of M3 (search), with M4a and the Arca redesign added. Every number comes from a results file in `evals/results/`; numbers for later milestones are still [brackets].
 
 ## Why: the problem
 I keep my family's papers: insurance policies, warranty cards and bills, IDs, home and vehicle papers, work papers, cards and medical records. They arrive on paper from shops and as invoices from online orders, and they end up scattered. There is no single place to put them and nothing that sorts them, so finding one means digging.
@@ -59,7 +59,7 @@ M3 built search and the screens, and measured them on a second synthetic set of 
 - **A search eval set, tuned on validation and scored once on test.** [ADR 0021](decisions/0021-the-search-v1-eval-set.md).
 - **The app draws the page itself,** as a PNG from the server, so the viewer needs no PDF viewer and a card is drawn only from its masked copy. [ADR 0022](decisions/0022-the-apps-own-page-viewer.md).
 
-The web app is React and TypeScript, served by the API from one origin with no outside fonts, scripts or images. I designed it from a written brief (calm, precise, private; looks like Preview and Finder, not a dashboard), and the reasons for each colour, type and spacing choice are in [docs/design-rationale.md](design-rationale.md). Two things changed in the build because I used the screens: the sidebar lists the twelve areas as one-click lists, so browsing needs no typing and no model, and the answer now says in words how the app read the question, so a misread shows.
+The web app is React and TypeScript, served by the API from one origin with no outside fonts, scripts or images. I designed it from a written brief (calm, precise, private; looks like Preview and Finder, not a dashboard), and the reasons for each colour, type and spacing choice are in [docs/design-rationale.md](design-rationale.md). Two things changed in the build because I used the screens: the sidebar listed the twelve areas as one-click lists, so browsing needs no typing and no model, and the answer now says in words how the app read the question, so a misread shows. After M4a I redesigned the whole interface; it is described below, after the M4a decisions.
 
 How the search work went wrong first, and what I changed:
 - The first search eval counted a find about an unknown person as declined, while the screen showed other members' files with no notice. The end-of-milestone review caught it, so the app now declines such a find and the eval reads only what the route returns.
@@ -133,6 +133,7 @@ Search limits (M3), all measured or found in the review of the milestone:
 - **Undo of a filing drops that document's notes and reminders.** Carried to M4b.
 - **Push and the phone are M4b.** Reminders show on Coming up and in a calendar link. Nothing is sent to a phone yet.
 - **The launch agent is checked on one Mac only.** The tests use a stand-in for `launchctl`; the real check was one install on my own Mac on 2026-12-02, a log-out and log-in, after which the agent had started the app by itself.
+- **Arca's limits.** Pins are stored per browser, a seventh person reuses the first colour, and phone layout polish waits for M4b (see the redesign section).
 - **M4a has no scores.** The reminder and summary rules are covered by tests, and no eval set measures them.
 - **Synonyms need the vectors.** A word the page does not print ("fridge") is found only by the embedding model, and the keyword fallback misses it.
 
@@ -141,6 +142,37 @@ Everyday views (M4a), what I built and why:
 - **What we have, shown and printed from one masked summary.** One model builds a person's page (what needs attention, then rows by area), and the screen and the PDF both draw it. Identifiers show their last four characters, my typed notes go through the same mask, and the PDF is written only when its bytes change ([ADR 0024](decisions/0024-what-we-have-and-its-pdf.md)).
 - **A nightly run and a launch agent.** Once a day after 02:00 the app copies its database with SQLite's backup API into the vault, keeps the 14 newest copies, never copies `Secrets.kdbx`, and writes the pages again. A launch agent starts the app at login, and a lock file stops a second copy of the app from taking the first one's jobs ([ADR 0025](decisions/0025-the-nightly-run-and-one-app-at-a-time.md)).
 - **A renewal retires the document it replaces.** I first kept every document separate, and the end-of-milestone review showed last year's policy staying Expired for ever and ten paid bills giving ten Expired rows. Now only papers whose date means "stops being valid" can run out, and a newer document of the same kind retires the older one, matched by registration number, owner or policy number depending on the type ([ADR 0026](decisions/0026-a-renewal-retires-the-document-it-replaces.md)).
+
+### The redesign: Arca
+
+**Why.** The first UI worked but looked crude. It opened on search and had no home, so nothing said what needed doing. The sidebar was a flat list of sixteen links, and "Needs you" was a list that was hard to follow. The app had no identity. For a vault of a family's most important papers, I wanted something as familiar as Finder and Google Drive, re-engineered rather than copied, that does not look like a template ([ADR 0027](decisions/0027-arca-home-board-and-person-colours.md)).
+
+**What.**
+- **A home board.** Home opens on the day and a count of what needs me, then four columns of tickets (needs your answer, due soon, expired, missing), then the recently filed papers. A ticket is one thing to deal with, so it is a card with its own buttons. I answer it with a button or a swipe, and it leaves a stamp and an Undo.
+- **A person page for each member.** It replaces What we have: the person's tickets, their papers by area, the checklist and the PDF. Each person has a colour that I chose by measurement: I searched colour sets by computer and kept the one with the largest smallest difference between any two people, in normal vision and in simulated colour-blind vision. For my four people that difference is 14, against 4.3 for the set I picked by eye.
+- **A window like Finder's.** A sidebar with Home, Inbox and Coming up, Pinned, People and Areas with counts, and a floating toolbar with the search box.
+- **A command palette.** Cmd+K opens a box that jumps to any person, area or paper.
+- **A name and a look.** The app is called Arca, with a safe-door mark and forest green as the one accent. Every style value is a token, and every colour pair is measured. The reasons are in [docs/design-rationale.md](design-rationale.md).
+
+**Results.** On the synthetic Rao household, 89 of 89 screens pass an axe accessibility check in each of light and dark, 45 phone-width screens have no sideways scroll (including a household of six on Home), and a keyboard walk found a visible focus ring on every stop. One real failure turned up on the way: in dark mode the focus ring on a citation box was 1.76:1 against the light page image, and it is now 6.74:1. The critique checklist and the audit's verdict are in the rationale. There are no eval scores for these screens; they are checked by tests and measurements, not by a benchmark.
+
+**Limits that remain.**
+- Pins are stored per browser, so they belong to this Mac and not to the vault.
+- A seventh person reuses the first person's colour, until household editing lets me choose one (M4b).
+- Phone layout polish waits for M4b.
+
+### The glass and motion refresh
+
+**Why.** After the redesign the app was calm and clear but still read as plain. I collected examples of interfaces I find premium and modern, and they shared one layer: quiet texture behind a sharp foreground, strong type contrast, and motion that carries the eye. I wanted that layer without changing the layout ([ADR 0028](decisions/0028-glass-surfaces-geist-and-two-morphs.md)).
+
+**What.**
+- Exactly three frosted surfaces (the floating toolbar, Home's summary and Home's column heads) over a taller photo band.
+- Geist and Geist Mono, bundled with the app, with bigger and tighter page titles.
+- A raised chip that slides between sidebar rows, and two morphs: a paper on a Home card grows into the viewer's page, and a person's face in the sidebar grows into their page. Each is 240 ms, and none runs under reduced motion.
+
+**The hard part was contrast.** Text on glass has to be readable over whatever is behind it. The summary only sits over the photo, which I control. The toolbar and the column heads float over a household's own scans, which I do not, and a scan can be a pure black page in light mode or a pure white page in dark mode. So their text is checked over a black or a white page, not only over the screens I could sample. That rule added three tokens.
+
+**Results.** Every pair is the worst pixel behind each text run, sampled from the rendered page, and none failed. On Home at 1440 x 900 (68 samples), the day name is 16.39:1 in light and 5.64:1 in dark (it needs 3:1), and the summary's small text is 5.62:1 in light and 7.93:1 in dark (it needs 4.5:1). Over the worst backdrop, the toolbar's title is 5.5:1 over black in light and 10.08:1 over white in dark, and its icon buttons are 3.29:1 and 5.29:1 (they need 3:1). At four narrower widths (172 samples) nothing failed either. The full tables are in the rationale.
 
 Documents are read in English only. Files in Drive are not encrypted, so someone who gets into my Google account can read them; only the secrets file is protected. The local models have to fit a 16 GB Mac, which caps how large a model the reader can use. Filing a photo takes a median of 51.1 s on my Mac and up to 112 s, because the vision model is slow on a full page. That is fine in the background but means a batch of papers takes minutes. Visits and medicine names (M5) are still measured on five synthetic recordings that are cleaner than a real clinic. A larger model or more real layouts would help, and the model can be swapped without touching the rest.
 
