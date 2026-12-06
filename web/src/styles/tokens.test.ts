@@ -113,6 +113,7 @@ describe('tokens.css', () => {
   test('the window is 248 px of sidebar and a 52 px toolbar, with rows on a 28 px grid', () => {
     expect(light('--sidebar-width')).toBe('15.5rem')
     expect(light('--toolbar-height')).toBe('3.25rem')
+    expect(light('--toolbar-bottom')).toBe('calc(var(--toolbar-height) + var(--space-2))')
     expect(light('--row-height')).toBe('1.75rem')
     expect(light('--row-height-sub')).toBe('1.625rem')
     expect(light('--count-width')).toBe('1.75rem')
@@ -223,7 +224,8 @@ describe('tokens.css', () => {
     expect(light('--text-hello-line')).toBe('1.1')
     expect(light('--tracking-title')).toBe('-0.025em')
     expect(light('--tracking-hello')).toBe('-0.03em')
-    expect(light('--weight-title')).toBe('600')
+    expect(light('--weight-title')).toBe('var(--weight-strong)')
+    expect(light('--weight-strong')).toBe('600')
     expect(light('--text-answer')).toBe('var(--text-xxl)')
   })
 
@@ -312,6 +314,7 @@ describe('tokens.css', () => {
       expect(light(name)).toBeDefined()
     expect(dark('--glass')).toBe('rgb(18 23 21 / 0.55)')
     expect(dark('--band-filter')).toBe('brightness(0.45) saturate(0.9)')
+    expect(light('--date-on-band')).toBe('var(--color-text-on-glass)')
     expect(dark('--date-on-band')).toBe('var(--color-text)')
     expect(light('--glass-dim')).toBe('brightness(1)')
     expect(dark('--glass-dim')).toBe('brightness(0.35)')

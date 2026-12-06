@@ -77,7 +77,8 @@
   --shadow: 0 0 0 1px rgb(23 32 28 / 0.07), 0 8px 20px -14px rgb(23 32 28 / 0.35);
   --band-opacity: 0.85; /* the photo at 85 percent; the dark page shows it at 75 with a filter */
   --band-filter: none;
-  --date-on-band: var(--color-text-muted);
+  /* The photo shows a different part at each width, so the date uses the darker grey. */
+  --date-on-band: var(--color-text-on-glass);
   --color-text-on-glass: #3a4540; /* muted text on the frosted summary, where the photo shows through */
   --page-dim: none;
   /* Glass: a translucent fill with a hairline ring, blurred over what is behind it. */
@@ -167,7 +168,7 @@
   --text-title-line: 1.15;
   --tracking-title: -0.025em;
   --tracking-hello: -0.03em;
-  --weight-title: 600;
+  --weight-title: var(--weight-strong);
   --text-answer: var(--text-xxl);
   --text-answer-line: var(--text-xxl-line);
   --weight-regular: 400;
@@ -191,7 +192,10 @@
 
   /* Layout */
   --sidebar-width: 15.5rem; /* 248 px */
-  --toolbar-height: 3.25rem; /* 52 px: the sticky bar above a screen */
+  --toolbar-height: 3.25rem; /* 52 px: the floating bar above a screen */
+  /* Where the floating toolbar ends (its height plus the gap above it): the offset for anything
+     that sticks or scrolls to just below it. */
+  --toolbar-bottom: calc(var(--toolbar-height) + var(--space-2));
   --search-width: 18.75rem; /* 300 px: the toolbar's search box */
   --palette-width: 38.75rem; /* 620 px: the command palette */
   --palette-top: 6rem; /* 96 px: its distance from the top of the window */

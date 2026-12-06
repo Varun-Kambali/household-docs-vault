@@ -172,10 +172,13 @@
 
 :root.morphing::view-transition-old(root) {
   animation: morph-out var(--dur-short) var(--ease) both;
+  /* The shorthand above drops the browser's own blend; without this the page dims mid-fade. */
+  mix-blend-mode: plus-lighter;
 }
 
 :root.morphing::view-transition-new(root) {
   animation: morph-in var(--dur-short) var(--ease) both;
+  mix-blend-mode: plus-lighter;
 }
 
 @media (prefers-reduced-motion: reduce) {

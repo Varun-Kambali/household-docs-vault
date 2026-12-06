@@ -20,3 +20,12 @@ test('reduced motion also stops the page-wide fade that a morph adds', () => {
   expect(block).toContain(':root.morphing::view-transition-old(root)')
   expect(block).toContain(':root.morphing::view-transition-new(root)')
 })
+
+test('the morph keeps the browser blend for the page cross-fade, so the page does not dim', () => {
+  for (const pseudo of ['old', 'new'])
+    expect(css).toMatch(
+      new RegExp(
+        `:root\\.morphing::view-transition-${pseudo}\\(root\\) \\{[^}]*mix-blend-mode: plus-lighter`,
+      ),
+    )
+})
