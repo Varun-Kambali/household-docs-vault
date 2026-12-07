@@ -148,6 +148,33 @@ jobs:
       - run: npm run a11y
         env:
           PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+  # The phone scenario flows (web/e2e): a Galaxy S24 on Chromium and an iPhone 15 on WebKit,
+  # against the fixture API and the dev app on a synthetic vault with the stand-in reader.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          enable-cache: true
+      - run: uv sync
+        working-directory: .
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+      - run: npx playwright install --with-deps --only-shell chromium webkit
+      - run: npm run e2e
+        env:
+          CI: "true"
   secrets-scan:
     runs-on: ubuntu-latest
     timeout-minutes: 5

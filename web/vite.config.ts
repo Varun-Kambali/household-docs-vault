@@ -27,6 +27,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // The Playwright specs in e2e/ run under `npm run e2e`, not here.
+    include: ['src/**/*.test.{ts,tsx}'],
     restoreMocks: true,
     unstubGlobals: true,
     setupFiles: ['./src/test/setup.ts'],
