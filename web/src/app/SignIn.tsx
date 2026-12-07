@@ -11,12 +11,16 @@ import { usePageTitle } from '../common/usePageTitle.ts'
 import { Mark } from './Mark.tsx'
 import { signIn } from './useSession.ts'
 
+// The value the password manager files the household password under.
+const HOUSEHOLD_NAME = 'Arca household'
+
 export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   usePageTitle('Sign in')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [waiting, setWaiting] = useState(false)
+  const [shown, setShown] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const inputId = useId()
@@ -61,23 +65,48 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
           <span className="wordmark">Arca</span>
         </div>
         <h1>Sign in</h1>
+        {/* For the browser's password manager only: one fixed, non-secret name, so the shared
+            household password is saved and filled. Out of the tab order and the accessibility
+            tree, and never sent: only the password goes to the API. */}
+        <input
+          className="visually-hidden"
+          type="text"
+          name="username"
+          autoComplete="username"
+          value={HOUSEHOLD_NAME}
+          readOnly
+          tabIndex={-1}
+          aria-hidden="true"
+        />
         <div className="field-row">
           <label htmlFor={inputId}>Household password</label>
-          <input
-            id={inputId}
-            ref={field}
-            className="prompt"
-            type="password"
-            name="password"
-            autoComplete="current-password"
-            enterKeyHint="go"
-            spellCheck={false}
-            required
-            aria-invalid={problem !== null && !waiting}
-            aria-describedby={problem === null ? undefined : problemId}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
+          <div className="signin-control">
+            <input
+              id={inputId}
+              ref={field}
+              className="prompt"
+              type={shown ? 'text' : 'password'}
+              autoCapitalize="none"
+              autoCorrect="off"
+              name="password"
+              autoComplete="current-password"
+              enterKeyHint="go"
+              spellCheck={false}
+              required
+              aria-invalid={problem !== null && !waiting}
+              aria-describedby={problem === null ? undefined : problemId}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            <button
+              type="button"
+              className="button signin-reveal"
+              aria-pressed={shown}
+              onClick={() => setShown((was) => !was)}
+            >
+              Show password
+            </button>
+          </div>
         </div>
         <div id={problemId} role="alert" className="signin-problem">
           {problem !== null && (

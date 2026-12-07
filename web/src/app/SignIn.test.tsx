@@ -25,13 +25,13 @@ describe('the sign-in screen', () => {
   test('one password field, 16 px class, autocomplete current-password, no hint text', () => {
     loadStyles()
     render(<SignIn onSignedIn={() => undefined} />)
-    expect(screen.getAllByLabelText(/password/i)).toHaveLength(1)
+    expect(document.querySelectorAll('input[type=password]')).toHaveLength(1)
     const input = field()
     expect(input).toHaveAttribute('type', 'password')
     expect(input).toHaveAttribute('autocomplete', 'current-password')
     // .prompt is the text field class the phone rule raises to 16 px, with the 44 px hit target.
     expect(input).toHaveClass('prompt')
-    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(document.querySelectorAll('button[type=submit]')).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument()
     // No hint about the password (NIST, D-034): nothing but the label, the field and the button.
@@ -93,5 +93,39 @@ describe('the sign-in screen', () => {
     await act(() => vi.advanceTimersByTimeAsync(1_100))
     expect(button).toBeEnabled()
     expect(field()).toHaveValue(PASSWORD)
+  })
+
+  test('Show password switches the field between password and text, and says which', async () => {
+    const user = userEvent.setup()
+    render(<SignIn onSignedIn={() => undefined} />)
+    const toggle = screen.getByRole('button', { name: 'Show password' })
+    expect(toggle).toHaveAttribute('type', 'button')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(field()).toHaveAttribute('type', 'password')
+    await user.type(field(), PASSWORD)
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(field()).toHaveAttribute('type', 'text')
+    expect(field()).toHaveValue(PASSWORD)
+    await user.click(toggle)
+    expect(field()).toHaveAttribute('type', 'password')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  test('a hidden username lets the password manager file the household password, and is never sent', async () => {
+    const user = userEvent.setup()
+    const { calls } = stubApi((call) =>
+      call.method === 'POST' ? { body: { device: { id: 'd' } } } : undefined,
+    )
+    render(<SignIn onSignedIn={() => undefined} />)
+    const name = document.querySelector<HTMLInputElement>('input[autocomplete="username"]')!
+    expect(name).toHaveValue('Arca household')
+    expect(name).toHaveAttribute('aria-hidden', 'true')
+    expect(name).toHaveAttribute('tabindex', '-1')
+    expect(name).toHaveAttribute('readonly')
+    expect(screen.queryByRole('textbox')).toBeNull()
+    await user.type(field(), `${PASSWORD}{Enter}`)
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]?.body).toEqual({ password: PASSWORD })
   })
 })
