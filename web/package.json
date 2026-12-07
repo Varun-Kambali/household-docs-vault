@@ -20,7 +20,7 @@
     "types:check": "node scripts/generate-types.ts --check",
     "a11y": "node scripts/a11y.ts",
     "fixture-api": "node scripts/fixture-api.ts",
-    "e2e": "playwright test"
+    "e2e": "npm run build && playwright test"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
