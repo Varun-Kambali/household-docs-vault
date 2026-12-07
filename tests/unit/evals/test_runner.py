@@ -14,7 +14,7 @@ from evals.runner import (
     write_summary,
 )
 from household_vault.leakscan import scan_text
-from tests.fakes import EVAL_V1
+from tests.fakes import EVAL_V1, smoke_vectors_read
 
 
 def break_one_recording(folder: Path) -> None:
@@ -267,7 +267,7 @@ def _smoke_copy(tmp_path: Path) -> Path:
 
     folder = tmp_path / "smoke"
     shutil.copytree(SMOKE_DIR, folder)
-    victim = next(folder.glob("*.npy"))
+    victim = folder / smoke_vectors_read()[0]  # one the run reads, whatever order glob lists
     victim.unlink()
     return folder
 

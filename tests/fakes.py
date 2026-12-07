@@ -337,3 +337,35 @@ class FakePromptReader:
         if isinstance(answer, str):
             return answer
         return answer[min(self.prompts.count(prompt), len(answer)) - 1]
+
+
+@lru_cache(maxsize=1)
+def smoke_vectors_read() -> tuple[str, ...]:
+    """File names of the committed smoke vectors that one smoke run actually loads, sorted.
+
+    The folder also held vectors no run read, so "the first file the filesystem lists" is not a
+    safe vector to delete: on some runners it was one of those and nothing went missing. Deleting
+    the first name from this list always breaks the run."""
+    import contextlib
+    import io
+    from unittest import mock
+
+    from evals import search_eval
+    from evals.runner import main
+
+    loaded: set[str] = set()
+    real_get = search_eval.RecordedEmbedder._get
+
+    def spy(self: Any, key: str) -> Any:
+        found = real_get(self, key)
+        if found is not None and self.folder == search_eval.SMOKE_DIR:
+            loaded.add(f"{key}.npy")
+        return found
+
+    with (
+        mock.patch.object(search_eval.RecordedEmbedder, "_get", spy),
+        contextlib.redirect_stdout(io.StringIO()),
+    ):
+        code = main(["smoke", "--search-recordings", str(search_eval.SMOKE_DIR)])
+    assert code == 0, "the committed smoke recordings must pass before a test breaks one"
+    return tuple(sorted(loaded))
