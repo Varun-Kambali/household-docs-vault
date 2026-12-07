@@ -12,6 +12,7 @@ export type Route =
   | { name: 'inbox' }
   | { name: 'coming' }
   | { name: 'home' }
+  | { name: 'devices' }
   | { name: 'person'; id: string }
   // `sort` is the area page's own order; newest is the default and is left out of the address.
   | { name: 'area'; area: AreaId; list?: ListQuery; sort?: AreaSort }
@@ -47,6 +48,7 @@ export function parseRoute(pathname: string, search: string): Route {
     return { name: 'person', id: decoded(tail) }
   }
   if (parts.length === 1 && head === 'inbox') return { name: 'inbox' }
+  if (parts.length === 1 && head === 'devices') return { name: 'devices' }
   if (parts.length === 1 && head === 'coming-up') return { name: 'coming' }
   // What we have became the person page.
   if (head === 'what-we-have' && parts.length === 1) return { name: 'redirect', to: '/' }
@@ -90,6 +92,8 @@ export function hrefFor(route: Route): string {
       return `/people/${encodeURIComponent(route.id)}`
     case 'inbox':
       return '/inbox'
+    case 'devices':
+      return '/devices'
     case 'coming':
       return '/coming-up'
     case 'area': {

@@ -15,6 +15,7 @@ import {
   waitingItem,
 } from '../test/api.ts'
 import { AREAS } from './areas.ts'
+import { resetSession } from './useSession.ts'
 
 // One paper in every area, for the whole vault; an area's own list, asked with an area in the
 // query, comes back empty.
@@ -82,7 +83,10 @@ function open(path: string): void {
   window.history.replaceState(null, '', path)
 }
 
-beforeEach(() => answerWith(0))
+beforeEach(() => {
+  resetSession()
+  answerWith(0)
+})
 afterEach(() => open('/'))
 
 describe('the shell', () => {
@@ -782,5 +786,58 @@ describe('the window', () => {
     const before = reads()
     await user.click(screen.getByRole('button', { name: 'File it' }))
     await vi.waitFor(() => expect(reads()).toBe(before + 1))
+  })
+})
+
+describe('signing in', () => {
+  const PHONE = {
+    id: 'd-phone',
+    name: 'Android phone',
+    platform: 'android',
+    last_used: '2026-12-07T09:00:00Z',
+    this_device: true,
+  }
+
+  test('a refusal with the sign-in sentence shows the sign-in screen, and signing in brings the same screen back', async () => {
+    let signedIn = false
+    stubApi((call) => {
+      if (call.method === 'POST' && call.path === '/v1/session') {
+        signedIn = true
+        return { body: { device: PHONE } }
+      }
+      if (!signedIn) return { status: 401, body: { detail: 'Sign in to use Arca.' } }
+      if (call.path === '/v1/session') return { body: { kind: 'tailnet', device: PHONE } }
+      if (call.path === '/v1/search/list') return { body: listOut({ rows: [] }) }
+      return homeReply(call) ?? { body: [] }
+    })
+    open('/area/insurance')
+    const user = userEvent.setup()
+    render(<App />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Vault' })).not.toBeInTheDocument()
+    await user.type(
+      screen.getByLabelText('Household password'),
+      'synthetic-household-password{Enter}',
+    )
+    expect(await screen.findByRole('navigation', { name: 'Vault' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/area/insurance')
+  })
+
+  test('the sidebar offers Signed-in devices once the session is known, and it opens the list', async () => {
+    stubApi((call) => {
+      if (call.path === '/v1/session') return { body: { kind: 'tailnet', device: PHONE } }
+      if (call.path === '/v1/devices') return { body: [PHONE] }
+      return homeReply(call) ?? { body: [] }
+    })
+    open('/')
+    const user = userEvent.setup()
+    render(<App />)
+    const nav = screen.getByRole('navigation', { name: 'Vault' })
+    await user.click(await within(nav).findByRole('link', { name: 'Signed-in devices' }))
+    expect(window.location.pathname).toBe('/devices')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Signed-in devices' }),
+    ).toBeInTheDocument()
+    expect(document.title).toBe('Signed-in devices - Arca')
   })
 })

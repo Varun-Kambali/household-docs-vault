@@ -55,6 +55,7 @@ export function Sidebar({
   countsRound,
   counts: given,
   inert = false,
+  showDevices = false,
 }: {
   route: Route
   // Each person by id, read once by the app (the people list is not read again here).
@@ -72,6 +73,9 @@ export function Sidebar({
   counts?: Counts | null
   // Out of reach of the keyboard and the pointer while the palette is open over it.
   inert?: boolean
+  // The signed-in devices entry, once the session says who is asking (a vault with no answer
+  // from the session route shows none).
+  showDevices?: boolean
 }) {
   const own = useCounts(countsRound, given === undefined)
   const counts = given === undefined ? own : given
@@ -216,6 +220,23 @@ export function Sidebar({
           onGo={onClose}
           control={control}
         />
+
+        {showDevices && (
+          <ul className="side-foot">
+            <li>
+              <Row
+                href={hrefFor({ name: 'devices' })}
+                current={route.name === 'devices'}
+                onGo={onClose}
+              >
+                <Lead>
+                  <Icon name="phone" />
+                </Lead>
+                <span className="label">Signed-in devices</span>
+              </Row>
+            </li>
+          </ul>
+        )}
       </div>
     </nav>
   )

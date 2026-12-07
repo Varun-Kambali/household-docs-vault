@@ -89,9 +89,10 @@ async function sidewaysOverflow(config: Config, executablePath: string): Promise
           await page.evaluateOnNewDocument(pinWeekday, WEEKDAYS.indexOf(weekday))
         await page.goto(screen.url, { waitUntil: 'networkidle0', timeout: SETTLE_MS })
         await page.waitForSelector('#main h1', { visible: true, timeout: SETTLE_MS })
-        await page.waitForSelector('.window-main', { timeout: SETTLE_MS })
+        // The window scrolls inside `.window-main`; the sign-in screen has no window, only itself.
+        await page.waitForSelector('.window-main, .signin', { timeout: SETTLE_MS })
         const [scroll, client] = (await page.evaluate(
-          "(() => { const e = document.querySelector('.window-main'); return [e.scrollWidth, e.clientWidth] })()",
+          "(() => { const e = document.querySelector('.window-main, .signin'); return [e.scrollWidth, e.clientWidth] })()",
         )) as [number, number]
         if (scroll > client) wide.push(`${screen.url} is ${scroll}px wide in a ${client}px window`)
       } finally {

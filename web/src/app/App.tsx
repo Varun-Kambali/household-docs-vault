@@ -12,6 +12,7 @@ import { navigate, useRoute } from './location.ts'
 import {
   AreaScreen,
   ComingScreen,
+  DevicesScreen,
   DocScreen,
   HomeScreen,
   InboxScreen,
@@ -23,13 +24,23 @@ import { useComingCount } from './useComingCount.ts'
 import { useCounts } from './useCounts.ts'
 import { useInboxCount } from './useInboxCount.ts'
 import { useScrolled } from './useScrolled.ts'
+import { SignIn } from './SignIn.tsx'
+import { useSession } from './useSession.ts'
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
+// The window, or the sign-in screen when the sign-in gate has refused a request. The address stays
+// as it was while the sign-in screen is up, so signing in brings the same screen back.
 export function App() {
+  const session = useSession()
+  if (session.needsSignIn) return <SignIn onSignedIn={() => undefined} />
+  return <Shell showDevices={session.kind !== 'unknown'} />
+}
+
+function Shell({ showDevices }: { showDevices: boolean }) {
   const route = useRoute()
   const marks = usePersonMarks()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -165,9 +176,11 @@ export function App() {
             : 'Coming up'
           : route.name === 'area'
             ? (AREAS.find((area) => area.id === route.area)?.label ?? route.area)
-            : route.name === 'notfound'
-              ? 'Page not found'
-              : null,
+            : route.name === 'devices'
+              ? 'Signed-in devices'
+              : route.name === 'notfound'
+                ? 'Page not found'
+                : null,
   )
   // The small title in the toolbar, once the screen's own title has scrolled away.
   const toolbarTitle =
@@ -187,7 +200,9 @@ export function App() {
                 ? 'Search'
                 : route.name === 'doc'
                   ? 'Document'
-                  : 'Arca'
+                  : route.name === 'devices'
+                    ? 'Signed-in devices'
+                    : 'Arca'
 
   return (
     <div className="shell">
@@ -205,6 +220,7 @@ export function App() {
         countsRound={countsRound}
         counts={counts}
         inert={paletteOpen}
+        showDevices={showDevices}
       />
       {menuOpen && <div className="scrim" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
       <div className="window-main" ref={scroller} inert={menuOpen || paletteOpen}>
@@ -230,6 +246,7 @@ export function App() {
             {route.name === 'doc' && (
               <DocScreen id={route.id} page={route.page} lines={route.lines} field={route.field} />
             )}
+            {route.name === 'devices' && <DevicesScreen />}
             {route.name === 'notfound' && <NotFoundScreen />}
           </main>
         </DueRefresh.Provider>

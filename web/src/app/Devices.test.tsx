@@ -1,0 +1,199 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import type { DeviceOut } from '../api/types.ts'
+import { stubApi, type Call } from '../test/api.ts'
+import { Devices } from './Devices.tsx'
+import { resetSession } from './useSession.ts'
+
+const NOW = new Date('2026-12-07T12:00:00Z')
+const THIS: DeviceOut = {
+  id: 'd-this',
+  name: 'Android phone',
+  platform: 'android',
+  last_used: '2026-12-07T09:00:00Z',
+  this_device: true,
+}
+const OTHER: DeviceOut = {
+  id: 'd-other',
+  name: 'iPhone',
+  platform: 'iphone',
+  last_used: '2026-12-01T09:00:00Z',
+  this_device: false,
+}
+
+function serve(kind: 'mac' | 'tailnet', devices: DeviceOut[]) {
+  let list = devices
+  return stubApi((call: Call) => {
+    if (call.path === '/v1/session') return { body: { kind, device: kind === 'mac' ? null : THIS } }
+    if (call.method === 'GET' && call.path === '/v1/devices') return { body: list }
+    if (call.method === 'DELETE' && call.path.startsWith('/v1/devices/')) {
+      list = list.filter((d) => `/v1/devices/${d.id}` !== call.path)
+      return { status: 204 }
+    }
+    if (call.method === 'PATCH') {
+      const id = call.path.split('/').at(-1)
+      const name = (call.body as { name: string }).name
+      list = list.map((d) => (d.id === id ? { ...d, name } : d))
+      return { body: list.find((d) => d.id === id) }
+    }
+    return undefined
+  })
+}
+
+beforeEach(() => {
+  resetSession()
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('the signed-in devices list', () => {
+  test('lists devices with last use, marks this device, signs another out after a confirm', async () => {
+    const user = userEvent.setup()
+    const { calls } = serve('tailnet', [THIS, OTHER])
+    render(<Devices />)
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Signed-in devices' }),
+    ).toBeVisible()
+    const rows = await screen.findAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(within(rows[0]!).getByText('Android phone')).toBeVisible()
+    expect(within(rows[0]!).getByText('This device')).toBeVisible()
+    expect(within(rows[0]!).getByText(/Last used today/)).toBeVisible()
+    expect(within(rows[1]!).queryByText('This device')).toBeNull()
+    expect(within(rows[1]!).getByText(/Last used 1 Dec 2026/)).toBeVisible()
+
+    await user.click(within(rows[1]!).getByRole('button', { name: 'Sign out iPhone' }))
+    // Nothing is ended until the confirm.
+    const dialog = await screen.findByRole('dialog')
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await user.click(within(dialog).getByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
+    expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual([
+      '/v1/devices/d-other',
+    ])
+  })
+
+  test('keeping a device in the confirm ends nothing', async () => {
+    const user = userEvent.setup()
+    const { calls } = serve('tailnet', [THIS, OTHER])
+    render(<Devices />)
+    await user.click(await screen.findByRole('button', { name: 'Sign out iPhone' }))
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Keep signed in' }),
+    )
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  test('on the Mac (kind mac) the list shows but there is no Sign out for the Mac', async () => {
+    const mac: DeviceOut = {
+      id: 'mac',
+      name: 'This Mac',
+      platform: 'mac',
+      last_used: '2026-12-07T10:00:00Z',
+      this_device: true,
+    }
+    serve('mac', [mac, OTHER])
+    render(<Devices />)
+    const rows = await screen.findAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(within(rows[0]!).getByText('This Mac')).toBeVisible()
+    expect(within(rows[0]!).queryByRole('button', { name: /Sign out/ })).toBeNull()
+    // The Mac can still end a phone's session.
+    expect(within(rows[1]!).getByRole('button', { name: 'Sign out iPhone' })).toBeVisible()
+  })
+
+  test('renames a device', async () => {
+    const user = userEvent.setup()
+    serve('tailnet', [THIS, OTHER])
+    render(<Devices />)
+    await user.click(await screen.findByRole('button', { name: 'Rename iPhone' }))
+    const box = screen.getByLabelText('Name of this device')
+    await user.clear(box)
+    await user.type(box, 'Rohan iPhone{Enter}')
+    expect(await screen.findByText('Rohan iPhone')).toBeVisible()
+    expect(screen.queryByLabelText('Name of this device')).toBeNull()
+  })
+
+  test('shows the server sentence when the list cannot be read', async () => {
+    stubApi((call) =>
+      call.path === '/v1/devices'
+        ? { status: 500, body: { detail: 'This could not be read.' } }
+        : undefined,
+    )
+    render(<Devices />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('This could not be read.')
+  })
+
+  test('Escape or Cancel leaves the name as it was and the keyboard on Rename', async () => {
+    const user = userEvent.setup()
+    const { calls } = serve('tailnet', [THIS, OTHER])
+    render(<Devices />)
+    await user.click(await screen.findByRole('button', { name: 'Rename iPhone' }))
+    await user.type(screen.getByLabelText('Name of this device'), ' two{Escape}')
+    expect(screen.queryByLabelText('Name of this device')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Rename iPhone' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Rename iPhone' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByText('iPhone')).toBeVisible()
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+  })
+
+  test('a refused rename shows the server sentence and keeps the box open', async () => {
+    const user = userEvent.setup()
+    stubApi((call) => {
+      if (call.path === '/v1/devices' && call.method === 'GET') return { body: [THIS, OTHER] }
+      if (call.method === 'PATCH')
+        return { status: 422, body: { detail: 'a device name is 1 to 60 characters' } }
+      return undefined
+    })
+    render(<Devices />)
+    await user.click(await screen.findByRole('button', { name: 'Rename iPhone' }))
+    await user.click(screen.getByRole('button', { name: 'Save name' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('a device name is 1 to 60')
+    expect(screen.getByLabelText('Name of this device')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Save name' })).toBeEnabled()
+  })
+
+  test('signing out this device ends the session without asking', async () => {
+    const user = userEvent.setup()
+    const { calls } = serve('tailnet', [THIS, OTHER])
+    render(<Devices />)
+    await user.click(await screen.findByRole('button', { name: 'Sign out Android phone' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === 'DELETE' && c.path === '/v1/session')).toBe(true),
+    )
+  })
+
+  test('a refused sign-out shows the server sentence in the confirm', async () => {
+    const user = userEvent.setup()
+    stubApi((call) => {
+      if (call.path === '/v1/devices' && call.method === 'GET') return { body: [THIS, OTHER] }
+      if (call.method === 'DELETE')
+        return { status: 404, body: { detail: 'That device is not known.' } }
+      return undefined
+    })
+    render(<Devices />)
+    await user.click(await screen.findByRole('button', { name: 'Sign out iPhone' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Sign out' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('That device is not known.')
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  test('says yesterday, and does not guess at a time it cannot read', async () => {
+    serve('tailnet', [
+      { ...THIS, last_used: '2026-12-06T10:00:00Z' },
+      { ...OTHER, last_used: 'not a time' },
+    ])
+    render(<Devices />)
+    expect(await screen.findByText('Last used yesterday')).toBeVisible()
+    expect(screen.getByText('Last used at a time that cannot be read')).toBeVisible()
+  })
+})

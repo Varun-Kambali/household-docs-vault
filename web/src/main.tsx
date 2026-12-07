@@ -21,6 +21,7 @@ import './styles/person.css'
 import './styles/home.css'
 import './styles/person-page.css'
 import './styles/area.css'
+import './styles/signin.css'
 
 applyStoredTheme()
 const root = document.getElementById('root')

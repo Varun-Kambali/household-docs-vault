@@ -14,12 +14,42 @@ export class ApiError extends Error {
   readonly status: number
   // The rest of the refusal's body (a partly refused answer-many lists `answered` and `refused`).
   readonly body: Record<string, unknown>
+  // Seconds the API asked the caller to wait (its Retry-After header on a 429), else null.
+  readonly retryAfter: number | null
 
-  constructor(message: string, status: number, body: Record<string, unknown> = {}) {
+  constructor(
+    message: string,
+    status: number,
+    body: Record<string, unknown> = {},
+    retryAfter: number | null = null,
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.body = body
+    this.retryAfter = retryAfter
+  }
+}
+
+// What the sign-in gate says to a request without a session (access/gate.py, SIGN_IN).
+const SIGN_IN = 'Sign in to use Arca.'
+
+// A refusal that means "sign in first": the session is gone, or was never there.
+export class SignInNeeded extends ApiError {
+  constructor(message: string, body: Record<string, unknown> = {}) {
+    super(message, 401, body)
+    this.name = 'SignInNeeded'
+  }
+}
+
+const signInListeners = new Set<() => void>()
+
+// Told whenever any request is refused with the sign-in sentence, so the shell can ask for the
+// password wherever in the app the session ended. Returns the way to stop listening.
+export function onSignInNeeded(listener: () => void): () => void {
+  signInListeners.add(listener)
+  return () => {
+    signInListeners.delete(listener)
   }
 }
 
@@ -64,7 +94,18 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     const { detail, ...rest } = body ?? {}
     const read =
       (init.method ?? 'GET').toUpperCase() === 'GET' || READ_POSTS.has(path.split('?')[0]!)
-    throw new ApiError(sentence(detail, read), response.status, rest)
+    const message = sentence(detail, read)
+    if (response.status === 401 && detail === SIGN_IN) {
+      for (const listener of [...signInListeners]) listener()
+      throw new SignInNeeded(message, rest)
+    }
+    const wait = Number(response.headers.get('Retry-After'))
+    throw new ApiError(
+      message,
+      response.status,
+      rest,
+      response.status === 429 && Number.isFinite(wait) && wait > 0 ? wait : null,
+    )
   }
   // 204: the request worked and there is nothing to read (Show in folder).
   if (response.status === 204) return undefined as T

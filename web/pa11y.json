@@ -1123,6 +1123,156 @@
         "wait for element .pal to be visible",
         "wait for element .pal input to be visible"
       ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/signedout?to=%2F&view=desktop&screen=signin",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element input[name=password] to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/signedout?to=%2F&view=phone&screen=signin",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element input[name=password] to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/signedout?to=%2F&view=desktop&screen=signin-wrong",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "set field input[name=password] to not-the-password",
+        "click element button[type=submit]",
+        "wait for element .signin-problem svg to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/signedout?to=%2F&view=phone&screen=signin-wrong",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "set field input[name=password] to not-the-password",
+        "click element button[type=submit]",
+        "wait for element .signin-problem svg to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/limited?to=%2F&view=desktop&screen=signin-wait",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "set field input[name=password] to synthetic-guess",
+        "click element button[type=submit]",
+        "wait for element .signin-problem svg to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/limited?to=%2F&view=phone&screen=signin-wait",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "set field input[name=password] to synthetic-guess",
+        "click element button[type=submit]",
+        "wait for element .signin-problem svg to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/tailnet?to=%2Fdevices&view=desktop&screen=devices",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .device to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/tailnet?to=%2Fdevices&view=phone&screen=devices",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .device to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/mac?to=%2Fdevices&view=desktop&screen=devices-mac",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .device to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/mac?to=%2Fdevices&view=phone&screen=devices-mac",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .device to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/tailnet?to=%2Fdevices&view=desktop&screen=devices-confirm",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .device to be visible",
+        "click element button[aria-label='Sign out iPhone']",
+        "wait for element dialog[open] to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/tailnet?to=%2Fdevices&view=phone&screen=devices-confirm",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .device to be visible",
+        "click element button[aria-label='Sign out iPhone']",
+        "wait for element dialog[open] to be visible"
+      ]
     }
   ]
 }
