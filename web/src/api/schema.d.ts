@@ -69,6 +69,41 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/devices': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Devices */
+    get: operations['devices_v1_devices_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/devices/{device_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** End Device */
+    delete: operations['end_device_v1_devices__device_id__delete']
+    options?: never
+    head?: never
+    /** Rename */
+    patch: operations['rename_v1_devices__device_id__patch']
+    trace?: never
+  }
   '/v1/documents/{doc_id}': {
     parameters: {
       query?: never
@@ -597,6 +632,25 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/session': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Session Status */
+    get: operations['session_status_v1_session_get']
+    put?: never
+    /** Sign In */
+    post: operations['sign_in_v1_session_post']
+    /** Sign Out */
+    delete: operations['sign_out_v1_session_delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/settings/checklist': {
     parameters: {
       query?: never
@@ -791,6 +845,28 @@ export interface components {
       end?: string | null
       /** Start */
       start?: string | null
+    }
+    /**
+     * DeviceOut
+     * @description A device as the list shows it. The tailnet login is never part of it.
+     */
+    DeviceOut: {
+      /** Id */
+      id: string
+      /**
+       * Last Used
+       * Format: date-time
+       */
+      last_used: string
+      /** Name */
+      name: string
+      /**
+       * Platform
+       * @enum {string}
+       */
+      platform: 'android' | 'iphone' | 'mac' | 'other'
+      /** This Device */
+      this_device: boolean
     }
     /**
      * DocType
@@ -1274,6 +1350,11 @@ export interface components {
         [key: string]: components['schemas']['LeadIn'][]
       }
     }
+    /** RenameIn */
+    RenameIn: {
+      /** Name */
+      name: string
+    }
     /** RowOut */
     RowOut: {
       /** Area */
@@ -1354,6 +1435,24 @@ export interface components {
       parts: components['schemas']['PartOut'][]
       /** Text */
       text: string
+    }
+    /** SessionOut */
+    SessionOut: {
+      device: components['schemas']['DeviceOut']
+    }
+    /** SessionStatusOut */
+    SessionStatusOut: {
+      device: components['schemas']['DeviceOut'] | null
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'mac' | 'tailnet'
+    }
+    /** SignInIn */
+    SignInIn: {
+      /** Password */
+      password: string
     }
     /** SnoozeIn */
     SnoozeIn: {
@@ -1551,6 +1650,90 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ComingUpOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  devices_v1_devices_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DeviceOut'][]
+        }
+      }
+    }
+  }
+  end_device_v1_devices__device_id__delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        device_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  rename_v1_devices__device_id__patch: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        device_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RenameIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DeviceOut']
         }
       }
       /** @description Validation Error */
@@ -2530,6 +2713,77 @@ export interface operations {
         content: {
           'application/json': components['schemas']['HTTPValidationError']
         }
+      }
+    }
+  }
+  session_status_v1_session_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SessionStatusOut']
+        }
+      }
+    }
+  }
+  sign_in_v1_session_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SignInIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SessionOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  sign_out_v1_session_delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
     }
   }

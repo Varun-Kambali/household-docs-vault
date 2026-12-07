@@ -69,6 +69,9 @@ def no_real_commands(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 MASTER_PASSWORD = "synthetic-master-password"
+HOUSEHOLD_PASSWORD = "synthetic-household-password"
+WRONG_PASSWORD_GUESS = HOUSEHOLD_PASSWORD + "-wrong-guess"
+NEW_HOUSEHOLD_PASSWORD = HOUSEHOLD_PASSWORD + "-replacement"
 
 SPIKE_DIR = Path(__file__).resolve().parents[1] / "evals" / "datasets" / "spike-v0"
 
@@ -691,3 +694,28 @@ def invoice_number(search_world: SearchWorld) -> str:
     """The invoice number printed on the LG refrigerator invoice."""
     doc = next(d for d in search_world.truth.values() if d.doc_id == "tax_invoice-1-photo")
     return str(doc.fields["invoice_number"])
+
+
+@pytest.fixture(autouse=True)
+def no_real_tailscale(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real `tailscale` command never runs in a test: a lookup finds no tailnet name."""
+    from household_vault.access import tailnet
+    from household_vault.agent import Result
+
+    monkeypatch.setattr(tailnet, "run_tailscale", lambda argv: Result(1, "not in a test"))
+
+
+@pytest.fixture
+def fast_hashing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hash with the least Argon2 work, so a sign-in does not cost half a second in a test.
+    `PARAMS` itself is left alone: the floor test reads the real ones."""
+    from argon2 import PasswordHasher
+
+    from household_vault.access import password
+
+    monkeypatch.setattr(
+        password, "_HASHER", PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+    )
+    password._dummy_hash.cache_clear()
+    yield
+    password._dummy_hash.cache_clear()

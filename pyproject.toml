@@ -24,6 +24,7 @@ dependencies = [
     "python-multipart>=0.0.34",
     "numpy",
     "reportlab>=5.1.0",
+    "argon2-cffi>=25.1.0",
 ]
 
 [project.scripts]

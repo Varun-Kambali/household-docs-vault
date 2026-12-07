@@ -1263,6 +1263,7 @@ wheels = [
 name = "household-docs-vault"
 source = { editable = "." }
 dependencies = [
+    { name = "argon2-cffi" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "numpy" },
@@ -1327,6 +1328,7 @@ synth = [
 
 [package.metadata]
 requires-dist = [
+    { name = "argon2-cffi", specifier = ">=25.1.0" },
     { name = "fastapi", specifier = ">=0.163.2" },
     { name = "httpx" },
     { name = "numpy" },

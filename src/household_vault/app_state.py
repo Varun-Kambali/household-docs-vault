@@ -10,8 +10,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from household_vault.access import tailnet
+from household_vault.access.sessions import SessionStore
+from household_vault.access.throttle import FailedSignIns
 from household_vault.actions import Actions
 from household_vault.activity import Activity
+from household_vault.agent import Runner
 from household_vault.config import Settings
 from household_vault.db import Store, connect, migrate
 from household_vault.filing.filer import Filer
@@ -63,6 +67,9 @@ class AppState:
     searcher: Searcher
     prompt_reader: PromptReader | None  # None: no model reads prompts (the reading is off)
     revealer: Revealer
+    sessions: SessionStore
+    throttle: FailedSignIns
+    tailnet_host: str | None  # this Mac's tailnet name; None: tailnet requests are refused
 
 
 def build_app_state(
@@ -73,6 +80,7 @@ def build_app_state(
     prompt_reader: PromptReader | None = None,
     revealer: Revealer | None = None,
     clock: Callable[[], datetime] | None = None,
+    tailscale_runner: Runner | None = None,
 ) -> AppState:
     """Make the folders, open and migrate the database, load the household file and wire the
     parts. There is one secrets gate, shared by the actions and the card intake. Passing
@@ -109,6 +117,12 @@ def build_app_state(
     worker = Worker(settings, vault, store, activity, chosen, filer, cards, now, vectors)
     actions = Actions(worker, filer, store, activity, household, gate)
     activity.backfill_csv()  # rows a failed CSV write left behind reach the vault log
+    ts_host = settings.ts_host.strip().rstrip(".").lower() if settings.ts_host else None
+    if ts_host is None and (tailscale_runner is not None or settings.reader == "mac"):
+        # Looked up once, now. The real command runs only for the real reader or a given runner.
+        ts_host = tailnet.tailnet_host(
+            tailscale_runner or tailnet.run_tailscale, str(settings.tailscale_cli or "tailscale")
+        )
     return AppState(
         settings,
         vault,
@@ -125,4 +139,7 @@ def build_app_state(
         searcher,
         prompt_reader,
         revealer or MacRevealer(),
+        SessionStore(store, now),
+        FailedSignIns(now),
+        ts_host,
     )

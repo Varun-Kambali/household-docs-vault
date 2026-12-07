@@ -38,10 +38,12 @@ _ENV_NAMES = {
     "host": "VAULT_HOST",
     "port": "VAULT_PORT",
     "drive_prefix": "VAULT_DRIVE_PREFIX",
+    "ts_host": "VAULT_TS_HOST",
+    "tailscale_cli": "VAULT_TAILSCALE_CLI",
 }
 _PATH_FIELDS = ("vault_root", "db_path", "household_path", "log_dir", "recordings_dir")
 # In app mode these come from the app's own folder, never from the environment.
-_APP_IGNORED = ("vault_root", "db_path", "household_path", "log_dir", "reader")
+_APP_IGNORED = ("vault_root", "db_path", "household_path", "log_dir", "reader", "tailscale_cli")
 
 
 class ConfigError(ValueError):
@@ -69,6 +71,10 @@ class Settings(BaseSettings):
     port: int = 8710
     # Where the vault folder sits in Drive on the web, shown beside a file so it can be found there.
     drive_prefix: str = "My Drive/Family Vault"
+    # This Mac's name on the tailnet. None: it is looked up from `tailscale status` at start.
+    ts_host: str | None = None
+    # The tailscale command, when it is not on the PATH. In app mode only config.toml sets it.
+    tailscale_cli: Path | None = None
     poll_seconds: float = 5.0
     settle_seconds: float = 10.0
 
@@ -149,6 +155,8 @@ def load_settings(
             "query_model",
             "port",
             "drive_prefix",
+            "ts_host",
+            "tailscale_cli",
         ):
             if key in data:
                 values[key] = data[key]

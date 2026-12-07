@@ -5,6 +5,7 @@ vault run [--app]              the API and the worker on the configured address
 vault process                  run the worker once over what is in Inbox and print counts
 vault emergency-sheet --out P  write the printable emergency sheet
 vault index --rebuild          index every filed document again for search
+vault password [--app]         set or replace the household password (signs every phone out)
 vault agent install|uninstall|status  the launch agent that runs the app at login
 vault dev-vault --from DIR     fill the synthetic Inbox from a dataset (development only)
 vault openapi                  print the API description (the web app's types come from it)
@@ -13,11 +14,12 @@ vault openapi                  print the API description (the web app's types co
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import re
 import sys
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import get_args
 
@@ -49,6 +51,9 @@ def _parser() -> argparse.ArgumentParser:
     index = sub.add_parser("index", help="manage the search index")
     index.add_argument("--rebuild", action="store_true", required=True, help="index it all again")
     index.add_argument("--app", action="store_true", help="use the real vault from the app config")
+
+    pw = sub.add_parser("password", help="set or replace the household password")
+    pw.add_argument("--app", action="store_true", help="use the real vault from the app config")
 
     agent = sub.add_parser("agent", help="the launch agent that runs the app at login")
     agent.add_argument("action", choices=["install", "uninstall", "status"])
@@ -102,6 +107,8 @@ def main(argv: list[str] | None = None) -> None:
         _emergency_sheet(args.out, args.app)
     elif args.command == "index":
         _index(args.app)
+    elif args.command == "password":
+        _password(args.app)
     elif args.command == "agent":
         _agent(args.action)
     elif args.command == "openapi":
@@ -176,6 +183,30 @@ def _index(app: bool) -> None:
         print(f"Embedded {count} documents into {total} vectors.")
     finally:
         conn.close()
+
+
+def _password(app: bool) -> None:
+    """Ask twice, keep only the Argon2 hash, and sign every phone out. It does not take the
+    one-app lock: the app keeps running and reads the new hash and the ended sessions at once."""
+    from household_vault.access.password import MIN_LENGTH, PASSWORD_KEY, hash_password
+    from household_vault.access.sessions import SessionStore
+    from household_vault.db import Store, connect, migrate
+
+    settings = _settings(app)
+    first = getpass.getpass("New household password: ")
+    if getpass.getpass("Again: ") != first:
+        raise _fail("The two passwords do not match. Nothing was changed.")
+    if len(first) < MIN_LENGTH:
+        raise _fail(f"The password needs at least {MIN_LENGTH} characters. Nothing was changed.")
+    conn = connect(settings.db_path, settings.vault_root)
+    try:
+        migrate(conn)
+        store = Store(conn)
+        store.set_setting(PASSWORD_KEY, hash_password(first))
+        SessionStore(store, lambda: datetime.now().astimezone()).end_all()
+    finally:
+        conn.close()
+    print("The household password is set. Every phone has to sign in again.")
 
 
 def _agent(action: str) -> None:

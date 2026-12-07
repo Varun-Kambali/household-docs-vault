@@ -30,8 +30,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from household_vault import __version__
+from household_vault.access.gate import SignInGate
 from household_vault.actions import AnswerError, PartlyAnswered
 from household_vault.activity import ActivityEntry
+from household_vault.api.access import add_access_routes, from_the_mac
 from household_vault.api.models import (
     ActivityOut,
     AnswerIn,
@@ -275,11 +277,17 @@ def create_app(
         redoc_url=None,
         openapi_url=None,
     )
-    if settings.host in ("localhost", "127.0.0.1", "::1"):
-        # A page on another site cannot reach this app through a name that points here.
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(_LOCAL_HOSTS))
-
+    # Starlette wraps the middleware added last outermost, so they are added innermost first. A
+    # request meets them in this order: BodyLimit, the host check, the sign-in gate, SameOrigin,
+    # then the app (ADR 0029). A name that is not ours is refused as such, never answered 401.
+    guard_hosts = settings.host in ("localhost", "127.0.0.1", "::1")
     app.add_middleware(SameOrigin)
+    app.add_middleware(SignInGate, state=state)
+    if guard_hosts:
+        # A page on another site cannot reach this app through a name that points here. The
+        # tailnet name is allowed too, when it is known: phones arrive under it.
+        hosts = list(_LOCAL_HOSTS) + ([state.tailnet_host] if state.tailnet_host else [])
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.add_middleware(BodyLimit, limit=_MAX_BODY_BYTES)
 
     # -- errors --------------------------------------------------------------------------------
@@ -481,6 +489,7 @@ def create_app(
     # -- routes --------------------------------------------------------------------------------
 
     # Registered on the app itself, so every route shows in `app.routes` for the card-photo check.
+    add_access_routes(app, state)
     add_search_routes(app, state)
     add_reminder_routes(app, state)
     add_summary_routes(app, state)
@@ -488,8 +497,10 @@ def create_app(
         app, state, known_document, known_item, lambda: _detail(423, CARD_PHOTO_PRIVATE)
     )
 
-    @app.get("/healthz")
-    def healthz() -> Health:
+    @app.get("/healthz", response_model=Health)
+    def healthz(request: Request) -> Response | Health:
+        if not from_the_mac(request):
+            return JSONResponse({"status": "ok"})  # through serve: nothing else about this Mac
         return Health(status="ok", version=__version__, reader=settings.reader)
 
     @app.get("/v1/activity")

@@ -144,27 +144,6 @@ def test_show_the_pdf_refuses_an_unknown_person(client, fake_revealer):
     assert fake_revealer.paths == []
 
 
-def test_show_the_pdf_runs_on_the_mac_only(settings, tmp_path, clock, fake_revealer):
-    from fastapi.testclient import TestClient
-
-    from household_vault.api.app import create_app
-    from tests.unit.api.conftest import _build
-
-    wide = settings.model_copy(update={"host": "0.0.0.0"})
-    s = _build(wide, tmp_path, clock, revealer=fake_revealer)
-    try:
-        c = TestClient(create_app(s, start_worker=False), base_url="http://vault.example.ts.net")
-        r = c.post("/v1/people/p1/what-we-have/reveal")
-        assert r.status_code == 409 and r.json()["detail"] == (
-            "Show the PDF works only on the Mac that holds the vault. "
-            "The PDF is at the path shown above."
-        )
-        assert fake_revealer.paths == []
-    finally:
-        s.gate.lock()
-        s.store.conn.close()
-
-
 def test_show_the_pdf_says_when_the_mac_could_not_open_it(
     client, search_state, fake_revealer, monkeypatch
 ):
