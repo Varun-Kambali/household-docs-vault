@@ -27,6 +27,8 @@ const devAppEnv = {
   VAULT_RECORDINGS: `${SYNTHETIC}/recordings`,
 }
 
+// reuseExistingServer is false on purpose: a server already on 4173, 8720 or 8443 (a browser-pane
+// preview, say) has other settings and maybe another branch's build, so a busy port fails loudly.
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -56,7 +58,7 @@ export default defineConfig({
       command: 'npm run build && npm run fixture-api',
       url: `http://127.0.0.1:${FIXTURE_PORT}/healthz`,
       timeout: 180_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
     },
     {
       name: 'dev app',
@@ -65,7 +67,7 @@ export default defineConfig({
       env: devAppEnv,
       url: `http://127.0.0.1:${DEV_APP_PORT}/healthz`,
       timeout: 60_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
     },
     {
       name: 'fake serve',
@@ -74,7 +76,7 @@ export default defineConfig({
       url: `https://127.0.0.1:${FAKE_SERVE_PORT}/healthz`,
       ignoreHTTPSErrors: true,
       timeout: 30_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
     },
   ],
 })
