@@ -1,6 +1,6 @@
 COV_MIN ?= 80
 
-.PHONY: web web-build web-test eval-search-val eval-search search-set setup visits spikes-setup finetune-setup lint test eval eval-val eval-smoke run vault docker
+.PHONY: web web-build web-test web-e2e eval-search-val eval-search search-set setup visits spikes-setup finetune-setup lint test eval eval-val eval-smoke run vault docker
 
 setup: web/node_modules
 	uv sync
@@ -81,6 +81,11 @@ web:
 
 web-test: web/node_modules
 	cd web && npm run lint && npm run format:check && npm run typecheck && npm run types:check && npm run test:coverage
+
+# The phone scenario flows (Playwright, headless): a Galaxy S24 on Chromium and an iPhone 15 on
+# WebKit. The browsers come from `cd web && npx playwright install --only-shell chromium webkit`.
+web-e2e: web/node_modules
+	cd web && npm run e2e
 
 run: web/dist/index.html
 	uv run vault run

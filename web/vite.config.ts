@@ -1,6 +1,5 @@
-/// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { fontPreload } from './src/build/fontPreload.ts'
 
 // The dev server sends API calls to `make run` on this machine, so the browser sees one origin
@@ -27,6 +26,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // The Playwright specs in e2e/ run under `npm run e2e`, not here.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
     restoreMocks: true,
     unstubGlobals: true,
     setupFiles: ['./src/test/setup.ts'],

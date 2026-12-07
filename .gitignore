@@ -24,3 +24,7 @@ finetune/data/
 finetune/out/
 # Doctor-visit audio: rendered by `make visits` from the committed scripts, never committed
 evals/datasets/visits-v0/audio/
+
+# Playwright output
+web/test-results/
+web/playwright-report/
