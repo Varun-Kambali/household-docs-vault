@@ -49,7 +49,7 @@ from household_vault.search.answer import Answer, NoAnswer
 from household_vault.search.query import Query, resolve
 from household_vault.search.retrieve import LineRef, Row
 from tests.conftest import add_doc
-from tests.fakes import FakeEmbedder, FakePromptReader
+from tests.fakes import FakeEmbedder, FakePromptReader, smoke_vectors_read
 
 HOUSEHOLD = load_household(EVAL_V1 / "household.json")
 
@@ -351,9 +351,14 @@ def test_search_smoke_fails_below_its_threshold(tmp_path, capsys):
 
 def test_search_smoke_fails_when_a_vector_recording_is_missing(tmp_path, capsys):
     folder = copy_smoke(tmp_path)
-    next(folder.glob("*.npy")).unlink()  # a document or a query vector, whichever lists first
+    (folder / smoke_vectors_read()[0]).unlink()  # a vector the smoke run reads, not glob order
     assert main(["smoke", "--search-recordings", str(folder)]) == 1
     assert "search" in capsys.readouterr().out
+
+
+def test_every_committed_smoke_vector_is_read_by_the_smoke_run():
+    held = sorted(p.name for p in SMOKE_DIR.glob("*.npy"))
+    assert held == list(smoke_vectors_read())  # a vector nothing reads is stale: delete it
 
 
 def test_search_smoke_fails_when_a_reading_is_missing(tmp_path, capsys):
