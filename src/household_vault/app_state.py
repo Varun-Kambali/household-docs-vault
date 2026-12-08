@@ -70,6 +70,7 @@ class AppState:
     sessions: SessionStore
     throttle: FailedSignIns
     tailnet_host: str | None  # this Mac's tailnet name; None: tailnet requests are refused
+    serve: tailnet.ServeWatch  # the latest `tailscale serve` check; the worker refreshes it
 
 
 def build_app_state(
@@ -114,15 +115,19 @@ def build_app_state(
     filer = Filer(vault, store, activity, household, now)
     gate = SecretsGate(vault, lambda: now().timestamp())
     cards = CardIntake(gate, vault, filer, activity, store, chosen, household)
-    worker = Worker(settings, vault, store, activity, chosen, filer, cards, now, vectors)
+    ts_cli = tailnet.find_tailscale(settings.tailscale_cli)
+    serve_run = tailscale_runner or tailnet.run_tailscale
+    serve = tailnet.ServeWatch(serve_run, settings.port, ts_cli)
+    # The real command runs only for the real reader or a given runner, as for the host lookup.
+    watching = tailscale_runner is not None or settings.reader == "mac"
+    watch = serve if watching else None
+    worker = Worker(settings, vault, store, activity, chosen, filer, cards, now, vectors, watch)
     actions = Actions(worker, filer, store, activity, household, gate)
     activity.backfill_csv()  # rows a failed CSV write left behind reach the vault log
     ts_host = settings.ts_host.strip().rstrip(".").lower() if settings.ts_host else None
     if ts_host is None and (tailscale_runner is not None or settings.reader == "mac"):
         # Looked up once, now. The real command runs only for the real reader or a given runner.
-        ts_host = tailnet.tailnet_host(
-            tailscale_runner or tailnet.run_tailscale, str(settings.tailscale_cli or "tailscale")
-        )
+        ts_host = tailnet.tailnet_host(tailscale_runner or tailnet.run_tailscale, ts_cli)
     return AppState(
         settings,
         vault,
@@ -142,4 +147,5 @@ def build_app_state(
         SessionStore(store, now),
         FailedSignIns(now),
         ts_host,
+        serve,
     )

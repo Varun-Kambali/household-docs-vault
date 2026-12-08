@@ -51,6 +51,10 @@ class SessionStatusOut(BaseModel):
     device: DeviceOut | None
 
 
+class ServeCheckOut(BaseModel):
+    state: Literal["ok", "missing", "no-tailscale"]
+
+
 class SignInIn(BaseModel):
     password: str = Field(max_length=1024)
 
@@ -166,3 +170,9 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
             return _detail(404, NO_DEVICE)
         state.sessions.end_device(device_id)
         return Response(status_code=204)
+
+    @app.get("/v1/serve-check", response_model=ServeCheckOut)
+    def serve_check(request: Request) -> Response | ServeCheckOut:
+        if not from_the_mac(request):  # a phone is told nothing about how the Mac is set up
+            return _detail(404, "Not found")
+        return ServeCheckOut(state=state.serve.state)

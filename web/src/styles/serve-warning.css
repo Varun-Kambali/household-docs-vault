@@ -1,0 +1,25 @@
+/* The one-line warning on the Mac when phones cannot reach Arca. It uses the answer status
+   (needs you to do something): amber ink on its soft fill, with an icon and words, never colour
+   alone. Every value is a token, and every rule starts at `.serve-warning`. */
+
+.serve-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-answer-soft);
+  color: var(--color-answer-ink);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
+}
+
+.serve-warning svg {
+  flex: none;
+  margin-block-start: var(--space-1);
+}
+
+.serve-warning code {
+  overflow-wrap: anywhere;
+}

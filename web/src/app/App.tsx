@@ -24,6 +24,7 @@ import { useComingCount } from './useComingCount.ts'
 import { useCounts } from './useCounts.ts'
 import { useInboxCount } from './useInboxCount.ts'
 import { useScrolled } from './useScrolled.ts'
+import { ServeWarning } from './ServeWarning.tsx'
 import { SignIn } from './SignIn.tsx'
 import { useSession } from './useSession.ts'
 
@@ -37,10 +38,10 @@ function isTyping(target: EventTarget | null): boolean {
 export function App() {
   const session = useSession()
   if (session.needsSignIn) return <SignIn onSignedIn={() => undefined} />
-  return <Shell showDevices={session.kind !== 'unknown'} />
+  return <Shell showDevices={session.kind !== 'unknown'} onTheMac={session.kind === 'mac'} />
 }
 
-function Shell({ showDevices }: { showDevices: boolean }) {
+function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: boolean }) {
   const route = useRoute()
   const marks = usePersonMarks()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -235,6 +236,7 @@ function Shell({ showDevices }: { showDevices: boolean }) {
         />
         <DueRefresh.Provider value={refreshDue}>
           <main id="main" ref={main} className="main">
+            <ServeWarning active={onTheMac} />
             {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
             {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
             {route.name === 'coming' && <ComingScreen onChanged={homeChanged} />}

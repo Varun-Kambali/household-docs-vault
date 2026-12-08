@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
 from household_vault import nightly
+from household_vault.access.tailnet import ServeWatch
 from household_vault.activity import Activity, Step
 from household_vault.config import Settings
 from household_vault.db import Item, ItemState, Job, Store
@@ -167,8 +168,10 @@ class Worker:
         cards: CardHandler,
         clock: Callable[[], datetime],
         vectors: VectorIndex | None = None,
+        serve_watch: ServeWatch | None = None,
     ) -> None:
         self.settings = settings
+        self.serve_watch = serve_watch
         self.vectors = vectors
         self.vault = vault
         self.store = store
@@ -404,6 +407,8 @@ class Worker:
     def run_forever(self, stop: threading.Event) -> None:
         self.start_up()
         while not stop.is_set():
+            if self.serve_watch is not None:
+                self.serve_watch.tick(self.clock())
             try:
                 self.drain(stop=stop)
             except Exception as exc:  # keep the loop alive; the type is all that is logged

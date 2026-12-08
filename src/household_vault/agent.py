@@ -181,6 +181,19 @@ def uninstall(home: Path, runner: Runner | None = None, uid: int | None = None) 
     plist_path(home).unlink(missing_ok=True)
 
 
+def restart(runner: Runner | None = None, uid: int | None = None) -> None:
+    """Stop and start the app again at once (`launchctl kickstart -k`): a new password or a new
+    build takes effect without a login."""
+    runner = runner or run_command
+    uid = os.getuid() if uid is None else uid
+    done = runner(["launchctl", "kickstart", "-k", f"{_domain(uid)}/{LABEL}"])
+    if done.returncode != 0:
+        raise AgentError(
+            "launchctl could not restart the agent; if it is not installed, "
+            f"run `vault agent install` first ({done.output or done.returncode})"
+        )
+
+
 _STATE = re.compile(r"^\s*state = (.+?)\s*$", re.MULTILINE)
 _EXIT = re.compile(r"^\s*last exit code = (-?\d+)\s*$", re.MULTILINE)
 
@@ -211,4 +224,13 @@ def which_uv() -> Path | None:
     return Path(found) if found else None
 
 
-__all__ = ["AgentError", "Result", "install", "plist", "status", "uninstall", "which_uv"]
+__all__ = [
+    "AgentError",
+    "Result",
+    "install",
+    "plist",
+    "restart",
+    "status",
+    "uninstall",
+    "which_uv",
+]

@@ -1302,6 +1302,29 @@
         "wait for element #main h1 to be visible",
         "wait for element .region-empty to be visible"
       ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/noserve?to=%2F&view=desktop&screen=serve-warning",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .serve-warning to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/noserve?to=%2F&view=phone&screen=serve-warning",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .serve-warning to be visible"
+      ]
     }
   ]
 }

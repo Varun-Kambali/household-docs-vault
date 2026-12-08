@@ -460,6 +460,17 @@ describe('the fixture API', () => {
     expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({ kind: 'mac', device: null })
   })
 
+  test('serve-check answers ok in every scenario and missing in noserve', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/waiting?to=/`, { redirect: 'manual' })
+    expect(await (await fetch(`${base}/v1/serve-check`)).json()).toEqual({ state: 'ok' })
+    await fetch(`${base}/__scenario/noserve?to=/`, { redirect: 'manual' })
+    expect(await (await fetch(`${base}/v1/serve-check`)).json()).toEqual({ state: 'missing' })
+    expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({ kind: 'mac', device: null })
+    await fetch(`${base}/__scenario/waiting?to=/`, { redirect: 'manual' })
+    expect(await (await fetch(`${base}/v1/serve-check`)).json()).toEqual({ state: 'ok' })
+  })
+
   test('the mac scenario lists only phones, each with this_device false, and macempty lists none', async () => {
     const base = await start()
     await fetch(`${base}/__scenario/mac?to=/`, { redirect: 'manual' })
