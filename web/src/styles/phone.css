@@ -159,6 +159,12 @@
     padding-inline: calc(var(--space-4) + var(--safe-left)) calc(var(--space-4) + var(--safe-right));
   }
 
+  /* A control scrolled into view (a focused field, a button reached by keyboard) stops above the
+     bar, not under it. */
+  .window-main {
+    scroll-padding-block-end: calc(var(--phone-bar-height) + var(--safe-bottom) + var(--space-3));
+  }
+
   /* Back, at the left end of the toolbar. */
   .back-control {
     display: inline-flex;

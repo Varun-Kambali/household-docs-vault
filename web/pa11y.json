@@ -290,8 +290,8 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "click element .tool-menu",
-        "wait for element .sidebar[data-open=true] to be visible"
+        "click element .bottom-bar button.bar-place",
+        "wait for element dialog.sheet[open] .sidebar to be visible"
       ]
     },
     {
@@ -696,7 +696,7 @@
       "url": "http://127.0.0.1:4173/__scenario/filed?to=%2Finbox&view=phone&screen=inbox-filed",
       "viewport": {
         "width": 375,
-        "height": 812
+        "height": 960
       },
       "actions": [
         "wait for element #main h1 to be visible",
@@ -1092,8 +1092,8 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "click element .tool-menu",
-        "wait for element .sidebar[data-open=true] to be visible",
+        "click element .bottom-bar button.bar-place",
+        "wait for element dialog.sheet[open] .sidebar to be visible",
         "wait for element [aria-labelledby=side-pinned] li:nth-child(2) to be visible"
       ]
     },
@@ -1416,6 +1416,102 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .update-ready to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=phone-bar-360",
+      "viewport": {
+        "width": 360,
+        "height": 812
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .bottom-bar to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=phone-menu-sheet-360",
+      "viewport": {
+        "width": 360,
+        "height": 812
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .bottom-bar to be visible",
+        "click element .bottom-bar button.bar-place",
+        "wait for element dialog.sheet[open] .sidebar to be visible",
+        "wait for element .sheet-close to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fdoc%2Fdoc-pdf%3Fpage%3D1&view=phone&screen=phone-back-360",
+      "viewport": {
+        "width": 360,
+        "height": 812
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .back-control to be visible",
+        "wait for element .bottom-bar to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fadd&view=phone&screen=phone-add-360",
+      "viewport": {
+        "width": 360,
+        "height": 812
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .bottom-bar a[aria-current=page] to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=phone-bar-393",
+      "viewport": {
+        "width": 393,
+        "height": 812
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .bottom-bar to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=phone-menu-sheet-393",
+      "viewport": {
+        "width": 393,
+        "height": 812
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .bottom-bar to be visible",
+        "click element .bottom-bar button.bar-place",
+        "wait for element dialog.sheet[open] .sidebar to be visible",
+        "wait for element .sheet-close to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fdoc%2Fdoc-pdf%3Fpage%3D1&view=phone&screen=phone-back-393",
+      "viewport": {
+        "width": 393,
+        "height": 812
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .back-control to be visible",
+        "wait for element .bottom-bar to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fadd&view=phone&screen=phone-add-393",
+      "viewport": {
+        "width": 393,
+        "height": 812
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .bottom-bar a[aria-current=page] to be visible"
       ]
     }
   ]
