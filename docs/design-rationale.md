@@ -418,6 +418,36 @@ Two things I noticed and left for the final review:
 
 Verdict: pass.
 
+### The phone shell (M4b)
+
+The phone is for three things: look something up, add a paper, and see what is coming up. Before building it, I compared four directions for the bottom bar, the Add screen and the line that says the Mac cannot be reached. Each was drawn over today's Home:
+- a quiet tab bar docked to the bottom edge;
+- a floating dock with Add raised in the middle;
+- a ledger strip with thin rules between the places, like Finder's columns;
+- Add as a sheet that rises over the current screen.
+
+I chose the docked tab bar, with two parts from the ledger strip: its compact page tray on the Add screen, and its slim line at the top when the Mac is away. The rules are in `design-system/household-docs-vault/pages/phone.md`.
+
+**Why the docked bar:**
+- Both phones use this layout for their own apps, so nobody has to learn it.
+- It marks the current place with a soft brand box and a heavier word, so colour is not the only signal.
+- It is solid, not glass. It sits over moving content all the time, and a solid surface keeps its words at full contrast without the glass contrast rule.
+- Add is one place among five, not a raised button. Adding a paper is one of three equal uses, and a raised middle button is the look of a template app.
+
+**Why the ledger's tray on Add:** the page count and Send sit beside the thumbnails in one row. The list of recent papers then starts higher, so a paper can be seen going from Sending to Filed without scrolling.
+
+**Why the line at the top:** it is the first thing read when the app opens, it says which link is down, and it never covers the bar or the page.
+
+**Papers waiting on the phone** show as a small count on Add, not as an amber row above the bar. In Arca amber means "needs your answer", and a waiting paper needs nothing: it goes by itself when the Mac is back. The full sentence is in the top line.
+
+**The words:** I shortened the Mac-away line's last sentence to "Filed papers are still in Drive.", because at phone width the line ran to five lines. The other sentences, the held-paper count and the Add states are fixed in `pages/phone.md`.
+
+**Rejected:**
+- **The floating dock:** with the Mac away it stacks a tall cluster at the bottom, and the raised Add reads as a template.
+- **The ledger strip's bar:** the column rules read as a table, and its words felt cramped at 360 px.
+- **Sheet first:** Add sits in a box that always looks selected, so it reads as a second current place. Its rows carry arrows that promise a new screen, when they really open the camera or a picker. It also blurs whether Add is a place or an overlay.
+- **An amber "papers waiting" row** (in three of the four): the wrong meaning, as above.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
