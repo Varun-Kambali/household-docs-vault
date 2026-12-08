@@ -182,7 +182,7 @@ The installed app (`vault run --app`, which the launch agent starts) keeps its s
 vault_root = "/Users/you/Library/CloudStorage/GoogleDrive-you@example.com/My Drive/Family Vault"
 ```
 
-Optional keys: `vision_model`, `fallback_model`, `embed_model`, `query_model`, `port` and `drive_prefix` (the vault's path in Google Drive on the web, shown beside a file). The defaults are the models in `.env.example` and port 8710.
+Optional keys: `vision_model`, `fallback_model`, `embed_model`, `query_model`, `port` and `drive_prefix` (the vault's path in Google Drive on the web, shown beside a file). The defaults are the models in `.env.example` and port 8710. `tailscale_cli` is also optional: the app finds the Tailscale command on its own (on the PATH, then `/usr/local/bin`, `/opt/homebrew/bin` and inside `/Applications/Tailscale.app`). Set it to the full path only if your Tailscale command is somewhere else.
 
 `household.json` lists the people the documents belong to, with the other ways their names are printed. Each person needs a unique `id` and a `name`; `aliases` is optional:
 

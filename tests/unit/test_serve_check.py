@@ -155,3 +155,31 @@ def test_the_route_answers_the_mac_and_hides_from_the_tailnet(tmp_path, settings
     finally:
         state.gate.lock()
         state.store.conn.close()
+
+
+class TestFindTailscale:
+    def test_the_configured_command_wins(self):
+        found = tailnet.find_tailscale(
+            "/opt/custom/tailscale", lambda n: "/x/tailscale", lambda p: True
+        )
+        assert found == "/opt/custom/tailscale"
+
+    def test_the_one_on_path_comes_next(self):
+        found = tailnet.find_tailscale(None, lambda n: "/usr/bin/tailscale", lambda p: True)
+        assert found == "/usr/bin/tailscale"
+
+    def test_a_known_location_is_the_last_resort_in_order(self):
+        only_homebrew = tailnet.find_tailscale(
+            None, lambda n: None, lambda p: p == "/opt/homebrew/bin/tailscale"
+        )
+        assert only_homebrew == "/opt/homebrew/bin/tailscale"
+        both = tailnet.find_tailscale(None, lambda n: None, lambda p: True)
+        assert both == "/usr/local/bin/tailscale"
+        bundle = tailnet.find_tailscale(None, lambda n: None, lambda p: "Tailscale.app" in p)
+        assert bundle == "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+
+    def test_nowhere_gives_the_bare_name_so_the_check_says_no_tailscale(self):
+        assert tailnet.find_tailscale(None, lambda n: None, lambda p: False) == "tailscale"
+        assert serve_check(lambda argv: (_ for _ in ()).throw(FileNotFoundError()), PORT) == (
+            "no-tailscale"
+        )

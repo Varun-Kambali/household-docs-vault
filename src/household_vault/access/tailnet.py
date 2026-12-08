@@ -5,9 +5,13 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import shutil
 import subprocess
 import threading
+from collections.abc import Callable
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -20,6 +24,37 @@ CHECK_EVERY = timedelta(minutes=10)
 _LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
 _TIMEOUT_SECONDS = 10
+
+
+# Where the macOS install puts the command, from Tailscale's docs (tailscale.com/docs/reference/
+# tailscale-cli: the standalone app's CLI integration writes /usr/local/bin/tailscale, and the App
+# Store app bundles it inside the app; the Jamf page names /opt/homebrew/bin and /usr/local/bin as
+# the Homebrew locations). launchd gives an agent a minimal PATH that holds none of them.
+KNOWN_LOCATIONS = (
+    "/usr/local/bin/tailscale",
+    "/opt/homebrew/bin/tailscale",
+    "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+)
+
+
+def _is_runnable(path: str) -> bool:
+    return os.path.isfile(path) and os.access(path, os.X_OK)
+
+
+def find_tailscale(
+    configured: Path | str | None,
+    which: Callable[[str], str | None] = shutil.which,
+    runnable: Callable[[str], bool] = _is_runnable,
+) -> str:
+    """The tailscale command to run: the configured one, else the one on PATH, else the first
+    known install location that exists. When nothing is found the bare name is returned, which
+    fails to start and so reads as `no-tailscale`, as before."""
+    if configured:
+        return str(configured)
+    found = which("tailscale")
+    if found:
+        return found
+    return next((p for p in KNOWN_LOCATIONS if runnable(p)), "tailscale")
 
 
 def run_tailscale(argv: list[str]) -> Result:
