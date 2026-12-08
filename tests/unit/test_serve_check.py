@@ -148,10 +148,12 @@ def test_the_route_answers_the_mac_and_hides_from_the_tailnet(tmp_path, settings
         )
         assert signed_in.get("/v1/serve-check").status_code == 404  # signed in: still not told
         loopback_host_with_header = TestClient(
-            app, base_url="http://127.0.0.1", headers={"Tailscale-User-Login": "a@x"}
+            app,
+            base_url="http://127.0.0.1",
+            headers={"Tailscale-User-Login": "a@x", "Cookie": f"{COOKIE}={raw}"},
         )
-        # a loopback Host with a Tailscale header is a tailnet request, never the Mac
-        assert loopback_host_with_header.get("/v1/serve-check").json() != {"state": "missing"}
+        # a signed-in phone that sends a loopback Host is still a tailnet request, never the Mac
+        assert loopback_host_with_header.get("/v1/serve-check").status_code == 404
     finally:
         state.gate.lock()
         state.store.conn.close()
