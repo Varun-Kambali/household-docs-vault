@@ -1,6 +1,10 @@
 /// <reference lib="dom" />
 import { expect, test } from './fixtures.ts'
 
+// These check the page and the fixture's routes, not the worker: a worker that takes over the page
+// mid-test would send /healthz past Playwright's routes and make the second test flaky.
+test.use({ serviceWorkers: 'block' })
+
 test('Home loads at the phone preset with no sideways scroll', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('#root')).not.toBeEmpty()
