@@ -24,8 +24,11 @@ import { useComingCount } from './useComingCount.ts'
 import { useCounts } from './useCounts.ts'
 import { useInboxCount } from './useInboxCount.ts'
 import { useScrolled } from './useScrolled.ts'
+import { MacAway } from './MacAway.tsx'
+import { useReach } from './reach.ts'
 import { ServeWarning } from './ServeWarning.tsx'
 import { SignIn } from './SignIn.tsx'
+import { UpdateReady } from './UpdateReady.tsx'
 import { useSession } from './useSession.ts'
 
 function isTyping(target: EventTarget | null): boolean {
@@ -43,6 +46,7 @@ export function App() {
 
 function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: boolean }) {
   const route = useRoute()
+  const { reach, retry } = useReach()
   const marks = usePersonMarks()
   const [menuOpen, setMenuOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -236,6 +240,9 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
         />
         <DueRefresh.Provider value={refreshDue}>
           <main id="main" ref={main} className="main">
+            {/* Papers held on the phone are counted here once Task 73 holds them. */}
+            <MacAway reach={reach} heldCount={0} retry={retry} />
+            <UpdateReady />
             <ServeWarning active={onTheMac} />
             {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
             {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}

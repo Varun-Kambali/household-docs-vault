@@ -344,6 +344,8 @@ describe('the search screen', () => {
           '/v1/people',
           '/v1/needs-a-look',
           '/v1/coming-up',
+          // The Mac-away check: no paper or card is in it.
+          '/healthz',
         ].includes(p),
       ),
     ).toBe(true)

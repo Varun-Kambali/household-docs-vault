@@ -1325,6 +1325,98 @@
         "wait for element #main h1 to be visible",
         "wait for element .serve-warning to be visible"
       ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/macaway?to=%2F&view=desktop&screen=reach-macaway",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .mac-away to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/macaway?to=%2F&view=phone&screen=reach-macaway",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .mac-away to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/phoneoffline?to=%2F&view=desktop&screen=reach-phoneoffline",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .mac-away to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/phoneoffline?to=%2F&view=phone&screen=reach-phoneoffline",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .mac-away to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/appstopped?to=%2F&view=desktop&screen=reach-appstopped",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .mac-away to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/appstopped?to=%2F&view=phone&screen=reach-appstopped",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .mac-away to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/updateready?to=%2F&view=desktop&screen=reach-updateready",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .update-ready to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/updateready?to=%2F&view=phone&screen=reach-updateready",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .update-ready to be visible"
+      ]
     }
   ]
 }
