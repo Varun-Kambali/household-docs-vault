@@ -22,6 +22,12 @@ APP_CSP = (
 _API_PREFIXES = ("v1", "healthz")
 _NO_STORE = "no-store"
 _HASHED = "public, max-age=31536000, immutable"
+# The service worker file and the manifest are revalidated on every visit, so a new build reaches
+# a phone at its next visit (a browser also never trusts the HTTP cache for the worker's script
+# for more than a day). They load without a session: a phone installs the app before it signs in.
+_REVALIDATE = "no-cache"
+_REVALIDATED_FILES = {"sw.js", "manifest.webmanifest"}
+_MANIFEST_TYPE = "application/manifest+json"
 
 
 def default_dist() -> Path | None:
@@ -63,12 +69,12 @@ def add_web_routes(app: FastAPI, dist: Path | None) -> None:
             raise HTTPException(status_code=404, detail="Not found.") from None
         if is_file:
             hashed = target.parent.name == "assets"
+            revalidated = target.parent == root and target.name in _REVALIDATED_FILES
+            cache = _HASHED if hashed else _REVALIDATE if revalidated else _NO_STORE
             return FileResponse(
                 target,
-                headers={
-                    "Content-Security-Policy": APP_CSP,
-                    "Cache-Control": _HASHED if hashed else _NO_STORE,
-                },
+                media_type=_MANIFEST_TYPE if target.name == "manifest.webmanifest" else None,
+                headers={"Content-Security-Policy": APP_CSP, "Cache-Control": cache},
             )
         # A name with an extension is a file that is not there, not a screen of the app.
         if "." in path.rsplit("/", 1)[-1] or ".." in path.split("/"):
