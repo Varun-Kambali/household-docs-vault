@@ -194,6 +194,45 @@ def restart(runner: Runner | None = None, uid: int | None = None) -> None:
         )
 
 
+STALE_BUILD = (
+    "The web app was built before the latest change to it. "
+    + "Run `make web-build`, then restart again."
+)
+
+
+def web_build_time(checkout: Path) -> int | None:
+    """When `web/dist/index.html` was last written, or None when there is no build."""
+    try:
+        return int((checkout / "web" / "dist" / "index.html").stat().st_mtime)
+    except OSError:
+        return None
+
+
+def web_commit_time(runner: Runner, checkout: Path) -> int | None:
+    """The commit time of the newest commit touching `web/`, or None when git is missing, this is
+    not a checkout, or nothing touched `web/`."""
+    try:
+        done = runner(["git", "-C", str(checkout), "log", "-1", "--format=%ct", "--", "web"])
+    except OSError:
+        return None
+    if done.returncode != 0:
+        return None
+    try:
+        return int(done.output.strip())
+    except ValueError:
+        return None
+
+
+def stale_build_warning(built: int | None, committed: int | None) -> str | None:
+    """A line to print when the web build is missing or older than the newest change to `web/`.
+    Nothing when the commit time is unknown: git unavailable means no warning."""
+    if committed is None:
+        return None
+    if built is None or built < committed:
+        return STALE_BUILD
+    return None
+
+
 _STATE = re.compile(r"^\s*state = (.+?)\s*$", re.MULTILINE)
 _EXIT = re.compile(r"^\s*last exit code = (-?\d+)\s*$", re.MULTILINE)
 
@@ -230,7 +269,10 @@ __all__ = [
     "install",
     "plist",
     "restart",
+    "stale_build_warning",
     "status",
     "uninstall",
+    "web_build_time",
+    "web_commit_time",
     "which_uv",
 ]

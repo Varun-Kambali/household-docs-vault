@@ -225,6 +225,13 @@ def _agent(action: str) -> None:
         elif action == "restart":
             agent.restart()
             print("Restarted the app.")
+            checkout = agent.default_checkout()
+            warning = agent.stale_build_warning(
+                agent.web_build_time(checkout),
+                agent.web_commit_time(agent.run_command, checkout),
+            )
+            if warning:
+                print(warning)
         else:
             print(agent.status(home))
     except agent.AgentError as exc:
