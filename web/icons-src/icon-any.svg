@@ -1,0 +1,2 @@
+<!-- The Arca mark for the "any" icons (192 and 512): the brand square with rounded corners and the paper dial, centred in a square box. The fills are --color-brand (light) and --color-paper in src/styles/tokens.css; an SVG source cannot read CSS tokens. Drawn by scripts/make-icons.ts. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect x="4" y="4" width="112" height="112" rx="22" fill="#1F4A3E"/><circle cx="60" cy="60" r="25" fill="#F3EEDF"/></svg>
