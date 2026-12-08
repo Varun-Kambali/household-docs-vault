@@ -121,8 +121,16 @@ def test_the_checkout_comes_from_the_plist(tmp_path):
     assert agent.running_checkout(home) == agent.default_checkout()  # no such key
     agent.plist_path(home).write_bytes(plistlib.dumps({"WorkingDirectory": str(checkout)}))
     assert agent.running_checkout(home) == checkout
-    agent.plist_path(home).write_bytes(b"not a plist")
-    assert agent.running_checkout(home) == agent.default_checkout()  # unreadable
+    unusable = {
+        "not a plist": b"not a plist",
+        "truncated xml": plistlib.dumps({"WorkingDirectory": str(checkout)})[:60],
+        "an array at the top": plistlib.dumps(["a"], fmt=plistlib.FMT_BINARY),
+        "a number": plistlib.dumps({"WorkingDirectory": 5}),
+        "an empty string": plistlib.dumps({"WorkingDirectory": ""}),
+    }
+    for name, data in unusable.items():
+        agent.plist_path(home).write_bytes(data)
+        assert agent.running_checkout(home) == agent.default_checkout(), name
 
 
 def _cli_with(monkeypatch, tmp_path, built, newest):

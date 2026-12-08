@@ -240,9 +240,10 @@ def running_checkout(home: Path) -> Path:
     this code is in when there is no plist or no such key."""
     try:
         with plist_path(home).open("rb") as handle:
-            value = plistlib.load(handle).get("WorkingDirectory")
-    except (OSError, plistlib.InvalidFileException, ValueError):
+            data = plistlib.load(handle)
+    except Exception:  # a bad plist (ExpatError and others) never stops a restart
         return default_checkout()
+    value = data.get("WorkingDirectory") if isinstance(data, dict) else None
     return Path(value) if isinstance(value, str) and value else default_checkout()
 
 
