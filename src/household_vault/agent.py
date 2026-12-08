@@ -194,6 +194,67 @@ def restart(runner: Runner | None = None, uid: int | None = None) -> None:
         )
 
 
+STALE_BUILD = (
+    "The web app was built before the latest change to it. "
+    + "Run `make web-build`, then restart again."
+)
+
+
+def web_build_time(checkout: Path) -> int | None:
+    """When `web/dist/index.html` was last written, or None when there is no build."""
+    try:
+        return int((checkout / "web" / "dist" / "index.html").stat().st_mtime)
+    except OSError:
+        return None
+
+
+_SOURCE_DIRS = ("src", "public")
+_SOURCE_FILES = ("index.html", "vite.config.ts", "package.json", "package-lock.json")
+
+
+def web_source_time(checkout: Path) -> int | None:
+    """The newest modification time among the files the web build reads: everything under
+    `web/src` and `web/public`, plus `web/index.html`, `vite.config.ts`, `package.json` and
+    `package-lock.json`. A pull or checkout writes a changed file with the current time, so this
+    also catches a build made after a merge but before the pull. `node_modules` and `dist` are
+    never read. None when none of them exist."""
+    web = checkout / "web"
+    newest: float | None = None
+    paths: list[Path] = [web / name for name in _SOURCE_FILES]
+    for folder in _SOURCE_DIRS:
+        root = web / folder
+        if root.is_dir():
+            paths.extend(p for p in root.rglob("*") if p.is_file())
+    for path in paths:
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            continue  # a missing source path is skipped
+        if newest is None or mtime > newest:
+            newest = mtime
+    return None if newest is None else int(newest)
+
+
+def running_checkout(home: Path) -> Path:
+    """The checkout the installed agent runs from (the plist's `WorkingDirectory`), or the one
+    this code is in when there is no plist or no such key."""
+    try:
+        with plist_path(home).open("rb") as handle:
+            data = plistlib.load(handle)
+    except Exception:  # a bad plist (ExpatError and others) never stops a restart
+        return default_checkout()
+    value = data.get("WorkingDirectory") if isinstance(data, dict) else None
+    return Path(value) if isinstance(value, str) and value else default_checkout()
+
+
+def stale_build_warning(built: int | None, newest_source: int | None) -> str | None:
+    """A line to print when the web build is missing or older than the files it is built from.
+    Nothing when there is a build and no source file to compare it with."""
+    if built is None or (newest_source is not None and built < newest_source):
+        return STALE_BUILD
+    return None
+
+
 _STATE = re.compile(r"^\s*state = (.+?)\s*$", re.MULTILINE)
 _EXIT = re.compile(r"^\s*last exit code = (-?\d+)\s*$", re.MULTILINE)
 
@@ -230,7 +291,11 @@ __all__ = [
     "install",
     "plist",
     "restart",
+    "running_checkout",
+    "stale_build_warning",
     "status",
     "uninstall",
+    "web_build_time",
+    "web_source_time",
     "which_uv",
 ]

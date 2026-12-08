@@ -3,9 +3,10 @@
 It listens with TLS on 127.0.0.1 (a throwaway self-signed certificate made at start with the
 system openssl, in a temporary folder removed once it is loaded) and forwards every request to
 the dev app, doing what the real serve does (measured in Task 63,
-spikes/m4b_phone_test/RESULTS.md): the Host header stays the tailnet name, every Tailscale-*
-header the client sent is dropped, and Tailscale-User-Login and Tailscale-User-Name are
-set.
+spikes/m4b_phone_test/RESULTS.md, and in the live check of 2026-12-08): the Host header stays
+the tailnet name, every Tailscale-*, X-Forwarded-* and Forwarded header the client sent is
+dropped, Tailscale-User-Login and Tailscale-User-Name are set, and X-Forwarded-For (the client
+address), X-Forwarded-Host (the tailnet name) and X-Forwarded-Proto: https are added.
 It adds nothing else.
 
     uv run python scripts/fake_serve.py --port 8443 --ts-host vault.test.ts.net \
@@ -70,8 +71,14 @@ def make_app(upstream: httpx.AsyncClient, login: str) -> Any:
             (name.decode("latin-1"), value.decode("latin-1"))
             for name, value in scope["headers"]
             if name.decode("latin-1").lower() not in _HOP_BY_HOP
-            and not name.decode("latin-1").lower().startswith("tailscale-")
+            and not name.decode("latin-1").lower().startswith(("tailscale-", "x-forwarded-"))
+            and name.decode("latin-1").lower() != "forwarded"
         ]
+        client = scope.get("client")
+        host = next((v for k, v in scope["headers"] if k.lower() == b"host"), b"").decode("latin-1")
+        headers.append(("X-Forwarded-For", client[0] if client else "127.0.0.1"))
+        headers.append(("X-Forwarded-Host", host))
+        headers.append(("X-Forwarded-Proto", "https"))
         headers.append(("Tailscale-User-Login", login))
         headers.append(("Tailscale-User-Name", DISPLAY_NAME))
 

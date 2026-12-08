@@ -185,3 +185,33 @@ class TestFindTailscale:
         assert serve_check(lambda argv: (_ for _ in ()).throw(FileNotFoundError()), PORT) == (
             "no-tailscale"
         )
+
+
+def test_a_forwarding_header_on_a_loopback_request_is_not_the_mac(tmp_path, settings, clock):
+    """The Mac-only route answers 200 to a plain loopback request. The same request with
+    X-Forwarded-For (what serve adds, even for a device with no identity headers) is a tailnet
+    request with no session, so the gate answers exactly 401."""
+    from vault_synth.household import HOUSEHOLD
+
+    from household_vault.api.app import create_app
+    from household_vault.app_state import build_app_state
+    from household_vault.reading.engines import Engines
+    from tests.fakes import TruthModels, TruthPages
+
+    people = tmp_path / "household.json"
+    people.write_text(HOUSEHOLD.model_dump_json())
+    ready = settings.model_copy(update={"household_path": people, "ts_host": HOST})
+    state = build_app_state(ready, engines=Engines(TruthPages(), TruthModels()), clock=clock)
+    state.serve.state = "missing"
+    app = create_app(state, start_worker=False)
+    try:
+        mac = TestClient(app, base_url="http://127.0.0.1")
+        assert mac.get("/v1/serve-check").status_code == 200  # no headers: the Mac
+        marked = TestClient(
+            app, base_url="http://127.0.0.1", headers={"X-Forwarded-For": "100.64.0.9"}
+        )
+        # tailnet request, no session cookie: the gate's 401 comes before the route
+        assert marked.get("/v1/serve-check").status_code == 401
+    finally:
+        state.gate.lock()
+        state.store.conn.close()
