@@ -134,6 +134,8 @@ const PATHS = {
   right: <path d="m9 6 6 6-6 6" />,
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  back: <path d="M19 12H5M11 6l-6 6 6 6" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   bell: (
     <>
       <path d="M10.3 21a2 2 0 0 0 3.4 0" />

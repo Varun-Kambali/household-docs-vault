@@ -11,9 +11,7 @@ function mount(over: Partial<Parameters<typeof Toolbar>[0]> = {}) {
   const props = {
     title: 'Inbox',
     scrolled: false,
-    menuOpen: false,
     onSearch: vi.fn<() => void>(),
-    onMenu: vi.fn<() => void>(),
     ...over,
   }
   render(<Toolbar {...props} />)
@@ -22,25 +20,11 @@ function mount(over: Partial<Parameters<typeof Toolbar>[0]> = {}) {
 
 test('shows the screen title only once scrolled', () => {
   const { rerender } = render(
-    <Toolbar
-      title="Inbox"
-      scrolled={false}
-      menuOpen={false}
-      onSearch={vi.fn<() => void>()}
-      onMenu={vi.fn<() => void>()}
-    />,
+    <Toolbar title="Inbox" scrolled={false} onSearch={vi.fn<() => void>()} />,
   )
   expect(screen.getByRole('banner')).toHaveAttribute('data-scrolled', 'false')
   expect(screen.getByText('Inbox')).toHaveAttribute('aria-hidden', 'true')
-  rerender(
-    <Toolbar
-      title="Inbox"
-      scrolled
-      menuOpen={false}
-      onSearch={vi.fn<() => void>()}
-      onMenu={vi.fn<() => void>()}
-    />,
-  )
+  rerender(<Toolbar title="Inbox" scrolled onSearch={vi.fn<() => void>()} />)
   expect(screen.getByRole('banner')).toHaveAttribute('data-scrolled', 'true')
   expect(screen.getByText('Inbox')).toHaveAttribute('aria-hidden', 'false')
 })
@@ -65,14 +49,13 @@ test('back and forward use the browser history', async () => {
   expect(forward).toHaveBeenCalledOnce()
 })
 
-test('carries the theme switch and a menu button that says whether the sheet is open', async () => {
-  const user = userEvent.setup()
-  const props = mount({ menuOpen: true })
+test('carries the theme switch and the Back control it is given', () => {
+  mount({ back: <button type="button">Back control</button> })
   expect(screen.getByRole('button', { name: /Switch to (dark|light) mode/ })).toBeInTheDocument()
-  const menu = screen.getByRole('button', { name: 'Menu' })
-  expect(menu).toHaveAttribute('aria-expanded', 'true')
-  await user.click(menu)
-  expect(props.onMenu).toHaveBeenCalledOnce()
+  expect(screen.getByRole('button', { name: 'Back control' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
+  // On a phone the Back control stands in for the history buttons.
+  expect(screen.queryByRole('button', { name: 'Forward' })).not.toBeInTheDocument()
 })
 
 test('useScrolled turns true once the content has moved past the threshold', () => {

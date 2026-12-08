@@ -84,12 +84,10 @@ test.each([
   for (const token of tokens) expect(body).toContain(token)
 })
 
-test('the phone sheet slides by transform over --dur-short and its scrim fades over it', () => {
-  const css = readFileSync(join(dir, 'window.css'), 'utf8')
-  expect(css).toMatch(
-    /transform: translateX\(-100%\);[\s\S]*?transition:\s*transform var\(--dur-short\) var\(--ease\)/,
-  )
-  expect(css).toMatch(/animation: scrim-in var\(--dur-short\) var\(--ease\)/)
+test('the phone sheet rises by transform over --dur-short on --ease', () => {
+  const css = readFileSync(join(dir, 'phone.css'), 'utf8')
+  expect(css).toMatch(/animation: sheet-rise var\(--dur-short\) var\(--ease\)/)
+  expect(css).toMatch(/@keyframes sheet-rise\s*\{\s*from\s*\{\s*transform: translateY\(100%\)/)
 })
 
 test('a flung card that is shown under reduced motion stays in place and opaque', () => {

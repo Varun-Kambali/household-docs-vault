@@ -28,7 +28,7 @@ describe('the Mac-away line', () => {
     )
     const line = screen.getByRole('status')
     expect(line).toHaveTextContent(/2 papers/)
-    expect(line).toHaveTextContent(/still in drive/i)
+    expect(line).toHaveTextContent('Filed papers are still in Drive.')
   })
 
   test('one paper is singular, none says nothing about waiting papers', () => {

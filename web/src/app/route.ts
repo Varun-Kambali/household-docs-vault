@@ -10,6 +10,8 @@ export type Route =
   // `field` is the stored field an answer came from, marked in the viewer's list.
   | { name: 'doc'; id: string; page: number; lines: string | null; field?: string }
   | { name: 'inbox' }
+  // Add a paper or a card. Until its own screen is built it shows the Inbox, where the upload lives.
+  | { name: 'add' }
   | { name: 'coming' }
   | { name: 'home' }
   | { name: 'devices' }
@@ -48,6 +50,7 @@ export function parseRoute(pathname: string, search: string): Route {
     return { name: 'person', id: decoded(tail) }
   }
   if (parts.length === 1 && head === 'inbox') return { name: 'inbox' }
+  if (parts.length === 1 && head === 'add') return { name: 'add' }
   if (parts.length === 1 && head === 'devices') return { name: 'devices' }
   if (parts.length === 1 && head === 'coming-up') return { name: 'coming' }
   // What we have became the person page.
@@ -92,6 +95,8 @@ export function hrefFor(route: Route): string {
       return `/people/${encodeURIComponent(route.id)}`
     case 'inbox':
       return '/inbox'
+    case 'add':
+      return '/add'
     case 'devices':
       return '/devices'
     case 'coming':

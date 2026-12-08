@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { Sheet } from '../common/Sheet.tsx'
 import { usePageTitle } from '../common/usePageTitle.ts'
+import { usePhone } from '../common/usePhone.ts'
 import { useWake } from '../common/useWake.ts'
 import { AREAS } from './areas.ts'
+import { BackControl } from './BackControl.tsx'
+import { BottomBar } from './BottomBar.tsx'
 import { Palette } from './Palette.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { Toolbar } from './Toolbar.tsx'
@@ -46,6 +50,10 @@ export function App() {
 
 function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: boolean }) {
   const route = useRoute()
+  const phone = usePhone()
+  // Papers held on the phone are counted here once Task 73 holds them. The bar's count on Add and
+  // the reach line read the same number.
+  const held = 0
   const { reach, retry } = useReach()
   const marks = usePersonMarks()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -79,7 +87,6 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
   const [spot, setSpot] = useState<string | null>(null)
   const main = useRef<HTMLElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const menuButton = useRef<HTMLButtonElement>(null)
   const searchBox = useRef<HTMLButtonElement>(null)
   const scrolled = useScrolled(scroller)
   const firstRoute = useRef(true)
@@ -106,6 +113,9 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
     if (screen !== 'search' && screen !== 'home') main.current?.querySelector('h1')?.focus()
   }, [screen])
 
+  // A window turned wide again has no Menu sheet to leave open.
+  if (!phone && menuOpen) setMenuOpen(false)
+
   // The palette grows out of the search box; on a phone with the box hidden it opens in place.
   const openPalette = useCallback(() => {
     const box = searchBox.current?.getBoundingClientRect()
@@ -130,11 +140,6 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
     function onKey(event: KeyboardEvent): void {
       // A dialog that is open (a checklist, the unlock sheet) owns the keyboard.
       const covered = document.querySelector('dialog[open]') !== null
-      if (event.key === 'Escape' && menuOpen && !paletteOpen) {
-        // Taken in the capture phase, so Home's face filter keeps its pick.
-        event.preventDefault()
-        setMenuOpen(false)
-      }
       if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
         if (covered) return
         event.preventDefault()
@@ -147,7 +152,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
-  }, [paletteOpen, menuOpen, openPalette, closePalette])
+  }, [paletteOpen, openPalette, closePalette])
 
   // An old address is swapped for its new one, so Back does not return to it.
   const redirectTo = route.name === 'redirect' ? route.to : null
@@ -155,97 +160,99 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
     if (redirectTo !== null) navigate(redirectTo, { replace: true })
   }, [redirectTo])
 
-  // Closing the sheet (Escape, the scrim) puts the keyboard back on the Menu button. If it is
-  // already on the new screen's title, or in the search box, it stays there.
-  const wasOpen = useRef(false)
-  useEffect(() => {
-    if (wasOpen.current && !menuOpen) {
-      const at = document.activeElement
-      if (at === null || at === document.body || document.getElementById('places')?.contains(at))
-        menuButton.current?.focus()
-    }
-    wasOpen.current = menuOpen
-  }, [menuOpen])
-
   // Search and the viewer name themselves (a prompt, a kind of document); the rest are named here.
   usePageTitle(
     route.name === 'home'
       ? 'Home'
-      : route.name === 'inbox'
-        ? waiting !== null && waiting > 0
-          ? `Inbox (${waiting})`
-          : 'Inbox'
-        : route.name === 'coming'
-          ? due !== null && due > 0
-            ? `Coming up (${due})`
-            : 'Coming up'
-          : route.name === 'area'
-            ? (AREAS.find((area) => area.id === route.area)?.label ?? route.area)
-            : route.name === 'devices'
-              ? 'Signed-in devices'
-              : route.name === 'notfound'
-                ? 'Page not found'
-                : null,
+      : route.name === 'add'
+        ? 'Add'
+        : route.name === 'inbox'
+          ? waiting !== null && waiting > 0
+            ? `Inbox (${waiting})`
+            : 'Inbox'
+          : route.name === 'coming'
+            ? due !== null && due > 0
+              ? `Coming up (${due})`
+              : 'Coming up'
+            : route.name === 'area'
+              ? (AREAS.find((area) => area.id === route.area)?.label ?? route.area)
+              : route.name === 'devices'
+                ? 'Signed-in devices'
+                : route.name === 'notfound'
+                  ? 'Page not found'
+                  : null,
   )
   // The small title in the toolbar, once the screen's own title has scrolled away.
   const toolbarTitle =
     route.name === 'home'
       ? 'Home'
-      : route.name === 'inbox'
-        ? 'Inbox'
-        : route.name === 'coming'
-          ? 'Coming up'
-          : route.name === 'area'
-            ? (AREAS.find((area) => area.id === route.area)?.label ?? route.area)
-            : route.name === 'person'
-              ? route.id === HOME_ID
-                ? 'Home papers'
-                : (marks.get(route.id)?.name ?? 'Papers')
-              : route.name === 'search'
-                ? 'Search'
-                : route.name === 'doc'
-                  ? 'Document'
-                  : route.name === 'devices'
-                    ? 'Signed-in devices'
-                    : 'Arca'
+      : route.name === 'add'
+        ? 'Add'
+        : route.name === 'inbox'
+          ? 'Inbox'
+          : route.name === 'coming'
+            ? 'Coming up'
+            : route.name === 'area'
+              ? (AREAS.find((area) => area.id === route.area)?.label ?? route.area)
+              : route.name === 'person'
+                ? route.id === HOME_ID
+                  ? 'Home papers'
+                  : (marks.get(route.id)?.name ?? 'Papers')
+                : route.name === 'search'
+                  ? 'Search'
+                  : route.name === 'doc'
+                    ? 'Document'
+                    : route.name === 'devices'
+                      ? 'Signed-in devices'
+                      : 'Arca'
+
+  const sidebar = (
+    <Sidebar
+      route={route}
+      marks={marks}
+      open={menuOpen}
+      onClose={() => setMenuOpen(false)}
+      onSpot={setSpot}
+      waiting={waiting}
+      due={due}
+      countsRound={countsRound}
+      counts={counts}
+      inert={paletteOpen}
+      showDevices={showDevices}
+    />
+  )
 
   return (
     <div className="shell">
       <a className="skip" href="#main" inert={paletteOpen}>
         Skip to the page
       </a>
-      <Sidebar
-        route={route}
-        marks={marks}
-        open={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        onSpot={setSpot}
-        waiting={waiting}
-        due={due}
-        countsRound={countsRound}
-        counts={counts}
-        inert={paletteOpen}
-        showDevices={showDevices}
-      />
-      {menuOpen && <div className="scrim" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
-      <div className="window-main" ref={scroller} inert={menuOpen || paletteOpen}>
+      {phone ? (
+        // On a phone the places are the Menu sheet; it holds the sidebar's own list.
+        <Sheet open={menuOpen} title="Menu" onClose={() => setMenuOpen(false)}>
+          {sidebar}
+        </Sheet>
+      ) : (
+        sidebar
+      )}
+      <div className="window-main" ref={scroller} inert={paletteOpen}>
         <Toolbar
           title={toolbarTitle}
           scrolled={scrolled}
-          menuOpen={menuOpen}
           onSearch={openPalette}
           searchRef={searchBox}
-          onMenu={() => setMenuOpen((open) => !open)}
-          menuRef={menuButton}
+          back={phone ? <BackControl route={route} /> : undefined}
         />
         <DueRefresh.Provider value={refreshDue}>
           <main id="main" ref={main} className="main">
-            {/* Papers held on the phone are counted here once Task 73 holds them. */}
-            <MacAway reach={reach} heldCount={0} retry={retry} />
+            <MacAway reach={reach} heldCount={held} retry={retry} />
             <UpdateReady />
             <ServeWarning active={onTheMac} />
             {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
-            {route.name === 'inbox' && <InboxScreen onChanged={refresh} />}
+            {/* Add shows the Inbox, where the upload lives, until its own screen is built. */}
+            {(route.name === 'inbox' || route.name === 'add') && (
+              <InboxScreen onChanged={refresh} />
+            )}
             {route.name === 'coming' && <ComingScreen onChanged={homeChanged} />}
             {route.name === 'home' && <HomeScreen spot={spot} onChanged={homeChanged} />}
             {route.name === 'person' && <PersonScreen id={route.id} onChanged={homeChanged} />}
@@ -260,6 +267,15 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
           </main>
         </DueRefresh.Provider>
       </div>
+      {phone && (
+        <BottomBar
+          route={route}
+          held={held}
+          menuOpen={menuOpen}
+          onMenu={() => setMenuOpen((open) => !open)}
+          inert={paletteOpen}
+        />
+      )}
       <Palette open={paletteOpen} onClose={closePalette} origin={origin} counts={counts} />
     </div>
   )

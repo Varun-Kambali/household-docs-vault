@@ -1,5 +1,5 @@
 /* The window: a sidebar like Finder's source list and a toolbar over the screen. Every value is a
- * token. Motion is transform and opacity only. Under 47.5rem the sidebar is a sheet. */
+ * token. Motion is transform and opacity only. Under 47.5rem the sidebar's list is the Menu sheet. */
 
 .shell {
   display: grid;
@@ -403,10 +403,6 @@
   transform: scale(var(--press-scale));
 }
 
-.tool-menu {
-  display: none;
-}
-
 .tool-title {
   min-width: 0;
   overflow: hidden;
@@ -457,51 +453,12 @@
   font-size: var(--text-caption);
 }
 
-.scrim {
-  display: none;
-}
-
-/* Phones: the sidebar is a sheet from the left, opened by the menu button. Every control is a
- * 44 px target, and the toolbar keeps the search box and the switch. */
+/* Phones: the sidebar's list is the Menu sheet (phone.css), opened from the bottom bar. Every
+ * control is a 44 px target, and the toolbar keeps the Back control, the search box and the
+ * switch. */
 @media (max-width: 47.5rem) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sidebar {
-    position: fixed;
-    inset-block: 0;
-    inset-inline-start: 0;
-    z-index: var(--z-sheet);
-    width: var(--sidebar-width);
-    max-width: calc(100% - var(--space-7));
-    box-shadow: var(--shadow);
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition:
-      transform var(--dur-short) var(--ease),
-      visibility 0s linear var(--dur-short);
-  }
-
-  .sidebar[data-open='true'] {
-    transform: none;
-    visibility: visible;
-    transition-delay: 0s;
-  }
-
-  .scrim {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-sheet-scrim);
-    background: var(--color-scrim);
-    animation: scrim-in var(--dur-short) var(--ease) both;
-  }
-
-  @keyframes scrim-in {
-    from {
-      opacity: 0;
-    }
   }
 
   .it,
@@ -521,10 +478,6 @@
   .toolbar {
     gap: var(--space-2);
     padding: 0 var(--space-3);
-  }
-
-  .tool-menu {
-    display: grid;
   }
 
   .tool-history,

@@ -1,0 +1,193 @@
+/* The phone shell: the bottom bar, the sheet, the Back control, and the room the page leaves for
+ * them. Chosen on 2026-12-08; the words are in design-system/household-docs-vault/pages/phone.md.
+ * Every value is a token. The bar and the Back control exist only at the phone width. */
+
+/* Sheets: a native dialog that rises from the bottom edge. */
+.sheet {
+  margin: 0;
+  inset: auto 0 var(--keyboard-inset, 0px);
+  width: 100%;
+  max-width: none;
+  max-height: calc(100dvh - var(--toolbar-bottom) - var(--keyboard-inset, 0px));
+  padding: 0;
+  overflow: hidden;
+  background: var(--color-raised);
+  color: var(--color-text);
+  border: 0;
+  border-block-start: 1px solid var(--color-border);
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+
+.sheet[open] {
+  display: block;
+  animation: sheet-rise var(--dur-short) var(--ease) both;
+}
+
+.sheet::backdrop {
+  background: var(--color-scrim);
+}
+
+@keyframes sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.sheet-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.sheet-close {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+
+/* The body scrolls inside the sheet, never the page behind it. Its end clears the home bar. */
+.sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-3) calc(var(--space-4) + var(--safe-bottom));
+}
+
+/* The Menu sheet holds the sidebar's own list, on the sheet's surface. */
+.sheet .sidebar {
+  overflow: visible;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+@media (max-width: 47.5rem) {
+  /* The bar: solid, docked, a hairline above it. No shadow, glass or corners. */
+  .bottom-bar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: var(--z-toolbar);
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding-block-end: var(--safe-bottom);
+    padding-inline: var(--safe-left) var(--safe-right);
+    background: var(--color-raised);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .bar-place {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    block-size: calc(var(--phone-bar-height) - var(--space-2) - 1px);
+    margin: var(--space-1);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-size: var(--text-cap);
+    line-height: var(--text-cap-line);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  /* The place the person is on: a soft box and a heavier word, as well as the colour. It moves
+     with no animation. */
+  .bar-place[data-current='true'] {
+    background: var(--color-brand-soft);
+    color: var(--color-brand);
+    font-weight: var(--weight-strong);
+  }
+
+  .bar-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .bar-icon .ic {
+    width: var(--icon-bar);
+    height: var(--icon-bar);
+  }
+
+  /* Papers waiting on this phone: a small count on the Add icon. Brand on soft brand, with a
+     hairline in the brand colour so it still reads on the current place's own soft box. */
+  .bar-count {
+    position: absolute;
+    inset-block-start: calc(var(--space-2) * -1);
+    inset-inline-start: calc(50% + var(--space-1));
+    min-width: var(--space-4);
+    height: var(--space-4);
+    padding: 0 var(--space-1);
+    background: var(--color-brand-soft);
+    color: var(--color-brand);
+    border: 1px solid var(--color-brand);
+    border-radius: var(--radius-control);
+    font-size: var(--text-cap);
+    font-weight: var(--weight-count);
+    line-height: calc(var(--space-4) - 2px);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Page content never sits under the bar: the page's end clears its height and the home bar. */
+  .main {
+    padding-block-end: calc(var(--space-4) + var(--phone-bar-height) + var(--safe-bottom));
+    padding-inline: calc(var(--space-4) + var(--safe-left)) calc(var(--space-4) + var(--safe-right));
+  }
+
+  /* Back, at the left end of the toolbar. */
+  .back-control {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--hit-target);
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--color-text-on-glass);
+    font: inherit;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+
+  .back-control .ic {
+    width: var(--icon-bar);
+    height: var(--icon-bar);
+  }
+}
+
+/* A thumb, not a pointer: the shell's controls are at least 44 px each way. */
+@media (pointer: coarse) {
+  .bar-place,
+  .back-control,
+  .sheet-close {
+    min-height: var(--hit-target);
+    min-width: var(--hit-target);
+  }
+}

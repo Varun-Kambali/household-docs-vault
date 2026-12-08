@@ -1,7 +1,8 @@
 // The bar above the screen: back and forward through the browser's history, the screen's title
 // once its big title has scrolled away, the search box and the light and dark switch. On a phone
-// it also holds the button that opens the sidebar sheet, and the back and forward buttons go.
-import type { Ref } from 'react'
+// the back and forward buttons go, and the Back control takes the left end (the Menu is a place on
+// the bottom bar).
+import type { ReactNode, Ref } from 'react'
 
 import { Icon } from './icons.tsx'
 import { ThemeSwitch } from './ThemeSwitch.tsx'
@@ -9,53 +10,41 @@ import { ThemeSwitch } from './ThemeSwitch.tsx'
 export function Toolbar({
   title,
   scrolled,
-  menuOpen,
   onSearch,
-  onMenu,
-  menuRef,
+  back,
   searchRef,
 }: {
   title: string
   scrolled: boolean
-  menuOpen: boolean
   onSearch: () => void
-  onMenu: () => void
-  // So the app can put the keyboard back on the button when the sheet closes.
-  menuRef?: Ref<HTMLButtonElement>
+  // The phone's Back control, at the left end. Given, it takes the place of the history buttons.
+  back?: ReactNode
   // So the app can measure the box the palette grows from, and give the focus back to it.
   searchRef?: Ref<HTMLButtonElement>
 }) {
   return (
     <header className="toolbar" data-scrolled={scrolled}>
-      <button
-        ref={menuRef}
-        type="button"
-        className="tool-button tool-menu"
-        aria-label="Menu"
-        aria-expanded={menuOpen}
-        aria-controls="places"
-        onClick={onMenu}
-      >
-        <Icon name="menu" />
-      </button>
-      <div className="tool-history">
-        <button
-          type="button"
-          className="tool-button"
-          aria-label="Back"
-          onClick={() => window.history.back()}
-        >
-          <Icon name="left" />
-        </button>
-        <button
-          type="button"
-          className="tool-button"
-          aria-label="Forward"
-          onClick={() => window.history.forward()}
-        >
-          <Icon name="right" />
-        </button>
-      </div>
+      {back}
+      {back === undefined && (
+        <div className="tool-history">
+          <button
+            type="button"
+            className="tool-button"
+            aria-label="Back"
+            onClick={() => window.history.back()}
+          >
+            <Icon name="left" />
+          </button>
+          <button
+            type="button"
+            className="tool-button"
+            aria-label="Forward"
+            onClick={() => window.history.forward()}
+          >
+            <Icon name="right" />
+          </button>
+        </div>
+      )}
       <span className="tool-title" aria-hidden={!scrolled}>
         {title}
       </span>

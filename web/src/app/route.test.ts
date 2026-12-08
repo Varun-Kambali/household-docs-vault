@@ -10,6 +10,11 @@ describe('parseRoute', () => {
     expect(hrefFor({ name: 'devices' })).toBe('/devices')
   })
 
+  test('/add is the Add screen', () => {
+    expect(parseRoute('/add', '')).toEqual({ name: 'add' })
+    expect(hrefFor({ name: 'add' })).toBe('/add')
+  })
+
   test('/ is Home', () => {
     expect(parseRoute('/', '')).toEqual({ name: 'home' })
     expect(parseRoute('/', '?other=1')).toEqual({ name: 'home' })
