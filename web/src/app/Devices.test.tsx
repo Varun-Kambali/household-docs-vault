@@ -91,6 +91,20 @@ describe('the signed-in devices list', () => {
   })
 
   test('on the Mac (kind mac) the list shows but there is no Sign out for the Mac', async () => {
+    // The real Mac lists only phones with a session, none of them this device.
+    serve('mac', [
+      { ...THIS, this_device: false },
+      { ...OTHER, this_device: false },
+    ])
+    render(<Devices />)
+    const rows = await screen.findAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(screen.queryByText('This device')).toBeNull()
+    for (const row of rows)
+      expect(within(row).getByRole('button', { name: /^Sign out / })).toBeVisible()
+  })
+
+  test('a row for the Mac itself never gets a Sign out', async () => {
     const mac: DeviceOut = {
       id: 'mac',
       name: 'This Mac',
@@ -101,11 +115,28 @@ describe('the signed-in devices list', () => {
     serve('mac', [mac, OTHER])
     render(<Devices />)
     const rows = await screen.findAllByRole('listitem')
-    expect(rows).toHaveLength(2)
     expect(within(rows[0]!).getByText('This Mac')).toBeVisible()
     expect(within(rows[0]!).queryByRole('button', { name: /Sign out/ })).toBeNull()
-    // The Mac can still end a phone's session.
     expect(within(rows[1]!).getByRole('button', { name: 'Sign out iPhone' })).toBeVisible()
+  })
+
+  test('with no phone signed in the list says so', async () => {
+    serve('mac', [])
+    render(<Devices />)
+    expect(await screen.findByText('No phone is signed in.')).toBeVisible()
+    expect(screen.queryByRole('list')).toBeNull()
+  })
+
+  test('the sign-out confirm opens on Keep signed in, so a quick Enter ends nothing', async () => {
+    const user = userEvent.setup()
+    const { calls } = serve('tailnet', [THIS, OTHER])
+    render(<Devices />)
+    await user.click(await screen.findByRole('button', { name: 'Sign out iPhone' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: 'Keep signed in' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
   })
 
   test('renames a device', async () => {

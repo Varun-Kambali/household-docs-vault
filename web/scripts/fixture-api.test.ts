@@ -445,7 +445,7 @@ describe('the fixture API', () => {
     expect(answer.headers.get('retry-after')).toBe('30')
   })
 
-  test('the tailnet scenario renames and signs out a device, and the others have no session route', async () => {
+  test('the tailnet scenario renames and signs out a device, and the other scenarios answer as the Mac', async () => {
     const base = await start()
     await fetch(`${base}/__scenario/tailnet?to=/`, { redirect: 'manual' })
     const renamed = await fetch(`${base}/v1/devices/d-iphone`, {
@@ -457,6 +457,24 @@ describe('the fixture API', () => {
     expect((await fetch(`${base}/v1/devices/d-iphone`, { method: 'DELETE' })).status).toBe(204)
     expect(((await (await fetch(`${base}/v1/devices`)).json()) as unknown[]).length).toBe(1)
     await fetch(`${base}/__scenario/waiting?to=/`, { redirect: 'manual' })
-    expect((await fetch(`${base}/v1/session`)).status).toBe(404)
+    expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({ kind: 'mac', device: null })
+  })
+
+  test('the mac scenario lists only phones, each with this_device false, and macempty lists none', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/mac?to=/`, { redirect: 'manual' })
+    expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({ kind: 'mac', device: null })
+    const phones = (await (await fetch(`${base}/v1/devices`)).json()) as {
+      platform: string
+      this_device: boolean
+    }[]
+    expect(phones.length).toBeGreaterThan(0)
+    expect(phones.every((p) => p.platform !== 'mac' && !p.this_device)).toBe(true)
+    await fetch(`${base}/__scenario/macempty?to=/`, { redirect: 'manual' })
+    expect(await (await fetch(`${base}/v1/devices`)).json()).toEqual([])
+    await fetch(`${base}/__scenario/mac?to=/`, { redirect: 'manual' })
+    expect(
+      ((await (await fetch(`${base}/v1/devices`)).json()) as unknown[]).length,
+    ).toBeGreaterThan(0)
   })
 })

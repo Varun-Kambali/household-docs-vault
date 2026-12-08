@@ -18,6 +18,11 @@ test('first sign-in, wrong password, then right; reload keeps the session', asyn
   await page.goto(HOME)
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
 
+  // The show-password toggle sits inside the field: the field takes the form's whole row.
+  const field = await page.getByLabel('Household password').boundingBox()
+  const form = await page.locator('.signin-form').boundingBox()
+  expect(field!.width).toBeGreaterThan(form!.width - 56)
+
   await page.getByLabel('Household password').fill('not-the-household-password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('alert')).toHaveText('That is not the household password.')

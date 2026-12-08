@@ -26,23 +26,30 @@
 }
 
 .signin .signin-control {
-  display: flex;
-  gap: var(--space-2);
+  position: relative;
 }
 
+/* The toggle sits inside the field's right end, so the field keeps the whole row on a phone. */
 .signin .signin-control .prompt {
-  flex: 1 1 auto;
-  min-width: 0;
+  padding-inline-end: var(--hit-target);
 }
 
-.signin .signin-reveal {
-  flex: none;
-  width: auto;
+.signin .signin-control .signin-reveal {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  justify-content: center;
+  width: var(--hit-target);
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--color-text-muted);
 }
 
 .signin .signin-reveal[aria-pressed='true'] {
-  background: var(--color-brand-soft);
-  border-color: var(--color-brand);
+  color: var(--color-brand);
 }
 
 .signin .field-row {
@@ -70,10 +77,6 @@
 .signin .button {
   justify-content: center;
   width: 100%;
-}
-
-.signin .signin-control .signin-reveal {
-  width: auto;
 }
 
 @media (max-width: 47.5rem), (pointer: coarse) {

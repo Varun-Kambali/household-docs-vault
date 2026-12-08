@@ -84,7 +84,8 @@ export function Devices() {
         A phone stays signed in for 30 days. Sign one out and it needs the household password again.
       </p>
       <Region
-        state={phase.name === 'ready' ? 'full' : phase.name}
+        state={phase.name === 'ready' ? (devices.length === 0 ? 'empty' : 'full') : phase.name}
+        empty="No phone is signed in."
         what="devices"
         error={phase.name === 'error' ? phase.text : undefined}
       >
@@ -165,7 +166,12 @@ export function Devices() {
           >
             Sign out
           </button>
-          <button type="button" className="button" onClick={() => setLeaving(null)}>
+          <button
+            type="button"
+            className="button"
+            data-autofocus=""
+            onClick={() => setLeaving(null)}
+          >
             Keep signed in
           </button>
         </div>

@@ -1155,6 +1155,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
+        "wait for element input[name=password] to be visible",
         "set field input[name=password] to not-the-password",
         "click element button[type=submit]",
         "wait for element .signin-problem svg to be visible"
@@ -1169,6 +1170,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
+        "wait for element input[name=password] to be visible",
         "set field input[name=password] to not-the-password",
         "click element button[type=submit]",
         "wait for element .signin-problem svg to be visible"
@@ -1182,6 +1184,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
+        "wait for element input[name=password] to be visible",
         "set field input[name=password] to synthetic-guess",
         "click element button[type=submit]",
         "wait for element .signin-problem svg to be visible"
@@ -1196,6 +1199,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
+        "wait for element input[name=password] to be visible",
         "set field input[name=password] to synthetic-guess",
         "click element button[type=submit]",
         "wait for element .signin-problem svg to be visible"
@@ -1256,6 +1260,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .device to be visible",
+        "wait for element button[aria-label='Sign out iPhone'] to be visible",
         "click element button[aria-label='Sign out iPhone']",
         "wait for element dialog[open] to be visible"
       ]
@@ -1270,8 +1275,32 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .device to be visible",
+        "wait for element button[aria-label='Sign out iPhone'] to be visible",
         "click element button[aria-label='Sign out iPhone']",
         "wait for element dialog[open] to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/macempty?to=%2Fdevices&view=desktop&screen=devices-empty",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .region-empty to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/macempty?to=%2Fdevices&view=phone&screen=devices-empty",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .region-empty to be visible"
       ]
     }
   ]

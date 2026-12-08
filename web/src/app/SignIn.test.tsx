@@ -100,6 +100,8 @@ describe('the sign-in screen', () => {
     render(<SignIn onSignedIn={() => undefined} />)
     const toggle = screen.getByRole('button', { name: 'Show password' })
     expect(toggle).toHaveAttribute('type', 'button')
+    // Icon only: the name comes from aria-label, so the field keeps the row.
+    expect(toggle.textContent).toBe('')
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     expect(field()).toHaveAttribute('type', 'password')
     await user.type(field(), PASSWORD)

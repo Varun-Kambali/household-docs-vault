@@ -5,6 +5,14 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 
 const FIELDS = 'input:not([type=hidden]), select, textarea, button'
+// A step can name the control that should have the focus first (the safe choice in a confirm) with
+// data-autofocus; without one, the first field does.
+function first(dialog: HTMLElement): HTMLElement | null {
+  return (
+    dialog.querySelector<HTMLElement>('[data-autofocus]') ??
+    dialog.querySelector<HTMLElement>(FIELDS)
+  )
+}
 
 export function Dialog({
   open,
@@ -27,13 +35,13 @@ export function Dialog({
     // jsdom (the tests) has no showModal; the attribute is the same state.
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else dialog.setAttribute('open', '')
-    dialog.querySelector<HTMLElement>(FIELDS)?.focus()
+    first(dialog)?.focus()
     // Contents that load after it opened (a status read, say) get the focus when they appear,
     // unless the person is already on one of them.
     const watcher = new MutationObserver(() => {
       const on = document.activeElement
       if (on !== null && on !== dialog && dialog.contains(on)) return
-      dialog.querySelector<HTMLElement>(FIELDS)?.focus()
+      first(dialog)?.focus()
     })
     watcher.observe(dialog, { childList: true, subtree: true })
     return () => {

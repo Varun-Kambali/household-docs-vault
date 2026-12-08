@@ -26,3 +26,12 @@ test('the sign-in form and its button are 44 px targets on a phone and under a c
   expect(css).toMatch(/@media \(max-width: 47\.5rem\), \(pointer: coarse\)/)
   expect(css).toMatch(/\.signin \.button,\s*\.signin \.prompt \{\s*min-height: var\(--hit-target\)/)
 })
+
+test('the show-password toggle sits inside the field, so the field keeps the whole row', () => {
+  expect(css).toMatch(
+    /\.signin \.signin-control \.signin-reveal \{[^}]*position: absolute;[^}]*width: var\(--hit-target\)/,
+  )
+  expect(css).toMatch(
+    /\.signin \.signin-control \.prompt \{\s*padding-inline-end: var\(--hit-target\)/,
+  )
+})

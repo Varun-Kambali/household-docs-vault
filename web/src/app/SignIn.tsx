@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client.ts'
 import { StatusIcon } from '../common/StatusIcon.tsx'
 import { usePageTitle } from '../common/usePageTitle.ts'
+import { Icon } from './icons.tsx'
 import { Mark } from './Mark.tsx'
 import { signIn } from './useSession.ts'
 
@@ -101,10 +102,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
             <button
               type="button"
               className="button signin-reveal"
+              aria-label="Show password"
               aria-pressed={shown}
               onClick={() => setShown((was) => !was)}
             >
-              Show password
+              <Icon name={shown ? 'eyeOff' : 'eye'} />
             </button>
           </div>
         </div>

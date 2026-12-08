@@ -42,8 +42,9 @@
 // - The session scenarios stand in for the sign-in gate (GET and POST /v1/session, /v1/devices):
 //   signedout and limited answer every /v1 route but the sign-in with 401 "Sign in to use Arca."
 //   until the synthetic household password is posted (limited answers that post with 429 and
-//   Retry-After instead); tailnet is a phone already signed in; mac is the Mac itself. Every
-//   other scenario has no session route at all, which the app reads as "kind unknown".
+//   Retry-After instead); tailnet is a phone already signed in; mac is the Mac itself, listing
+//   the phones that are signed in (macempty: none). Every other scenario answers GET /v1/session
+//   as the Mac does, {kind: mac, device: null}.
 // - Paths of the app answer with the app page and the CSP the API sends; any other /v1 path is 404.
 
 import { readFile } from 'node:fs/promises'
@@ -90,6 +91,7 @@ type Scenario =
   | 'limited'
   | 'tailnet'
   | 'mac'
+  | 'macempty'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -109,6 +111,7 @@ const SCENARIOS: Scenario[] = [
   'limited',
   'tailnet',
   'mac',
+  'macempty',
 ]
 // Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
 type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
@@ -117,6 +120,7 @@ const SESSION_OF: Partial<Record<Scenario, Session>> = {
   limited: 'limited',
   tailnet: 'tailnet',
   mac: 'mac',
+  macempty: 'mac',
 }
 export const HOUSEHOLD_PASSWORD = 'synthetic-household-password'
 const SIGN_IN = 'Sign in to use Arca.'
@@ -288,10 +292,11 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
   const refusal = JSON.stringify({ detail: 'This could not be read.' })
   let scenario: Scenario = 'waiting'
   let session: Session = 'none'
-  let phones = [
+  const freshPhones = () => [
     { ...THIS_PHONE, last_used: NOW_ISO() },
     { ...OTHER_PHONE, last_used: new Date(Date.now() - 6 * DAY_MS).toISOString() },
   ]
+  let phones = freshPhones()
 
   const recorded = async (name: string): Promise<string> =>
     readFile(path.join(FIXTURES, name), 'utf8')
@@ -390,7 +395,16 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     const method = request.method ?? 'GET'
     if (method === 'POST' && pathname === '/v1/session') {
       const asked = (await readBody(request)) as { password?: string }
-      if (session === 'mac') json(response, 200, { device: macDevice() })
+      if (session === 'mac')
+        json(response, 200, {
+          device: {
+            id: 'mac',
+            name: 'This Mac',
+            platform: 'mac',
+            last_used: NOW_ISO(),
+            this_device: true,
+          },
+        })
       else if (session === 'limited')
         json(
           response,
@@ -427,9 +441,8 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     if (device === null) return false
     const id = device[1]
     const listed = (): unknown[] =>
-      session === 'mac'
-        ? [macDevice(), ...phones.map((p) => ({ ...p, this_device: false }))]
-        : phones
+      // The Mac lists only the phones with a session, none of them this device.
+      session === 'mac' ? phones.map((p) => ({ ...p, this_device: false })) : phones
     if (id === undefined && method === 'GET') json(response, 200, listed())
     else if (id !== undefined && phones.some((p) => p.id === id) && method === 'PATCH') {
       const { name } = (await readBody(request)) as { name?: string }
@@ -449,14 +462,6 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     return true
   }
 
-  const macDevice = (): object => ({
-    id: 'mac',
-    name: 'This Mac',
-    platform: 'mac',
-    last_used: NOW_ISO(),
-    this_device: true,
-  })
-
   async function answer(
     url: string,
     response: ServerResponse,
@@ -469,6 +474,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const pins = wanted === null ? undefined : parsePins(wanted)
       if (pins === null) return send(response, 400, 'text/plain', 'pins must be kind:id pairs')
       session = SESSION_OF[picked] ?? 'none'
+      phones = picked === 'macempty' ? [] : freshPhones()
       scenario = session === 'none' ? picked : 'waiting'
       if (pins !== undefined) {
         // The pins hold only word characters, but the target is any path: `<` is written as \u003c
@@ -483,6 +489,9 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       return send(response, 302, 'text/plain', '', { Location: safeTarget(searchParams.get('to')) })
     }
     if (pathname === '/healthz') return send(response, 200, TYPES['.json']!, health)
+    // No session scenario: the app is on the Mac, which the real API answers with its kind alone.
+    if (pathname === '/v1/session' && session === 'none' && request.method === 'GET')
+      return json(response, 200, { kind: 'mac', device: null })
     if (pathname.startsWith('/v1/') && session !== 'none') {
       const said = await sessionAnswer(pathname, request, response)
       if (said) return
