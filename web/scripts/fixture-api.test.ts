@@ -471,6 +471,39 @@ describe('the fixture API', () => {
     expect(await (await fetch(`${base}/v1/serve-check`)).json()).toEqual({ state: 'ok' })
   })
 
+  test('the reach scenarios cut /healthz, answer 503, or stub the page, and a normal one is healthy', async () => {
+    const base = await start()
+    expect((await fetch(`${base}/healthz`)).status).toBe(200)
+    await fetch(`${base}/__scenario/macaway?to=/`, { redirect: 'manual' })
+    await expect(fetch(`${base}/healthz`)).rejects.toThrow('fetch failed')
+    await fetch(`${base}/__scenario/appstopped?to=/`, { redirect: 'manual' })
+    expect((await fetch(`${base}/healthz`)).status).toBe(503)
+    await fetch(`${base}/__scenario/phoneoffline?to=/`, { redirect: 'manual' })
+    expect((await fetch(`${base}/healthz`)).status).toBe(200)
+    expect(await (await fetch(`${base}/`)).text()).toContain('/__stub/offline.js')
+    expect(await (await fetch(`${base}/__stub/offline.js`)).text()).toContain('onLine')
+    await fetch(`${base}/__scenario/updateready?to=/`, { redirect: 'manual' })
+    expect(await (await fetch(`${base}/`)).text()).toContain('/__stub/update.js')
+    expect(await (await fetch(`${base}/__stub/update.js`)).text()).toContain('waiting')
+    await fetch(`${base}/__scenario/waiting?to=/`, { redirect: 'manual' })
+    expect(await (await fetch(`${base}/`)).text()).not.toContain('__stub')
+    expect((await fetch(`${base}/healthz`)).status).toBe(200)
+  })
+
+  test('a bumped service worker answers with one more line, for the browser that asked', async () => {
+    const base = await start()
+    await writeFile(path.join(dist!, 'sw.js'), '// worker')
+    expect(await (await fetch(`${base}/sw.js`)).text()).toBe('// worker')
+    const bumped = await fetch(`${base}/__sw/bump`, { method: 'POST' })
+    const cookie = bumped.headers.get('set-cookie')?.split(';')[0] ?? ''
+    expect(cookie).toBe('deploy=1')
+    expect(await (await fetch(`${base}/sw.js`, { headers: { cookie } })).text()).toContain(
+      '// deploy 1',
+    )
+    // Another browser, with no cookie, still sees the first build.
+    expect(await (await fetch(`${base}/sw.js`)).text()).toBe('// worker')
+  })
+
   test('the mac scenario lists only phones, each with this_device false, and macempty lists none', async () => {
     const base = await start()
     await fetch(`${base}/__scenario/mac?to=/`, { redirect: 'manual' })

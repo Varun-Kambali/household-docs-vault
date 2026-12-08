@@ -20,7 +20,8 @@
     "types:check": "node scripts/generate-types.ts --check",
     "a11y": "node scripts/a11y.ts",
     "fixture-api": "node scripts/fixture-api.ts",
-    "e2e": "npm run build && playwright test"
+    "e2e": "npm run build && playwright test",
+    "icons": "node scripts/make-icons.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
@@ -47,6 +48,7 @@
     "puppeteer": "^25.16.0",
     "typescript": "~5.9.3",
     "vite": "^8.3.5",
+    "vite-plugin-pwa": "2.0.0",
     "vitest": "^5.1.0"
   }
 }

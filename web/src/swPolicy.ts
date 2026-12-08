@@ -1,0 +1,33 @@
+// What the service worker does with a request. The worker keeps the shell only: the page, the
+// built files, the icons and the manifest. It never touches `/v1` (the API, which holds papers and
+// answers who is signed in) or `/healthz` (the Mac-away check must see the real network), so
+// sw.ts asks this for every request and leaves a 'network' one alone.
+export type Plan = 'network' | 'shell' | 'asset'
+
+type Request = { url: string; method: string; mode: string; origin: string }
+
+export function isApiPath(pathname: string): boolean {
+  return pathname === '/healthz' || pathname === '/v1' || pathname.startsWith('/v1/')
+}
+
+// Always asked of the server: a new build has to reach the phone through them.
+const FRESH = new Set(['/sw.js', '/manifest.webmanifest'])
+
+export function planFor({ url, method, mode, origin }: Request): Plan {
+  const target = new URL(url)
+  if (method !== 'GET' || target.origin !== origin) return 'network'
+  if (isApiPath(target.pathname) || FRESH.has(target.pathname)) return 'network'
+  if (mode === 'navigate') return 'shell'
+  // A file of the build has an extension; anything else is not ours to keep.
+  return /\.[a-z0-9]+$/i.test(target.pathname) ? 'asset' : 'network'
+}
+
+// What `tailscale serve` answers when the Mac is on but nothing is listening behind it. The app's
+// own check (reach.ts) reads the same set, so both agree on what "Arca is stopped" means.
+export const STOPPED_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])
+
+// A page load the Mac answered: serve's "stopped" answer is a raw error page, so when a kept copy
+// of the app exists it opens instead, and the app then says why. Any other answer is the Mac's.
+export function pageAnswer(status: number, hasKept: boolean): 'kept' | 'network' {
+  return hasKept && STOPPED_STATUSES.has(status) ? 'kept' : 'network'
+}

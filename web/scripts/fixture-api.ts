@@ -47,6 +47,14 @@
 //   as the Mac does, {kind: mac, device: null}.
 // - GET /v1/serve-check answers {state: ok} in every scenario; noserve answers {state: missing},
 //   which shows the Mac's one-line warning that the phones cannot reach Arca.
+// - The reach scenarios: GET /healthz never answers in macaway (the connection is cut, as for a Mac
+//   that is asleep) and answers 503 in appstopped (the Mac is on, Arca is not). phoneoffline and
+//   updateready serve the app page with one extra script (/__stub/<name>.js, from the same origin)
+//   that makes the phone say it has no network (navigator.onLine is false) or gives the page a
+//   service worker registration with a build waiting, so "Update ready" shows. POST /__sw/bump
+//   makes /sw.js answer with one more comment line for that browser (a cookie), as a new deploy
+//   would, so an end-to-end test can see a real update arrive. POST /__sw/stop makes this browser's
+//   page loads answer 502 and /healthz 503 (serve with Arca stopped); POST /__sw/start undoes it.
 // - Paths of the app answer with the app page and the CSP the API sends; any other /v1 path is 404.
 
 import { readFile } from 'node:fs/promises'
@@ -72,6 +80,8 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webmanifest': 'application/manifest+json',
 }
 
 type Scenario =
@@ -95,6 +105,10 @@ type Scenario =
   | 'mac'
   | 'macempty'
   | 'noserve'
+  | 'macaway'
+  | 'appstopped'
+  | 'phoneoffline'
+  | 'updateready'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -116,6 +130,10 @@ const SCENARIOS: Scenario[] = [
   'mac',
   'macempty',
   'noserve',
+  'macaway',
+  'appstopped',
+  'phoneoffline',
+  'updateready',
 ]
 // Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
 type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
@@ -271,6 +289,31 @@ function safeTarget(to: string | null): string {
 function parsePins(raw: string): { kind: string; id: string }[] | null {
   const pins = raw.split(',').map((part) => /^(person|area):(\w+)$/.exec(part))
   return pins.every((m) => m !== null) ? pins.map((m) => ({ kind: m![1]!, id: m![2]! })) : null
+}
+
+// How many deploys this browser has been told about: a cookie, so two browsers running tests at
+// once each see their own build and never each other's.
+function deployOf(request: IncomingMessage): number {
+  return Number(/(?:^|;\s*)deploy=(\d+)/.exec(request.headers.cookie ?? '')?.[1] ?? 0)
+}
+
+// A browser told that Arca has stopped (POST /__sw/stop): the same cookie trick as deployOf.
+function stoppedFor(request: IncomingMessage): boolean {
+  return /(?:^|;\s*)stopped=1/.test(request.headers.cookie ?? '')
+}
+
+// The two states a server cannot make: a phone with no network, and a build waiting in the
+// service worker. Each is one same-origin script put in front of the app's own (see the header).
+const STUBS: Record<string, string> = {
+  offline: `Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false, configurable: true })`,
+  update: `(() => {
+  const worker = { postMessage() {}, addEventListener() {}, state: 'installed' }
+  const registration = { waiting: worker, installing: null, update: async () => {}, addEventListener() {} }
+  Object.defineProperty(Navigator.prototype, 'serviceWorker', {
+    configurable: true,
+    get: () => ({ controller: {}, register: async () => registration, addEventListener() {}, removeEventListener() {} }),
+  })
+})()`,
 }
 
 export async function serve(options: { port?: number; dist?: string } = {}): Promise<Server> {
@@ -492,7 +535,32 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       }
       return send(response, 302, 'text/plain', '', { Location: safeTarget(searchParams.get('to')) })
     }
-    if (pathname === '/healthz') return send(response, 200, TYPES['.json']!, health)
+    if (request.method === 'POST' && pathname === '/__sw/bump') {
+      const next = deployOf(request) + 1
+      return send(response, 204, 'text/plain', '', { 'Set-Cookie': `deploy=${next}; Path=/` })
+    }
+    if (request.method === 'POST' && pathname === '/__sw/stop')
+      return send(response, 204, 'text/plain', '', { 'Set-Cookie': 'stopped=1; Path=/' })
+    if (request.method === 'POST' && pathname === '/__sw/start')
+      return send(response, 204, 'text/plain', '', {
+        'Set-Cookie': 'stopped=; Path=/; Max-Age=0',
+      })
+    if (pathname === '/sw.js' && deployOf(request) > 0) {
+      const body = await readFile(path.join(DIST, 'sw.js'), 'utf8')
+      return send(response, 200, TYPES['.js']!, `${body}\n// deploy ${deployOf(request)}\n`, {
+        'Cache-Control': 'no-cache',
+      })
+    }
+    const stub = /^\/__stub\/(offline|update)\.js$/.exec(pathname)?.[1]
+    if (stub !== undefined)
+      return send(response, 200, TYPES['.js']!, STUBS[stub]!, { 'Content-Security-Policy': CSP })
+    if (pathname === '/healthz') {
+      // The Mac asleep: the connection is cut with no answer. The Mac on, Arca stopped: 503.
+      if (scenario === 'macaway') return void request.socket.destroy()
+      if (scenario === 'appstopped' || stoppedFor(request))
+        return send(response, 503, 'text/plain', 'Service Unavailable')
+      return send(response, 200, TYPES['.json']!, health)
+    }
     // No session scenario: the app is on the Mac, which the real API answers with its kind alone.
     if (pathname === '/v1/session' && session === 'none' && request.method === 'GET')
       return json(response, 200, { kind: 'mac', device: null })
@@ -743,7 +811,16 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       return send(response, 200, type, body, { 'Content-Security-Policy': CSP })
     }
     if (path.extname(pathname) !== '') return send(response, 404, 'text/plain', 'not found')
-    const page = await readFile(path.join(DIST, 'index.html'))
+    // Arca stopped behind a running serve: a page load is answered 502 at once, as serve does.
+    if (stoppedFor(request)) return send(response, 502, 'text/plain', 'Bad Gateway')
+    let page = await readFile(path.join(DIST, 'index.html'), 'utf8')
+    const stubbed =
+      scenario === 'phoneoffline' ? 'offline' : scenario === 'updateready' ? 'update' : null
+    // The stub runs before the app's own module script, so the app starts in that state.
+    if (stubbed !== null) {
+      const tag = `<script src="/__stub/${stubbed}.js"></script>`
+      page = page.includes('<head>') ? page.replace('<head>', `<head>${tag}`) : tag + page
+    }
     send(response, 200, TYPES['.html']!, page, { 'Content-Security-Policy': CSP })
   }
 

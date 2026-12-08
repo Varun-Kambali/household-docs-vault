@@ -25,6 +25,10 @@ def dist(tmp_path):
     (folder / "assets" / "app-abc123.js").write_text("export {}")
     (folder / "assets" / "app-abc123.css").write_text("body{}")
     (folder / "favicon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    (folder / "sw.js").write_text("self.addEventListener('install', () => {})")
+    (folder / "manifest.webmanifest").write_text('{"name": "Arca"}')
+    (folder / "icons").mkdir()
+    (folder / "icons" / "icon-192.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     secret = tmp_path / "outside.txt"
     secret.write_text("not for the web")
     return folder
@@ -240,3 +244,46 @@ def test_the_web_apps_checklist_types_match_each_area():
     assert list(listed) == [a.value for a in Area]
     for area in Area:
         assert listed[area.value] == [t.value for t, a in AREA.items() if a is area]
+
+
+def test_service_worker_and_manifest_are_public_and_not_cached(settings, tmp_path, clock, dist):
+    """The shell, the manifest, the icons and the service worker load without a session (a phone
+    installs the app before it signs in); only /v1 needs one. The service worker file and the
+    manifest are never cached, so a new build reaches a phone at its next visit."""
+    from household_vault.access.password import PASSWORD_KEY, hash_password
+
+    host = "vault.test.ts.net"
+    people = tmp_path / "household.json"
+    people.write_text(HOUSEHOLD.model_dump_json())
+    ready = settings.model_copy(update={"household_path": people, "ts_host": host})
+    state = build_app_state(ready, engines=Engines(TruthPages(), TruthModels()), clock=clock)
+    state.store.set_setting(PASSWORD_KEY, hash_password("synthetic-household-password"))
+    try:
+        phone = TestClient(
+            create_app(state, start_worker=False, web_dist=dist),
+            base_url=f"https://{host}",
+            headers={"Tailscale-User-Login": "a@x"},
+        )
+        # No session: the API is refused, the shell's files are not.
+        assert phone.get("/v1/activity").status_code == 401
+
+        worker = phone.get("/sw.js")
+        assert worker.status_code == 200
+        assert "javascript" in worker.headers["content-type"]
+        assert worker.headers["cache-control"] == "no-cache"
+        assert worker.headers["content-security-policy"] == CSP
+
+        manifest = phone.get("/manifest.webmanifest")
+        assert manifest.status_code == 200
+        assert manifest.headers["content-type"].startswith("application/manifest+json")
+        assert manifest.headers["cache-control"] == "no-cache"
+
+        icon = phone.get("/icons/icon-192.png")
+        assert icon.status_code == 200
+        assert icon.headers["content-type"] == "image/png"
+
+        assert phone.get("/").status_code == 200
+        assert phone.get("/doc/3").status_code == 200
+    finally:
+        state.gate.lock()
+        state.store.conn.close()

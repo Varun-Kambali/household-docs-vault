@@ -1,0 +1,81 @@
+// Whether the Mac can be reached, told from the phone's side. The page itself comes from the
+// service worker's kept copy when the Mac is away, so the app opens either way; this finds out why
+// nothing loads and says so. It asks `/healthz`, which the worker never keeps and which needs no
+// session, so the answer is the real network's.
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+import { STOPPED_STATUSES } from '../swPolicy.ts'
+
+export type Reach = 'ok' | 'phone-offline' | 'mac-away' | 'app-stopped'
+
+// A Mac asleep does not refuse the connection; it just does not answer. Four seconds is long
+// enough for a slow phone connection and short enough that the line shows while the person looks.
+const TIMEOUT_MS = 4000
+
+export async function probeMac(fetchFn: typeof fetch, timeoutMs = TIMEOUT_MS): Promise<Reach> {
+  if (navigator.onLine === false) return 'phone-offline'
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const answer = await fetchFn('/healthz', { cache: 'no-store', signal: controller.signal })
+    // Only the status matters: drop the body so the connection is released at once.
+    void answer.body?.cancel().catch(() => undefined)
+    return STOPPED_STATUSES.has(answer.status) ? 'app-stopped' : 'ok'
+  } catch {
+    // A refused connection, no route to the Mac, or the timeout above: while the phone is online,
+    // all three mean the Mac is not there to answer.
+    return 'mac-away'
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export function useReach(): {
+  reach: Reach
+  retry(): void
+  onGood(fn: () => void): () => void
+} {
+  const [reach, setReach] = useState<Reach>('ok')
+  const was = useRef<Reach>('ok')
+  const round = useRef(0)
+  const alive = useRef(true)
+  const listeners = useRef(new Set<() => void>())
+
+  const retry = useCallback(() => {
+    const mine = ++round.current
+    void probeMac((...args) => fetch(...args)).then((now) => {
+      // An older answer that arrives after a newer one is dropped.
+      if (!alive.current || mine !== round.current) return
+      const before = was.current
+      was.current = now
+      setReach(now)
+      if (now === 'ok' && before !== 'ok') for (const fn of [...listeners.current]) fn()
+    })
+  }, [])
+
+  useEffect(() => {
+    alive.current = true
+    retry()
+    function back(): void {
+      if (document.visibilityState === 'visible') retry()
+    }
+    window.addEventListener('online', retry)
+    window.addEventListener('offline', retry)
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      alive.current = false
+      window.removeEventListener('online', retry)
+      window.removeEventListener('offline', retry)
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [retry])
+
+  const onGood = useCallback((fn: () => void) => {
+    listeners.current.add(fn)
+    return () => {
+      listeners.current.delete(fn)
+    }
+  }, [])
+
+  return { reach, retry, onGood }
+}
