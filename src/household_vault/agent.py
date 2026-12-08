@@ -208,27 +208,48 @@ def web_build_time(checkout: Path) -> int | None:
         return None
 
 
-def web_commit_time(runner: Runner, checkout: Path) -> int | None:
-    """The commit time of the newest commit touching `web/`, or None when git is missing, this is
-    not a checkout, or nothing touched `web/`."""
-    try:
-        done = runner(["git", "-C", str(checkout), "log", "-1", "--format=%ct", "--", "web"])
-    except OSError:
-        return None
-    if done.returncode != 0:
-        return None
-    try:
-        return int(done.output.strip())
-    except ValueError:
-        return None
+_SOURCE_DIRS = ("src", "public")
+_SOURCE_FILES = ("index.html", "vite.config.ts", "package.json", "package-lock.json")
 
 
-def stale_build_warning(built: int | None, committed: int | None) -> str | None:
-    """A line to print when the web build is missing or older than the newest change to `web/`.
-    Nothing when the commit time is unknown: git unavailable means no warning."""
-    if committed is None:
-        return None
-    if built is None or built < committed:
+def web_source_time(checkout: Path) -> int | None:
+    """The newest modification time among the files the web build reads: everything under
+    `web/src` and `web/public`, plus `web/index.html`, `vite.config.ts`, `package.json` and
+    `package-lock.json`. A pull or checkout writes a changed file with the current time, so this
+    also catches a build made after a merge but before the pull. `node_modules` and `dist` are
+    never read. None when none of them exist."""
+    web = checkout / "web"
+    newest: float | None = None
+    paths: list[Path] = [web / name for name in _SOURCE_FILES]
+    for folder in _SOURCE_DIRS:
+        root = web / folder
+        if root.is_dir():
+            paths.extend(p for p in root.rglob("*") if p.is_file())
+    for path in paths:
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            continue  # a missing source path is skipped
+        if newest is None or mtime > newest:
+            newest = mtime
+    return None if newest is None else int(newest)
+
+
+def running_checkout(home: Path) -> Path:
+    """The checkout the installed agent runs from (the plist's `WorkingDirectory`), or the one
+    this code is in when there is no plist or no such key."""
+    try:
+        with plist_path(home).open("rb") as handle:
+            value = plistlib.load(handle).get("WorkingDirectory")
+    except (OSError, plistlib.InvalidFileException, ValueError):
+        return default_checkout()
+    return Path(value) if isinstance(value, str) and value else default_checkout()
+
+
+def stale_build_warning(built: int | None, newest_source: int | None) -> str | None:
+    """A line to print when the web build is missing or older than the files it is built from.
+    Nothing when there is a build and no source file to compare it with."""
+    if built is None or (newest_source is not None and built < newest_source):
         return STALE_BUILD
     return None
 
@@ -269,10 +290,11 @@ __all__ = [
     "install",
     "plist",
     "restart",
+    "running_checkout",
     "stale_build_warning",
     "status",
     "uninstall",
     "web_build_time",
-    "web_commit_time",
+    "web_source_time",
     "which_uv",
 ]
