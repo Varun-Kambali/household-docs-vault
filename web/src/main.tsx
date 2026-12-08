@@ -22,6 +22,7 @@ import './styles/home.css'
 import './styles/person-page.css'
 import './styles/area.css'
 import './styles/signin.css'
+import './styles/serve-warning.css'
 
 applyStoredTheme()
 const root = document.getElementById('root')

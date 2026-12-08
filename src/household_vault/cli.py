@@ -6,7 +6,7 @@ vault process                  run the worker once over what is in Inbox and pri
 vault emergency-sheet --out P  write the printable emergency sheet
 vault index --rebuild          index every filed document again for search
 vault password [--app]         set or replace the household password (signs every phone out)
-vault agent install|uninstall|status  the launch agent that runs the app at login
+vault agent install|uninstall|status|restart  the launch agent that runs the app at login
 vault dev-vault --from DIR     fill the synthetic Inbox from a dataset (development only)
 vault openapi                  print the API description (the web app's types come from it)
 """
@@ -56,7 +56,7 @@ def _parser() -> argparse.ArgumentParser:
     pw.add_argument("--app", action="store_true", help="use the real vault from the app config")
 
     agent = sub.add_parser("agent", help="the launch agent that runs the app at login")
-    agent.add_argument("action", choices=["install", "uninstall", "status"])
+    agent.add_argument("action", choices=["install", "uninstall", "status", "restart"])
 
     sub.add_parser("openapi", help="print the API description as JSON")
 
@@ -222,6 +222,9 @@ def _agent(action: str) -> None:
         elif action == "uninstall":
             agent.uninstall(home)
             print("Removed the launch agent.")
+        elif action == "restart":
+            agent.restart()
+            print("Restarted the app.")
         else:
             print(agent.status(home))
     except agent.AgentError as exc:

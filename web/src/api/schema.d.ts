@@ -632,6 +632,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/serve-check': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Serve Check */
+    get: operations['serve_check_v1_serve_check_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/session': {
     parameters: {
       query?: never
@@ -1435,6 +1452,14 @@ export interface components {
       parts: components['schemas']['PartOut'][]
       /** Text */
       text: string
+    }
+    /** ServeCheckOut */
+    ServeCheckOut: {
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'ok' | 'missing' | 'no-tailscale'
     }
     /** SessionOut */
     SessionOut: {
@@ -2712,6 +2737,26 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  serve_check_v1_serve_check_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ServeCheckOut']
         }
       }
     }

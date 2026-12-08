@@ -774,7 +774,7 @@ _ROUTES_WITHOUT_BYTES = {
     ("PUT", "/v1/settings/summary"),
     ("POST", "/v1/session"), ("GET", "/v1/session"), ("DELETE", "/v1/session"),
     ("GET", "/v1/devices"), ("PATCH", "/v1/devices/{device_id}"),
-    ("DELETE", "/v1/devices/{device_id}"),
+    ("DELETE", "/v1/devices/{device_id}"), ("GET", "/v1/serve-check"),
 }  # fmt: skip
 _FRAMEWORK_PATHS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 _FILER_ENTRIES = {

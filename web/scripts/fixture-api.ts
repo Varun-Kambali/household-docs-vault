@@ -45,6 +45,8 @@
 //   Retry-After instead); tailnet is a phone already signed in; mac is the Mac itself, listing
 //   the phones that are signed in (macempty: none). Every other scenario answers GET /v1/session
 //   as the Mac does, {kind: mac, device: null}.
+// - GET /v1/serve-check answers {state: ok} in every scenario; noserve answers {state: missing},
+//   which shows the Mac's one-line warning that the phones cannot reach Arca.
 // - Paths of the app answer with the app page and the CSP the API sends; any other /v1 path is 404.
 
 import { readFile } from 'node:fs/promises'
@@ -92,6 +94,7 @@ type Scenario =
   | 'tailnet'
   | 'mac'
   | 'macempty'
+  | 'noserve'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -112,6 +115,7 @@ const SCENARIOS: Scenario[] = [
   'tailnet',
   'mac',
   'macempty',
+  'noserve',
 ]
 // Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
 type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
@@ -496,6 +500,8 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const said = await sessionAnswer(pathname, request, response)
       if (said) return
     }
+    if (pathname === '/v1/serve-check')
+      return json(response, 200, { state: scenario === 'noserve' ? 'missing' : 'ok' })
     if (pathname === '/v1/needs-a-look') {
       if (scenario === 'down') return send(response, 500, TYPES['.json']!, refusal)
       return send(response, 200, TYPES['.json']!, lists[scenario] ?? lists.waiting!)

@@ -391,6 +391,10 @@ I ran the fifteen questions on Home, a person's page and an area page, at 1440 p
 
 The code scan passes. The manual pass covered 375 and 1440 px, the keyboard only, reduced motion, a slow network, and empty and error data, in both themes. What it found is fixed (the list above) or kept on purpose (the list before it). The glass refresh had its own pass, under "Glass and motion" above.
 
+### The serve warning (M4b)
+
+One line at the top of the Mac's screens when Tailscale is no longer serving Arca, so the phones cannot reach it. It uses the answer status (amber ink on its soft fill, with the shield icon and words), because it asks the person to do something and nothing is broken on the Mac itself; red is kept for expired and destructive. It sits in the page's own width, takes the small text size, and shows the command to run in the mono face, since a command is read character by character. It is a polite status message, not an alert, so a screen reader hears it without being interrupted. It never shows on a phone, and `no-tailscale` shows nothing: a Mac that does not use phones has nothing to fix. The code scan passed (0 blockers; the only notes are the existing glass surfaces). Contrast pairs: amber ink `#7E4C00` on `#FCF1DC` in light and `#F2C778` on `#2E2412` in dark, both already measured under Measured pairs. pa11y scans the warning at 1440 and 375 px in both themes.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
