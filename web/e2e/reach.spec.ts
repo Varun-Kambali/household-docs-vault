@@ -2,12 +2,18 @@
 // The Mac-away line at both phone presets: the phone cannot reach the Mac, the Mac is on but Arca
 // is stopped, the phone itself is offline. Each clears when the cause does. The probe runs at
 // start, on `online`, when the page comes back to the front, and on Try again.
+import { FIXTURE_PORT } from './env.ts'
 import { expect, test } from './fixtures.ts'
 
 // Playwright's routes cannot see a request that goes through a page's service worker in WebKit, so
 // these flows run without it. The worker never touches /healthz (swPolicy.ts), and update.spec.ts
 // runs with it.
 test.use({ serviceWorkers: 'block' })
+
+// The line is for a phone, and a page on a loopback name is the Mac's own (macHost.ts), where it
+// stays hidden. `phone.localhost` is not one of those names, yet every browser still sends it to
+// this machine, so the fixture server answers it as it answers 127.0.0.1.
+test.use({ baseURL: `http://phone.localhost:${FIXTURE_PORT}` })
 
 const line = (page: import('@playwright/test').Page) => page.locator('.mac-away')
 

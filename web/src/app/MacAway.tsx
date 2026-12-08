@@ -2,6 +2,7 @@
 // drafts; Task 69 fixes the words. Papers already filed are in Drive, so they are safe whatever
 // the Mac is doing; papers a phone is still holding go when the Mac is back.
 import { Icon, type IconName } from './icons.tsx'
+import { isMacHost } from './macHost.ts'
 import type { Reach } from './reach.ts'
 
 function waiting(count: number): string {
@@ -14,12 +15,15 @@ export function MacAway({
   reach,
   heldCount,
   retry,
+  host = window.location.hostname,
 }: {
   reach: Reach
   heldCount: number
   retry: () => void
+  host?: string
 }) {
-  if (reach === 'ok') return null
+  // The line is for a phone that cannot reach the Mac; on the Mac itself it would read wrongly.
+  if (reach === 'ok' || isMacHost(host)) return null
   const held = heldCount > 0
   let icon: IconName
   let text: string

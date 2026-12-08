@@ -397,6 +397,27 @@ One line at the top of the Mac's screens when Tailscale is no longer serving Arc
 
 Manual pass: I looked at Home at 375 and 1440 px in the dark theme, and at Inbox at 375 px and Coming up at 1440 px in the light theme. The line sits above each screen's title with the token gap below it. At 375 px the command wraps before the address, and the address stays on one line. Measured contrast is 9.6:1 in the dark theme (242, 199, 120 on 46, 36, 18) and 6.42:1 in the light theme (126, 76, 0 on 252, 241, 220), both above 4.5:1. By keyboard, the warning has no focusable content, so the tab order is the same as without it. It has no motion, so reduced motion changes nothing. In the default scenario (serve is on) no warning shows. Verdict: pass.
 
+### The Mac-away and update lines (M4b)
+
+Two one-line notices at the top of a screen, in the page's own width and the small text size. The first says the phone cannot get an answer from the Mac, and why: the phone has no connection, the Mac is asleep or out of reach, or the Mac is on but Arca is not running. It uses the answer status (amber ink on its soft fill), the same as the serve warning, because it asks the person to wait or to start something and nothing on the phone is broken. It carries an icon, words and a Try again button, so colour is never the only signal. The second says "Update ready" with a Reload button, on the brand's soft fill, because it is good news and the person decides when to take it. Neither moves or animates, so reduced motion changes nothing. Both are status elements (`output`), not alerts.
+
+Manual pass, with the built app and the fixture scenarios:
+- **375 px, light:** the Mac-away, app-stopped and phone-offline lines show above the Home heading with Try again, and the update line shows with Reload. Under a coarse pointer both buttons are 44 px tall.
+- **Keyboard:** Skip, Menu, Search, the theme button, then Try again (or Reload). The focus outline is 2 px solid.
+- **Contrast, light:** the Mac-away text is 6.42:1 (126, 76, 0 on 252, 241, 220), the button text 23, 32, 28 on white, and the update line 13.35:1 (23, 32, 28 on 221, 233, 225).
+- **Contrast, dark (375 px):** the Mac-away text is 9.60:1 (242, 199, 120 on 46, 36, 18), its button 14.32:1, and the update line 10.01:1 (228, 233, 229 on 31, 58, 48). Every pair is above 4.5:1.
+- **1440 px, light:** one row across the main column (1144 by 56), the text on the left and the button on the right.
+- **Motion:** none on either line.
+- **theme-color metas:** light `#f2f4f1`, dark `#0b0e0d`, the page background in each theme.
+
+What the pass found: on the Mac itself the line would have read "The Mac is asleep or out of reach" (or "This phone has no connection"). With the service worker keeping the page, a stopped app on the Mac still shows the page and a failed check, so the Mac would have told itself it was away. The fix is that the line never shows when the page's own address is a loopback name (`localhost`, `127.0.0.1`, `[::1]`). That is the page's version of the server's check for a request from the Mac, and it works when the API cannot answer, which is exactly when the app is stopped. The cost is that the Mac shows no line when its own app is stopped, and the page cannot work then anyway. The checks that scan this line load the fixture through `phone.localhost`, which is not one of those names but still reaches this machine, so they keep testing the phone's view.
+
+Two things I noticed and left for the final review:
+- The two `theme-color` metas follow the system theme only, so a theme picked inside the app leaves the status bar on the other colour.
+- The line mounts with its text already in it, so a screen reader may not announce it (the serve warning has the same limit).
+
+Verdict: pass.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**

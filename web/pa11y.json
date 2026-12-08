@@ -1327,7 +1327,7 @@
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/macaway?to=%2F&view=desktop&screen=reach-macaway",
+      "url": "http://phone.localhost:4173/__scenario/macaway?to=%2F&view=desktop&screen=reach-macaway",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -1338,7 +1338,7 @@
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/macaway?to=%2F&view=phone&screen=reach-macaway",
+      "url": "http://phone.localhost:4173/__scenario/macaway?to=%2F&view=phone&screen=reach-macaway",
       "viewport": {
         "width": 375,
         "height": 812,
@@ -1350,7 +1350,7 @@
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/phoneoffline?to=%2F&view=desktop&screen=reach-phoneoffline",
+      "url": "http://phone.localhost:4173/__scenario/phoneoffline?to=%2F&view=desktop&screen=reach-phoneoffline",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -1361,7 +1361,7 @@
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/phoneoffline?to=%2F&view=phone&screen=reach-phoneoffline",
+      "url": "http://phone.localhost:4173/__scenario/phoneoffline?to=%2F&view=phone&screen=reach-phoneoffline",
       "viewport": {
         "width": 375,
         "height": 812,
@@ -1373,7 +1373,7 @@
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/appstopped?to=%2F&view=desktop&screen=reach-appstopped",
+      "url": "http://phone.localhost:4173/__scenario/appstopped?to=%2F&view=desktop&screen=reach-appstopped",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -1384,7 +1384,7 @@
       ]
     },
     {
-      "url": "http://127.0.0.1:4173/__scenario/appstopped?to=%2F&view=phone&screen=reach-appstopped",
+      "url": "http://phone.localhost:4173/__scenario/appstopped?to=%2F&view=phone&screen=reach-appstopped",
       "viewport": {
         "width": 375,
         "height": 812,
