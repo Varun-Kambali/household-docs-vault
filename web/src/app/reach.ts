@@ -18,6 +18,8 @@ export async function probeMac(fetchFn: typeof fetch, timeoutMs = TIMEOUT_MS): P
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const answer = await fetchFn('/healthz', { cache: 'no-store', signal: controller.signal })
+    // Only the status matters: drop the body so the connection is released at once.
+    void answer.body?.cancel().catch(() => undefined)
     return STOPPED.has(answer.status) ? 'app-stopped' : 'ok'
   } catch {
     // A refused connection, no route to the Mac, or the timeout above: while the phone is online,

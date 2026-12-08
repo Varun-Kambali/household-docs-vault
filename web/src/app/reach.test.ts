@@ -27,6 +27,13 @@ describe('probeMac', () => {
     expect(init.cache).toBe('no-store')
   })
 
+  test('the answer body is dropped, so the connection is released', async () => {
+    const response = new Response('{}')
+    const cancel = vi.spyOn(response.body!, 'cancel')
+    await probeMac((async () => response) as unknown as typeof fetch)
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
   test.each([502, 503, 504])('HTTP %i is app-stopped', async (status) => {
     expect(await probeMac(answer(status) as unknown as typeof fetch)).toBe('app-stopped')
   })
