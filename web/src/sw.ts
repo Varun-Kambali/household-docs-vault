@@ -2,7 +2,7 @@
 // phone when the Mac is asleep, and the app then says so. It never touches the API: swPolicy.ts
 // decides, and the API and the health check are always the real network. A new build installs and waits;
 // the page shows "Update ready" and sends SKIP_WAITING when the person taps it (updates.ts).
-import { planFor } from './swPolicy.ts'
+import { pageAnswer, planFor } from './swPolicy.ts'
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: { url: string; revision: string | null }[]
@@ -66,7 +66,14 @@ function page(request: Request): Promise<Response> {
   network.catch(() => undefined)
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), WAIT_MS))
   return Promise.race([network, timeout])
-    .then((answer) => answer ?? kept(SHELL).then((copy) => copy ?? network))
+    .then((answer) =>
+      answer === null
+        ? kept(SHELL).then((copy) => copy ?? network)
+        : // serve answers a stopped Arca at once with a 502: open the kept app, which says why.
+          kept(SHELL).then((copy) =>
+            pageAnswer(answer.status, copy !== undefined) === 'kept' ? copy! : answer,
+          ),
+    )
     .catch(() => kept(SHELL).then((copy) => copy ?? Response.error()))
 }
 

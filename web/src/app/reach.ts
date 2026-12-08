@@ -4,13 +4,13 @@
 // session, so the answer is the real network's.
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { STOPPED_STATUSES } from '../swPolicy.ts'
+
 export type Reach = 'ok' | 'phone-offline' | 'mac-away' | 'app-stopped'
 
 // A Mac asleep does not refuse the connection; it just does not answer. Four seconds is long
 // enough for a slow phone connection and short enough that the line shows while the person looks.
 const TIMEOUT_MS = 4000
-// What `tailscale serve` answers when the Mac is on but nothing is listening behind it.
-const STOPPED = new Set([502, 503, 504])
 
 export async function probeMac(fetchFn: typeof fetch, timeoutMs = TIMEOUT_MS): Promise<Reach> {
   if (navigator.onLine === false) return 'phone-offline'
@@ -20,7 +20,7 @@ export async function probeMac(fetchFn: typeof fetch, timeoutMs = TIMEOUT_MS): P
     const answer = await fetchFn('/healthz', { cache: 'no-store', signal: controller.signal })
     // Only the status matters: drop the body so the connection is released at once.
     void answer.body?.cancel().catch(() => undefined)
-    return STOPPED.has(answer.status) ? 'app-stopped' : 'ok'
+    return STOPPED_STATUSES.has(answer.status) ? 'app-stopped' : 'ok'
   } catch {
     // A refused connection, no route to the Mac, or the timeout above: while the phone is online,
     // all three mean the Mac is not there to answer.

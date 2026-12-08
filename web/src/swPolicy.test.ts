@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { isApiPath, planFor } from './swPolicy.ts'
+import { STOPPED_STATUSES, isApiPath, pageAnswer, planFor } from './swPolicy.ts'
 
 const ORIGIN = 'https://mac.example.ts.net'
 const req = (path: string, extra: Partial<Parameters<typeof planFor>[0]> = {}) =>
@@ -39,5 +39,21 @@ describe('the service worker plan', () => {
   test('the service worker file and the manifest are always fetched fresh', () => {
     expect(req('/sw.js')).toBe('network')
     expect(req('/manifest.webmanifest')).toBe('network')
+  })
+})
+
+describe('what a page load shows when the Mac answers', () => {
+  test('serve answering 502, 503 or 504 means Arca is stopped: the kept page wins when there is one', () => {
+    for (const status of [502, 503, 504]) {
+      expect(STOPPED_STATUSES.has(status)).toBe(true)
+      expect(pageAnswer(status, true)).toBe('kept')
+      // No kept copy yet (a first visit): the answer itself is all there is.
+      expect(pageAnswer(status, false)).toBe('network')
+    }
+  })
+
+  test('every other answer is the page from the Mac, kept copy or not', () => {
+    for (const status of [200, 304, 401, 404, 500])
+      for (const has of [true, false]) expect(pageAnswer(status, has)).toBe('network')
   })
 })

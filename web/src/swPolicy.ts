@@ -21,3 +21,13 @@ export function planFor({ url, method, mode, origin }: Request): Plan {
   // A file of the build has an extension; anything else is not ours to keep.
   return /\.[a-z0-9]+$/i.test(target.pathname) ? 'asset' : 'network'
 }
+
+// What `tailscale serve` answers when the Mac is on but nothing is listening behind it. The app's
+// own check (reach.ts) reads the same set, so both agree on what "Arca is stopped" means.
+export const STOPPED_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])
+
+// A page load the Mac answered: serve's "stopped" answer is a raw error page, so when a kept copy
+// of the app exists it opens instead, and the app then says why. Any other answer is the Mac's.
+export function pageAnswer(status: number, hasKept: boolean): 'kept' | 'network' {
+  return hasKept && STOPPED_STATUSES.has(status) ? 'kept' : 'network'
+}
