@@ -409,4 +409,72 @@ describe('the fixture API', () => {
     await fetch(`${base}/__scenario/havedown?to=/`, { redirect: 'manual' })
     expect((await fetch(`${base}/v1/people/p1/what-we-have`)).status).toBe(500)
   })
+
+  test('the signedout scenario refuses every /v1 route with the sign-in sentence until the password is posted', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/signedout?to=/`, { redirect: 'manual' })
+    const refused = await fetch(`${base}/v1/needs-a-look`)
+    expect(refused.status).toBe(401)
+    expect(await refused.json()).toEqual({ detail: 'Sign in to use Arca.' })
+    const post = (password: string) =>
+      fetch(`${base}/v1/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      })
+    const wrong = await post('not-it')
+    expect(wrong.status).toBe(403)
+    expect(await wrong.json()).toEqual({ detail: 'That is not the household password.' })
+    expect((await post('synthetic-household-password')).status).toBe(200)
+    expect((await fetch(`${base}/v1/needs-a-look`)).status).toBe(200)
+    const status = (await (await fetch(`${base}/v1/session`)).json()) as { kind: string }
+    expect(status.kind).toBe('tailnet')
+    const devices = (await (await fetch(`${base}/v1/devices`)).json()) as { this_device: boolean }[]
+    expect(devices.filter((d) => d.this_device)).toHaveLength(1)
+  })
+
+  test('the limited scenario answers a sign-in with 429 and Retry-After', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/limited?to=/`, { redirect: 'manual' })
+    const answer = await fetch(`${base}/v1/session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'anything' }),
+    })
+    expect(answer.status).toBe(429)
+    expect(answer.headers.get('retry-after')).toBe('30')
+  })
+
+  test('the tailnet scenario renames and signs out a device, and the other scenarios answer as the Mac', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/tailnet?to=/`, { redirect: 'manual' })
+    const renamed = await fetch(`${base}/v1/devices/d-iphone`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Spare phone' }),
+    })
+    expect(((await renamed.json()) as { name: string }).name).toBe('Spare phone')
+    expect((await fetch(`${base}/v1/devices/d-iphone`, { method: 'DELETE' })).status).toBe(204)
+    expect(((await (await fetch(`${base}/v1/devices`)).json()) as unknown[]).length).toBe(1)
+    await fetch(`${base}/__scenario/waiting?to=/`, { redirect: 'manual' })
+    expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({ kind: 'mac', device: null })
+  })
+
+  test('the mac scenario lists only phones, each with this_device false, and macempty lists none', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/mac?to=/`, { redirect: 'manual' })
+    expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({ kind: 'mac', device: null })
+    const phones = (await (await fetch(`${base}/v1/devices`)).json()) as {
+      platform: string
+      this_device: boolean
+    }[]
+    expect(phones.length).toBeGreaterThan(0)
+    expect(phones.every((p) => p.platform !== 'mac' && !p.this_device)).toBe(true)
+    await fetch(`${base}/__scenario/macempty?to=/`, { redirect: 'manual' })
+    expect(await (await fetch(`${base}/v1/devices`)).json()).toEqual([])
+    await fetch(`${base}/__scenario/mac?to=/`, { redirect: 'manual' })
+    expect(
+      ((await (await fetch(`${base}/v1/devices`)).json()) as unknown[]).length,
+    ).toBeGreaterThan(0)
+  })
 })

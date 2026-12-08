@@ -39,6 +39,12 @@
 //   and Suresh: nothing; Home: a rent agreement), its Show the PDF answers that it is not on the
 //   Mac, and havedown refuses the pages. The checklist and the running-out window answer the
 //   recorded settings, and their writes and a viewer note's write answer what was sent.
+// - The session scenarios stand in for the sign-in gate (GET and POST /v1/session, /v1/devices):
+//   signedout and limited answer every /v1 route but the sign-in with 401 "Sign in to use Arca."
+//   until the synthetic household password is posted (limited answers that post with 429 and
+//   Retry-After instead); tailnet is a phone already signed in; mac is the Mac itself, listing
+//   the phones that are signed in (macempty: none). Every other scenario answers GET /v1/session
+//   as the Mac does, {kind: mac, device: null}.
 // - Paths of the app answer with the app page and the CSP the API sends; any other /v1 path is 404.
 
 import { readFile } from 'node:fs/promises'
@@ -81,6 +87,11 @@ type Scenario =
   | 'havedown'
   | 'remind'
   | 'sixpeople'
+  | 'signedout'
+  | 'limited'
+  | 'tailnet'
+  | 'mac'
+  | 'macempty'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -96,7 +107,31 @@ const SCENARIOS: Scenario[] = [
   'havedown',
   'remind',
   'sixpeople',
+  'signedout',
+  'limited',
+  'tailnet',
+  'mac',
+  'macempty',
 ]
+// Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
+type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
+const SESSION_OF: Partial<Record<Scenario, Session>> = {
+  signedout: 'out',
+  limited: 'limited',
+  tailnet: 'tailnet',
+  mac: 'mac',
+  macempty: 'mac',
+}
+export const HOUSEHOLD_PASSWORD = 'synthetic-household-password'
+const SIGN_IN = 'Sign in to use Arca.'
+const NOW_ISO = (): string => new Date().toISOString()
+const THIS_PHONE = {
+  id: 'd-this',
+  name: 'Android phone',
+  platform: 'android',
+  this_device: true,
+}
+const OTHER_PHONE = { id: 'd-iphone', name: 'iPhone', platform: 'iphone', this_device: false }
 // The two more people of the six-person household (the spec designs for six person slots).
 const SIX_EXTRA = [
   { id: 'p5', name: 'Meera Rao' },
@@ -256,6 +291,12 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
   const health = await readFile(path.join(FIXTURES, 'healthz.json'), 'utf8')
   const refusal = JSON.stringify({ detail: 'This could not be read.' })
   let scenario: Scenario = 'waiting'
+  let session: Session = 'none'
+  const freshPhones = () => [
+    { ...THIS_PHONE, last_used: NOW_ISO() },
+    { ...OTHER_PHONE, last_used: new Date(Date.now() - 6 * DAY_MS).toISOString() },
+  ]
+  let phones = freshPhones()
 
   const recorded = async (name: string): Promise<string> =>
     readFile(path.join(FIXTURES, name), 'utf8')
@@ -341,6 +382,86 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     }
   }
 
+  const json = (response: ServerResponse, status: number, value: unknown, more = {}): void =>
+    send(response, status, TYPES['.json']!, JSON.stringify(value), more)
+
+  // What the sign-in gate and the device routes say. True when it answered; false leaves the path
+  // to the rest of the fixture (a signed-in session behaves like no session).
+  async function sessionAnswer(
+    pathname: string,
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<boolean> {
+    const method = request.method ?? 'GET'
+    if (method === 'POST' && pathname === '/v1/session') {
+      const asked = (await readBody(request)) as { password?: string }
+      if (session === 'mac')
+        json(response, 200, {
+          device: {
+            id: 'mac',
+            name: 'This Mac',
+            platform: 'mac',
+            last_used: NOW_ISO(),
+            this_device: true,
+          },
+        })
+      else if (session === 'limited')
+        json(
+          response,
+          429,
+          { detail: 'Too many tries. Wait a moment, then try again.' },
+          {
+            'Retry-After': '30',
+          },
+        )
+      else if (asked.password !== HOUSEHOLD_PASSWORD)
+        json(response, 403, { detail: 'That is not the household password.' })
+      else {
+        session = 'tailnet'
+        json(response, 200, { device: phones[0] })
+      }
+      return true
+    }
+    if (session === 'out' || session === 'limited') {
+      json(response, 401, { detail: SIGN_IN })
+      return true
+    }
+    if (pathname === '/v1/session') {
+      if (method === 'DELETE') {
+        session = 'out'
+        send(response, 204, 'text/plain', '')
+      } else
+        json(response, 200, {
+          kind: session,
+          device: session === 'mac' ? null : phones[0],
+        })
+      return true
+    }
+    const device = /^\/v1\/devices(?:\/([\w-]+))?$/.exec(pathname)
+    if (device === null) return false
+    const id = device[1]
+    const listed = (): unknown[] =>
+      // The Mac lists only the phones with a session, none of them this device.
+      session === 'mac' ? phones.map((p) => ({ ...p, this_device: false })) : phones
+    if (id === undefined && method === 'GET') json(response, 200, listed())
+    else if (id !== undefined && phones.some((p) => p.id === id) && method === 'PATCH') {
+      const { name } = (await readBody(request)) as { name?: string }
+      phones = phones.map((p) => (p.id === id && name !== undefined ? { ...p, name } : p))
+      json(response, 200, {
+        ...phones.find((p) => p.id === id),
+        this_device: id === 'd-this' && session !== 'mac',
+      })
+    } else if (id !== undefined && method === 'DELETE') {
+      if (!phones.some((p) => p.id === id))
+        json(response, 404, { detail: 'That device is not known.' })
+      else {
+        phones = phones.filter((p) => p.id !== id)
+        send(response, 204, 'text/plain', '')
+      }
+    } else json(response, 404, { detail: 'That device is not known.' })
+    return true
+  }
+
   async function answer(
     url: string,
     response: ServerResponse,
@@ -352,7 +473,9 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const wanted = searchParams.get('pins')
       const pins = wanted === null ? undefined : parsePins(wanted)
       if (pins === null) return send(response, 400, 'text/plain', 'pins must be kind:id pairs')
-      scenario = picked
+      session = SESSION_OF[picked] ?? 'none'
+      phones = picked === 'macempty' ? [] : freshPhones()
+      scenario = session === 'none' ? picked : 'waiting'
       if (pins !== undefined) {
         // The pins hold only word characters, but the target is any path: `<` is written as \u003c
         // in the embedded JSON, so a `</script>` in the path cannot end the script early.
@@ -366,6 +489,13 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       return send(response, 302, 'text/plain', '', { Location: safeTarget(searchParams.get('to')) })
     }
     if (pathname === '/healthz') return send(response, 200, TYPES['.json']!, health)
+    // No session scenario: the app is on the Mac, which the real API answers with its kind alone.
+    if (pathname === '/v1/session' && session === 'none' && request.method === 'GET')
+      return json(response, 200, { kind: 'mac', device: null })
+    if (pathname.startsWith('/v1/') && session !== 'none') {
+      const said = await sessionAnswer(pathname, request, response)
+      if (said) return
+    }
     if (pathname === '/v1/needs-a-look') {
       if (scenario === 'down') return send(response, 500, TYPES['.json']!, refusal)
       return send(response, 200, TYPES['.json']!, lists[scenario] ?? lists.waiting!)

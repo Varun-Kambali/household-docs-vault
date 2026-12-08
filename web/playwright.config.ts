@@ -8,29 +8,34 @@
 // A third process, scripts/fake_serve.py (port 8443), stands in for `tailscale serve` in front of
 // the dev app. Chromium reaches it as https://vault.test.ts.net; sign-in flows run on Chromium
 // only, and the iPhone checklist covers sign-in on WebKit.
+//
+// Order, made explicit: `npm run e2e` builds web/dist first, so both servers find it however they
+// start (the dev app mounts the web UI only if dist/index.html exists when it starts; the fixture
+// API serves the same files). The dev app's command removes var/e2e before it starts, so every run
+// is a fresh vault, and e2e/global-setup.ts sets the household password once the servers are up.
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+
 import { defineConfig, devices } from '@playwright/test'
 
-const TS_HOST = 'vault.test.ts.net'
-const FAKE_SERVE_PORT = 8443
-const DEV_APP_PORT = 8720
-const FIXTURE_PORT = 4173
-const SYNTHETIC = 'var/e2e'
+import {
+  DEV_APP_PORT,
+  FAKE_SERVE_PORT,
+  FIXTURE_PORT,
+  SYNTHETIC,
+  TS_HOST,
+  devAppEnv,
+} from './e2e/env.ts'
 
-const devAppEnv = {
-  VAULT_READER: 'stand-in',
-  VAULT_PORT: String(DEV_APP_PORT),
-  VAULT_TS_HOST: TS_HOST,
-  VAULT_ROOT: `${SYNTHETIC}/vault`,
-  VAULT_DB: `${SYNTHETIC}/vault.db`,
-  VAULT_HOUSEHOLD: `${SYNTHETIC}/household.yaml`,
-  VAULT_LOG_DIR: `${SYNTHETIC}/logs`,
-  VAULT_RECORDINGS: `${SYNTHETIC}/recordings`,
+if (!existsSync(path.resolve(import.meta.dirname, 'dist/index.html'))) {
+  throw new Error('web/dist is not built. Run `npm run e2e`, which builds it first.')
 }
 
 // reuseExistingServer is false on purpose: a server already on 4173, 8720 or 8443 (a browser-pane
 // preview, say) has other settings and maybe another branch's build, so a busy port fails loudly.
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/global-setup.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -50,19 +55,21 @@ export default defineConfig({
         },
       },
     },
-    { name: 'iphone-15', use: { ...devices['iPhone 15'] } },
+    // Sign-in needs the Secure cookie over HTTPS through the fake serve, which only Chromium is
+    // mapped to; WebKit sign-in is the real iPhone's checklist.
+    { name: 'iphone-15', use: { ...devices['iPhone 15'] }, testIgnore: /signin\.spec\.ts/ },
   ],
   webServer: [
     {
       name: 'fixture API',
-      command: 'npm run build && npm run fixture-api',
+      command: 'npm run fixture-api',
       url: `http://127.0.0.1:${FIXTURE_PORT}/healthz`,
       timeout: 180_000,
       reuseExistingServer: false,
     },
     {
       name: 'dev app',
-      command: 'uv run vault run',
+      command: `rm -rf ${SYNTHETIC} && uv run vault run`,
       cwd: '..',
       env: devAppEnv,
       url: `http://127.0.0.1:${DEV_APP_PORT}/healthz`,

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { ApiError, api, superseding } from './client.ts'
+import { ApiError, SignInNeeded, api, onSignInNeeded, superseding } from './client.ts'
 
 function reply(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -165,5 +165,45 @@ describe('superseding', () => {
     const latest = superseding()
     expect(await latest('/a')).toEqual({ ok: 1 })
     expect(await latest('/b')).toEqual({ ok: 1 })
+  })
+})
+
+describe('a refusal that asks for a sign-in', () => {
+  test('a 401 with the sign-in sentence raises SignInNeeded and tells every listener', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(reply(401, { detail: 'Sign in to use Arca.' })),
+    )
+    const heard = vi.fn<() => void>()
+    const stop = onSignInNeeded(heard)
+    const error = await failure(api('/v1/needs-a-look'))
+    stop()
+    expect(error).toBeInstanceOf(SignInNeeded)
+    expect(error.status).toBe(401)
+    expect(error.message).toBe('Sign in to use Arca.')
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  test('any other 401 stays a plain ApiError, and a stopped listener hears nothing', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(401, { detail: 'Something else.' })))
+    const heard = vi.fn<() => void>()
+    onSignInNeeded(heard)()
+    const error = await failure(api('/v1/needs-a-look'))
+    expect(error).not.toBeInstanceOf(SignInNeeded)
+    expect(heard).not.toHaveBeenCalled()
+  })
+
+  test('a 429 carries its Retry-After seconds', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: 'Too many tries. Wait a moment, then try again.' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json', 'Retry-After': '7' },
+        }),
+      ),
+    )
+    const error = await failure(api('/v1/session', { method: 'POST', body: '{}' }))
+    expect(error.retryAfter).toBe(7)
   })
 })

@@ -89,6 +89,10 @@
     opacity var(--dur-micro) var(--ease);
 }
 
+.side-foot {
+  margin-block-start: var(--space-4);
+}
+
 .sec {
   display: flex;
   align-items: center;

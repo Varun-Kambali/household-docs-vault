@@ -1,0 +1,105 @@
+// Who is asking: the Mac itself, or a phone signed in over the tailnet. The state is one store for
+// the whole page, so the sign-in screen, the shell and the devices list all see the same answer.
+// It starts as `unknown` and is read once from GET /v1/session. Any request that the sign-in gate
+// refuses (the client calls onSignInNeeded) flips `needsSignIn`, wherever in the app it came from;
+// the address is never touched, so a successful sign-in puts the person back on the screen they
+// were on. The password goes to the API and nowhere else: it is not stored, logged or kept here.
+import { useEffect, useSyncExternalStore } from 'react'
+
+import { api, onSignInNeeded } from '../api/client.ts'
+import type { DeviceOut, SessionStatusOut } from '../api/types.ts'
+
+export type SessionKind = 'mac' | 'tailnet' | 'unknown'
+
+type State = { kind: SessionKind; device: DeviceOut | null; needsSignIn: boolean }
+
+const START: State = { kind: 'unknown', device: null, needsSignIn: false }
+let state: State = START
+let asked = false
+const watchers = new Set<() => void>()
+
+function set(next: Partial<State>): void {
+  state = { ...state, ...next }
+  for (const watcher of [...watchers]) watcher()
+}
+
+function subscribe(onChange: () => void): () => void {
+  watchers.add(onChange)
+  return () => {
+    watchers.delete(onChange)
+  }
+}
+
+// Registered once, for the life of the page: the client reports every sign-in refusal here.
+onSignInNeeded(() => {
+  if (!state.needsSignIn) set({ device: null, needsSignIn: true })
+})
+
+// What the status route answered, kept only if it has the shape of one.
+function readStatus(answer: unknown): void {
+  const status = answer as Partial<SessionStatusOut> | null
+  if (status?.kind === 'mac' || status?.kind === 'tailnet') {
+    set({ kind: status.kind, device: status.device ?? null, needsSignIn: false })
+  }
+}
+
+function ask(): void {
+  if (asked) return
+  asked = true
+  api<SessionStatusOut>('/v1/session')
+    .then(readStatus)
+    // A refusal to sign in has been heard by the listener above. Any other failure leaves the kind
+    // unknown and the app as it was: the server is the gate, this is only the screen.
+    .catch(() => undefined)
+}
+
+const signOutChecks = new Set<() => Promise<boolean>>()
+
+// A screen that holds something the person would lose by signing out (papers waiting to be sent,
+// say) registers a check. It answers true to go ahead or false to stay signed in, and asks the
+// person itself. Returns the way to remove the check.
+export function registerSignOutCheck(check: () => Promise<boolean>): () => void {
+  signOutChecks.add(check)
+  return () => {
+    signOutChecks.delete(check)
+  }
+}
+
+export async function signIn(password: string): Promise<void> {
+  const out = await api<{ device: DeviceOut }>('/v1/session', {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+  })
+  set({
+    kind: out.device.platform === 'mac' ? 'mac' : 'tailnet',
+    device: out.device,
+    needsSignIn: false,
+  })
+}
+
+export async function signOut(): Promise<void> {
+  for (const check of [...signOutChecks]) {
+    if (!(await check())) return
+  }
+  await api<void>('/v1/session', { method: 'DELETE' })
+  set({ device: null, needsSignIn: true })
+}
+
+// For a test: back to the start, so the next hook reads the status again.
+export function resetSession(): void {
+  state = START
+  asked = false
+  signOutChecks.clear()
+  for (const watcher of [...watchers]) watcher()
+}
+
+const snapshot = (): State => state
+
+export function useSession(): State & {
+  signIn: (password: string) => Promise<void>
+  signOut: () => Promise<void>
+} {
+  const current = useSyncExternalStore(subscribe, snapshot)
+  useEffect(ask, [])
+  return { ...current, signIn, signOut }
+}

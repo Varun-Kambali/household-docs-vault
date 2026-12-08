@@ -1,0 +1,122 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { api } from '../api/client.ts'
+import type { DeviceOut } from '../api/types.ts'
+import { stubApi } from '../test/api.ts'
+import { registerSignOutCheck, resetSession, useSession } from './useSession.ts'
+
+const PASSWORD = 'synthetic-household-password'
+
+const PHONE: DeviceOut = {
+  id: 'd-phone',
+  name: 'Android phone',
+  platform: 'android',
+  last_used: '2026-12-06T09:30:00Z',
+  this_device: true,
+}
+
+const SIGN_IN = { status: 401, body: { detail: 'Sign in to use Arca.' } }
+
+beforeEach(() => {
+  resetSession()
+  window.history.replaceState(null, '', '/area/insurance')
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  window.history.replaceState(null, '', '/')
+})
+
+describe('useSession', () => {
+  test('reads who is asking: the Mac, or a signed-in phone', async () => {
+    stubApi((call) =>
+      call.path === '/v1/session' ? { body: { kind: 'tailnet', device: PHONE } } : undefined,
+    )
+    const { result } = renderHook(() => useSession())
+    expect(result.current.kind).toBe('unknown')
+    await waitFor(() => expect(result.current.kind).toBe('tailnet'))
+    expect(result.current.device?.name).toBe('Android phone')
+    expect(result.current.needsSignIn).toBe(false)
+  })
+
+  test('any 401 SIGN_IN from the client flips the shell to sign-in, and success restores the screen the person was on', async () => {
+    let signedIn = false
+    const { calls } = stubApi((call) => {
+      if (call.method === 'POST' && call.path === '/v1/session') {
+        signedIn = true
+        return { body: { device: PHONE } }
+      }
+      if (!signedIn) return SIGN_IN
+      return call.path === '/v1/session' ? { body: { kind: 'tailnet', device: PHONE } } : undefined
+    })
+    const { result } = renderHook(() => useSession())
+    await waitFor(() => expect(result.current.needsSignIn).toBe(true))
+
+    // A later request from anywhere in the app also lands on the same state.
+    await act(async () => {
+      await api('/v1/needs-a-look').catch(() => undefined)
+    })
+    expect(result.current.needsSignIn).toBe(true)
+
+    await act(() => result.current.signIn(PASSWORD))
+    expect(result.current.needsSignIn).toBe(false)
+    expect(result.current.kind).toBe('tailnet')
+    expect(result.current.device?.id).toBe('d-phone')
+    // The address was never touched, so the screen the person was on comes back.
+    expect(window.location.pathname).toBe('/area/insurance')
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ password: PASSWORD })
+  })
+
+  test('a wrong password rejects with the server sentence and stays signed out', async () => {
+    stubApi((call) => {
+      if (call.method === 'POST')
+        return { status: 403, body: { detail: 'That is not the household password.' } }
+      return SIGN_IN
+    })
+    const { result } = renderHook(() => useSession())
+    await waitFor(() => expect(result.current.needsSignIn).toBe(true))
+    await expect(act(() => result.current.signIn('wrong'))).rejects.toThrow(
+      'That is not the household password.',
+    )
+    expect(result.current.needsSignIn).toBe(true)
+  })
+
+  test('signing out ends the session, then asks for the password again', async () => {
+    const { calls } = stubApi((call) => {
+      if (call.method === 'DELETE') return { status: 204 }
+      return call.path === '/v1/session' ? { body: { kind: 'tailnet', device: PHONE } } : undefined
+    })
+    const { result } = renderHook(() => useSession())
+    await waitFor(() => expect(result.current.kind).toBe('tailnet'))
+    await act(() => result.current.signOut())
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/v1/session')).toBe(true)
+    expect(result.current.needsSignIn).toBe(true)
+    expect(result.current.device).toBeNull()
+  })
+
+  test('a registered check can stop a sign-out, and stops asking once it is removed', async () => {
+    const { calls } = stubApi((call) => {
+      if (call.method === 'DELETE') return { status: 204 }
+      return call.path === '/v1/session' ? { body: { kind: 'tailnet', device: PHONE } } : undefined
+    })
+    const { result } = renderHook(() => useSession())
+    await waitFor(() => expect(result.current.kind).toBe('tailnet'))
+    const check = vi.fn<() => Promise<boolean>>().mockResolvedValue(false)
+    const remove = registerSignOutCheck(check)
+    await act(() => result.current.signOut())
+    expect(check).toHaveBeenCalledTimes(1)
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    expect(result.current.needsSignIn).toBe(false)
+    remove()
+    await act(() => result.current.signOut())
+    expect(check).toHaveBeenCalledTimes(1)
+    expect(result.current.needsSignIn).toBe(true)
+  })
+
+  test('an answer that is not a session leaves the kind unknown and the app usable', async () => {
+    stubApi((call) => (call.path === '/v1/session' ? { body: [] } : undefined))
+    const { result } = renderHook(() => useSession())
+    await waitFor(() => expect(result.current.kind).toBe('unknown'))
+    expect(result.current.needsSignIn).toBe(false)
+  })
+})
