@@ -70,7 +70,7 @@ test('the bar sits on the bottom edge and the page ends above it', async ({ page
   expect(sizes.target).toBeGreaterThanOrEqual(44)
 })
 
-test('Menu opens the sheet, Escape closes it with the focus back on Menu, and the page behind is left as it was', async ({
+test('Menu opens the sheet, Escape closes it with the focus back on Menu, and the screen stays', async ({
   page,
 }) => {
   await page.goto('/')
@@ -80,10 +80,36 @@ test('Menu opens the sheet, Escape closes it with the focus back on Menu, and th
   await expect(sheet(page)).toBeVisible()
   await expect(sheet(page).getByRole('heading', { name: 'Menu' })).toBeVisible()
   await expect(sheet(page).getByRole('link', { name: 'Inbox' })).toBeVisible()
+  // Home and Coming up are on the bar, not repeated in the sheet.
+  await expect(sheet(page).getByRole('link', { name: 'Home' })).toHaveCount(0)
   expect(await overflow(page)).toBeLessThanOrEqual(0)
   await page.keyboard.press('Escape')
   await expect(sheet(page)).toBeHidden()
+  await expect(menu).toBeFocused()
   await expect(page).toHaveURL(/\/$/)
+})
+
+test('a tap on the backdrop closes the sheet and the focus goes back to Menu', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('#main h1')).toBeVisible()
+  const menu = bar(page).getByRole('button', { name: 'Menu' })
+  await menu.click()
+  await expect(sheet(page)).toBeVisible()
+  // The top of the window is the backdrop: the sheet stops below the toolbar. On Chromium the
+  // browser closes it (closedby="any"); on WebKit the app's own click handler does.
+  const { width } = page.viewportSize()!
+  await page.mouse.click(width / 2, 10)
+  await expect(sheet(page)).toBeHidden()
+  await expect(menu).toBeFocused()
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('the toolbar has no search box on a phone: the bar has the one Search', async ({ page }) => {
+  await page.goto('/search')
+  await expect(page.locator('input').first()).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Search' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Search' })).toHaveCount(1)
+  await expect(page.locator('input:visible')).toHaveCount(1)
 })
 
 test('Close closes the sheet, and a place chosen in it closes it and moves on', async ({

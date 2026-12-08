@@ -2,8 +2,6 @@
 // Coming up are links; Menu opens the sheet that holds everything else. The place the person is on
 // sits in a soft box with its word in weight 600, and carries aria-current, so the colour is not
 // the only sign. The bar hides while the on-screen keyboard is up.
-import type { Ref } from 'react'
-
 import { go } from '../home/go.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { type Route, hrefFor } from './route.ts'
@@ -27,7 +25,6 @@ export function BottomBar({
   held = 0,
   menuOpen,
   onMenu,
-  menuRef,
   inert = false,
 }: {
   route: Route
@@ -35,7 +32,6 @@ export function BottomBar({
   held?: number
   menuOpen: boolean
   onMenu: () => void
-  menuRef?: Ref<HTMLButtonElement>
   // Out of reach while the palette is open over the page.
   inert?: boolean
 }) {
@@ -70,13 +66,16 @@ export function BottomBar({
         )
       })}
       <button
-        ref={menuRef}
         type="button"
         className="bar-place"
         data-current={menuOpen}
         aria-haspopup="dialog"
         aria-expanded={menuOpen}
-        onClick={onMenu}
+        onClick={(event) => {
+          // Safari does not focus a button it presses; the sheet gives the focus back to this one.
+          event.currentTarget.focus()
+          onMenu()
+        }}
       >
         <span className="bar-icon">
           <Icon name="menu" />

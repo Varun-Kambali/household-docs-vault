@@ -11,13 +11,16 @@ export function Toolbar({
   title,
   scrolled,
   onSearch,
+  phone = false,
   back,
   searchRef,
 }: {
   title: string
   scrolled: boolean
   onSearch: () => void
-  // The phone's Back control, at the left end. Given, it takes the place of the history buttons.
+  // At the phone width the history buttons and the search box go: the bottom bar's Search is the
+  // phone's search, and the Back control takes the left end.
+  phone?: boolean
   back?: ReactNode
   // So the app can measure the box the palette grows from, and give the focus back to it.
   searchRef?: Ref<HTMLButtonElement>
@@ -25,7 +28,7 @@ export function Toolbar({
   return (
     <header className="toolbar" data-scrolled={scrolled}>
       {back}
-      {back === undefined && (
+      {!phone && (
         <div className="tool-history">
           <button
             type="button"
@@ -48,18 +51,20 @@ export function Toolbar({
       <span className="tool-title" aria-hidden={!scrolled}>
         {title}
       </span>
-      <button
-        ref={searchRef}
-        type="button"
-        className="tool-search"
-        aria-haspopup="dialog"
-        aria-keyshortcuts="Meta+K Control+K"
-        onClick={onSearch}
-      >
-        <Icon name="q" />
-        <span className="tool-search-label">Search</span>
-        <kbd aria-hidden="true">⌘K</kbd>
-      </button>
+      {!phone && (
+        <button
+          ref={searchRef}
+          type="button"
+          className="tool-search"
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Meta+K Control+K"
+          onClick={onSearch}
+        >
+          <Icon name="q" />
+          <span className="tool-search-label">Search</span>
+          <kbd aria-hidden="true">⌘K</kbd>
+        </button>
+      )}
       <ThemeSwitch />
     </header>
   )

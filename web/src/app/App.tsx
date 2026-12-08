@@ -13,6 +13,7 @@ import { Toolbar } from './Toolbar.tsx'
 import { DueRefresh } from './DueRefresh.ts'
 import { HOME_ID, usePersonMarks } from '../common/personColour.ts'
 import { navigate, useRoute } from './location.ts'
+import { hrefFor } from './route.ts'
 import {
   AreaScreen,
   ComingScreen,
@@ -113,8 +114,12 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
     if (screen !== 'search' && screen !== 'home') main.current?.querySelector('h1')?.focus()
   }, [screen])
 
-  // A window turned wide again has no Menu sheet to leave open.
-  if (!phone && menuOpen) setMenuOpen(false)
+  // A window turned wide again has no Menu sheet to leave open, and neither does a screen that
+  // changed under it (the browser's own back, an edge swipe): the sheet closes with it.
+  const address = hrefFor(route)
+  const [shown, setShown] = useState(address)
+  if (shown !== address) setShown(address)
+  if (menuOpen && (!phone || shown !== address)) setMenuOpen(false)
 
   // The palette grows out of the search box; on a phone with the box hidden it opens in place.
   const openPalette = useCallback(() => {
@@ -210,7 +215,6 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
     <Sidebar
       route={route}
       marks={marks}
-      open={menuOpen}
       onClose={() => setMenuOpen(false)}
       onSpot={setSpot}
       waiting={waiting}
@@ -219,6 +223,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
       counts={counts}
       inert={paletteOpen}
       showDevices={showDevices}
+      phone={phone}
     />
   )
 
@@ -241,6 +246,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
           scrolled={scrolled}
           onSearch={openPalette}
           searchRef={searchBox}
+          phone={phone}
           back={phone ? <BackControl route={route} /> : undefined}
         />
         <DueRefresh.Provider value={refreshDue}>

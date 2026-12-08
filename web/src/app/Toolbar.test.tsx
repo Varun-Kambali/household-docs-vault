@@ -54,8 +54,6 @@ test('carries the theme switch and the Back control it is given', () => {
   expect(screen.getByRole('button', { name: /Switch to (dark|light) mode/ })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Back control' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
-  // On a phone the Back control stands in for the history buttons.
-  expect(screen.queryByRole('button', { name: 'Forward' })).not.toBeInTheDocument()
 })
 
 test('useScrolled turns true once the content has moved past the threshold', () => {
@@ -77,4 +75,18 @@ test('useScrolled turns true once the content has moved past the threshold', () 
 test('useScrolled with nothing to watch stays false', () => {
   const { result } = renderHook(() => useScrolled({ current: null }))
   expect(result.current).toBe(false)
+})
+
+test('at the phone width the toolbar has no search box and no history buttons', () => {
+  mount({ phone: true, back: <button type="button">Back control</button> })
+  expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Forward' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Back control' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Switch to (dark|light) mode/ })).toBeInTheDocument()
+})
+
+test('on a wide screen the toolbar keeps the search box and the history buttons', () => {
+  mount()
+  expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Forward' })).toBeInTheDocument()
 })

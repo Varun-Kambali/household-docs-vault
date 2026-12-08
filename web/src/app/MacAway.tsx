@@ -1,5 +1,5 @@
 // One line when the phone cannot get an answer from the Mac, and why. The three sentences are
-// drafts; Task 69 fixes the words. Filed papers are in Drive, so they are safe whatever
+// fixed in design-system/household-docs-vault/pages/phone.md. Filed papers are in Drive, so they are safe whatever
 // the Mac is doing; papers a phone is still holding go when the Mac is back.
 import { Icon, type IconName } from './icons.tsx'
 import { isMacHost } from './macHost.ts'

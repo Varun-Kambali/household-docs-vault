@@ -830,7 +830,10 @@ describe('on a phone', () => {
     expect(menu).toHaveAttribute('aria-expanded', 'true')
     const sheet = document.querySelector('dialog')!
     expect(within(sheet).getByRole('heading', { name: 'Menu' })).toBeInTheDocument()
-    expect(within(sheet).getByRole('link', { name: 'Home' })).toHaveFocus()
+    // Home and Coming up are on the bar, so the sheet starts with Inbox.
+    expect(within(sheet).queryByRole('link', { name: 'Home' })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('link', { name: /^Coming up/ })).not.toBeInTheDocument()
+    expect(within(sheet).getByRole('link', { name: /^Inbox/ })).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(menu).toHaveAttribute('aria-expanded', 'false')
     expect(menu).toHaveFocus()
@@ -888,6 +891,30 @@ describe('on a phone', () => {
     ).toHaveTextContent('Add')
     expect(await screen.findByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument()
     expect(document.title).toContain('Add')
+  })
+
+  test('the Search place opens /search with the field focused, and the toolbar has no search box', async () => {
+    open('/')
+    const user = userEvent.setup()
+    render(<App />)
+    expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Search' }))
+    expect(await screen.findByRole('combobox')).toHaveFocus()
+    expect(screen.getAllByRole('combobox')).toHaveLength(1)
+  })
+
+  test('a screen that changes under the Menu sheet (the browser back) closes it', async () => {
+    open('/inbox')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(document.querySelector('dialog[open]')).not.toBeNull()
+    act(() => {
+      window.history.replaceState(null, '', '/coming-up')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(document.querySelector('dialog[open]')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
   })
 
   test('a window turned wide again closes the Menu sheet', async () => {

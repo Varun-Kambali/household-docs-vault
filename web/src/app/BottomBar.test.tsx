@@ -46,7 +46,7 @@ describe('the bottom bar', () => {
     expect(screen.queryByRole('link', { current: 'page' })).not.toBeInTheDocument()
   })
 
-  test('Search opens /search with the field focused', async () => {
+  test('Search is a link to /search', async () => {
     const user = userEvent.setup()
     mount()
     await user.click(screen.getByRole('link', { name: 'Search' }))
@@ -66,6 +66,14 @@ describe('the bottom bar', () => {
     expect(menu).toHaveAttribute('aria-expanded', 'false')
     await user.click(menu)
     expect(props.onMenu).toHaveBeenCalledOnce()
+  })
+
+  test('pressing Menu focuses it, so the sheet can give the focus back to it', async () => {
+    const user = userEvent.setup()
+    mount()
+    const menu = screen.getByRole('button', { name: 'Menu' })
+    await user.click(menu)
+    expect(menu).toHaveFocus()
   })
 
   test('Menu says when its sheet is open', () => {

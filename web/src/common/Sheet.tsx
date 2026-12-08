@@ -50,6 +50,15 @@ export function Sheet({
     closer.current = onClose
   })
 
+  // The field that raises the keyboard has the focus before the keyboard is up, so the lift is 0
+  // when it takes the focus. Once the keyboard covers part of the page, the field with the focus
+  // is scrolled into view.
+  useEffect(() => {
+    const at = document.activeElement
+    if (inset > 0 && at instanceof HTMLElement && ref.current?.contains(at))
+      at.scrollIntoView({ block: 'nearest' })
+  }, [inset])
+
   useEffect(() => {
     const dialog = ref.current
     if (!open || dialog === null) return
@@ -101,7 +110,8 @@ export function Sheet({
         onClose()
       }}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
+        // A control's own popup that took the Escape (a menu, a date picker) keeps it.
+        if (event.key !== 'Escape' || event.defaultPrevented) return
         event.preventDefault()
         event.stopPropagation()
         onClose()

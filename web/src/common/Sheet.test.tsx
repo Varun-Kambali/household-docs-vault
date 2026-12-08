@@ -45,6 +45,27 @@ describe('the sheet', () => {
     expect(opener).toHaveFocus()
   })
 
+  test('an Escape that a control inside already used does not close it', async () => {
+    const user = userEvent.setup()
+    render(
+      <Harness>
+        <input
+          aria-label="Date"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') event.preventDefault()
+          }}
+        />
+      </Harness>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Opener' }))
+    await user.click(screen.getByRole('textbox', { name: 'Date' }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('heading', { name: 'Menu' })).toBeInTheDocument()
+    screen.getByRole('button', { name: 'Close' }).focus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('heading', { name: 'Menu' })).not.toBeInTheDocument()
+  })
+
   test('the Close button closes it', async () => {
     const user = userEvent.setup()
     render(<Harness />)
@@ -65,7 +86,7 @@ describe('the sheet', () => {
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
   })
 
-  test('it asks the browser to close on any dismiss, and the page behind is not told to scroll', async () => {
+  test('it asks the browser to close on any dismiss, and is named by its title', async () => {
     const user = userEvent.setup()
     render(<Harness />)
     await user.click(screen.getByRole('button', { name: 'Opener' }))
@@ -157,16 +178,21 @@ describe('where the focus goes when it closes', () => {
 describe('with the on-screen keyboard up', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  test('the sheet lifts by the covered part and scrolls a field that takes the focus into view', async () => {
+  function keyboard(height: number) {
     const viewport = Object.assign(new EventTarget(), {
       width: 393,
-      height: 500,
+      height,
       offsetTop: 0,
       scale: 1,
     })
     vi.stubGlobal('visualViewport', viewport)
     vi.stubGlobal('innerHeight', 800)
     vi.stubGlobal('innerWidth', 393)
+    return viewport
+  }
+
+  test('a field that already has the focus when the keyboard rises is lifted and scrolled into view', async () => {
+    const viewport = keyboard(800)
     const scroll = vi.fn<() => void>()
     Element.prototype.scrollIntoView = scroll
     const user = userEvent.setup()
@@ -176,15 +202,40 @@ describe('with the on-screen keyboard up', () => {
       </Harness>,
     )
     await user.click(screen.getByRole('button', { name: 'Opener' }))
+    // The field takes the focus once, before the keyboard is there (as on iPhone Safari).
     const input = screen.getByRole('textbox', { name: 'Name' })
-    input.blur()
-    input.focus()
-    viewport.dispatchEvent(new Event('resize'))
+    act(() => input.focus())
+    expect(scroll).not.toHaveBeenCalled()
+    act(() => {
+      viewport.height = 500
+      viewport.dispatchEvent(new Event('resize'))
+    })
     await vi.waitFor(() =>
       expect(dialog().style.getPropertyValue('--keyboard-inset')).toBe('300px'),
     )
-    input.blur()
-    input.focus()
+    expect(scroll).toHaveBeenCalledOnce()
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+  })
+
+  test('a field that takes the focus above a keyboard that is already up is scrolled into view', async () => {
+    keyboard(500)
+    const scroll = vi.fn<() => void>()
+    Element.prototype.scrollIntoView = scroll
+    const user = userEvent.setup()
+    render(
+      <Harness>
+        <input aria-label="Name" />
+        <input aria-label="Other" />
+      </Harness>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Opener' }))
+    scroll.mockClear()
+    const other = screen.getByRole('textbox', { name: 'Other' })
+    // The keyboard is up from the start here, so the lift is known; the focus then moves.
+    await vi.waitFor(() =>
+      expect(dialog().style.getPropertyValue('--keyboard-inset')).toBe('300px'),
+    )
+    act(() => other.focus())
     expect(scroll).toHaveBeenCalled()
   })
 })

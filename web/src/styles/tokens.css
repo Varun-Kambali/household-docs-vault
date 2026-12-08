@@ -208,9 +208,8 @@
   --container-max: 75rem; /* 1200 px */
   --control-height: 2.5rem; /* 40 px; the hit target is 44 px */
   --hit-target: 2.75rem;
-  /* The phone's bottom bar: its height without the home bar's room, and its icon. */
+  /* The phone's bottom bar: its height without the home bar's room. */
   --phone-bar-height: 3.75rem; /* 60 px */
-  --icon-bar: 1.25rem; /* 20 px */
   /* Room the screen's own edges need on a phone (the home bar, the notch in landscape). The bottom
      is the larger of the live inset and the static maximum, so the bar does not jump when the
      browser's own toolbar slides away; where the maximum is not known it counts as 0. */
@@ -254,6 +253,7 @@
   --icon-row: 1rem; /* a line icon in the sidebar and toolbar: 16 px */
   --icon-tile: 0.75rem; /* the icon inside an area tile: 12 px */
   --icon-chevron: 0.75rem; /* the chevron that unfolds a person: 12 px */
+  --icon-bar: 1.25rem; /* the icon in the phone's bottom bar and Back control: 20 px */
   --stroke-tree: 1.5px; /* the tree line under an unfolded person */
   --tree-offset: 1.0625rem; /* 17 px: from the row's edge to the tree line, under the face's centre */
   --stroke-icon: 2; /* the sun's rays, in viewBox units */
@@ -309,8 +309,6 @@
   --z-lift: 2; /* a focused row, a pin or chevron button, a menu */
   --z-sticky: 3; /* a sticky column heading on Home */
   --z-toolbar: 5;
-  --z-sheet: 20; /* the sidebar sheet on a phone; its scrim sits one under */
-  --z-sheet-scrim: 19;
   --z-skip: 30; /* the skip link */
   --z-palette-scrim: 40;
   --z-palette: 41;

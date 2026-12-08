@@ -257,11 +257,10 @@ describe('tokens.css', () => {
   test('layers come from the z-index scale, in order', () => {
     const z = (name: string) => Number(light(name))
     expect(z('--z-under')).toBeLessThan(0)
-    const scale = ['--z-raised', '--z-lift', '--z-sticky', '--z-toolbar', '--z-sheet-scrim']
+    const scale = ['--z-raised', '--z-lift', '--z-sticky', '--z-toolbar']
     const values = scale.map(z)
     expect(values).toEqual([...values].sort((a, b) => a - b))
-    expect(z('--z-sheet')).toBe(z('--z-sheet-scrim') + 1)
-    expect(z('--z-skip')).toBeGreaterThan(z('--z-sheet'))
+    expect(z('--z-skip')).toBeGreaterThan(z('--z-toolbar'))
     expect(z('--z-palette-scrim')).toBeGreaterThan(z('--z-skip'))
     expect(z('--z-palette')).toBe(z('--z-palette-scrim') + 1)
   })
