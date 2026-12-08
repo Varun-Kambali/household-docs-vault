@@ -81,7 +81,7 @@ test('Menu opens the sheet, Escape closes it with the focus back on Menu, and th
   await expect(sheet(page).getByRole('heading', { name: 'Menu' })).toBeVisible()
   await expect(sheet(page).getByRole('link', { name: 'Inbox' })).toBeVisible()
   // Home and Coming up are on the bar, not repeated in the sheet.
-  await expect(sheet(page).getByRole('link', { name: 'Home' })).toHaveCount(0)
+  await expect(sheet(page).getByRole('link', { name: 'Home', exact: true })).toHaveCount(0)
   expect(await overflow(page)).toBeLessThanOrEqual(0)
   await page.keyboard.press('Escape')
   await expect(sheet(page)).toBeHidden()
