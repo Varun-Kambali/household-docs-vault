@@ -77,3 +77,17 @@ def test_strips_every_client_tailscale_header() -> None:
     values = [v for k, v in seen["headers"] if k == "tailscale-user-name"]  # type: ignore[attr-defined]
     assert "Forged" not in values
     assert names.count("tailscale-user-name") == 1
+
+
+def test_adds_the_forwarding_headers_serve_adds() -> None:
+    seen = asyncio.run(through_serve({"X-Forwarded-For": "6.6.6.6", "forwarded": "for=6.6.6.6"}))
+    headers = seen["headers"]
+    names = [k for k, _ in headers]  # type: ignore[attr-defined]
+    assert names.count("x-forwarded-for") == 1
+    assert names.count("x-forwarded-host") == 1
+    assert names.count("x-forwarded-proto") == 1
+    assert "forwarded" not in names
+    values = dict(headers)  # type: ignore[call-overload]
+    assert values["x-forwarded-for"] != "6.6.6.6"
+    assert values["x-forwarded-host"] == TS_HOST
+    assert values["x-forwarded-proto"] == "https"

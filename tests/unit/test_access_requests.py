@@ -27,6 +27,25 @@ def test_any_tailscale_header_makes_a_loopback_request_not_the_mac():
     assert classify("127.0.0.1", {"X-Tailscale": "1", "Accept": "*/*"}, TS) == "mac"
 
 
+def test_forwarding_headers_make_a_loopback_request_remote():
+    # Serve adds X-Forwarded-* to every request it proxies, tagged devices included (measured
+    # 2026-12-08), so a loopback Host with one is a request through serve, never the Mac.
+    assert classify("127.0.0.1", {"X-Forwarded-For": "100.64.0.9"}, TS) == "tailnet"
+    assert classify("127.0.0.1", {"Forwarded": "for=100.64.0.9"}, TS) == "tailnet"
+    assert classify("localhost:8710", {"x-FORWARDED-proto": "https"}, TS) == "tailnet"
+    assert classify("127.0.0.1", {"FORWARDED": "proto=https"}, TS) == "tailnet"
+
+
+def test_plain_loopback_request_is_still_the_mac():
+    assert classify("127.0.0.1", {"Accept": "*/*", "X-Real-Ip": "1"}, TS) == "mac"
+    assert classify("127.0.0.1", {"Forwarded-For": "1"}, TS) == "mac"  # not the Forwarded header
+
+
+def test_forwarding_headers_with_no_known_tailnet_host_are_refused():
+    assert classify("127.0.0.1", {"X-Forwarded-For": "100.64.0.9"}, None) is None
+    assert classify("127.0.0.1", {"Forwarded": "for=1"}, None) is None
+
+
 def test_tailnet_host_without_identity_is_refused():
     assert classify(TS, {}, TS) is None
     assert classify(TS, {"Tailscale-User-Login": "  "}, TS) is None
