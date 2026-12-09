@@ -160,17 +160,25 @@ The sizes are the ones in `tokens.css`, not a ratio; a text field is 16 px on a 
 
 ## Components
 
-- **Radius:** `--radius-control` 6 (buttons, inputs, selected row), `--radius-panel` 10 (panels, dialogs, popovers). Page images have no radius. No pill shapes.
-- **Buttons:** primary (filled `--color-brand`, text `--color-on-primary`) and secondary (`--color-raised` with `--color-control-border`). One primary button per screen at most. Labels are verb plus object ("Open at page", "File it").
-- **Rows and cards:** the papers on an area page are rows separated by space or a 1 px `--color-border` line, as in Things, with no card per row. A ticket on Home or a person's page is a card, because it is one thing to deal with and has its own buttons. A selected row in a list gets `--color-selected` (an alias of the soft brand, `--color-brand-soft`) behind it, and the selection is shown by the row's text weight as well as the colour. The sidebar's current row is the raised chip instead (see The sidebar chip).
+- **Radius:** `--radius-control` 6 (buttons, inputs, selected row), `--radius-panel` 10 (panels, dialogs, popovers), `--radius-mark` 2 (status marks and tags only). Round (`--radius-round`) still means a person. Page images have no radius. No pill shapes.
+- **Buttons, not links, for actions:** actions are buttons, never underlined links; links stay links only where they go to a place (a paper, a person, an area). Primary (filled `--color-brand`, text `--color-on-primary`) at most one per screen, and on Home only inside an open ticket. Secondary (`--color-raised` with `--color-control-border`). Quiet danger for Sign out and Discard (`--color-expired-soft` fill, `--color-expired-ink` text, `--color-control-border`). Labels are verb plus object ("Open at page", "File it").
+- **Rows and cards:** the papers on an area page are rows separated by space or a 1 px `--color-border` line, as in Things, with no card per row. A ticket on Home or a person's page is a row in its group's sheet: one line that opens in place, with its buttons inside the open row, and no card of its own (see Sheets). A selected row in a list gets `--color-selected` (an alias of the soft brand, `--color-brand-soft`) behind it, and the selection is shown by the row's text weight as well as the colour. The sidebar's current row is the raised chip instead (see The sidebar chip).
 - **Panels:** one level of panel. A panel never holds another panel.
 - **Status:** shown as an icon plus words, never a coloured badge alone. Date statuses (expired, running out, not on file, on file) use the table in `pages/coming-up.md`, on Coming up and What we have alike; amber is never one of them. Two doubts, both amber with an icon: "Not sure: <what>" is for a value the app read but doubts (the name on a file), and "Couldn't read: <words>" is for a part of the prompt that code could not turn into a person or a date ("Couldn't read: before Diwali"). A disabled primary button says why in a line beside it ("Choose who this belongs to").
-- **Row actions:** in the activity list and beside a sentence, an action on a row is a quiet text link (`.link-button`), not an outlined button. Three equal buttons on every row read as an admin table.
+- **Row actions:** actions on a row (such as Rename, Sign out, Remove or Snooze) are buttons too (secondary or quiet danger), not underlined text links. Links stay links only where they go to a place.
 - **Hit targets:** on phones (under 47.5rem; text fields and selects from 60rem down) every control, select, date input and row is at least `--hit-target` (44 px) tall, and a radio or checkbox row is one label, so the whole row is the target. Native file inputs take the `.button` look through `::file-selector-button`, which is also `--hit-target` tall on phones.
 - **Phone menu:** under 47.5rem the Menu button opens the sidebar as a sheet from the left, with a scrim, and carries `aria-expanded`.
 - **Icons:** one SVG set (Lucide), stroke 1.5 px, 16 or 20 px, always with a text label or an `aria-label`.
 - **Every control has every state:** default, hover, focus-visible (`--outline-width` `--color-focus` ring, `--outline-offset`), active, disabled, loading, error, empty. Rows, selects and date inputs have `:active` and `:disabled` rules too. The citation box adds a second ring (box-shadow) when it has focus, so focus differs from rest.
 - **Layers:** `--shadow` for floating layers only. In dark it is a white ring at 7% plus a deep soft drop, and a higher layer is also a lighter surface.
+
+### Sheets
+
+- **Sheet:** a group on a page is one panel: `--color-raised`, 1 px `--color-border`, `--radius-panel`, the existing `--shadow` and nothing heavier. Its heading row spans the panel edge to edge (icon tile, title, count at the inline end) and is divided from the rows by 1 px `--color-border`. Rows sit inside, divided by 1 px lines, with no box of their own. Never a card inside a card, and never a column heading inset inside its column.
+- **Icon tile:** a 28 px square in `--radius-control`, filled with `--color-<status>-soft`, holding the status icon in `--color-<status>-ink`. It sits only in a sheet's heading row.
+- **Tag:** a squared status tag (`--radius-mark`), `--color-<status>-soft` fill, `--color-<status>-ink` text, `--text-sm`, an icon before the words. Status is always an icon plus words.
+- **Status mark:** a 10 px square in `--radius-mark`. Round still means a person only.
+- **Readable width:** Devices keeps a readable width (about `40rem`) on the Mac.
 
 ## Motion
 

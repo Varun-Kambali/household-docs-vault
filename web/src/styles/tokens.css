@@ -189,6 +189,7 @@
   /* Shape */
   --radius-control: 6px;
   --radius-panel: 10px;
+  --radius-mark: 2px; /* status marks and tags only; round still means a person */
   --radius-round: 50%; /* round means a person: faces, pins and dots */
 
   /* Layout */
@@ -274,6 +275,7 @@
   --blur-colh: 16px;
   --column-min: 14.5rem; /* 232 px: the narrowest a board column gets */
   --size-chip: 1.5rem; /* 24 px: the icon chip in a column's heading */
+  --size-sheet-tile: 1.75rem; /* 28 px: the icon tile in a sheet's heading row */
   --icon-chip: 0.875rem; /* 14 px: the icon inside it, and beside a status */
   --size-key: 0.625rem; /* 10 px: the square in the summary key */
   --bar-height: 0.5rem; /* 8 px: the summary bar */
