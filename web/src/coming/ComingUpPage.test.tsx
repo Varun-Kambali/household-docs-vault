@@ -297,6 +297,22 @@ describe('on a phone, the one sheet', () => {
     expect(await screen.findByRole('dialog', { name: VEHICLE })).toBeInTheDocument()
   })
 
+  test('a reminder that leaves the list while its sheet is open closes the sheet without an error', async () => {
+    phone()
+    const { calls } = show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: VEHICLE })
+    await user.click(screen.getByRole('button', { name: `Actions: ${VEHICLE}` }))
+    await screen.findByRole('dialog', { name: VEHICLE })
+    // The row is done from the keyboard (the sheet is not modal to jsdom), so it leaves the list.
+    screen.getByRole('link', { name: VEHICLE }).focus()
+    await user.keyboard('d')
+    expect(await screen.findByText(`Marked done: ${VEHICLE}`)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(writes(calls)).toHaveLength(1)
+  })
+
   test('S on the Mac opens the Snooze menu, not a sheet', async () => {
     show()
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })

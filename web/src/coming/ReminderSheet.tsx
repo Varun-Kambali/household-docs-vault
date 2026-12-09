@@ -64,17 +64,29 @@ function Body({
 
   return (
     <div className="reminder-sheet">
-      <button type="button" className="b p" data-autofocus onClick={() => choose(primary)}>
+      <button
+        type="button"
+        className="b p"
+        data-autofocus
+        aria-disabled={busy || undefined}
+        onClick={() => choose(primary)}
+      >
         {r.custom ? 'Remove' : 'Done'}
       </button>
       <fieldset className="reminder-snooze">
         <legend>Snooze for</legend>
-        <button type="button" className="b s" onClick={() => choose('snoozed', addDays(today, 7))}>
+        <button
+          type="button"
+          className="b s"
+          aria-disabled={busy || undefined}
+          onClick={() => choose('snoozed', addDays(today, 7))}
+        >
           1 week
         </button>
         <button
           type="button"
           className="b s"
+          aria-disabled={busy || undefined}
           onClick={() => choose('snoozed', addMonths(today, 1))}
         >
           1 month
@@ -100,6 +112,7 @@ function Body({
           type="button"
           className="b s"
           disabled={!dateOk}
+          aria-disabled={busy || undefined}
           onClick={() => choose('snoozed', until)}
         >
           Snooze to this date

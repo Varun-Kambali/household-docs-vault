@@ -96,3 +96,15 @@ test('a busy reminder keeps the sheet open and does nothing', async () => {
   expect(onClose).not.toHaveBeenCalled()
   expect(screen.getByRole('dialog')).toBeInTheDocument()
 })
+
+test('while the reminder is busy its sheet buttons carry aria-disabled', async () => {
+  sheet(R, true)
+  for (const name of ['Done', '1 week', '1 month']) {
+    expect(await screen.findByRole('button', { name })).toHaveAttribute('aria-disabled', 'true')
+  }
+})
+
+test('when it is not busy they do not', async () => {
+  sheet()
+  expect(await screen.findByRole('button', { name: 'Done' })).not.toHaveAttribute('aria-disabled')
+})
