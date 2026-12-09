@@ -1,0 +1,330 @@
+"""Paper intake from the phone and Mac: validation, idempotent staging, and status mapping."""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import PurePosixPath
+from typing import Literal, cast
+from uuid import UUID
+
+from household_vault.db import Item, ItemState, Store
+from household_vault.filing.names import scrub_identifiers
+from household_vault.intake.sniff import EXTENSION, FileKind, sniff
+from household_vault.intake.staging import Staging
+from household_vault.reading.source import document_key
+
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+MAX_PAGES_PER_PAPER = 20
+MAX_PAPER_BYTES = 100 * 1024 * 1024
+
+TOO_LARGE = "That file is too large. Files can be up to 25 MB."
+TOO_MANY_PAGES = f"A paper can have at most {MAX_PAGES_PER_PAPER} pages."
+PAPER_TOO_LARGE = "That paper is too large. Papers can be up to 100 MB."
+UNSUPPORTED_PAGE = "Only PDF, JPEG, PNG, or HEIC files can be added."
+ONE_PAPER_ONLY = "Send each PDF on its own, or send photos together as one paper."
+HELD_REASON = "Moved back to Inbox to be checked again."
+DISCARDED_REASON = "Discarded."
+GONE_REASON = "The file was removed before it could be filed."
+
+_ALLOWED_KINDS = frozenset({FileKind.pdf, FileKind.jpeg, FileKind.png, FileKind.heic})
+
+PaperState = Literal["reading", "filed", "needs-answer", "waiting-secrets", "not-read"]
+
+_STATE_MAP: dict[ItemState, PaperState] = {
+    "queued": "reading",
+    "reading": "reading",
+    "filing": "reading",
+    "undoing": "reading",
+    "moving": "reading",
+    "filed_pending_clear": "filed",
+    "filed": "filed",
+    "asked": "needs-answer",
+    "held": "needs-answer",
+    "waiting_secrets": "waiting-secrets",
+    "gone": "not-read",
+    "discarded": "not-read",
+}
+
+
+class PaperError(Exception):
+    """Base error for rejected paper uploads, carrying the HTTP status for the route."""
+
+    status: int = 400
+
+
+class PaperValidationError(PaperError):
+    status = 400
+
+
+class PaperTooLargeError(PaperError):
+    status = 413
+
+
+class UnsupportedPageError(PaperError):
+    status = 415
+
+
+@dataclass(frozen=True)
+class PaperReceipt:
+    client_id: UUID
+    item_id: int
+    state: PaperState
+    created: bool
+
+
+@dataclass(frozen=True)
+class PaperStatus:
+    client_id: UUID
+    item_id: int
+    state: PaperState
+    document_id: str | None = None
+    where: str | None = None
+    reason: str | None = None
+
+
+def paper_state(item: Item) -> PaperState:
+    """Map an internal item state to the phone-facing paper state."""
+    return _STATE_MAP[item.state]
+
+
+def _utc_iso(when: datetime) -> str:
+    return when.astimezone(UTC).isoformat()
+
+
+def _safe_name(filename: str, kind: FileKind) -> str:
+    base = PurePosixPath(filename.replace("\\", "/")).name
+    scrubbed = scrub_identifiers(base) if base else ""
+    return scrubbed or f"paper.{EXTENSION[kind]}"
+
+
+def _folder_of(rel_path: str | None) -> str | None:
+    if not rel_path:
+        return None
+    parent = PurePosixPath(rel_path).parent
+    return None if parent == PurePosixPath(".") else parent.as_posix()
+
+
+def _reason_of(item: Item, state: PaperState) -> str | None:
+    if state == "needs-answer":
+        if isinstance(item.question, dict):
+            text = item.question.get("text")
+            if isinstance(text, str) and text:
+                return text
+        if item.state == "held":
+            return HELD_REASON
+        return None
+    if state == "not-read":
+        if item.state == "discarded":
+            return DISCARDED_REASON
+        if item.state == "gone":
+            return GONE_REASON
+    return None
+
+
+class PaperIntake:
+    """Receives, validates, stages, and tracks papers sent from the app."""
+
+    def __init__(
+        self,
+        store: Store,
+        staging: Staging,
+        clock: Callable[[], datetime],
+    ) -> None:
+        self.store = store
+        self.staging = staging
+        self.clock = clock
+        self._inflight_guard = threading.Lock()
+        self._inflight: dict[str, tuple[threading.Lock, int]] = {}
+
+    @contextmanager
+    def _lock_for(self, client_id: UUID) -> Iterator[None]:
+        key = str(client_id)
+        with self._inflight_guard:
+            lock, count = self._inflight.get(key, (threading.Lock(), 0))
+            self._inflight[key] = (lock, count + 1)
+        try:
+            with lock:
+                yield
+        finally:
+            with self._inflight_guard:
+                cur_lock, cur_count = self._inflight[key]
+                if cur_count <= 1:
+                    self._inflight.pop(key, None)
+                else:
+                    self._inflight[key] = (cur_lock, cur_count - 1)
+
+    def _find_upload(self, client_id: UUID) -> PaperReceipt | None:
+        with self.store.lock:
+            row = self.store.conn.execute(
+                "select u.client_id, u.item_id, i.state from uploads u"
+                " join items i on i.id = u.item_id where u.client_id = ?",
+                (str(client_id),),
+            ).fetchone()
+        if row is None:
+            return None
+        return PaperReceipt(
+            client_id=UUID(row["client_id"]),
+            item_id=int(row["item_id"]),
+            state=_STATE_MAP[cast(ItemState, row["state"])],
+            created=False,
+        )
+
+    @staticmethod
+    def _validate_pages(pages: Sequence[tuple[str, bytes]]) -> list[tuple[FileKind, bytes]]:
+        if not pages:
+            raise PaperValidationError("Attach at least one page.")
+        if len(pages) > MAX_PAGES_PER_PAPER:
+            raise PaperTooLargeError(TOO_MANY_PAGES)
+
+        total = 0
+        typed: list[tuple[FileKind, bytes]] = []
+        for _, data in pages:
+            if len(data) > MAX_UPLOAD_BYTES:
+                raise PaperTooLargeError(TOO_LARGE)
+            total += len(data)
+            if total > MAX_PAPER_BYTES:
+                raise PaperTooLargeError(PAPER_TOO_LARGE)
+            kind = sniff(data[:64])
+            if kind not in _ALLOWED_KINDS:
+                raise UnsupportedPageError(UNSUPPORTED_PAGE)
+            assert kind is not None
+            typed.append((kind, data))
+
+        if any(kind is FileKind.pdf for kind, _ in typed) and len(typed) > 1:
+            raise PaperValidationError(ONE_PAPER_ONLY)
+        return typed
+
+    def receive(
+        self,
+        client_id: UUID,
+        pages: list[tuple[str, bytes]],
+        device_id: str,
+    ) -> PaperReceipt:
+        """Stage and queue a paper idempotently by `client_id`."""
+        existing = self._find_upload(client_id)
+        if existing is not None:
+            return existing
+
+        typed = self._validate_pages(pages)
+
+        with self._lock_for(client_id):
+            existing = self._find_upload(client_id)
+            if existing is not None:
+                return existing
+
+            name = str(client_id)
+            try:
+                self.staging.put(client_id, typed)
+            except FileExistsError:
+                existing = self._find_upload(client_id)
+                if existing is not None:
+                    return existing
+                raise
+
+            committed_item_id: int | None = None
+            staged = False
+            try:
+                sha = document_key([data for _, data in typed])
+                original_name = _safe_name(pages[0][0], typed[0][0])
+                now = self.clock()
+                with self.store.transaction():
+                    item = self.store.add_item(sha, original_name, None, now, origin="upload")
+                    self.store.update_item(item.id, kind=typed[0][0].value)
+                    self.store.enqueue(item.id, "process")
+                    self.store.conn.execute(
+                        "insert into uploads"
+                        " (client_id, item_id, device_id, staged, pages, created_at)"
+                        " values (?, ?, ?, ?, ?, ?)",
+                        (name, item.id, device_id, name, len(typed), _utc_iso(now)),
+                    )
+                committed_item_id = item.id
+                self.staging.commit(name)
+                staged = True
+                stored = self.store.item(item.id)
+                return PaperReceipt(
+                    client_id=client_id,
+                    item_id=stored.id,
+                    state=paper_state(stored),
+                    created=True,
+                )
+            except sqlite3.IntegrityError:
+                self.staging.remove(f"{name}.partial")
+                existing = self._find_upload(client_id)
+                if existing is not None:
+                    return existing
+                raise
+            except BaseException:
+                # Once the folder is committed the paper is in: its row and folder stay, and a
+                # resend finds the row. Only a failure before that point is undone.
+                if staged:
+                    raise
+                self.staging.remove(f"{name}.partial")
+                if committed_item_id is not None:
+                    with self.store.transaction():
+                        self.store.conn.execute("delete from uploads where client_id = ?", (name,))
+                        self.store.conn.execute(
+                            "delete from jobs where item_id = ?", (committed_item_id,)
+                        )
+                        self.store.conn.execute(
+                            "delete from items where id = ?", (committed_item_id,)
+                        )
+                raise
+
+    def _build_statuses(self, rows: list[sqlite3.Row]) -> list[PaperStatus]:
+        statuses: list[PaperStatus] = []
+        for row in rows:
+            item = self.store.item(int(row["item_id"]))
+            state = paper_state(item)
+            doc_id = item.document_id if state == "filed" else None
+            where = _folder_of(row["doc_rel_path"]) if state == "filed" else None
+            statuses.append(
+                PaperStatus(
+                    client_id=UUID(row["client_id"]),
+                    item_id=item.id,
+                    state=state,
+                    document_id=doc_id,
+                    where=where,
+                    reason=_reason_of(item, state),
+                )
+            )
+        return statuses
+
+    def status(self, client_ids: list[UUID]) -> list[PaperStatus]:
+        """Return the current status of each known `client_id`, preserving request order."""
+        unique = list(dict.fromkeys(str(cid) for cid in client_ids))
+        if not unique:
+            return []
+        marks = ",".join("?" * len(unique))
+        with self.store.lock:
+            rows = self.store.conn.execute(
+                "select u.client_id, u.item_id, d.rel_path as doc_rel_path"
+                " from uploads u"
+                " join items i on i.id = u.item_id"
+                " left join documents d on d.id = i.document_id"
+                f" where u.client_id in ({marks})",
+                unique,
+            ).fetchall()
+            by_id = {s.client_id: s for s in self._build_statuses(rows)}
+        return [by_id[UUID(cid)] for cid in unique if UUID(cid) in by_id]
+
+    def recent(self, device_id: str, limit: int = 20) -> list[PaperStatus]:
+        """Return up to `limit` most recent papers sent by `device_id`, newest first."""
+        if limit <= 0:
+            return []
+        with self.store.lock:
+            rows = self.store.conn.execute(
+                "select u.client_id, u.item_id, d.rel_path as doc_rel_path"
+                " from uploads u"
+                " join items i on i.id = u.item_id"
+                " left join documents d on d.id = i.document_id"
+                " where u.device_id = ?"
+                " order by u.created_at desc, u.item_id desc"
+                " limit ?",
+                (device_id, limit),
+            ).fetchall()
+            return self._build_statuses(rows)

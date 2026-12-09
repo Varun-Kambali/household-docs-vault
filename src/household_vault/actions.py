@@ -22,6 +22,7 @@ from household_vault.filing.cardness import shares_card_photo
 from household_vault.filing.filer import BUSY, Filer, UndoError
 from household_vault.filing.names import DEFAULT_NAME, scrub_identifiers
 from household_vault.filing.questions import AnswerKind
+from household_vault.intake.checks import staged_label
 from household_vault.people import Household
 from household_vault.reading.pipeline import CARD_FIELD_TYPES, scrub_card_fields
 from household_vault.reading.render import DamagedFileError, LockedPdfError, page_count
@@ -211,14 +212,26 @@ class Actions:
             for d in self.store.filed_with_sha(item.sha256):
                 if self._holds(d.rel_path, item.sha256):
                     return d.rel_path
+            for filed_item in self.store.items_with_sha(item.sha256, ["filed"]):
+                if filed_item.origin == "upload" and filed_item.document_id is not None:
+                    doc = self.store.document(filed_item.document_id)
+                    if (
+                        doc is not None
+                        and doc.secret_ref is None
+                        and self._holds(doc.rel_path, doc.sha256)
+                    ):
+                        return doc.rel_path
             live = self.store.items_with_sha(
                 item.sha256, ["asked", "held", "queued", "waiting_secrets"]
             )
             # An item whose old file name this file took over is not a second copy.
             for o in live:
+                if o.id == item.id:
+                    continue
+                if o.rel_path is None and self.worker.has_staging(o.id):
+                    return staged_label(o.original_name)
                 if (
-                    o.id != item.id
-                    and o.rel_path is not None
+                    o.rel_path is not None
                     and o.rel_path != item.rel_path
                     and self._holds(o.rel_path, item.sha256)
                 ):
@@ -259,6 +272,7 @@ class Actions:
                 except Exception:
                     self.store.update_item(item.id, state=current.state, rel_path=current.rel_path)
                     raise
+            self.worker.remove_staging(item.id)
             self.activity.record(
                 item.id,
                 Step.discarded,
@@ -348,10 +362,17 @@ class Actions:
         if save and self.gate is None:
             raise AnswerError("Saving passwords comes with the secrets store")
         item = self._answerable(item_id)
-        if Reason.locked not in item.reasons or item.rel_path is None:
+        if Reason.locked not in item.reasons:
             raise AnswerError("This file is not waiting for a password")
         try:
-            page_count(self.filer.vault.read_bytes(item.rel_path), password)
+            if item.rel_path is not None:
+                pdf_bytes = self.filer.vault.read_bytes(item.rel_path)
+            else:
+                staged_bytes = self.worker.staged_pdf(item.id)
+                if staged_bytes is None:
+                    raise AnswerError("This file is not waiting for a password")
+                pdf_bytes = staged_bytes
+            page_count(pdf_bytes, password)
         except LockedPdfError:
             raise AnswerError("That password did not open the PDF") from None
         except DamagedFileError:
