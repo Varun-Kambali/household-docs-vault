@@ -41,6 +41,16 @@ describe('spotHandlers', () => {
     expect(onSpot).toHaveBeenLastCalledWith('p1')
   })
 
+  test('a key pressed anywhere on the page, then Tab into a row, spots it', () => {
+    const onSpot = vi.fn<(id: string | null) => void>()
+    const handlers = spotHandlers('p1', onSpot)
+    handlers.onPointerDown(pointer('touch'))
+    // The key goes to the page, not to a row: Tab leaves whatever had the focus.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    handlers.onFocus()
+    expect(onSpot).toHaveBeenLastCalledWith('p1')
+  })
+
   test('a mouse press does not count as a tap', () => {
     const onSpot = vi.fn<(id: string | null) => void>()
     const handlers = spotHandlers('p1', onSpot)
