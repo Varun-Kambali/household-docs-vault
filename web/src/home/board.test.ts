@@ -58,6 +58,8 @@ describe('buildBoard', () => {
         key: 'expired:doc-pp',
         column: 'expired',
         title: 'Passport',
+        need: '59 days ago',
+        full: 'Expired on 1 Oct 2026',
         owners: ['p1'],
         maybe: false,
         status: 'Expired on 1 Oct 2026',
@@ -120,6 +122,8 @@ describe('buildBoard', () => {
         key: 'missing:p1:pan',
         column: 'missing',
         title: 'PAN card',
+        need: null,
+        full: 'Not on file · on the ID checklist',
         owners: ['p1'],
         maybe: false,
         status: 'Not on file',
@@ -147,7 +151,9 @@ describe('buildBoard', () => {
       itemId: 7,
       owners: ['p1', 'p2'],
       maybe: true,
-      title: 'Prescription with no name I know on it. Whose is it?',
+      title: 'Prescription',
+      need: 'Whose is it?',
+      full: 'Prescription with no name I know on it. Whose is it?',
       status: 'Waiting for your answer',
     })
   })
@@ -155,11 +161,14 @@ describe('buildBoard', () => {
   test('a locked item has no owner', () => {
     const result = board({ needs: [lockedItem()] })
     expect(result.answer[0]).toMatchObject({
-      title: 'Locked PDF',
+      title: 'policy-locked.pdf',
+      need: 'Needs its password',
+      full: 'This PDF is locked. Unlock it with its password to read it.',
       owners: [],
       maybe: false,
       status: 'Needs its password',
-      detail: 'policy-locked.pdf',
+      detail: null,
+      locked: true,
     })
   })
 
@@ -183,5 +192,50 @@ describe('the summary words', () => {
   test('counts are the length of each column', () => {
     const result = board({ needs: [lockedItem()] })
     expect(counts(result)).toEqual({ answer: 1, due: 0, expired: 0, missing: 0 })
+  })
+
+  test('an answer ticket is titled by its paper and needs its short question', () => {
+    const result = board({ needs: [waitingItem()] })
+    expect(result.answer[0]).toMatchObject({
+      title: 'Prescription',
+      need: 'Whose is it?',
+      full: 'Prescription with no name I know on it. Whose is it?',
+    })
+  })
+
+  test('an answer ticket with no type is titled by its file name', () => {
+    const item = waitingItem({
+      name: 'unknown-scan.pdf',
+      paper: null,
+      question: {
+        reason: 'type_unsure',
+        text: 'What kind of document is this?',
+        short: 'What kind of paper?',
+        answer_kind: 'type',
+        options: [],
+        field: null,
+      },
+    } as Parameters<typeof waitingItem>[0])
+    const result = board({ needs: [item] })
+    expect(result.answer[0]).toMatchObject({
+      title: 'unknown-scan.pdf',
+      need: 'What kind of paper?',
+      full: 'What kind of document is this?',
+    })
+  })
+
+  test('a due ticket carries the short date and its full date line', () => {
+    const result = board({
+      coming: {
+        count_due_now: 1,
+        handled_documents: [],
+        reminders: [reminder({ key: 'd', due: '2026-12-14', title: 'Renew health policy' })],
+      },
+    })
+    expect(result.due[0]).toMatchObject({
+      title: 'Renew health policy',
+      need: 'in 15 days',
+      full: 'Runs out in 15 days · 14 Dec 2026',
+    })
   })
 })

@@ -247,10 +247,12 @@ export function waitingItem(over: Partial<NeedsALookOut> = {}): NeedsALookOut {
   return {
     id: 7,
     name: 'prescription-1.pdf',
+    paper: 'Prescription',
     file: 'Needs a look/prescription-1.pdf',
     reasons: ['person_unknown'],
     question: {
       reason: 'person_unknown',
+      short: 'Whose is it?',
       text: 'Prescription with no name I know on it. Whose is it?',
       answer_kind: 'person',
       options: [
@@ -269,10 +271,12 @@ export function lockedItem(over: Partial<NeedsALookOut> = {}): NeedsALookOut {
   return waitingItem({
     id: 3,
     name: 'policy-locked.pdf',
+    paper: null,
     file: 'Needs a look/policy-locked.pdf',
     reasons: ['locked'],
     question: {
       reason: 'locked',
+      short: 'Needs its password',
       text: 'This PDF is locked. Unlock it with its password to read it.',
       answer_kind: 'unlock',
       options: [{ value: 'unlock', label: 'Unlock' }],

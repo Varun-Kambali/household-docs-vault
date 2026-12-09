@@ -66,4 +66,33 @@ describe('useSwipe', () => {
     drag(screen.getByRole('button', { name: 'Inside' }), 100, 300)
     expect(onRight).not.toHaveBeenCalled()
   })
+
+  test('a swipe on a summary moves the target element and cancels the trailing click', () => {
+    const onRight = vi.fn<() => void>()
+    const onClick = vi.fn<() => void>()
+    function DetailsCard() {
+      const targetRef = useRef<HTMLDetailsElement>(null)
+      const summaryRef = useRef<HTMLElement>(null)
+      useSwipe(summaryRef, { threshold: 110, target: targetRef, onRight })
+      return (
+        <details ref={targetRef} data-testid="target">
+          <summary ref={summaryRef} onClick={onClick}>
+            Summary row
+          </summary>
+        </details>
+      )
+    }
+    render(<DetailsCard />)
+    const target = screen.getByTestId('target')
+    const sum = screen.getByText('Summary row')
+    drag(sum, 100, 240)
+    expect(onRight).toHaveBeenCalledTimes(1)
+    expect(target.getAttribute('style')).toBe('')
+    // Trailing click after a drag must not reach click handlers / toggle details.
+    fireEvent.click(sum)
+    expect(onClick).not.toHaveBeenCalled()
+    // A plain click with no drag goes through normally.
+    fireEvent.click(sum)
+    expect(onClick).toHaveBeenCalledTimes(1)
+  })
 })

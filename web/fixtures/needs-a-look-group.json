@@ -3,6 +3,7 @@
     "file": "Needs a look/prescription-1-clean.pdf",
     "id": 2,
     "name": "prescription-1-clean.pdf",
+    "paper": "Prescription",
     "question": {
       "answer_kind": "person",
       "field": null,
@@ -29,6 +30,7 @@
         }
       ],
       "reason": "person_unknown",
+      "short": "Whose is it?",
       "text": "Prescription with no name I know on it. Whose is it?"
     },
     "reasons": [
@@ -40,6 +42,7 @@
     "file": "Needs a look/prescription-1-photo.jpg",
     "id": 3,
     "name": "prescription-1-photo.jpg",
+    "paper": "Prescription",
     "question": {
       "answer_kind": "person",
       "field": null,
@@ -66,6 +69,7 @@
         }
       ],
       "reason": "person_unknown",
+      "short": "Whose is it?",
       "text": "Prescription with no name I know on it. Whose is it?"
     },
     "reasons": [
@@ -77,6 +81,7 @@
     "file": "Needs a look/prescription-1-scan.pdf",
     "id": 4,
     "name": "prescription-1-scan.pdf",
+    "paper": "Prescription",
     "question": {
       "answer_kind": "person",
       "field": null,
@@ -103,6 +108,7 @@
         }
       ],
       "reason": "person_unknown",
+      "short": "Whose is it?",
       "text": "Prescription with no name I know on it. Whose is it?"
     },
     "reasons": [

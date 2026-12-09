@@ -47,6 +47,17 @@ _UPLOADED = (
 _TAKEN = "A file with that name is already in Inbox. Move or rename it, then try Undo again."
 
 
+def item_doc_type(item: Item) -> DocType | None:
+    """The item's answered or read document type, or None when unset or invalid."""
+    raw = item.overrides.get("doc_type") or (item.reading or {}).get("doc_type")
+    if not raw:
+        return None
+    try:
+        return DocType(raw)
+    except ValueError:
+        return None
+
+
 class AnswerError(Exception):
     """An answer that cannot be used. The message is shown to the owner as it is."""
 
@@ -162,14 +173,14 @@ class Actions:
         return doc_type
 
     def _field(self, item: Item, field: str | None, value: str) -> tuple[str, JsonValue]:
-        raw_type = item.overrides.get("doc_type") or (item.reading or {}).get("doc_type")
-        schema = SCHEMAS.get(DocType(raw_type)) if raw_type else None
+        doc_type = item_doc_type(item)
+        schema = SCHEMAS.get(doc_type) if doc_type else None
         if schema is None or field is None or field not in schema.model_fields:
             raise AnswerError("That is not a field of this document")
         if field in secret_fields(schema):
             raise AnswerError("Card numbers are added from a photo, not typed")
-        assert raw_type is not None  # a schema was found for it
-        card_area = DocType(raw_type) in CARD_FIELD_TYPES
+        assert doc_type is not None  # a schema was found for it
+        card_area = doc_type in CARD_FIELD_TYPES
         if card_area and field == "last4" and not re.fullmatch(r"\d{4}", value.strip()):
             raise AnswerError("Type only the last four digits of the card")
         raw: Any = value
@@ -178,7 +189,7 @@ class Actions:
         parsed = parse_fields(schema, {field: raw}, mode=self.worker.settings.mode)
         dumped = parsed.model.model_dump(mode="json")[field]
         if card_area:  # a typed answer is scrubbed like a read one: no card number, anywhere
-            dumped = scrub_card_fields({field: dumped}, None, DocType(raw_type))[field]
+            dumped = scrub_card_fields({field: dumped}, None, doc_type)[field]
         if field in parsed.issues or dumped in (None, "", []):
             label = field.replace("_", " ")
             raise AnswerError(f"That is not something I can use for the {label}")

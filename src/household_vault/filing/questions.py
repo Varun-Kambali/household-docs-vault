@@ -52,6 +52,7 @@ class Question:
 
 
 UPLOAD_AGAIN = "The photo of this card was not kept, so I cannot read it again. Upload it again."
+OTHER_COPY_GONE = "The other copy is no longer there. Nothing will be deleted."
 
 
 def upload_again_question() -> Question:
@@ -239,3 +240,37 @@ def question_for(
             )
             return Question(reason, text, "discard", [Option("discard", "Discard")])
     raise ValueError(f"no question for {reason}")  # pragma: no cover
+
+
+_SHORT_BY_REASON: dict[Reason, str] = {
+    Reason.person_unknown: "Whose is it?",
+    Reason.person_unsure: "Whose is it?",
+    Reason.type_unsure: "What kind of paper?",
+    Reason.no_english: "What kind of paper?",
+    Reason.locked: "Needs its password",
+    Reason.unsupported_type: "Cannot read this file",
+    Reason.empty_file: "Cannot read this file",
+    Reason.damaged: "Cannot read this file",
+    Reason.recording: "Filed later",
+    Reason.copy_mismatch: "The copy did not match",
+    Reason.read_failed: "Could not read it",
+    Reason.card_unreadable: "Needs a clearer photo",
+}
+
+
+def short_need(question: Question) -> str:
+    """Short question copy for one-line Home rows, matching the owner's full question."""
+    reason = question.reason
+    if reason in (Reason.missing_required, Reason.field_issue):
+        if question.field == "last4":
+            return "What are the last four digits?"
+        return f"What is the {_field_text(question.field or 'field')}?"
+    if reason in (Reason.possible_copy, Reason.duplicate):
+        if question.text == OTHER_COPY_GONE or not any(
+            o.value == "discard" for o in question.options
+        ):
+            return "The other copy is gone"
+        return "A copy: keep both?"
+    if reason in _SHORT_BY_REASON:
+        return _SHORT_BY_REASON[reason]
+    raise ValueError(f"no short need for {reason}")  # pragma: no cover

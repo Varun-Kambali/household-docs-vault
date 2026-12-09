@@ -20,13 +20,20 @@ import { flightMs } from './useTicketActions.ts'
 // can pass in a test without waiting.
 const NOW = new Date(2026, 10, 29, 10, 0, 0)
 
+let detailsSheetStyle: HTMLStyleElement | null = null
+
 beforeEach(() => {
   // Testing Library only lets a fake clock tick when it finds a `jest` global.
   vi.stubGlobal('jest', { advanceTimersByTime: vi.advanceTimersByTime })
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   Element.prototype.scrollIntoView = vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>()
+  detailsSheetStyle = document.createElement('style')
+  detailsSheetStyle.textContent = '.home .tk:not([open]) > :not(summary) { display: none; }'
+  document.head.append(detailsSheetStyle)
 })
 afterEach(() => {
+  detailsSheetStyle?.remove()
+  detailsSheetStyle = null
   vi.useRealTimers()
   window.history.replaceState(null, '', '/')
 })
@@ -128,6 +135,7 @@ const pass = (ms = 20) =>
   })
 
 const KEYS: Record<string, string> = {
+  'policy-locked.pdf': 'answer:3',
   'Renew passport': 'reminder:k2',
   'Renew vehicle insurance': 'reminder:k1',
   'Renew licence': 'reminder:k3',
@@ -139,6 +147,13 @@ const KEYS: Record<string, string> = {
 const ticket = (title: string): HTMLElement =>
   document.querySelector<HTMLElement>(`[data-ticket="${KEYS[title]}"]`)!
 
+async function expand(user: ReturnType<typeof userEvent.setup>, ...titles: string[]) {
+  for (const title of titles) {
+    const details = ticket(title).querySelector('details')!
+    if (!details.open) await user.click(details.querySelector('summary')!)
+  }
+}
+
 // What was sent to change something: the list read is a POST, but it changes nothing.
 const writes = (api: { calls: Call[] }) =>
   api.calls.filter((c) => c.method !== 'GET' && c.path !== '/v1/search/list')
@@ -149,6 +164,7 @@ const posts = (api: { calls: Call[] }, suffix: string) =>
 describe('Done and Snooze', () => {
   test("Done marks the reminder done, shows the DONE stamp with today's date and an Undo that has focus", async () => {
     const { api, user } = await open()
+    await expand(user, 'Renew passport')
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await pass()
     expect(posts(api, '/k2/done')).toHaveLength(1)
@@ -159,12 +175,13 @@ describe('Done and Snooze', () => {
     // The ticket itself is out of the way, and the count has dropped.
     expect(line.querySelector('.tk')).toHaveAttribute('hidden')
     expect(
-      (await screen.findByRole('region', { name: 'Due soon' })).querySelector('.c'),
+      (await screen.findByRole('region', { name: 'Due soon' })).querySelector('.group-count'),
     ).toHaveTextContent('1')
   })
 
   test('only a Done line is struck through; Snooze and Not needed lines are not', async () => {
     const { user } = await open()
+    await expand(user, 'Renew passport', 'PAN card', 'Renew vehicle insurance')
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
     await user.click(screen.getByRole('button', { name: 'Snooze: Renew vehicle insurance' }))
@@ -178,6 +195,7 @@ describe('Done and Snooze', () => {
 
   test('Snooze snoozes for a week and stamps SNOOZED with the new date', async () => {
     const { api, user } = await open()
+    await expand(user, 'Renew vehicle insurance')
     await user.click(screen.getByRole('button', { name: 'Snooze: Renew vehicle insurance' }))
     await pass()
     const [call] = posts(api, '/k1/snooze')
@@ -189,6 +207,7 @@ describe('Done and Snooze', () => {
 
   test('Snooze on an expired reminder works the same way', async () => {
     const { api, user } = await open()
+    await expand(user, 'Renew licence')
     await user.click(screen.getByRole('button', { name: 'Snooze: Renew licence' }))
     await pass()
     expect(posts(api, '/k3/snooze')).toHaveLength(1)
@@ -199,6 +218,7 @@ describe('Done and Snooze', () => {
 describe('Undo and the closing of the space', () => {
   test('Undo within four seconds restores the reminder and the ticket', async () => {
     const { api, user } = await open()
+    await expand(user, 'Renew passport')
     const due = screen.getByRole('region', { name: 'Due soon' })
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await pass(3000)
@@ -208,34 +228,34 @@ describe('Undo and the closing of the space', () => {
     const back = within(due).getByRole('button', { name: 'Done: Renew passport' })
     expect(back).toBeVisible()
     expect(back).toHaveFocus() // the ticket's first button
-    expect(due.querySelector('.c')).toHaveTextContent('2')
+    expect(due.querySelector('.group-count')).toHaveTextContent('2')
     await pass(6000) // the old timer was cancelled: nothing closes
     expect(within(due).getByRole('button', { name: 'Done: Renew passport' })).toBeVisible()
   })
 
   test('after four seconds the space closes and the column count drops', async () => {
-    await open()
+    const { user } = await open()
+    await expand(user, 'Renew passport')
     const due = screen.getByRole('region', { name: 'Due soon' })
-    await userEvent
-      .setup({ advanceTimers: vi.advanceTimersByTime })
-      .click(screen.getByRole('button', { name: 'Done: Renew passport' }))
+    await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await pass()
-    expect(due.querySelector('.c')).toHaveTextContent('1')
+    expect(due.querySelector('.group-count')).toHaveTextContent('1')
     await pass(3900)
     const li = ticket('Renew passport')
     expect(li).not.toHaveAttribute('data-closing')
     await pass(100)
     expect(li).toHaveAttribute('data-closing')
-    // The keyboard goes on to the next ticket in the column.
-    expect(within(due).getByRole('button', { name: 'Done: Renew vehicle insurance' })).toHaveFocus()
+    // The keyboard goes on to the next ticket in the column (its summary when closed).
+    expect(ticket('Renew vehicle insurance').querySelector('summary')).toHaveFocus()
     await pass(300)
     expect(li).not.toBeInTheDocument()
-    expect(due.querySelector('.c')).toHaveTextContent('1')
+    expect(due.querySelector('.group-count')).toHaveTextContent('1')
     expect(within(due).getAllByRole('listitem')).toHaveLength(1)
   })
 
   test('when the last ticket of a column closes, the keyboard goes to the column heading', async () => {
     const { user } = await open()
+    await expand(user, 'Renew vehicle insurance')
     const due = screen.getByRole('region', { name: 'Due soon' })
     // Renew vehicle insurance is the last ticket in Due soon.
     await user.click(screen.getByRole('button', { name: 'Snooze: Renew vehicle insurance' }))
@@ -249,6 +269,7 @@ describe('Undo and the closing of the space', () => {
 
   test('the keyboard is left where it is when it was not on the closing ticket', async () => {
     const { user } = await open()
+    await expand(user, 'Renew passport', 'policy-locked.pdf')
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     const elsewhere = screen.getByRole('link', { name: 'Unlock' })
     await pass()
@@ -261,16 +282,18 @@ describe('Undo and the closing of the space', () => {
 describe('Needs your answer does not swipe', () => {
   test('a needs-your-answer ticket does not swipe; Answer opens the Inbox', async () => {
     const { api, user } = await open()
-    const li = screen.getByRole('link', { name: 'Unlock' }).closest('li')!
+    const li = ticket('policy-locked.pdf')
     const card = li.querySelector('.tk')!
-    fireEvent.pointerDown(card, { pointerId: 1, button: 0, clientX: 100 })
-    fireEvent.pointerMove(card, { pointerId: 1, clientX: 320 })
-    fireEvent.pointerUp(card, { pointerId: 1, clientX: 320 })
+    const sum = li.querySelector('summary')!
+    fireEvent.pointerDown(sum, { pointerId: 1, button: 0, clientX: 100 })
+    fireEvent.pointerMove(sum, { pointerId: 1, clientX: 320 })
+    fireEvent.pointerUp(sum, { pointerId: 1, clientX: 320 })
     await pass()
     expect(card).not.toHaveAttribute('data-drag')
     expect(li.querySelector('.left')).toBeNull()
     expect(writes(api)).toEqual([])
     expect(li.querySelector('.under')).toBeNull()
+    await expand(user, 'policy-locked.pdf')
     await user.click(screen.getByRole('link', { name: 'Unlock' }))
     expect(window.location.pathname).toBe('/inbox')
   })
@@ -279,6 +302,7 @@ describe('Needs your answer does not swipe', () => {
 describe('Not needed', () => {
   test("Not needed takes the paper off that person's checklist, with Undo", async () => {
     const { api, user } = await open()
+    await expand(user, 'PAN card')
     await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
     await pass()
     const put = writes(api).filter((c) => c.method === 'PUT')
@@ -301,49 +325,51 @@ describe('Not needed', () => {
 
   test('a missing ticket has no swipe', async () => {
     const { api } = await open()
-    const card = screen.getByRole('button', { name: 'Not needed: PAN card' }).closest('.tk')!
-    fireEvent.pointerDown(card, { pointerId: 1, button: 0, clientX: 300 })
-    fireEvent.pointerMove(card, { pointerId: 1, clientX: 100 })
-    fireEvent.pointerUp(card, { pointerId: 1, clientX: 100 })
+    const sum = ticket('PAN card').querySelector('summary')!
+    fireEvent.pointerDown(sum, { pointerId: 1, button: 0, clientX: 300 })
+    fireEvent.pointerMove(sum, { pointerId: 1, clientX: 100 })
+    fireEvent.pointerUp(sum, { pointerId: 1, clientX: 100 })
     await pass()
     expect(writes(api)).toEqual([])
   })
 })
 
 describe('swipe', () => {
-  const drag = (card: Element, from: number, to: number) => {
-    fireEvent.pointerDown(card, { pointerId: 1, button: 0, clientX: from })
-    fireEvent.pointerMove(card, { pointerId: 1, clientX: to })
-    fireEvent.pointerUp(card, { pointerId: 1, clientX: to })
+  const drag = (sum: Element, from: number, to: number) => {
+    fireEvent.pointerDown(sum, { pointerId: 1, button: 0, clientX: from })
+    fireEvent.pointerMove(sum, { pointerId: 1, clientX: to })
+    fireEvent.pointerUp(sum, { pointerId: 1, clientX: to })
   }
-  const cardOf = (name: string) => screen.getByRole('button', { name }).closest('.tk')!
+  const cardOf = (title: string) => ticket(title).querySelector('.tk')!
+  const sumOf = (title: string) => ticket(title).querySelector('summary')!
 
   test('a swipe past 110 px acts; a shorter one springs back', async () => {
     const { api } = await open()
-    const card = cardOf('Done: Renew passport')
-    drag(card, 100, 190) // 90 px to the right
+    const card = cardOf('Renew passport')
+    const sum = sumOf('Renew passport')
+    drag(sum, 100, 190) // 90 px to the right
     await pass()
     expect(writes(api)).toEqual([])
     expect(card).not.toHaveAttribute('data-fling')
     expect(card).not.toHaveAttribute('data-drag')
     expect((card as HTMLElement).style.getPropertyValue('--dx')).toBe('')
-    drag(card, 100, 230) // 130 px to the right: Done
+    drag(sum, 100, 230) // 130 px to the right: Done
     await pass()
     expect(posts(api, '/k2/done')).toHaveLength(1)
     expect(ticket('Renew passport').querySelector('.stamp')).toHaveTextContent('DONE')
     // To the left is Snooze.
-    drag(cardOf('Snooze: Renew vehicle insurance'), 300, 150)
+    drag(sumOf('Renew vehicle insurance'), 300, 150)
     await pass()
     expect(posts(api, '/k1/snooze')).toHaveLength(1)
   })
 
   test('an expired reminder swipes left to snooze and not right, so the keyboard has all it has', async () => {
     const { api } = await open()
-    const card = cardOf('Snooze: Renew licence')
-    drag(card, 100, 260)
+    const sum = sumOf('Renew licence')
+    drag(sum, 100, 260)
     await pass()
     expect(writes(api)).toEqual([])
-    drag(card, 300, 150)
+    drag(sum, 300, 150)
     await pass()
     expect(posts(api, '/k3/snooze')).toHaveLength(1)
   })
@@ -358,8 +384,8 @@ describe('swipe', () => {
             })
           : undefined,
     })
-    const card = cardOf('Done: Renew passport')
-    drag(card, 100, 260)
+    const card = cardOf('Renew passport')
+    drag(sumOf('Renew passport'), 100, 260)
     await pass()
     expect(card).toHaveAttribute('data-fling', 'right')
     answer({ status: 500, body: { detail: 'The reminder could not be saved.' } })
@@ -408,6 +434,7 @@ describe('a ticket leaves when its answer has arrived', () => {
 
   test('while the answer is on its way the card stays put and the focused button stays visible', async () => {
     const pending = await held((call) => call.path === '/v1/reminders/k2/done')
+    await expand(pending.user, 'Renew passport')
     const button = screen.getByRole('button', { name: 'Done: Renew passport' })
     const card = cardOf('Done: Renew passport')
     button.focus()
@@ -426,21 +453,24 @@ describe('a ticket leaves when its answer has arrived', () => {
     '%s flings when the answer arrives, and shows its line once the fling has ended',
     async (name, side) => {
       const { user } = await open()
+      const title = name.split(': ')[1]!
+      await expand(user, title)
       const card = cardOf(name)
       await user.click(screen.getByRole('button', { name }))
       await pass()
       expect(card).toHaveAttribute('data-fling', side)
       expect(card).not.toHaveAttribute('hidden')
-      expect(ticket(name.split(': ')[1]!).querySelector('.stamp')).toBeNull()
+      expect(ticket(title).querySelector('.stamp')).toBeNull()
       landed(card)
       await pass()
       expect(card).toHaveAttribute('hidden')
-      expect(ticket(name.split(': ')[1]!).querySelector('.stamp')).not.toBeNull()
+      expect(ticket(title).querySelector('.stamp')).not.toBeNull()
     },
   )
 
   test('Not needed flings left when the checklist is saved, then shows its line', async () => {
     const { user } = await open()
+    await expand(user, 'PAN card')
     const card = cardOf('Not needed: PAN card')
     await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
     await pass()
@@ -458,6 +488,7 @@ describe('a ticket leaves when its answer has arrived', () => {
       vi.fn<(query: string) => Pick<MediaQueryList, 'matches'>>(() => ({ matches: true })),
     )
     const { user } = await open()
+    await expand(user, 'Renew passport')
     const card = cardOf('Done: Renew passport')
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await pass()
@@ -468,10 +499,11 @@ describe('a ticket leaves when its answer has arrived', () => {
 
   test('a swipe flings on release and its line shows once the answer is in and the fling has ended', async () => {
     const pending = await held((call) => call.path === '/v1/reminders/k2/done')
-    const card = cardOf('Done: Renew passport')
-    fireEvent.pointerDown(card, { pointerId: 1, button: 0, clientX: 100 })
-    fireEvent.pointerMove(card, { pointerId: 1, clientX: 260 })
-    fireEvent.pointerUp(card, { pointerId: 1, clientX: 260 })
+    const card = ticket('Renew passport').querySelector('.tk')!
+    const sum = card.querySelector('summary')!
+    fireEvent.pointerDown(sum, { pointerId: 1, button: 0, clientX: 100 })
+    fireEvent.pointerMove(sum, { pointerId: 1, clientX: 260 })
+    fireEvent.pointerUp(sum, { pointerId: 1, clientX: 260 })
     await pass()
     expect(card).toHaveAttribute('data-fling', 'right') // on release, before any answer
     landed(card) // the fling ended first
@@ -485,6 +517,7 @@ describe('a ticket leaves when its answer has arrived', () => {
 
   test('a fling whose end event never comes does not hold the line back for ever', async () => {
     const { user } = await open()
+    await expand(user, 'Renew passport')
     const card = cardOf('Done: Renew passport')
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await pass()
@@ -496,6 +529,7 @@ describe('a ticket leaves when its answer has arrived', () => {
 
   test('a failed request leaves the card where it was, with its error', async () => {
     const pending = await held((call) => call.path === '/v1/reminders/k2/done')
+    await expand(pending.user, 'Renew passport')
     const card = cardOf('Done: Renew passport')
     await pending.user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     pending.answer({ status: 500, body: { detail: 'The reminder could not be saved.' } })
@@ -523,6 +557,7 @@ describe('when it goes wrong', () => {
             })
       },
     })
+    await expand(user, 'Renew passport')
     const done = screen.getByRole('button', { name: 'Done: Renew passport' })
     await user.click(done)
     await pass()
@@ -532,9 +567,9 @@ describe('when it goes wrong', () => {
     expect(li.querySelector('.left')).toBeNull()
     expect(done).toBeVisible()
     expect(done).not.toHaveAttribute('aria-disabled')
-    expect(screen.getByRole('region', { name: 'Due soon' }).querySelector('.c')).toHaveTextContent(
-      '2',
-    )
+    expect(
+      screen.getByRole('region', { name: 'Due soon' }).querySelector('.group-count'),
+    ).toHaveTextContent('2')
     // Trying again clears the message while the new try is on its way.
     await user.click(done)
     await pass()
@@ -552,6 +587,7 @@ describe('when it goes wrong', () => {
           ? { status: 500, body: { detail: 'Undo did not go through.' } }
           : undefined,
     })
+    await expand(user, 'Renew passport')
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await pass(3000)
     await user.click(screen.getByRole('button', { name: 'Undo: Renew passport' }))
@@ -576,6 +612,7 @@ describe('when it goes wrong', () => {
             })
           : undefined,
     })
+    await expand(user, 'Renew passport', 'Renew vehicle insurance')
     const first = screen.getByRole('button', { name: 'Done: Renew passport' })
     const second = screen.getByRole('button', { name: 'Done: Renew vehicle insurance' })
     await user.click(first)
@@ -604,6 +641,7 @@ describe('when it goes wrong', () => {
 describe('the checklist is changed one paper at a time', () => {
   test('with two Not needed lines open, Undo of the first leaves the second removed', async () => {
     const { api, user } = await open()
+    await expand(user, 'PAN card', 'Aadhaar card')
     await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
     await pass()
     await user.click(screen.getByRole('button', { name: 'Not needed: Aadhaar card' }))
@@ -623,6 +661,7 @@ describe('the checklist is changed one paper at a time', () => {
 
   test('two removals in flight at once both land', async () => {
     const { api, user } = await open()
+    await expand(user, 'PAN card', 'Aadhaar card')
     await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
     await user.click(screen.getByRole('button', { name: 'Not needed: Aadhaar card' }))
     await pass()
@@ -643,6 +682,7 @@ describe('where the keyboard is when a line arrives', () => {
             })
           : undefined,
     })
+    await expand(user, 'Renew passport', 'Renew vehicle insurance')
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     const elsewhere = screen.getByRole('button', { name: 'Snooze: Renew vehicle insurance' })
     elsewhere.focus()
@@ -654,6 +694,7 @@ describe('where the keyboard is when a line arrives', () => {
 
   test('a ticket that comes back with its line open does not take the keyboard from the face', async () => {
     const { user } = await open()
+    await expand(user, 'Renew passport')
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await pass()
     await user.click(screen.getByRole('button', { name: "Only Kiran's papers" }))
@@ -669,6 +710,7 @@ describe('where the keyboard is when a line arrives', () => {
 describe('what a screen reader is told', () => {
   test('Undo is described by what was done', async () => {
     const { user } = await open()
+    await expand(user, 'Renew passport', 'Renew vehicle insurance')
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await pass()
     expect(
@@ -687,6 +729,7 @@ describe('the space closes by transform alone', () => {
 
   test('the tickets below start where they were and slide up; with reduced motion they just move', async () => {
     const { user } = await open()
+    await expand(user, 'Renew passport')
     const paper = ticket('Renew passport')
     const below = ticket('Renew vehicle insurance')
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
@@ -708,6 +751,7 @@ describe('the space closes by transform alone', () => {
 
   test('with reduced motion the tickets below are not animated', async () => {
     const { user } = await open()
+    await expand(user, 'Renew passport')
     const paper = ticket('Renew passport')
     const below = ticket('Renew vehicle insurance')
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
@@ -730,6 +774,7 @@ describe('the space closes by transform alone', () => {
 describe('reduced motion closes the space at once', () => {
   test('the line goes with the end of its four seconds, without the 240 ms close', async () => {
     const { user } = await open()
+    await expand(user, 'Renew passport')
     vi.stubGlobal(
       'matchMedia',
       vi.fn<(query: string) => Pick<MediaQueryList, 'matches'>>(() => ({ matches: true })),
@@ -744,7 +789,8 @@ describe('reduced motion closes the space at once', () => {
 
 describe('edges of the actions', () => {
   test('two clicks before the screen has drawn the first send one request', async () => {
-    const { api } = await open()
+    const { api, user } = await open()
+    await expand(user, 'Renew passport')
     const done = screen.getByRole('button', { name: 'Done: Renew passport' })
     act(() => {
       fireEvent.click(done)
@@ -764,6 +810,7 @@ describe('edges of the actions', () => {
             })
           : undefined,
     })
+    await expand(user, 'Renew passport')
     await user.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await pass(3900)
     await user.click(screen.getByRole('button', { name: 'Undo: Renew passport' }))
@@ -777,7 +824,8 @@ describe('edges of the actions', () => {
   })
 
   test('Undo does nothing once the line has started to close', async () => {
-    const { api } = await open()
+    const { api, user } = await open()
+    await expand(user, 'Renew passport')
     fireEvent.click(screen.getByRole('button', { name: 'Done: Renew passport' }))
     await pass() // the answer is in and the card has landed
     await pass(4100)
@@ -789,6 +837,7 @@ describe('edges of the actions', () => {
 
   test('Undo of Not needed leaves the checklist alone when the paper is already back on it', async () => {
     const { api, user } = await open()
+    await expand(user, 'PAN card')
     await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
     await pass()
     api.change({ p1: ['passport', 'pan'], p2: ['aadhaar'] }) // put back by someone else
@@ -801,6 +850,7 @@ describe('edges of the actions', () => {
 
   test('Not needed writes nothing when the paper is not on the list', async () => {
     const { api, user } = await open({ checklist: { p2: ['aadhaar'] } })
+    await expand(user, 'PAN card')
     await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
     await pass()
     expect(writes(api).filter((c) => c.method === 'PUT')).toEqual([])
@@ -809,6 +859,7 @@ describe('edges of the actions', () => {
 
   test('a paper that was not on the list has nothing to put back', async () => {
     const { api, user } = await open({ checklist: { p2: ['aadhaar'] } })
+    await expand(user, 'PAN card')
     await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
     await pass()
     const puts = () => writes(api).filter((c) => c.method === 'PUT').length
@@ -821,6 +872,7 @@ describe('edges of the actions', () => {
 
   test("Undo makes the person's list again when it has gone since", async () => {
     const { api, user } = await open()
+    await expand(user, 'Aadhaar card')
     await user.click(screen.getByRole('button', { name: 'Not needed: Aadhaar card' }))
     await pass()
     api.change({ p2: ['aadhaar'] })
@@ -839,6 +891,7 @@ describe('edges of the actions', () => {
         return { status: 500, body: { detail: 'The checklist could not be read.' } }
       },
     })
+    await expand(user, 'PAN card', 'Aadhaar card')
     await user.click(screen.getByRole('button', { name: 'Not needed: PAN card' }))
     await user.click(screen.getByRole('button', { name: 'Not needed: Aadhaar card' }))
     await pass()
@@ -868,21 +921,25 @@ describe('a paper card grows into the viewer', () => {
   }
   afterEach(() => Reflect.deleteProperty(document, 'startViewTransition'))
 
-  test("clicking a paper's title morphs from its card's page", async () => {
+  test("clicking a paper's link morphs from its card's page", async () => {
     const { user } = await open()
+    await expand(user, 'Renew passport')
     const card = ticket('Renew passport')
     const { start, seen } = canMorph(
       () => card.querySelector<HTMLElement>('.pv .page') ?? undefined,
     )
-    await user.click(within(card).getByRole('link', { name: 'Renew passport' }))
+    await user.click(within(card).getByRole('link', { name: 'Open: Renew passport' }))
     expect(start).toHaveBeenCalledTimes(1)
     expect(seen).toEqual(['arca-paper'])
   })
 
-  test("a modifier click on a paper's title leaves it to the browser", async () => {
-    await open()
+  test("a modifier click on a paper's link leaves it to the browser", async () => {
+    const { user } = await open()
+    await expand(user, 'Renew passport')
     const { start } = canMorph(() => undefined)
-    const link = within(ticket('Renew passport')).getByRole('link', { name: 'Renew passport' })
+    const link = within(ticket('Renew passport')).getByRole('link', {
+      name: 'Open: Renew passport',
+    })
     // The browser would follow the link now; the test only reads whether the app got in its way.
     let prevented: boolean | null = null
     const watch = (event: Event): void => {
@@ -894,5 +951,128 @@ describe('a paper card grows into the viewer', () => {
     document.removeEventListener('click', watch)
     expect(prevented).toBe(false)
     expect(start).not.toHaveBeenCalled()
+  })
+})
+
+describe('one-line sheet tickets', () => {
+  test('a ticket is a closed details whose summary names the paper, the need and the people', async () => {
+    await open({
+      extra: (call) =>
+        call.path === '/v1/needs-a-look'
+          ? {
+              body: [
+                {
+                  id: 7,
+                  name: 'prescription-1.pdf',
+                  paper: 'Prescription',
+                  file: 'Needs a look/prescription-1.pdf',
+                  reasons: ['person_unknown'],
+                  question: {
+                    reason: 'person_unknown',
+                    text: 'Prescription with no name I know on it. Whose is it?',
+                    short: 'Whose is it?',
+                    answer_kind: 'person',
+                    options: [
+                      { value: 'p1', label: 'Ravi Kumar Rao' },
+                      { value: 'p2', label: 'Kavita Rao' },
+                      { value: 'home', label: 'Home' },
+                    ],
+                    field: null,
+                  },
+                  since: '2026-11-26T08:53:07+05:30',
+                },
+              ],
+            }
+          : undefined,
+    })
+    const slot = document.querySelector<HTMLElement>('[data-ticket="answer:7"]')!
+    const details = slot.querySelector('details')!
+    expect(details.open).toBe(false)
+    const sum = details.querySelector('summary')!
+    expect(sum).toHaveTextContent('Prescription')
+    expect(sum).toHaveTextContent('Whose is it?')
+    expect(sum).toHaveTextContent('Ravi')
+    expect(sum).toHaveTextContent('Kavita')
+    expect(sum).not.toHaveTextContent('Names on it:')
+  })
+
+  test('Enter on the summary opens it; the open content shows the full sentence and never repeats the title', async () => {
+    const { user } = await open()
+    const slot = ticket('Renew passport')
+    const details = slot.querySelector('details')!
+    const sum = details.querySelector('summary')!
+    sum.focus()
+    expect(sum).toHaveFocus()
+    // jsdom does not synthesize click from Enter on native <summary>; browser Enter triggers click.
+    await user.click(sum)
+    expect(details.open).toBe(true)
+    const body = details.querySelector('.tk-body')!
+    expect(body).toHaveTextContent('Runs out in 2 days · 1 Dec 2026')
+    expect(body).not.toHaveTextContent('Renew passport')
+    expect(
+      within(body as HTMLElement).getByRole('link', { name: 'Open: Renew passport' }),
+    ).toHaveAttribute('href', '/doc/doc-x')
+  })
+
+  test('a closed ticket shows no button', async () => {
+    await open()
+    const slot = ticket('Renew passport')
+    expect(within(slot).queryByRole('button')).toBeNull()
+  })
+
+  test('Done and Snooze still swipe on a due ticket', async () => {
+    const { api } = await open()
+    const slot = ticket('Renew passport')
+    const sum = slot.querySelector('summary')!
+    fireEvent.pointerDown(sum, { pointerId: 1, button: 0, clientX: 100 })
+    fireEvent.pointerMove(sum, { pointerId: 1, clientX: 240 })
+    fireEvent.pointerUp(sum, { pointerId: 1, clientX: 240 })
+    fireEvent.click(sum)
+    await pass()
+    expect(posts(api, '/k2/done')).toHaveLength(1)
+    expect(slot.querySelector('details')!.open).toBe(false)
+  })
+
+  test('Names on it shows no stray character', async () => {
+    const { user } = await open({
+      extra: (call) =>
+        call.path === '/v1/needs-a-look'
+          ? {
+              body: [
+                {
+                  id: 7,
+                  name: 'prescription-1.pdf',
+                  paper: 'Prescription',
+                  file: 'Needs a look/prescription-1.pdf',
+                  reasons: ['person_unknown'],
+                  question: {
+                    reason: 'person_unknown',
+                    text: 'Prescription with no name I know on it. Whose is it?',
+                    short: 'Whose is it?',
+                    answer_kind: 'person',
+                    options: [
+                      { value: 'p1', label: 'Ravi Kumar Rao' },
+                      { value: 'p2', label: 'Kavita Rao' },
+                      { value: 'home', label: 'Home' },
+                    ],
+                    field: null,
+                  },
+                  since: '2026-11-26T08:53:07+05:30',
+                },
+              ],
+            }
+          : undefined,
+    })
+    const slot = document.querySelector<HTMLElement>('[data-ticket="answer:7"]')!
+    await user.click(slot.querySelector('summary')!)
+    const names = slot.querySelector('.tk-names')!
+    expect(names.textContent).toBe('Names on it: Ravi, Kavita')
+  })
+
+  test('the summary holds no link or button', async () => {
+    await open()
+    for (const sum of document.querySelectorAll('.tk summary')) {
+      expect(sum.querySelectorAll('a, button')).toHaveLength(0)
+    }
   })
 })

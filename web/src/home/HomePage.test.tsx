@@ -18,12 +18,19 @@ import {
 } from '../test/api.ts'
 import { HomePage } from './HomePage.tsx'
 
+let detailsSheetStyle: HTMLStyleElement | null = null
+
 // The Home screen runs on the day 2026-11-29, the day the fixtures are dated against.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 10, 29, 10, 0, 0) })
   Element.prototype.scrollIntoView = vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>()
+  detailsSheetStyle = document.createElement('style')
+  detailsSheetStyle.textContent = '.home .tk:not([open]) > :not(summary) { display: none; }'
+  document.head.append(detailsSheetStyle)
 })
 afterEach(() => {
+  detailsSheetStyle?.remove()
+  detailsSheetStyle = null
   vi.useRealTimers()
   window.history.replaceState(null, '', '/')
 })
@@ -166,10 +173,13 @@ describe('the board', () => {
         home: summary({ person_id: 'home', name: 'Home', attention: [rent], groups: [] }),
       },
     })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     render(<HomePage spot={null} />)
     const expired = await column('Expired')
-    expect(await within(expired).findByRole('link', { name: 'Rent agreement' })).toBeInTheDocument()
+    const sum = await within(expired).findByText('Rent agreement')
     expect(within(expired).getByText('Home')).toBeInTheDocument()
+    await user.click(sum.closest('summary')!)
+    expect(within(expired).getByRole('link', { name: 'Open: Rent agreement' })).toBeInTheDocument()
   })
 
   test("one failed read shows that column's error with Try again and leaves the others", async () => {
@@ -192,6 +202,7 @@ describe('the board', () => {
 
   test('a ticket shows its owners as dots with names, and a hollow pin while the owner is a guess', async () => {
     serve(SIX)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const { container } = render(<HomePage spot={null} />)
     const answer = await column('Needs your answer')
     const [question, locked] = within(answer).getAllByRole('listitem')
@@ -199,6 +210,7 @@ describe('the board', () => {
     expect(within(question!).getByText('Kavita')).toBeInTheDocument()
     expect(question!.querySelectorAll('.pp.maybe')).toHaveLength(2)
     expect(locked!.querySelectorAll('.pp')).toHaveLength(0)
+    await user.click(locked!.querySelector('summary')!)
     expect(within(locked!).getByRole('link', { name: 'Unlock' })).toHaveAttribute('href', '/inbox')
     expect(container.querySelectorAll('.pd:not(.maybe)').length).toBeGreaterThan(0)
   })
@@ -305,13 +317,13 @@ describe('people', () => {
     await user.click(kiran)
     expect(kiran).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('Renew vehicle insurance')).toBeInTheDocument()
-    expect(screen.queryByText('Locked PDF')).not.toBeInTheDocument()
+    expect(screen.queryByText('policy-locked.pdf')).not.toBeInTheDocument()
     expect(within(recent).getAllByRole('link', { name: /Passport/ })).toHaveLength(1)
     expect(screen.getByRole('status')).toHaveTextContent("Showing only Kiran's papers")
     // Esc puts everyone back.
     await user.keyboard('{Escape}')
     expect(kiran).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByText('Locked PDF')).toBeInTheDocument()
+    expect(screen.getByText('policy-locked.pdf')).toBeInTheDocument()
     // So does the link, and it hands the focus back to the face.
     await user.click(kiran)
     await user.click(screen.getByRole('button', { name: 'Show everyone' }))
@@ -320,7 +332,7 @@ describe('people', () => {
     // A second click on the same face also clears.
     await user.click(kiran)
     await user.click(kiran)
-    expect(screen.getByText('Locked PDF')).toBeInTheDocument()
+    expect(screen.getByText('policy-locked.pdf')).toBeInTheDocument()
   })
 
   test('a column with nothing left for that person says so', async () => {
@@ -334,13 +346,13 @@ describe('people', () => {
 })
 
 describe('the column headings', () => {
-  test('each has its status icon in a chip', async () => {
+  test('each has its status icon in a tile', async () => {
     serve()
     render(<HomePage spot={null} />)
     await screen.findByText('Nothing needs you today')
-    const chips = document.querySelectorAll('.colh .colh-ic')
-    expect(chips).toHaveLength(4)
-    for (const chip of chips) expect(chip.querySelector('svg')).not.toBeNull()
+    const tiles = document.querySelectorAll('.group-head .group-tile')
+    expect(tiles).toHaveLength(4)
+    for (const tile of tiles) expect(tile.querySelector('svg')).not.toBeNull()
   })
 })
 
@@ -382,10 +394,12 @@ describe('links', () => {
     expect(window.location.pathname).toBe('/doc/doc-a')
 
     window.history.replaceState(null, '', '/')
-    await user.click(screen.getByRole('link', { name: 'Renew vehicle insurance' }))
+    await user.click(screen.getByText('Renew vehicle insurance').closest('summary')!)
+    await user.click(screen.getByRole('link', { name: 'Open: Renew vehicle insurance' }))
     expect(window.location.pathname).toBe('/doc/doc-a')
 
     window.history.replaceState(null, '', '/')
+    await user.click(screen.getByText('policy-locked.pdf').closest('summary')!)
     await user.keyboard('{Shift>}')
     await user.click(screen.getByRole('link', { name: 'Unlock' }))
     await user.keyboard('{/Shift}')
@@ -402,15 +416,21 @@ describe('links', () => {
         reminder({ key: 'k2', title: 'Renew passport', due: '2026-10-01', document_id: 'doc-x' }),
       ],
     })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     render(<HomePage spot={null} />)
     const href = (region: HTMLElement, name: string) =>
       within(region).getByRole('link', { name }).getAttribute('href')
+    const openAll = async (region: HTMLElement) => {
+      for (const sum of region.querySelectorAll('summary')) await user.click(sum)
+    }
     const due = await column('Due soon')
+    await openAll(due)
     expect(within(due).getByRole('button', { name: 'Done: Renew vehicle insurance' })).toBeVisible()
     expect(
       within(due).getByRole('button', { name: 'Snooze: Renew vehicle insurance' }),
     ).toBeVisible()
     const expired = await column('Expired')
+    await openAll(expired)
     // A reminder can be snoozed; a paper that only expired cannot.
     expect(href(expired, 'Replace: Renew passport')).toBe('/inbox')
     expect(within(expired).getByRole('button', { name: 'Snooze: Renew passport' })).toBeVisible()
@@ -419,25 +439,29 @@ describe('links', () => {
       within(expired).queryByRole('button', { name: 'Snooze: Passport' }),
     ).not.toBeInTheDocument()
     const missing = await column('Missing')
+    await openAll(missing)
     expect(href(missing, 'Add it: PAN card')).toBe('/inbox')
     expect(within(missing).getByRole('button', { name: 'Not needed: PAN card' })).toBeVisible()
     const answer = await column('Needs your answer')
+    await openAll(answer)
     expect(within(answer).getAllByRole('link', { name: /Answer|Unlock/ })).toHaveLength(2)
     expect(within(answer).queryByRole('button')).not.toBeInTheDocument()
   })
 
   test('meta lines: who is named, the file of a locked PDF, where a missing paper is listed', async () => {
     serve(SIX)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     render(<HomePage spot={null} />)
     const answer = await column('Needs your answer')
+    for (const sum of answer.querySelectorAll('summary')) await user.click(sum)
     const [question, locked] = within(answer).getAllByRole('listitem')
     expect(question).toHaveTextContent('Names on it:')
     expect(locked).toHaveTextContent('policy-locked.pdf')
     expect(locked).not.toHaveTextContent('Names on it:')
     const missing = await column('Missing')
+    for (const sum of missing.querySelectorAll('summary')) await user.click(sum)
+    expect(missing).toHaveTextContent('Not on file')
     expect(missing).toHaveTextContent('on the ID checklist')
-    // The dot-and-place span follows the owner directly, so the owner's gap rule reaches it.
-    expect(missing.querySelector('.meta .own + .detail')).toHaveTextContent('· on the ID checklist')
   })
 
   test('says "needs" for one question and counts a single thing', async () => {
@@ -555,8 +579,8 @@ describe('carried from the Home review', () => {
     expect(screen.getByRole('button', { name: '0 expired' })).toBeInTheDocument()
     expect(screen.getByText('1 thing needs you today')).toBeInTheDocument()
     const missing = await column('Missing')
-    expect(missing.querySelector('.c')).toHaveTextContent('0')
-    expect((await column('Due soon')).querySelector('.c')).toHaveTextContent('1')
+    expect(missing.querySelector('.group-count')).toHaveTextContent('0')
+    expect((await column('Due soon')).querySelector('.group-count')).toHaveTextContent('1')
   })
 
   test('when reminders cannot be read the Expired column still shows the expired papers, with a note and Try again', async () => {
@@ -565,7 +589,9 @@ describe('carried from the Home review', () => {
     render(<HomePage spot={null} />)
     const expired = await column('Expired')
     // Ravi's passport expired and has no reminder of its own to read.
-    expect(await within(expired).findByRole('link', { name: 'Replace: Passport' })).toBeVisible()
+    const passportSum = await within(expired).findByText('Passport')
+    await user.click(passportSum.closest('summary')!)
+    expect(within(expired).getByRole('link', { name: 'Replace: Passport' })).toBeVisible()
     expect(within(expired).getByRole('alert')).toHaveTextContent('Reminders could not be read.')
     const before = api.calls.filter((c) => c.path === '/v1/coming-up').length
     const people = api.calls.filter((c) => c.path === '/v1/people').length
@@ -626,5 +652,36 @@ describe('carried from the Home review', () => {
     await user.click(retry)
     await within(region).findByText('Nothing has been filed yet.')
     expect(within(region).getByRole('heading', { name: 'Recently filed' })).toHaveFocus()
+  })
+})
+
+describe('Finder sheets', () => {
+  test('each column is a sheet with its heading row', async () => {
+    serve(SIX)
+    render(<HomePage spot={null} />)
+    await screen.findByText('6 things need you today')
+    const sheets = document.querySelectorAll('.board section.group')
+    expect(sheets).toHaveLength(4)
+    for (const sheet of sheets) {
+      expect(sheet).toHaveAttribute('data-status')
+      const head = sheet.querySelector(':scope > .group-head')!
+      expect(head).not.toBeNull()
+      expect(head.querySelector('.group-tile svg')).not.toBeNull()
+      expect(head.querySelector('.group-count')).not.toBeNull()
+    }
+  })
+
+  test('at most one filled button is on screen with one ticket open', async () => {
+    serve(SIX)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<HomePage spot={null} />)
+    await screen.findByText('6 things need you today')
+    const visibleFilled = () =>
+      [...document.querySelectorAll<HTMLElement>('.b.p')].filter(
+        (el) => el.closest('details[open]') !== null,
+      )
+    expect(visibleFilled()).toHaveLength(0)
+    await user.click(screen.getByText('Renew vehicle insurance').closest('summary')!)
+    expect(visibleFilled()).toHaveLength(1)
   })
 })

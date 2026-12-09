@@ -28,8 +28,13 @@ function splitList(list: string): string[] {
 // Every property a `transition` or `transition-property` declaration names, with its file.
 // `visibility` is allowed only as a 0s step: it animates nothing, it only holds a closing sheet
 // visible until its slide has finished.
+// `block-size` and `content-visibility` are allowed only on `.home .tk::details-content` inside
+// `@media (prefers-reduced-motion: no-preference)` (R71).
 function namedProperties(file: string): string[] {
-  const css = readFileSync(join(dir, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  let css = readFileSync(join(dir, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  if (file === 'home.css') {
+    css = css.replace(/\.home \.tk::details-content\s*\{[^}]*\}/g, '')
+  }
   const named: string[] = []
   for (const match of css.matchAll(/(?<![\w-])(transition(?:-property)?)\s*:\s*([^;}]+)/g)) {
     for (const item of splitList(match[2]!)) {
@@ -98,4 +103,16 @@ test('a flung card that is shown under reduced motion stays in place and opaque'
   expect(rule).not.toBeNull()
   expect(rule![1]).toMatch(/transform:\s*none/)
   expect(rule![1]).toMatch(/opacity:\s*1/)
+})
+
+test('ticket details-content animates block-size only under prefers-reduced-motion: no-preference', () => {
+  const css = readFileSync(join(dir, 'home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const block = /@media \(prefers-reduced-motion: no-preference\)\s*\{([\s\S]*?)\n\}/.exec(css)
+  expect(block).not.toBeNull()
+  expect(block![1]).toMatch(/\.home \.tk\s*\{[^}]*interpolate-size:\s*allow-keywords/)
+  expect(block![1]).toMatch(/\.home \.tk::details-content\s*\{[^}]*block-size:\s*0/)
+  expect(block![1]).toMatch(
+    /\.home \.tk::details-content\s*\{[^}]*var\(--dur-short\) var\(--ease\)/,
+  )
+  expect(block![1]).toMatch(/\.home \.tk::details-content\s*\{[^}]*allow-discrete/)
 })

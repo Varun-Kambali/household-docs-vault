@@ -61,9 +61,9 @@ RULES: tuple[Rule, ...] = (
         "Renew",
     ),
     Rule("rent_end", frozenset({D.rent_agreement}), "expiry", (Days(60),), True,
-         "Rent agreement ends:"),
+         "Rent agreement ends"),
     Rule("card_expiry", frozenset({D.card_front}), "card_expiry", (Days(30),), True,
-         "Card expires:"),
+         "Card expires"),
     Rule("card_payment_due", frozenset({D.card_statement}), "due", (Days(5), Days(1)), False,
          "Pay"),
     Rule(

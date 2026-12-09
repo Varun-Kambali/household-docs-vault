@@ -234,3 +234,54 @@ def test_copy_context_writes_the_date_the_way_the_app_does():
     )  # fmt: skip
     ctx = copy_context(doc)
     assert ctx["date"] == "26 Nov 2026" and ctx["what"] == "Health policy - Care Health"
+
+
+def test_short_need_for_every_reason():
+    from household_vault.filing.questions import Option, Question, short_need, upload_again_question
+
+    expected = {
+        Reason.person_unknown: "Whose is it?",
+        Reason.person_unsure: "Whose is it?",
+        Reason.type_unsure: "What kind of paper?",
+        Reason.no_english: "What kind of paper?",
+        Reason.missing_required: "What is the number?",
+        Reason.field_issue: "What is the number?",
+        Reason.possible_copy: "A copy: keep both?",
+        Reason.duplicate: "A copy: keep both?",
+        Reason.locked: "Needs its password",
+        Reason.unsupported_type: "Cannot read this file",
+        Reason.empty_file: "Cannot read this file",
+        Reason.damaged: "Cannot read this file",
+        Reason.recording: "Filed later",
+        Reason.copy_mismatch: "The copy did not match",
+        Reason.read_failed: "Could not read it",
+        Reason.card_unreadable: "Needs a clearer photo",
+    }
+    assert set(expected) == set(PRIORITY)
+    pan = reading_of(DocType.pan, holder="Ravi Rao", number=None, issues={"number": "bad"})
+    for reason, want in expected.items():
+        ctx = {
+            "printed": "K Rao",
+            "path": "x/y.pdf",
+            "why": "it is damaged",
+            "field": "number",
+        }
+        q = question_for([reason], pan, HOUSEHOLD, ctx)
+        assert short_need(q) == want, reason
+
+    last4 = question_for(
+        [Reason.missing_required],
+        reading_of(DocType.card_statement, bank="HDFC", last4=None),
+        HOUSEHOLD,
+        {},
+    )
+    assert short_need(last4) == "What are the last four digits?"
+
+    gone = Question(
+        Reason.duplicate,
+        "The other copy is no longer there. Nothing will be deleted.",
+        "copy",
+        [Option("keep_both", "Keep both")],
+    )
+    assert short_need(gone) == "The other copy is gone"
+    assert short_need(upload_again_question()) == "Could not read it"

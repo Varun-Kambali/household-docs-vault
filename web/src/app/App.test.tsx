@@ -232,7 +232,9 @@ describe('the shell', () => {
       open('/')
       const user = userEvent.setup()
       render(<App />)
-      const title = await screen.findByRole('link', { name: 'Renew passport' })
+      const passportSum = (await screen.findByText('Renew passport')).closest('summary')!
+      await user.click(passportSum)
+      const title = await screen.findByRole('link', { name: 'Open: Renew passport' })
       title.focus()
       await user.keyboard('{Enter}')
       expect(start).toHaveBeenCalledTimes(1)

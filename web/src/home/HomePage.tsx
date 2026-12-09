@@ -164,89 +164,102 @@ export function HomePage({ spot, onChanged }: { spot: string | null; onChanged?:
         </p>
       ) : (
         <div className="board">
-          {COLUMNS.map(({ id, title, empty }) => {
-            const shown = board[id].filter(live)
-            const failure = errors[id]
-            const note = notes[id]
-            return (
-              <section
-                key={id}
-                ref={(element) => {
-                  if (element === null) columns.current.delete(id)
-                  else columns.current.set(id, element)
-                }}
-                className={`col col-${id}`}
-                data-flash={flash === id || undefined}
-                aria-labelledby={`home-col-${id}`}
-              >
-                <div className="colh">
-                  <span className="colh-ic" aria-hidden="true">
-                    <Icon name={STATUS_ICON[id]} />
-                  </span>
-                  <h3 id={`home-col-${id}`} tabIndex={-1}>
-                    {title}
-                  </h3>
-                  <span className="c">{failure === undefined ? (total?.[id] ?? 0) : ''}</span>
-                </div>
-                {failure !== undefined ? (
-                  <div className="col-error">
-                    <p role="alert">{failure}</p>
-                    <button
-                      type="button"
-                      className="b s"
-                      aria-disabled={busy[id] === true || undefined}
-                      onClick={() => {
-                        if (busy[id] !== true) again(id)
-                      }}
-                    >
-                      Try again
-                    </button>
+          {(() => {
+            const renderSheet = ({ id, title, empty }: (typeof COLUMNS)[number]) => {
+              const shown = board[id].filter(live)
+              const failure = errors[id]
+              const note = notes[id]
+              return (
+                <section
+                  key={id}
+                  ref={(element) => {
+                    if (element === null) columns.current.delete(id)
+                    else columns.current.set(id, element)
+                  }}
+                  className={`group col col-${id}`}
+                  data-status={id}
+                  data-flash={flash === id || undefined}
+                  aria-labelledby={`home-col-${id}`}
+                >
+                  <div className="group-head">
+                    <span className="group-tile" aria-hidden="true">
+                      <Icon name={STATUS_ICON[id]} />
+                    </span>
+                    <h3 id={`home-col-${id}`} tabIndex={-1}>
+                      {title}
+                    </h3>
+                    <span className="group-count">
+                      {failure === undefined ? (total?.[id] ?? 0) : ''}
+                    </span>
                   </div>
-                ) : (
-                  <>
-                    {note !== undefined && (
-                      <div className="col-error">
-                        <p role="alert">Reminders could not be read. {note}</p>
-                        <button
-                          type="button"
-                          className="b s"
-                          aria-disabled={busy[id] === true || undefined}
-                          onClick={() => {
-                            if (busy[id] !== true) again(id)
-                          }}
-                        >
-                          Try again
-                        </button>
-                      </div>
-                    )}
-                    {shown.length === 0 ? (
-                      <p className="col-empty">
-                        {named === undefined ? empty : `Nothing for ${named.short} here.`}
-                      </p>
-                    ) : (
-                      <ul>
-                        {shown.map((ticket) => (
-                          <Ticket
-                            key={ticket.key}
-                            ticket={ticket}
-                            owners={owned(ticket.owners)}
-                            dim={fades(ticket.owners)}
-                            line={tickets.lines.get(ticket.key)}
-                            busy={tickets.busy.has(ticket.key)}
-                            problem={tickets.problems.get(ticket.key)}
-                            flung={tickets.flung.get(ticket.key)}
-                            onAct={tickets.act}
-                            onLanded={tickets.landed}
-                            onUndo={tickets.undo}
-                          />
-                        ))}
-                      </ul>
-                    )}
-                  </>
-                )}
-              </section>
+                  {failure !== undefined ? (
+                    <div className="col-error">
+                      <p role="alert">{failure}</p>
+                      <button
+                        type="button"
+                        className="b s"
+                        aria-disabled={busy[id] === true || undefined}
+                        onClick={() => {
+                          if (busy[id] !== true) again(id)
+                        }}
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {note !== undefined && (
+                        <div className="col-error">
+                          <p role="alert">Reminders could not be read. {note}</p>
+                          <button
+                            type="button"
+                            className="b s"
+                            aria-disabled={busy[id] === true || undefined}
+                            onClick={() => {
+                              if (busy[id] !== true) again(id)
+                            }}
+                          >
+                            Try again
+                          </button>
+                        </div>
+                      )}
+                      {shown.length === 0 ? (
+                        <div className="group-rows">
+                          <p className="col-empty">
+                            {named === undefined ? empty : `Nothing for ${named.short} here.`}
+                          </p>
+                        </div>
+                      ) : (
+                        <ul className="group-rows">
+                          {shown.map((ticket) => (
+                            <Ticket
+                              key={ticket.key}
+                              ticket={ticket}
+                              owners={owned(ticket.owners)}
+                              dim={fades(ticket.owners)}
+                              line={tickets.lines.get(ticket.key)}
+                              busy={tickets.busy.has(ticket.key)}
+                              problem={tickets.problems.get(ticket.key)}
+                              flung={tickets.flung.get(ticket.key)}
+                              onAct={tickets.act}
+                              onLanded={tickets.landed}
+                              onUndo={tickets.undo}
+                            />
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </section>
+              )
+            }
+            return (
+              <>
+                {renderSheet(COLUMNS[0]!)}
+                <div className="board-side">{COLUMNS.slice(1).map(renderSheet)}</div>
+              </>
             )
-          })}
+          })()}
         </div>
       )}
       <section className="recent" aria-labelledby="home-recent">

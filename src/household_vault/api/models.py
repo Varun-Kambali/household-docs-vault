@@ -74,6 +74,7 @@ class OptionOut(BaseModel):
 class QuestionOut(BaseModel):
     reason: str
     text: str
+    short: str
     answer_kind: str
     options: list[OptionOut]
     field: str | None = None
@@ -119,6 +120,7 @@ class ProgressOut(BaseModel):
 class NeedsALookOut(BaseModel):
     id: int
     name: str
+    paper: str | None
     file: str | None
     reasons: list[str]
     question: QuestionOut

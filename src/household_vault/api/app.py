@@ -33,7 +33,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from household_vault import __version__
 from household_vault.access.gate import SignInGate
-from household_vault.actions import AnswerError, PartlyAnswered
+from household_vault.actions import AnswerError, PartlyAnswered, item_doc_type
 from household_vault.activity import ActivityEntry, Step
 from household_vault.api.access import add_access_routes, from_the_mac
 from household_vault.api.models import (
@@ -66,12 +66,19 @@ from household_vault.api.web import add_web_routes
 from household_vault.app_state import AppState
 from household_vault.checks import contains_card_number
 from household_vault.db import Item
-from household_vault.doctypes import DocType
+from household_vault.doctypes import LABEL, DocType
 from household_vault.emergency import sheet_html
 from household_vault.fieldlines import field_lines_of
 from household_vault.filing.cardness import is_card_photo, shares_card_photo
 from household_vault.filing.filer import TargetGone, UndoError
-from household_vault.filing.questions import Option, Question, copy_context, question_for
+from household_vault.filing.questions import (
+    OTHER_COPY_GONE,
+    Option,
+    Question,
+    copy_context,
+    question_for,
+    short_need,
+)
 from household_vault.filing.records import DocumentRecord
 from household_vault.intake.papers import (
     MAX_PAPER_BYTES,
@@ -109,7 +116,6 @@ NOT_ALLOWED = "That path is not available. Nothing was changed."
 VAULT_AWAY = "The vault folder cannot be reached right now. Nothing was changed."
 READER_DOWN = "The reader is not running. Start Ollama and try again."
 BAD_PHOTO = "That photo could not be used. Upload a clearer, straighter photo of the card."
-OTHER_COPY_GONE = "The other copy is no longer there. Nothing will be deleted."
 ONLY_COPY = (
     "This deletes the only copy of the file (Drive keeps it in its trash for 30 days). "
     "Confirm to go on."
@@ -450,10 +456,17 @@ def create_app(
         return QuestionOut(
             reason=question.reason.value,
             text=question.text,
+            short=short_need(question),
             answer_kind=question.answer_kind,
             options=[OptionOut(value=o.value, label=o.label) for o in question.options],
             field=question.field,
         )
+
+    def _paper_label(item: Item) -> str | None:
+        doc_type = item_doc_type(item)
+        if doc_type is None or doc_type is DocType.other:
+            return None
+        return LABEL.get(doc_type)
 
     def actions_of(item: Item) -> list[str]:
         if item.state == "filed" and item.document_id is not None:
@@ -575,6 +588,7 @@ def create_app(
                 NeedsALookOut(
                     id=item.id,
                     name=item.original_name,
+                    paper=_paper_label(item),
                     file=item.rel_path,
                     reasons=[r.value for r in item.reasons],
                     question=question_out(question),

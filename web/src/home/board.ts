@@ -17,6 +17,8 @@ export type TicketData = {
   key: string
   column: Column
   title: string
+  need: string | null
+  full: string
   owners: string[]
   maybe: boolean // the owners are a guess, waiting for an answer
   status: string
@@ -24,7 +26,8 @@ export type TicketData = {
   itemId: number | null
   reminderKey: string | null
   checklist: { personId: string; docType: string } | null
-  detail: string | null // a second line: the file of a locked PDF, or where a missing paper is listed
+  detail: string | null // where a missing paper is listed
+  locked?: boolean // a locked PDF keeps its lock picture
   open?: boolean // the only action is to open the paper (a policy with no nominee found)
 }
 
@@ -35,11 +38,17 @@ export const COLUMNS: { id: Column; title: string; empty: string }[] = [
   { id: 'missing', title: 'Missing', empty: 'Nothing is missing.' },
 ]
 
-export const LOCKED_TITLE = 'Locked PDF'
-
 export type Board = Record<Column, TicketData[]>
 
 export const sentenceCase = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
+function shortDate(due: string, today: string): string {
+  const away = daysBetween(today, due)
+  if (away === 0) return 'today'
+  if (away > 0) return `in ${away} ${away === 1 ? 'day' : 'days'}`
+  const ago = -away
+  return `${ago} ${ago === 1 ? 'day' : 'days'} ago`
+}
 
 function answerTicket(item: NeedsALookOut): TicketData {
   const locked = item.question.reason === 'locked' || item.question.answer_kind === 'unlock'
@@ -51,7 +60,9 @@ function answerTicket(item: NeedsALookOut): TicketData {
   return {
     key: `answer:${item.id}`,
     column: 'answer',
-    title: locked ? LOCKED_TITLE : item.question.text,
+    title: item.paper ?? item.name,
+    need: item.question.short,
+    full: item.question.text,
     owners,
     maybe: owners.length > 0,
     status: locked ? 'Needs its password' : 'Waiting for your answer',
@@ -59,7 +70,8 @@ function answerTicket(item: NeedsALookOut): TicketData {
     itemId: item.id,
     reminderKey: null,
     checklist: null,
-    detail: locked ? item.name : null,
+    detail: null,
+    locked: locked || undefined,
   }
 }
 
@@ -99,13 +111,18 @@ export function buildBoard(input: {
   for (const r of reminders) {
     reminded.add(r.document_id)
     const past = daysBetween(today, r.due) < 0
+    const full = past
+      ? statusOf(r, today).text
+      : `${statusOf(r, today).text} · ${formatDate(r.due)}`
     board[past ? 'expired' : 'due'].push({
       key: `reminder:${r.key}`,
       column: past ? 'expired' : 'due',
       title: r.title,
+      need: shortDate(r.due, today),
+      full,
       owners: r.person_ids,
       maybe: false,
-      status: past ? statusOf(r, today).text : `${statusOf(r, today).text} · ${formatDate(r.due)}`,
+      status: full,
       documentId: r.document_id,
       itemId: null,
       reminderKey: r.key,
@@ -118,10 +135,13 @@ export function buildBoard(input: {
   for (const [personId, summary] of input.summaries) {
     for (const row of summaryRows(summary)) {
       if (row.status === 'missing') {
+        const where = row.area === 'identity' ? 'on the ID checklist' : 'on the checklist'
         board.missing.push({
           key: `missing:${personId}:${row.doc_type}`,
           column: 'missing',
           title: sentenceCase(row.type_label),
+          need: null,
+          full: `Not on file · ${where}`,
           owners: [personId],
           maybe: false,
           status: 'Not on file',
@@ -129,7 +149,7 @@ export function buildBoard(input: {
           itemId: null,
           reminderKey: null,
           checklist: { personId, docType: row.doc_type },
-          detail: row.area === 'identity' ? 'on the ID checklist' : 'on the checklist',
+          detail: where,
         })
       } else if (row.status === 'expired' && row.document_id !== null) {
         if (reminded.has(row.document_id) || handled.has(row.document_id)) continue
@@ -139,13 +159,16 @@ export function buildBoard(input: {
           if (!have.owners.includes(personId)) have.owners.push(personId)
           continue
         }
+        const full = row.due !== null ? dueWords(row.due, today).text : (row.reason ?? 'Expired')
         const ticket: TicketData = {
           key: `expired:${row.document_id}`,
           column: 'expired',
           title: sentenceCase(row.type_label),
+          need: row.due !== null ? shortDate(row.due, today) : null,
+          full,
           owners: [personId],
           maybe: false,
-          status: row.due !== null ? dueWords(row.due, today).text : (row.reason ?? 'Expired'),
+          status: full,
           documentId: row.document_id,
           itemId: null,
           reminderKey: null,
@@ -190,6 +213,8 @@ export function nomineeTickets(summary: SummaryOut): TicketData[] {
       key: `nominee:${row.document_id}`,
       column: 'due',
       title: sentenceCase(row.type_label),
+      need: 'No nominee found',
+      full: 'No nominee is named on this policy.',
       owners: [summary.person_id],
       maybe: false,
       status: 'No nominee found',

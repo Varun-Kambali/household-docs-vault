@@ -16,6 +16,7 @@ type Options = {
   onLeft?: () => void
   onRight?: () => void
   enabled?: boolean
+  target?: RefObject<HTMLElement | null>
 }
 
 export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options): void {
@@ -25,14 +26,20 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options): 
   })
 
   useEffect(() => {
-    const card = ref.current
-    if (card === null) return
+    const handle = ref.current
+    if (handle === null) return
     let from: { id: number; x: number } | null = null
     let dx = 0
+    let dragged = false
+    let cancelClick = false
+
+    const surface = (): HTMLElement | null => latest.current.target?.current ?? handle
 
     function reset(): void {
       from = null
       dx = 0
+      dragged = false
+      const card = surface()
       card?.style.removeProperty('--dx')
       card?.style.removeProperty('--turn')
       for (const name of ['drag', 'swipe', 'armed']) delete card?.dataset[name]
@@ -44,18 +51,22 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options): 
         return
       from = { id: event.pointerId, x: event.clientX }
       dx = 0
+      dragged = false
+      cancelClick = false
     }
 
     function move(event: PointerEvent): void {
+      const card = surface()
       if (from === null || event.pointerId !== from.id || card === null) return
       const { onLeft, onRight, threshold = SWIPE_THRESHOLD } = latest.current
       let moved = event.clientX - from.x
       if ((moved > 0 && !onRight) || (moved < 0 && !onLeft)) moved = 0
       if (card.dataset.drag === undefined) {
         if (Math.abs(moved) < SLOP) return
+        dragged = true
         card.dataset.drag = ''
-        // Keep the pointer on the card even when it leaves it.
-        card.setPointerCapture?.(event.pointerId)
+        // Keep the pointer on the handle even when it leaves it.
+        handle?.setPointerCapture?.(event.pointerId)
       }
       dx = moved
       card.style.setProperty('--dx', `${dx}px`)
@@ -70,22 +81,39 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options): 
       if (from === null || event.pointerId !== from.id) return
       const { onLeft, onRight, threshold = SWIPE_THRESHOLD } = latest.current
       const far = dx
+      if (dragged) {
+        cancelClick = true
+        setTimeout(() => {
+          cancelClick = false
+        }, 0)
+      }
       reset()
       if (far > threshold) onRight?.()
       else if (far < -threshold) onLeft?.()
     }
 
-    card.addEventListener('pointerdown', down)
-    card.addEventListener('pointermove', move)
-    card.addEventListener('pointerup', up)
-    card.addEventListener('pointercancel', reset)
-    return () => {
-      card.removeEventListener('pointerdown', down)
-      card.removeEventListener('pointermove', move)
-      card.removeEventListener('pointerup', up)
-      card.removeEventListener('pointercancel', reset)
+    // A drag on a <summary> row fires a trailing click on release; swallow it so a swipe never
+    // toggles the ticket.
+    function onClick(event: MouseEvent): void {
+      if (!cancelClick) return
+      cancelClick = false
+      event.preventDefault()
+      event.stopPropagation()
     }
-    // The card is mounted for the life of its ticket.
+
+    handle.addEventListener('pointerdown', down)
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', up)
+    handle.addEventListener('pointercancel', reset)
+    handle.addEventListener('click', onClick, true)
+    return () => {
+      handle.removeEventListener('pointerdown', down)
+      handle.removeEventListener('pointermove', move)
+      handle.removeEventListener('pointerup', up)
+      handle.removeEventListener('pointercancel', reset)
+      handle.removeEventListener('click', onClick, true)
+    }
+    // The handle is mounted for the life of its ticket.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [ref])
 }

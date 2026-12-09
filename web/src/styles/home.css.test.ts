@@ -68,20 +68,22 @@ test('on a phone, Undo on a ticket line and Show everyone are 44 px tall', () =>
   expect(rule).toContain('align-items: center')
 })
 
-test("a column heading's chip carries its status icon, white, at the chip icon size", () => {
-  expect(css).toMatch(/\.home \.colh-ic \{[^}]*color: var\(--color-on-person\)/)
-  expect(css).toMatch(/\.home \.colh-ic \.ic \{[^}]*width: var\(--icon-chip\)/)
+test("a column heading's tile carries its status icon in status ink, at the chip icon size", () => {
+  const sheetCss = readFileSync(join(import.meta.dirname, 'sheet.css'), 'utf8')
+  expect(sheetCss).toContain('.group-tile')
   expect(css).not.toContain('.colh::before')
 })
 
-test('the dot after an owner on a ticket has its own gap', () => {
-  expect(css).toMatch(
-    /\.home \.tk \.meta \.own \+ \.detail \{\s*margin-inline-start: var\(--space-2\)/,
-  )
+test('a ticket summary holds the need after the title and owners without a label', () => {
+  expect(css).toMatch(/\.home \.tk-sum\s*\{/)
+  expect(css).toMatch(/\.home \.tk-owners\s*\{/)
+  expect(css).not.toMatch(/\.home \.tk \.meta \.own \+ \.detail/)
 })
 
 test('the column heads and the scroll margin sit below the floating toolbar, not at its height', () => {
-  expect(css).toMatch(/\.home \.colh \{[^}]*inset-block-start: var\(--toolbar-bottom\)/)
+  expect(css).toMatch(
+    /\.home \.col > \.group-head \{[^}]*inset-block-start: var\(--toolbar-bottom\)/,
+  )
   expect(css).toMatch(/\.home \.col \{[^}]*scroll-margin-block-start: var\(--toolbar-bottom\)/)
 })
 

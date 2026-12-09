@@ -406,6 +406,38 @@ def test_the_other_copy_text_is_checked_live(client, state, filed_doc, duplicate
     assert r.status_code == 409 and "Nothing was deleted" in r.json()["detail"]
 
 
+def test_needs_a_look_carries_paper_and_short(client, state, duplicate_item):
+    state.engines.models.patch = {"patient": "Anita Sharma"}
+    drop(state.vault, "rx.pdf", fileable(DocType.prescription).data)
+    drop(state.vault, "empty.pdf", b"")
+    state.worker.drain()
+    all_asked = state.store.items(["asked"])
+    rx = next(i for i in all_asked if i.original_name == "rx.pdf")
+    empty = next(i for i in all_asked if i.original_name == "empty.pdf")
+
+    items = {item["id"]: item for item in client.get("/v1/needs-a-look").json()}
+    assert items[rx.id]["paper"] == "Prescription"
+    assert items[rx.id]["question"]["short"] == "Whose is it?"
+    assert items[duplicate_item.id]["paper"] is None
+    assert items[duplicate_item.id]["question"]["short"] == "A copy: keep both?"
+    assert items[empty.id]["paper"] is None
+    assert items[empty.id]["question"]["short"] == "Cannot read this file"
+
+    state.store.update_item(rx.id, overrides={"doc_type": "health_policy"})
+    items_answered = {item["id"]: item for item in client.get("/v1/needs-a-look").json()}
+    assert items_answered[rx.id]["paper"] == "Health policy"
+
+    state.store.update_item(rx.id, overrides={"doc_type": "other"})
+    items_other = {item["id"]: item for item in client.get("/v1/needs-a-look").json()}
+    assert items_other[rx.id]["paper"] is None
+
+    original = next(d for d in state.store.documents_of_type(DocType.tax_invoice))
+    state.vault.mkdirs("Moved")
+    state.vault.move(original.rel_path, "Moved/invoice.pdf")
+    items_gone = {item["id"]: item for item in client.get("/v1/needs-a-look").json()}
+    assert items_gone[duplicate_item.id]["question"]["short"] == "The other copy is gone"
+
+
 def test_discarding_a_duplicate_needs_no_confirmation(client, state, duplicate_item):
     r = client.post(
         f"/v1/needs-a-look/{duplicate_item.id}/answer", json={"kind": "copy", "value": "discard"}

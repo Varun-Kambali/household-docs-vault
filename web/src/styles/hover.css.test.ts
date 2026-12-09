@@ -15,7 +15,8 @@ const GUARDED: Record<string, string[]> = {
   ],
   'home.css': [
     '.home .whob:hover',
-    '.home .tk .ti a:hover',
+    '.home .tk-sum:hover',
+    '.home a.tk-thumb:hover .page',
     '.home .lnk:hover',
     '.home .key:hover',
     '.home .left .u:hover',
