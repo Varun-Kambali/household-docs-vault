@@ -162,6 +162,35 @@ describe('the fixture API', () => {
     const log = (await (await fetch(`${base}/v1/activity?limit=20`)).json()) as { id: number }[]
     expect(log.length).toBeGreaterThan(0)
     expect(await (await fetch(`${base}/v1/activity?limit=20&before=1`)).json()).toEqual([])
+    const daysPage = (await (await fetch(`${base}/v1/activity/days?limit=2`)).json()) as {
+      days: { day: string; papers: number; filed: number; needs_you: number; problems: number }[]
+      more: boolean
+    }
+    expect(daysPage.days).toHaveLength(2)
+    expect(daysPage.more).toBe(true)
+    const olderDays = (await (
+      await fetch(`${base}/v1/activity/days?before=${daysPage.days[1]!.day}`)
+    ).json()) as {
+      days: { day: string; papers: number; filed: number; needs_you: number; problems: number }[]
+      more: boolean
+    }
+    expect(olderDays.days.find((d) => d.day === '2026-11-27')).toMatchObject({
+      day: '2026-11-27',
+      papers: 4,
+      filed: 1,
+      needs_you: 3,
+      problems: 0,
+    })
+    const dayRows = (await (await fetch(`${base}/v1/activity?day=2026-11-27`)).json()) as {
+      time: string
+      step: string
+      detail: string
+    }[]
+    expect(dayRows.length).toBeGreaterThan(0)
+    expect(dayRows.every((r) => r.time.startsWith('2026-11-27'))).toBe(true)
+    expect(dayRows.filter((r) => r.step === 'read').every((r) => !/ in \d/.test(r.detail))).toBe(
+      true,
+    )
     const batch = (await (await fetch(`${base}/v1/inbox/progress`)).json()) as {
       total_in_batch: number
     }

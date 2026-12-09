@@ -182,15 +182,16 @@ class Activity:
         self, limit: int = 100, before_id: int | None = None, day: str | None = None
     ) -> list[ActivityEntry]:
         """Newest first. Pass `before_id` for the next page, or `day` (YYYY-MM-DD) for one day."""
+        order = "time desc, id desc" if day is not None else "id desc"
         with self.store.lock:
             rows = self.store.conn.execute(
                 "select * from activity"
                 " where (? is null or id < ?)"
                 " and (? is null or substr(time, 1, 10) = ?)"
-                " order by id desc limit ?",
+                f" order by {order} limit ?",
                 (before_id, before_id, day, day, limit),
             ).fetchall()
-        return [
+        out = [
             ActivityEntry(
                 id=r["id"],
                 time=datetime.fromisoformat(r["time"]),
@@ -202,6 +203,9 @@ class Activity:
             )
             for r in rows
         ]
+        if day is not None:
+            out.sort(key=lambda e: (e.time, e.id), reverse=True)
+        return out
 
     def days(self, limit: int = 30, before: str | None = None) -> tuple[list[ActivityDay], bool]:
         """Newest local day first. Pass `before` (YYYY-MM-DD, exclusive) to page older days."""
@@ -226,24 +230,23 @@ class Activity:
                     days,
                 ).fetchall()
             }
-            last_rows = self.store.conn.execute(
-                "select substr(a.time, 1, 10) as day, a.item_id, a.step"
-                " from activity a join ("
-                f"  select substr(time, 1, 10) as day, item_id, max(id) as max_id"
-                f"  from activity where item_id is not null and substr(time, 1, 10) in ({marks})"
-                "  group by day, item_id"
-                ") last on a.id = last.max_id",
-                days,
-            ).fetchall()
-            seen_by_day: dict[str, list[int]] = {d: [] for d in days}
-            filed_by_day: dict[str, int] = {d: 0 for d in days}
+            seen_by_day: dict[str, dict[int, tuple[datetime, int, str]]] = {d: {} for d in days}
             all_items: set[int] = set()
-            for r in last_rows:
-                d, item_id, step = r["day"], r["item_id"], r["step"]
-                seen_by_day[d].append(item_id)
+            for r in self.store.conn.execute(
+                f"select substr(time, 1, 10) as day, id, time, item_id, step"
+                f" from activity where item_id is not null and substr(time, 1, 10) in ({marks})",
+                days,
+            ).fetchall():
+                d, item_id = r["day"], r["item_id"]
                 all_items.add(item_id)
-                if step == Step.filed.value:
-                    filed_by_day[d] += 1
+                stamp = (datetime.fromisoformat(r["time"]), r["id"], r["step"])
+                prev = seen_by_day[d].get(item_id)
+                if prev is None or stamp[:2] > prev[:2]:
+                    seen_by_day[d][item_id] = stamp
+            filed_by_day = {
+                d: sum(1 for _, _, step in items.values() if step == Step.filed.value)
+                for d, items in seen_by_day.items()
+            }
             item_info: dict[int, tuple[str, list[str]]] = {}
             latest_step: dict[int, str] = {}
             if all_items:
@@ -253,14 +256,16 @@ class Activity:
                     f"select id, state, reasons from items where id in ({imarks})", item_ids
                 ).fetchall():
                     item_info[r["id"]] = (r["state"], json.loads(r["reasons"]))
+                latest_stamp: dict[int, tuple[datetime, int, str]] = {}
                 for r in self.store.conn.execute(
-                    "select a.item_id, a.step from activity a join ("
-                    f" select item_id, max(id) as max_id from activity where item_id in ({imarks})"
-                    " group by item_id"
-                    ") m on a.id = m.max_id",
+                    f"select item_id, id, time, step from activity where item_id in ({imarks})",
                     item_ids,
                 ).fetchall():
-                    latest_step[r["item_id"]] = r["step"]
+                    stamp = (datetime.fromisoformat(r["time"]), r["id"], r["step"])
+                    prev_latest = latest_stamp.get(r["item_id"])
+                    if prev_latest is None or stamp[:2] > prev_latest[:2]:
+                        latest_stamp[r["item_id"]] = stamp
+                latest_step = {k: v[2] for k, v in latest_stamp.items()}
 
         out: list[ActivityDay] = []
         for d in days:
@@ -271,12 +276,13 @@ class Activity:
                 if info is None:
                     continue
                 state, reasons = info
-                if state in ("asked", "waiting_secrets"):
-                    needs_you += 1
-                if (state in ("asked", "held") and Reason.read_failed.value in reasons) or (
-                    state == "held" and latest_step.get(item_id) != Step.undone.value
-                ):
+                is_problem = (
+                    state in ("asked", "held") and Reason.read_failed.value in reasons
+                ) or (state == "held" and latest_step.get(item_id) != Step.undone.value)
+                if is_problem:
                     problems += 1
+                elif state in ("asked", "waiting_secrets"):
+                    needs_you += 1
             papers, events = totals[d]
             out.append(
                 ActivityDay(

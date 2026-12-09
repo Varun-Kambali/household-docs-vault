@@ -180,10 +180,16 @@ function DaySection({
   )
 }
 
+function timeMs(iso: string): number {
+  const ms = Date.parse(iso)
+  return Number.isNaN(ms) ? 0 : ms
+}
+
 function groupPapers(entries: ActivityOut[]): PaperGroup[] {
+  const ordered = [...entries].sort((a, b) => timeMs(b.time) - timeMs(a.time) || b.id - a.id)
   const groups: PaperGroup[] = []
   const byItem = new Map<number, PaperGroup>()
-  for (const entry of entries) {
+  for (const entry of ordered) {
     if (entry.item_id === null) {
       groups.push({ key: `event-${entry.id}`, last: entry, earlier: [] })
       continue

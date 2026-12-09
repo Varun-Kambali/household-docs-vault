@@ -15,12 +15,15 @@ test('each open day panel ends without a hairline on its last paper row, and old
   expect(css).not.toContain('.activity-row')
 })
 
-test('timeline uses the line and status colours from tokens and keeps hit targets at 44 px', () => {
+test('timeline uses the line, status and chevron colours from tokens and keeps hit targets at 44 px', () => {
   expect(css).toContain('var(--color-answer-ink)')
   expect(css).toContain('var(--color-expired-ink)')
   expect(css).toContain('var(--color-answer)')
   expect(css).toContain('var(--color-expired)')
   expect(css).toContain('var(--hit-target)')
+  expect(css).toMatch(
+    /\.inbox-screen \.timeline-day-chev\s*\{[^}]*color:\s*var\(--color-text-muted\)/,
+  )
   expect(css).toMatch(/@media \(pointer: coarse\)/)
 })
 

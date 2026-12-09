@@ -171,7 +171,7 @@ def test_activity_days_groups_by_local_day_counts_and_pages(client, state, clock
         "papers": 2,
         "events": 2,
         "filed": 0,
-        "needs_you": 1,
+        "needs_you": 0,
         "problems": 2,
     }
     assert day8["papers"] == 3
@@ -209,6 +209,72 @@ def test_activity_days_groups_by_local_day_counts_and_pages(client, state, clock
     assert csv_rows(state.vault, "_system/log/2026-12.csv")
 
 
+def test_activity_days_needs_you_and_problems_do_not_overlap(client, state, clock):
+    from datetime import datetime
+
+    from household_vault.activity import Step
+
+    clock.set(datetime(2026, 12, 9, 10, 0).astimezone())
+    asked_item = state.store.add_item("a" * 64, "ask.pdf", "Inbox/ask.pdf", clock())
+    state.store.update_item(asked_item.id, state="asked", reasons=[Reason.person_unknown])
+    state.activity.record(
+        asked_item.id, Step.needs_a_look, "needs_a_look", "Whose is this?", file="Inbox/ask.pdf"
+    )
+
+    secrets_item = state.store.add_item("b" * 64, "card.jpg", "Inbox/card.jpg", clock())
+    state.store.update_item(secrets_item.id, state="waiting_secrets")
+    state.activity.record(
+        secrets_item.id, Step.waiting, "waiting", "Unlock secrets", file="Inbox/card.jpg"
+    )
+
+    failed_item = state.store.add_item("c" * 64, "bad.pdf", "Inbox/bad.pdf", clock())
+    state.store.update_item(failed_item.id, state="asked", reasons=[Reason.read_failed])
+    state.activity.record(
+        failed_item.id,
+        Step.error,
+        "read_failed",
+        "Could not read this file: RuntimeError",
+        file="Inbox/bad.pdf",
+    )
+
+    days = client.get("/v1/activity/days").json()["days"]
+    assert days == [
+        {
+            "day": "2026-12-09",
+            "papers": 3,
+            "events": 3,
+            "filed": 0,
+            "needs_you": 2,
+            "problems": 1,
+        }
+    ]
+
+
+def test_activity_day_filter_orders_by_time_newest_first_then_id(client, state):
+    from household_vault.activity import Step
+
+    with state.store.lock:
+        # Insert newer time first (lower id) and older time second (higher id).
+        state.store.conn.execute(
+            "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
+            " values (?, ?, ?, ?, ?, ?, 0)",
+            ("2026-12-09T06:41:00+05:30", None, Step.noticed.value, "ok", None, "Later time"),
+        )
+        state.store.conn.execute(
+            "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
+            " values (?, ?, ?, ?, ?, ?, 0)",
+            ("2026-12-09T05:48:00+05:30", None, Step.noticed.value, "ok", None, "Earlier time"),
+        )
+        state.store.conn.execute(
+            "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
+            " values (?, ?, ?, ?, ?, ?, 0)",
+            ("2026-12-09T06:41:00+05:30", None, Step.noticed.value, "ok", None, "Tie newer id"),
+        )
+
+    entries = client.get("/v1/activity", params={"day": "2026-12-09"}).json()
+    assert [e["detail"] for e in entries] == ["Tie newer id", "Later time", "Earlier time"]
+
+
 def test_activity_day_filter_returns_entries_of_that_local_day(client, state, clock):
     from datetime import datetime
 
@@ -240,8 +306,9 @@ def test_activity_day_filter_returns_entries_of_that_local_day(client, state, cl
 
     day_entries = client.get("/v1/activity", params={"day": "2026-12-08"}).json()
     assert len(day_entries) == 106
-    assert day_entries[0]["detail"] == "Step 104"
-    assert day_entries[-1]["detail"] == "Late note"
+    assert day_entries[0]["detail"] == "Late note"
+    assert day_entries[1]["detail"] == "Step 104"
+    assert day_entries[-1]["detail"] == "Step 0"
     assert all(e["time"].startswith("2026-12-08") for e in day_entries)
     assert client.get("/v1/activity", params={"day": "not-a-date"}).status_code == 422
 

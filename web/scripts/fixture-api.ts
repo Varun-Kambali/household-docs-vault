@@ -624,15 +624,30 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     }
     if (request.method === 'DELETE' && pathname.startsWith('/v1/reminders/'))
       return send(response, 204, TYPES['.json']!, '')
-    if (pathname === '/v1/activity') {
-      const older = searchParams.has('before')
-      if (older) return send(response, 200, TYPES['.json']!, '[]')
-      const log = JSON.parse(await recorded('activity.json')) as object[]
-      const top = Math.max(...log.map((entry) => (entry as { id: number }).id))
+    type FixtureActivity = {
+      id: number
+      time: string
+      item_id: number | null
+      step: string
+      outcome: string
+      file: string | null
+      detail: string
+      actions: string[]
+      document_id: string | null
+    }
+
+    const timeMs = (iso: string): number => {
+      const ms = Date.parse(iso)
+      return Number.isNaN(ms) ? 0 : ms
+    }
+
+    async function activityEntries(): Promise<FixtureActivity[]> {
+      const log = JSON.parse(await recorded('activity.json')) as FixtureActivity[]
+      const top = Math.max(...log.map((entry) => entry.id))
       const now = new Date().toISOString()
       // Two papers filed today and yesterday, so Home's Recently filed row has cards: the same
       // documents the list answers with.
-      const filings: object[] = [
+      const filings: FixtureActivity[] = [
         { doc: 'doc-photo', away: 0, id: top + 10, item: oneId + 10, name: 'Health policy' },
         { doc: 'doc-pdf', away: 1, id: top + 11, item: oneId + 11, name: 'Health policy' },
       ].map((f) => ({
@@ -646,7 +661,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         actions: ['open', 'undo'],
         document_id: f.doc,
       }))
-      const extra: object[] =
+      const extra: FixtureActivity[] =
         scenario === 'filed'
           ? [
               {
@@ -676,7 +691,104 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
                 },
               ]
             : []
-      return send(response, 200, TYPES['.json']!, JSON.stringify([...extra, ...filings, ...log]))
+      return [...extra, ...filings, ...log]
+        .map((entry) =>
+          entry.step === 'read'
+            ? { ...entry, detail: entry.detail.replace(/ in \d+(?:\.\d+)? s$/, '') }
+            : entry,
+        )
+        .sort((a, b) => timeMs(b.time) - timeMs(a.time) || b.id - a.id)
+    }
+
+    function activityDays(
+      entries: FixtureActivity[],
+      before: string | null,
+      limit: number,
+    ): {
+      days: {
+        day: string
+        papers: number
+        events: number
+        filed: number
+        needs_you: number
+        problems: number
+      }[]
+      more: boolean
+    } {
+      const overallLatest = new Map<number, FixtureActivity>()
+      const byDay = new Map<string, FixtureActivity[]>()
+      for (const entry of entries) {
+        if (entry.item_id !== null && !overallLatest.has(entry.item_id)) {
+          overallLatest.set(entry.item_id, entry)
+        }
+        const day = entry.time.slice(0, 10)
+        const list = byDay.get(day)
+        if (list === undefined) byDay.set(day, [entry])
+        else list.push(entry)
+      }
+      const allDays = [...byDay.keys()]
+        .filter((day) => before === null || day < before)
+        .sort((a, b) => b.localeCompare(a))
+      const more = allDays.length > limit
+      const days = allDays.slice(0, limit).map((day) => {
+        const dayEntries = byDay.get(day) ?? []
+        const lastOnDay = new Map<number, FixtureActivity>()
+        for (const entry of dayEntries) {
+          if (entry.item_id !== null && !lastOnDay.has(entry.item_id)) {
+            lastOnDay.set(entry.item_id, entry)
+          }
+        }
+        let filed = 0
+        let needsYou = 0
+        let problems = 0
+        for (const [itemId, last] of lastOnDay) {
+          if (last.step === 'filed') filed += 1
+          const current = overallLatest.get(itemId) ?? last
+          const isProblem =
+            current.step === 'error' ||
+            current.outcome === 'read_failed' ||
+            (current.actions.includes('retry') && current.step !== 'undone')
+          if (isProblem) {
+            problems += 1
+          } else if (
+            current.step === 'needs_a_look' ||
+            current.step === 'waiting' ||
+            current.actions.some((a) => ['answer', 'unlock', 'discard', 'keep_both'].includes(a))
+          ) {
+            needsYou += 1
+          }
+        }
+        return {
+          day,
+          papers: lastOnDay.size,
+          events: dayEntries.length,
+          filed,
+          needs_you: needsYou,
+          problems,
+        }
+      })
+      return { days, more }
+    }
+
+    if (pathname === '/v1/activity/days') {
+      const parsed = Number(searchParams.get('limit') ?? '30')
+      const limit = Number.isFinite(parsed) ? Math.min(90, Math.max(1, Math.trunc(parsed))) : 30
+      const before = searchParams.get('before')
+      return json(response, 200, activityDays(await activityEntries(), before, limit))
+    }
+    if (pathname === '/v1/activity') {
+      const day = searchParams.get('day')
+      if (day !== null) {
+        const entries = await activityEntries()
+        return json(
+          response,
+          200,
+          entries.filter((entry) => entry.time.slice(0, 10) === day).slice(0, 2000),
+        )
+      }
+      const older = searchParams.has('before')
+      if (older) return send(response, 200, TYPES['.json']!, '[]')
+      return json(response, 200, await activityEntries())
     }
     if (pathname === '/v1/inbox/progress')
       return send(response, 200, TYPES['.json']!, await recorded('progress.json'))

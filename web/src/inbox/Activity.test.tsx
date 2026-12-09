@@ -302,4 +302,52 @@ describe('Activity', () => {
     await screen.findByText('Nothing has happened yet.')
     expect(calls.filter((c) => c.path.startsWith('/v1/activity/days'))).toHaveLength(2)
   })
+
+  test('orders paper rows and steps by time newest first even when entry ids disagree', async () => {
+    const entries = [
+      // Higher id (20) but earlier time (5:48) for paper B.
+      activityEntry({
+        id: 20,
+        item_id: 2,
+        step: 'filed',
+        detail: 'Older paper at 5:48',
+        time: '2026-12-09T05:48:00+05:30',
+      }),
+      // Higher id (15) but earlier step (5:30) for paper A.
+      activityEntry({
+        id: 15,
+        item_id: 1,
+        step: 'read',
+        detail: 'Read earlier at 5:30',
+        actions: [],
+        document_id: null,
+        time: '2026-12-09T05:30:00+05:30',
+      }),
+      // Lower id (10) but newest time (6:41) for paper A.
+      activityEntry({
+        id: 10,
+        item_id: 1,
+        step: 'filed',
+        detail: 'Newer paper at 6:41',
+        time: '2026-12-09T06:41:00+05:30',
+      }),
+    ]
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return { body: activityDays([activityDay({ day: '2026-12-09', papers: 2, events: 3 })]) }
+      if (call.path === '/v1/activity?day=2026-12-09') return { body: entries }
+      return undefined
+    })
+
+    const user = userEvent.setup()
+    render(<Activity version={0} onChanged={vi.fn<() => void>()} onShow={vi.fn<() => void>()} />)
+    const papersList = await screen.findByRole('list', { name: /Papers on Today/ })
+    const rows = within(papersList).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(within(rows[0]!).getByText('Newer paper at 6:41')).toBeInTheDocument()
+    expect(within(rows[1]!).getByText('Older paper at 5:48')).toBeInTheDocument()
+
+    await user.click(within(rows[0]!).getByRole('button', { name: '1 earlier step' }))
+    expect(within(rows[0]!).getByText('Read earlier at 5:30')).toBeInTheDocument()
+  })
 })

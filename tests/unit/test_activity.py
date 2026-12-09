@@ -143,3 +143,21 @@ def test_a_committed_transaction_is_written_by_the_next_record(activity, store, 
     assert not vault.exists(f"_system/log/{clock():%Y-%m}.csv")
     assert activity.backfill_csv() == 1
     assert len(csv_rows(vault, f"_system/log/{clock():%Y-%m}.csv")) == 2
+
+
+def test_entries_with_day_order_by_time_newest_first_then_id(activity, store):
+    with store.lock:
+        store.conn.execute(
+            "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
+            " values (?, ?, ?, ?, ?, ?, 0)",
+            ("2026-12-09T06:41:00+05:30", None, Step.noticed.value, "ok", None, "Six forty-one"),
+        )
+        store.conn.execute(
+            "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
+            " values (?, ?, ?, ?, ?, ?, 0)",
+            ("2026-12-09T05:48:00+05:30", None, Step.noticed.value, "ok", None, "Five forty-eight"),
+        )
+    assert [e.detail for e in activity.entries(day="2026-12-09")] == [
+        "Six forty-one",
+        "Five forty-eight",
+    ]
