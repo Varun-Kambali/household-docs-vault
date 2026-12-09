@@ -28,6 +28,7 @@ _ENV_NAMES = {
     "db_path": "VAULT_DB",
     "household_path": "VAULT_HOUSEHOLD",
     "log_dir": "VAULT_LOG_DIR",
+    "staging_dir": "VAULT_STAGING_DIR",
     "reader": "VAULT_READER",
     "recordings_dir": "VAULT_RECORDINGS",
     "ollama_url": "OLLAMA_URL",
@@ -41,9 +42,24 @@ _ENV_NAMES = {
     "ts_host": "VAULT_TS_HOST",
     "tailscale_cli": "VAULT_TAILSCALE_CLI",
 }
-_PATH_FIELDS = ("vault_root", "db_path", "household_path", "log_dir", "recordings_dir")
+_PATH_FIELDS = (
+    "vault_root",
+    "db_path",
+    "household_path",
+    "log_dir",
+    "staging_dir",
+    "recordings_dir",
+)
 # In app mode these come from the app's own folder, never from the environment.
-_APP_IGNORED = ("vault_root", "db_path", "household_path", "log_dir", "reader", "tailscale_cli")
+_APP_IGNORED = (
+    "vault_root",
+    "db_path",
+    "household_path",
+    "log_dir",
+    "staging_dir",
+    "reader",
+    "tailscale_cli",
+)
 
 
 class ConfigError(ValueError):
@@ -60,6 +76,7 @@ class Settings(BaseSettings):
     db_path: Path = Path("./var/vault.db")
     household_path: Path = Path("./var/household.json")
     log_dir: Path = Path("./var/logs")
+    staging_dir: Path = Path("./var/staging")
     reader: Literal["mac", "stand-in", "recorded"] = "mac"
     recordings_dir: Path | None = None
     ollama_url: str = "http://127.0.0.1:11434"
@@ -164,6 +181,7 @@ def load_settings(
             db_path=folder / "vault.db",
             household_path=folder / "household.json",
             log_dir=folder / "logs",
+            staging_dir=folder / "staging",
             reader="mac",
         )
 

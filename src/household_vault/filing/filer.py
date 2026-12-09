@@ -326,7 +326,7 @@ class Filer:
     ) -> Item:
         with self.lock:
             item = self._idle(item)
-            if item.rel_path is None:
+            if item.rel_path is None and self.store.staged_name(item.id) is None:
                 raise ValueError("this item has no file in the vault to move")
             stored = None
             if reading is not None:
@@ -340,7 +340,9 @@ class Filer:
             card = is_card_photo(self.store, item.sha256)
             if card:  # a card photo is asked about where it is, never moved
                 mark_card(self.store, item)
-            if card or item.rel_path.startswith(f"{NEEDS_A_LOOK}/"):  # the file stays
+            if (
+                card or item.rel_path is None or item.rel_path.startswith(f"{NEEDS_A_LOOK}/")
+            ):  # the file stays
                 with self.store.transaction():
                     self.store.update_item(item.id, state="asked", **columns)
                     self.activity.record(

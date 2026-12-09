@@ -9,14 +9,15 @@ def _tables(conn) -> set[str]:
 def test_upgrade_from_3_keeps_data_and_adds_the_tables(store):
     store.add_document(row("d1", item_id=item_id(store)), [("p1", "owner")], [])
     store.set_setting("keep", "me")
+    store.conn.execute("drop table uploads")
     store.conn.execute("drop table sessions")
     store.conn.execute("drop table devices")
     store.conn.execute("update meta set value = '3' where key = 'schema_version'")
-    assert migrate(store.conn) == SCHEMA_VERSION == 4
+    assert migrate(store.conn) == SCHEMA_VERSION == 5
     assert {"devices", "sessions"} <= _tables(store.conn)
     assert store.conn.execute("select id from documents").fetchone()[0] == "d1"
     assert store.setting("keep") == "me"
-    assert migrate(store.conn) == 4
+    assert migrate(store.conn) == SCHEMA_VERSION
 
 
 def test_a_failed_upgrade_leaves_the_schema_3_database_as_it_was(store, monkeypatch):
@@ -26,6 +27,7 @@ def test_a_failed_upgrade_leaves_the_schema_3_database_as_it_was(store, monkeypa
 
     from household_vault import db
 
+    store.conn.execute("drop table uploads")
     store.conn.execute("drop table sessions")
     store.conn.execute("drop table devices")
     store.conn.execute("update meta set value = '3' where key = 'schema_version'")
@@ -40,5 +42,5 @@ def test_a_failed_upgrade_leaves_the_schema_3_database_as_it_was(store, monkeypa
 
 def test_a_new_database_has_the_tables(tmp_path):
     conn = connect(tmp_path / "n" / "v.db", tmp_path / "vault")
-    assert migrate(conn) == 4
+    assert migrate(conn) == SCHEMA_VERSION
     assert {"devices", "sessions"} <= _tables(conn)

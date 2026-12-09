@@ -35,8 +35,10 @@ from household_vault.filing.questions import (
     upload_again_question,
 )
 from household_vault.filing.records import stored_reading
-from household_vault.intake.checks import CheckResult, check_file
-from household_vault.intake.sniff import FileKind
+from household_vault.intake.checks import CheckResult, check_file, check_staged
+from household_vault.intake.join import join_photos
+from household_vault.intake.sniff import EXTENSION, FileKind
+from household_vault.intake.staging import Staging
 from household_vault.intake.watcher import Settler, inbox_listing
 from household_vault.periods import local_today
 from household_vault.reading.engines import Engines
@@ -169,10 +171,12 @@ class Worker:
         clock: Callable[[], datetime],
         vectors: VectorIndex | None = None,
         serve_watch: ServeWatch | None = None,
+        staging: Staging | None = None,
     ) -> None:
         self.settings = settings
         self.serve_watch = serve_watch
         self.vectors = vectors
+        self.staging = staging if staging is not None else Staging.from_settings(settings)
         self.vault = vault
         self.store = store
         self.activity = activity
@@ -184,6 +188,7 @@ class Worker:
         self.pending_passwords: dict[int, str] = {}
         self._settler = Settler(settings.settle_seconds, lambda: clock().timestamp())
         self._seen: dict[str, str] = {}
+        self._seen_ids: dict[str, int] = {}
         self._secrets_tried: set[int] = set()
         self._batch_lock = threading.Lock()
         self._batch: set[int] = set()
@@ -353,6 +358,7 @@ class Worker:
         """Scan and run jobs until nothing is left to do, or until `stop` is set (checked
         between jobs, so a shutdown waits for the job in hand and no longer)."""
         self._seen = {}
+        self._seen_ids = {}
         self._secrets_tried = set()
         deadline = time.monotonic() + max_seconds
         while time.monotonic() < deadline and not (stop is not None and stop.is_set()):
@@ -361,6 +367,12 @@ class Worker:
             if not ran and not queued:
                 break
 
+    def sweep_staging(self) -> int:
+        """Sweep orphan, `.partial`, and finished staging folders before intake serves requests."""
+        removed = self.staging.sweep(self.store.active_staged_names())
+        self.store.clear_finished_staged()
+        return removed
+
     def start_up(self) -> None:
         """Finish what a stop left half done, and run again the jobs it cut off."""
         started = self.clock()
@@ -368,7 +380,9 @@ class Worker:
             self.vault.mkdirs(SYSTEM)
         except VaultGone:
             log.warning("the vault folder is not there yet")
-        self.filer.recover()
+        for item_id in self.filer.recover():
+            if self.store.item(item_id).state == "filed":
+                self.remove_staging(item_id)
         for job in self.store.running_jobs():
             self.store.finish(job.id, "done")
             if job.kind == "summary":
@@ -379,13 +393,60 @@ class Worker:
             ):
                 self.store.requeue(job.item_id, job.kind)
         self._queue_missing_embeddings()
-        # An upload keeps its photos in memory only and has no job while it is read, so a stop
-        # leaves it `reading` with nothing to run again: the owner is asked to upload it again.
+        # An upload with no staging folder keeps its photos in memory only, so a stop leaves it
+        # `reading` with nothing to run again: the owner is asked to upload it again. A staged
+        # upload keeps its pages on disk and is requeued instead.
         active = self._active_ids()
         for item in self.store.items(["reading", "queued"]):
             # Only an upload made before this start: one accepted since is being read right now.
             if item.origin == "upload" and item.id not in active and item.created_at <= started:
-                self._upload_again(item)
+                if self.has_staging(item.id):
+                    self.store.requeue(item.id, "process")
+                else:
+                    self._upload_again(item)
+
+    def has_staging(self, item_id: int) -> bool:
+        """True when `item_id` has an existing staging folder on disk."""
+        staged = self.store.staged_name(item_id)
+        if staged is None:
+            return False
+        folder = self.staging.root / staged
+        return not folder.is_symlink() and folder.is_dir()
+
+    def staged_pdf(self, item_id: int) -> bytes | None:
+        """Return staged PDF bytes for `item_id`, or None when not a staged PDF."""
+        staged = self.store.staged_name(item_id)
+        if staged is None:
+            return None
+        try:
+            pages = self.staging.pages(staged)
+        except FileNotFoundError:
+            return None
+        if len(pages) == 1 and pages[0][0] is FileKind.pdf:
+            return pages[0][1]
+        return None
+
+    def remove_staging(self, item_id: int) -> None:
+        """Delete `item_id`'s staging folder if present and clear its `uploads.staged` column."""
+        staged = self.store.staged_name(item_id)
+        if staged is None:
+            return
+        try:
+            self.staging.remove(staged)
+        except Exception as exc:
+            log.warning("could not remove staging for item %s: %s", item_id, type(exc).__name__)
+            return
+        self.store.clear_staged(item_id)
+
+    def _staged_pages(self, item_id: int) -> list[tuple[FileKind, bytes]] | None:
+        staged = self.store.staged_name(item_id)
+        if staged is None:
+            return None
+        try:
+            return self.staging.pages(staged)
+        except FileNotFoundError:
+            self.store.clear_staged(item_id)
+            return None
 
     def _queue_missing_embeddings(self) -> None:
         """Queue an embed job for every filed document that has no vectors yet: documents
@@ -405,7 +466,10 @@ class Worker:
             log.warning("the nightly run failed: %s", type(exc).__name__)
 
     def run_forever(self, stop: threading.Event) -> None:
-        self.start_up()
+        try:
+            self.start_up()
+        except Exception as exc:  # keep the loop alive; the type is all that is logged
+            log.warning("worker start-up failed: %s", type(exc).__name__)
         while not stop.is_set():
             if self.serve_watch is not None:
                 self.serve_watch.tick(self.clock())
@@ -474,9 +538,9 @@ class Worker:
         except TargetGone:
             deferred = self._defer(job_id, attempts, item, FOLDER_GONE)
         except VaultGone:
-            if self._vault_present():
+            if item.rel_path is not None and self._vault_present():
                 self._gone(self.store.item(item.id))
-            else:  # Drive is away, not the file: wait for it
+            else:  # Drive is away (or the upload is staged locally): wait for it
                 deferred = self._defer(job_id, attempts, item, VAULT_AWAY)
         except CopyMismatch:
             self._copy_mismatch(kind, item)
@@ -603,11 +667,42 @@ class Worker:
 
     def _process(self, item: Item) -> None:
         rel = item.rel_path
-        if rel is None:  # an upload stopped before it was filed: its photos were only in memory
-            self._upload_again(item)
-            return
         ov = overrides_of(item)
         self._step = "checking"
+        if rel is None:
+            pages = self._staged_pages(item.id)
+            if pages is None:  # an upload stopped with only in-memory photos
+                self._upload_again(item)
+                return
+            result = check_staged(
+                pages,
+                item.sha256,
+                item.original_name,
+                self.store,
+                self._seen,
+                item_id=item.id,
+                skip_duplicate=ov.keep_copy,
+                seen_ids=self._seen_ids,
+            )
+            self.activity.record(
+                item.id, Step.checked, result.outcome, f"Checked: {result.outcome}"
+            )
+            item = self.store.item(item.id)
+            outcome = result.outcome
+            if outcome == "locked" and item.id in self.pending_passwords:
+                outcome = "ok"
+            reason = _CHECK_REASONS.get(outcome)
+            if reason is not None:
+                self._ask_check(item, reason, result)
+                return
+            source = (
+                DocumentSource(FileKind.pdf, data=pages[0][1])
+                if len(pages) == 1 and pages[0][0] is FileKind.pdf
+                else DocumentSource(pages[0][0], images=[data for _, data in pages])
+            )
+            self._read_and_file(item, source, result.sha256, ov, rel=None, staged_pages=pages)
+            return
+
         result = check_file(
             self.vault, rel, self.store, self._seen, item_id=item.id, skip_duplicate=ov.keep_copy
         )
@@ -628,13 +723,25 @@ class Worker:
             self._ask_check(item, reason, result)
             return
         assert result.kind is not None
-        self._step = "reading"
         source = DocumentSource(result.kind, data=self.vault.read_bytes(rel))
+        self._read_and_file(item, source, result.sha256, ov, rel=rel, staged_pages=None)
+
+    def _read_and_file(
+        self,
+        item: Item,
+        source: DocumentSource,
+        sha256: str,
+        ov: Overrides,
+        *,
+        rel: str | None,
+        staged_pages: list[tuple[FileKind, bytes]] | None,
+    ) -> None:
+        self._step = "reading"
         held = None if "reread" in item.overrides else self.cards.held_reading(item.id, item.sha256)
         try:
             reading = held or read_document(
                 source,
-                result.sha256,
+                sha256,
                 self.engines,
                 mode=self.settings.mode,
                 password=self.pending_passwords.get(item.id),
@@ -671,8 +778,10 @@ class Worker:
             if outcome_of_card == "waiting":
                 self.store.update_item(item.id, state="waiting_secrets")
                 self.activity.record(item.id, Step.waiting, "waiting", SECRETS_CLOSED, file=rel)
+            elif outcome_of_card == "filed" and staged_pages is not None:
+                self.remove_staging(item.id)
             return
-        self._decide_and_file(item, reading, ov)
+        self._decide_and_file(item, reading, ov, staged_pages=staged_pages)
 
     def _upload_again(self, item: Item) -> None:
         question = upload_again_question()
@@ -724,7 +833,14 @@ class Worker:
             return
         self._decide_and_file(item, reading, ov)
 
-    def _decide_and_file(self, item: Item, reading: Reading, ov: Overrides) -> None:
+    def _decide_and_file(
+        self,
+        item: Item,
+        reading: Reading,
+        ov: Overrides,
+        *,
+        staged_pages: list[tuple[FileKind, bytes]] | None = None,
+    ) -> None:
         item = self.store.item(item.id)
         if is_card_photo(self.store, item.sha256):  # raw card bytes are never filed or moved
             self._ask(item, [Reason.card_unreadable], reading, {})
@@ -734,7 +850,20 @@ class Worker:
         decision = decide(reading, self.filer.household, self.clock().date(), filed, ov)
         if decision.outcome == "file":
             self._step = "filing"
-            self.filer.file(item, reading, decision)
+            if item.rel_path is not None:
+                self.filer.file(item, reading, decision)
+                return
+            pages = staged_pages if staged_pages is not None else self._staged_pages(item.id)
+            if pages is None:
+                self._upload_again(item)
+                return
+            data = (
+                pages[0][1]
+                if len(pages) == 1 and pages[0][0] is FileKind.pdf
+                else join_photos(pages)
+            )
+            self.filer.file_new(item, data, EXTENSION[FileKind.pdf], reading, decision, None)
+            self.remove_staging(item.id)
             return
         context: dict[str, str] = {}
         if decision.printed_names:

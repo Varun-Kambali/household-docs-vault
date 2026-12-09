@@ -319,9 +319,14 @@ class CardIntake:
     @staticmethod
     def _photos(source: DocumentSource, front: int) -> list[tuple[str, bytes]]:
         files = source.images if source.images is not None else [source.data or b""]
-        ext = EXTENSION[source.kind]
         order = [front, *[i for i in range(len(files)) if i != front]]
-        return [(f"{'front' if n == 0 else 'back'}.{ext}", files[i]) for n, i in enumerate(order)]
+        out: list[tuple[str, bytes]] = []
+        for n, i in enumerate(order):
+            kind = sniff(files[i][:64]) or source.kind
+            ext = EXTENSION[kind]
+            label = "front" if n == 0 else ("back" if n == 1 else f"back-{n}")
+            out.append((f"{label}.{ext}", files[i]))
+        return out
 
     def _masked_front(
         self, source: DocumentSource, sha256: str, number: str, reading: Reading
@@ -355,7 +360,7 @@ class CardIntake:
     @staticmethod
     def _images(source: DocumentSource) -> list[Image.Image]:
         if source.images is not None:
-            return [open_image(f, source.kind) for f in source.images]
+            return [open_image(f, sniff(f[:64]) or source.kind) for f in source.images]
         data = source.data or b""
         if source.kind is FileKind.pdf:
             count = min(page_count(data), MAX_VISION_PAGES)
