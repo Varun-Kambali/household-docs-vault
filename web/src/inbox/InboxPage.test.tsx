@@ -152,4 +152,15 @@ describe('InboxPage', () => {
     await user.click(within(line).getByRole('button', { name: 'Undo' }))
     await vi.waitFor(() => expect(screen.queryByText('Filed in Kavita Rao / Health')).toBeNull())
   })
+
+  test('focusItem jumps straight to that item question', async () => {
+    const second = waitingItem({
+      id: 8,
+      name: 'second.pdf',
+      question: { ...waitingItem().question, text: 'Focused question?' },
+    })
+    server([waitingItem(), second])
+    render(<InboxPage onChanged={vi.fn<() => void>()} focusItem={8} />)
+    expect(await screen.findByRole('heading', { name: 'Focused question?' })).toBeInTheDocument()
+  })
 })

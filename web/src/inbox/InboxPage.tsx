@@ -14,14 +14,21 @@ import { SecretsDialog } from './SecretsDialog.tsx'
 import { useNeedsALook } from './useNeedsALook.ts'
 import { useProgress } from './useProgress.ts'
 
-export function InboxPage({ onChanged }: { onChanged: () => void }) {
+export function InboxPage({ onChanged, focusItem }: { onChanged: () => void; focusItem?: number }) {
   const { progress, version: worked, poke } = useProgress()
   const [mine, setMine] = useState(0)
   const version = worked + mine
   const { items, error } = useNeedsALook(version)
   const marks = usePersonMarks()
   const [pending, setPending] = useState<Pending[]>([])
-  const [focus, setFocus] = useState<Focus | null>(null)
+  const [focus, setFocus] = useState<Focus | null>(() =>
+    focusItem !== undefined ? { id: focusItem, n: 1 } : null,
+  )
+  const [lastFocusItem, setLastFocusItem] = useState<number | undefined>(focusItem)
+  if (focusItem !== lastFocusItem) {
+    setLastFocusItem(focusItem)
+    if (focusItem !== undefined) setFocus((was) => ({ id: focusItem, n: (was?.n ?? 0) + 1 }))
+  }
   const [dialog, setDialog] = useState<'card' | 'secrets' | null>(null)
 
   const changed = useCallback(() => {

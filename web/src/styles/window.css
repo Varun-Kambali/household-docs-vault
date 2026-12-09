@@ -403,6 +403,24 @@
   transform: scale(var(--press-scale));
 }
 
+.tool-button.tool-add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: auto;
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tool-button.tool-add[aria-current='page'] {
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+
 .tool-title {
   min-width: 0;
   overflow: hidden;

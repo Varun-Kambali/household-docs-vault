@@ -25,6 +25,7 @@ const under = (selector: string, root: string): boolean =>
 
 const SCREENS: { file: string; roots: string[]; why?: string }[] = [
   { file: 'inbox.css', roots: ['.inbox-screen'] },
+  { file: 'add.css', roots: ['.add-page'] },
   { file: 'coming.css', roots: ['.coming-page'] },
   { file: 'search.css', roots: ['.search-page'] },
   { file: 'viewer.css', roots: ['.viewer'] },

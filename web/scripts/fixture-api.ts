@@ -109,6 +109,7 @@ type Scenario =
   | 'appstopped'
   | 'phoneoffline'
   | 'updateready'
+  | 'addrecent'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -134,6 +135,7 @@ const SCENARIOS: Scenario[] = [
   'appstopped',
   'phoneoffline',
   'updateready',
+  'addrecent',
 ]
 // Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
 type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
@@ -344,6 +346,75 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     { ...OTHER_PHONE, last_used: new Date(Date.now() - 6 * DAY_MS).toISOString() },
   ]
   let phones = freshPhones()
+  type PaperRecord = {
+    client_id: string
+    item_id: number
+    title: string
+    receivedAt: number
+    document_id: string
+    where: string
+  }
+  let papers: PaperRecord[] = []
+  let nextPaperId = 100
+  const paperOut = (record: PaperRecord) => {
+    const filed = Date.now() - record.receivedAt >= 2000
+    return {
+      client_id: record.client_id,
+      item_id: record.item_id,
+      state: filed ? 'filed' : 'reading',
+      title: record.title,
+      document_id: filed ? record.document_id : null,
+      where: filed ? record.where : null,
+      reason: null,
+    }
+  }
+  const addRecentFixture = [
+    {
+      client_id: '00000000-0000-4000-8000-000000000001',
+      item_id: 201,
+      state: 'reading',
+      title: 'lab-report.jpg',
+      document_id: null,
+      where: null,
+      reason: null,
+    },
+    {
+      client_id: '00000000-0000-4000-8000-000000000002',
+      item_id: 202,
+      state: 'filed',
+      title: 'Health policy',
+      document_id: 'doc-photo',
+      where: 'Kiran Rao/Insurance',
+      reason: null,
+    },
+    {
+      client_id: '00000000-0000-4000-8000-000000000003',
+      item_id: oneId,
+      state: 'needs-answer',
+      title: 'prescription.jpg',
+      document_id: null,
+      where: null,
+      reason: 'Whose is it?',
+    },
+    {
+      client_id: '00000000-0000-4000-8000-000000000004',
+      item_id: 204,
+      state: 'waiting-secrets',
+      title: 'card-front.jpg',
+      document_id: null,
+      where: null,
+      reason: null,
+    },
+    {
+      client_id: '00000000-0000-4000-8000-000000000005',
+      item_id: 205,
+      state: 'not-read',
+      title: 'blurry-scan.jpg',
+      document_id: null,
+      where: null,
+      reason: 'Discarded.',
+    },
+  ]
 
   const recorded = async (name: string): Promise<string> =>
     readFile(path.join(FIXTURES, name), 'utf8')
@@ -426,6 +497,25 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       return JSON.parse(Buffer.concat(chunks).toString('utf8')) as Body
     } catch {
       return {}
+    }
+  }
+
+  async function readMultipart(request: IncomingMessage): Promise<FormData | null> {
+    const chunks: Buffer[] = []
+    for await (const chunk of request) chunks.push(chunk as Buffer)
+    const headers = new Headers()
+    for (const [key, value] of Object.entries(request.headers)) {
+      if (typeof value === 'string') headers.set(key, value)
+      else if (Array.isArray(value)) for (const v of value) headers.append(key, v)
+    }
+    try {
+      return await new Request(`http://127.0.0.1:${PORT}/v1/papers`, {
+        method: 'POST',
+        headers,
+        body: Buffer.concat(chunks),
+      }).formData()
+    } catch {
+      return null
     }
   }
 
@@ -522,6 +612,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (pins === null) return send(response, 400, 'text/plain', 'pins must be kind:id pairs')
       session = SESSION_OF[picked] ?? 'none'
       phones = picked === 'macempty' ? [] : freshPhones()
+      papers = []
       scenario = session === 'none' ? picked : 'waiting'
       if (pins !== undefined) {
         // The pins hold only word characters, but the target is any path: `<` is written as \u003c
@@ -680,6 +771,46 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     }
     if (pathname === '/v1/inbox/progress')
       return send(response, 200, TYPES['.json']!, await recorded('progress.json'))
+    if (pathname === '/v1/papers' && request.method === 'POST') {
+      const form = await readMultipart(request)
+      if (form === null) return json(response, 400, { detail: 'Attach at least one page.' })
+      const rawId = form.get('client_id')
+      const clientId = typeof rawId === 'string' ? rawId.trim() : ''
+      if (!clientId) return json(response, 400, { detail: 'A valid client_id is required.' })
+      const pagesPicked = form.getAll('page').filter((v): v is File => v instanceof File)
+      if (pagesPicked.length === 0)
+        return json(response, 400, { detail: 'Attach at least one page.' })
+      const existing = papers.find((p) => p.client_id === clientId)
+      if (existing !== undefined) return json(response, 200, paperOut(existing))
+      const record: PaperRecord = {
+        client_id: clientId,
+        item_id: nextPaperId++,
+        title: pagesPicked[0]!.name || 'paper',
+        receivedAt: Date.now(),
+        document_id: 'doc-photo',
+        where: 'Kiran Rao/Insurance',
+      }
+      papers.unshift(record)
+      return json(response, 201, paperOut(record))
+    }
+    if (pathname === '/v1/papers' && request.method === 'GET') {
+      const wanted = (searchParams.get('ids') ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+      const byId = new Map(papers.map((p) => [p.client_id, p]))
+      const list = wanted
+        .map((id) => byId.get(id))
+        .filter((p): p is PaperRecord => p !== undefined)
+        .map(paperOut)
+      return json(response, 200, list)
+    }
+    if (pathname === '/v1/papers/recent' && request.method === 'GET') {
+      if (scenario === 'addrecent' && papers.length === 0) {
+        return json(response, 200, addRecentFixture)
+      }
+      return json(response, 200, papers.slice(0, 20).map(paperOut))
+    }
     if (pathname === '/v1/secrets/status')
       return send(response, 200, TYPES['.json']!, await recorded('secrets-status-none.json'))
     if (/^\/v1\/items\/\d+\/pages\/0\.png$/.test(pathname))

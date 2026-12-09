@@ -47,6 +47,8 @@ describe('parseRoute', () => {
   test('inbox and each area are routes, and anything else is not found', () => {
     expect(parseRoute('/inbox', '')).toEqual({ name: 'inbox' })
     expect(parseRoute('/inbox/', '')).toEqual({ name: 'inbox' })
+    expect(parseRoute('/inbox', '?item=12')).toEqual({ name: 'inbox', item: 12 })
+    expect(hrefFor({ name: 'inbox', item: 12 })).toBe('/inbox?item=12')
     expect(parseRoute('/coming-up', '')).toEqual({ name: 'coming' })
     expect(parseRoute('/coming-up/', '')).toEqual({ name: 'coming' })
     expect(parseRoute('/area/tax', '')).toEqual({ name: 'area', area: 'tax' })

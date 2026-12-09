@@ -77,16 +77,18 @@ test('useScrolled with nothing to watch stays false', () => {
   expect(result.current).toBe(false)
 })
 
-test('at the phone width the toolbar has no search box and no history buttons', () => {
+test('at the phone width the toolbar has no search box, Add button or history buttons', () => {
   mount({ phone: true, back: <button type="button">Back control</button> })
   expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Add' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Forward' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Back control' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Switch to (dark|light) mode/ })).toBeInTheDocument()
 })
 
-test('on a wide screen the toolbar keeps the search box and the history buttons', () => {
+test('on a wide screen the toolbar keeps the search box, Add button and the history buttons', () => {
   mount()
   expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Add' })).toHaveAttribute('href', '/add')
   expect(screen.getByRole('button', { name: 'Forward' })).toBeInTheDocument()
 })

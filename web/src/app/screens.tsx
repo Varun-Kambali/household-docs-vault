@@ -4,11 +4,16 @@ import { type ListQuery } from '../search/listQuery.ts'
 import { type AreaSort, hrefFor } from './route.ts'
 
 import { SearchPage as SearchScreen } from '../search/SearchPage.tsx'
+import { InboxPage } from '../inbox/InboxPage.tsx'
 import { PersonPage } from '../people/PersonPage.tsx'
 
 export { SearchScreen }
 
-export { InboxPage as InboxScreen } from '../inbox/InboxPage.tsx'
+export { AddPage as AddScreen } from '../add/AddPage.tsx'
+
+export function InboxScreen({ onChanged, item }: { onChanged: () => void; item?: number }) {
+  return <InboxPage onChanged={onChanged} focusItem={item} />
+}
 
 export { ComingUpPage as ComingScreen } from '../coming/ComingUpPage.tsx'
 

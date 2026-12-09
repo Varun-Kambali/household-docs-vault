@@ -1016,3 +1016,38 @@ def test_recover_of_staged_item_stopped_in_file_new(
     assert len(s.store.documents_of_type(DocType.warranty_card)) == 1
     assert not (s.staging.root / cid2).exists()
     assert s.store.staged_name(filing2.id) is None
+
+
+def test_paper_title_starts_as_filename_and_becomes_document_title(
+    make_pipeline: Callable[..., AppState],
+) -> None:
+    s = make_pipeline()
+    app = create_app(s, start_worker=False)
+    dev = _phone(app)
+
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    cid = str(uuid4())
+    created = _post_paper(dev, cid, [("bill-front.jpg", invoice.data)])
+    assert created.status_code == 201
+    assert created.json()["title"] == "bill-front.jpg"
+
+    resent = _post_paper(dev, cid, [("bill-front.jpg", invoice.data)])
+    assert resent.status_code == 200
+    assert resent.json()["title"] == "bill-front.jpg"
+    assert dev.get(f"/v1/papers?ids={cid}").json()[0]["title"] == "bill-front.jpg"
+    assert dev.get("/v1/papers/recent").json()[0]["title"] == "bill-front.jpg"
+
+    s.worker.drain()
+
+    (doc,) = s.store.documents_of_type(DocType.tax_invoice)
+    assert doc.description
+    by_id = dev.get(f"/v1/papers?ids={cid}").json()[0]
+    assert by_id["state"] == "filed"
+    assert by_id["title"] == doc.description
+    recent = dev.get("/v1/papers/recent").json()[0]
+    assert recent["state"] == "filed"
+    assert recent["title"] == doc.description
+    resent_filed = _post_paper(dev, cid, [("bill-front.jpg", invoice.data)])
+    assert resent_filed.status_code == 200
+    assert resent_filed.json()["state"] == "filed"
+    assert resent_filed.json()["title"] == doc.description

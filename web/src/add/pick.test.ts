@@ -1,0 +1,98 @@
+import { describe, expect, test } from 'vitest'
+
+import { planPapers } from './pick.ts'
+
+const MB = 1024 * 1024
+
+function makeFile(name: string, type = '', size = 3): File {
+  const bytes = new Uint8Array(size)
+  return new File([bytes], name, { type })
+}
+
+describe('planPapers', () => {
+  test('three photos are one paper in the order picked', () => {
+    const a = makeFile('first.jpg', 'image/jpeg')
+    const b = makeFile('second.png', 'image/png')
+    const c = makeFile('third.jpg', 'image/jpeg')
+    const result = planPapers([a, b, c])
+    expect(result.refused).toEqual([])
+    expect(result.papers).toHaveLength(1)
+    expect(result.papers[0]!.kind).toBe('photos')
+    expect(result.papers[0]!.pages).toEqual([a, b, c])
+    expect(result.papers[0]!.clientId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    )
+  })
+
+  test('two PDFs and three photos plan as 3 papers', () => {
+    const pdf1 = makeFile('one.pdf', 'application/pdf')
+    const pdf2 = makeFile('two.pdf', 'application/pdf')
+    const p1 = makeFile('p1.jpg', 'image/jpeg')
+    const p2 = makeFile('p2.png', 'image/png')
+    const p3 = makeFile('p3.jpg', 'image/jpeg')
+    const result = planPapers([pdf1, p1, pdf2, p2, p3])
+    expect(result.refused).toEqual([])
+    expect(result.papers).toHaveLength(3)
+    expect(result.papers.filter((p) => p.kind === 'pdf').map((p) => p.pages)).toEqual([
+      [pdf1],
+      [pdf2],
+    ])
+    expect(result.papers.filter((p) => p.kind === 'photos').map((p) => p.pages)).toEqual([
+      [p1, p2, p3],
+    ])
+    expect(new Set(result.papers.map((p) => p.clientId)).size).toBe(3)
+  })
+
+  test('a 26 MB file is refused before anything is kept, with the 25 MB sentence', () => {
+    const huge = makeFile('huge.jpg', 'image/jpeg', 26 * MB)
+    const result = planPapers([huge])
+    expect(result.papers).toEqual([])
+    expect(result.refused).toEqual([
+      { name: 'huge.jpg', reason: 'That file is too large. Files can be up to 25 MB.' },
+    ])
+  })
+
+  test('HEIC and HEIF are accepted by MIME type or extension', () => {
+    const byMime = makeFile('a.heic', 'image/heic')
+    const byHeifMime = makeFile('b.heif', 'image/heif')
+    const byExt = makeFile('c.HEIC', '')
+    const result = planPapers([byMime, byHeifMime, byExt])
+    expect(result.refused).toEqual([])
+    expect(result.papers).toHaveLength(1)
+    expect(result.papers[0]!.pages).toEqual([byMime, byHeifMime, byExt])
+  })
+
+  test('21 photos are refused beyond 20 pages', () => {
+    const photos = Array.from({ length: 21 }, (_, i) => makeFile(`p${i + 1}.jpg`, 'image/jpeg'))
+    const result = planPapers(photos)
+    expect(result.papers).toHaveLength(1)
+    expect(result.papers[0]!.pages).toHaveLength(20)
+    expect(result.refused).toEqual([
+      { name: 'p21.jpg', reason: 'A paper can have at most 20 pages.' },
+    ])
+  })
+
+  test('an unsupported file is refused with the Arca sentence', () => {
+    const doc = makeFile(
+      'notes.docx',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
+    const result = planPapers([doc])
+    expect(result.papers).toEqual([])
+    expect(result.refused).toEqual([
+      { name: 'notes.docx', reason: 'Arca can add photos and PDFs.' },
+    ])
+  })
+
+  test('photos totalling over 100 MB are refused with the 100 MB paper sentence', () => {
+    const photos = Array.from({ length: 5 }, (_, i) =>
+      makeFile(`big${i + 1}.jpg`, 'image/jpeg', 22 * MB),
+    )
+    const result = planPapers(photos)
+    expect(result.papers).toHaveLength(1)
+    expect(result.papers[0]!.pages).toHaveLength(4)
+    expect(result.refused).toEqual([
+      { name: 'big5.jpg', reason: 'That paper is too large. Papers can be up to 100 MB.' },
+    ])
+  })
+})
