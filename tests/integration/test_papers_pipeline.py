@@ -794,6 +794,37 @@ def test_sweep_between_put_and_commit_leaves_no_orphan_row_and_allows_resend(
     assert not (s.staging.root / cid).exists()
 
 
+def test_failure_after_staging_commit_keeps_the_paper_and_a_resend_finds_it(
+    make_pipeline: Callable[..., AppState], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from household_vault.intake import papers as papers_module
+
+    s = make_pipeline()
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    cid = uuid4()
+    real_state = papers_module.paper_state
+    calls = {"n": 0}
+
+    def fail_once(item: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("after commit")
+        return real_state(item)
+
+    monkeypatch.setattr(papers_module, "paper_state", fail_once)
+    with pytest.raises(RuntimeError):
+        s.papers.receive(cid, [("inv.jpg", invoice.data)], "dev-1")
+    assert (s.staging.root / str(cid)).is_dir()
+    with s.store.lock:
+        assert s.store.conn.execute("select count(*) from uploads").fetchone()[0] == 1
+
+    again = s.papers.receive(cid, [("inv.jpg", invoice.data)], "dev-1")
+    assert again.created is False
+    s.worker.drain()
+    assert len(s.store.documents_of_type(DocType.tax_invoice)) == 1
+    assert not (s.staging.root / str(cid)).exists()
+
+
 def test_lifespan_sweeps_staging_before_first_request(
     make_pipeline: Callable[..., AppState],
 ) -> None:

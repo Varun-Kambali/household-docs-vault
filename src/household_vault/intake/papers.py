@@ -227,6 +227,7 @@ class PaperIntake:
                 raise
 
             committed_item_id: int | None = None
+            staged = False
             try:
                 sha = document_key([data for _, data in typed])
                 original_name = _safe_name(pages[0][0], typed[0][0])
@@ -243,6 +244,7 @@ class PaperIntake:
                     )
                 committed_item_id = item.id
                 self.staging.commit(name)
+                staged = True
                 stored = self.store.item(item.id)
                 return PaperReceipt(
                     client_id=client_id,
@@ -257,6 +259,10 @@ class PaperIntake:
                     return existing
                 raise
             except BaseException:
+                # Once the folder is committed the paper is in: its row and folder stay, and a
+                # resend finds the row. Only a failure before that point is undone.
+                if staged:
+                    raise
                 self.staging.remove(f"{name}.partial")
                 if committed_item_id is not None:
                     with self.store.transaction():
