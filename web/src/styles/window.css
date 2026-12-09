@@ -480,7 +480,8 @@
     padding: 0 var(--space-3);
   }
 
-  .tool-history,
+  /* The history buttons and the search box are not rendered at this width: the bar's Search is
+   * the phone's search. */
   .tool-title {
     display: none;
   }
@@ -488,17 +489,6 @@
   .tool-button {
     width: var(--hit-target);
     height: var(--hit-target);
-  }
-
-  .tool-search {
-    flex: 1;
-    width: auto;
-    min-width: 0;
-    height: var(--hit-target);
-  }
-
-  .tool-search kbd {
-    display: none;
   }
 }
 

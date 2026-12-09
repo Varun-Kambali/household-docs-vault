@@ -167,12 +167,12 @@
     scroll-padding-block-end: calc(var(--phone-bar-height) + var(--safe-bottom) + var(--space-3));
   }
 
-  /* Back, at the left end of the toolbar. */
   /* The theme switch is the last thing in the toolbar and sits at its right end. */
   .toolbar > :last-child {
     margin-inline-start: auto;
   }
 
+  /* Back, at the left end of the toolbar. */
   .back-control {
     display: inline-flex;
     flex: none;
