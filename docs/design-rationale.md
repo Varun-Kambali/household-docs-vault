@@ -477,6 +477,47 @@ Activity used to be one row per event, newest first. With 56 papers over three d
 
 A cited line on a page image can be 4 px tall, so on a touch screen its button grows to 44 px around the line's centre, and the exact box is drawn by a separate mark. Where two cited lines sit close together in the same column, 44 px each would overlap and a later button would cover an earlier one. Each target therefore grows only as far as the midpoint between its centre and the centre of the nearest cited line above or below it that it overlaps sideways, so a tap goes to the line whose centre is nearest. It is worked out once per page from the boxes, not on the tap. A target squeezed under 44 px by a close neighbour is the WCAG 2.5.8 spacing case: the neighbours' targets are what keep it from being mis-tapped, and there is no way to give two lines 11 px apart 44 px each.
 
+### One design language: sheets (M4b)
+
+After using the redesigned screens side by side, four things stood out as unfinished:
+- **Text thrown on the screen with no clear edge:** the person page had no dividers between Needs attention, Insurance and Identity, and Signed-in devices was plain text with underlined Rename and Sign out links.
+- **Boxes inside boxes:** Home put raised ticket cards inside bordered columns, with frosted column heads inset inside those columns.
+- **Too many filled buttons:** several screens let secondary or row actions look as heavy as the main action, or left actions as underlined text links that looked like navigation.
+- **Repeated status words and round status marks:** rows repeated the same status text on every item, while 10 px status keys with a 6 px radius drew as circles instead of squares (contradicting the rule that round means a person only).
+
+**What each rule fixes and why:**
+- **Sheets:** every group is one `--color-raised` panel with a 1 px `--color-border`, `--radius-panel` and the shared `--shadow`. Its heading row spans edge to edge (icon tile, title, count at the inline end) above a 1 px hairline, and rows sit inside divided by 1 px hairlines with no box of their own. That replaces cards inside cards and unboxed lists with one container pattern across Home, Person, Area, Inbox and Devices.
+- **Icon tiles (28 px, `--radius-control`):** filled with `--color-<status>-soft` and `--color-<status>-ink`, sitting only in a sheet's heading row. Soft tiles anchor each group without shouting across the page.
+- **Squared status tags (`--radius-mark` 2 px) and status marks (10 px in `--radius-mark`):** a 2 px corner keeps status marks and tags visibly square so they never look like people (who stay round) or interactive controls (`--radius-control` 6 px). Tags use `--color-<status>-soft`, `--color-<status>-ink`, `--text-sm` and an icon before the words.
+- **Buttons, not links, for actions:** at most one filled primary button per screen (and on Home only inside an open ticket), secondary buttons for ordinary actions, and a quiet danger style (`--color-expired-soft` fill, `--color-expired-ink` text, normal control border) for Sign out and Discard. Underlined links stay links only when they go to a place (a paper, a person, an area).
+- **Tickets and layout:** Home uses native `<details>`/`<summary>` rows so each ticket starts as one scannable line and opens to show a small paper picture, the full sentence and its actions without repeating the summary, animating through `details::details-content` with `interpolate-size: allow-keywords` only when motion is allowed. Above `64rem`, Home places Needs your answer at about three fifths on the left and Due soon, Expired and Missing stacked on the right; Devices keeps a readable `40rem` measure on the Mac.
+
+**The two directions not taken:**
+- **Ledger and Line:** flat sections separated by thin horizontal lines without panels. It was calm, but too close to the ungrouped "no design language" look on the person page and Devices.
+- **Paper and Stub:** Coming up's ticket stub carried across the whole app. It had the most character, but thirteen amber stubs together read heavy and felt tight on a phone.
+- **Why Finder Sheet:** it gives every group a clear edge, carries across all screens without introducing per-screen inventions, and carries the lowest implementation risk.
+
+**Contrast check (light and dark tokens):**
+
+Computed from the token definitions in `web/src/styles/tokens.css` (alpha-compositing dark hairlines over `--color-raised` `#151A18`; target is 4.5:1 for text and 3:1 for standalone non-text boundaries):
+
+| Pair | Light ratio | Dark ratio | Pass or fail |
+|---|---|---|---|
+| `--color-answer-ink` on `--color-answer-soft` | 6.42:1 | 9.60:1 | Pass (4.5:1) |
+| `--color-due-ink` on `--color-due-soft` | 7.81:1 | 9.79:1 | Pass (4.5:1) |
+| `--color-expired-ink` on `--color-expired-soft` | 7.06:1 | 8.25:1 | Pass (4.5:1) |
+| `--color-missing-ink` on `--color-missing-soft` | 7.26:1 | 9.09:1 | Pass (4.5:1) |
+| `--color-done-ink` on `--color-done-soft` | 6.51:1 | 9.52:1 | Pass (4.5:1) |
+| `--color-answer-ink` on `--color-raised` | 7.19:1 | 11.08:1 | Pass (4.5:1) |
+| `--color-due-ink` on `--color-raised` | 9.29:1 | 11.13:1 | Pass (4.5:1) |
+| `--color-expired-ink` on `--color-raised` | 8.34:1 | 8.92:1 | Pass (4.5:1) |
+| `--color-missing-ink` on `--color-raised` | 8.32:1 | 10.51:1 | Pass (4.5:1) |
+| `--color-done-ink` on `--color-raised` | 7.55:1 | 11.03:1 | Pass (4.5:1) |
+| `--color-border` on `--color-raised` | 1.37:1 | 1.21:1 | Fail at 3:1 (rows also divided by spacing) |
+| `--color-line-strong` on `--color-raised` | 1.59:1 | 1.42:1 | Fail at 3:1 (decorative hairline only) |
+
+Every status text pair passes 4.5:1 in both themes (from 6.42:1 to 11.13:1). The hairlines (`--color-border` and `--color-line-strong`) are below 3:1 against `--color-raised`; inside a sheet, rows are also divided by padding and spacing, and the sheet itself carries `--shadow` and the surface contrast against `--color-bg`, so no token colour was changed.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
