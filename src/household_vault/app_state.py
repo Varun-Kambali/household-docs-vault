@@ -19,6 +19,8 @@ from household_vault.agent import Runner
 from household_vault.config import Settings
 from household_vault.db import Store, connect, migrate
 from household_vault.filing.filer import Filer
+from household_vault.intake.papers import PaperIntake
+from household_vault.intake.staging import Staging
 from household_vault.leakscan import install_log_redaction
 from household_vault.people import Household, load_household
 from household_vault.reading.engines import Engines, make_engines
@@ -71,6 +73,8 @@ class AppState:
     throttle: FailedSignIns
     tailnet_host: str | None  # this Mac's tailnet name; None: tailnet requests are refused
     serve: tailnet.ServeWatch  # the latest `tailscale serve` check; the worker refreshes it
+    staging: Staging
+    papers: PaperIntake
 
 
 def build_app_state(
@@ -128,6 +132,8 @@ def build_app_state(
     if ts_host is None and (tailscale_runner is not None or settings.reader == "mac"):
         # Looked up once, now. The real command runs only for the real reader or a given runner.
         ts_host = tailnet.tailnet_host(tailscale_runner or tailnet.run_tailscale, ts_cli)
+    staging = Staging.from_settings(settings)
+    papers = PaperIntake(store, staging, now)
     return AppState(
         settings,
         vault,
@@ -148,4 +154,6 @@ def build_app_state(
         FailedSignIns(now),
         ts_host,
         serve,
+        staging,
+        papers,
     )

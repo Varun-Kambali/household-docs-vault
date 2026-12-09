@@ -5,6 +5,7 @@ from __future__ import annotations
 import unicodedata
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from pydantic import (
     BaseModel,
@@ -18,6 +19,7 @@ from pydantic import (
 
 from household_vault.doctypes import Area, DocType
 from household_vault.filing.questions import AnswerKind
+from household_vault.intake.papers import PaperState
 from household_vault.search.dates import DateRange
 from household_vault.search.query import Query
 from household_vault.search.vocab import DateRole
@@ -445,3 +447,15 @@ class ChecklistOut(BaseModel):
 
 class SummarySettingsIO(Strict):
     window_days: Annotated[int, Field(ge=7, le=365)]
+
+
+# -- papers ------------------------------------------------------------------------------------
+
+
+class PaperOut(BaseModel):
+    client_id: UUID
+    item_id: int
+    state: PaperState
+    document_id: str | None = None
+    where: str | None = None
+    reason: str | None = None
