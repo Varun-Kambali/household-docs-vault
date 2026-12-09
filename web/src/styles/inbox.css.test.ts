@@ -28,9 +28,17 @@ test('timeline uses the line, status and chevron colours from tokens and keeps h
 })
 
 test('phone width keeps the timeline line and moves actions under the sentence left-aligned', () => {
-  const phone = /@media \(max-width:\s*47\.5rem\)\s*\{([\s\S]*?)\n\}/.exec(css)
+  const phone =
+    /@media \(max-width:\s*47\.5rem\), \(pointer: coarse\) and \(max-height: 32rem\)\s*\{([\s\S]*?)\n\}/.exec(
+      css,
+    )
   expect(phone).not.toBeNull()
   expect(phone![1]).toContain('.activity-actions')
   expect(phone![1]).toContain('justify-content: flex-start')
   expect(phone![1]).not.toMatch(/\.activity-timeline::before\s*\{[^}]*display:\s*none/)
+})
+
+test('the timeline takes its phone layout on a phone on its side too', () => {
+  expect(css).toContain('@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {')
+  expect(css).not.toMatch(/@media \(max-width: 47\.5rem\) \{/)
 })
