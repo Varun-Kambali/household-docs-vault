@@ -1,12 +1,37 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { PaperOut } from '../api/types.ts'
+import { App } from '../app/App.tsx'
+import { ReachContext, type Reach, type ReachState } from '../app/reach.ts'
+import { resetSession } from '../app/useSession.ts'
 import { stubApi } from '../test/api.ts'
 import { AddPage } from './AddPage.tsx'
 import { heldPapers, holdPaper, resetHeldStore } from './heldStore.ts'
 import { sendHeld } from './sender.ts'
+
+function reachValue(reach: Reach = 'ok'): ReachState {
+  return { reach, retry: () => undefined, onGood: () => () => undefined }
+}
+
+function renderAdd(props: { onChanged?: () => void } = {}, reach: Reach = 'ok') {
+  const view = render(
+    <ReachContext.Provider value={reachValue(reach)}>
+      <AddPage {...props} />
+    </ReachContext.Provider>,
+  )
+  return {
+    ...view,
+    setReach(next: Reach) {
+      view.rerender(
+        <ReachContext.Provider value={reachValue(next)}>
+          <AddPage {...props} />
+        </ReachContext.Provider>,
+      )
+    },
+  }
+}
 
 function makeFile(name: string, type: string, size = 4): File {
   return new File([new Uint8Array(size)], name, { type })
@@ -42,7 +67,7 @@ afterEach(() => {
 describe('AddPage', () => {
   test('Take a photo uses capture, Photos and Files use file inputs with accepted types', () => {
     stubApi((call) => (call.path === '/v1/papers/recent' ? { body: [] } : undefined))
-    const { container } = render(<AddPage />)
+    const { container } = renderAdd()
 
     expect(screen.getByRole('heading', { level: 1, name: 'Add' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'A paper' })).toBeChecked()
@@ -77,7 +102,7 @@ describe('AddPage', () => {
   test('Take a photo, Photos and Files buttons each click their matching file input', async () => {
     stubApi((call) => (call.path === '/v1/papers/recent' ? { body: [] } : undefined))
     const user = userEvent.setup({ applyAccept: false })
-    const { container } = render(<AddPage />)
+    const { container } = renderAdd()
 
     const takeInput = container.querySelector('input[capture="environment"]') as HTMLInputElement
     const photosInput = container.querySelector(
@@ -116,7 +141,7 @@ describe('AddPage', () => {
     )
     stubApi((call) => (call.path === '/v1/papers/recent' ? { body: [] } : undefined))
     const user = userEvent.setup({ applyAccept: false })
-    const { container } = render(<AddPage />)
+    const { container } = renderAdd()
 
     const a = makeFile('page-a.jpg', 'image/jpeg')
     const b = makeFile('page-b.jpg', 'image/jpeg')
@@ -148,7 +173,7 @@ describe('AddPage', () => {
     })
     const onChanged = vi.fn<() => void>()
     const user = userEvent.setup({ applyAccept: false })
-    const { container } = render(<AddPage onChanged={onChanged} />)
+    const { container } = renderAdd({ onChanged })
 
     const pdf1 = makeFile('one.pdf', 'application/pdf')
     const pdf2 = makeFile('two.pdf', 'application/pdf')
@@ -205,7 +230,7 @@ describe('AddPage', () => {
       return undefined
     })
     const user = userEvent.setup({ applyAccept: false })
-    const { container } = render(<AddPage />)
+    const { container } = renderAdd()
 
     await user.upload(
       container.querySelector(
@@ -261,19 +286,12 @@ describe('AddPage', () => {
   })
 
   test('A card shows a panel with Upload a card button, keeps A card on Cancel/Done, and handles Mac away cleanly', async () => {
-    let healthReject = false
-    let healthCalls = 0
     stubApi((call) => {
-      if (call.path === '/healthz') {
-        healthCalls += 1
-        if (healthReject) return Promise.reject(new TypeError('Failed to fetch')) as never
-        return { body: { status: 'ok', version: '0.1', reader: 'fake' } }
-      }
       if (call.path === '/v1/papers/recent') return { body: [] }
       return undefined
     })
     const user = userEvent.setup({ applyAccept: false })
-    render(<AddPage />)
+    const view = renderAdd()
 
     // Arrow key onto A card changes radio choice without opening any dialog (WCAG 3.2.2).
     const paperRadio = screen.getByRole('radio', { name: 'A paper' })
@@ -301,20 +319,14 @@ describe('AddPage', () => {
     // Mac goes away while CardUpload is open -> dialog closes, shows away sentence, no button.
     await user.click(screen.getByRole('button', { name: 'Upload a card' }))
     expect(screen.getByRole('dialog', { name: 'Upload a card' })).toBeInTheDocument()
-    const beforeDrop = healthCalls
-    healthReject = true
-    fireEvent(window, new Event('online'))
-    await vi.waitFor(() => expect(healthCalls).toBeGreaterThan(beforeDrop))
-    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    view.setReach('mac-away')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'A card' })).toBeChecked()
     expect(screen.getByText('A card needs the Mac. Try again when it is back.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Upload a card' })).not.toBeInTheDocument()
 
     // Mac comes back -> panel shows Upload a card again, dialog does NOT reopen by itself.
-    const beforeReturn = healthCalls
-    healthReject = false
-    fireEvent(window, new Event('online'))
-    await vi.waitFor(() => expect(healthCalls).toBeGreaterThan(beforeReturn))
+    view.setReach('ok')
     expect(await screen.findByRole('button', { name: 'Upload a card' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -322,12 +334,12 @@ describe('AddPage', () => {
   test('Recent shows loading, empty, error, and each paper state with .b.s actions', async () => {
     let reply: { status?: number; body?: unknown } | 'hang' = 'hang'
     stubApi((call) => (call.path === '/v1/papers/recent' ? reply : undefined))
-    const view = render(<AddPage />)
+    const view = renderAdd()
     expect(screen.getByText('Loading recent papers')).toBeInTheDocument()
     view.unmount()
 
     reply = { body: [] }
-    const emptyView = render(<AddPage />)
+    const emptyView = renderAdd()
     expect(await screen.findByText('Papers you add show here.')).toBeInTheDocument()
     emptyView.unmount()
 
@@ -358,7 +370,7 @@ describe('AddPage', () => {
     })
 
     const user = userEvent.setup({ applyAccept: false })
-    render(<AddPage />)
+    renderAdd()
     expect(await screen.findByText('scan-1.jpg')).toBeInTheDocument()
     expect(screen.getByText('Reading')).toBeInTheDocument()
 
@@ -404,7 +416,7 @@ describe('AddPage', () => {
       }
       return undefined
     })
-    render(<AddPage />)
+    renderAdd()
     expect(await screen.findByText('ollama-down.pdf')).toBeInTheDocument()
     expect(screen.getByText('Waiting')).toBeInTheDocument()
     expect(screen.queryByText('Reading')).not.toBeInTheDocument()
@@ -425,7 +437,7 @@ describe('AddPage', () => {
       return undefined
     })
     const user = userEvent.setup({ applyAccept: false })
-    const { container } = render(<AddPage />)
+    const { container } = renderAdd()
     const filesInput = container.querySelector(
       'input[accept="application/pdf,image/*,.heic,.heif"]',
     ) as HTMLInputElement
@@ -478,7 +490,7 @@ describe('AddPage', () => {
       return undefined
     })
 
-    const firstView = render(<AddPage />)
+    const firstView = renderAdd()
     expect(await screen.findByText('older.pdf')).toBeInTheDocument()
     const rows = screen.getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent('sending.jpg')
@@ -529,7 +541,7 @@ describe('AddPage', () => {
       return request as unknown as IDBOpenDBRequest
     })
     const user = userEvent.setup({ applyAccept: false })
-    const { container } = render(<AddPage />)
+    const { container } = renderAdd()
     await user.upload(
       container.querySelector('input[accept="image/*,.heic,.heif"]') as HTMLInputElement,
       [makeFile('full.jpg', 'image/jpeg')],
@@ -561,7 +573,7 @@ describe('AddPage', () => {
     })
 
     const user = userEvent.setup({ applyAccept: false })
-    const { container } = render(<AddPage />)
+    const { container } = renderAdd()
     await screen.findByText('Papers you add show here.')
     resetHeldStore()
     const openSpy = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
@@ -617,7 +629,7 @@ describe('AddPage', () => {
     })
     const onChanged = vi.fn<() => void>()
     const user = userEvent.setup({ applyAccept: false })
-    render(<AddPage onChanged={onChanged} />)
+    renderAdd({ onChanged })
     await screen.findByText('Papers you add show here.')
     expect(recentReads).toBe(1)
 
@@ -683,7 +695,7 @@ describe('AddPage', () => {
     })
     const onChanged = vi.fn<() => void>()
     const user = userEvent.setup({ applyAccept: false })
-    render(<AddPage onChanged={onChanged} />)
+    renderAdd({ onChanged })
     expect(await screen.findByText('Waiting for the secrets file')).toBeInTheDocument()
     expect(recentReads).toBe(1)
 
@@ -713,7 +725,29 @@ describe('AddPage', () => {
       }
       return undefined
     })
-    render(<AddPage />)
+    renderAdd()
     expect(await screen.findByRole('alert')).toHaveTextContent('This could not be read.')
+  })
+
+  test('AddPage starts no reach probe of its own', async () => {
+    resetSession()
+    window.history.replaceState(null, '', '/add')
+    let healthCalls = 0
+    stubApi((call) => {
+      if (call.path === '/healthz') {
+        healthCalls += 1
+        return { body: { status: 'ok', version: '0.1', reader: 'fake' } }
+      }
+      if (call.path === '/v1/papers/recent') return { body: [] }
+      if (call.path === '/v1/session') return { body: { kind: 'tailnet' } }
+      return { body: [] }
+    })
+    render(<App />)
+    await screen.findByRole('heading', { level: 1, name: 'Add' })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(healthCalls).toBe(1)
+    resetSession()
   })
 })

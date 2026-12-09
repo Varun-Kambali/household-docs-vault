@@ -44,6 +44,11 @@ const SCREENS: { file: string; roots: string[]; why?: string }[] = [
     roots: ['.check-areas', '.check-area', '.dialog:has(.check-form)'],
     why: 'the checklist dialog',
   },
+  {
+    file: 'card-upload.css',
+    roots: ['.card-file-choice', '.card-file-name'],
+    why: 'the card upload dialog, opened from Inbox or Add',
+  },
 ]
 
 describe('a screen stylesheet only names its own root', () => {
