@@ -1,3 +1,6 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -44,6 +47,42 @@ describe('the bottom bar', () => {
   test('a screen that is none of the five marks none of them', () => {
     mount({ route: { name: 'inbox' } })
     expect(screen.queryByRole('link', { current: 'page' })).not.toBeInTheDocument()
+  })
+
+  test('the current place is marked by a box around its icon, and aria-current', () => {
+    mount({ route: { name: 'add' } })
+    const bar = screen.getByRole('navigation', { name: 'Main' })
+    const current = within(bar).getByRole('link', { current: 'page' })
+    expect(current).toHaveAttribute('data-current', 'true')
+    const iconBox = current.querySelector('.bar-icon')
+    expect(iconBox).not.toBeNull()
+    expect(iconBox!.querySelector('svg.ic')).not.toBeNull()
+    const phoneCss = readFileSync(join(import.meta.dirname, '../styles/phone.css'), 'utf8')
+    expect(phoneCss).toMatch(
+      /\.bar-place\[data-current='true'\]\s+\.bar-icon\s*\{[^}]*background:\s*var\(--color-brand-soft\)/,
+    )
+    expect(phoneCss).not.toMatch(/\.bar-place\[data-current='true'\]\s*\{[^}]*background:/)
+  })
+
+  test('the label of the current place sits below its box', () => {
+    mount({ route: { name: 'search', q: '' } })
+    const bar = screen.getByRole('navigation', { name: 'Main' })
+    const current = within(bar).getByRole('link', { current: 'page' })
+    const iconBox = current.querySelector('.bar-icon')
+    const word = current.querySelector('.bar-word')
+    expect(iconBox).not.toBeNull()
+    expect(word).not.toBeNull()
+    expect(word).toHaveTextContent('Search')
+    // Structure: the box wraps only .bar-icon, and the label sits below it outside the box.
+    expect(iconBox).not.toContainElement(word as HTMLElement)
+    expect(iconBox!.nextElementSibling).toBe(word)
+    expect(current.children[0]).toBe(iconBox)
+    expect(current.children[1]).toBe(word)
+    const phoneCss = readFileSync(join(import.meta.dirname, '../styles/phone.css'), 'utf8')
+    expect(phoneCss).toMatch(/\.bar-place\s*\{[^}]*flex-direction:\s*column/)
+    expect(phoneCss).toMatch(
+      /\.bar-icon\s*\{[^}]*width:\s*var\(--bar-box-width\)[^}]*height:\s*var\(--space-6\)/,
+    )
   })
 
   test('Search is a link to /search', async () => {

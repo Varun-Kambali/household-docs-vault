@@ -1,0 +1,27 @@
+/* The card upload dialog: file-choice rows shared by Inbox and Add. Every value is a token. */
+
+.card-file-choice {
+  /* Anchors the visually hidden input, so it stays beside its button. */
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.card-file-choice .button {
+  max-width: 100%;
+}
+
+.card-file-choice:has(input:focus-visible) .button {
+  outline: var(--outline-width) solid var(--color-focus);
+  outline-offset: var(--outline-offset);
+}
+
+.card-file-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
+}

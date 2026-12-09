@@ -1,7 +1,7 @@
 // The bar docked to the bottom of a phone: the five places the phone is for. Home, Search, Add and
-// Coming up are links; Menu opens the sheet that holds everything else. The place the person is on
-// sits in a soft box with its word in weight 600, and carries aria-current, so the colour is not
-// the only sign. The bar hides while the on-screen keyboard is up.
+// Coming up are links; Menu opens the sheet that holds everything else. For the current place, a
+// soft box wraps only the icon, its word sits below in weight 600, and it carries aria-current,
+// so the colour is not the only sign. The bar hides while the on-screen keyboard is up.
 import { HeldLine } from '../add/HeldLine.tsx'
 import { heldWaiting } from '../add/heldStore.ts'
 import { go } from '../home/go.ts'

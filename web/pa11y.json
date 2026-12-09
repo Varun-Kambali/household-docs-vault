@@ -573,7 +573,7 @@
         "wait for element #main h1 to be visible",
         "wait for element .activity-paper to be visible",
         "click element .inbox-tools .button:nth-child(1)",
-        "wait for element dialog[open] input to be visible"
+        "wait for element dialog[open] .card-file-choice .button to be visible"
       ]
     },
     {
@@ -641,7 +641,7 @@
         "wait for element #main h1 to be visible",
         "wait for element .activity-paper to be visible",
         "click element .inbox-tools .button:nth-child(1)",
-        "wait for element dialog[open] input to be visible"
+        "wait for element dialog[open] .card-file-choice .button to be visible"
       ]
     },
     {
