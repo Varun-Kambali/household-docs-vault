@@ -22,20 +22,24 @@ function block(head: string): string {
 }
 
 test("the chevron's 44 px hit area is for phones only, so it cannot cover a long name", () => {
-  const phone = block('@media (max-width: 47.5rem)')
+  const phone = block('@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem)')
   expect(phone).toContain('.chev::before')
   expect(css.replace(phone, '')).not.toContain('.chev::before')
 })
 
 test('the pin button is in view without hover on a touch screen or a phone', () => {
-  const touch = block('@media (hover: none), (max-width: 47.5rem)')
+  const touch = block(
+    '@media (hover: none), (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem)',
+  )
   expect(touch).toMatch(/\.pin\s*\{[^}]*opacity:\s*1/)
   expect(touch).toMatch(/\.pin\s*\{[^}]*width:\s*var\(--hit-target\)/)
   expect(css.replace(touch, '')).toMatch(/\.pin\s*\{[^}]*opacity:\s*0/)
 })
 
 test('on a touch screen every row ends where a pin row does, so the counts share one edge', () => {
-  const touch = block('@media (hover: none), (max-width: 47.5rem)')
+  const touch = block(
+    '@media (hover: none), (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem)',
+  )
   // A pin row pads its end by the pin's column; a row without a pin (a place, a sub area, the
   // fold) gets the same space, so its count and the glide's width do not move.
   expect(touch).toMatch(/\.pin-row\s*\{[^}]*padding-inline-end:\s*var\(--hit-target\)/)
@@ -47,4 +51,11 @@ test('on a touch screen every row ends where a pin row does, so the counts share
 
 test('the toolbar floats: its sticky top is the same gap as its margin, so it stays an island', () => {
   expect(block('.toolbar {')).toMatch(/position: sticky;\s*inset-block-start: var\(--space-2\)/)
+})
+
+test('the phone top bar keeps clear of the notch and the camera cut-out on its sides', () => {
+  const phone = block('@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem)')
+  const bar = /\.toolbar\s*\{[^}]*\}/.exec(phone)?.[0] ?? ''
+  expect(bar).toContain('var(--safe-left)')
+  expect(bar).toContain('var(--safe-right)')
 })

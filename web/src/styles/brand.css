@@ -87,7 +87,7 @@
 }
 
 /* Like the rest of the toolbar: 32 px on a wide screen, 44 px on a phone. */
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .theme-switch {
     width: var(--hit-target);
     height: var(--hit-target);

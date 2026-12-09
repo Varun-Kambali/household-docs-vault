@@ -78,7 +78,7 @@
   border: 0;
 }
 
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   /* The bar: solid, docked, a hairline above it. No shadow, glass or corners. */
   .bottom-bar {
     position: fixed;

@@ -1,6 +1,14 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { ApiError, SignInNeeded, api, onSignInNeeded, superseding } from './client.ts'
+import {
+  ApiError,
+  SignInNeeded,
+  api,
+  holdUntilSessionKnown,
+  onSignInNeeded,
+  releaseHeldRequests,
+  superseding,
+} from './client.ts'
 
 function reply(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -206,4 +214,98 @@ describe('a refusal that asks for a sign-in', () => {
     const error = await failure(api('/v1/session', { method: 'POST', body: '{}' }))
     expect(error.retryAfter).toBe(7)
   })
+})
+
+describe('requests held until the session is known', () => {
+  beforeEach(() => {
+    // A phone's page: the tailnet name, not a loopback one.
+    vi.stubGlobal('location', new URL('https://vault.test.ts.net/'))
+  })
+  afterEach(() => {
+    releaseHeldRequests()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  function answering() {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(reply(200, [])),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  test('a data request waits for the answer, then goes', async () => {
+    const fetchMock = answering()
+    let open!: (go: boolean) => void
+    holdUntilSessionKnown(new Promise<boolean>((resolve) => (open = resolve)))
+    const pending = api<unknown[]>('/v1/people')
+    await Promise.resolve()
+    expect(fetchMock).not.toHaveBeenCalled()
+    open(true)
+    await expect(pending).resolves.toEqual([])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('when the answer is sign in, a held request is refused and never sent', async () => {
+    const fetchMock = answering()
+    const heard = vi.fn<() => void>()
+    const stop = onSignInNeeded(heard)
+    holdUntilSessionKnown(Promise.resolve(false))
+    await expect(api('/v1/people')).rejects.toBeInstanceOf(SignInNeeded)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(heard).toHaveBeenCalled()
+    stop()
+  })
+
+  test('the session question itself is never held', async () => {
+    const fetchMock = answering()
+    holdUntilSessionKnown(new Promise<boolean>(() => undefined))
+    await api('/v1/session')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('an answer that never comes opens the gate after 8 seconds', async () => {
+    vi.useFakeTimers()
+    const fetchMock = answering()
+    holdUntilSessionKnown(new Promise<boolean>(() => undefined))
+    const pending = api<unknown[]>('/v1/people')
+    await vi.advanceTimersByTimeAsync(7_900)
+    expect(fetchMock).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(200)
+    await expect(pending).resolves.toEqual([])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('a held request whose signal aborts leaves the queue at once', async () => {
+    const fetchMock = answering()
+    holdUntilSessionKnown(new Promise<boolean>(() => undefined))
+    const controller = new AbortController()
+    const pending = api('/v1/people', { signal: controller.signal })
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('a request already aborted is never held or sent', async () => {
+    const fetchMock = answering()
+    holdUntilSessionKnown(new Promise<boolean>(() => undefined))
+    const controller = new AbortController()
+    controller.abort()
+    await expect(api('/v1/people', { signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test.each(['127.0.0.1', 'localhost', '[::1]'])(
+    'a page on %s (the Mac) is never held',
+    async (host) => {
+      vi.stubGlobal('location', new URL(`http://${host}:8710/`))
+      const fetchMock = answering()
+      holdUntilSessionKnown(new Promise<boolean>(() => undefined))
+      await api('/v1/people')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    },
+  )
 })

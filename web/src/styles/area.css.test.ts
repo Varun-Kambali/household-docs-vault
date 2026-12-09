@@ -61,7 +61,7 @@ test('the reminder line may wrap on this page, so a narrow card never cuts the d
 
 test('on a wide screen the Who and When pair adds no box; on a phone it is a row for each, scrolling inside itself', () => {
   // The phone queries are the blocks that open with this line; everything outside them is wide.
-  const query = '@media (max-width: 47.5rem) {'
+  const query = '@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {'
   const phones: string[] = []
   let wide = css
   for (let at = css.indexOf(query); at >= 0; at = css.indexOf(query, at + 1)) {

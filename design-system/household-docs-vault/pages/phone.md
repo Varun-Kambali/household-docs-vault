@@ -1,6 +1,6 @@
 # Phone screens (overrides MASTER.md where they differ)
 
-Applies at the phone width (`max-width: 47.5rem`). Chosen on 2026-12-08 from four directions; the reasons are in `docs/design-rationale.md`, "The phone shell (M4b)". Build only from the tokens in MASTER.md. The phone adds no colour, type size or font.
+Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with little height (`(pointer: coarse) and (max-height: 32rem)`, a phone on its side, Ruling R47). Chosen on 2026-12-08 from four directions; the reasons are in `docs/design-rationale.md`, "The phone shell (M4b)". Build only from the tokens in MASTER.md. The phone adds no colour, type size or font.
 
 **One job:** the phone is for three things: look something up, add a paper, and see what is coming up. Every phone screen keeps those three one tap away.
 

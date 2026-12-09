@@ -328,11 +328,14 @@
 }
 
 /* On a phone the body is 16 px, so a field never makes iOS zoom in on focus. */
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   :root {
     --text-body: 1rem;
     --text-title: 1.75rem;
     --text-hello: 2.25rem;
+    /* The phone's top bar is docked to the edge (window.css), so it ends at its own height with no
+       gap above it: anything that sticks or scrolls below it uses this. */
+    --toolbar-bottom: var(--toolbar-height);
   }
 }
 

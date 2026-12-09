@@ -96,7 +96,7 @@ h1:focus-visible {
 }
 
 /* A text field is at least 16 px on a phone: iOS zooms in on a smaller one when it takes focus. */
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   input:not([type='checkbox']):not([type='radio']):not([type='file']),
   select,
   textarea {

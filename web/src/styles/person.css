@@ -29,7 +29,7 @@
 }
 
 /* On a phone the header face grows for the finger. */
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .av-header {
     width: var(--size-face-phone);
     height: var(--size-face-phone);

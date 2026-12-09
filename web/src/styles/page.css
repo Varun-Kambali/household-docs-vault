@@ -1,5 +1,5 @@
 /* A page drawn as an image with its outlines on top. The search answer and the viewer both use it,
-   so its rules start at its own two names. Every value is a token. */
+   so its rules start at its own names (.page-frame, .outline, .outline-mark). Every value is a token. */
 
 .page-frame {
   position: relative;
@@ -17,6 +17,10 @@
 
 .outline {
   position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  height: var(--h);
   padding: 0;
   background: var(--color-cite-fill);
   border: 0;
@@ -32,4 +36,50 @@
   outline-color: var(--color-focus-on-page);
   box-shadow: 0 0 0 calc(var(--outline-offset) + var(--outline-width-strong))
     var(--color-focus-on-page);
+}
+
+/* The exact box of a line, drawn apart from its button. Only a touch screen needs it: there the
+   button is a larger target and its own box is not drawn. */
+.outline-mark {
+  display: none;
+}
+
+/* Fills the frame without being seen: its size is the frame's, and its padding carries the
+   --hit-target token into the script as a number of px. */
+.outline-probe {
+  position: absolute;
+  inset: 0;
+  padding-block-start: var(--hit-target);
+  box-sizing: border-box;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+@media (pointer: coarse) {
+  .outline-mark {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    display: block;
+    width: var(--w);
+    height: var(--h);
+    background: var(--color-cite-fill);
+    outline: var(--outline-width) solid var(--color-cite);
+    outline-offset: var(--outline-offset);
+    pointer-events: none;
+  }
+
+  /* A line is a few pixels tall on a phone: the button is a 44 px target, and where cited lines sit
+     close together it stops at the midpoint to its neighbours (hitBoxes.ts, Ruling R49). The
+     --hx.. values are in px from the frame's corner; before they are measured, the target is
+     centred on the line with no clamp. */
+  .outline {
+    left: var(--hx, var(--cx));
+    top: var(--hy, var(--cy));
+    width: var(--hw, max(var(--w), var(--hit-target)));
+    height: var(--hh, max(var(--h), var(--hit-target)));
+    translate: var(--shift, -50% -50%);
+    background: none;
+    outline: none;
+  }
 }
