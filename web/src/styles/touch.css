@@ -22,6 +22,22 @@
     min-height: var(--hit-target);
   }
 
+  /* A button inside a sentence (Change under Coming up's title, Remove in the search sentence, Show
+     on a masked value) is still a 44 px target, but its padding is cancelled by an equal negative
+     margin, so the sentence's line keeps the height of its text. The target overlaps the lines
+     above and below; those have no controls of their own at that spot. */
+  .coming-page .coming-lead .link-button,
+  .sentence-line .link-button,
+  .masked .link-button {
+    display: inline-block;
+    min-width: 0;
+    min-height: 0;
+    padding-block: calc((var(--hit-target) - 1lh) / 2);
+    padding-inline: var(--space-2);
+    margin-block: calc((1lh - var(--hit-target)) / 2);
+    margin-inline: 0 calc(var(--space-2) * -1);
+  }
+
   /* A ticket's title is its link, and it is the whole line, not a link inside a sentence. */
   .home .tk .ti a {
     display: inline-flex;

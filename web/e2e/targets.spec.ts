@@ -61,6 +61,27 @@ async function small(page: Page, within = 'body'): Promise<string[]> {
   )
 }
 
+// A button inside a sentence is a 44 px target, but its padding is cancelled by an equal negative
+// margin, so the sentence's line keeps the height of its text. Returns the ones that grew a line.
+async function linesThatGrew(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '.coming-lead .link-button, .sentence-line .link-button, .masked .link-button',
+      ),
+    )
+      .filter((el) => el.getClientRects().length > 0)
+      .map((el) => {
+        const style = getComputedStyle(el)
+        const line = parseFloat(getComputedStyle(el.parentElement!).lineHeight)
+        const margin = parseFloat(style.marginTop) + parseFloat(style.marginBottom)
+        return { name: (el.textContent ?? '').trim(), box: el.offsetHeight + margin, line }
+      })
+      .filter(({ box, line }) => box > line + 1)
+      .map(({ name, box, line }) => `"${name}" takes ${box}px of a ${line}px line`),
+  )
+}
+
 async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(900)
 }
@@ -84,6 +105,7 @@ for (const [name, path] of PAGES) {
     await expect(page.locator('#main h1, main h1').first()).toBeVisible()
     await settle(page)
     expect(await small(page)).toEqual([])
+    expect(await linesThatGrew(page)).toEqual([])
   })
 }
 
@@ -150,4 +172,29 @@ test('a lone cited line is a 44 px target, and close ones share the space withou
       const down = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)
       expect(across > 0.5 && down > 0.5).toBe(false)
     }
+})
+
+test('Search with a place in its sentence: Remove is a 44 px target and keeps the line', async ({
+  page,
+}) => {
+  // The recorded list, with a place added to its sentence as the API does for a place filter.
+  await page.route('**/v1/search/list', async (route) => {
+    const reply = await route.fetch()
+    const body = (await reply.json()) as { sentence: { parts: object[] } }
+    body.sentence.parts.push({ slot: 'place', text: 'Mysuru', value: 'Mysuru', options: [] })
+    await route.fulfill({ response: reply, json: body })
+  })
+  await page.goto('/search?areas=insurance&place=Mysuru')
+  const remove = page.getByRole('button', { name: 'Remove the place Mysuru' })
+  await expect(remove).toBeVisible()
+  expect(await small(page)).toEqual([])
+  expect(await linesThatGrew(page)).toEqual([])
+  const box = (await remove.boundingBox())!
+  expect(box.height).toBeGreaterThanOrEqual(43.5)
+  expect(box.width).toBeGreaterThanOrEqual(43.5)
+})
+
+test('Coming up: Change is on the page the check reads', async ({ page }) => {
+  await page.goto('/coming-up')
+  await expect(page.locator('.coming-lead .link-button')).toHaveCount(1)
 })
