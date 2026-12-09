@@ -384,12 +384,15 @@ describe('the view', () => {
 })
 
 describe('the details pane on a wide screen', () => {
-  test('is labelled and says how to choose until a paper is chosen', async () => {
+  test('is labelled and says how to choose until a paper is chosen, with a document glyph', async () => {
     wide()
     show()
     await screen.findByRole('list', { name: 'Documents' })
     const pane = screen.getByRole('complementary', { name: 'Details' })
+    expect(pane).toHaveClass('area-pane-empty')
     expect(pane).toHaveTextContent('Choose a paper to see its details.')
+    const empty = pane.querySelector('.pane-empty')!
+    expect(empty.querySelector('svg.ic')).toHaveAttribute('aria-hidden', 'true')
   })
 
   test('choosing a row fills it: first page, key fields with their lines, Open, Remind me', async () => {

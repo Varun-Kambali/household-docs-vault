@@ -59,3 +59,13 @@ test('the phone top bar keeps clear of the notch and the camera cut-out on its s
   expect(bar).toContain('var(--safe-left)')
   expect(bar).toContain('var(--safe-right)')
 })
+
+test('the floating toolbar covers the 8 px band above it with the page background on desktop only', () => {
+  const band = block('.toolbar::before {')
+  expect(band).toContain('inset-block-start: calc(var(--space-2) * -1)')
+  expect(band).toContain('inset-inline: calc(var(--space-3) * -1)')
+  expect(band).toContain('height: var(--space-2)')
+  expect(band).toContain('background: var(--color-bg)')
+  const phone = block('@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem)')
+  expect(phone).toMatch(/\.toolbar::before\s*\{[^}]*content:\s*none/)
+})

@@ -457,6 +457,22 @@ I chose the docked tab bar, with two parts from the ledger strip: its compact pa
 - The code scan found no blockers.
 - Left for later: between 760 and 1024 px wide, a phone on its side, the Home band runs 8 px past the window. It was like that before the bar.
 
+### The Activity timeline (M4b)
+
+Activity used to be one row per event, newest first. With 56 papers over three days that was 224 rows, and the question it has to answer ("what happened, and does anything need me?") was lost in the scroll. It is now a vertical line of days, newest first. Each day says how many papers it touched; today is open, and any other day opens with a click.
+
+**One row per paper, not per event.** A paper's story is Found, Read, Checked, then Filed or a question. Showing each step as its own row is what made the list four times longer than the number of papers. An open day lists each paper once, with its last step: the status icon, the sentence, where the file went, and its actions in one aligned column. The earlier steps fold under a quiet "3 earlier steps" for when I want to see how a paper got there.
+
+**The day's counts.** The papers count is always there. "Need you" and "failed" show only when they are not zero, and they count each paper's state now, not when it happened. So a day's mark clears once I answer its question, and an old day does not stay amber forever.
+
+**Colour on the line.** A plain day is a small muted point. A day with a question has a hollow amber point; a day with a failure has a hollow red one. Colour shows only where it means something, so scanning the line shows which dates need a look without opening them. Hollow keeps the point quiet next to the filled status icons in the rows.
+
+**Why not other groupings:** grouping a day by outcome (Filed, Needs you) splits one paper's story across headings; grouping by person counts a shared paper twice; one lane per paper, like a git graph, is busy for a screen that should be calm.
+
+**Phone:** the same line, narrower. Each paper stacks into one column (time and step, then the sentence, then the actions), the layout also applies to a phone on its side, and on a touch screen the day buttons, the earlier-steps toggle and the actions are at least the touch-target height.
+
+**Open for the design pass:** the rule says round marks mean a person and square marks a status, but a 10 px mark with a 6 px corner draws as a circle, so the summary key on Home and these day points are round in practice. Either a small-corner token for status squares or a note in the rule settles it.
+
 ### Touch targets for cited lines (phone bug fixes)
 
 A cited line on a page image can be 4 px tall, so on a touch screen its button grows to 44 px around the line's centre, and the exact box is drawn by a separate mark. Where two cited lines sit close together in the same column, 44 px each would overlap and a later button would cover an earlier one. Each target therefore grows only as far as the midpoint between its centre and the centre of the nearest cited line above or below it that it overlaps sideways, so a tap goes to the line whose centre is nearest. It is worked out once per page from the boxes, not on the tap. A target squeezed under 44 px by a close neighbour is the WCAG 2.5.8 spacing case: the neighbours' targets are what keep it from being mis-tapped, and there is no way to give two lines 11 px apart 44 px each.

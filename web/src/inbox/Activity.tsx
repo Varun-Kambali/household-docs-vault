@@ -1,16 +1,25 @@
-// What the app did, newest first: the time, the step, the sentence and the file. The newest entry
-// of a file carries what can be done with it now (the actions the API lists for it).
-import { useState } from 'react'
+// The Inbox Activity timeline: newest day first, each day a point on a vertical line that opens
+// into one row per paper. Earlier steps on the same paper collapse under the row's sentence.
+import { useId, useState } from 'react'
 
 import { api } from '../api/client.ts'
-import type { ActivityOut } from '../api/types.ts'
+import type { ActivityDayOut, ActivityOut } from '../api/types.ts'
+import { Icon } from '../app/icons.tsx'
 import { navigate } from '../app/location.ts'
 import { Region } from '../app/Region.tsx'
 import { hrefFor } from '../app/route.ts'
-import { dayKey, formatClock, formatDay, stepLabel } from './steps.ts'
-import { useActivity } from './useActivity.ts'
+import { StatusIcon } from '../common/StatusIcon.tsx'
+import { useToday } from '../common/useToday.ts'
+import { formatClock, formatTimelineDay, stepLabel, stepStatus } from './steps.ts'
+import { useActivity, type DayEntries } from './useActivity.ts'
 
 const ANSWERS = ['answer', 'unlock', 'discard', 'keep_both']
+
+type PaperGroup = {
+  key: string
+  last: ActivityOut
+  earlier: ActivityOut[]
+}
 
 export function Activity({
   version,
@@ -22,7 +31,8 @@ export function Activity({
   // Show a file that still waits for an answer in the list above.
   onShow: (itemId: number) => void
 }) {
-  const { entries, error, hasMore, more } = useActivity(version)
+  const today = useToday()
+  const { days, error, hasMore, openDays, dayEntries, toggleDay, more } = useActivity(version)
   const [refusal, setRefusal] = useState<string | null>(null)
 
   async function post(path: string): Promise<void> {
@@ -36,18 +46,18 @@ export function Activity({
   }
 
   const state =
-    error !== null && entries === null
+    error !== null && days === null
       ? 'error'
-      : entries === null
+      : days === null
         ? 'loading'
-        : entries.length === 0
+        : days.length === 0
           ? 'empty'
           : 'full'
 
   return (
     <section aria-labelledby="activity-title" className="inbox-section">
       <h2 id="activity-title">Activity</h2>
-      {(refusal ?? (entries !== null ? error : null)) !== null && (
+      {(refusal ?? (days !== null ? error : null)) !== null && (
         <p className="region-error" role="alert">
           {refusal ?? error}
         </p>
@@ -58,20 +68,24 @@ export function Activity({
         empty="Nothing has happened yet."
         error={error ?? undefined}
       >
-        {byDay(entries ?? []).map(({ key, day, items }) => (
-          <div key={key} className="activity-day">
-            <h3 id={`activity-${key}`}>{day}</h3>
-            <ul className="activity" aria-labelledby={`activity-${key}`}>
-              {items.map((entry) => (
-                <Row key={entry.id} entry={entry} post={post} onShow={onShow} />
-              ))}
-            </ul>
-          </div>
-        ))}
+        <div className="activity-timeline">
+          {(days ?? []).map((day) => (
+            <DaySection
+              key={day.day}
+              day={day}
+              today={today}
+              open={openDays.has(day.day)}
+              data={dayEntries.get(day.day)}
+              onToggle={() => toggleDay(day.day)}
+              post={post}
+              onShow={onShow}
+            />
+          ))}
+        </div>
         {hasMore && (
           <p className="actions">
             <button type="button" className="button" onClick={more}>
-              Show older
+              Show older days
             </button>
           </p>
         )}
@@ -80,45 +94,182 @@ export function Activity({
   )
 }
 
-// Newest first, as the log is; a new heading starts where the day changes.
-function byDay(entries: ActivityOut[]): { key: string; day: string; items: ActivityOut[] }[] {
-  const groups: { key: string; day: string; items: ActivityOut[] }[] = []
-  for (const entry of entries) {
-    const key = dayKey(entry.time)
-    const last = groups.at(-1)
-    if (last?.key === key) last.items.push(entry)
-    else groups.push({ key, day: formatDay(entry.time), items: [entry] })
+function DaySection({
+  day,
+  today,
+  open,
+  data,
+  onToggle,
+  post,
+  onShow,
+}: {
+  day: ActivityDayOut
+  today: string
+  open: boolean
+  data: DayEntries | undefined
+  onToggle: () => void
+  post: (path: string) => Promise<void>
+  onShow: (itemId: number) => void
+}) {
+  const label = formatTimelineDay(day.day, today)
+  const panelId = `activity-day-${day.day}`
+  const pointState = day.problems > 0 ? 'problem' : day.needs_you > 0 ? 'answer' : 'settled'
+
+  const entries = data?.entries ?? null
+  const dayError = data?.error ?? null
+  const regionState =
+    dayError !== null && entries === null
+      ? 'error'
+      : entries === null
+        ? 'loading'
+        : entries.length === 0
+          ? 'empty'
+          : 'full'
+
+  return (
+    <div className="timeline-day" data-day={day.day}>
+      <span className="timeline-point" data-state={pointState} aria-hidden="true" />
+      <h3 className="timeline-day-head">
+        <button
+          type="button"
+          className="timeline-day-button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={onToggle}
+        >
+          <span className="timeline-day-main">
+            <span className="timeline-day-label">{label}</span>
+            <span className="timeline-day-counts">
+              <span className="timeline-count-papers">
+                {day.papers === 1 ? '1 paper' : `${day.papers} papers`}
+              </span>
+              {day.needs_you > 0 && (
+                <span className="timeline-count-answer">
+                  {day.needs_you === 1 ? '1 needs you' : `${day.needs_you} need you`}
+                </span>
+              )}
+              {day.problems > 0 && (
+                <span className="timeline-count-problem">
+                  {day.problems === 1 ? '1 problem' : `${day.problems} problems`}
+                </span>
+              )}
+            </span>
+          </span>
+          <span className="timeline-day-chev" aria-hidden="true">
+            <Icon name="chev" />
+          </span>
+        </button>
+      </h3>
+      {open && (
+        <div id={panelId} className="timeline-day-panel">
+          <Region
+            state={regionState}
+            what="this day's activity"
+            empty="Nothing happened on this day."
+            error={dayError ?? undefined}
+          >
+            <ul className="activity-papers" aria-label={`Papers on ${label}`}>
+              {groupPapers(entries ?? []).map((group) => (
+                <PaperRow key={group.key} group={group} post={post} onShow={onShow} />
+              ))}
+            </ul>
+          </Region>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function timeMs(iso: string): number {
+  const ms = Date.parse(iso)
+  return Number.isNaN(ms) ? 0 : ms
+}
+
+function groupPapers(entries: ActivityOut[]): PaperGroup[] {
+  const ordered = [...entries].sort((a, b) => timeMs(b.time) - timeMs(a.time) || b.id - a.id)
+  const groups: PaperGroup[] = []
+  const byItem = new Map<number, PaperGroup>()
+  for (const entry of ordered) {
+    if (entry.item_id === null) {
+      groups.push({ key: `event-${entry.id}`, last: entry, earlier: [] })
+      continue
+    }
+    const existing = byItem.get(entry.item_id)
+    if (existing !== undefined) {
+      existing.earlier.push(entry)
+    } else {
+      const group: PaperGroup = { key: `item-${entry.item_id}`, last: entry, earlier: [] }
+      byItem.set(entry.item_id, group)
+      groups.push(group)
+    }
   }
   return groups
 }
 
-function Row({
-  entry,
+function PaperRow({
+  group,
   post,
   onShow,
 }: {
-  entry: ActivityOut
+  group: PaperGroup
   post: (path: string) => Promise<void>
   onShow: (itemId: number) => void
 }) {
-  const { actions, item_id: itemId, document_id: documentId } = entry
+  const [stepsOpen, setStepsOpen] = useState(false)
+  const stepsId = useId()
+  const { last, earlier } = group
+  const { actions, item_id: itemId, document_id: documentId } = last
   const open = actions.includes('open') && itemId !== null
   const doc = documentId ?? null
+  const status = stepStatus(last.step)
+
   return (
-    <li className="activity-row">
-      <time className="activity-time" dateTime={entry.time}>
-        {formatClock(entry.time)}
-      </time>
-      <span className="activity-step">{stepLabel(entry.step)}</span>
-      <span className="activity-detail">
-        {entry.step !== 'needs_a_look' && entry.detail}
-        {entry.file !== null && <span className="activity-file hint">{entry.file}</span>}
-      </span>
-      <span className="activity-actions">
+    <li className="activity-paper">
+      <div className="activity-paper-meta">
+        <time className="activity-time" dateTime={last.time}>
+          {formatClock(last.time)}
+        </time>
+        <span className="activity-status" data-tone={status.tone}>
+          <StatusIcon name={status.icon} />
+          {status.label}
+        </span>
+      </div>
+      <div className="activity-detail">
+        <span className="activity-sentence">{last.detail || status.label}</span>
+        {last.file !== null && <span className="activity-file hint">{last.file}</span>}
+        {earlier.length > 0 && (
+          <div className="activity-earlier">
+            <button
+              type="button"
+              className="link-button activity-steps-toggle"
+              aria-expanded={stepsOpen}
+              aria-controls={stepsId}
+              onClick={() => setStepsOpen((was) => !was)}
+            >
+              {earlier.length === 1 ? '1 earlier step' : `${earlier.length} earlier steps`}
+            </button>
+            {stepsOpen && (
+              <ul id={stepsId} className="activity-steps">
+                {earlier.map((step) => (
+                  <li key={step.id} className="activity-step-item">
+                    <time className="activity-step-time" dateTime={step.time}>
+                      {formatClock(step.time)}
+                    </time>
+                    <span className="activity-step-sentence">
+                      {step.detail || stepLabel(step.step)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="activity-actions">
         {open &&
           (doc !== null ? (
             <a
-              className="link-button"
+              className="b s"
               href={hrefFor({ name: 'doc', id: doc, page: 0, lines: null })}
               onClick={(event) => {
                 if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return
@@ -129,40 +280,38 @@ function Row({
               Open
             </a>
           ) : (
-            <button type="button" className="link-button" onClick={() => onShow(itemId)}>
+            <button type="button" className="b s" onClick={() => onShow(itemId)}>
               Open
             </button>
           ))}
         {itemId !== null && actions.some((a) => ANSWERS.includes(a)) && (
-          <button type="button" className="link-button" onClick={() => onShow(itemId)}>
+          <button type="button" className="b p" onClick={() => onShow(itemId)}>
             Answer
           </button>
         )}
-        {itemId !== null &&
-          actions.includes('undo') &&
-          (entry.step === 'filed' || doc !== null) && (
-            <button
-              type="button"
-              className="link-button"
-              onClick={() =>
-                void post(
-                  doc !== null ? `/v1/documents/${doc}/undo` : `/v1/needs-a-look/${itemId}/undo`,
-                )
-              }
-            >
-              Undo
-            </button>
-          )}
+        {itemId !== null && actions.includes('undo') && (last.step === 'filed' || doc !== null) && (
+          <button
+            type="button"
+            className="b s"
+            onClick={() =>
+              void post(
+                doc !== null ? `/v1/documents/${doc}/undo` : `/v1/needs-a-look/${itemId}/undo`,
+              )
+            }
+          >
+            Undo
+          </button>
+        )}
         {itemId !== null && actions.includes('retry') && (
           <button
             type="button"
-            className="link-button"
+            className="b s"
             onClick={() => void post(`/v1/items/${itemId}/retry`)}
           >
             Retry
           </button>
         )}
-      </span>
+      </div>
     </li>
   )
 }

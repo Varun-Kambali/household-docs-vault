@@ -12,10 +12,12 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import re
 import sqlite3
 import threading
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Any
 from urllib.parse import urlparse
@@ -32,9 +34,11 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from household_vault import __version__
 from household_vault.access.gate import SignInGate
 from household_vault.actions import AnswerError, PartlyAnswered
-from household_vault.activity import ActivityEntry
+from household_vault.activity import ActivityEntry, Step
 from household_vault.api.access import add_access_routes, from_the_mac
 from household_vault.api.models import (
+    ActivityDayOut,
+    ActivityDaysOut,
     ActivityOut,
     AnswerIn,
     AnswerManyIn,
@@ -483,6 +487,8 @@ def create_app(
             ).fetchall()
         return {r[0]: r[1] for r in rows}
 
+    _READ_SECONDS = re.compile(r" in \d+(?:\.\d+)? s$")
+
     def activity_out(entry: ActivityEntry, newest: dict[int, int]) -> ActivityOut:
         actions: list[str] = []
         document_id: str | None = None
@@ -494,6 +500,7 @@ def create_app(
                     document_id = item.document_id  # what the viewer opens
             except KeyError:
                 actions = []
+        detail = _READ_SECONDS.sub("", entry.detail) if entry.step is Step.read else entry.detail
         return ActivityOut(
             id=entry.id,
             time=entry.time,
@@ -501,7 +508,7 @@ def create_app(
             step=entry.step.value,
             outcome=entry.outcome,
             file=entry.file,
-            detail=entry.detail,
+            detail=detail,
             actions=actions,
             document_id=document_id,
         )
@@ -531,10 +538,27 @@ def create_app(
     def activity(
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
         before: Annotated[int | None, Query(ge=1)] = None,
+        day: Annotated[date | None, Query()] = None,
     ) -> list[ActivityOut]:
-        entries = state.activity.entries(limit, before)
+        effective_limit = 2000 if day is not None else limit
+        entries = state.activity.entries(
+            effective_limit, before, day.isoformat() if day is not None else None
+        )
         newest = newest_entry_ids(entries)
         return [activity_out(e, newest) for e in entries]
+
+    @app.get("/v1/activity/days")
+    def activity_days(
+        limit: Annotated[int, Query(ge=1, le=90)] = 30,
+        before: Annotated[date | None, Query()] = None,
+    ) -> ActivityDaysOut:
+        days, more = state.activity.days(
+            limit=limit, before=before.isoformat() if before is not None else None
+        )
+        return ActivityDaysOut(
+            days=[ActivityDayOut(**dataclasses.asdict(d)) for d in days],
+            more=more,
+        )
 
     @app.get("/v1/inbox/progress")
     def progress() -> ProgressOut:

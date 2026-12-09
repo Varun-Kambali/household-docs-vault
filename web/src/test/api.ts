@@ -3,6 +3,8 @@
 import { vi } from 'vitest'
 
 import type {
+  ActivityDayOut,
+  ActivityDaysOut,
   ActivityOut,
   AnswerOut,
   DocumentOut,
@@ -293,6 +295,25 @@ export function activityEntry(over: Partial<ActivityOut> = {}): ActivityOut {
     document_id: 'doc-a',
     ...over,
   }
+}
+
+export function activityDay(over: Partial<ActivityDayOut> = {}): ActivityDayOut {
+  return {
+    day: '2026-11-26',
+    papers: 1,
+    events: 1,
+    filed: 1,
+    needs_you: 0,
+    problems: 0,
+    ...over,
+  }
+}
+
+export function activityDays(
+  days: ActivityDayOut[] = [activityDay()],
+  more = false,
+): ActivityDaysOut {
+  return { days, more }
 }
 
 export function idle(over: Partial<ProgressOut> = {}): ProgressOut {

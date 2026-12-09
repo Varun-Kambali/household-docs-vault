@@ -45,6 +45,13 @@ function answerWith(waiting: number | 'down'): void {
             headers: { 'Content-Type': 'application/json' },
           }),
         )
+      if (url.startsWith('/v1/activity/days'))
+        return Promise.resolve(
+          new Response(JSON.stringify({ days: [], more: false }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
       if (url.startsWith('/v1/activity'))
         return Promise.resolve(
           new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }),
@@ -444,9 +451,11 @@ describe('the Inbox screen', () => {
         ? { body: [waitingItem()] }
         : call.path === '/v1/inbox/progress'
           ? { body: idle() }
-          : call.path.startsWith('/v1/activity')
-            ? { body: [] }
-            : undefined,
+          : call.path.startsWith('/v1/activity/days')
+            ? { body: { days: [], more: false } }
+            : call.path.startsWith('/v1/activity')
+              ? { body: [] }
+              : undefined,
     )
     open('/inbox')
     render(<App />)
@@ -455,7 +464,13 @@ describe('the Inbox screen', () => {
   })
 
   test('says so when nothing is waiting', async () => {
-    stubApi((call) => (call.path === '/v1/inbox/progress' ? { body: idle() } : { body: [] }))
+    stubApi((call) =>
+      call.path === '/v1/inbox/progress'
+        ? { body: idle() }
+        : call.path.startsWith('/v1/activity/days')
+          ? { body: { days: [], more: false } }
+          : { body: [] },
+    )
     open('/inbox')
     render(<App />)
     expect(
@@ -602,7 +617,9 @@ describe('the page title', () => {
           ? { body: idle() }
           : call.path === '/v1/secrets/status'
             ? { body: { exists: true, unlocked: false } }
-            : { body: [] },
+            : call.path.startsWith('/v1/activity/days')
+              ? { body: { days: [], more: false } }
+              : { body: [] },
     )
     open('/inbox')
     render(<App />)
@@ -655,7 +672,13 @@ describe('What we have', () => {
   })
 
   test('the sidebar lists the people once the household is read', async () => {
-    stubApi((call) => (call.path === '/v1/people' ? { body: PEOPLE } : { body: [] }))
+    stubApi((call) =>
+      call.path === '/v1/people'
+        ? { body: PEOPLE }
+        : call.path.startsWith('/v1/activity/days')
+          ? { body: { days: [], more: false } }
+          : { body: [] },
+    )
     open('/inbox')
     render(<App />)
     expect(await screen.findByRole('link', { name: 'Ravi' })).toHaveAttribute(
@@ -669,7 +692,11 @@ describe('the window', () => {
   test('the toolbar search box opens the palette and leaves the screen where it is', async () => {
     open('/inbox')
     const user = userEvent.setup()
-    stubApi(() => ({ body: [] }))
+    stubApi((call) =>
+      call.path.startsWith('/v1/activity/days')
+        ? { body: { days: [], more: false } }
+        : { body: [] },
+    )
     render(<App />)
     await user.click(screen.getByRole('button', { name: 'Search' }))
     expect(window.location.pathname).toBe('/inbox')
@@ -712,7 +739,11 @@ describe('the window', () => {
   })
 
   test('the toolbar names the screen once its title has scrolled away', () => {
-    stubApi(() => ({ body: [] }))
+    stubApi((call) =>
+      call.path.startsWith('/v1/activity/days')
+        ? { body: { days: [], more: false } }
+        : { body: [] },
+    )
     open('/inbox')
     const { container } = render(<App />)
     const scroller = container.querySelector('.window-main')!
@@ -732,6 +763,7 @@ describe('the window', () => {
       if (call.path === '/v1/inbox/progress') return { body: idle() }
       if (call.path === '/v1/secrets/status') return { body: { exists: true, unlocked: false } }
       if (call.path === '/v1/search/list') return { body: listOut({ rows: [] }) }
+      if (call.path.startsWith('/v1/activity/days')) return { body: { days: [], more: false } }
       if (call.method === 'POST') return { body: { id: 7, state: 'queued' } }
       return { body: [] }
     })

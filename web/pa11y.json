@@ -29,7 +29,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "wait for element .question to be visible"
       ]
     },
@@ -41,7 +41,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible"
+        "wait for element .activity-paper to be visible"
       ]
     },
     {
@@ -171,7 +171,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "wait for element .question to be visible"
       ]
     },
@@ -184,7 +184,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible"
+        "wait for element .activity-paper to be visible"
       ]
     },
     {
@@ -521,7 +521,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "wait for element .question to be visible"
       ]
     },
@@ -533,7 +533,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "wait for element .same to be visible"
       ]
     },
@@ -545,7 +545,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "click element .question .button-primary",
         "wait for element dialog[open] to be visible"
       ]
@@ -558,7 +558,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "click element .inbox-tools .button:nth-child(2)",
         "wait for element dialog[open] input to be visible"
       ]
@@ -571,7 +571,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "click element .inbox-tools .button:nth-child(1)",
         "wait for element dialog[open] input to be visible"
       ]
@@ -585,7 +585,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "wait for element .question to be visible"
       ]
     },
@@ -598,7 +598,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "wait for element .same to be visible"
       ]
     },
@@ -611,7 +611,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "click element .question .button-primary",
         "wait for element dialog[open] to be visible"
       ]
@@ -625,7 +625,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "click element .inbox-tools .button:nth-child(2)",
         "wait for element dialog[open] input to be visible"
       ]
@@ -639,7 +639,7 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
+        "wait for element .activity-paper to be visible",
         "click element .inbox-tools .button:nth-child(1)",
         "wait for element dialog[open] input to be visible"
       ]
@@ -677,8 +677,8 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
-        "wait for element .activity-actions .link-button to be visible"
+        "wait for element .activity-paper to be visible",
+        "wait for element .activity-actions .b to be visible"
       ]
     },
     {
@@ -714,8 +714,8 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .activity-row to be visible",
-        "wait for element .activity-actions .link-button to be visible"
+        "wait for element .activity-paper to be visible",
+        "wait for element .activity-actions .b to be visible"
       ]
     },
     {

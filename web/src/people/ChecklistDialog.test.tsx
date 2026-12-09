@@ -6,7 +6,10 @@ import { stubApi, type Call } from '../test/api.ts'
 import { loadStyles } from '../test/styles.ts'
 import { ChecklistDialog } from './ChecklistDialog.tsx'
 
-function show(extra: (call: Call) => ReturnType<Parameters<typeof stubApi>[0]> = () => undefined) {
+function show(
+  extra: (call: Call) => ReturnType<Parameters<typeof stubApi>[0]> = () => undefined,
+  onFile?: ReadonlySet<string>,
+) {
   const onClose = vi.fn<() => void>()
   const onSaved = vi.fn<() => void>()
   const api = stubApi((call) => {
@@ -24,6 +27,7 @@ function show(extra: (call: Call) => ReturnType<Parameters<typeof stubApi>[0]> =
       open
       personId="p1"
       personName="Ravi Kumar Rao"
+      onFile={onFile}
       onClose={onClose}
       onSaved={onSaved}
     />,
@@ -170,5 +174,47 @@ describe('ChecklistDialog', () => {
     const dialog = await screen.findByRole('dialog')
     const save = await within(dialog).findByRole('button', { name: 'Save' })
     expect(getComputedStyle(save.closest('.actions') as Element).position).toBe('sticky')
+  })
+
+  test('a person with papers of two kinds and no saved checklist ticks them with On file, saves them, and lets one be unticked', async () => {
+    const emptySaved = (call: Call) =>
+      call.path === '/v1/settings/checklist' && call.method === 'GET'
+        ? { body: { checklist: { p2: ['passport'] } } }
+        : undefined
+    const { calls, onSaved } = show(emptySaved, new Set(['passport', 'health_policy']))
+    const user = userEvent.setup()
+    const dialog = await screen.findByRole('dialog')
+    const passport = await within(dialog).findByRole('checkbox', { name: 'Passport' })
+    const health = within(dialog).getByRole('checkbox', { name: 'Health policy' })
+    expect(passport).toBeChecked()
+    expect(health).toBeChecked()
+    const passportNote = within(passport.closest('label')!).getByText('On file')
+    const healthNote = within(health.closest('label')!).getByText('On file')
+    expect(passportNote).toHaveClass('hint')
+    expect(healthNote).toHaveClass('hint')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    const firstPut = calls.find((c) => c.method === 'PUT' && c.path === '/v1/settings/checklist')
+    expect(firstPut?.body).toEqual({
+      checklist: { p1: ['health_policy', 'passport'], p2: ['passport'] },
+    })
+  })
+
+  test('unticking an on-file kind and saving leaves it out', async () => {
+    const emptySaved = (call: Call) =>
+      call.path === '/v1/settings/checklist' && call.method === 'GET'
+        ? { body: { checklist: {} } }
+        : undefined
+    const { calls, onSaved } = show(emptySaved, new Set(['passport', 'health_policy']))
+    const user = userEvent.setup()
+    const dialog = await screen.findByRole('dialog')
+    const health = await within(dialog).findByRole('checkbox', { name: 'Health policy' })
+    await user.click(health)
+    expect(health).not.toBeChecked()
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    const put = calls.find((c) => c.method === 'PUT' && c.path === '/v1/settings/checklist')
+    expect(put?.body).toEqual({ checklist: { p1: ['passport'] } })
   })
 })

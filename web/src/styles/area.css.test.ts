@@ -93,3 +93,10 @@ test('the sticky side pane sits below the floating toolbar', () => {
     /\.area-page \.area-pane \{[^}]*inset-block-start: calc\(var\(--toolbar-bottom\) \+ var\(--space-4\)\)/,
   )
 })
+
+test('the empty details pane stretches to match the list height and centres its quiet line', () => {
+  expect(css).toMatch(/\.area-page \.area-pane\.area-pane-empty \{[^}]*align-self:\s*stretch/)
+  expect(css).toMatch(/\.area-page \.area-pane\.area-pane-empty \{[^}]*place-content:\s*center/)
+  expect(css).toMatch(/\.area-page \.area-pane\.area-pane-empty \{[^}]*max-height:\s*calc\(/)
+  expect(css).toMatch(/\.area-page \.pane-empty \{[^}]*justify-content:\s*center/)
+})

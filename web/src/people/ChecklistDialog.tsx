@@ -2,7 +2,7 @@
 // grouped by area, and how many days ahead counts as "running out" for every page. Saving writes
 // both settings and asks the page to read itself again once the checklist is saved. The PDF follows at the next filing or
 // the nightly run, and the dialog says so.
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
 import type { ChecklistOut, SummarySettingsIO } from '../api/types.ts'
@@ -13,6 +13,7 @@ import { typeLabel } from '../common/labels.ts'
 import { TYPES_BY_AREA } from '../common/typeAreas.ts'
 
 const BAD_WINDOW = 'Running out can look ahead between 7 and 365 days.'
+const EMPTY_ON_FILE: ReadonlySet<string> = new Set()
 
 type Read = { checklist: Record<string, string[]>; days: string }
 
@@ -20,31 +21,36 @@ export function ChecklistDialog({
   open,
   personId,
   personName,
+  onFile = EMPTY_ON_FILE,
   onClose,
   onSaved,
 }: {
   open: boolean
   personId: string
   personName: string
+  onFile?: ReadonlySet<string>
   onClose: () => void
   onSaved: () => void
 }) {
   return (
     <Dialog open={open} title={`Expected papers for ${personName}`} onClose={onClose}>
-      <Form personId={personId} onClose={onClose} onSaved={onSaved} />
+      <Form personId={personId} onFile={onFile} onClose={onClose} onSaved={onSaved} />
     </Dialog>
   )
 }
 
 function Form({
   personId,
+  onFile,
   onClose,
   onSaved,
 }: {
   personId: string
+  onFile: ReadonlySet<string>
   onClose: () => void
   onSaved: () => void
 }) {
+  const baseId = useId()
   const [read, setRead] = useState<Read | null>(null)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [days, setDays] = useState('60')
@@ -52,10 +58,17 @@ function Form({
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [round, setRound] = useState(0)
+  const onFileRef = useRef(onFile)
+  const editedRef = useRef(false)
+
+  useEffect(() => {
+    onFileRef.current = onFile
+  }, [onFile])
 
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
+    editedRef.current = false
     Promise.all([
       api<ChecklistOut>('/v1/settings/checklist', { signal }),
       api<SummarySettingsIO>('/v1/settings/summary', { signal }),
@@ -63,7 +76,7 @@ function Form({
       .then(([list, window]) => {
         setError(null)
         setRead({ checklist: list.checklist, days: String(window.window_days) })
-        setTicked(new Set(list.checklist[personId] ?? []))
+        setTicked(new Set([...(list.checklist[personId] ?? []), ...onFileRef.current]))
         setDays(String(window.window_days))
       })
       .catch((reason: unknown) => {
@@ -74,7 +87,25 @@ function Form({
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [personId, round])
 
+  // If the person's summary finishes loading after the checklist read arrived, include its kinds
+  // while the user has not toggled anything yet.
+  useEffect(() => {
+    if (read === null || editedRef.current || onFile.size === 0) return
+    setTicked((have) => {
+      let missing = false
+      for (const kind of onFile) {
+        if (!have.has(kind)) {
+          missing = true
+          break
+        }
+      }
+      if (!missing) return have
+      return new Set([...have, ...onFile])
+    })
+  }, [read, onFile])
+
   function toggle(kind: string): void {
+    editedRef.current = true
     setProblem(null)
     setTicked((have) => {
       const next = new Set(have)
@@ -142,16 +173,28 @@ function Form({
               {AREAS.map((area) => (
                 <fieldset key={area.id} className="check-area">
                   <legend>{area.label}</legend>
-                  {(TYPES_BY_AREA[area.id] ?? []).map((kind) => (
-                    <label key={kind} className="check-row">
-                      <input
-                        type="checkbox"
-                        checked={ticked.has(kind)}
-                        onChange={() => toggle(kind)}
-                      />
-                      <span>{typeLabel(kind)}</span>
-                    </label>
-                  ))}
+                  {(TYPES_BY_AREA[area.id] ?? []).map((kind) => {
+                    const has = onFile.has(kind)
+                    const label = typeLabel(kind)
+                    const noteId = `${baseId}-${kind}`
+                    return (
+                      <label key={kind} className="check-row">
+                        <input
+                          type="checkbox"
+                          checked={ticked.has(kind)}
+                          aria-label={label}
+                          aria-describedby={has ? noteId : undefined}
+                          onChange={() => toggle(kind)}
+                        />
+                        <span>{label}</span>
+                        {has && (
+                          <span id={noteId} className="hint check-note">
+                            On file
+                          </span>
+                        )}
+                      </label>
+                    )
+                  })}
                 </fieldset>
               ))}
             </div>

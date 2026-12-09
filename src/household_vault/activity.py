@@ -7,6 +7,7 @@ value or a secret; `outcome` is a short code and `detail` the sentence a person 
 
 import csv
 import io
+import json
 import logging
 import threading
 from collections.abc import Callable
@@ -15,6 +16,7 @@ from datetime import datetime
 from enum import StrEnum
 
 from household_vault.db import Store
+from household_vault.reasons import Reason
 from household_vault.schemas.parse import mask_card_numbers
 from household_vault.vaultroot import LOGS, VaultPathError, VaultRoot
 
@@ -52,6 +54,16 @@ class ActivityEntry:
     outcome: str
     file: str | None
     detail: str
+
+
+@dataclass(frozen=True)
+class ActivityDay:
+    day: str
+    papers: int
+    events: int
+    filed: int
+    needs_you: int
+    problems: int
 
 
 def csv_cell(text: str) -> str:
@@ -166,14 +178,20 @@ class Activity:
         )
         self.vault.append_text(rel, buf.getvalue())
 
-    def entries(self, limit: int = 100, before_id: int | None = None) -> list[ActivityEntry]:
-        """Newest first. Pass the last id of a page as `before_id` to get the next page."""
+    def entries(
+        self, limit: int = 100, before_id: int | None = None, day: str | None = None
+    ) -> list[ActivityEntry]:
+        """Newest first. Pass `before_id` for the next page, or `day` (YYYY-MM-DD) for one day."""
+        order = "time desc, id desc" if day is not None else "id desc"
         with self.store.lock:
             rows = self.store.conn.execute(
-                "select * from activity where (? is null or id < ?) order by id desc limit ?",
-                (before_id, before_id, limit),
+                "select * from activity"
+                " where (? is null or id < ?)"
+                " and (? is null or substr(time, 1, 10) = ?)"
+                f" order by {order} limit ?",
+                (before_id, before_id, day, day, limit),
             ).fetchall()
-        return [
+        out = [
             ActivityEntry(
                 id=r["id"],
                 time=datetime.fromisoformat(r["time"]),
@@ -185,3 +203,95 @@ class Activity:
             )
             for r in rows
         ]
+        if day is not None:
+            out.sort(key=lambda e: (e.time, e.id), reverse=True)
+        return out
+
+    def days(self, limit: int = 30, before: str | None = None) -> tuple[list[ActivityDay], bool]:
+        """Newest local day first. Pass `before` (YYYY-MM-DD, exclusive) to page older days."""
+        with self.store.lock:
+            day_rows = self.store.conn.execute(
+                "select distinct substr(time, 1, 10) as day from activity"
+                " where (? is null or substr(time, 1, 10) < ?)"
+                " order by day desc limit ?",
+                (before, before, limit + 1),
+            ).fetchall()
+            more = len(day_rows) > limit
+            days = [r["day"] for r in day_rows[:limit]]
+            if not days:
+                return [], False
+            marks = ",".join("?" * len(days))
+            totals = {
+                r["day"]: (r["papers"], r["events"])
+                for r in self.store.conn.execute(
+                    f"select substr(time, 1, 10) as day,"
+                    f" count(distinct item_id) as papers, count(*) as events"
+                    f" from activity where substr(time, 1, 10) in ({marks}) group by day",
+                    days,
+                ).fetchall()
+            }
+            seen_by_day: dict[str, dict[int, tuple[datetime, int, str]]] = {d: {} for d in days}
+            all_items: set[int] = set()
+            for r in self.store.conn.execute(
+                f"select substr(time, 1, 10) as day, id, time, item_id, step"
+                f" from activity where item_id is not null and substr(time, 1, 10) in ({marks})",
+                days,
+            ).fetchall():
+                d, item_id = r["day"], r["item_id"]
+                all_items.add(item_id)
+                stamp = (datetime.fromisoformat(r["time"]), r["id"], r["step"])
+                prev = seen_by_day[d].get(item_id)
+                if prev is None or stamp[:2] > prev[:2]:
+                    seen_by_day[d][item_id] = stamp
+            filed_by_day = {
+                d: sum(1 for _, _, step in items.values() if step == Step.filed.value)
+                for d, items in seen_by_day.items()
+            }
+            item_info: dict[int, tuple[str, list[str]]] = {}
+            latest_step: dict[int, str] = {}
+            if all_items:
+                item_ids = sorted(all_items)
+                imarks = ",".join("?" * len(item_ids))
+                for r in self.store.conn.execute(
+                    f"select id, state, reasons from items where id in ({imarks})", item_ids
+                ).fetchall():
+                    item_info[r["id"]] = (r["state"], json.loads(r["reasons"]))
+                latest_stamp: dict[int, tuple[datetime, int, str]] = {}
+                for r in self.store.conn.execute(
+                    f"select item_id, id, time, step from activity where item_id in ({imarks})",
+                    item_ids,
+                ).fetchall():
+                    stamp = (datetime.fromisoformat(r["time"]), r["id"], r["step"])
+                    prev_latest = latest_stamp.get(r["item_id"])
+                    if prev_latest is None or stamp[:2] > prev_latest[:2]:
+                        latest_stamp[r["item_id"]] = stamp
+                latest_step = {k: v[2] for k, v in latest_stamp.items()}
+
+        out: list[ActivityDay] = []
+        for d in days:
+            needs_you = 0
+            problems = 0
+            for item_id in seen_by_day[d]:
+                info = item_info.get(item_id)
+                if info is None:
+                    continue
+                state, reasons = info
+                is_problem = (
+                    state in ("asked", "held") and Reason.read_failed.value in reasons
+                ) or (state == "held" and latest_step.get(item_id) != Step.undone.value)
+                if is_problem:
+                    problems += 1
+                elif state in ("asked", "waiting_secrets"):
+                    needs_you += 1
+            papers, events = totals[d]
+            out.append(
+                ActivityDay(
+                    day=d,
+                    papers=papers,
+                    events=events,
+                    filed=filed_by_day[d],
+                    needs_you=needs_you,
+                    problems=problems,
+                )
+            )
+        return out, more

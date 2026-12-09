@@ -1,90 +1,156 @@
-// The activity log, newest first. The first page is read again when `version` changes; older pages
-// are added by more(), each from the oldest entry shown, and are kept across a re-read.
-import { useCallback, useEffect, useState } from 'react'
+// The activity timeline: days newest first, opening a day loads its entries once until `version`
+// changes. Older days are appended via more() using `before=<oldest day>`.
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
-import type { ActivityOut } from '../api/types.ts'
+import type { ActivityDayOut, ActivityDaysOut, ActivityOut } from '../api/types.ts'
 
-export const PAGE = 20
+export const DAYS_PAGE = 30
+const MAX_DAYS_LIMIT = 90
 
-export type ActivityState = {
+export type DayEntries = {
   entries: ActivityOut[] | null
   error: string | null
+  loading: boolean
+}
+
+type DayCacheEntry = DayEntries & { version: number }
+
+export type ActivityState = {
+  days: ActivityDayOut[] | null
+  error: string | null
   hasMore: boolean
+  openDays: ReadonlySet<string>
+  dayEntries: ReadonlyMap<string, DayEntries>
+  toggleDay: (day: string) => void
   more: () => void
 }
 
-type Held = {
-  head: ActivityOut[] | null
-  // Older pages, kept across a re-read of the head while the head still reaches them.
-  older: ActivityOut[]
-  // Whether the last older page came back full; null until one has been read.
-  olderFull: boolean | null
-}
-
-const NONE: Held = { head: null, older: [], olderFull: null }
-
-// What a re-read of the head does to what is held. The entries the old head showed that the new
-// head no longer does join the older ones; but if more than a page arrived meanwhile, nothing
-// ties the new head to the old ones, and showing them would hide the entries in between, so they
-// are dropped and "Show older" starts again from the head.
-function merged(held: Held, page: ActivityOut[]): Held {
-  if (held.head === null) return { ...NONE, head: page }
-  const least = minId(page)
-  const joined = page.length < PAGE || maxId(held.head) >= least - 1
-  if (!joined) return { head: page, older: [], olderFull: null }
-  const pool = [...held.head, ...held.older].filter((e) => e.id < least)
-  return { head: page, older: pool, olderFull: held.olderFull }
-}
-
 export function useActivity(version: number): ActivityState {
-  const [held, setHeld] = useState<Held>(NONE)
+  const [days, setDays] = useState<ActivityDayOut[] | null>(null)
+  const [hasMore, setHasMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [openDays, setOpenDays] = useState<Set<string>>(() => new Set())
+  const [dayMap, setDayMap] = useState<Map<string, DayCacheEntry>>(() => new Map())
+
+  const initializedRef = useRef(false)
+  const loadedCountRef = useRef(0)
+  const cacheRef = useRef<Map<string, DayCacheEntry>>(new Map())
+  const inflightRef = useRef<Map<string, AbortController>>(new Map())
+  const daysRef = useRef<ActivityDayOut[] | null>(null)
+
+  useEffect(() => {
+    loadedCountRef.current = days?.length ?? 0
+    daysRef.current = days
+  }, [days])
 
   useEffect(() => {
     const controller = new AbortController()
-    api<ActivityOut[]>(`/v1/activity?limit=${PAGE}`, { signal: controller.signal })
-      .then((page) => {
-        setHeld((now) => merged(now, page))
+    const inflight = inflightRef.current
+    const prefix = `${version}:`
+    const limit = Math.min(MAX_DAYS_LIMIT, Math.max(DAYS_PAGE, loadedCountRef.current))
+    api<ActivityDaysOut>(`/v1/activity/days?limit=${limit}`, { signal: controller.signal })
+      .then((res) => {
+        setDays(res.days)
+        setHasMore(res.more)
         setError(null)
+        if (!initializedRef.current && res.days.length > 0) {
+          initializedRef.current = true
+          setOpenDays(new Set([res.days[0]!.day]))
+        }
       })
       .catch((reason: unknown) => {
         if (!isAbort(reason)) setError((reason as Error).message)
       })
-    return () => controller.abort()
-    // `version` only asks for another read.
+    return () => {
+      controller.abort()
+      for (const [key, dayController] of inflight.entries()) {
+        if (!key.startsWith(prefix)) continue
+        dayController.abort()
+        inflight.delete(key)
+      }
+    }
+    // `version` triggers a re-read of the timeline and aborts prior day fetches.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [version])
 
-  const { head, older, olderFull } = held
-  const entries = head === null ? null : [...head, ...older]
-  const oldest = entries?.at(-1)?.id
+  // Fetch entries for every open day that is not cached for the current `version`.
+  useEffect(() => {
+    for (const day of openDays) {
+      const key = `${version}:${day}`
+      if (inflightRef.current.has(key)) continue
+      const cached = cacheRef.current.get(day)
+      if (cached !== undefined && cached.version === version && cached.error === null) continue
 
-  const loadMore = useCallback(() => {
+      const controller = new AbortController()
+      inflightRef.current.set(key, controller)
+      const loadingEntry: DayCacheEntry = {
+        version,
+        entries: cached?.entries ?? null,
+        error: null,
+        loading: true,
+      }
+      cacheRef.current.set(day, loadingEntry)
+      setDayMap(new Map(cacheRef.current))
+
+      api<ActivityOut[]>(`/v1/activity?day=${encodeURIComponent(day)}`, {
+        signal: controller.signal,
+      })
+        .then((entries) => {
+          inflightRef.current.delete(key)
+          const done: DayCacheEntry = { version, entries, error: null, loading: false }
+          cacheRef.current.set(day, done)
+          setDayMap(new Map(cacheRef.current))
+        })
+        .catch((reason: unknown) => {
+          inflightRef.current.delete(key)
+          if (isAbort(reason)) return
+          const failed: DayCacheEntry = {
+            version,
+            entries: null,
+            error: (reason as Error).message,
+            loading: false,
+          }
+          cacheRef.current.set(day, failed)
+          setDayMap(new Map(cacheRef.current))
+        })
+    }
+  }, [openDays, version])
+
+  const toggleDay = useCallback((day: string) => {
+    setOpenDays((prev) => {
+      const next = new Set(prev)
+      if (next.has(day)) next.delete(day)
+      else next.add(day)
+      return next
+    })
+  }, [])
+
+  const more = useCallback(() => {
+    const oldest = daysRef.current?.at(-1)?.day
     if (oldest === undefined) return
-    api<ActivityOut[]>(`/v1/activity?limit=${PAGE}&before=${oldest}`)
-      .then((page) =>
-        setHeld((now) => ({
-          ...now,
-          older: [...now.older, ...page],
-          olderFull: page.length === PAGE,
-        })),
-      )
+    api<ActivityDaysOut>(
+      `/v1/activity/days?before=${encodeURIComponent(oldest)}&limit=${DAYS_PAGE}`,
+    )
+      .then((res) => {
+        setDays((prev) => {
+          if (prev === null) return res.days
+          const seen = new Set(prev.map((d) => d.day))
+          return [...prev, ...res.days.filter((d) => !seen.has(d.day))]
+        })
+        setHasMore(res.more)
+        setError(null)
+      })
       .catch((reason: unknown) => setError((reason as Error).message))
-  }, [oldest])
+  }, [])
 
   return {
-    entries,
+    days,
     error,
-    hasMore: olderFull ?? head?.length === PAGE,
-    more: loadMore,
+    hasMore,
+    openDays,
+    dayEntries: dayMap,
+    toggleDay,
+    more,
   }
-}
-
-function maxId(entries: ActivityOut[]): number {
-  return entries.reduce((most, e) => Math.max(most, e.id), Number.NEGATIVE_INFINITY)
-}
-
-function minId(entries: ActivityOut[]): number {
-  return entries.reduce((least, e) => Math.min(least, e.id), Number.POSITIVE_INFINITY)
 }

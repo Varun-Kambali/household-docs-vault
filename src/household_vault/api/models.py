@@ -92,6 +92,20 @@ class ActivityOut(BaseModel):
     document_id: str | None = None
 
 
+class ActivityDayOut(BaseModel):
+    day: str
+    papers: int
+    events: int
+    filed: int
+    needs_you: int
+    problems: int
+
+
+class ActivityDaysOut(BaseModel):
+    days: list[ActivityDayOut]
+    more: bool
+
+
 class ProgressOut(BaseModel):
     waiting: int
     current: str | None
