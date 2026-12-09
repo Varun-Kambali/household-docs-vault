@@ -59,10 +59,12 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, options: Options): 
       const card = surface()
       if (from === null || event.pointerId !== from.id || card === null) return
       const { onLeft, onRight, threshold = SWIPE_THRESHOLD } = latest.current
-      let moved = event.clientX - from.x
+      const raw = event.clientX - from.x
+      let moved = raw
       if ((moved > 0 && !onRight) || (moved < 0 && !onLeft)) moved = 0
       if (card.dataset.drag === undefined) {
-        if (Math.abs(moved) < SLOP) return
+        // A drag the ticket cannot swipe is still a drag: the click it ends with must not open it.
+        if (Math.abs(raw) < SLOP) return
         dragged = true
         card.dataset.drag = ''
         // Keep the pointer on the handle even when it leaves it.

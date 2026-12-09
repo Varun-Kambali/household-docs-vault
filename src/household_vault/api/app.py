@@ -588,7 +588,9 @@ def create_app(
                 NeedsALookOut(
                     id=item.id,
                     name=item.original_name,
-                    paper=_paper_label(item),
+                    # A type question has no paper yet: a guessed type beside "What kind of paper?"
+                    # would read as decided, so the title falls back to the file's name.
+                    paper=None if question.answer_kind == "type" else _paper_label(item),
                     file=item.rel_path,
                     reasons=[r.value for r in item.reasons],
                     question=question_out(question),

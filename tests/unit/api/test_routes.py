@@ -431,6 +431,18 @@ def test_needs_a_look_carries_paper_and_short(client, state, duplicate_item):
     items_other = {item["id"]: item for item in client.get("/v1/needs-a-look").json()}
     assert items_other[rx.id]["paper"] is None
 
+    state.store.update_item(rx.id, overrides={"doc_type": "prescription"})
+    asked_type = {
+        "reason": "type_unsure",
+        "text": "What kind of document is this?",
+        "answer_kind": "type",
+        "options": [],
+    }
+    state.store.update_item(rx.id, question=asked_type)
+    items_type = {item["id"]: item for item in client.get("/v1/needs-a-look").json()}
+    assert items_type[rx.id]["paper"] is None
+    assert items_type[rx.id]["question"]["short"] == "What kind of paper?"
+
     original = next(d for d in state.store.documents_of_type(DocType.tax_invoice))
     state.vault.mkdirs("Moved")
     state.vault.move(original.rel_path, "Moved/invoice.pdf")

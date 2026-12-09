@@ -38,10 +38,8 @@
     margin-inline: 0 calc(var(--space-2) * -1);
   }
 
-  /* A ticket's title is its link, and it is the whole line, not a link inside a sentence. */
-  .home .tk .ti a {
-    display: inline-flex;
-    align-items: center;
+  /* A ticket's one line is what a finger opens, on any touch screen, not only at phone width. */
+  .home .tk-sum {
     min-height: var(--hit-target);
   }
 

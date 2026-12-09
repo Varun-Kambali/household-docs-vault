@@ -1018,6 +1018,11 @@ describe('one-line sheet tickets', () => {
     await open()
     const slot = ticket('Renew passport')
     expect(within(slot).queryByRole('button')).toBeNull()
+    // The markup, not only the closed style: every action lives in the open part, never the line.
+    const sum = slot.querySelector('summary')!
+    expect(sum.querySelector('a, button')).toBeNull()
+    for (const control of slot.querySelectorAll('.act button, .act a'))
+      expect(control.closest('details')).not.toBeNull()
   })
 
   test('Done and Snooze still swipe on a due ticket', async () => {

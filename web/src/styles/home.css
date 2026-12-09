@@ -303,7 +303,8 @@
 }
 
 .home .col {
-  scroll-margin-block-start: var(--toolbar-bottom);
+  /* A jump lands with the group's 1 px top line under the bar, so its heading sits flush. */
+  scroll-margin-block-start: calc(var(--toolbar-bottom) - 1px);
 }
 
 .home .col[data-flash] {

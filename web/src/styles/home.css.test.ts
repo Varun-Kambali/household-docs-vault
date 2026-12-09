@@ -84,7 +84,10 @@ test('the column heads and the scroll margin sit below the floating toolbar, not
   expect(css).toMatch(
     /\.home \.col > \.group-head \{[^}]*inset-block-start: var\(--toolbar-bottom\)/,
   )
-  expect(css).toMatch(/\.home \.col \{[^}]*scroll-margin-block-start: var\(--toolbar-bottom\)/)
+  // Less the group's 1 px top line, which tucks under the bar so the heading lands flush.
+  expect(css).toMatch(
+    /\.home \.col \{[^}]*scroll-margin-block-start: calc\(var\(--toolbar-bottom\) - 1px\)/,
+  )
 })
 
 test('the filed-this-week number is 22 px, not the page-title size', () => {
