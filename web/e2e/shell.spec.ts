@@ -198,16 +198,15 @@ test('turning the phone with the Menu sheet open leaves a page that works', asyn
   const phone = await page.evaluate(
     () => matchMedia('(max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem)').matches,
   )
-  if (phone) {
-    await expect(sheet(page)).toBeVisible()
-    expect(await overflow(page)).toBeLessThanOrEqual(0)
-    const fits = await page.evaluate(() => {
-      const panel = document.querySelector('.sheet')!.getBoundingClientRect()
-      return panel.left >= 0 && panel.right <= window.innerWidth + 0.5 && panel.top >= 0
-    })
-    expect(fits).toBe(true)
-    await page.keyboard.press('Escape')
-  }
+  expect(phone).toBe(true)
+  await expect(sheet(page)).toBeVisible()
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  const fits = await page.evaluate(() => {
+    const panel = document.querySelector('.sheet')!.getBoundingClientRect()
+    return panel.left >= 0 && panel.right <= window.innerWidth + 0.5 && panel.top >= 0
+  })
+  expect(fits).toBe(true)
+  await page.keyboard.press('Escape')
   await expect(sheet(page)).toBeHidden()
   await expect(page.locator('#main h1')).toBeVisible()
   await page.setViewportSize({ width, height })

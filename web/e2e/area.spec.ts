@@ -10,7 +10,7 @@ test.use({ serviceWorkers: 'block' })
 
 for (const [label, size] of [
   ['phone', null],
-  ['desktop 1440 px', { width: 1440, height: 900 }],
+  ['1440 px viewport on a touch preset', { width: 1440, height: 900 }],
 ] as const) {
   test(`Who, When and Sort each show buttons that work (${label})`, async ({ page }) => {
     if (size !== null) await page.setViewportSize(size)
@@ -55,3 +55,12 @@ async function checkFilters(page: Page): Promise<void> {
   await expect(name).toHaveAttribute('aria-pressed', 'true')
   await expect(page).toHaveURL(/sort=name/)
 }
+
+// The same filters with a mouse: a fine-pointer desktop project (playwright.config.ts) that runs
+// only this file, so the mouse path is covered and not only a wide window on a touch preset.
+test('Who, When and Sort each show buttons that work (fine pointer)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-chrome', 'runs on the desktop project only')
+  expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches)).toBe(true)
+  await page.goto('/area/insurance')
+  await checkFilters(page)
+})

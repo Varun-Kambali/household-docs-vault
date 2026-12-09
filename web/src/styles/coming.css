@@ -266,8 +266,9 @@
   border-radius: var(--radius-control);
 }
 
-/* A rule line's number, unit and Remove stay together on one line, also on a phone. The reason
-   wraps below them, so a single-lead line is two rows at most. */
+/* A rule line's number, unit and Remove stay together on one line on a wide screen. The reason
+   wraps below them, so a single-lead line is two rows at most. On a phone Remove may drop to a
+   second row of its own (the rule just below). */
 
 .coming-page .lead-controls {
   display: flex;
