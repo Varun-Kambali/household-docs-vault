@@ -8,6 +8,12 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import { resetHeldStore } from '../add/heldStore.ts'
 import { resetTrayStore } from '../add/trayStore.ts'
 
+// Tell React it runs under a test runner, so updates outside act() are reported.
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
 beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory())
   resetHeldStore()

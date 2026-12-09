@@ -92,7 +92,8 @@ describe('heldStore', () => {
               store.put = ((value: unknown, key?: IDBValidKey) => {
                 const record = value as { pages: { bytes: unknown }[] }
                 for (const page of record.pages) {
-                  if (page instanceof Blob) throw new DOMException('Blob refused', 'DataCloneError')
+                  if (page instanceof Blob || page.bytes instanceof Blob)
+                    throw new DOMException('Blob refused', 'DataCloneError')
                 }
                 storedRecords.push(value)
                 return origPut(value, key)
