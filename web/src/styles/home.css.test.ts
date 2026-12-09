@@ -93,3 +93,14 @@ test('the column heads and the scroll margin sit below the floating toolbar, not
 test('the filed-this-week number is 22 px, not the page-title size', () => {
   expect(css).toMatch(/\.home \.filed b \{[^}]*font-size: var\(--text-xl\)/)
 })
+
+test('on a phone a ticket line shows its owners as dots and keeps their names for a reader', () => {
+  const phone = css.slice(css.indexOf('@media (max-width: 47.5rem), (pointer: coarse)'))
+  expect(phone).toMatch(
+    /\.home \.tk-owners \.own > span:not\(\.pd\):not\(\.visually-hidden\) \{[^}]*clip-path: inset\(50%\)/,
+  )
+})
+
+test('a ticket line never cuts a date: the title gives way to it', () => {
+  expect(css).toMatch(/\.home \.tk-need:not\(\[data-status='answer'\]\) \{[^}]*flex-shrink: 0/)
+})

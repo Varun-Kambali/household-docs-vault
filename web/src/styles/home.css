@@ -620,6 +620,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A date is short and loses its meaning cut ("in 24 ..."), so the title gives way to it. */
+.home .tk-need:not([data-status='answer']) {
+  flex-shrink: 0;
+}
+
 .home .tk-need[data-status='answer'] {
   color: var(--color-answer-ink);
 }
@@ -869,6 +874,19 @@
 }
 
 @media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
+  /* On a phone a ticket's owners are their dots: the names stay for a screen reader, so four
+     guessed owners cannot squeeze the title and the need off the line. */
+  .home .tk-owners .own > span:not(.pd):not(.visually-hidden) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* A tap target is 44 px: Undo on a ticket's line and "Show everyone" are text buttons. */
   .home .left .u,
   .home .lnk {
