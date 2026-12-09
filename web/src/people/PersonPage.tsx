@@ -98,6 +98,16 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
     area: g.area,
     rows: g.rows.filter((row) => row.document_id !== null),
   }))
+  const onFile = useMemo(
+    () =>
+      new Set(
+        (summary?.groups ?? [])
+          .flatMap((g) => g.rows)
+          .filter((row) => row.document_id !== null)
+          .map((row) => row.doc_type),
+      ),
+    [summary],
+  )
   const paperCount = new Set(papers.flatMap((g) => g.rows.map((r) => r.document_id))).size
   // [ and ] go to the previous and next person: the household's people, then Home papers.
   useEffect(() => {
@@ -312,6 +322,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
           open={checklist}
           personId={id}
           personName={name}
+          onFile={onFile}
           onClose={() => setChecklist(false)}
           onSaved={() => {
             reload()

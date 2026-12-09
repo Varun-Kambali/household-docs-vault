@@ -4,6 +4,7 @@
 import { useState } from 'react'
 
 import type { RowOut } from '../api/types.ts'
+import { Icon } from '../app/icons.tsx'
 import { go } from '../home/go.ts'
 import { hrefFor } from '../app/route.ts'
 import { formatDate } from '../common/format.ts'
@@ -91,8 +92,11 @@ export function DetailsPane({
 }) {
   if (row === null || remind === null) {
     return (
-      <aside className="area-pane" aria-label="Details">
-        <p className="pane-empty">Choose a paper to see its details.</p>
+      <aside className="area-pane area-pane-empty" aria-label="Details">
+        <p className="pane-empty">
+          <Icon name="doc" />
+          <span>Choose a paper to see its details.</span>
+        </p>
       </aside>
     )
   }
