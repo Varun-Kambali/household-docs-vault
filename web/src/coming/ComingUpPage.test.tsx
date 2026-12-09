@@ -269,6 +269,45 @@ describe('on a phone', () => {
   })
 })
 
+describe('on a phone, the one sheet', () => {
+  const phone = () =>
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('the Coming up page holds one sheet however many reminders it lists', async () => {
+    phone()
+    show()
+    await screen.findByRole('link', { name: VEHICLE })
+    expect(screen.getAllByRole('button', { name: /^Actions:/ })).toHaveLength(4)
+    expect(document.querySelectorAll('dialog.sheet')).toHaveLength(1)
+  })
+
+  test('S on a row opens its actions sheet', async () => {
+    phone()
+    show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: VEHICLE })
+    screen.getByRole('link', { name: VEHICLE }).focus()
+    await user.keyboard('s')
+    expect(await screen.findByRole('dialog', { name: VEHICLE })).toBeInTheDocument()
+  })
+
+  test('S on the Mac opens the Snooze menu, not a sheet', async () => {
+    show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: VEHICLE })
+    screen.getByRole('link', { name: VEHICLE }).focus()
+    await user.keyboard('s')
+    expect(document.querySelector('.snooze-menu')).not.toBeNull()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
 describe('a failed re-read', () => {
   test('keeps the list on screen and says what failed', async () => {
     let fail = false

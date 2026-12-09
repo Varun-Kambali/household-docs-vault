@@ -16,6 +16,7 @@ import { usePersonMarks } from '../common/personColour.ts'
 import { groupReminders, todayIso } from './dates.ts'
 import { LeadSettings } from './LeadSettings.tsx'
 import { ReminderRow, type Kind, type Note } from './ReminderRow.tsx'
+import { ReminderSheet } from './ReminderSheet.tsx'
 import { useComingUp } from './useComingUp.ts'
 
 const SHOWN_MS = 10_000
@@ -42,6 +43,8 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
   const hidden = hiddenAt.read === read ? hiddenAt.keys : new Set<string>()
   const [refusal, setRefusal] = useState<string | null>(null)
   const [settings, setSettings] = useState(false)
+  // The reminder the phone's one actions sheet is open for, or null.
+  const [actionsFor, setActionsFor] = useState<ReminderOut | null>(null)
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
   const today = todayIso()
   const phone = usePhone()
@@ -202,7 +205,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
 
   // The keyboard: Cmd+Z undoes the last action while its line shows; on a row (focus on its title
   // or one of its actions) the arrows move between rows, D marks it done (removes one you added)
-  // and S opens its Snooze menu. Enter on a title is the link itself.
+  // and S opens its Snooze menu on the Mac, or its actions sheet on a phone. Enter on a title is the link itself.
   const last = notes[notes.length - 1]
   // The listener is attached once and calls the latest handler, which is set as the page commits,
   // so a key pressed straight after a render never meets a handler from an earlier one.
@@ -241,7 +244,9 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
         void act(r.custom ? 'removed' : 'done', r)
       } else if (event.key.toLowerCase() === 's') {
         event.preventDefault()
-        row.querySelector<HTMLElement>('.snooze > button')?.click()
+        // On the Mac the row's Snooze button opens its menu; on a phone S opens the actions sheet.
+        if (phone) setActionsFor(r)
+        else row.querySelector<HTMLElement>('.snooze > button')?.click()
       }
     }
   })
@@ -350,6 +355,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
                           .filter((m) => m !== undefined)}
                         busy={pending.has(r.key)}
                         onAct={(kind, row, until) => void act(kind, row, until)}
+                        onActions={setActionsFor}
                       />
                     ))}
                   </ul>
@@ -364,6 +370,13 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
           </button>
         )}
       </div>
+      <ReminderSheet
+        r={actionsFor}
+        today={today}
+        busy={actionsFor !== null && pending.has(actionsFor.key)}
+        onAct={(kind, row, until) => void act(kind, row, until)}
+        onClose={() => setActionsFor(null)}
+      />
       <LeadSettings
         open={settings}
         onClose={() => setSettings(false)}
