@@ -244,7 +244,7 @@ describe('requests held until the session is known', () => {
 
   test('when the answer is sign in, a held request is refused and never sent', async () => {
     const fetchMock = answering()
-    const heard = vi.fn()
+    const heard = vi.fn<() => void>()
     const stop = onSignInNeeded(heard)
     holdUntilSessionKnown(Promise.resolve(false))
     await expect(api('/v1/people')).rejects.toBeInstanceOf(SignInNeeded)

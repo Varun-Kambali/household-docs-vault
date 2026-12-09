@@ -1,5 +1,5 @@
 /* A page drawn as an image with its outlines on top. The search answer and the viewer both use it,
-   so its rules start at its own two names. Every value is a token. */
+   so its rules start at its own names (.page-frame, .outline, .outline-mark). Every value is a token. */
 
 .page-frame {
   position: relative;
