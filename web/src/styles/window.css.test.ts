@@ -52,3 +52,10 @@ test('on a touch screen every row ends where a pin row does, so the counts share
 test('the toolbar floats: its sticky top is the same gap as its margin, so it stays an island', () => {
   expect(block('.toolbar {')).toMatch(/position: sticky;\s*inset-block-start: var\(--space-2\)/)
 })
+
+test('the phone top bar keeps clear of the notch and the camera cut-out on its sides', () => {
+  const phone = block('@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem)')
+  const bar = /\.toolbar\s*\{[^}]*\}/.exec(phone)?.[0] ?? ''
+  expect(bar).toContain('var(--safe-left)')
+  expect(bar).toContain('var(--safe-right)')
+})

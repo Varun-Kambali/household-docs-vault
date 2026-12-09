@@ -50,3 +50,31 @@ test('nothing shows above, beside or through the top bar after a count scrolls H
   expect(seen.background).not.toMatch(/\/|rgba|transparent/)
   expect(seen.blur).toBe('none')
 })
+
+test('no ticket shows between the top bar and the sticky column head', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.home .tk').first()).toBeVisible()
+  await page
+    .locator('.home')
+    .getByRole('button', { name: /due soon/ })
+    .first()
+    .click()
+  await page.waitForTimeout(1200)
+  const gap = await page.evaluate(() => {
+    const bar = document.querySelector('.toolbar')!.getBoundingClientRect()
+    // The sticky head that has stuck is the one nearest under the bar.
+    const heads = Array.from(document.querySelectorAll('.colh'))
+      .map((el) => el.getBoundingClientRect())
+      .filter((box) => box.top >= bar.bottom - 0.5)
+      .sort((a, b) => a.top - b.top)
+    const head = heads[0]!
+    const seen: string[] = []
+    for (let y = Math.ceil(bar.bottom); y < head.top; y += 1) {
+      const el = document.elementFromPoint(document.documentElement.clientWidth / 2, y)
+      seen.push(`${y}:${el?.closest('.tk') ? 'ticket' : (el?.className ?? '')}`)
+    }
+    return { strip: head.top - bar.bottom, seen }
+  })
+  expect(gap.strip).toBeLessThanOrEqual(0.5)
+  expect(gap.seen.filter((s) => s.endsWith('ticket'))).toEqual([])
+})
