@@ -412,6 +412,74 @@ describe('the page viewer', () => {
     expect(reset).toBeDisabled()
   })
 
+  test('four Zoom in presses then four Zoom out presses leave Zoom out and Reset disabled and touch-action pan-x pan-y', async () => {
+    open('/doc/doc-a?page=1')
+    api()
+    render(<App />)
+    await flush()
+    const group = screen.getByRole('group', { name: 'Zoom' })
+    const zoomOut = within(group).getByRole('button', { name: 'Zoom out' })
+    const reset = within(group).getByRole('button', { name: 'Reset zoom' })
+    const zoomIn = within(group).getByRole('button', { name: 'Zoom in' })
+    const layer = page_document.querySelector('.zoom-layer') as HTMLElement
+
+    expect(layer.style.overflow).toBe('clip')
+    expect(layer.style.touchAction).toBe('pan-x pan-y')
+
+    for (let i = 0; i < 4; i += 1) fireEvent.click(zoomIn)
+    expect(zoomOut).toBeEnabled()
+    expect(reset).toBeEnabled()
+    expect(layer.style.touchAction).toBe('none')
+
+    for (let i = 0; i < 4; i += 1) fireEvent.click(zoomOut)
+    expect(zoomOut).toBeDisabled()
+    expect(reset).toBeDisabled()
+    expect(layer.style.touchAction).toBe('pan-x pan-y')
+  })
+
+  test('choosing another field while zoomed resets the scale to 1 and then scrolls', async () => {
+    open('/doc/doc-a?page=1&lines=4&field=policy_number')
+    api({
+      doc: {
+        body: document({
+          field_lines: {
+            insurer: { page: 1, lines: [0] },
+            policy_number: { page: 1, lines: [4] },
+          },
+        }),
+      },
+    })
+    const events: string[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.classList.contains('outline')) {
+        events.push(
+          `scroll:${(page_document.querySelector('.zoom-layer') as HTMLElement).style.touchAction}`,
+        )
+      }
+    }
+    try {
+      render(<App />)
+      await flush()
+      const group = screen.getByRole('group', { name: 'Zoom' })
+      const reset = within(group).getByRole('button', { name: 'Reset zoom' })
+      const zoomIn = within(group).getByRole('button', { name: 'Zoom in' })
+      const layer = page_document.querySelector('.zoom-layer') as HTMLElement
+
+      fireEvent.click(zoomIn)
+      expect(reset).toBeEnabled()
+      expect(layer.style.touchAction).toBe('none')
+      events.length = 0
+
+      fireEvent.click(screen.getByRole('button', { name: 'Insurer: Care Health, show on page' }))
+      expect(reset).toBeDisabled()
+      expect(layer.style.touchAction).toBe('pan-x pan-y')
+      expect(events).toEqual(['scroll:pan-x pan-y'])
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
   test('the viewport meta never sets user-scalable=no or maximum-scale', () => {
     const html = readFileSync(join(import.meta.dirname, '../../index.html'), 'utf8')
     const match = /<meta\b[^>]*name=["']viewport["'][^>]*>/i.exec(html)

@@ -92,6 +92,8 @@ function Harness({ onOpen = () => undefined }: { onOpen?: (idx: number) => void 
 }
 
 afterEach(() => {
+  document.documentElement.style.removeProperty('--dur-short')
+  document.documentElement.style.removeProperty('--ease')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -132,8 +134,9 @@ describe('ZoomLayer', () => {
     const layer = document.querySelector('.zoom-layer') as HTMLElement
     const content = document.querySelector('.zoom-content') as HTMLElement
 
-    expect(layer.style.touchAction).toBe('pan-y')
-    expect(content.style.touchAction).toBe('pan-y')
+    expect(layer.style.overflow).toBe('clip')
+    expect(layer.style.touchAction).toBe('pan-x pan-y')
+    expect(content.style.touchAction).toBe('pan-x pan-y')
     expect(document.documentElement.style.touchAction).toBe('')
     expect(document.body.style.touchAction).toBe('')
 
@@ -142,8 +145,45 @@ describe('ZoomLayer', () => {
     expect(content.style.touchAction).toBe('none')
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset zoom' }))
-    expect(layer.style.touchAction).toBe('pan-y')
-    expect(content.style.touchAction).toBe('pan-y')
+    expect(layer.style.touchAction).toBe('pan-x pan-y')
+    expect(content.style.touchAction).toBe('pan-x pan-y')
+  })
+
+  test('four Zoom in presses then four Zoom out presses snap back to scale 1 and pan-x pan-y', () => {
+    render(<Harness />)
+    const layer = document.querySelector('.zoom-layer') as HTMLElement
+    const scale = screen.getByTestId('scale')
+    const zoomIn = screen.getByRole('button', { name: 'Zoom in' })
+    const zoomOut = screen.getByRole('button', { name: 'Zoom out' })
+
+    for (let i = 0; i < 4; i += 1) fireEvent.click(zoomIn)
+    expect(Number(scale.textContent)).toBeGreaterThan(3)
+    expect(layer.style.touchAction).toBe('none')
+
+    for (let i = 0; i < 4; i += 1) fireEvent.click(zoomOut)
+    expect(Number(scale.textContent)).toBe(1)
+    expect(layer.style.touchAction).toBe('pan-x pan-y')
+  })
+
+  test('reads motion duration and easing tokens from the layer and keeps double-tap reset non-animated', async () => {
+    document.documentElement.style.setProperty('--dur-short', '0.32s')
+    document.documentElement.style.setProperty('--ease', 'ease-out')
+    let now = 1000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    render(<Harness />)
+    const content = document.querySelector('.zoom-content') as HTMLElement
+    mockBox(content, 400, 600)
+    await flushFrame()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    await flushFrame()
+    expect(content.style.transition).toBe('transform 320ms ease-out')
+
+    tap(content, 200, 300)
+    now += 150
+    tap(content, 200, 300)
+    await flushFrame()
+    expect(content.style.transition).toBe('none')
   })
 
   test('a double tap zooms to 2 at the tap and a second double tap resets', async () => {
@@ -171,6 +211,7 @@ describe('ZoomLayer', () => {
     expect(Number(scale.textContent)).toBe(1)
     await flushFrame()
     expect(content.style.transform).toContain('scale(1)')
+    expect(content.style.transition).toBe('none')
   })
 
   test('slow or distant taps and taps on an outline do not double-tap zoom', () => {

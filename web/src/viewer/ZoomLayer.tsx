@@ -1,7 +1,7 @@
 // Pinch, pan and double-tap zoom for one page in the viewer. Wraps the page image and its
 // cited-line outlines so they scale together, while keeping touch-action set only on the layer
-// (pan-y at rest so one-finger scroll still works, none above scale 1 so one-finger pan works).
-import Panzoom, { type PanzoomObject } from '@panzoom/panzoom/dist/panzoom.es.js'
+// (pan-x pan-y at rest so one-finger scroll still works, none above scale 1 so one-finger pan works).
+import Panzoom, { type PanzoomObject } from '@panzoom/panzoom'
 import {
   type ReactNode,
   type Ref,
@@ -14,6 +14,10 @@ import {
 const DOUBLE_TAP_MS = 300
 const DOUBLE_TAP_PX = 24
 const TAP_SLOP_PX = 8
+const SCALE_EPSILON = 0.001
+const REST_TOUCH_ACTION = 'pan-x pan-y'
+const DEFAULT_DURATION_MS = 240
+const DEFAULT_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)'
 
 export type ZoomHandle = {
   zoomIn: () => void
@@ -26,6 +30,20 @@ function reducedMotion(): boolean {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   )
+}
+
+function isAtMin(scale: number, min: number): boolean {
+  return scale <= min + SCALE_EPSILON
+}
+
+function readMotion(layer: Element): { duration: number; easing: string } {
+  const style = getComputedStyle(layer)
+  const rawDuration = style.getPropertyValue('--dur-short')
+  const match = /^\s*([\d.]+)(ms|s)\s*$/.exec(rawDuration)
+  const duration =
+    match === null ? DEFAULT_DURATION_MS : Number(match[1]) * (match[2] === 's' ? 1000 : 1)
+  const easing = style.getPropertyValue('--ease').trim() || DEFAULT_EASING
+  return { duration, easing }
 }
 
 export function ZoomLayer({
@@ -41,6 +59,7 @@ export function ZoomLayer({
   onScaleChange?: ((scale: number) => void) | undefined
   children: ReactNode
 }) {
+  const layerRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
   const panzoomRef = useRef<PanzoomObject | null>(null)
   const onScaleChangeRef = useRef(onScaleChange)
@@ -50,8 +69,10 @@ export function ZoomLayer({
 
   const syncScale = useCallback(
     (instance: PanzoomObject) => {
-      const next = instance.getScale()
-      const touchAction = next > min ? 'none' : 'pan-y'
+      const raw = instance.getScale()
+      const atMin = isAtMin(raw, min)
+      const next = atMin ? min : raw
+      const touchAction = atMin ? REST_TOUCH_ACTION : 'none'
       if (instance.getOptions().touchAction !== touchAction) {
         instance.setOptions({ touchAction })
       }
@@ -64,12 +85,16 @@ export function ZoomLayer({
     const elem = innerRef.current
     if (elem === null) return
 
+    const { duration, easing } = readMotion(layerRef.current ?? elem)
     const instance = Panzoom(elem, {
       minScale: min,
       maxScale: max,
       contain: 'outside',
+      overflow: 'clip',
       cursor: 'default',
-      touchAction: 'pan-y',
+      touchAction: REST_TOUCH_ACTION,
+      duration,
+      easing,
       animate: !reducedMotion(),
     })
     panzoomRef.current = instance
@@ -140,16 +165,15 @@ export function ZoomLayer({
         Math.hypot(x - lastTap.x, y - lastTap.y) <= DOUBLE_TAP_PX
       ) {
         lastTap = null
-        const animate = !reducedMotion()
-        if (instance.getScale() > min) {
-          instance.reset({ animate })
+        if (!isAtMin(instance.getScale(), min)) {
+          instance.reset({ animate: false })
         } else {
           const targetScale = Math.min(2, max)
           const rect = elem.getBoundingClientRect()
           if (rect.width > 0 && rect.height > 0) {
-            instance.zoomToPoint(targetScale, { clientX: x, clientY: y }, { animate })
+            instance.zoomToPoint(targetScale, { clientX: x, clientY: y }, { animate: false })
           } else {
-            instance.zoom(targetScale, { animate })
+            instance.zoom(targetScale, { animate: false })
           }
         }
         syncScale(instance)
@@ -201,13 +225,19 @@ export function ZoomLayer({
     }
     return {
       zoomIn: () => run((instance, opts) => instance.zoomIn(opts)),
-      zoomOut: () => run((instance, opts) => instance.zoomOut(opts)),
+      zoomOut: () =>
+        run((instance, opts) => {
+          instance.zoomOut(opts)
+          if (isAtMin(instance.getScale(), min)) {
+            instance.reset({ ...opts, force: true })
+          }
+        }),
       reset: () => run((instance, opts) => instance.reset(opts)),
     }
-  }, [syncScale])
+  }, [min, syncScale])
 
   return (
-    <div className="zoom-layer">
+    <div className="zoom-layer" ref={layerRef}>
       <div className="zoom-content" ref={innerRef}>
         {children}
       </div>

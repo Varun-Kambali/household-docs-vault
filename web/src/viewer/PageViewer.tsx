@@ -23,6 +23,7 @@ import { parseLines } from './lines.ts'
 import { useDocument } from './useDocument.ts'
 
 type Size = 'fit' | 'actual'
+const SCALE_EPSILON = 0.001
 
 function label(name: string): string {
   const spaced = FIELD_LABELS[name] ?? name.replace(/_/g, ' ')
@@ -76,8 +77,12 @@ function Page({
   const load = seen || current
   const lines = useLines(load && outlined.length > 0 ? id : null, index)
   const boxes = lines.boxes.filter((line) => outlined.includes(line.idx))
+  const zoomRef = useRef<ZoomHandle | null>(null)
   const setZoomRef = useCallback(
-    (handle: ZoomHandle | null) => onZoomRef(index, handle),
+    (handle: ZoomHandle | null) => {
+      zoomRef.current = handle
+      onZoomRef(index, handle)
+    },
     [index, onZoomRef],
   )
   // The boxes only exist once the lines have been read, so the scroll to the first one waits for
@@ -86,9 +91,15 @@ function Page({
   // and choosing the same field again brings its box back after the reader scrolled away.
   const which = boxes.map((line) => line.idx).join(',')
   const scrollKey = which === '' ? '' : `${which}#${chosen}`
+  const prevChosen = useRef(chosen)
   useEffect(() => {
-    if (current && scrollKey !== '') bringIntoView(ref.current?.querySelector('.outline'))
-  }, [current, scrollKey, ref])
+    if (!current || scrollKey === '') return
+    if (chosen !== prevChosen.current) {
+      prevChosen.current = chosen
+      zoomRef.current?.reset()
+    }
+    bringIntoView(ref.current?.querySelector('.outline'))
+  }, [current, scrollKey, chosen, ref])
   return (
     <div
       ref={ref}
@@ -327,7 +338,7 @@ export function PageViewer({
                   type="button"
                   className="button zoom-button"
                   aria-label="Zoom out"
-                  disabled={scale <= 1}
+                  disabled={scale <= 1 + SCALE_EPSILON}
                   onClick={() => zoomRefs.current.get(current - 1)?.zoomOut()}
                 >
                   <Icon name="zoomOut" />
@@ -336,7 +347,7 @@ export function PageViewer({
                   type="button"
                   className="button zoom-button"
                   aria-label="Reset zoom"
-                  disabled={scale <= 1}
+                  disabled={scale <= 1 + SCALE_EPSILON}
                   onClick={() => zoomRefs.current.get(current - 1)?.reset()}
                 >
                   <Icon name="zoomReset" />
@@ -345,7 +356,7 @@ export function PageViewer({
                   type="button"
                   className="button zoom-button"
                   aria-label="Zoom in"
-                  disabled={scale >= 4}
+                  disabled={scale >= 4 - SCALE_EPSILON}
                   onClick={() => zoomRefs.current.get(current - 1)?.zoomIn()}
                 >
                   <Icon name="zoomIn" />
@@ -379,6 +390,8 @@ export function PageViewer({
                 doc={loaded.doc}
                 chosen={field}
                 onChoose={(name, at) => {
+                  zoomRefs.current.get(current - 1)?.reset()
+                  setScale(1)
                   setChosen((count) => count + 1)
                   navigate(
                     hrefFor({

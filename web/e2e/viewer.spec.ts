@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 // Viewer zoom on a phone (scenario 16): pinch, double-tap and one-finger pan on the page image,
-// zoom buttons in the inspector, touch-action switching so vertical scroll still works at 1x,
-// and cited-line outlines remaining tappable while zoomed.
-import type { Locator, Page } from '@playwright/test'
+// zoom buttons in the inspector, touch-action switching so vertical and sideways scroll still work
+// at 1x, and cited-line outlines remaining tappable while zoomed.
+import type { CDPSession, Locator, Page } from '@playwright/test'
 
 import { expect, test } from './fixtures.ts'
 
@@ -28,6 +28,24 @@ async function panOf(content: Locator): Promise<{ x: number; y: number }> {
   })
 }
 
+async function settledBox(locator: Locator) {
+  let prev = (await locator.boundingBox())!
+  for (let i = 0; i < 20; i += 1) {
+    await locator.page().waitForTimeout(50)
+    const next = (await locator.boundingBox())!
+    if (
+      Math.abs(next.x - prev.x) < 0.5 &&
+      Math.abs(next.y - prev.y) < 0.5 &&
+      Math.abs(next.width - prev.width) < 0.5 &&
+      Math.abs(next.height - prev.height) < 0.5
+    ) {
+      return next
+    }
+    prev = next
+  }
+  return prev
+}
+
 async function waitForPageReady(page: Page, url: string): Promise<void> {
   await page.goto(url)
   const img = page.locator('[data-testid="page-1"] img')
@@ -37,7 +55,36 @@ async function waitForPageReady(page: Page, url: string): Promise<void> {
     .toBe(true)
 }
 
-test('double-tap zooms to 2, one-finger pans, cited lines stay tappable, and second double-tap resets', async ({
+async function touchSwipe(
+  cdp: CDPSession,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  steps = 10,
+): Promise<void> {
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: Math.round(from.x), y: Math.round(from.y), id: 1 }],
+  })
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [
+        {
+          x: Math.round(from.x + (to.x - from.x) * t),
+          y: Math.round(from.y + (to.y - from.y) * t),
+          id: 1,
+        },
+      ],
+    })
+  }
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  })
+}
+
+test('double-tap zooms to 2, cited lines stay tappable, one-finger pans, and second double-tap resets', async ({
   page,
 }) => {
   await waitForPageReady(page, '/doc/doc-photo?lines=0,3')
@@ -49,16 +96,18 @@ test('double-tap zooms to 2, one-finger pans, cited lines stay tappable, and sec
   const resetZoom = page.getByRole('button', { name: 'Reset zoom' })
   const zoomIn = page.getByRole('button', { name: 'Zoom in' })
 
-  await expect(layer).toHaveCSS('touch-action', 'pan-y')
+  await expect(layer).toHaveCSS('overflow', 'clip')
+  await expect(layer).toHaveCSS('touch-action', 'pan-x pan-y')
   await expect(zoomOut).toBeDisabled()
   await expect(resetZoom).toBeDisabled()
   await expect(zoomIn).toBeEnabled()
 
-  await layer.scrollIntoViewIfNeeded()
-  const box = (await layer.boundingBox())!
-  const tapX = box.x + box.width * 0.65
-  const tapY = box.y + box.height * 0.65
+  // Wait until initial scroll-into-view settles before reading outline coordinates.
+  const secondOutlineBox = await settledBox(page.locator('.outline').nth(1))
+  const tapX = secondOutlineBox.x + secondOutlineBox.width / 2
+  const tapY = secondOutlineBox.y + secondOutlineBox.height + 16
 
+  // Double-tap just below the lower outline's hit box so line 0 stays in view after zoom.
   await page.touchscreen.tap(tapX, tapY)
   await page.touchscreen.tap(tapX, tapY)
 
@@ -73,6 +122,12 @@ test('double-tap zooms to 2, one-finger pans, cited lines stay tappable, and sec
     return main.scrollWidth - main.clientWidth
   })
   expect(overflow).toBeLessThanOrEqual(0)
+
+  // Tap 8 px outside the first outline's drawn mark (inside its hit box) while zoomed and before pan.
+  const markBox = await settledBox(page.locator('.outline-mark').first())
+  await page.touchscreen.tap(markBox.x + markBox.width / 2, markBox.y + markBox.height + 8)
+  await expect.poll(() => new URL(page.url()).searchParams.get('lines')).toBe('0')
+  await expect.poll(() => scaleOf(content)).toBeCloseTo(2, 1)
 
   // One-finger pan while zoomed moves the page.
   const beforePan = await panOf(content)
@@ -98,26 +153,70 @@ test('double-tap zooms to 2, one-finger pans, cited lines stay tappable, and sec
   )
   await expect.poll(() => panOf(content)).not.toEqual(beforePan)
 
-  // Tap a cited-line outline (8 px outside its drawn mark, inside its hit box) while zoomed.
-  const mark = page.locator('.outline-mark').first()
-  await mark.scrollIntoViewIfNeeded()
-  const markBox = (await mark.boundingBox())!
-  await page.touchscreen.tap(markBox.x + markBox.width / 2, markBox.y + markBox.height + 8)
-  await expect.poll(() => new URL(page.url()).searchParams.get('lines')).toBe('0')
-  await expect.poll(() => scaleOf(content)).toBeCloseTo(2, 1)
-
-  // Second double-tap away from outlines resets to scale 1 and restores pan-y scrolling.
-  await layer.scrollIntoViewIfNeeded()
-  const afterBox = (await layer.boundingBox())!
-  const resetX = afterBox.x + afterBox.width * 0.65
-  const resetY = afterBox.y + afterBox.height * 0.65
-  await page.touchscreen.tap(resetX, resetY)
-  await page.touchscreen.tap(resetX, resetY)
+  // Second double-tap away from outlines resets to scale 1 and restores pan-x pan-y scrolling.
+  await page.touchscreen.tap(tapX, tapY)
+  await page.touchscreen.tap(tapX, tapY)
 
   await expect.poll(() => scaleOf(content)).toBeCloseTo(1, 1)
-  await expect(layer).toHaveCSS('touch-action', 'pan-y')
+  await expect(layer).toHaveCSS('touch-action', 'pan-x pan-y')
   await expect(zoomOut).toBeDisabled()
   await expect(resetZoom).toBeDisabled()
+})
+
+test('one-finger touch swipes scroll the viewer vertically at fit width and sideways at 100%', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'CDP touch is Chromium only')
+  await waitForPageReady(page, '/doc/doc-photo')
+
+  await page.evaluate(() => {
+    document.querySelector('.window-main')!.scrollTop = 0
+  })
+  const layerBox = await settledBox(page.locator('.zoom-layer'))
+  const viewport = page.viewportSize()!
+  const swipeX = layerBox.x + layerBox.width / 2
+  const startY = Math.min(layerBox.y + layerBox.height * 0.7, viewport.height - 90)
+
+  const cdp = await page.context().newCDPSession(page)
+  const scrollTopBefore = await page.evaluate(
+    () => document.querySelector('.window-main')!.scrollTop,
+  )
+  await touchSwipe(cdp, { x: swipeX, y: startY }, { x: swipeX, y: startY - 200 })
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector('.window-main')!.scrollTop))
+    .toBeGreaterThan(scrollTopBefore)
+
+  await page.getByRole('radio', { name: '100%' }).click()
+  const img = page.locator('[data-testid="page-1"] img')
+  await expect
+    .poll(() =>
+      img.evaluate(
+        (el: HTMLImageElement) =>
+          el.complete &&
+          el.naturalWidth > 0 &&
+          document.querySelector('.viewer-pages')!.scrollWidth >
+            document.querySelector('.viewer-pages')!.clientWidth,
+      ),
+    )
+    .toBe(true)
+
+  await page.evaluate(() => {
+    document.querySelector('.window-main')!.scrollTop = 0
+  })
+  const actualBox = await settledBox(page.locator('.viewer-pages'))
+  const midY = Math.min(actualBox.y + actualBox.height * 0.5, viewport.height - 90)
+  const scrollLeftBefore = await page.evaluate(
+    () => document.querySelector('.viewer-pages')!.scrollLeft,
+  )
+  await touchSwipe(
+    cdp,
+    { x: actualBox.x + actualBox.width * 0.75, y: midY },
+    { x: actualBox.x + actualBox.width * 0.2, y: midY },
+  )
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector('.viewer-pages')!.scrollLeft))
+    .toBeGreaterThan(scrollLeftBefore)
 })
 
 test('pinch zooms the page image without disabling browser zoom', async ({ page }) => {
@@ -128,8 +227,7 @@ test('pinch zooms the page image without disabling browser zoom', async ({ page 
 
   const layer = page.locator('.zoom-layer')
   const content = page.locator('.zoom-content')
-  await layer.scrollIntoViewIfNeeded()
-  const box = (await layer.boundingBox())!
+  const box = await settledBox(layer)
   const cx = box.x + box.width / 2
   const cy = box.y + box.height / 2
 

@@ -44,6 +44,11 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    server: {
+      deps: {
+        inline: ['@panzoom/panzoom'],
+      },
+    },
     // The Playwright specs in e2e/ run under `npm run e2e`, not here.
     exclude: [...configDefaults.exclude, 'e2e/**'],
     restoreMocks: true,
