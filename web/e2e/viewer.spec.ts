@@ -161,7 +161,9 @@ test('double-tap zooms to 2, cited lines stay tappable, one-finger pans, and sec
   )
   await expect.poll(() => panOf(content)).not.toEqual(beforePan)
 
-  // Pick a visible point inside .zoom-content that is not inside any .outline after the pan.
+  // Pick a visible point inside .zoom-content well away from every .outline after the pan. Chromium
+  // moves a touch onto a clickable element within the finger's reach (touch adjustment), so a point
+  // just outside an outline's box still lands on the outline, as it would on an Android phone.
   const resetPoint = await page.evaluate(() => {
     const zoomLayer = document.querySelector('.zoom-layer')
     if (!zoomLayer) return null
@@ -170,14 +172,22 @@ test('double-tap zooms to 2, cited lines stay tappable, one-finger pans, and sec
     const right = Math.min(rect.right - 8, window.innerWidth - 8)
     const top = Math.max(rect.top + 8, 64)
     const bottom = Math.min(rect.bottom - 8, window.innerHeight - 80)
-    const cols = 6
-    const rows = 8
+    const outlines = [...document.querySelectorAll('.outline')].map((o) =>
+      o.getBoundingClientRect(),
+    )
+    const REACH = 32
+    const cols = 8
+    const rows = 10
     for (let r = 0; r < rows; r += 1) {
       const y = top + ((bottom - top) * (r + 0.5)) / rows
       for (let c = 0; c < cols; c += 1) {
         const x = left + ((right - left) * (c + 0.5)) / cols
         const el = document.elementFromPoint(x, y)
-        if (el?.closest('.zoom-content') && !el.closest('.outline')) {
+        const clear = outlines.every(
+          (o) =>
+            x < o.left - REACH || x > o.right + REACH || y < o.top - REACH || y > o.bottom + REACH,
+        )
+        if (el?.closest('.zoom-content') && !el.closest('.outline') && clear) {
           return { x, y }
         }
       }
@@ -186,7 +196,7 @@ test('double-tap zooms to 2, cited lines stay tappable, one-finger pans, and sec
   })
   expect(
     resetPoint,
-    'No clear point inside .zoom-content away from .outline for second double-tap',
+    'No point inside .zoom-content at least 32 px from every .outline for the second double tap',
   ).not.toBeNull()
   await page.touchscreen.tap(resetPoint!.x, resetPoint!.y)
   await page.touchscreen.tap(resetPoint!.x, resetPoint!.y)
