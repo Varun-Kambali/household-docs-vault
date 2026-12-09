@@ -23,3 +23,8 @@
   margin-block-end: var(--space-1);
   font-weight: var(--weight-strong);
 }
+
+.check-areas .check-note {
+  margin-block-start: 0;
+  white-space: nowrap;
+}

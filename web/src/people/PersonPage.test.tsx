@@ -434,6 +434,51 @@ describe('Checklist', () => {
     await waitFor(() => expect(screen.getAllByText('Not on file').length).toBeGreaterThan(0))
     expect(calls.filter((c) => c.path === '/v1/people/p1/what-we-have').length).toBeGreaterThan(1)
   })
+
+  test('with no saved checklist, kinds on file are ticked with On file, saved, and can be unticked', async () => {
+    const saved: Record<string, string[]> = {}
+    const { calls } = show('p1', {
+      summaries: {
+        p1: summary({
+          attention: [],
+          groups: [
+            { area: 'insurance', rows: [ON_FILE] },
+            { area: 'identity', rows: [{ ...PASSPORT, status: 'on file' }] },
+          ],
+        }),
+      },
+      extra: (call) => {
+        if (call.path === '/v1/settings/checklist' && call.method === 'GET')
+          return { body: { checklist: saved } }
+        if (call.path === '/v1/settings/summary' && call.method === 'GET')
+          return { body: { window_days: 60 } }
+        if (call.path === '/v1/settings/checklist' && call.method === 'PUT')
+          return { body: call.body }
+        if (call.path === '/v1/settings/summary' && call.method === 'PUT')
+          return { body: { window_days: 60 } }
+        return undefined
+      },
+    })
+    const user = userEvent.setup()
+    await screen.findByRole('region', { name: 'Insurance' })
+    await user.click(screen.getByRole('button', { name: 'Checklist' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Expected papers for Ravi Kumar Rao' })
+    const health = await within(dialog).findByRole('checkbox', { name: 'Health policy' })
+    const passport = within(dialog).getByRole('checkbox', { name: 'Passport' })
+    expect(health).toBeChecked()
+    expect(passport).toBeChecked()
+    expect(within(health.closest('label')!).getByText('On file')).toBeInTheDocument()
+    expect(within(passport.closest('label')!).getByText('On file')).toBeInTheDocument()
+    await user.click(health)
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === 'PUT' && c.path === '/v1/settings/checklist')).toBe(
+        true,
+      ),
+    )
+    const put = calls.find((c) => c.method === 'PUT' && c.path === '/v1/settings/checklist')
+    expect(put?.body).toEqual({ checklist: { p1: ['passport'] } })
+  })
 })
 
 describe('the household itself', () => {
