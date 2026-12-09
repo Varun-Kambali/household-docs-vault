@@ -97,10 +97,10 @@ describe('the list', () => {
     show()
     await screen.findByRole('heading', { name: 'Overdue' })
     const past = rowOf('Renew health policy, Care Health')
-    expect(past.querySelector('.status.status-expired [data-icon="circle-x"]')).not.toBeNull()
+    expect(past.querySelector('.tag[data-status="expired"] [data-icon="circle-x"]')).not.toBeNull()
     expect(past).toHaveTextContent('Expired 9 days ago')
     const coming = rowOf('Renew passport')
-    expect(coming.querySelector('.status.status-running [data-icon="clock"]')).not.toBeNull()
+    expect(coming.querySelector('.tag[data-status="due"] [data-icon="clock"]')).not.toBeNull()
     expect(coming).toHaveTextContent('Runs out in 21 days')
     // The ticket's stub is tinted by the same status the line says in words.
     expect(past).toHaveAttribute('data-status', 'expired')
@@ -170,14 +170,14 @@ describe('the list', () => {
     expect(within(rowOf('Renew passport')).queryByText('Added by you')).not.toBeInTheDocument()
   })
 
-  test("the actions are the ticket's buttons: Done filled, the others outlined, wrapping", async () => {
+  test('the actions are all outlined buttons and wrap', async () => {
     loadStyles()
     show()
     await screen.findByRole('link', { name: 'Check lease deed' })
     const row = rowOf('Renew passport')
     const actions = row.querySelector('.reminder-actions') as Element
     expect(getComputedStyle(actions).flexWrap).toBe('wrap')
-    expect(within(row).getByRole('button', { name: /^Done:/ })).toHaveClass('b', 'p')
+    expect(within(row).getByRole('button', { name: /^Done:/ })).toHaveClass('b', 's')
     expect(within(row).getByRole('button', { name: /^Snooze:/ })).toHaveClass('b', 's')
   })
 
@@ -190,6 +190,26 @@ describe('the list', () => {
       expect(kids[0]!.textContent).toMatch(/^(Done|Remove)$/)
       expect(kids[1]).toHaveClass('snooze')
     }
+  })
+
+  test('each group is a sheet with its count', async () => {
+    show()
+    await screen.findByRole('heading', { name: 'Overdue' })
+    const sheets = [...document.querySelectorAll('section.group.coming-group')]
+    expect(sheets).toHaveLength(4)
+    const overdue = sheets[0] as HTMLElement
+    expect(overdue.querySelector('.group-head > .group-tile[data-status="expired"]')).not.toBeNull()
+    expect(overdue.querySelector('.group-head > .group-count')).toHaveTextContent('1')
+    expect(overdue.querySelector('.group-rows > ul.reminder-rows')).not.toBeNull()
+    const month = sheets[2] as HTMLElement
+    expect(month.querySelector('.group-tile[data-status="due"]')).not.toBeNull()
+    expect(within(month).getByRole('heading', { name: 'December' })).toBeInTheDocument()
+  })
+
+  test('on the Mac no action in Coming up is a filled button', async () => {
+    show()
+    await screen.findByRole('link', { name: 'Check lease deed' })
+    expect(document.querySelectorAll('.b.p')).toHaveLength(0)
   })
 
   test('Remove, on a reminder you added, is outlined: a row with no Done has no filled button', async () => {
@@ -220,6 +240,32 @@ describe('the list', () => {
   test('says it is loading before the list comes', () => {
     show([], () => undefined)
     expect(screen.getByText('Loading reminders')).toBeInTheDocument()
+  })
+})
+
+describe('on a phone', () => {
+  test('Done from the phone sheet removes the reminder and offers Undo', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    const { calls } = show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: VEHICLE })
+    await user.click(within(rowOf(VEHICLE)).getByRole('button', { name: `Actions: ${VEHICLE}` }))
+    const sheet = await screen.findByRole('dialog', { name: VEHICLE })
+    await user.click(within(sheet).getByRole('button', { name: 'Done' }))
+    expect(writes(calls)[0]).toMatchObject({
+      method: 'POST',
+      path: `/v1/reminders/${encodeURIComponent(NOW.key)}/done`,
+    })
+    expect(await screen.findByText(`Marked done: ${VEHICLE}`)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: VEHICLE })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    vi.unstubAllGlobals()
   })
 })
 

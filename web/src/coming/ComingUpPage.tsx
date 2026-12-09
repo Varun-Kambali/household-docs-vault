@@ -10,6 +10,8 @@ import type { ReminderOut } from '../api/types.ts'
 import { Icon } from '../app/icons.tsx'
 import { Region } from '../app/Region.tsx'
 import { formatDate } from '../common/format.ts'
+import { StatusIcon } from '../common/StatusIcon.tsx'
+import { usePhone } from '../common/usePhone.ts'
 import { usePersonMarks } from '../common/personColour.ts'
 import { groupReminders, todayIso } from './dates.ts'
 import { LeadSettings } from './LeadSettings.tsx'
@@ -42,6 +44,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
   const [settings, setSettings] = useState(false)
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
   const today = todayIso()
+  const phone = usePhone()
 
   // What the callbacks below need to see as it is now, not as it was when they were made.
   const readRef = useRef(read)
@@ -182,7 +185,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
     const titleOf = (key: string | undefined) =>
       [...document.querySelectorAll<HTMLElement>('[data-reminder-row]')]
         .find((row) => row.dataset.reminderRow === key)
-        ?.querySelector<HTMLElement>('.reminder-title')
+        ?.querySelector<HTMLElement>(phone ? '.reminder-more' : '.reminder-title')
     let target: HTMLElement | null | undefined
     if (wish.kind === 'heading') target = headingEl()
     else if (wish.kind === 'first') target = titleOf(flat.current[0]?.key) ?? headingEl()
@@ -319,22 +322,38 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
             </section>
           ) : (
             groups.map((group) => (
-              <section key={group.id} className="coming-group" aria-labelledby={`g-${group.id}`}>
-                <h2 id={`g-${group.id}`}>{group.heading}</h2>
-                <ul className="reminder-rows">
-                  {group.items.map((r) => (
-                    <ReminderRow
-                      key={r.key}
-                      r={r}
-                      today={today}
-                      owners={r.person_ids
-                        .map((id) => people.get(id))
-                        .filter((m) => m !== undefined)}
-                      busy={pending.has(r.key)}
-                      onAct={(kind, row, until) => void act(kind, row, until)}
-                    />
-                  ))}
-                </ul>
+              <section
+                key={group.id}
+                className="group coming-group"
+                aria-labelledby={`g-${group.id}`}
+              >
+                <div className="group-head">
+                  <span
+                    className="group-tile"
+                    data-status={group.id === 'overdue' ? 'expired' : 'due'}
+                    aria-hidden="true"
+                  >
+                    {group.id === 'overdue' ? <StatusIcon name="circle-x" /> : <Icon name="cal" />}
+                  </span>
+                  <h2 id={`g-${group.id}`}>{group.heading}</h2>
+                  <span className="group-count">{group.items.length}</span>
+                </div>
+                <div className="group-rows">
+                  <ul className="reminder-rows">
+                    {group.items.map((r) => (
+                      <ReminderRow
+                        key={r.key}
+                        r={r}
+                        today={today}
+                        owners={r.person_ids
+                          .map((id) => people.get(id))
+                          .filter((m) => m !== undefined)}
+                        busy={pending.has(r.key)}
+                        onAct={(kind, row, until) => void act(kind, row, until)}
+                      />
+                    ))}
+                  </ul>
+                </div>
               </section>
             ))
           )}
