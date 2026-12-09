@@ -230,13 +230,13 @@ describe('tokens.css', () => {
   })
 
   test('the body is 16 px on a phone, and every text field is at least 16 px there', () => {
-    expect(css).toMatch(/@media \(max-width: 47\.5rem\) \{\s*:root \{\s*--text-body: 1rem;/)
-    const phone = block('@media (max-width: 47.5rem) {')
+    expect(css).toMatch(/@media \(max-width: 47\.5rem\)[^{]* \{\s*:root \{\s*--text-body: 1rem;/)
+    const phone = block('@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {')
     expect(phone.get('--text-title')).toBe('1.75rem')
     expect(phone.get('--text-hello')).toBe('2.25rem')
     const base = readFileSync(join(import.meta.dirname, 'base.css'), 'utf8')
     expect(base).toMatch(
-      /@media \(max-width: 47\.5rem\) \{\s*input:not\(\[type='checkbox'\]\)[^{]*textarea \{\s*font-size: var\(--text-field\)/,
+      /@media \(max-width: 47\.5rem\)[^{]* \{\s*input:not\(\[type='checkbox'\]\)[^{]*textarea \{\s*font-size: var\(--text-field\)/,
     )
   })
 

@@ -328,7 +328,7 @@
 }
 
 /* On a phone the body is 16 px, so a field never makes iOS zoom in on focus. */
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   :root {
     --text-body: 1rem;
     --text-title: 1.75rem;

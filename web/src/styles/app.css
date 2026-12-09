@@ -366,7 +366,7 @@ a.button {
   cursor: default;
 }
 
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .b {
     height: var(--hit-target);
   }

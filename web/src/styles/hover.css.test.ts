@@ -53,5 +53,7 @@ test('the Coming up queries leave no gap between 60rem and the wide layout', () 
 test('a ticket button is 32 px on a wide screen and 44 px on a phone', () => {
   const css = readFileSync(join(import.meta.dirname, 'app.css'), 'utf8')
   expect(css).toMatch(/\n\.b \{[^}]*height: var\(--control-compact\);/)
-  expect(css).toMatch(/@media \(max-width: 47\.5rem\) \{\s*\.b \{\s*height: var\(--hit-target\);/)
+  expect(css).toMatch(
+    /@media \(max-width: 47\.5rem\)[^{]* \{\s*\.b \{\s*height: var\(--hit-target\);/,
+  )
 })

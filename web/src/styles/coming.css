@@ -279,7 +279,7 @@
 /* On a narrow phone the three do not always fit the dialog's width: Remove drops to a second row
    rather than pushing the dialog sideways. */
 
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .coming-page .lead-controls {
     flex-wrap: wrap;
   }

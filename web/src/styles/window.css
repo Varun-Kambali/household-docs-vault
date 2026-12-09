@@ -456,7 +456,7 @@
 /* Phones: the sidebar's list is the Menu sheet (phone.css), opened from the bottom bar. Every
  * control is a 44 px target, and the toolbar keeps the Back control, the search box and the
  * switch. */
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -504,7 +504,7 @@
 
 /* No hover to reveal the pin, or a phone: the pin button is always in view, in a 44 px column of its
  * own at the end of the row, and the count keeps its place. */
-@media (hover: none), (max-width: 47.5rem) {
+@media (hover: none), (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .pin-row {
     padding-inline-end: var(--hit-target);
   }

@@ -85,7 +85,7 @@
   stroke-linejoin: round;
 }
 
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .area-page .vbtn {
     width: var(--hit-target);
     height: var(--hit-target);
@@ -154,7 +154,7 @@
 
 /* A phone: Who, When and Sort are a row each. A row that does not fit scrolls sideways
    inside itself, so the page never does. The padding keeps a chip's focus ring from being cut. */
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .area-page .filters {
     flex-direction: column;
     flex-wrap: nowrap;
