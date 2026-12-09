@@ -341,12 +341,16 @@ test.describe('held papers with Mac away and session changes', () => {
   }, testInfo) => {
     const tag = testInfo.project.name
     let away = false
+    // The health check stays down until each sign-out dialog is on screen. The sender asks /healthz
+    // before it sends, so a held paper cannot leave before the dialog counts it, however late that
+    // request arrives; the devices list still loads because the API answers.
+    let asleep = false
     let signedOut = false
     const posted: string[] = []
 
     // Register healthz and v1 routes once per test so Mac-return never stacks a second /v1/papers route.
     await page.route('**/healthz', (route) =>
-      away ? route.abort('connectionrefused') : route.fallback(),
+      away || asleep ? route.abort('connectionrefused') : route.fallback(),
     )
     await page.route('**/v1/**', async (route) => {
       const req = route.request()
@@ -373,6 +377,7 @@ test.describe('held papers with Mac away and session changes', () => {
 
     await page.goto('/add')
     away = true
+    asleep = true
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
     await expect(page.locator('.mac-away')).toBeVisible()
 
@@ -383,7 +388,7 @@ test.describe('held papers with Mac away and session changes', () => {
     await page.getByRole('button', { name: 'Send' }).click()
     await expect(page.getByRole('link', { name: 'Add, 1 paper waiting' })).toBeVisible()
 
-    // Navigate to Devices while Mac is back so device list loads without stacking routes.
+    // The API answers again so the devices list loads; /healthz stays down, so nothing is sent yet.
     away = false
     await page.getByRole('button', { name: 'Menu' }).click()
     await page.getByRole('link', { name: 'Signed-in devices' }).click()
@@ -401,6 +406,8 @@ test.describe('held papers with Mac away and session changes', () => {
     // Send first sends the waiting paper, then signs out.
     await page.getByRole('button', { name: 'Sign out Android phone' }).click()
     const sendDialog = page.getByRole('dialog', { name: '1 paper waiting on this phone' })
+    await expect(sendDialog).toBeVisible()
+    asleep = false
     await sendDialog.getByRole('button', { name: 'Send first' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
     expect(signedOut).toBe(true)
@@ -410,6 +417,7 @@ test.describe('held papers with Mac away and session changes', () => {
     signedOut = false
     await page.goto('/add')
     away = true
+    asleep = true
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
     await expect(page.locator('.mac-away')).toBeVisible()
     await photos.setInputFiles([
@@ -423,6 +431,7 @@ test.describe('held papers with Mac away and session changes', () => {
     await page.getByRole('link', { name: 'Signed-in devices' }).click()
     await page.getByRole('button', { name: 'Sign out Android phone' }).click()
     const discardDialog = page.getByRole('dialog', { name: '1 paper waiting on this phone' })
+    await expect(discardDialog).toBeVisible()
     await discardDialog.getByRole('button', { name: 'Discard' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
     expect(signedOut).toBe(true)
