@@ -63,7 +63,7 @@ test.describe('held papers with Mac away and session changes', () => {
     await macBack(page)
     await page.locator('.mac-away').getByRole('button', { name: 'Try again' }).click()
     await expect(page.locator('.mac-away')).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Add' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Add', exact: true })).toBeVisible()
 
     const firstRow = page.locator('.paper-row', { hasText: `away-${tag}.jpg` })
     const secondRow = page.locator('.paper-row', { hasText: `away2-${tag}.jpg` })
@@ -136,6 +136,143 @@ test.describe('held papers with Mac away and session changes', () => {
     expect(postedIds[0]).toBe(postedIds[1])
   })
 
+  test('Five papers held over three days; the session runs out; sign in; all five sent oldest first, none twice', async ({
+    page,
+    clock,
+  }, testInfo) => {
+    const tag = testInfo.project.name
+    let away = false
+    let signedIn = true
+    const authorizedPosts: string[] = []
+    const filed: {
+      client_id: string
+      item_id: number
+      state: 'filed'
+      title: string
+      document_id: string
+      where: string
+      reason: null
+    }[] = []
+
+    await page.route('**/healthz', (route) =>
+      away ? route.abort('connectionrefused') : route.fallback(),
+    )
+    await page.route('**/v1/**', async (route) => {
+      const req = route.request()
+      const { pathname } = new URL(req.url())
+      if (away) return route.abort('connectionrefused')
+      if (req.method() === 'POST' && pathname === '/v1/session') {
+        signedIn = true
+        return route.fulfill({ status: 200, json: { device: DEVICE } })
+      }
+      if (!signedIn) {
+        return route.fulfill({ status: 401, json: { detail: 'Sign in to use Arca.' } })
+      }
+      if (pathname === '/v1/session' && req.method() === 'GET') {
+        return route.fulfill({ status: 200, json: { kind: 'tailnet', device: DEVICE } })
+      }
+      if (pathname === '/v1/papers' && req.method() === 'POST') {
+        const body = req.postDataBuffer()?.toString('utf8') ?? ''
+        const idMatch = /name="client_id"\r\n\r\n([^\r\n]+)/.exec(body)
+        const nameMatch = /filename="([^"]+)"/.exec(body)
+        const clientId = idMatch?.[1] ?? ''
+        const title = nameMatch?.[1] ?? 'paper.jpg'
+        authorizedPosts.push(clientId)
+        const existing = filed.find((p) => p.client_id === clientId)
+        if (existing) return route.fulfill({ status: 200, json: existing })
+        const created = {
+          client_id: clientId,
+          item_id: 500 + filed.length,
+          state: 'filed' as const,
+          title,
+          document_id: 'doc-photo',
+          where: 'Kiran Rao/Insurance',
+          reason: null,
+        }
+        filed.unshift(created)
+        return route.fulfill({ status: 201, json: created })
+      }
+      if (pathname === '/v1/papers/recent' && req.method() === 'GET') {
+        return route.fulfill({ status: 200, json: filed })
+      }
+      return route.fallback()
+    })
+
+    await clock.setFixedTime(new Date('2026-12-06T09:00:00Z'))
+    await page.goto('/add')
+    await expect(page.getByRole('heading', { level: 1, name: 'Add' })).toBeVisible()
+
+    // Mac goes away, then five papers are held across three calendar days.
+    away = true
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect(page.locator('.mac-away')).toBeVisible()
+
+    const photos = page.locator('input[type="file"][accept="image/*,.heic,.heif"]')
+    const schedule: [string, string][] = [
+      ['2026-12-06T09:00:00Z', `day1a-${tag}.jpg`],
+      ['2026-12-06T15:00:00Z', `day1b-${tag}.jpg`],
+      ['2026-12-07T10:00:00Z', `day2a-${tag}.jpg`],
+      ['2026-12-07T18:00:00Z', `day2b-${tag}.jpg`],
+      ['2026-12-08T11:00:00Z', `day3-${tag}.jpg`],
+    ]
+    for (const [when, filename] of schedule) {
+      await clock.setFixedTime(new Date(when))
+      await photos.setInputFiles([{ name: filename, mimeType: 'image/jpeg', buffer: JPEG }])
+      await page.getByRole('button', { name: 'Send' }).click()
+      await expect(page.locator('.add-tray')).toHaveCount(0)
+      await expect(page.locator('.paper-row', { hasText: filename })).toContainText(
+        'Waiting on this phone',
+      )
+    }
+    await expect(page.getByRole('link', { name: 'Add, 5 papers waiting' })).toBeVisible()
+
+    const heldIds = await page.evaluate(
+      () =>
+        new Promise<string[]>((resolve, reject) => {
+          const req = indexedDB.open('arca', 1)
+          req.onerror = () => reject(req.error)
+          req.onsuccess = () => {
+            const db = req.result
+            const tx = db.transaction('held', 'readonly')
+            const all = tx.objectStore('held').getAll()
+            all.onerror = () => reject(all.error)
+            all.onsuccess = () => {
+              const rows = (all.result as { clientId: string; addedAt: number }[]).toSorted(
+                (a, b) => a.addedAt - b.addedAt,
+              )
+              db.close()
+              resolve(rows.map((r) => r.clientId))
+            }
+          }
+        }),
+    )
+    expect(heldIds).toHaveLength(5)
+
+    // Session runs out and Mac answers 401 -> user signs in -> all five send oldest first, once.
+    signedIn = false
+    away = false
+    await page.locator('.mac-away').getByRole('button', { name: 'Try again' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
+
+    await page.getByLabel('Household password').fill('synthetic-household-password')
+    await page.getByRole('button', { name: 'Sign in' }).click()
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Add' })).toBeVisible()
+    await expect(page.locator('.mac-away')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Add', exact: true })).toBeVisible({
+      timeout: 10_000,
+    })
+
+    for (const [, filename] of schedule) {
+      await expect(page.locator('.paper-row', { hasText: filename })).toContainText(
+        'Filed in Kiran Rao / Insurance',
+        { timeout: 10_000 },
+      )
+    }
+    expect(authorizedPosts).toEqual(heldIds)
+    expect(new Set(authorizedPosts).size).toBe(5)
+  })
+
   test('scenario 7: retry with lost response uses same client_id (never filed twice); 413 refusal drops and shows sentence', async ({
     page,
   }, testInfo) => {
@@ -150,13 +287,9 @@ test.describe('held papers with Mac away and session changes', () => {
       if (match) seenIds.push(match[1]!)
       if (failFirstReply) {
         failFirstReply = false
-        // Forward to the Mac so it stages the paper, then drop the 201 reply to simulate network loss.
+        // Forward to the Mac so it stages the paper, then drop the connection before the phone sees 201.
         await route.fetch()
-        return route.fulfill({
-          status: 500,
-          contentType: 'application/json',
-          body: JSON.stringify({ detail: 'Something went wrong. Nothing was changed.' }),
-        })
+        return route.abort('failed')
       }
       return route.fallback()
     })
@@ -200,21 +333,27 @@ test.describe('held papers with Mac away and session changes', () => {
     await expect(page.locator('.add-refusals')).toContainText(
       'That file is too large. Files can be up to 25 MB.',
     )
-    await expect(page.getByRole('link', { name: 'Add' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Add', exact: true })).toBeVisible()
   })
 
   test('scenario 10: sign-out with waiting papers offers Send first, Discard, and Cancel', async ({
     page,
-    macAway,
-    macBack,
   }, testInfo) => {
     const tag = testInfo.project.name
+    let away = false
     let signedOut = false
     const posted: string[] = []
 
-    const installSessionRoutes = async () => {
-      await page.route('**/v1/session', (route) => {
-        if (route.request().method() === 'DELETE') {
+    // Register healthz and v1 routes once per test so Mac-return never stacks a second /v1/papers route.
+    await page.route('**/healthz', (route) =>
+      away ? route.abort('connectionrefused') : route.fallback(),
+    )
+    await page.route('**/v1/**', async (route) => {
+      const req = route.request()
+      const { pathname } = new URL(req.url())
+      if (away) return route.abort('connectionrefused')
+      if (pathname === '/v1/session') {
+        if (req.method() === 'DELETE') {
           signedOut = true
           return route.fulfill({ status: 204 })
         }
@@ -222,23 +361,18 @@ test.describe('held papers with Mac away and session changes', () => {
           return route.fulfill({ status: 401, json: { detail: 'Sign in to use Arca.' } })
         }
         return route.fulfill({ status: 200, json: { kind: 'tailnet', device: DEVICE } })
-      })
-      await page.route('**/v1/devices', (route) =>
-        route.fulfill({
-          status: 200,
-          json: [DEVICE],
-        }),
-      )
-      await page.route('**/v1/papers', async (route) => {
-        if (route.request().method() !== 'POST') return route.fallback()
+      }
+      if (pathname === '/v1/devices') {
+        return route.fulfill({ status: 200, json: [DEVICE] })
+      }
+      if (pathname === '/v1/papers' && req.method() === 'POST') {
         posted.push('post')
-        return route.fallback()
-      })
-    }
+      }
+      return route.fallback()
+    })
 
-    await installSessionRoutes()
     await page.goto('/add')
-    await macAway(page)
+    away = true
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
     await expect(page.locator('.mac-away')).toBeVisible()
 
@@ -249,9 +383,8 @@ test.describe('held papers with Mac away and session changes', () => {
     await page.getByRole('button', { name: 'Send' }).click()
     await expect(page.getByRole('link', { name: 'Add, 1 paper waiting' })).toBeVisible()
 
-    // Navigate to Devices while Mac is back so device list loads.
-    await macBack(page)
-    await installSessionRoutes()
+    // Navigate to Devices while Mac is back so device list loads without stacking routes.
+    away = false
     await page.getByRole('button', { name: 'Menu' }).click()
     await page.getByRole('link', { name: 'Signed-in devices' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Signed-in devices' })).toBeVisible()
@@ -275,19 +408,17 @@ test.describe('held papers with Mac away and session changes', () => {
 
     // Discard drops waiting paper and signs out without sending it.
     signedOut = false
-    await page.unrouteAll()
-    await installSessionRoutes()
     await page.goto('/add')
-    await macAway(page)
+    away = true
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect(page.locator('.mac-away')).toBeVisible()
     await photos.setInputFiles([
       { name: `discard-${tag}.jpg`, mimeType: 'image/jpeg', buffer: JPEG },
     ])
     await page.getByRole('button', { name: 'Send' }).click()
     await expect(page.getByRole('link', { name: 'Add, 1 paper waiting' })).toBeVisible()
 
-    await macBack(page)
-    await installSessionRoutes()
+    away = false
     await page.getByRole('button', { name: 'Menu' }).click()
     await page.getByRole('link', { name: 'Signed-in devices' }).click()
     await page.getByRole('button', { name: 'Sign out Android phone' }).click()
@@ -338,6 +469,6 @@ test.describe('scenario 11: app update opens version-1 held store and sends', ()
 
     const row = page.locator('.paper-row', { hasText: `update-${tag}.jpg` })
     await expect(row).toContainText('Filed in Kiran Rao / Insurance', { timeout: 10_000 })
-    await expect(page.getByRole('link', { name: 'Add' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Add', exact: true })).toBeVisible()
   })
 })

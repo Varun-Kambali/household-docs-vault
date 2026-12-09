@@ -87,9 +87,11 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
     refreshDue()
   }, [refresh, refreshDue])
   const sendAndRefresh = useCallback(() => {
-    void sendHeld().then((result) => {
-      if (result.sent > 0) homeChanged()
-    })
+    void sendHeld()
+      .then((result) => {
+        if (result.sent > 0) homeChanged()
+      })
+      .catch(() => undefined)
   }, [homeChanged])
   // Run the held sender when the app opens, returns to the foreground, or the Mac answers again.
   useEffect(() => {

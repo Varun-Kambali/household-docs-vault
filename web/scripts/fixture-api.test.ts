@@ -664,18 +664,36 @@ describe('the fixture API', () => {
       })
       expect(okAfter.status).toBe(201)
 
-      // addheld and addsending scenarios serve the held stub and appropriate healthz/papers behavior.
+      // addheld cuts both /healthz and POST /v1/papers and seeds plain byte pages (no Blob).
+      vi.useRealTimers()
       await fetch(`${base}/__scenario/addheld?to=/add`, { redirect: 'manual' })
       expect(await (await fetch(`${base}/add`)).text()).toContain('/__stub/held.js')
-      expect(await (await fetch(`${base}/__stub/held.js`)).text()).toContain('policy-held.pdf')
+      const heldStub = await (await fetch(`${base}/__stub/held.js`)).text()
+      expect(heldStub).toContain('policy-held.pdf')
+      expect(heldStub).toContain('Uint8Array')
+      expect(heldStub).not.toContain('new Blob')
+      await expect(fetch(`${base}/healthz`)).rejects.toThrow(/./)
+      await expect(fetch(`${base}/v1/papers`, { method: 'POST', body: formFail })).rejects.toThrow(
+        /./,
+      )
 
+      // addsending answers /healthz 200 and holds POST /v1/papers open from the start.
       await fetch(`${base}/__scenario/addsending?to=/add`, { redirect: 'manual' })
       expect(await (await fetch(`${base}/add`)).text()).toContain('/__stub/held.js')
-      expect((await fetch(`${base}/healthz`)).status).toBe(503)
-      expect((await fetch(`${base}/v1/papers`, { method: 'POST', body: formFail })).status).toBe(
-        503,
-      )
       expect((await fetch(`${base}/healthz`)).status).toBe(200)
+      const controller = new AbortController()
+      let settled = false
+      const hangingPost = fetch(`${base}/v1/papers`, {
+        method: 'POST',
+        body: formFail,
+        signal: controller.signal,
+      }).finally(() => {
+        settled = true
+      })
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      expect(settled).toBe(false)
+      controller.abort()
+      await expect(hangingPost).rejects.toThrow(/./)
     } finally {
       vi.useRealTimers()
     }

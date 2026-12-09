@@ -1,9 +1,11 @@
 // Sends held papers one at a time, oldest first, inside navigator.locks.request('arca-send')
-// where available (or an in-tab queue otherwise). Drops a paper only on Mac confirmation or
-// permanent 400/413 refusal, stops on the first retry or sign-in, and holds update prompts.
+// where available (or an in-tab queue otherwise). Probes the Mac before each run, drops a paper
+// on confirmation or any 4xx refusal (except 401/408/429), moves on past 5xx papers after 3
+// failed attempts, stops on network drops or 401 sign-in, and holds update prompts while running.
 import { useSyncExternalStore } from 'react'
 
 import { ApiError, SignInNeeded } from '../api/client.ts'
+import { probeMac, type Reach } from '../app/reach.ts'
 import { setUpdateHold } from '../app/updates.ts'
 import { dropPaper, heldPapers, noteAttempt, type HeldPaper } from './heldStore.ts'
 import { sendPaper } from './send.ts'
@@ -15,14 +17,17 @@ export type SendResult =
   | 'sign-in'
   | 'refused'
   | { status: 'refused'; reason: string }
-  | { status: 'retry'; reason?: string }
+  | { status: 'retry'; reason?: string; kind?: 'network' | 'server' }
 
 export type SendFn = (paper: HeldPaper) => Promise<SendResult>
+export type ProbeFn = () => Promise<Reach>
 
 export type SendRunResult = {
   sent: number
   stopped: 'done' | 'retry' | 'sign-in'
 }
+
+const MOVE_ON_ATTEMPTS = 3
 
 let inTabTail: Promise<void> = Promise.resolve()
 let activeClientId: string | null = null
@@ -84,33 +89,60 @@ export async function sendPaperOutcome(paper: HeldPaper): Promise<SendResult> {
     if (error instanceof SignInNeeded || (error instanceof ApiError && error.status === 401)) {
       return 'sign-in'
     }
-    if (error instanceof ApiError && (error.status === 400 || error.status === 413)) {
+    if (
+      error instanceof ApiError &&
+      error.status >= 400 &&
+      error.status < 500 &&
+      error.status !== 408 &&
+      error.status !== 429
+    ) {
       return { status: 'refused', reason: error.message }
     }
+    if (error instanceof ApiError && error.status > 0) {
+      return { status: 'retry', reason: error.message, kind: 'server' }
+    }
     const reason = error instanceof Error ? error.message : 'Will try again.'
-    return { status: 'retry', reason }
+    return { status: 'retry', reason, kind: 'network' }
   }
 }
 
 function normalizeOutcome(outcome: SendResult): {
   status: 'sent' | 'retry' | 'sign-in' | 'refused'
   reason?: string
+  kind?: 'network' | 'server'
 } {
   if (typeof outcome === 'string') return { status: outcome }
   return outcome
 }
 
-export async function sendHeld(send: SendFn = sendPaperOutcome): Promise<SendRunResult> {
+const defaultProbe: ProbeFn = () => probeMac((...args) => fetch(...args))
+
+export async function discardHeldPaper(clientId: string): Promise<void> {
+  await withSendLock(async () => {
+    await dropPaper(clientId)
+  })
+}
+
+export async function sendHeld(
+  send: SendFn = sendPaperOutcome,
+  probe: ProbeFn = defaultProbe,
+): Promise<SendRunResult> {
   return withSendLock(async () => {
+    const initial = await heldPapers()
+    if (initial.length === 0) return { sent: 0, stopped: 'done' }
+    if ((await probe()) !== 'ok') return { sent: 0, stopped: 'retry' }
+
     setUpdateHold(true)
+    const seen = new Set<string>()
     let sent = 0
     try {
       while (true) {
         const queue = await heldPapers()
-        const paper = queue[0]
+        const paper = queue.find((p) => !seen.has(p.clientId))
         if (paper === undefined) {
           return { sent, stopped: 'done' }
         }
+        seen.add(paper.clientId)
         setActiveClientId(paper.clientId)
         let outcome: SendResult
         try {
@@ -119,6 +151,7 @@ export async function sendHeld(send: SendFn = sendPaperOutcome): Promise<SendRun
           outcome = {
             status: 'retry',
             reason: error instanceof Error ? error.message : 'Will try again.',
+            kind: 'network',
           }
         } finally {
           setActiveClientId(null)
@@ -132,7 +165,7 @@ export async function sendHeld(send: SendFn = sendPaperOutcome): Promise<SendRun
         if (normalized.status === 'refused') {
           await dropPaper(paper.clientId)
           addSendRefusal({
-            name: paperLabel(paper.names),
+            name: paperLabel(paper.pages.map((p) => p.name)),
             reason: normalized.reason ?? 'Could not be added.',
             paperClientId: paper.clientId,
           })
@@ -142,7 +175,10 @@ export async function sendHeld(send: SendFn = sendPaperOutcome): Promise<SendRun
           await noteAttempt(paper.clientId, 'Sign in to use Arca.')
           return { sent, stopped: 'sign-in' }
         }
-        await noteAttempt(paper.clientId, normalized.reason ?? 'Will try again.')
+        const updated = await noteAttempt(paper.clientId, normalized.reason ?? 'Will try again.')
+        if (normalized.kind === 'server' && (updated?.attempts ?? 0) >= MOVE_ON_ATTEMPTS) {
+          continue
+        }
         return { sent, stopped: 'retry' }
       }
     } finally {

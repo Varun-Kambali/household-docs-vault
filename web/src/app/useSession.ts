@@ -6,6 +6,7 @@
 // were on. The password goes to the API and nowhere else: it is not stored, logged or kept here.
 import { useEffect, useSyncExternalStore } from 'react'
 
+import { resetTrayStore } from '../add/trayStore.ts'
 import {
   SignInNeeded,
   api,
@@ -105,6 +106,7 @@ export async function signOut(): Promise<void> {
     if (!(await check())) return
   }
   await api<void>('/v1/session', { method: 'DELETE' })
+  resetTrayStore()
   set({ device: null, needsSignIn: true })
 }
 

@@ -1601,10 +1601,9 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .mac-away .button to be visible",
-        "wait for element .paper-row[data-state=held] to be visible",
-        "click element .mac-away .button",
-        "wait for element .paper-row[data-state=sending] to be visible"
+        "wait for element .bar-count to be visible",
+        "wait for element .paper-row[data-state=sending] to be visible",
+        "wait for element .paper-row[data-state=held] to be visible"
       ]
     },
     {
@@ -1616,10 +1615,9 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .mac-away .button to be visible",
-        "wait for element .paper-row[data-state=held] to be visible",
-        "click element .mac-away .button",
-        "wait for element .paper-row[data-state=sending] to be visible"
+        "wait for element .bar-count to be visible",
+        "wait for element .paper-row[data-state=sending] to be visible",
+        "wait for element .paper-row[data-state=held] to be visible"
       ]
     }
   ]

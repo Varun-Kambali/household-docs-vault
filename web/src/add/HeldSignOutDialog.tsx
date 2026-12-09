@@ -42,31 +42,49 @@ export function HeldSignOutDialog() {
   }, [])
 
   async function handleSendFirst(): Promise<void> {
-    setPrompt({ count: prompt!.count, busy: true, error: null })
-    const result = await sendHeld()
-    if (result.stopped === 'sign-in') {
-      settle(false)
-      return
+    const count = prompt!.count
+    setPrompt({ count, busy: true, error: null })
+    try {
+      const result = await sendHeld()
+      if (result.stopped === 'sign-in') {
+        settle(false)
+        return
+      }
+      const remaining = await heldPapers()
+      if (remaining.length === 0) {
+        settle(true)
+        return
+      }
+      setPrompt({
+        count: remaining.length,
+        busy: false,
+        error: remaining[0]!.lastError ?? 'Could not reach the Mac. Nothing was signed out.',
+      })
+    } catch (reason) {
+      setPrompt({
+        count,
+        busy: false,
+        error: reason instanceof Error ? reason.message : 'Something went wrong.',
+      })
     }
-    const remaining = await heldPapers()
-    if (remaining.length === 0) {
-      settle(true)
-      return
-    }
-    setPrompt({
-      count: remaining.length,
-      busy: false,
-      error: remaining[0]!.lastError ?? 'Could not reach the Mac. Nothing was signed out.',
-    })
   }
 
   async function handleDiscard(): Promise<void> {
-    setPrompt({ count: prompt!.count, busy: true, error: null })
-    const waiting = await heldPapers()
-    for (const paper of waiting) {
-      await dropPaper(paper.clientId)
+    const count = prompt!.count
+    setPrompt({ count, busy: true, error: null })
+    try {
+      const waiting = await heldPapers()
+      for (const paper of waiting) {
+        await dropPaper(paper.clientId)
+      }
+      settle(true)
+    } catch (reason) {
+      setPrompt({
+        count,
+        busy: false,
+        error: reason instanceof Error ? reason.message : 'Something went wrong.',
+      })
     }
-    settle(true)
   }
 
   const title =

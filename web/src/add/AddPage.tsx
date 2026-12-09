@@ -23,6 +23,7 @@ import { usePapers } from './usePapers.ts'
 
 const STORAGE_FULL =
   "This phone is out of space. The paper wasn't kept; it is still in your Photos or Files."
+const HOLD_FAILED = 'This phone could not keep the paper. Try again.'
 
 export function AddPage({ onChanged }: { onChanged?: () => void }) {
   const { recent, state, error, refresh } = usePapers()
@@ -70,34 +71,43 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
     setRefused([])
     const snapshot = papers
     let heldAny = false
-    for (let i = 0; i < snapshot.length; i += 1) {
-      const paper = snapshot[i]!
-      const files = paper.entries.map((e) => e.file)
-      const names = files.map((f) => f.name)
-      const stored = await holdPaper({ clientId: paper.clientId, pages: files, names })
-      if (stored === 'no-space') {
-        setTray(snapshot.slice(i))
-        setRefused([
-          { name: paperLabel(names), reason: STORAGE_FULL, paperClientId: paper.clientId },
-        ])
-        setHolding(false)
-        if (heldAny) {
-          const result = await sendHeld()
-          if (result.sent > 0) {
-            refresh()
-            onChanged?.()
-          }
+    try {
+      for (let i = 0; i < snapshot.length; i += 1) {
+        const paper = snapshot[i]!
+        const files = paper.entries.map((e) => e.file)
+        const names = files.map((f) => f.name)
+        let stored: 'ok' | 'no-space'
+        try {
+          stored = await holdPaper({ clientId: paper.clientId, pages: files, names })
+        } catch {
+          setTray(snapshot.slice(i))
+          setRefused([
+            { name: paperLabel(names), reason: HOLD_FAILED, paperClientId: paper.clientId },
+          ])
+          return
         }
-        return
+        if (stored === 'no-space') {
+          setTray(snapshot.slice(i))
+          setRefused([
+            { name: paperLabel(names), reason: STORAGE_FULL, paperClientId: paper.clientId },
+          ])
+          return
+        }
+        heldAny = true
       }
-      heldAny = true
-    }
-    clearTray()
-    setHolding(false)
-    const result = await sendHeld()
-    if (result.sent > 0) {
-      refresh()
-      onChanged?.()
+      clearTray()
+    } finally {
+      setHolding(false)
+      if (heldAny) {
+        void sendHeld()
+          .then((result) => {
+            if (result.sent > 0) {
+              refresh()
+              onChanged?.()
+            }
+          })
+          .catch(() => undefined)
+      }
     }
   }, [holding, papers, refresh, onChanged])
 

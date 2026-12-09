@@ -60,4 +60,35 @@ describe('sendPaper', () => {
       'That file is too large. Files can be up to 25 MB.',
     )
   })
+
+  test('rebuilds File objects when given plain held ArrayBuffer pages', async () => {
+    const { fetchMock } = stubApi(() => ({
+      status: 201,
+      body: {
+        client_id: 'held-id-1',
+        item_id: 9,
+        state: 'reading',
+        title: 'held.pdf',
+        document_id: null,
+        where: null,
+        reason: null,
+      },
+    }))
+
+    await sendPaper({
+      clientId: 'held-id-1',
+      pages: [
+        {
+          name: 'held.pdf',
+          type: 'application/pdf',
+          bytes: new Uint8Array([37, 80, 68, 70]).buffer,
+        },
+      ],
+    })
+    const form = fetchMock.mock.calls[0]![1]!.body as FormData
+    const sentFile = form.getAll('page')[0] as File
+    expect(sentFile).toBeInstanceOf(File)
+    expect(sentFile.name).toBe('held.pdf')
+    expect(sentFile.type).toBe('application/pdf')
+  })
 })

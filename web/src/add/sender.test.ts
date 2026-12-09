@@ -1,20 +1,25 @@
+import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { heldPapers, holdPaper, resetHeldStore } from './heldStore.ts'
-import { sendHeld, sendPaperOutcome } from './sender.ts'
-import { resetTrayStore, useTrayState } from './trayStore.ts'
 import { setUpdateHold, useUpdateReady } from '../app/updates.ts'
 import { stubApi } from '../test/api.ts'
-import { renderHook } from '@testing-library/react'
+import { heldPapers, holdPaper, resetHeldStore } from './heldStore.ts'
+import { discardHeldPaper, sendHeld, sendPaperOutcome, type SendFn } from './sender.ts'
+import { resetTrayStore, useTrayState } from './trayStore.ts'
 
-function blob(text: string): Blob {
-  return new Blob([text], { type: 'image/jpeg' })
+function photo(name: string, text = 'img', type = 'image/jpeg'): File {
+  return new File([text], name, { type })
+}
+
+function stubHealthOk(): void {
+  stubApi((call) => (call.path === '/healthz' ? { body: { status: 'ok' } } : undefined))
 }
 
 beforeEach(() => {
   resetHeldStore()
   resetTrayStore()
   setUpdateHold(false)
+  stubHealthOk()
 })
 
 afterEach(() => {
@@ -24,35 +29,22 @@ afterEach(() => {
 })
 
 describe('sender', () => {
-  test('sends oldest first, drops only after confirmation, and keeps clientId across retries', async () => {
-    await holdPaper({
-      clientId: 'c-old',
-      pages: [blob('old')],
-      names: ['old.jpg'],
-      addedAt: 100,
-    })
-    await holdPaper({
-      clientId: 'c-new',
-      pages: [blob('new')],
-      names: ['new.jpg'],
-      addedAt: 200,
-    })
+  test('sends one at a time oldest first and drops each after the Mac confirms', async () => {
+    await holdPaper({ clientId: 'c-old', pages: [photo('old.jpg')], addedAt: 100 })
+    await holdPaper({ clientId: 'c-new', pages: [photo('new.jpg')], addedAt: 200 })
 
     const attempted: string[] = []
     let failSecond = true
-    const send = vi.fn<(paper: { clientId: string }) => Promise<'sent' | 'retry'>>(
-      async (paper) => {
-        attempted.push(paper.clientId)
-        if (paper.clientId === 'c-new' && failSecond) return 'retry'
-        return 'sent'
-      },
-    )
+    const send = vi.fn<SendFn>(async (paper) => {
+      attempted.push(paper.clientId)
+      if (paper.clientId === 'c-new' && failSecond) return 'retry'
+      return 'sent'
+    })
 
     const firstRun = await sendHeld(send)
     expect(firstRun).toEqual({ sent: 1, stopped: 'retry' })
     expect(attempted).toEqual(['c-old', 'c-new'])
 
-    // Only c-old was dropped; c-new stayed with attempts = 1 and identical clientId.
     let remaining = await heldPapers()
     expect(remaining).toHaveLength(1)
     expect(remaining[0]!.clientId).toBe('c-new')
@@ -65,131 +57,280 @@ describe('sender', () => {
     expect(await heldPapers()).toEqual([])
   })
 
-  test('stops at the first retry or sign-in without attempting later papers', async () => {
-    await holdPaper({ clientId: 'c-1', pages: [blob('1')], names: ['1.jpg'], addedAt: 100 })
-    await holdPaper({ clientId: 'c-2', pages: [blob('2')], names: ['2.jpg'], addedAt: 200 })
+  test('a dropped connection keeps the paper and the resend uses the same client id', async () => {
+    await holdPaper({ clientId: 'c-drop', pages: [photo('drop.jpg')], addedAt: 100 })
+    await holdPaper({ clientId: 'c-next', pages: [photo('next.jpg')], addedAt: 200 })
 
-    const sendRetry = vi.fn<(paper: { clientId: string }) => Promise<'retry'>>(async () => 'retry')
-    expect(await sendHeld(sendRetry)).toEqual({ sent: 0, stopped: 'retry' })
-    expect(sendRetry).toHaveBeenCalledTimes(1)
-    expect(sendRetry.mock.calls[0]![0]).toMatchObject({ clientId: 'c-1' })
-
-    const sendSignIn = vi.fn<(paper: { clientId: string }) => Promise<'sign-in'>>(
-      async () => 'sign-in',
+    const postedIds: string[] = []
+    let dropConnection = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(input), 'http://localhost').pathname
+        if (path === '/healthz') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: 'ok' }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        const cid = init?.body instanceof FormData ? String(init.body.get('client_id')) : ''
+        postedIds.push(cid)
+        if (dropConnection) return Promise.reject(new TypeError('Failed to fetch'))
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              client_id: cid,
+              item_id: 1,
+              state: 'reading',
+              title: 'page.jpg',
+              document_id: null,
+              where: null,
+              reason: null,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        )
+      }),
     )
-    expect(await sendHeld(sendSignIn)).toEqual({ sent: 0, stopped: 'sign-in' })
-    expect(sendSignIn).toHaveBeenCalledTimes(1)
-    expect((await heldPapers()).map((p) => p.clientId)).toEqual(['c-1', 'c-2'])
+
+    // Network error stops the run immediately after c-drop without trying c-next.
+    expect(await sendHeld()).toEqual({ sent: 0, stopped: 'retry' })
+    expect(postedIds).toEqual(['c-drop'])
+    expect((await heldPapers())[0]).toMatchObject({ clientId: 'c-drop', attempts: 1 })
+
+    // Resend uses the exact same client_id and finishes both.
+    dropConnection = false
+    expect(await sendHeld()).toEqual({ sent: 2, stopped: 'done' })
+    expect(postedIds).toEqual(['c-drop', 'c-drop', 'c-next'])
+    expect(await heldPapers()).toEqual([])
   })
 
-  test('maps 200/201 -> sent, 400/413 -> drop + refusal sentence, 5xx/network -> retry, 401 -> sign-in', async () => {
-    await holdPaper({ clientId: 'c-200', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
-    await holdPaper({ clientId: 'c-400', pages: [blob('b')], names: ['bad.jpg'], addedAt: 200 })
-    await holdPaper({ clientId: 'c-413', pages: [blob('c')], names: ['huge.jpg'], addedAt: 300 })
-    await holdPaper({ clientId: 'c-500', pages: [blob('d')], names: ['later.jpg'], addedAt: 400 })
-    await holdPaper({ clientId: 'c-401', pages: [blob('e')], names: ['last.jpg'], addedAt: 500 })
+  test('sign-in stops the run; after sign-in it resumes', async () => {
+    await holdPaper({ clientId: 'c-1', pages: [photo('1.jpg')], addedAt: 100 })
+    await holdPaper({ clientId: 'c-2', pages: [photo('2.jpg')], addedAt: 200 })
 
-    // Test individual outcomes via sendPaperOutcome directly for clarity, plus full sendHeld flow.
-    stubApi(() => ({
-      status: 200,
-      body: { client_id: 'c-200', item_id: 1, state: 'reading', title: 'a.jpg' },
-    }))
-    const list = await heldPapers()
-    expect(await sendPaperOutcome(list[0]!)).toBe('sent')
+    let signedIn = false
+    const posted: string[] = []
+    stubApi((call) => {
+      if (call.path === '/healthz') return { body: { status: 'ok' } }
+      if (call.method === 'POST' && call.path === '/v1/papers') {
+        if (!signedIn) return { status: 401, body: { detail: 'Sign in to use Arca.' } }
+        posted.push('ok')
+        return {
+          status: 201,
+          body: { client_id: 'x', item_id: 1, state: 'reading', title: '1.jpg' },
+        }
+      }
+      return undefined
+    })
+
+    expect(await sendHeld()).toEqual({ sent: 0, stopped: 'sign-in' })
+    expect((await heldPapers()).map((p) => p.clientId)).toEqual(['c-1', 'c-2'])
+
+    signedIn = true
+    expect(await sendHeld()).toEqual({ sent: 2, stopped: 'done' })
+    expect(posted).toHaveLength(2)
+    expect(await heldPapers()).toEqual([])
+  })
+
+  test('415 and other 4xx (except 401, 408, 429) drop as refusals and send the next paper', async () => {
+    await holdPaper({ clientId: 'c-415', pages: [photo('weird.heif')], addedAt: 100 })
+    await holdPaper({ clientId: 'c-ok', pages: [photo('good.jpg')], addedAt: 200 })
+
+    let callNum = 0
+    stubApi((call) => {
+      if (call.path === '/healthz') return { body: { status: 'ok' } }
+      if (call.method === 'POST' && call.path === '/v1/papers') {
+        callNum += 1
+        if (callNum === 1) {
+          return { status: 415, body: { detail: 'Arca can add photos and PDFs.' } }
+        }
+        return {
+          status: 201,
+          body: { client_id: 'c-ok', item_id: 2, state: 'reading', title: 'good.jpg' },
+        }
+      }
+      return undefined
+    })
+
+    expect(await sendHeld()).toEqual({ sent: 1, stopped: 'done' })
+    expect(await heldPapers()).toEqual([])
+    const { result: trayState } = renderHook(() => useTrayState())
+    expect(trayState.current.refused).toEqual([
+      {
+        name: 'weird.heif',
+        reason: 'Arca can add photos and PDFs.',
+        paperClientId: 'c-415',
+      },
+    ])
+  })
+
+  test('three 500s on paper A then the run moves on to send paper B', async () => {
+    await holdPaper({ clientId: 'c-A', pages: [photo('a.jpg')], addedAt: 100 })
+    await holdPaper({ clientId: 'c-B', pages: [photo('b.jpg')], addedAt: 200 })
+
+    const attempted: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(input), 'http://localhost').pathname
+        if (path === '/healthz') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: 'ok' }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        const cid = init?.body instanceof FormData ? String(init.body.get('client_id')) : ''
+        attempted.push(cid)
+        if (cid === 'c-A') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ detail: 'Reader crashed.' }), {
+              status: 500,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              client_id: 'c-B',
+              item_id: 2,
+              state: 'reading',
+              title: 'b.jpg',
+            }),
+            { status: 201, headers: { 'Content-Type': 'application/json' } },
+          ),
+        )
+      }),
+    )
+
+    // Attempt 1 & 2 (< 3): stops on paper A.
+    expect(await sendHeld()).toEqual({ sent: 0, stopped: 'retry' })
+    expect(await sendHeld()).toEqual({ sent: 0, stopped: 'retry' })
+    expect(attempted).toEqual(['c-A', 'c-A'])
+
+    // Attempt 3 (>= 3): moves on and sends paper B, while keeping paper A held.
+    expect(await sendHeld()).toEqual({ sent: 1, stopped: 'done' })
+    expect(attempted).toEqual(['c-A', 'c-A', 'c-A', 'c-B'])
+    const remaining = await heldPapers()
+    expect(remaining).toHaveLength(1)
+    expect(remaining[0]).toMatchObject({
+      clientId: 'c-A',
+      attempts: 3,
+      lastError: 'Reader crashed.',
+    })
+  })
+
+  test('the probe failing means no POST', async () => {
+    await holdPaper({ clientId: 'c-away', pages: [photo('away.jpg')], addedAt: 100 })
+
+    const fetchMock = vi
+      .fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockRejectedValue(new TypeError('offline'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await sendHeld()).toEqual({ sent: 0, stopped: 'retry' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('/healthz')
+    // Probe failure does not increment attempts on the held paper.
+    expect((await heldPapers())[0]!.attempts).toBe(0)
+  })
+
+  test('maps 200/201 -> sent, 400/413/415 -> refused, 408/429/5xx/network -> server/network retry, 401 -> sign-in', async () => {
+    await holdPaper({ clientId: 'c-1', pages: [photo('a.jpg')], addedAt: 100 })
+    const [paper] = await heldPapers()
+
+    stubApi(() => ({ status: 200, body: { client_id: 'c-1', item_id: 1, state: 'reading' } }))
+    expect(await sendPaperOutcome(paper!)).toBe('sent')
 
     stubApi(() => ({ status: 400, body: { detail: 'Attach at least one page.' } }))
-    expect(await sendPaperOutcome(list[1]!)).toEqual({
+    expect(await sendPaperOutcome(paper!)).toEqual({
       status: 'refused',
       reason: 'Attach at least one page.',
     })
 
-    stubApi(() => ({
-      status: 413,
-      body: { detail: 'That file is too large. Files can be up to 25 MB.' },
-    }))
-    expect(await sendPaperOutcome(list[2]!)).toEqual({
-      status: 'refused',
-      reason: 'That file is too large. Files can be up to 25 MB.',
-    })
+    stubApi(() => ({ status: 413, body: { detail: 'Too large.' } }))
+    expect(await sendPaperOutcome(paper!)).toEqual({ status: 'refused', reason: 'Too large.' })
+
+    stubApi(() => ({ status: 415, body: { detail: 'Unsupported.' } }))
+    expect(await sendPaperOutcome(paper!)).toEqual({ status: 'refused', reason: 'Unsupported.' })
 
     stubApi(() => ({ status: 503, body: { detail: 'Service unavailable.' } }))
-    expect(await sendPaperOutcome(list[3]!)).toMatchObject({ status: 'retry' })
+    expect(await sendPaperOutcome(paper!)).toEqual({
+      status: 'retry',
+      reason: 'Service unavailable.',
+      kind: 'server',
+    })
+
+    stubApi(() => ({ status: 429, body: { detail: 'Slow down.' } }))
+    expect(await sendPaperOutcome(paper!)).toEqual({
+      status: 'retry',
+      reason: 'Slow down.',
+      kind: 'server',
+    })
 
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
-    expect(await sendPaperOutcome(list[3]!)).toMatchObject({ status: 'retry' })
+    expect(await sendPaperOutcome(paper!)).toMatchObject({ status: 'retry', kind: 'network' })
 
     stubApi(() => ({ status: 401, body: { detail: 'Sign in to use Arca.' } }))
-    expect(await sendPaperOutcome(list[4]!)).toBe('sign-in')
-
-    // Now run sendHeld end-to-end: c-200 sent, c-400 & c-413 dropped with refusals, c-500 stops on retry.
-    const responses = [
-      { status: 200, body: { client_id: 'c-200', item_id: 1, state: 'reading', title: 'a.jpg' } },
-      { status: 400, body: { detail: 'Attach at least one page.' } },
-      { status: 413, body: { detail: 'That file is too large.' } },
-      { status: 500, body: { detail: 'Server error.' } },
-    ]
-    let idx = 0
-    stubApi(() => responses[idx++]!)
-
-    const res = await sendHeld()
-    expect(res).toEqual({ sent: 1, stopped: 'retry' })
-    expect((await heldPapers()).map((p) => p.clientId)).toEqual(['c-500', 'c-401'])
-
-    const { result: trayState } = renderHook(() => useTrayState())
-    expect(trayState.current.refused).toEqual([
-      { name: 'bad.jpg', reason: 'Attach at least one page.', paperClientId: 'c-400' },
-      { name: 'huge.jpg', reason: 'That file is too large.', paperClientId: 'c-413' },
-    ])
+    expect(await sendPaperOutcome(paper!)).toBe('sign-in')
   })
 
-  test('uses navigator.locks.request("arca-send") when available, and in-tab guard otherwise', async () => {
-    await holdPaper({ clientId: 'c-lock', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
+  test('two senders at once send each paper once', async () => {
+    vi.stubGlobal('navigator', { ...navigator, locks: undefined })
+    await holdPaper({ clientId: 'c-1', pages: [photo('1.jpg')], addedAt: 100 })
+    await holdPaper({ clientId: 'c-2', pages: [photo('2.jpg')], addedAt: 200 })
+
+    const sentIds: string[] = []
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((r) => (releaseFirst = r))
+    let calls = 0
+
+    const send = vi.fn<SendFn>(async (paper) => {
+      calls += 1
+      sentIds.push(paper.clientId)
+      if (calls === 1) await firstGate
+      return 'sent'
+    })
+
+    const run1 = sendHeld(send)
+    const run2 = sendHeld(send)
+
+    await vi.waitFor(() => expect(calls).toBe(1))
+    releaseFirst()
+    await Promise.all([run1, run2])
+
+    expect(sentIds).toEqual(['c-1', 'c-2'])
+    expect(await heldPapers()).toEqual([])
+  })
+
+  test('uses navigator.locks.request("arca-send") when available and for discardHeldPaper', async () => {
+    await holdPaper({ clientId: 'c-lock', pages: [photo('a.jpg')], addedAt: 100 })
+    await holdPaper({ clientId: 'c-keep', pages: [photo('b.jpg')], addedAt: 200 })
 
     const request = vi.fn<(_name: string, fn: () => Promise<unknown>) => Promise<unknown>>(
       async (_name, fn) => fn(),
     )
     vi.stubGlobal('navigator', { ...navigator, locks: { request } })
 
-    await sendHeld(async () => 'sent')
+    await discardHeldPaper('c-lock')
     expect(request).toHaveBeenCalledTimes(1)
     expect(request.mock.calls[0]![0]).toBe('arca-send')
+    expect((await heldPapers()).map((p) => p.clientId)).toEqual(['c-keep'])
 
-    // Without navigator.locks, concurrent calls serialize one at a time via the in-tab guard.
-    vi.stubGlobal('navigator', { ...navigator, locks: undefined })
-    await holdPaper({ clientId: 'c-1', pages: [blob('1')], names: ['1.jpg'], addedAt: 100 })
-    await holdPaper({ clientId: 'c-2', pages: [blob('2')], names: ['2.jpg'], addedAt: 200 })
-
-    let inFlight = 0
-    let maxInFlight = 0
-    let releaseFirst!: () => void
-    const firstGate = new Promise<void>((r) => (releaseFirst = r))
-    let calls = 0
-
-    const p1 = sendHeld(async () => {
-      calls += 1
-      inFlight += 1
-      maxInFlight = Math.max(maxInFlight, inFlight)
-      if (calls === 1) await firstGate
-      inFlight -= 1
-      return 'sent'
-    })
-    const p2 = sendHeld(async () => {
-      inFlight += 1
-      maxInFlight = Math.max(maxInFlight, inFlight)
-      inFlight -= 1
-      return 'sent'
-    })
-
-    releaseFirst()
-    await Promise.all([p1, p2])
-    expect(maxInFlight).toBe(1)
+    await sendHeld(async () => 'sent')
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls[1]![0]).toBe('arca-send')
     expect(await heldPapers()).toEqual([])
   })
 
   test('holds the update prompt while a send runs and releases it when done', async () => {
-    await holdPaper({ clientId: 'c-upd', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
+    await holdPaper({ clientId: 'c-upd', pages: [photo('a.jpg')], addedAt: 100 })
 
-    // Register a waiting service worker via updates.ts so useUpdateReady reflects held state.
     const { registerUpdates } = await import('../app/updates.ts')
     const worker = {
       state: 'installed',

@@ -6,7 +6,9 @@ import type { DeviceOut } from '../api/types.ts'
 import { resetSession, signOut, useSession } from '../app/useSession.ts'
 import { stubApi } from '../test/api.ts'
 import { HeldSignOutDialog } from './HeldSignOutDialog.tsx'
+import * as heldStore from './heldStore.ts'
 import { heldPapers, holdPaper } from './heldStore.ts'
+import * as sender from './sender.ts'
 
 const PHONE: DeviceOut = {
   id: 'd-phone',
@@ -40,6 +42,29 @@ function Host() {
 }
 
 describe('sign-out check', () => {
+  test('signing out with papers waiting asks: Send first or Discard', async () => {
+    await holdPaper({ clientId: 'c-ask', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
+    stubApi((call) =>
+      call.path === '/v1/session' && call.method === 'GET'
+        ? { body: { kind: 'tailnet', device: PHONE } }
+        : undefined,
+    )
+    const user = userEvent.setup()
+    render(<Host />)
+
+    let pending!: Promise<void>
+    act(() => {
+      pending = signOut()
+    })
+
+    const dialog = await screen.findByRole('dialog', { name: '1 paper waiting on this phone' })
+    expect(within(dialog).getByRole('button', { name: 'Send first' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Discard' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await pending
+  })
+
   test('allows sign-out immediately when no papers are waiting', async () => {
     const { calls } = stubApi((call) => {
       if (call.path === '/v1/session' && call.method === 'GET') {
@@ -257,5 +282,43 @@ describe('sign-out check', () => {
     await pending
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
     expect(await heldPapers()).toHaveLength(1)
+  })
+
+  test('sendHeld or dropPaper rejecting resets busy, shows error, and Cancel/Escape work again', async () => {
+    await holdPaper({ clientId: 'c-err', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
+    stubApi((call) =>
+      call.path === '/v1/session' && call.method === 'GET'
+        ? { body: { kind: 'tailnet', device: PHONE } }
+        : undefined,
+    )
+    const sendSpy = vi.spyOn(sender, 'sendHeld').mockRejectedValueOnce(new Error('Store closed.'))
+    const dropSpy = vi
+      .spyOn(heldStore, 'dropPaper')
+      .mockRejectedValueOnce(new Error('Drop failed.'))
+
+    const user = userEvent.setup()
+    render(<Host />)
+
+    let pending!: Promise<void>
+    act(() => {
+      pending = signOut()
+    })
+
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Send first' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Store closed.')
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Discard' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Drop failed.')
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled()
+
+    await user.keyboard('{Escape}')
+    await act(async () => {
+      await pending
+    })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    sendSpy.mockRestore()
+    dropSpy.mockRestore()
   })
 })

@@ -545,6 +545,58 @@ describe('AddPage', () => {
     resetHeldStore()
   })
 
+  test('indexedDB.open rejecting resets holding, keeps the tray, and shows the try-again sentence so Send works again', async () => {
+    let posted = 0
+    let recentReads = 0
+    stubApi((call) => {
+      if (call.path === '/v1/papers/recent') {
+        recentReads += 1
+        return { body: [] }
+      }
+      if (call.method === 'POST' && call.path === '/v1/papers') {
+        posted += 1
+        return { status: 201, body: paper({ title: 'retry.jpg' }) }
+      }
+      return undefined
+    })
+
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = render(<AddPage />)
+    await screen.findByText('Papers you add show here.')
+    resetHeldStore()
+    const openSpy = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
+      const request = {
+        error: new DOMException('IDB blocked', 'UnknownError'),
+        onsuccess: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        onupgradeneeded: null as (() => void) | null,
+      }
+      queueMicrotask(() => request.onerror?.())
+      return request as unknown as IDBOpenDBRequest
+    })
+    await user.upload(
+      container.querySelector('input[accept="image/*,.heic,.heif"]') as HTMLInputElement,
+      [makeFile('retry.jpg', 'image/jpeg')],
+    )
+
+    const sendBtn = screen.getByRole('button', { name: 'Send' })
+    await user.click(sendBtn)
+
+    expect(
+      await screen.findByText('This phone could not keep the paper. Try again.'),
+    ).toBeInTheDocument()
+    expect(sendBtn).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Remove retry.jpg' })).toBeInTheDocument()
+    expect(posted).toBe(0)
+
+    // Next tap on Send works cleanly once IndexedDB is available again.
+    openSpy.mockRestore()
+    await user.click(sendBtn)
+    await vi.waitFor(() => expect(posted).toBe(1))
+    await vi.waitFor(() => expect(recentReads).toBe(2))
+    expect(screen.queryByRole('button', { name: 'Remove retry.jpg' })).not.toBeInTheDocument()
+  })
+
   test('choosing A card then A paper shows the pickers again, and CardUpload Close/Done work', async () => {
     let recentReads = 0
     let uploaded = false

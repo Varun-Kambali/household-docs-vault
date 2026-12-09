@@ -1,12 +1,18 @@
-// Holds papers in IndexedDB (`arca`, store `held`, version 1) when Send is pressed, so a
-// paper stays safe on the phone across reloads, Mac sleeps and sign-ins until the Mac confirms it.
+// Holds papers in IndexedDB (`arca`, store `held`, version 1) when Send is pressed, storing
+// plain ArrayBuffer pages (`{ name, type, bytes }`) so WebKit Private Browsing and Safari store
+// them reliably across reloads, Mac sleeps and sign-ins until the Mac confirms them.
 import { useEffect, useSyncExternalStore } from 'react'
+
+export type HeldPage = {
+  name: string
+  type: string
+  bytes: ArrayBuffer
+}
 
 export type HeldPaper = {
   v: 1
   clientId: string
-  pages: Blob[]
-  names: string[]
+  pages: HeldPage[]
   addedAt: number
   attempts: number
   lastError: string | null
@@ -14,8 +20,8 @@ export type HeldPaper = {
 
 export type HoldInput = {
   clientId: string
-  pages: Blob[]
-  names?: string[]
+  pages: readonly Blob[]
+  names?: readonly string[]
   addedAt?: number
 }
 
@@ -64,10 +70,14 @@ function openDb(): Promise<IDBDatabase> {
     request.onsuccess = () => {
       const db = request.result
       cachedDb = db
+      const clear = (): void => {
+        if (cachedDb === db) cachedDb = null
+        dbPromise = null
+      }
+      db.onclose = clear
       db.onversionchange = () => {
         db.close()
-        cachedDb = null
-        dbPromise = null
+        clear()
       }
       resolve(db)
     }
@@ -107,17 +117,22 @@ function askPersistOnce(): void {
 }
 
 export async function holdPaper(input: HoldInput): Promise<'ok' | 'no-space'> {
+  // Read page bytes before opening the IDB transaction so async reads never stall or auto-commit it.
+  const pages: HeldPage[] = await Promise.all(
+    input.pages.map(async (page, index) => ({
+      name: input.names?.[index] ?? (page instanceof File ? page.name : `page-${index + 1}`),
+      type: page.type,
+      bytes: await page.arrayBuffer(),
+    })),
+  )
+
   const db = await openDb()
   const addedAt = input.addedAt ?? Math.max(Date.now(), lastAddedAt + 1)
   if (addedAt > lastAddedAt) lastAddedAt = addedAt
-  const names =
-    input.names ??
-    input.pages.map((page, index) => (page instanceof File ? page.name : `page-${index + 1}`))
   const record: HeldPaper = {
     v: 1,
     clientId: input.clientId,
-    pages: input.pages,
-    names,
+    pages,
     addedAt,
     attempts: 0,
     lastError: null,
@@ -172,8 +187,12 @@ export async function dropPaper(clientId: string): Promise<void> {
   await refreshSnapshot()
 }
 
-export async function noteAttempt(clientId: string, error: string | null): Promise<void> {
+export async function noteAttempt(
+  clientId: string,
+  error: string | null,
+): Promise<HeldPaper | undefined> {
   const db = await openDb()
+  let updated: HeldPaper | undefined
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite')
     const store = tx.objectStore(STORE_NAME)
@@ -181,17 +200,19 @@ export async function noteAttempt(clientId: string, error: string | null): Promi
     getReq.onsuccess = () => {
       const existing = getReq.result as HeldPaper | undefined
       if (existing !== undefined) {
-        store.put({
+        updated = {
           ...existing,
           attempts: existing.attempts + 1,
           lastError: error,
-        })
+        }
+        store.put(updated)
       }
     }
     tx.oncomplete = () => resolve()
     tx.onerror = () => reject(tx.error)
   })
   await refreshSnapshot()
+  return updated
 }
 
 export function useHeldPapers(): HeldPaper[] {

@@ -346,8 +346,13 @@ const STUBS: Record<string, string> = {
     store.put({
       v: 1,
       clientId: '00000000-0000-4000-8000-000000000101',
-      pages: [new Blob(['%PDF-1.4\\n'], { type: 'application/pdf' })],
-      names: ['policy-held.pdf'],
+      pages: [
+        {
+          name: 'policy-held.pdf',
+          type: 'application/pdf',
+          bytes: new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52, 10]).buffer,
+        },
+      ],
       addedAt: 100,
       attempts: 1,
       lastError: 'The Mac is asleep.',
@@ -355,8 +360,13 @@ const STUBS: Record<string, string> = {
     store.put({
       v: 1,
       clientId: '00000000-0000-4000-8000-000000000102',
-      pages: [new Blob(['img'], { type: 'image/jpeg' })],
-      names: ['receipt-held.jpg'],
+      pages: [
+        {
+          name: 'receipt-held.jpg',
+          type: 'image/jpeg',
+          bytes: new Uint8Array([105, 109, 103]).buffer,
+        },
+      ],
       addedAt: 200,
       attempts: 0,
       lastError: null,
@@ -402,7 +412,6 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
   const refusal = JSON.stringify({ detail: 'This could not be read.' })
   let scenario: Scenario = 'waiting'
   let session: Session = 'none'
-  let sendingHealthProbes = 0
   const freshPhones = () => [
     { ...THIS_PHONE, last_used: NOW_ISO() },
     { ...OTHER_PHONE, last_used: new Date(Date.now() - 6 * DAY_MS).toISOString() },
@@ -675,7 +684,6 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       session = SESSION_OF[picked] ?? 'none'
       phones = picked === 'macempty' ? [] : freshPhones()
       papers = []
-      sendingHealthProbes = 0
       scenario = session === 'none' ? picked : 'waiting'
       if (pins !== undefined) {
         // The pins hold only word characters, but the target is any path: `<` is written as \u003c
@@ -722,12 +730,6 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     if (pathname === '/healthz') {
       // The Mac asleep: the connection is cut with no answer. The Mac on, Arca stopped: 503.
       if (scenario === 'macaway' || scenario === 'addheld') return void request.socket.destroy()
-      if (scenario === 'addsending') {
-        sendingHealthProbes += 1
-        if (sendingHealthProbes === 1) {
-          return send(response, 503, 'text/plain', 'Service Unavailable')
-        }
-      }
       if (scenario === 'appstopped' || stoppedFor(request))
         return send(response, 503, 'text/plain', 'Service Unavailable')
       return send(response, 200, TYPES['.json']!, health)
@@ -979,10 +981,8 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
           { 'Set-Cookie': 'paper_fail=; Path=/; Max-Age=0' },
         )
       }
+      if (scenario === 'addheld') return void request.socket.destroy()
       if (scenario === 'addsending') {
-        if (sendingHealthProbes < 2) {
-          return json(response, 503, { detail: 'Something went wrong. Nothing was changed.' })
-        }
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, 5000)
           timer.unref()
@@ -992,6 +992,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
           })
         })
         if (response.writableEnded || request.destroyed) return
+        return json(response, 503, { detail: 'Something went wrong. Nothing was changed.' })
       }
       const form = await readMultipart(request)
       if (form === null) return json(response, 400, { detail: 'Attach at least one page.' })
