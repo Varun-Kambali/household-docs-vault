@@ -22,14 +22,16 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(page.locator('.inbox-page').first()).toBeVisible()
         await expect(page.locator('.inbox-screen')).toContainText('Activity')
       }
+      // Enough room that content passes well under the bar; Inbox's Activity is a timeline of
+      // days, so it is shorter than Home and may not scroll a full 600 px.
       await page.waitForFunction(() => {
         const main = document.querySelector('.window-main')
-        return main !== null && main.scrollHeight - main.clientHeight >= 600
+        return main !== null && main.scrollHeight - main.clientHeight >= 200
       })
 
       const measured = await page.evaluate(async () => {
         const main = document.querySelector<HTMLElement>('.window-main')!
-        main.scrollTop = 600
+        main.scrollTop = Math.min(600, main.scrollHeight - main.clientHeight)
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 
         const bar = document.querySelector<HTMLElement>('.toolbar')!
@@ -76,7 +78,7 @@ for (const theme of ['light', 'dark'] as const) {
         }
       })
 
-      expect(measured.scrollTop).toBeGreaterThanOrEqual(590)
+      expect(measured.scrollTop).toBeGreaterThanOrEqual(190)
       expect(measured.barTop).toBeGreaterThanOrEqual(7)
       expect(measured.leaks).toEqual([])
       expect(measured.bandBg).toBe(measured.bodyBg)
