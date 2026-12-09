@@ -110,7 +110,7 @@ describe('the header', () => {
     expect(within(head).getByRole('img', { name: 'Ravi Kumar Rao' })).toHaveClass('av-page')
     await waitFor(() => expect(head).toHaveTextContent('5 papers · 3 need attention'))
     expect(within(head).getByRole('button', { name: 'Checklist' })).toBeInTheDocument()
-    expect(within(head).getByRole('button', { name: 'What we have (PDF)' })).toBeInTheDocument()
+    expect(within(head).getByRole('button', { name: 'What we have, as a PDF' })).toBeInTheDocument()
   })
 
   test('the PDF line says what the path is', async () => {
@@ -358,7 +358,9 @@ describe('What we have (PDF)', () => {
     const { calls } = show('p1', {
       extra: (call) => (call.method === 'POST' ? { status: 204 } : undefined),
     })
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'What we have (PDF)' }))
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: 'What we have, as a PDF' }))
     expect(await screen.findByText('Opened the folder.')).toBeInTheDocument()
     expect(document.querySelector('.pp-nopdf')).toBeNull()
     expect(
@@ -376,7 +378,9 @@ describe('What we have (PDF)', () => {
     show('p1', {
       extra: (call) => (call.method === 'POST' ? { status, body: { detail } } : undefined),
     })
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'What we have (PDF)' }))
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: 'What we have, as a PDF' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(detail)
   })
 
@@ -391,7 +395,7 @@ describe('What we have (PDF)', () => {
       'No What we have page yet. It is written after the next filing or tonight.',
     )
     expect(document.querySelector('.pp-pdf .pp-path')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'What we have (PDF)' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'What we have, as a PDF' })).toBeNull()
   })
 
   test('there is no primary button on the page', async () => {
@@ -780,5 +784,31 @@ describe('a paper card', () => {
     expect(details.open).toBe(true)
     await user.click(toggle)
     expect(details.open).toBe(false)
+  })
+
+  test('each group is a sheet with its heading', async () => {
+    show('p1')
+    for (const [heading, count] of [
+      ['Needs attention', '3'],
+      ['Insurance', '3'],
+      ['Identity', '2'],
+    ] as const) {
+      const section = await screen.findByRole('region', { name: heading })
+      expect(section).toHaveClass('group')
+      const head = section.querySelector('.group-head') as HTMLElement
+      expect(head).not.toBeNull()
+      expect(head.querySelector('.group-tile svg.ic')).not.toBeNull()
+      expect(within(head).getByRole('heading', { name: heading })).toBeInTheDocument()
+      expect(within(head).getByText(count)).toHaveClass('group-count')
+      expect(section.querySelector('.group-rows')).not.toBeNull()
+    }
+  })
+
+  test('What we have (PDF) is a button with its icon', async () => {
+    show('p1')
+    const button = await screen.findByRole('button', { name: 'What we have, as a PDF' })
+    expect(button).toHaveClass('b', 's')
+    expect(button).toHaveTextContent('What we have')
+    expect(button.querySelector('svg.ic')).not.toBeNull()
   })
 })

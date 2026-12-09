@@ -790,4 +790,23 @@ describe('the reminder times', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('no reminder rule')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
+
+  test('Change is a button', async () => {
+    show()
+    const button = await screen.findByRole('button', { name: 'Change' })
+    expect(button).toHaveClass('b', 's')
+    expect(button).not.toHaveClass('link-button')
+    expect(button.querySelector('svg.ic')).not.toBeNull()
+  })
+
+  test('the empty state is one group with its sentence and no button', async () => {
+    // R73: one sheet with the existing sentence (pointing to Remind me) and no new button.
+    show([])
+    const sentence = await screen.findByText(
+      'Nothing to deal with in the next 60 days. Add your own from the Remind me link on a list.',
+    )
+    const sheet = sentence.closest('section.group') as HTMLElement
+    expect(sheet).not.toBeNull()
+    expect(within(sheet).queryByRole('button')).toBeNull()
+  })
 })

@@ -210,21 +210,36 @@
   margin-block-start: 0;
 }
 
-/* The slot beside the two tool buttons: a notice fills it, and nothing below it moves. */
+/* The heading row holds Inbox and the two tool buttons; a notice fills the reserved slot below,
+   so nothing moves when a filing note appears. */
+
+.inbox-screen .inbox-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-block-end: var(--space-4);
+}
 
 .inbox-screen .inbox-tools {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  margin-block-start: 0;
-  margin-block-end: var(--space-4);
+  gap: var(--space-2);
 }
 
 .inbox-screen .notices {
   display: grid;
-  flex: 1 1 var(--measure-bar);
   gap: var(--space-2);
   min-width: 0;
   min-height: var(--control-height);
+  margin-block-end: var(--space-4);
   align-content: center;
+}
+
+.inbox-screen .notices:empty {
+  display: none;
 }
 
 .inbox-screen .notice {
@@ -411,33 +426,7 @@
 }
 
 .inbox-screen .activity-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   justify-self: start;
-  padding: var(--space-1) var(--space-2);
-  background: var(--color-missing-soft);
-  color: var(--color-missing-ink);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
-  font-weight: var(--weight-strong);
-  border-radius: var(--radius-control);
-  white-space: nowrap;
-}
-
-.inbox-screen .activity-status[data-tone='done'] {
-  background: var(--color-done-soft);
-  color: var(--color-done-ink);
-}
-
-.inbox-screen .activity-status[data-tone='answer'] {
-  background: var(--color-answer-soft);
-  color: var(--color-answer-ink);
-}
-
-.inbox-screen .activity-status[data-tone='expired'] {
-  background: var(--color-expired-soft);
-  color: var(--color-expired-ink);
 }
 
 .inbox-screen .activity-status .status-icon {
@@ -536,6 +525,11 @@
 }
 
 @media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
+  .inbox-screen .inbox-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
   .inbox-screen .activity-paper {
     grid-template-columns: minmax(0, 1fr);
   }

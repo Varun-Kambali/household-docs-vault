@@ -421,7 +421,7 @@ describe('AddPage', () => {
     expect(screen.getByText('Waiting')).toBeInTheDocument()
     expect(screen.queryByText('Reading')).not.toBeInTheDocument()
     expect(
-      screen.getByText('Waiting for the reader on the Mac. Arca tries again by itself.'),
+      screen.getByText('The reader on the Mac has not started yet. Arca tries again by itself.'),
     ).toBeInTheDocument()
   })
 

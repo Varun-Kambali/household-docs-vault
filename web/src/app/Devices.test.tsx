@@ -227,4 +227,36 @@ describe('the signed-in devices list', () => {
     expect(await screen.findByText('Last used yesterday')).toBeVisible()
     expect(screen.getByText('Last used at a time that cannot be read')).toBeVisible()
   })
+
+  test('the devices are one list with Rename and Sign out as buttons', async () => {
+    serve('tailnet', [THIS, OTHER])
+    render(<Devices />)
+    const sheet = (
+      await screen.findByRole('heading', { level: 2, name: 'Signed-in devices' })
+    ).closest('section.group') as HTMLElement
+    expect(sheet).not.toBeNull()
+    expect(within(sheet).getByText('2')).toHaveClass('group-count')
+    const list = within(sheet).getByRole('list')
+    expect(list).toHaveClass('group-rows')
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.querySelector('.device-meta')).toHaveTextContent(/^Last used today$/)
+    expect(rows[0]!.querySelector('.device-icon svg.ic')).not.toBeNull()
+    const rename = within(rows[0]!).getByRole('button', { name: 'Rename Android phone' })
+    expect(rename).toHaveClass('button')
+    expect(rename).not.toHaveClass('link-button')
+    const signOut = within(rows[0]!).getByRole('button', { name: 'Sign out Android phone' })
+    expect(signOut).toHaveClass('button', 'button-danger')
+    expect(signOut).not.toHaveClass('link-button')
+  })
+
+  test('the current device carries the This device tag', async () => {
+    serve('tailnet', [THIS, OTHER])
+    render(<Devices />)
+    const rows = await screen.findAllByRole('listitem')
+    const tag = within(rows[0]!).getByText('This device').closest('.tag')
+    expect(tag).not.toBeNull()
+    expect(tag).toHaveClass('device-this')
+    expect(within(rows[1]!).queryByText('This device')).toBeNull()
+  })
 })

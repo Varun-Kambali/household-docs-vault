@@ -4,10 +4,17 @@
 
 .coming-page .coming-lead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-block-end: var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
+}
+
+.coming-page .coming-empty .region-empty {
+  padding-inline: var(--space-4);
 }
 
 /* The line that says what just happened is always there, so a line appearing moves nothing. */
@@ -147,9 +154,8 @@
   flex: none;
 }
 
-/* A text link under the title (Change, Undo, a rule's Remove) is a 40 px control (44 px on a phone). */
+/* A text link inside a rule (Undo, a rule's Remove) is a 40 px control (44 px on a phone). */
 
-.coming-page .coming-lead .link-button,
 .coming-page .lead-rule .link-button {
   display: inline-flex;
   align-items: center;
@@ -338,7 +344,6 @@
   .coming-page .reminder-actions .link-button,
   .coming-page .coming-note .link-button,
   .coming-page .lead-rule .link-button,
-  .coming-page .coming-lead .link-button,
   .coming-page .reminder-title {
     display: inline-flex;
     align-items: center;

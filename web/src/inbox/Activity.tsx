@@ -229,7 +229,7 @@ function PaperRow({
         <time className="activity-time" dateTime={last.time}>
           {formatClock(last.time)}
         </time>
-        <span className="activity-status" data-tone={status.tone}>
+        <span className="tag activity-status" data-status={status.tone}>
           <StatusIcon name={status.icon} />
           {status.label}
         </span>

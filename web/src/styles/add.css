@@ -331,39 +331,8 @@
   line-height: var(--text-sm-line);
 }
 
-.add-page .paper-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-control);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption-line);
-  font-weight: var(--weight-strong);
-}
-
 .add-page .paper-status .status-icon {
   flex: none;
-}
-
-.add-page .status-missing {
-  background: var(--color-missing-soft);
-  color: var(--color-missing-ink);
-}
-
-.add-page .status-done {
-  background: var(--color-done-soft);
-  color: var(--color-done-ink);
-}
-
-.add-page .status-answer {
-  background: var(--color-answer-soft);
-  color: var(--color-answer-ink);
-}
-
-.add-page .status-expired {
-  background: var(--color-expired-soft);
-  color: var(--color-expired-ink);
 }
 
 .add-page .paper-action {

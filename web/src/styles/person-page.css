@@ -54,33 +54,19 @@
   margin-block-start: var(--space-6);
 }
 
-.person-page .pp-areah {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-
-.person-page .pp-n {
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-strong);
-  font-variant-numeric: tabular-nums;
+.person-page .home-wait {
+  padding: var(--space-3) var(--space-4);
 }
 
 .person-page .pp-needs {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--column-min), 1fr));
-  gap: var(--space-3);
-  align-items: start;
   /* A swiped ticket leaves sideways; clip keeps it from scrolling the page. */
   overflow-x: clip;
   overflow-clip-margin: var(--space-1);
 }
 
-@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
-  .person-page .pp-needs {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.person-page.home .pp-needs .tk {
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .person-page .pp-people-error {
@@ -88,38 +74,72 @@
   color: var(--color-danger);
 }
 
-/* On this page the card's surface is the list item, so the Details footer is part of the card.
-   The link inside keeps its hover and focus look. The overrides of `.home .file` start at
-   `.person-page.home`, so they win by specificity and not by which file is imported last. */
+/* Each area sheet lays papers as hairline-divided rows inside the shared .group panel (never a
+   card inside a card). The overrides of `.home .grid` and `.home .file` start at `.person-page.home`,
+   so they win by specificity and not by which file is imported last. */
+.person-page.home .grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
 .person-page .file-item {
   overflow: hidden;
-  background: var(--color-raised);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow);
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
   transition: opacity var(--dur-micro) var(--ease);
 }
 
 @media (hover: hover) {
   .person-page .file-item:has(.file:hover) {
-    box-shadow: var(--shadow-hover);
+    background: var(--color-hover);
   }
 }
 
 .person-page.home .file,
 .person-page.home .file:hover {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   background: none;
   border-radius: 0;
   box-shadow: none;
+}
+
+.person-page.home .file .thumb {
+  flex: none;
+  width: var(--row-thumb-width);
+  height: var(--row-thumb-height);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.person-page.home .file .thumb .page {
+  width: var(--row-page-width);
+  height: var(--row-page-height);
+  padding: var(--space-1);
+}
+
+.person-page.home .file .thumb .pins {
+  inset-inline-start: var(--space-1);
+}
+
+.person-page.home .file .m2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
 }
 
 .person-page.home .file:focus-visible {
   outline-offset: var(--outline-inset);
 }
 
-/* A card's Details: the card's footer, under a hairline, closed until asked for. */
+/* A row's Details: aligned under the paper text, closed until asked for. */
 .person-page .pp-details {
-  padding-inline: var(--space-3);
-  border-block-start: 1px solid var(--color-border);
+  padding-inline: var(--space-4);
+  padding-inline-start: calc(var(--space-4) + var(--row-thumb-width) + var(--space-3));
   font-size: var(--text-caption);
 }
 

@@ -97,7 +97,8 @@ export function FilingNotice({
     return () => document.removeEventListener('keydown', onKey)
   }, [undoLast])
 
-  // The slot stays when nothing is pending, so a notice appearing moves nothing under the pointer.
+  // An empty slot is hidden (inbox.css), so an idle Inbox shows no blank band. A notice appears as
+  // the answered paper leaves the list, so the list moves at that moment either way.
   return (
     <div className="notices">
       {refusal !== null && (

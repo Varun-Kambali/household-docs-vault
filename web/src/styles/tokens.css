@@ -218,6 +218,7 @@
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --measure-bar: 30rem; /* the Inbox progress bar */
+  --devices-width: 40rem; /* readable width for Signed-in devices on the Mac */
   --question-width: 26rem; /* the question beside the page image */
   --dialog-width: 32rem; /* a password dialog */
   --activity-time-width: 5rem; /* an activity row: the clock time */

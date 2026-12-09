@@ -86,58 +86,73 @@
   }
 }
 
-/* Signed-in devices: one row to a device, a line between them, no card per row. */
+/* Signed-in devices: one Finder sheet at a readable measure, each row a platform icon, name,
+   tag, last used and button actions. */
+
+.devices {
+  max-width: var(--devices-width);
+}
 
 .devices .devices-lead {
   margin-block-start: var(--space-2);
   color: var(--color-text-muted);
 }
 
-.devices .device-list {
+.devices .devices-sheet {
   margin-block-start: var(--space-5);
 }
 
 .devices .device {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
-  padding-block: var(--space-3);
-  border-block-end: 1px solid var(--color-border);
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.devices .device-icon {
+  display: grid;
+  place-items: center;
+  color: var(--color-text-muted);
 }
 
 .devices .device-main {
-  flex: 1 1 var(--measure-bar);
   min-width: 0;
 }
 
+.devices .device-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
 .devices .device-name {
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-title);
   overflow-wrap: anywhere;
 }
 
 .devices .device-this {
-  margin-inline-start: var(--space-2);
-  color: var(--color-brand);
-  font-weight: var(--weight-strong);
+  --status-soft: var(--color-brand-soft);
+  --status-ink: var(--color-brand);
 }
 
 .devices .device-meta {
+  margin-block-start: var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
+  font-variant-numeric: tabular-nums;
 }
 
 .devices .device-actions {
   display: flex;
-  gap: var(--space-4);
-}
-
-.devices .device-actions .link-button {
-  margin-inline-start: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .devices .device-rename {
+  grid-column: 1 / -1;
   display: grid;
   gap: var(--space-2);
   max-width: var(--measure-bar);
@@ -151,8 +166,12 @@
   color: var(--color-expired-ink);
 }
 
-@media (max-width: 47.5rem), (pointer: coarse) {
-  .devices .device-actions .link-button {
-    min-height: var(--hit-target);
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
+  .devices .device {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .devices .device-actions {
+    grid-column: 2;
   }
 }
