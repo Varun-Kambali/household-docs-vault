@@ -2,12 +2,24 @@
 // The area page's filters at phone size: Who, When and Sort each show working controls, never a
 // label with nothing beside it. (The sidebar's sliding highlight is also called `.chip` and once
 // hid these buttons: absolutely placed, see-through and deaf to touch.)
+import type { Page } from '@playwright/test'
+
 import { expect, test } from './fixtures.ts'
 
 test.use({ serviceWorkers: 'block' })
 
-test('Who, When and Sort each show buttons that work', async ({ page }) => {
-  await page.goto('/area/insurance')
+for (const [label, size] of [
+  ['phone', null],
+  ['desktop 1440 px', { width: 1440, height: 900 }],
+] as const) {
+  test(`Who, When and Sort each show buttons that work (${label})`, async ({ page }) => {
+    if (size !== null) await page.setViewportSize(size)
+    await page.goto('/area/insurance')
+    await checkFilters(page)
+  })
+}
+
+async function checkFilters(page: Page): Promise<void> {
   for (const label of ['Who', 'When', 'Sort']) {
     const group = page.getByRole('group', { name: label })
     await expect(group).toBeVisible()
@@ -37,4 +49,9 @@ test('Who, When and Sort each show buttons that work', async ({ page }) => {
     .getByRole('button', { name: 'This year' })
   await thisYear.click()
   await expect(thisYear).toHaveAttribute('aria-pressed', 'true')
-})
+  // Sort does something: Name puts the list in name order, and the choice shows.
+  const name = page.getByRole('group', { name: 'Sort' }).getByRole('button', { name: 'Name' })
+  await name.click()
+  await expect(name).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/sort=name/)
+}
