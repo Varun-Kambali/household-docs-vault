@@ -24,7 +24,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 ItemState = Literal[
     "queued",
@@ -192,6 +192,19 @@ create table sessions (
 create index sessions_by_device on sessions (device_id);
 """
 
+# Schema 5: staged and received app uploads, keyed by the client's UUID for idempotency.
+_SCHEMA_5 = """
+create table uploads (
+    client_id text primary key,
+    item_id integer not null references items (id),
+    device_id text not null,
+    staged text,
+    pages integer not null,
+    created_at text not null
+);
+create index uploads_by_item on uploads (item_id);
+"""
+
 log = logging.getLogger(__name__)
 
 
@@ -217,7 +230,14 @@ def migrate(conn: sqlite3.Connection) -> int:
         version_row = f"insert into meta values ('schema_version', '{SCHEMA_VERSION}');"
         try:
             conn.executescript(
-                "begin;" + _SCHEMA + _SCHEMA_2 + _SCHEMA_3 + _SCHEMA_4 + version_row + "commit;"
+                "begin;"
+                + _SCHEMA
+                + _SCHEMA_2
+                + _SCHEMA_3
+                + _SCHEMA_4
+                + _SCHEMA_5
+                + version_row
+                + "commit;"
             )
         except BaseException:
             if conn.in_transaction:
@@ -235,6 +255,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 3:
         _upgrade_3_to_4(conn)
         version = 4
+    if version == 4:
+        _upgrade_4_to_5(conn)
+        version = 5
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     return version
@@ -271,6 +294,16 @@ def _upgrade_3_to_4(conn: sqlite3.Connection) -> None:
             if statement.strip():
                 conn.execute(statement)
         conn.execute("update meta set value = '4' where key = 'schema_version'")
+
+
+def _upgrade_4_to_5(conn: sqlite3.Connection) -> None:
+    """Add the uploads table, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_5.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '5' where key = 'schema_version'")
 
 
 class StateChanged(Exception):
@@ -986,3 +1019,36 @@ class Store:
     def running_jobs(self) -> list[Job]:
         rows = self.conn.execute("select * from jobs where state = 'running' order by id")
         return [_job(r) for r in rows.fetchall()]
+
+    # -- uploads -------------------------------------------------------------------------------
+
+    @_locked
+    def staged_name(self, item_id: int) -> str | None:
+        """The staging folder name for `item_id`, or None when not staged or already cleared."""
+        row = self.conn.execute(
+            "select staged from uploads where item_id = ? and staged is not null limit 1",
+            (item_id,),
+        ).fetchone()
+        return None if row is None else str(row["staged"])
+
+    @_locked
+    def clear_staged(self, item_id: int) -> None:
+        """Mark `item_id`'s staged folder as removed."""
+        self.conn.execute("update uploads set staged = null where item_id = ?", (item_id,))
+
+    @_locked
+    def active_staged_names(self) -> set[str]:
+        """Staging folder names of uploads whose items are not yet finished."""
+        rows = self.conn.execute(
+            "select u.staged from uploads u join items i on i.id = u.item_id"
+            " where u.staged is not null and i.state not in ('filed', 'discarded', 'gone')"
+        ).fetchall()
+        return {str(r[0]) for r in rows}
+
+    @_locked
+    def clear_finished_staged(self) -> None:
+        """Clear `staged` on uploads whose items are already finished."""
+        self.conn.execute(
+            "update uploads set staged = null where staged is not null and item_id in ("
+            " select id from items where state in ('filed', 'discarded', 'gone'))"
+        )

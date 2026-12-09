@@ -192,21 +192,21 @@ test('turning the phone with the Menu sheet open leaves a page that works', asyn
   await bar(page).getByRole('button', { name: 'Menu' }).click()
   await expect(sheet(page)).toBeVisible()
   await page.setViewportSize({ width: height, height: width })
-  // Landscape is still the phone layout on a narrow window (the iPhone preset's is 659 px wide)
-  // and the wide layout on a wider one (the Galaxy preset's is 780 px). Either way the page is not
-  // left stuck: a sheet that is still there fits the window and closes, and one that went with the
-  // layout has left nothing open.
-  const phone = await page.evaluate(() => matchMedia('(max-width: 47.5rem)').matches)
-  if (phone) {
-    await expect(sheet(page)).toBeVisible()
-    expect(await overflow(page)).toBeLessThanOrEqual(0)
-    const fits = await page.evaluate(() => {
-      const panel = document.querySelector('.sheet')!.getBoundingClientRect()
-      return panel.left >= 0 && panel.right <= window.innerWidth + 0.5 && panel.top >= 0
-    })
-    expect(fits).toBe(true)
-    await page.keyboard.press('Escape')
-  }
+  // Landscape is still the phone layout on both presets (Ruling R47: a touch screen with little
+  // height stays a phone). Whichever layout it is, the page is not left stuck: a sheet that is
+  // still there fits the window and closes, and one that went with the layout has left nothing open.
+  const phone = await page.evaluate(
+    () => matchMedia('(max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem)').matches,
+  )
+  expect(phone).toBe(true)
+  await expect(sheet(page)).toBeVisible()
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  const fits = await page.evaluate(() => {
+    const panel = document.querySelector('.sheet')!.getBoundingClientRect()
+    return panel.left >= 0 && panel.right <= window.innerWidth + 0.5 && panel.top >= 0
+  })
+  expect(fits).toBe(true)
+  await page.keyboard.press('Escape')
   await expect(sheet(page)).toBeHidden()
   await expect(page.locator('#main h1')).toBeVisible()
   await page.setViewportSize({ width, height })

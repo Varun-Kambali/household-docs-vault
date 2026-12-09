@@ -169,7 +169,7 @@
   font-size: var(--text-caption);
 }
 
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .pal-row {
     min-height: var(--hit-target);
   }

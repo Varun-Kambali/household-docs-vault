@@ -6,7 +6,13 @@
 // were on. The password goes to the API and nowhere else: it is not stored, logged or kept here.
 import { useEffect, useSyncExternalStore } from 'react'
 
-import { api, onSignInNeeded } from '../api/client.ts'
+import {
+  SignInNeeded,
+  api,
+  holdUntilSessionKnown,
+  onSignInNeeded,
+  releaseHeldRequests,
+} from '../api/client.ts'
 import type { DeviceOut, SessionStatusOut } from '../api/types.ts'
 
 export type SessionKind = 'mac' | 'tailnet' | 'unknown'
@@ -43,14 +49,24 @@ function readStatus(answer: unknown): void {
   }
 }
 
-function ask(): void {
+// The page starts the question before it draws anything (main.tsx): the screens' own reads start in
+// effects that run before the App's, so holding from there would be too late.
+export function ask(): void {
   if (asked) return
   asked = true
-  api<SessionStatusOut>('/v1/session')
-    .then(readStatus)
+  // Every other request waits for this answer (see api/client.ts): a signed-out phone sends none.
+  const answered = api<SessionStatusOut>('/v1/session')
+    .then((status) => {
+      readStatus(status)
+      return true
+    })
     // A refusal to sign in has been heard by the listener above. Any other failure leaves the kind
     // unknown and the app as it was: the server is the gate, this is only the screen.
-    .catch(() => undefined)
+    .catch((reason: unknown) => !(reason instanceof SignInNeeded))
+  holdUntilSessionKnown(answered)
+  void answered.then((open) => {
+    if (open) releaseHeldRequests()
+  })
 }
 
 const signOutChecks = new Set<() => Promise<boolean>>()
@@ -70,6 +86,7 @@ export async function signIn(password: string): Promise<void> {
     method: 'POST',
     body: JSON.stringify({ password }),
   })
+  releaseHeldRequests()
   set({
     kind: out.device.platform === 'mac' ? 'mac' : 'tailnet',
     device: out.device,
@@ -87,6 +104,7 @@ export async function signOut(): Promise<void> {
 
 // For a test: back to the start, so the next hook reads the status again.
 export function resetSession(): void {
+  releaseHeldRequests()
   state = START
   asked = false
   signOutChecks.clear()

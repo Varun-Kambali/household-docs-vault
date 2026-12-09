@@ -238,6 +238,7 @@ a.button {
 
 .field-row {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   margin-block-end: var(--space-3);
 }
@@ -271,13 +272,22 @@ a.button {
 
 .dialog-body {
   display: grid;
+  /* One column that may shrink below its content's width: a native file input or a row of
+     controls would otherwise set the column's minimum and push the dialog sideways. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-5);
 }
 
 .dialog-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+}
+
+.dialog .file-input {
+  width: 100%;
+  min-width: 0;
 }
 
 .dialog-form .actions,
@@ -356,7 +366,7 @@ a.button {
   cursor: default;
 }
 
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .b {
     height: var(--hit-target);
   }

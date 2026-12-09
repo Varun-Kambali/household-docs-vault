@@ -15,7 +15,7 @@ import logging
 import re
 import sqlite3
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path, PurePosixPath
@@ -58,6 +58,7 @@ from household_vault.api.models import (
     UnlockIn,
 )
 from household_vault.api.pages import add_page_routes
+from household_vault.api.papers import add_paper_routes
 from household_vault.api.reminders import add_reminder_routes
 from household_vault.api.search import add_search_routes, drive_path
 from household_vault.api.summary import add_summary_routes
@@ -72,6 +73,12 @@ from household_vault.filing.cardness import is_card_photo, shares_card_photo
 from household_vault.filing.filer import TargetGone, UndoError
 from household_vault.filing.questions import Option, Question, copy_context, question_for
 from household_vault.filing.records import DocumentRecord
+from household_vault.intake.papers import (
+    MAX_PAPER_BYTES,
+    MAX_UPLOAD_BYTES,
+    PAPER_TOO_LARGE,
+    TOO_LARGE,
+)
 from household_vault.logging_setup import configure
 from household_vault.reading.ollama import ModelUnavailable
 from household_vault.reasons import Reason
@@ -84,8 +91,8 @@ from household_vault.vaultroot import SECRETS_FILE, VaultGone, VaultPathError, V
 
 log = logging.getLogger(__name__)
 
-MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # a file
 _MAX_BODY_BYTES = 2 * MAX_UPLOAD_BYTES + 1024 * 1024  # two files and the form around them
+_PAPER_BODY_BYTES = MAX_PAPER_BYTES + 1024 * 1024  # up to 100 MB of pages plus the form around them
 _LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]", "::1")
 _MEDIA = {
     ".pdf": "application/pdf",
@@ -102,7 +109,6 @@ NOT_ALLOWED = "That path is not available. Nothing was changed."
 VAULT_AWAY = "The vault folder cannot be reached right now. Nothing was changed."
 READER_DOWN = "The reader is not running. Start Ollama and try again."
 BAD_PHOTO = "That photo could not be used. Upload a clearer, straighter photo of the card."
-TOO_LARGE = "That photo is too large. Photos can be up to 25 MB."
 OTHER_COPY_GONE = "The other copy is no longer there. Nothing will be deleted."
 ONLY_COPY = (
     "This deletes the only copy of the file (Drive keeps it in its trash for 30 days). "
@@ -185,31 +191,42 @@ class BodyLimit:
     passed, without reading the rest. A Content-Length that is already too big is refused at
     once; a chunked body carries none, so the count is what stops it."""
 
-    def __init__(self, app: ASGIApp, limit: int) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        limit: int,
+        path_limits: Mapping[str, int] | None = None,
+        path_messages: Mapping[str, str] | None = None,
+    ) -> None:
         self.app = app
         self.limit = limit
+        self.path_limits = dict(path_limits or {})
+        self.path_messages = dict(path_messages or {})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        path = scope.get("path", "")
+        limit = self.path_limits.get(path, self.limit)
+        message = self.path_messages.get(path, TOO_LARGE)
         length = dict(scope["headers"]).get(b"content-length", b"")
-        if length.isdigit() and int(length) > self.limit:
-            await _send_json(send, 413, TOO_LARGE)
+        if length.isdigit() and int(length) > limit:
+            await _send_json(send, 413, message)
             return
         seen = 0
         answered = False
 
         async def counted() -> Message:
             nonlocal seen, answered
-            message = await receive()
-            if message["type"] == "http.request" and not answered:
-                seen += len(message.get("body", b""))
-                if seen > self.limit:
+            message_in = await receive()
+            if message_in["type"] == "http.request" and not answered:
+                seen += len(message_in.get("body", b""))
+                if seen > limit:
                     answered = True
-                    await _send_json(send, 413, TOO_LARGE)
+                    await _send_json(send, 413, message)
                     return {"type": "http.disconnect"}
-            return message
+            return message_in
 
         async def guarded(message: Message) -> None:
             if not answered:
@@ -251,13 +268,14 @@ def create_app(
     settings = state.settings
     configure(settings.log_dir)
     # Uploads stay in memory (the default spools files over 1 MB to a temporary file on disk, and
-    # a card photo is never written anywhere but the secrets store). BodyLimit lets a body of
-    # _MAX_BODY_BYTES through, so a part never gets a chance to roll over before the route's own
-    # size check runs.
-    MultiPartParser.spool_max_size = _MAX_BODY_BYTES
+    # a card photo is never written anywhere but the secrets store). BodyLimit lets up to
+    # _MAX_BODY_BYTES through (or _PAPER_BODY_BYTES on `/v1/papers`), and the spool cap matches
+    # the highest route limit so no part can roll over to a temp file before the route checks it.
+    MultiPartParser.spool_max_size = _PAPER_BODY_BYTES
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        state.worker.sweep_staging()
         stop = threading.Event()
         thread: threading.Thread | None = None
         if start_worker:
@@ -292,7 +310,12 @@ def create_app(
         # tailnet name is allowed too, when it is known: phones arrive under it.
         hosts = list(_LOCAL_HOSTS) + ([state.tailnet_host] if state.tailnet_host else [])
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
-    app.add_middleware(BodyLimit, limit=_MAX_BODY_BYTES)
+    app.add_middleware(
+        BodyLimit,
+        limit=_MAX_BODY_BYTES,
+        path_limits={"/v1/papers": _PAPER_BODY_BYTES},
+        path_messages={"/v1/papers": PAPER_TOO_LARGE},
+    )
 
     # -- errors --------------------------------------------------------------------------------
 
@@ -497,6 +520,7 @@ def create_app(
 
     # Registered on the app itself, so every route shows in `app.routes` for the card-photo check.
     add_access_routes(app, state)
+    add_paper_routes(app, state)
     add_search_routes(app, state)
     add_reminder_routes(app, state)
     add_summary_routes(app, state)

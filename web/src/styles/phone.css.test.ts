@@ -36,7 +36,10 @@ test('inputs are 16 px at the phone width', () => {
   // base.css sets the size for every text field at the phone width; the shell adds no field of its
   // own, and the sheet must not override it.
   const base = read('base.css')
-  const small = block(base, '@media (max-width: 47.5rem)')
+  const small = block(
+    base,
+    '@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem)',
+  )
   expect(small).toMatch(/font-size:\s*var\(--text-field\)/)
   expect(tokens).toMatch(/--text-field:\s*1rem/)
   expect(phone).not.toMatch(/(input|select|textarea)[^{]*\{[^}]*font-size/)
@@ -58,7 +61,7 @@ test('the bar is solid, with a hairline edge: no shadow, no glass, no corners', 
 })
 
 test('the bar is for the phone width only', () => {
-  expect(phone).toMatch(/@media \(max-width: 47\.5rem\)\s*\{[\s\S]*\.bottom-bar/)
+  expect(phone).toMatch(/@media \(max-width: 47\.5rem\)[^{]*\s*\{[\s\S]*\.bottom-bar/)
 })
 
 test('the sheet rises over --dur-short on --ease, and the fade of the page behind uses the scrim', () => {

@@ -28,7 +28,8 @@ ENV VAULT_WEB_DIST=/app/web/dist \
     VAULT_ROOT=/data/vault \
     VAULT_DB=/data/vault.db \
     VAULT_HOUSEHOLD=/data/household.json \
-    VAULT_LOG_DIR=/data/logs
+    VAULT_LOG_DIR=/data/logs \
+    VAULT_STAGING_DIR=/data/staging
 RUN mkdir /data && chown app:app /data
 USER app
 EXPOSE 8710

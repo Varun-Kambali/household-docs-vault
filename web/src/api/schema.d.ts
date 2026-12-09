@@ -428,6 +428,41 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/papers': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Paper Statuses */
+    get: operations['paper_statuses_v1_papers_get']
+    put?: never
+    /** Upload Paper */
+    post: operations['upload_paper_v1_papers_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/papers/recent': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Recent Papers */
+    get: operations['recent_papers_v1_papers_recent_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/people': {
     parameters: {
       query?: never
@@ -1169,6 +1204,27 @@ export interface components {
       lines: components['schemas']['LineOut'][]
       /** Page */
       page: number
+    }
+    /** PaperOut */
+    PaperOut: {
+      /**
+       * Client Id
+       * Format: uuid
+       */
+      client_id: string
+      /** Document Id */
+      document_id?: string | null
+      /** Item Id */
+      item_id: number
+      /** Reason */
+      reason?: string | null
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'reading' | 'filed' | 'needs-answer' | 'waiting-secrets' | 'not-read'
+      /** Where */
+      where?: string | null
     }
     /** PartChange */
     PartChange: {
@@ -2418,6 +2474,77 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  paper_statuses_v1_papers_get: {
+    parameters: {
+      query?: {
+        ids?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PaperOut'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  upload_paper_v1_papers_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PaperOut']
+        }
+      }
+    }
+  }
+  recent_papers_v1_papers_recent_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PaperOut'][]
         }
       }
     }

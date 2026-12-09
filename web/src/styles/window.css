@@ -68,7 +68,7 @@
 /* One raised chip slides to the current row. The rows sit above it (z-raised). It is placed
  * without a slide the first time; data-ready turns the slide on. Only transform and opacity
  * animate (the rows are one size, so the width and height just follow). */
-.chip {
+.side-list .chip {
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
@@ -79,11 +79,11 @@
   pointer-events: none;
 }
 
-.chip[data-shown='true'] {
+.side-list .chip[data-shown='true'] {
   opacity: 1;
 }
 
-.chip[data-ready='true'] {
+.side-list .chip[data-ready='true'] {
   transition:
     transform var(--dur-short) var(--ease),
     opacity var(--dur-micro) var(--ease);
@@ -456,7 +456,7 @@
 /* Phones: the sidebar's list is the Menu sheet (phone.css), opened from the bottom bar. Every
  * control is a 44 px target, and the toolbar keeps the Back control, the search box and the
  * switch. */
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -475,9 +475,20 @@
     inset-inline: calc((var(--hit-target) - var(--icon-chevron)) / -2);
   }
 
+  /* Docked to the top edge like the bottom bar, and solid. The floating glass island left a strip
+   * above it and a gap beside it, and let a column heading scrolling out underneath show in both
+   * and through it. Nothing that scrolls shows above, beside or through it now. */
   .toolbar {
+    inset-block-start: 0;
     gap: var(--space-2);
-    padding: 0 var(--space-3);
+    margin: 0;
+    padding-block: 0;
+    padding-inline: calc(var(--space-3) + var(--safe-left)) calc(var(--space-3) + var(--safe-right));
+    background: var(--color-raised);
+    border-radius: 0;
+    box-shadow: 0 1px 0 var(--color-border);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   /* The history buttons and the search box are not rendered at this width: the bar's Search is
@@ -494,7 +505,7 @@
 
 /* No hover to reveal the pin, or a phone: the pin button is always in view, in a 44 px column of its
  * own at the end of the row, and the count keeps its place. */
-@media (hover: none), (max-width: 47.5rem) {
+@media (hover: none), (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .pin-row {
     padding-inline-end: var(--hit-target);
   }

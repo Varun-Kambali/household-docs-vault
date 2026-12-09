@@ -1,3 +1,5 @@
+import { isMacHost } from '../app/macHost.ts'
+
 // One way to call the API. Every request goes to this page's own origin (the dev server proxies
 // /v1 to the API), and a refusal comes back as an ApiError whose message is the sentence the API
 // wrote, so a screen can show it as it is.
@@ -53,6 +55,48 @@ export function onSignInNeeded(listener: () => void): () => void {
   }
 }
 
+// While the page asks who is there (GET /v1/session), every other /v1 request waits for the
+// answer, so a signed-out phone never sends a list, a count or a search the gate would refuse. The
+// answer opens the gate, or (a refusal to sign in) keeps it shut: a held request is then refused
+// with the sign-in sentence without leaving the phone. Nothing holds requests until the page has
+// started the question, so a screen on its own (in a test, say) behaves as before.
+let session: Promise<boolean> | null = null
+
+// A question that is never answered must not park every read: after this long the gate opens.
+const SESSION_WAIT_MS = 8000
+
+// Starts holding. `answered` settles true to go ahead, false when the sign-in screen is needed.
+// The Mac (a loopback page) is never held: it needs no sign-in, and its reads must not wait.
+export function holdUntilSessionKnown(answered: Promise<boolean>): void {
+  if (isMacHost(window.location.hostname)) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const gaveUp = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(true), SESSION_WAIT_MS)
+  })
+  session = Promise.race([answered, gaveUp]).finally(() => clearTimeout(timer))
+}
+
+// Lets requests go again (signed in, or the question failed in a way that is not a refusal).
+export function releaseHeldRequests(): void {
+  session = null
+}
+
+// The held request's wait, which ends at once if the caller aborts it.
+function untilKnown(
+  gate: Promise<boolean>,
+  signal: AbortSignal | null | undefined,
+): Promise<boolean> {
+  if (signal == null) return gate
+  if (signal.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'))
+  return new Promise<boolean>((resolve, reject) => {
+    const abort = (): void => reject(new DOMException('aborted', 'AbortError'))
+    signal.addEventListener('abort', abort, { once: true })
+    gate.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
+}
+
+const isHeld = (path: string) => path.startsWith('/v1/') && !path.startsWith('/v1/session')
+
 type Detail = string | { msg?: unknown }[] | undefined
 
 // The API's `detail` is a sentence, or (for a request it could not read) a list of problems.
@@ -80,6 +124,10 @@ export function api<T>(path: string, init?: RequestInit & { signal?: AbortSignal
 }
 
 async function request<T>(path: string, init: RequestInit): Promise<T> {
+  if (session !== null && isHeld(path) && !(await untilKnown(session, init.signal))) {
+    for (const listener of [...signInListeners]) listener()
+    throw new SignInNeeded(SIGN_IN)
+  }
   let response: Response
   try {
     response = await fetch(path, init)

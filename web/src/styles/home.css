@@ -810,7 +810,7 @@
   font-size: var(--text-cap);
 }
 
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   /* A tap target is 44 px: Undo on a ticket's line and "Show everyone" are text buttons. */
   .home .left .u,
   .home .lnk {

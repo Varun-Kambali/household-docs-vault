@@ -457,6 +457,10 @@ I chose the docked tab bar, with two parts from the ledger strip: its compact pa
 - The code scan found no blockers.
 - Left for later: between 760 and 1024 px wide, a phone on its side, the Home band runs 8 px past the window. It was like that before the bar.
 
+### Touch targets for cited lines (phone bug fixes)
+
+A cited line on a page image can be 4 px tall, so on a touch screen its button grows to 44 px around the line's centre, and the exact box is drawn by a separate mark. Where two cited lines sit close together in the same column, 44 px each would overlap and a later button would cover an earlier one. Each target therefore grows only as far as the midpoint between its centre and the centre of the nearest cited line above or below it that it overlaps sideways, so a tap goes to the line whose centre is nearest. It is worked out once per page from the boxes, not on the tap. A target squeezed under 44 px by a close neighbour is the WCAG 2.5.8 spacing case: the neighbours' targets are what keep it from being mis-tapped, and there is no way to give two lines 11 px apart 44 px each.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**

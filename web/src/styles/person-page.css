@@ -77,7 +77,7 @@
   overflow-clip-margin: var(--space-1);
 }
 
-@media (max-width: 47.5rem) {
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .person-page .pp-needs {
     grid-template-columns: minmax(0, 1fr);
   }
