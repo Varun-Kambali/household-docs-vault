@@ -142,4 +142,57 @@ describe('PaperList', () => {
     expect(lockCalls).toEqual(['arca-send'])
     expect((await heldPapers()).map((p) => p.clientId)).toEqual(['c-keep'])
   })
+
+  test('a waiting row says Waiting once', () => {
+    render(
+      <PaperList
+        held={[]}
+        sendingClientId={null}
+        recent={[
+          {
+            client_id: 'c-1',
+            item_id: 1,
+            state: 'reading',
+            title: 'ollama-down.pdf',
+            document_id: null,
+            where: null,
+            reason: 'Waiting for the reader on the Mac. Arca tries again by itself.',
+          },
+          {
+            client_id: 'c-2',
+            item_id: 2,
+            state: 'reading',
+            title: 'short-wait.pdf',
+            document_id: null,
+            where: null,
+            reason: 'Waiting for the reader',
+          },
+          {
+            client_id: 'c-3',
+            item_id: 3,
+            state: 'reading',
+            title: 'scanning.pdf',
+            document_id: null,
+            where: null,
+            reason: 'Reading page 2 of 4.',
+          },
+        ]}
+        state="ready"
+        error={null}
+        onUnlock={() => undefined}
+      />,
+    )
+    const rows = screen.getAllByRole('listitem')
+    expect(within(rows[0]!).getAllByText(/\bWaiting\b/i)).toHaveLength(1)
+    expect(within(rows[0]!).getByText('Waiting').closest('.tag')).not.toBeNull()
+    expect(rows[0]).toHaveTextContent(
+      'The reader on the Mac has not started yet. Arca tries again by itself.',
+    )
+
+    expect(within(rows[1]!).getAllByText(/\bWaiting\b/i)).toHaveLength(1)
+    expect(rows[1]).toHaveTextContent('The reader has not started it yet.')
+
+    expect(within(rows[2]!).getAllByText(/\bWaiting\b/i)).toHaveLength(1)
+    expect(rows[2]).toHaveTextContent('Reading page 2 of 4.')
+  })
 })

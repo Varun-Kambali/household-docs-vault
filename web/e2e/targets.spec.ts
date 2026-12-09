@@ -66,9 +66,7 @@ async function small(page: Page, within = 'body'): Promise<string[]> {
 async function linesThatGrew(page: Page): Promise<string[]> {
   return page.evaluate(() =>
     Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '.coming-lead .link-button, .sentence-line .link-button, .masked .link-button',
-      ),
+      document.querySelectorAll<HTMLElement>('.sentence-line .link-button, .masked .link-button'),
     )
       .filter((el) => el.getClientRects().length > 0)
       .map((el) => {
@@ -196,5 +194,5 @@ test('Search with a place in its sentence: Remove is a 44 px target and keeps th
 
 test('Coming up: Change is on the page the check reads', async ({ page }) => {
   await page.goto('/coming-up')
-  await expect(page.locator('.coming-lead .link-button')).toHaveCount(1)
+  await expect(page.locator('.coming-lead .b')).toHaveCount(1)
 })

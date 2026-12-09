@@ -8,6 +8,7 @@ import { api, isAbort } from '../api/client.ts'
 import type { DeviceOut } from '../api/types.ts'
 import { Dialog } from '../common/Dialog.tsx'
 import { formatDate } from '../common/format.ts'
+import { Icon, type IconName } from './icons.tsx'
 import { Region } from './Region.tsx'
 import { useSession } from './useSession.ts'
 
@@ -27,6 +28,10 @@ function lastUsedWords(iso: string, now: Date = new Date()): string {
   const pad = (n: number): string => String(n).padStart(2, '0')
   const day = `${then.getFullYear()}-${pad(then.getMonth() + 1)}-${pad(then.getDate())}`
   return `Last used ${formatDate(day)}`
+}
+
+function deviceIcon(platform: string): IconName {
+  return platform === 'android' || platform === 'iphone' || platform === 'ios' ? 'phone' : 'monitor'
 }
 
 type Phase = { name: 'loading' } | { name: 'error'; text: string } | { name: 'ready' }
@@ -89,58 +94,77 @@ export function Devices() {
         what="devices"
         error={phase.name === 'error' ? phase.text : undefined}
       >
-        <ul className="device-list">
-          {devices.map((device) => (
-            <li key={device.id} className="device">
-              {renaming === device.id ? (
-                <RenameForm
-                  device={device}
-                  onDone={(renamed) => {
-                    if (renamed !== null)
-                      setDevices((list) => list.map((d) => (d.id === device.id ? renamed : d)))
-                    back.current = device.id
-                    setRenaming(null)
-                  }}
-                />
-              ) : (
-                <>
-                  <div className="device-main">
-                    <span className="device-name">{device.name}</span>
-                    {device.this_device && <span className="device-this">This device</span>}
-                    <div className="device-meta">{lastUsedWords(device.last_used)}</div>
-                  </div>
-                  <div className="device-actions">
-                    <button
-                      id={`rename-${device.id}`}
-                      type="button"
-                      className="link-button"
-                      aria-label={`Rename ${device.name}`}
-                      onClick={() => setRenaming(device.id)}
-                    >
-                      Rename
-                    </button>
-                    {device.platform !== 'mac' && (
+        <section className="group devices-sheet" aria-labelledby="devices-sheet-title">
+          <div className="group-head">
+            <span className="group-tile" aria-hidden="true">
+              <Icon name="phone" />
+            </span>
+            <h2 id="devices-sheet-title">Signed-in devices</h2>
+            <span className="group-count">{devices.length}</span>
+          </div>
+          <ul className="group-rows device-list">
+            {devices.map((device) => (
+              <li key={device.id} className="device">
+                {renaming === device.id ? (
+                  <RenameForm
+                    device={device}
+                    onDone={(renamed) => {
+                      if (renamed !== null)
+                        setDevices((list) => list.map((d) => (d.id === device.id ? renamed : d)))
+                      back.current = device.id
+                      setRenaming(null)
+                    }}
+                  />
+                ) : (
+                  <>
+                    <span className="device-icon" aria-hidden="true">
+                      <Icon name={deviceIcon(device.platform)} />
+                    </span>
+                    <div className="device-main">
+                      <div className="device-title">
+                        <span className="device-name">{device.name}</span>
+                        {device.this_device && (
+                          <span className="tag device-this">
+                            <Icon name="check" />
+                            <span>This device</span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="device-meta">{lastUsedWords(device.last_used)}</div>
+                    </div>
+                    <div className="device-actions">
                       <button
+                        id={`rename-${device.id}`}
                         type="button"
-                        className="link-button"
-                        aria-label={`Sign out ${device.name}`}
-                        onClick={() => {
-                          if (device.this_device) void endIt(device)
-                          else {
-                            setProblem(null)
-                            setLeaving(device)
-                          }
-                        }}
+                        className="button"
+                        aria-label={`Rename ${device.name}`}
+                        onClick={() => setRenaming(device.id)}
                       >
-                        Sign out
+                        Rename
                       </button>
-                    )}
-                  </div>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+                      {device.platform !== 'mac' && (
+                        <button
+                          type="button"
+                          className="button button-danger"
+                          aria-label={`Sign out ${device.name}`}
+                          onClick={() => {
+                            if (device.this_device) void endIt(device)
+                            else {
+                              setProblem(null)
+                              setLeaving(device)
+                            }
+                          }}
+                        >
+                          Sign out
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
         {problem !== null && leaving === null && (
           <p className="region-error" role="alert">
             {problem}

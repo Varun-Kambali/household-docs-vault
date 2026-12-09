@@ -206,4 +206,18 @@ describe('InboxPage', () => {
     rerender(<InboxPage onChanged={onChanged} focusItem={undefined} />)
     expect(screen.getByRole('heading', { name: 'Third question?' })).toBeInTheDocument()
   })
+
+  test('Upload a card and Secrets file sit in the heading row', async () => {
+    server([waitingItem()])
+    render(<InboxPage onChanged={vi.fn<() => void>()} />)
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Inbox' })
+    const head = heading.closest('.inbox-head') as HTMLElement
+    expect(head).not.toBeNull()
+    const card = within(head).getByRole('button', { name: 'Upload a card' })
+    const secrets = within(head).getByRole('button', { name: 'Secrets file' })
+    expect(card).toHaveClass('b', 's')
+    expect(secrets).toHaveClass('b', 's')
+    expect(card.querySelector('svg.ic')).not.toBeNull()
+    expect(secrets.querySelector('svg.ic')).not.toBeNull()
+  })
 })

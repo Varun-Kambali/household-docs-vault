@@ -22,11 +22,10 @@
     min-height: var(--hit-target);
   }
 
-  /* A button inside a sentence (Change under Coming up's title, Remove in the search sentence, Show
-     on a masked value) is still a 44 px target, but its padding is cancelled by an equal negative
-     margin, so the sentence's line keeps the height of its text. The target overlaps the lines
-     above and below; those have no controls of their own at that spot. */
-  .coming-page .coming-lead .link-button,
+  /* A button inside a sentence (Remove in the search sentence, Show on a masked value) is still a
+     44 px target, but its padding is cancelled by an equal negative margin, so the sentence's line
+     keeps the height of its text. The target overlaps the lines above and below; those have no
+     controls of their own at that spot. */
   .sentence-line .link-button,
   .masked .link-button {
     display: inline-block;

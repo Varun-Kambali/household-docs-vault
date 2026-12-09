@@ -1,8 +1,9 @@
 // The Inbox: the one question the filer could not settle comes first, then the activity log. The
 // batch bar reads itself while work is going on, and the lists read themselves again each time it
-// does. Cards and the secrets file are the two buttons under the title.
+// does. Cards and the secrets file sit in the heading row.
 import { useCallback, useState } from 'react'
 
+import { Icon } from '../app/icons.tsx'
 import { Region } from '../app/Region.tsx'
 import { usePersonMarks } from '../common/personColour.ts'
 import { Activity } from './Activity.tsx'
@@ -46,17 +47,21 @@ export function InboxPage({ onChanged, focusItem }: { onChanged: () => void; foc
 
   return (
     <div className="inbox-screen">
-      <h1 tabIndex={-1}>Inbox</h1>
-      <Progress progress={progress} />
-      <div className="actions inbox-tools">
-        <button type="button" className="button" onClick={() => setDialog('card')}>
-          Upload a card
-        </button>
-        <button type="button" className="button" onClick={() => setDialog('secrets')}>
-          Secrets file
-        </button>
-        <FilingNotice pending={pending} version={version} onChanged={changed} onDone={done} />
+      <div className="inbox-head">
+        <h1 tabIndex={-1}>Inbox</h1>
+        <div className="inbox-tools">
+          <button type="button" className="b s" onClick={() => setDialog('card')}>
+            <Icon name="card" />
+            <span>Upload a card</span>
+          </button>
+          <button type="button" className="b s" onClick={() => setDialog('secrets')}>
+            <Icon name="lock" />
+            <span>Secrets file</span>
+          </button>
+        </div>
       </div>
+      <Progress progress={progress} />
+      <FilingNotice pending={pending} version={version} onChanged={changed} onDone={done} />
       <section aria-labelledby="needs-title" className="inbox-section">
         <h2 id="needs-title" tabIndex={-1}>
           Needs a look

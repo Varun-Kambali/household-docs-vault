@@ -350,4 +350,31 @@ describe('Activity', () => {
     await user.click(within(rows[0]!).getByRole('button', { name: '1 earlier step' }))
     expect(within(rows[0]!).getByText('Read earlier at 5:30')).toBeInTheDocument()
   })
+
+  test('activity steps are tags and Open, Answer and Undo are buttons of one height', async () => {
+    const entries = [
+      activityEntry({ id: 2, item_id: 7, step: 'filed', actions: ['open', 'undo'] }),
+      activityEntry({
+        id: 1,
+        item_id: 8,
+        step: 'needs_a_look',
+        actions: ['open', 'answer'],
+        document_id: null,
+      }),
+    ]
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return { body: activityDays([activityDay({ day: '2026-12-09' })]) }
+      if (call.path === '/v1/activity?day=2026-12-09') return { body: entries }
+      return undefined
+    })
+    render(<Activity version={0} onChanged={vi.fn<() => void>()} onShow={vi.fn<() => void>()} />)
+    const filedTag = (await screen.findByText('Filed')).closest('.tag')
+    expect(filedTag).toHaveAttribute('data-status', 'done')
+    const needsTag = screen.getByText('Needs you').closest('.tag')
+    expect(needsTag).toHaveAttribute('data-status', 'answer')
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveClass('b', 's')
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveClass('b', 's')
+    expect(screen.getByRole('button', { name: 'Answer' })).toHaveClass('b', 'p')
+  })
 })

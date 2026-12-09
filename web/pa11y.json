@@ -584,7 +584,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .activity-paper to be visible",
-        "click element .inbox-tools .button:nth-child(2)",
+        "click element .inbox-tools .b:nth-child(2)",
         "wait for element dialog[open] input to be visible"
       ]
     },
@@ -597,7 +597,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .activity-paper to be visible",
-        "click element .inbox-tools .button:nth-child(1)",
+        "click element .inbox-tools .b:nth-child(1)",
         "wait for element dialog[open] .card-file-choice .button to be visible"
       ]
     },
@@ -651,7 +651,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .activity-paper to be visible",
-        "click element .inbox-tools .button:nth-child(2)",
+        "click element .inbox-tools .b:nth-child(2)",
         "wait for element dialog[open] input to be visible"
       ]
     },
@@ -665,7 +665,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .activity-paper to be visible",
-        "click element .inbox-tools .button:nth-child(1)",
+        "click element .inbox-tools .b:nth-child(1)",
         "wait for element dialog[open] .card-file-choice .button to be visible"
       ]
     },
@@ -785,7 +785,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .coming-lead .link-button",
+        "click element .coming-lead .b",
         "wait for element dialog[open] .lead-rule to be visible"
       ]
     },
@@ -848,7 +848,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .coming-lead .link-button",
+        "click element .coming-lead .b",
         "wait for element dialog[open] .lead-rule to be visible"
       ]
     },
@@ -914,7 +914,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .pp-section .grid .file-item to be visible",
-        "wait for element #pp-attention ~ .col-empty to be visible"
+        "wait for element [aria-labelledby=pp-attention] .col-empty to be visible"
       ]
     },
     {
@@ -938,7 +938,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .pp-pdf .pp-nopdf to be visible",
-        "wait for element #pp-attention ~ .col-empty to be visible"
+        "wait for element [aria-labelledby=pp-attention] .col-empty to be visible"
       ]
     },
     {
@@ -1014,7 +1014,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .pp-section .grid .file-item to be visible",
-        "wait for element #pp-attention ~ .col-empty to be visible"
+        "wait for element [aria-labelledby=pp-attention] .col-empty to be visible"
       ]
     },
     {
@@ -1040,7 +1040,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .pp-pdf .pp-nopdf to be visible",
-        "wait for element #pp-attention ~ .col-empty to be visible"
+        "wait for element [aria-labelledby=pp-attention] .col-empty to be visible"
       ]
     },
     {

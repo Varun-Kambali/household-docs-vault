@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 
+import { loadStyles } from '../test/styles.ts'
 import { marksOf } from '../common/personColour.ts'
 import { Filters } from './Filters.tsx'
 import type { Sort, When } from './query.ts'
@@ -85,4 +86,33 @@ test('the keyboard reaches every chip in order', async () => {
   expect(screen.getByRole('button', { name: 'Home' })).toHaveFocus()
   await user.tab()
   expect(screen.getByRole('button', { name: 'Any time' })).toHaveFocus()
+})
+
+test('the filter chips sit in one row', () => {
+  loadStyles()
+  render(
+    <div className="area-page">
+      <Filters
+        marks={marks}
+        people={[]}
+        when="any"
+        sort="newest"
+        onPeople={vi.fn<() => void>()}
+        onWhen={vi.fn<() => void>()}
+        onSort={vi.fn<() => void>()}
+      />
+    </div>,
+  )
+  const whoChips = within(screen.getByRole('group', { name: 'Who' })).getAllByRole('button')
+  expect(getComputedStyle(whoChips[0]!).whiteSpace).toBe('nowrap')
+  const allCss = [...document.querySelectorAll('style')].map((s) => s.textContent ?? '').join('\n')
+  const areaCss = allCss.slice(allCss.indexOf('/* The area page:'))
+  const phone =
+    /@media \(max-width: 47\.5rem\), \(pointer: coarse\) and \(max-height: 32rem\)\s*\{\s*\.area-page \.filters[\s\S]*?\n\}/.exec(
+      areaCss,
+    )?.[0] ?? ''
+  expect(phone).toContain('flex-wrap: nowrap')
+  expect(phone).toContain('overflow-x: auto')
+  expect(phone).toContain('scrollbar-width: none')
+  expect(phone).not.toMatch(/margin-inline[^;]*-/)
 })

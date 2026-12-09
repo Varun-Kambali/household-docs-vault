@@ -18,6 +18,33 @@ type Tone = 'missing' | 'done' | 'answer' | 'expired'
 
 const STUCK_ATTEMPTS = 3
 
+const WAITING_REASONS: Record<string, string> = {
+  'Waiting for the reader (Ollama is not running)': 'The reader on the Mac has not started yet.',
+  'Waiting for the reader on the Mac. Arca tries again by itself.':
+    'The reader on the Mac has not started yet. Arca tries again by itself.',
+  'Waiting for the vault folder to come back': 'The vault folder on the Mac is not back yet.',
+  'Waiting for the vault folder on the Mac to come back.':
+    'The vault folder on the Mac is not back yet.',
+  'Waiting for the folder to come back': 'Its folder on the Mac is not back yet.',
+  'Waiting for its folder on the Mac to come back.': 'Its folder on the Mac is not back yet.',
+  'Waiting on the Mac. Arca tries again by itself.':
+    'Queued on the Mac. Arca tries again by itself.',
+}
+
+function waitingReason(reason: string): string {
+  const mapped = WAITING_REASONS[reason]
+  if (mapped !== undefined) return mapped
+  if (!/^waiting\b/i.test(reason)) return reason
+  const forMatch = /^waiting\s+for\s+(.+?)\.?$/i.exec(reason)
+  if (forMatch !== null) {
+    const what = forMatch[1]!
+    return `${what.charAt(0).toUpperCase()}${what.slice(1)} has not started it yet.`
+  }
+  const rest = reason.replace(/^waiting\b[\s,]*/i, '').trim()
+  if (rest === '') return 'Queued on the Mac.'
+  return `${rest.charAt(0).toUpperCase()}${rest.slice(1)}`
+}
+
 function describe(paper: PaperOut): { tone: Tone; icon: IconName; text: string } {
   switch (paper.state) {
     case 'reading':
@@ -113,7 +140,7 @@ export function PaperList({
               >
                 <div className="paper-info">
                   <span className="paper-title">{paperLabel(paper.pages.map((p) => p.name))}</span>
-                  <span className="paper-status status-missing">
+                  <span className="tag paper-status" data-status="missing">
                     <StatusIcon name="clock" />
                     <span>{isSending ? 'Sending' : 'Waiting on this phone'}</span>
                   </span>
@@ -154,12 +181,12 @@ export function PaperList({
               <li key={paper.client_id} className="paper-row">
                 <div className="paper-info">
                   <span className="paper-title">{paper.title}</span>
-                  <span className={`paper-status status-${status.tone}`}>
+                  <span className="tag paper-status" data-status={status.tone}>
                     <StatusIcon name={status.icon} />
                     <span>{status.text}</span>
                   </span>
                   {paper.state === 'reading' && paper.reason && (
-                    <p className="paper-reason">{paper.reason}</p>
+                    <p className="paper-reason">{waitingReason(paper.reason)}</p>
                   )}
                 </div>
                 <div className="paper-action">

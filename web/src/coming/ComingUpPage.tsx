@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import { api } from '../api/client.ts'
 import type { ReminderOut } from '../api/types.ts'
+import { Icon } from '../app/icons.tsx'
 import { Region } from '../app/Region.tsx'
 import { formatDate } from '../common/format.ts'
 import { usePersonMarks } from '../common/personColour.ts'
@@ -255,7 +256,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
         Coming up
       </h1>
       {(read !== null || error !== null) && (
-        <p className="coming-lead">
+        <div className="coming-lead">
           {read !== null && (
             <>
               {shown.length} in the next {read.horizon} days
@@ -266,10 +267,11 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
               )}
             </>
           )}
-          <button type="button" className="link-button" onClick={() => setSettings(true)}>
-            Change
+          <button type="button" className="b s" onClick={() => setSettings(true)}>
+            <Icon name="sliders" />
+            <span>Change</span>
           </button>
-        </p>
+        </div>
       )}
       <div className="coming-slot" ref={slot}>
         <output className="coming-note">
@@ -295,28 +297,47 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
       )}
       <div className="coming">
         <Region
-          state={state}
+          state={state === 'empty' ? 'full' : state}
           what="reminders"
-          empty={`Nothing to deal with in the next ${read?.horizon ?? 60} days. Add your own from the Remind me link on a list.`}
           error={error ?? undefined}
         >
-          {groups.map((group) => (
-            <section key={group.id} className="coming-group" aria-labelledby={`g-${group.id}`}>
-              <h2 id={`g-${group.id}`}>{group.heading}</h2>
-              <ul className="reminder-rows">
-                {group.items.map((r) => (
-                  <ReminderRow
-                    key={r.key}
-                    r={r}
-                    today={today}
-                    owners={r.person_ids.map((id) => people.get(id)).filter((m) => m !== undefined)}
-                    busy={pending.has(r.key)}
-                    onAct={(kind, row, until) => void act(kind, row, until)}
-                  />
-                ))}
-              </ul>
+          {shown.length === 0 ? (
+            <section className="group coming-empty" aria-labelledby="coming-empty-title">
+              <div className="group-head">
+                <span className="group-tile" data-status="done" aria-hidden="true">
+                  <Icon name="cal" />
+                </span>
+                <h2 id="coming-empty-title">Nothing due</h2>
+                <span className="group-count">0</span>
+              </div>
+              <div className="group-rows">
+                <p className="region-empty">
+                  Nothing to deal with in the next {read?.horizon ?? 60} days. Add your own from the
+                  Remind me link on a list.
+                </p>
+              </div>
             </section>
-          ))}
+          ) : (
+            groups.map((group) => (
+              <section key={group.id} className="coming-group" aria-labelledby={`g-${group.id}`}>
+                <h2 id={`g-${group.id}`}>{group.heading}</h2>
+                <ul className="reminder-rows">
+                  {group.items.map((r) => (
+                    <ReminderRow
+                      key={r.key}
+                      r={r}
+                      today={today}
+                      owners={r.person_ids
+                        .map((id) => people.get(id))
+                        .filter((m) => m !== undefined)}
+                      busy={pending.has(r.key)}
+                      onAct={(kind, row, until) => void act(kind, row, until)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))
+          )}
         </Region>
         {error !== null && (
           <button type="button" className="button coming-retry" onClick={reload}>

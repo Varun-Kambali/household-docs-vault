@@ -2,10 +2,11 @@
 // tickets as Home, kept to this person), then their papers as cards, one grid for each area.
 // Notes are changed in the viewer. The household itself is a person page too (/people/home).
 // The address is the state, so each page can be bookmarked and Back works.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api } from '../api/client.ts'
 import { AREAS } from '../app/areas.ts'
+import { Icon } from '../app/icons.tsx'
 import { Region } from '../app/Region.tsx'
 import { navigate } from '../app/location.ts'
 import { hrefFor } from '../app/route.ts'
@@ -189,8 +190,14 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
             </button>
           )}
           {summary?.pdf_exists === true && (
-            <button type="button" className="b s" onClick={() => void showPdf()}>
-              What we have (PDF)
+            <button
+              type="button"
+              className="b s"
+              aria-label="What we have, as a PDF"
+              onClick={() => void showPdf()}
+            >
+              <Icon name="doc" />
+              <span>What we have</span>
             </button>
           )}
         </div>
@@ -213,10 +220,22 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
         </div>
       )}
 
-      <section className="pp-section" aria-labelledby="pp-attention">
-        <h2 id="pp-attention" className="secth" tabIndex={-1}>
-          Needs attention
-        </h2>
+      <section
+        className="pp-section group"
+        data-status={needing > 0 ? 'answer' : 'done'}
+        aria-labelledby="pp-attention"
+      >
+        <div className="group-head">
+          <span className="group-tile" aria-hidden="true">
+            <Icon name={needing > 0 ? 'bell' : 'check'} />
+          </span>
+          <h2 id="pp-attention" tabIndex={-1}>
+            Needs attention
+          </h2>
+          <span className="group-count">
+            {board !== null && failing.length === 0 ? needing : ''}
+          </span>
+        </div>
         {problem !== undefined && (
           <div className="col-error">
             <p role="alert">{problem}</p>
@@ -236,14 +255,20 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
         )}
         {board === null ? (
           problem === undefined && (
-            <p className="home-wait" aria-busy="true">
-              Loading what needs attention.
-            </p>
+            <div className="group-rows">
+              <p className="home-wait" aria-busy="true">
+                Loading what needs attention.
+              </p>
+            </div>
           )
         ) : mine.length === 0 ? (
-          failing.length === 0 && <p className="col-empty">Nothing needs attention.</p>
+          failing.length === 0 && (
+            <div className="group-rows">
+              <p className="col-empty">Nothing needs attention.</p>
+            </div>
+          )
         ) : (
-          <ul className="pp-needs">
+          <ul className="group-rows pp-needs">
             {mine.map((ticket) => (
               <Ticket
                 key={ticket.key}
@@ -279,14 +304,24 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
           }))
             .filter(({ rows }) => rows.length > 0)
             .map(({ area, rows }) => (
-              <section key={area.id} className="pp-section" aria-labelledby={`pp-${area.id}`}>
-                <div className="pp-areah">
-                  <h2 id={`pp-${area.id}`} className="secth">
-                    {area.label}
-                  </h2>
-                  <span className="pp-n">{rows.length}</span>
+              <section key={area.id} className="pp-section group" aria-labelledby={`pp-${area.id}`}>
+                <div className="group-head">
+                  <span
+                    className="group-tile"
+                    style={
+                      {
+                        '--status-soft': `var(--color-area-${area.id})`,
+                        '--status-ink': `var(--color-area-${area.id}-ink)`,
+                      } as CSSProperties
+                    }
+                    aria-hidden="true"
+                  >
+                    <Icon name={area.icon} />
+                  </span>
+                  <h2 id={`pp-${area.id}`}>{area.label}</h2>
+                  <span className="group-count">{rows.length}</span>
                 </div>
-                <ul className="grid">
+                <ul className="group-rows grid">
                   {rows.map((row, at) => (
                     <RecentCard
                       key={`${row.document_id}-${at}`}
