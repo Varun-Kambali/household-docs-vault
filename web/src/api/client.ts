@@ -53,6 +53,25 @@ export function onSignInNeeded(listener: () => void): () => void {
   }
 }
 
+// While the page asks who is there (GET /v1/session), every other /v1 request waits for the
+// answer, so a signed-out phone never sends a list, a count or a search the gate would refuse. The
+// answer opens the gate, or (a refusal to sign in) keeps it shut: a held request is then refused
+// with the sign-in sentence without leaving the phone. Nothing holds requests until the page has
+// started the question, so a screen on its own (in a test, say) behaves as before.
+let session: Promise<boolean> | null = null
+
+// Starts holding. `answered` settles true to go ahead, false when the sign-in screen is needed.
+export function holdUntilSessionKnown(answered: Promise<boolean>): void {
+  session = answered
+}
+
+// Lets requests go again (signed in, or the question failed in a way that is not a refusal).
+export function releaseHeldRequests(): void {
+  session = null
+}
+
+const isHeld = (path: string) => path.startsWith('/v1/') && !path.startsWith('/v1/session')
+
 type Detail = string | { msg?: unknown }[] | undefined
 
 // The API's `detail` is a sentence, or (for a request it could not read) a list of problems.
@@ -80,6 +99,10 @@ export function api<T>(path: string, init?: RequestInit & { signal?: AbortSignal
 }
 
 async function request<T>(path: string, init: RequestInit): Promise<T> {
+  if (session !== null && isHeld(path) && !(await session)) {
+    for (const listener of [...signInListeners]) listener()
+    throw new SignInNeeded(SIGN_IN)
+  }
   let response: Response
   try {
     response = await fetch(path, init)

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 
 import { App } from './app/App.tsx'
 import { registerUpdates } from './app/updates.ts'
+import { ask as askWhoIsThere } from './app/useSession.ts'
 import { applyStoredTheme } from './common/theme.ts'
 import './styles/fonts.css'
 import './styles/tokens.css'
@@ -28,6 +29,7 @@ import './styles/reach.css'
 import './styles/phone.css'
 
 applyStoredTheme()
+askWhoIsThere()
 // The service worker is part of the built app only: the dev server has none to register.
 if (import.meta.env.PROD) void registerUpdates(navigator.serviceWorker)
 const root = document.getElementById('root')
