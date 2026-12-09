@@ -44,6 +44,17 @@
   display: none;
 }
 
+/* Fills the frame without being seen: its size is the frame's, and its padding carries the
+   --hit-target token into the script as a number of px. */
+.outline-probe {
+  position: absolute;
+  inset: 0;
+  padding-block-start: var(--hit-target);
+  box-sizing: border-box;
+  pointer-events: none;
+  visibility: hidden;
+}
+
 @media (pointer: coarse) {
   .outline-mark {
     position: absolute;
@@ -58,13 +69,16 @@
     pointer-events: none;
   }
 
-  /* A line is a few pixels tall on a phone: the button is at least 44 px each way, centred on it. */
+  /* A line is a few pixels tall on a phone: the button is a 44 px target, and where cited lines sit
+     close together it stops at the midpoint to its neighbours (hitBoxes.ts, Ruling R49). The
+     --hx.. values are in px from the frame's corner; before they are measured, the target is
+     centred on the line with no clamp. */
   .outline {
-    left: var(--cx);
-    top: var(--cy);
-    width: max(var(--w), var(--hit-target));
-    height: max(var(--h), var(--hit-target));
-    translate: -50% -50%;
+    left: var(--hx, var(--cx));
+    top: var(--hy, var(--cy));
+    width: var(--hw, max(var(--w), var(--hit-target)));
+    height: var(--hh, max(var(--h), var(--hit-target)));
+    translate: var(--shift, -50% -50%);
     background: none;
     outline: none;
   }

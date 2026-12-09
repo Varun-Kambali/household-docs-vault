@@ -35,7 +35,7 @@ const SCREENS: { file: string; roots: string[]; why?: string }[] = [
   },
   {
     file: 'page.css',
-    roots: ['.page-frame', '.outline', '.outline-mark'],
+    roots: ['.page-frame', '.outline', '.outline-mark', '.outline-probe'],
     why: 'a page image with outlines is drawn by both the search answer and the viewer',
   },
   {

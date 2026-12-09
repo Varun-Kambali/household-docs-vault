@@ -14,7 +14,9 @@ const MIN = 44
 // - a link inside a sentence, which WCAG 2.5.8 lets stay the height of its line;
 // - the skip link and visually hidden parts, which are not on screen;
 // - a checkbox or radio that has a label: the label, which is 44 px tall, is the target, and a tap
-//   anywhere on it takes the box.
+//   anywhere on it takes the box;
+// - a cited line on a page image, which stops short of 44 px where another cited line is close
+//   (WCAG 2.5.8 spacing case, Ruling R49); the test at the end of this file covers it.
 async function small(page: Page, within = 'body'): Promise<string[]> {
   return page.evaluate(
     ([min, root]) => {
@@ -29,6 +31,8 @@ async function small(page: Page, within = 'body'): Promise<string[]> {
         const style = getComputedStyle(el)
         if (style.visibility === 'hidden' || style.display === 'none') continue
         if (el.closest('.visually-hidden, .skip')) continue
+        // A cited line: its own test below (a target squeezed by a close neighbour is allowed).
+        if (el.classList.contains('outline')) continue
         // A box a person taps through its label: measure the label.
         let target: HTMLElement = el
         if (el instanceof HTMLInputElement && ['checkbox', 'radio'].includes(el.type)) {
@@ -131,21 +135,28 @@ test('the Menu sheet, with every person unfolded: every control is 44 px', async
   expect(await small(page, 'dialog.sheet')).toEqual([])
 })
 
-test('the cited lines on a page are 44 px targets, and each exact box is still drawn', async ({
+test('a lone cited line is a 44 px target, and close ones share the space without overlapping', async ({
   page,
 }) => {
-  await page.goto('/doc/doc-photo?lines=0,1,2')
-  await expect(page.locator('.outline').first()).toBeVisible()
-  const count = await page.locator('.outline').count()
-  expect(count).toBeGreaterThan(0)
-  await expect(page.locator('.outline-mark')).toHaveCount(count)
-  const sizes = await page
-    .locator('.outline')
-    .evaluateAll((els) =>
-      els.map((el) => el.getBoundingClientRect()).map((b) => [b.width, b.height]),
-    )
-  for (const [w, h] of sizes) {
-    expect(w).toBeGreaterThanOrEqual(43.5)
-    expect(h).toBeGreaterThanOrEqual(43.5)
-  }
+  await page.goto('/doc/doc-photo?lines=0')
+  await expect(page.locator('.outline')).toHaveCount(1)
+  const lone = (await page.locator('.outline').boundingBox())!
+  expect(lone.height).toBeGreaterThanOrEqual(43.5)
+  expect(lone.width).toBeGreaterThanOrEqual(43.5)
+
+  await page.goto('/doc/doc-photo?lines=0,1,2,3,5,7,9')
+  await expect(page.locator('.outline')).toHaveCount(7)
+  await expect(page.locator('.outline-mark')).toHaveCount(7)
+  const boxes = await page.locator('.outline').evaluateAll((els) =>
+    els.map((el) => {
+      const b = el.getBoundingClientRect()
+      return { x0: b.left, x1: b.right, y0: b.top, y1: b.bottom }
+    }),
+  )
+  for (const [i, a] of boxes.entries())
+    for (const b of boxes.slice(i + 1)) {
+      const across = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)
+      const down = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)
+      expect(across > 0.5 && down > 0.5).toBe(false)
+    }
 })
