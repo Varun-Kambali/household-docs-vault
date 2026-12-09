@@ -58,8 +58,12 @@ export default defineConfig({
     // Sign-in needs the Secure cookie over HTTPS through the fake serve, which only Chromium is
     // mapped to; WebKit sign-in is the real iPhone's checklist.
     { name: 'iphone-15', use: { ...devices['iPhone 15'] }, testIgnore: /signin\.spec\.ts/ },
-    // A mouse on a wide screen, for the few flows that must also work there (the area filters).
-    { name: 'desktop-chrome', use: { ...devices['Desktop Chrome'] }, testMatch: /area\.spec\.ts/ },
+    // A mouse on a wide screen, for the flows that must also work there (area filters and desktop layout).
+    {
+      name: 'desktop-chrome',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /(?:area|desktop)\.spec\.ts/,
+    },
   ],
   webServer: [
     {
