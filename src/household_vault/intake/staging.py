@@ -10,6 +10,7 @@ Uploaded pages are written to `<root>/<client_id>.partial/` first, then renamed 
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 from collections.abc import Sequence
@@ -17,40 +18,31 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
-from household_vault import config, safety
+from household_vault import config
 from household_vault.intake.sniff import EXTENSION, FileKind
-from household_vault.safety import UnsafePathError, assert_safe_path, is_within
+from household_vault.safety import (
+    BLOCKED_CLOUD_STORAGE,
+    UnsafePathError,
+    assert_safe_path,
+    check_safe_path,
+    is_within,
+)
 from household_vault.vaultroot import check_component
 
 if TYPE_CHECKING:
     from household_vault.config import Settings
 
+log = logging.getLogger(__name__)
 _PARTIAL_SUFFIX = ".partial"
 _KIND_BY_EXT: dict[str, FileKind] = {ext: kind for kind, ext in EXTENSION.items()}
-_APP_BLOCKED_UNDER_HOME = (
-    "Library/CloudStorage",
-    "Library/Application Support/Google/DriveFS",
-)
 
 
 def _validate_root(root: Path, vault_root: Path | None, mode: Literal["dev", "app"]) -> Path:
-    if mode == "dev":
-        resolved = assert_safe_path(root)
-    else:
-        resolved = root.expanduser().resolve()
-        folded = str(resolved).casefold()
-        if folded == "/.vol" or folded.startswith("/.vol/"):
-            raise UnsafePathError(
-                f"refusing to touch {resolved}: /.vol/ paths bypass the path guard"
-            )
-        for home in safety._homes():
-            for rel in _APP_BLOCKED_UNDER_HOME:
-                blocked = home / rel
-                if is_within(resolved, blocked):
-                    raise UnsafePathError(f"refusing to touch {resolved}: it is under {blocked}")
-        real_root = os.environ.get("VAULT_REAL_ROOT")
-        if real_root and is_within(resolved, Path(real_root)):
-            raise UnsafePathError(f"refusing to touch {resolved}: it is under {real_root}")
+    resolved = (
+        assert_safe_path(root)
+        if mode == "dev"
+        else check_safe_path(root, blocked_under_home=BLOCKED_CLOUD_STORAGE)
+    )
 
     if vault_root is not None and is_within(resolved, vault_root):
         raise UnsafePathError(f"refusing to stage inside the vault: {resolved}")
@@ -147,6 +139,8 @@ class Staging:
 
         result: list[tuple[FileKind, bytes]] = []
         for entry in sorted(folder.iterdir(), key=lambda p: p.name):
+            if entry.name.startswith("."):
+                continue
             if entry.is_symlink() or not entry.is_file():
                 raise ValueError(f"unexpected entry in staging folder {name}: {entry.name}")
             ext = entry.suffix.lstrip(".").lower()
@@ -172,9 +166,14 @@ class Staging:
         removed = 0
         for entry in list(self.root.iterdir()):
             if entry.name.endswith(_PARTIAL_SUFFIX) or entry.name not in keep:
-                if entry.is_symlink() or not entry.is_dir():
-                    entry.unlink()
-                else:
-                    shutil.rmtree(entry)
-                removed += 1
+                try:
+                    if entry.is_symlink() or not entry.is_dir():
+                        entry.unlink()
+                    else:
+                        shutil.rmtree(entry)
+                    removed += 1
+                except FileNotFoundError:
+                    continue
+                except OSError as exc:
+                    log.warning("could not remove staging entry: %s", type(exc).__name__)
         return removed

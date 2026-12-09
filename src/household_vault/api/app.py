@@ -69,7 +69,12 @@ from household_vault.filing.cardness import is_card_photo, shares_card_photo
 from household_vault.filing.filer import TargetGone, UndoError
 from household_vault.filing.questions import Option, Question, copy_context, question_for
 from household_vault.filing.records import DocumentRecord
-from household_vault.intake.papers import MAX_PAPER_BYTES, MAX_UPLOAD_BYTES
+from household_vault.intake.papers import (
+    MAX_PAPER_BYTES,
+    MAX_UPLOAD_BYTES,
+    PAPER_TOO_LARGE,
+    TOO_LARGE,
+)
 from household_vault.logging_setup import configure
 from household_vault.reading.ollama import ModelUnavailable
 from household_vault.reasons import Reason
@@ -100,7 +105,6 @@ NOT_ALLOWED = "That path is not available. Nothing was changed."
 VAULT_AWAY = "The vault folder cannot be reached right now. Nothing was changed."
 READER_DOWN = "The reader is not running. Start Ollama and try again."
 BAD_PHOTO = "That photo could not be used. Upload a clearer, straighter photo of the card."
-TOO_LARGE = "That photo is too large. Photos can be up to 25 MB."
 OTHER_COPY_GONE = "The other copy is no longer there. Nothing will be deleted."
 ONLY_COPY = (
     "This deletes the only copy of the file (Drive keeps it in its trash for 30 days). "
@@ -184,34 +188,41 @@ class BodyLimit:
     once; a chunked body carries none, so the count is what stops it."""
 
     def __init__(
-        self, app: ASGIApp, limit: int, path_limits: Mapping[str, int] | None = None
+        self,
+        app: ASGIApp,
+        limit: int,
+        path_limits: Mapping[str, int] | None = None,
+        path_messages: Mapping[str, str] | None = None,
     ) -> None:
         self.app = app
         self.limit = limit
         self.path_limits = dict(path_limits or {})
+        self.path_messages = dict(path_messages or {})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        limit = self.path_limits.get(scope.get("path", ""), self.limit)
+        path = scope.get("path", "")
+        limit = self.path_limits.get(path, self.limit)
+        message = self.path_messages.get(path, TOO_LARGE)
         length = dict(scope["headers"]).get(b"content-length", b"")
         if length.isdigit() and int(length) > limit:
-            await _send_json(send, 413, TOO_LARGE)
+            await _send_json(send, 413, message)
             return
         seen = 0
         answered = False
 
         async def counted() -> Message:
             nonlocal seen, answered
-            message = await receive()
-            if message["type"] == "http.request" and not answered:
-                seen += len(message.get("body", b""))
+            message_in = await receive()
+            if message_in["type"] == "http.request" and not answered:
+                seen += len(message_in.get("body", b""))
                 if seen > limit:
                     answered = True
-                    await _send_json(send, 413, TOO_LARGE)
+                    await _send_json(send, 413, message)
                     return {"type": "http.disconnect"}
-            return message
+            return message_in
 
         async def guarded(message: Message) -> None:
             if not answered:
@@ -260,6 +271,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        state.worker.sweep_staging()
         stop = threading.Event()
         thread: threading.Thread | None = None
         if start_worker:
@@ -298,6 +310,7 @@ def create_app(
         BodyLimit,
         limit=_MAX_BODY_BYTES,
         path_limits={"/v1/papers": _PAPER_BODY_BYTES},
+        path_messages={"/v1/papers": PAPER_TOO_LARGE},
     )
 
     # -- errors --------------------------------------------------------------------------------

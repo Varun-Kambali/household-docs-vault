@@ -25,6 +25,7 @@ from household_vault.api.app import create_app
 from household_vault.app_state import AppState, build_app_state
 from household_vault.doctypes import DocType
 from household_vault.filing.filer import UndoError
+from household_vault.filing.records import read_record
 from household_vault.intake.sniff import FileKind
 from household_vault.leakscan import scan_outputs
 from household_vault.reading import engines as reading_engines
@@ -415,12 +416,19 @@ def test_staged_card_photo_goes_to_keepass_and_staging_is_removed(
             for raw in card_files:
                 assert raw not in raw_log
 
+    stored = read_record(s.vault, doc.id)
+    assert doc.fields["cvv"] is None and doc.fields["number"] is None
+    assert card_cvv not in [ln.text for page in stored.pages for ln in page.lines]
+    item = s.store.item(doc.item_id)
+    assert item.reading is not None
+    assert card_cvv not in [ln["text"] for p in item.reading["pages"] for ln in p["lines"]]
+
     assert (
         scan_outputs(
             s.vault,
             s.settings.db_path,
             s.settings.log_dir,
-            known_secrets=[card_number, card_cvv, MASTER_PASSWORD],
+            known_secrets=[card_number, MASTER_PASSWORD],
         )
         == []
     )
@@ -597,6 +605,7 @@ def test_a_stop_between_staging_and_commit_leaves_no_orphan(
     sec_id = s.store.items(["queued"])[-1].id
     s.store.update_item(sec_id, state="waiting_secrets")
 
+    s.worker.sweep_staging()
     s.worker.start_up()
 
     assert not (s.staging.root / f"{partial_id}.partial").exists()
@@ -752,3 +761,227 @@ def test_waiting_answer_keeps_staging_until_answered_or_discarded(
     s.worker.drain()
     assert s.store.item(asked3.id).state == "filed"
     assert not (s.staging.root / cid3).exists()
+
+
+def test_sweep_between_put_and_commit_leaves_no_orphan_row_and_allows_resend(
+    make_pipeline: Callable[..., AppState], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = make_pipeline()
+    app = create_app(s, start_worker=False)
+    dev = _phone(app)
+
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    cid = str(uuid4())
+    real_commit = s.staging.commit
+
+    def sweep_before_commit(name: str) -> str:
+        s.worker.sweep_staging()
+        return real_commit(name)
+
+    monkeypatch.setattr(s.staging, "commit", sweep_before_commit)
+    r1 = _post_paper(dev, cid, [("inv.jpg", invoice.data)])
+    assert not (200 <= r1.status_code < 300)
+    with s.store.lock:
+        assert s.store.conn.execute("select count(*) from uploads").fetchone()[0] == 0
+        assert s.store.conn.execute("select count(*) from items").fetchone()[0] == 0
+        assert s.store.conn.execute("select count(*) from jobs").fetchone()[0] == 0
+
+    monkeypatch.undo()
+    r2 = _post_paper(dev, cid, [("inv.jpg", invoice.data)])
+    assert r2.status_code == 201
+    s.worker.drain()
+    assert len(s.store.documents_of_type(DocType.tax_invoice)) == 1
+    assert not (s.staging.root / cid).exists()
+
+
+def test_lifespan_sweeps_staging_before_first_request(
+    make_pipeline: Callable[..., AppState],
+) -> None:
+    s = make_pipeline()
+    orphan_id = uuid4()
+    partial_id = uuid4()
+    s.staging.put(orphan_id, [(FileKind.jpeg, b"\xff\xd8\xfforphan")])
+    s.staging.commit(str(orphan_id))
+    s.staging.put(partial_id, [(FileKind.jpeg, b"\xff\xd8\xffpartial")])
+
+    app = create_app(s, start_worker=False)
+    with TestClient(app, base_url=f"https://{TS}") as client:
+        assert client.get("/healthz").status_code == 200
+        assert not (s.staging.root / str(orphan_id)).exists()
+        assert not (s.staging.root / f"{partial_id}.partial").exists()
+
+
+def test_start_up_failure_leaves_worker_loop_running(
+    make_pipeline: Callable[..., AppState],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+    import threading
+
+    s = make_pipeline()
+    app = create_app(s, start_worker=False)
+    dev = _phone(app)
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    cid = str(uuid4())
+    assert _post_paper(dev, cid, [("inv.jpg", invoice.data)]).status_code == 201
+
+    stop = threading.Event()
+    original_drain = s.worker.drain
+
+    def fail_start_up() -> None:
+        raise RuntimeError("secret-boom-details")
+
+    def drain_once(max_seconds: float = 600.0, stop: threading.Event | None = None) -> None:
+        original_drain(max_seconds, stop)
+        if stop is not None:
+            stop.set()
+
+    monkeypatch.setattr(s.worker, "start_up", fail_start_up)
+    monkeypatch.setattr(s.worker, "drain", drain_once)
+    with caplog.at_level(logging.WARNING, logger="household_vault.worker"):
+        s.worker.run_forever(stop)
+
+    assert len(s.store.documents_of_type(DocType.tax_invoice)) == 1
+    assert "RuntimeError" in caplog.text
+    assert "secret-boom-details" not in caplog.text
+
+
+def test_heic_conversion_in_app_wiring_writes_under_staging_root(
+    make_pipeline: Callable[..., AppState],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+    import sys
+    import tempfile
+
+    s = make_pipeline(
+        pages=VisionPageReader(FakeOcr(text="Tax invoice Ravi Kumar Rao")),
+        models=FakeModels(
+            "tax_invoice",
+            json.dumps(
+                {
+                    "seller": "Croma",
+                    "invoice_date": "2026-11-10",
+                    "amount": 1200.0,
+                    "buyer": "Ravi Kumar Rao",
+                }
+            ),
+        ),
+    )
+    app = create_app(s, start_worker=False)
+    dev = _phone(app)
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    created_dirs: list[Path] = []
+    real_mkdtemp = tempfile.mkdtemp
+    png_bytes = _png_bytes((30, 60, 90))
+
+    def spy_mkdtemp(*args: Any, **kwargs: Any) -> str:
+        made = real_mkdtemp(*args, **kwargs)
+        created_dirs.append(Path(made))
+        return made
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        out_path = Path(cmd[cmd.index("--out") + 1])
+        out_path.write_bytes(png_bytes)
+        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+
+    monkeypatch.setattr(reading_heic.tempfile, "mkdtemp", spy_mkdtemp)
+    monkeypatch.setattr(reading_heic.subprocess, "run", fake_run)
+
+    cid = str(uuid4())
+    assert _post_paper(dev, cid, [("page.heic", _heic_stub())]).status_code == 201
+    s.worker.drain()
+
+    assert len(s.store.documents_of_type(DocType.tax_invoice)) == 1
+    assert created_dirs
+    for folder in created_dirs:
+        assert folder.parent.resolve() == s.staging.root.resolve()
+        assert folder.name.startswith(".heic-")
+        assert not folder.exists()
+
+    # Leftover .heic-* directory from a kill mid-sips is removed by sweep_staging.
+    leftover = s.staging.root / ".heic-leftover"
+    leftover.mkdir(parents=True, exist_ok=True)
+    (leftover / "in.heic").write_bytes(b"card")
+    s.worker.sweep_staging()
+    assert not leftover.exists()
+
+
+def test_duplicate_staged_label_is_readable_and_has_no_internal_id(
+    make_pipeline: Callable[..., AppState],
+) -> None:
+    s = make_pipeline(models=TruthModels(patch={"patient": "Anita Sharma"}))
+    app = create_app(s, start_worker=False)
+    dev = _phone(app)
+
+    rx = fileable(DocType.prescription, variant="photo")
+    cid1, cid2 = str(uuid4()), str(uuid4())
+    assert _post_paper(dev, cid1, [("scan.jpg", rx.data)]).status_code == 201
+    assert _post_paper(dev, cid2, [("copy.jpg", rx.data)]).status_code == 201
+    s.worker.drain()
+
+    asked = s.store.items(["asked"])
+    assert len(asked) == 2
+    dup = next(i for i in asked if Reason.duplicate in i.reasons)
+    assert dup.question is not None
+    text = dup.question["text"]
+    assert "scan.jpg (sent from the app)" in text
+    assert "upload:" not in text
+
+    assert s.actions.other_copy_path(dup) == "scan.jpg (sent from the app)"
+
+
+def test_recover_of_staged_item_stopped_in_file_new(
+    make_pipeline: Callable[..., AppState],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 1. Stop before target bytes are written: recover requeues with staging kept, then files once.
+    s = make_pipeline()
+    app = create_app(s, start_worker=False)
+    dev = _phone(app)
+
+    doc1 = fileable(DocType.tax_invoice, variant="photo")
+    cid1 = str(uuid4())
+    assert _post_paper(dev, cid1, [("inv.jpg", doc1.data)]).status_code == 201
+
+    def stop_write(*args: Any, **kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(s.filer, "_write_bytes", stop_write)
+    with pytest.raises(KeyboardInterrupt):
+        s.worker.drain()
+    monkeypatch.undo()
+
+    (filing_item,) = s.store.items(["filing"])
+    assert (s.staging.root / cid1).is_dir()
+
+    s.worker.start_up()
+    assert s.store.item(filing_item.id).state == "queued"
+    assert (s.staging.root / cid1).is_dir()
+
+    s.worker.drain()
+    assert len(s.store.documents_of_type(DocType.tax_invoice)) == 1
+    assert s.store.item(filing_item.id).state == "filed"
+    assert not (s.staging.root / cid1).exists()
+
+    # 2. Stop after target bytes are written, before commit: start_up finishes & clears staging.
+    doc2 = fileable(DocType.warranty_card, variant="photo")
+    cid2 = str(uuid4())
+    assert _post_paper(dev, cid2, [("w.jpg", doc2.data)]).status_code == 201
+
+    def stop_commit(*args: Any, **kwargs: Any) -> Any:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(s.filer, "_commit", stop_commit)
+    with pytest.raises(KeyboardInterrupt):
+        s.worker.drain()
+    monkeypatch.undo()
+
+    (filing2,) = s.store.items(["filing"])
+    s.worker.start_up()
+    assert s.store.item(filing2.id).state == "filed"
+    assert len(s.store.documents_of_type(DocType.warranty_card)) == 1
+    assert not (s.staging.root / cid2).exists()
+    assert s.store.staged_name(filing2.id) is None

@@ -213,17 +213,20 @@ def read_document(
         raise ValueError("a recording is not read as a page")
     converted_source: DocumentSource | None = None
     files = source.images if source.images is not None else [source.data or b""]
-    if source.kind is FileKind.heic:  # converted once; the page reader and the fill share it
-        converted = [heic_to_png(f) for f in files]
-        source = DocumentSource(
-            FileKind.png,
-            data=None if source.images is not None else converted[0],
-            images=converted if source.images is not None else None,
-        )
+    if source.images is None and source.kind is FileKind.heic:
+        converted = [heic_to_png(files[0])]
+        source = DocumentSource(FileKind.png, data=converted[0])
         converted_source = source
-    elif source.images is not None and any(sniff(f[:64]) is FileKind.heic for f in files):
-        converted = [heic_to_png(f) if sniff(f[:64]) is FileKind.heic else f for f in files]
-        source = DocumentSource(source.kind, images=converted)
+    elif source.images is not None and any(
+        (sniff(f[:64]) or source.kind) is FileKind.heic for f in files
+    ):
+        converted = [
+            heic_to_png(f) if (sniff(f[:64]) or source.kind) is FileKind.heic else f for f in files
+        ]
+        source = DocumentSource(
+            FileKind.png if source.kind is FileKind.heic else source.kind,
+            images=converted,
+        )
         converted_source = source
     started = time.perf_counter()
     pages = engines.pages.read_pages(source, sha256, password)

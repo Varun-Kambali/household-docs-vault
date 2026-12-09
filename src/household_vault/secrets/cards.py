@@ -360,10 +360,7 @@ class CardIntake:
     @staticmethod
     def _images(source: DocumentSource) -> list[Image.Image]:
         if source.images is not None:
-            return [
-                open_image(f, FileKind.heic if sniff(f[:64]) is FileKind.heic else source.kind)
-                for f in source.images
-            ]
+            return [open_image(f, sniff(f[:64]) or source.kind) for f in source.images]
         data = source.data or b""
         if source.kind is FileKind.pdf:
             count = min(page_count(data), MAX_VISION_PAGES)

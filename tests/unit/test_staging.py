@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -121,3 +122,41 @@ def test_staging_edge_cases(tmp_path: Path) -> None:
     assert staging.pages(name) == [(FileKind.jpeg, b"v2")]
     with pytest.raises(FileExistsError):
         staging.put(cid, [(FileKind.jpeg, b"v3")])
+
+
+def test_sweep_ignores_disappearing_entry_and_continues_on_oserror(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    staging = Staging(tmp_path / "staging")
+    vanished = staging.put(uuid4(), [(FileKind.jpeg, b"gone")])
+    staging.commit(vanished)
+    locked = staging.put(uuid4(), [(FileKind.jpeg, b"locked")])
+    staging.commit(locked)
+    other = staging.put(uuid4(), [(FileKind.jpeg, b"other")])
+    staging.commit(other)
+
+    import shutil
+
+    real_rmtree = shutil.rmtree
+
+    def flaky_rmtree(path: Path, *args: Any, **kwargs: Any) -> None:
+        if path.name == vanished:
+            raise FileNotFoundError(path)
+        if path.name == locked:
+            raise PermissionError("busy")
+        real_rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr(shutil, "rmtree", flaky_rmtree)
+    removed = staging.sweep(set())
+    assert removed == 1
+    assert not (staging.root / other).exists()
+
+
+def test_pages_skips_dotfiles(tmp_path: Path) -> None:
+    staging = Staging(tmp_path / "staging")
+    cid = uuid4()
+    name = staging.put(cid, [(FileKind.jpeg, b"p1"), (FileKind.png, b"p2")])
+    staging.commit(name)
+    (staging.root / name / ".DS_Store").write_bytes(b"finder-junk")
+    (staging.root / name / ".tmp").mkdir()
+    assert staging.pages(name) == [(FileKind.jpeg, b"p1"), (FileKind.png, b"p2")]

@@ -29,8 +29,18 @@ class CheckResult:
     duplicate_of: str | None
 
 
+def staged_label(original_name: str) -> str:
+    """Human-readable label for a staged paper in duplicate messages (never an internal id)."""
+    return f"{original_name} (sent from the app)"
+
+
 def _duplicate_of(
-    store: Store, sha: str, rel: str, seen: MutableMapping[str, str], item_id: int | None
+    store: Store,
+    sha: str,
+    rel: str,
+    seen: MutableMapping[str, str],
+    item_id: int | None,
+    seen_ids: MutableMapping[str, int] | None = None,
 ) -> str | None:
     filed = store.filed_with_sha(sha)
     if filed:
@@ -45,10 +55,14 @@ def _duplicate_of(
     for other in store.items_with_sha(sha, ["asked"]):
         # An asked duplicate is a waiting copy of some original, never the original itself.
         if other.id != item_id and Reason.duplicate not in other.reasons:
-            return other.rel_path or other.original_name
+            return other.rel_path or staged_label(other.original_name)
     earlier = seen.get(sha)
-    if earlier is not None and earlier != rel:
-        return earlier
+    if earlier is not None:
+        if seen_ids is not None and item_id is not None:
+            if seen_ids.get(sha) != item_id:
+                return earlier
+        elif earlier != rel:
+            return earlier
     return None
 
 
@@ -124,18 +138,20 @@ def check_file(
 def check_staged(
     pages: Sequence[tuple[FileKind, bytes]],
     sha: str,
-    label: str,
+    original_name: str,
     store: Store,
     seen_in_pass: MutableMapping[str, str],
     *,
     item_id: int | None,
     skip_duplicate: bool = False,
+    seen_ids: MutableMapping[str, int] | None = None,
 ) -> CheckResult:
     """Check staged pages in memory/local staging against duplicates and file readability."""
     total_size = sum(len(data) for _, data in pages)
     first_kind = pages[0][0]
+    label = staged_label(original_name)
     if not skip_duplicate:
-        dup = _duplicate_of(store, sha, label, seen_in_pass, item_id)
+        dup = _duplicate_of(store, sha, label, seen_in_pass, item_id, seen_ids=seen_ids)
         if dup is not None:
             return CheckResult("duplicate", first_kind, sha, total_size, None, dup)
     if len(pages) == 1 and first_kind is FileKind.pdf:
@@ -143,6 +159,8 @@ def check_staged(
         if outcome != "ok":
             return CheckResult(outcome, first_kind, sha, total_size, None, None)
         seen_in_pass.setdefault(sha, label)
+        if seen_ids is not None and item_id is not None:
+            seen_ids.setdefault(sha, item_id)
         return CheckResult("ok", first_kind, sha, total_size, page_cnt, None)
     for kind, data in pages:
         if kind in (FileKind.jpeg, FileKind.png):
@@ -150,4 +168,6 @@ def check_staged(
             if outcome != "ok":
                 return CheckResult(outcome, first_kind, sha, total_size, None, None)
     seen_in_pass.setdefault(sha, label)
+    if seen_ids is not None and item_id is not None:
+        seen_ids.setdefault(sha, item_id)
     return CheckResult("ok", first_kind, sha, total_size, None, None)

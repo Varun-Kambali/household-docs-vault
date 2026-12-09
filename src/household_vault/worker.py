@@ -188,6 +188,7 @@ class Worker:
         self.pending_passwords: dict[int, str] = {}
         self._settler = Settler(settings.settle_seconds, lambda: clock().timestamp())
         self._seen: dict[str, str] = {}
+        self._seen_ids: dict[str, int] = {}
         self._secrets_tried: set[int] = set()
         self._batch_lock = threading.Lock()
         self._batch: set[int] = set()
@@ -357,6 +358,7 @@ class Worker:
         """Scan and run jobs until nothing is left to do, or until `stop` is set (checked
         between jobs, so a shutdown waits for the job in hand and no longer)."""
         self._seen = {}
+        self._seen_ids = {}
         self._secrets_tried = set()
         deadline = time.monotonic() + max_seconds
         while time.monotonic() < deadline and not (stop is not None and stop.is_set()):
@@ -365,6 +367,12 @@ class Worker:
             if not ran and not queued:
                 break
 
+    def sweep_staging(self) -> int:
+        """Sweep orphan, `.partial`, and finished staging folders before intake serves requests."""
+        removed = self.staging.sweep(self.store.active_staged_names())
+        self.store.clear_finished_staged()
+        return removed
+
     def start_up(self) -> None:
         """Finish what a stop left half done, and run again the jobs it cut off."""
         started = self.clock()
@@ -372,7 +380,9 @@ class Worker:
             self.vault.mkdirs(SYSTEM)
         except VaultGone:
             log.warning("the vault folder is not there yet")
-        self.filer.recover()
+        for item_id in self.filer.recover():
+            if self.store.item(item_id).state == "filed":
+                self.remove_staging(item_id)
         for job in self.store.running_jobs():
             self.store.finish(job.id, "done")
             if job.kind == "summary":
@@ -394,8 +404,6 @@ class Worker:
                     self.store.requeue(item.id, "process")
                 else:
                     self._upload_again(item)
-        self.staging.sweep(self.store.active_staged_names())
-        self.store.clear_finished_staged()
 
     def has_staging(self, item_id: int) -> bool:
         """True when `item_id` has an existing staging folder on disk."""
@@ -458,7 +466,10 @@ class Worker:
             log.warning("the nightly run failed: %s", type(exc).__name__)
 
     def run_forever(self, stop: threading.Event) -> None:
-        self.start_up()
+        try:
+            self.start_up()
+        except Exception as exc:  # keep the loop alive; the type is all that is logged
+            log.warning("worker start-up failed: %s", type(exc).__name__)
         while not stop.is_set():
             if self.serve_watch is not None:
                 self.serve_watch.tick(self.clock())
@@ -666,11 +677,12 @@ class Worker:
             result = check_staged(
                 pages,
                 item.sha256,
-                f"upload:{item.id}",
+                item.original_name,
                 self.store,
                 self._seen,
                 item_id=item.id,
                 skip_duplicate=ov.keep_copy,
+                seen_ids=self._seen_ids,
             )
             self.activity.record(
                 item.id, Step.checked, result.outcome, f"Checked: {result.outcome}"

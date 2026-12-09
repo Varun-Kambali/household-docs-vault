@@ -40,12 +40,16 @@ from tests.fakes import EVAL_V1, TruthModels, TruthPages
 
 
 @pytest.fixture(autouse=True)
-def fake_homes(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+def fake_homes(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
     """Point $HOME and the password-database home at temp folders for every test.
 
     The path guard stats folders under the home's Library; no test may look at the real one.
     Returns the $HOME folder; the password-database home is a sibling called "pwd-home".
     """
+    from household_vault.reading import heic
+
     base = tmp_path_factory.mktemp("homes")
     home, pwd_home = base / "home", base / "pwd-home"
     home.mkdir()
@@ -53,7 +57,9 @@ def fake_homes(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Mon
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("VAULT_REAL_ROOT", raising=False)
     monkeypatch.setattr(safety, "_pwd_home", lambda: pwd_home)
-    return home
+    heic.set_workdir(None)
+    yield home
+    heic.set_workdir(None)
 
 
 @pytest.fixture
@@ -127,6 +133,7 @@ def settings(tmp_path: Path, vault: VaultRoot) -> Settings:
             "VAULT_ROOT": str(vault.root),
             "VAULT_DB": str(tmp_path / "db" / "vault.db"),
             "VAULT_LOG_DIR": str(tmp_path / "logs"),
+            "VAULT_STAGING_DIR": str(tmp_path / "staging"),
             "VAULT_READER": "stand-in",
         }
     )
@@ -367,9 +374,9 @@ def make_world(
         cards: CardHandler | None = None,
         embedder: Any = None,
     ) -> World:
-        settings = load_settings(env={"VAULT_ROOT": str(vault.root)}).model_copy(
-            update={"settle_seconds": 0.0}
-        )
+        settings = load_settings(
+            env={"VAULT_ROOT": str(vault.root), "VAULT_STAGING_DIR": str(tmp_path / "staging")}
+        ).model_copy(update={"settle_seconds": 0.0})
         vault.mkdirs("_system")  # as start-up makes it
         household = store.household()
         filer = Filer(vault, store, activity, household, clock)

@@ -22,6 +22,7 @@ from household_vault.filing.cardness import shares_card_photo
 from household_vault.filing.filer import BUSY, Filer, UndoError
 from household_vault.filing.names import DEFAULT_NAME, scrub_identifiers
 from household_vault.filing.questions import AnswerKind
+from household_vault.intake.checks import staged_label
 from household_vault.people import Household
 from household_vault.reading.pipeline import CARD_FIELD_TYPES, scrub_card_fields
 from household_vault.reading.render import DamagedFileError, LockedPdfError, page_count
@@ -228,7 +229,7 @@ class Actions:
                 if o.id == item.id:
                     continue
                 if o.rel_path is None and self.worker.has_staging(o.id):
-                    return o.original_name
+                    return staged_label(o.original_name)
                 if (
                     o.rel_path is not None
                     and o.rel_path != item.rel_path

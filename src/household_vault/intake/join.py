@@ -90,6 +90,8 @@ def join_photos(pages: Sequence[tuple[FileKind, bytes]]) -> bytes:
     buf = io.BytesIO()
     with _RL_LOCK:
         # Disable ASCII85 so ReportLab embeds raw JPEG bytes directly under /DCTDecode.
+        # Trade-off: rl_config.useA85 is process-global, so concurrent ReportLab draws on other
+        # threads meanwhile emit raw (unencoded) stream bytes, which is still a valid PDF.
         prev_a85 = rl_config.useA85
         rl_config.useA85 = 0
         try:

@@ -3,6 +3,7 @@
 import contextlib
 import os
 import pwd
+from collections.abc import Sequence
 from pathlib import Path
 
 # macOS exposes the data volume under this prefix as well (an APFS firmlink), and resolve() does
@@ -13,10 +14,13 @@ _FIRMLINK_FOLDED = _FIRMLINK.casefold()
 # /.vol/<volume id>/<file id> reaches any file by id, around every prefix test below.
 _VOL_PREFIX = "/.vol/"
 
-_BLOCKED_UNDER_HOME = (
+BLOCKED_CLOUD_STORAGE = (
     "Library/CloudStorage",
-    "Library/Application Support/household-vault",
     "Library/Application Support/Google/DriveFS",
+)
+_BLOCKED_UNDER_HOME = (
+    *BLOCKED_CLOUD_STORAGE,
+    "Library/Application Support/household-vault",
 )
 
 
@@ -43,8 +47,8 @@ def _homes() -> list[Path]:
     return seen
 
 
-def _blocked_roots() -> list[Path]:
-    roots = [home / rel for home in _homes() for rel in _BLOCKED_UNDER_HOME]
+def _blocked_roots(blocked_under_home: Sequence[str] = _BLOCKED_UNDER_HOME) -> list[Path]:
+    roots = [home / rel for home in _homes() for rel in blocked_under_home]
     real_root = os.environ.get("VAULT_REAL_ROOT")
     if real_root:
         roots.append(Path(real_root).expanduser())
@@ -67,13 +71,14 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
-def assert_safe_path(path: Path) -> Path:
+def check_safe_path(path: Path, *, blocked_under_home: Sequence[str] = _BLOCKED_UNDER_HOME) -> Path:
+    """Resolve `path` and refuse `/.vol/`, `VAULT_REAL_ROOT`, and `blocked_under_home`."""
     # resolve() first so "..", symlinks and relative paths cannot sneak past the prefix check
     resolved = path.expanduser().resolve()
     folded_text = str(resolved).casefold()
     if folded_text == _VOL_PREFIX.rstrip("/") or folded_text.startswith(_VOL_PREFIX):
         raise UnsafePathError(f"refusing to touch {resolved}: /.vol/ paths bypass the path guard")
-    blocked = _blocked_roots()
+    blocked = _blocked_roots(blocked_under_home)
     folded = _fold(resolved)
     for root in blocked:
         if folded.is_relative_to(_fold(root)):
@@ -89,6 +94,10 @@ def assert_safe_path(path: Path) -> Path:
                 if _same_file(candidate, root):
                     raise UnsafePathError(f"refusing to touch {resolved}: it is under {root}")
     return resolved
+
+
+def assert_safe_path(path: Path) -> Path:
+    return check_safe_path(path)
 
 
 def is_within(path: Path, root: Path) -> bool:

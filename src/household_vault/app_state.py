@@ -23,6 +23,7 @@ from household_vault.intake.papers import PaperIntake
 from household_vault.intake.staging import Staging
 from household_vault.leakscan import install_log_redaction
 from household_vault.people import Household, load_household
+from household_vault.reading import heic
 from household_vault.reading.engines import Engines, make_engines
 from household_vault.reading.ollama import OllamaClient
 from household_vault.reveal import MacRevealer, Revealer
@@ -126,6 +127,7 @@ def build_app_state(
     watching = tailscale_runner is not None or settings.reader == "mac"
     watch = serve if watching else None
     staging = Staging.from_settings(settings)
+    heic.set_workdir(staging.root)
     worker = Worker(
         settings, vault, store, activity, chosen, filer, cards, now, vectors, watch, staging
     )

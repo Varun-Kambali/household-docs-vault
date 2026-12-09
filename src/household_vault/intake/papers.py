@@ -22,11 +22,14 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_PAGES_PER_PAPER = 20
 MAX_PAPER_BYTES = 100 * 1024 * 1024
 
-TOO_LARGE = "That photo is too large. Photos can be up to 25 MB."
+TOO_LARGE = "That file is too large. Files can be up to 25 MB."
 TOO_MANY_PAGES = f"A paper can have at most {MAX_PAGES_PER_PAPER} pages."
 PAPER_TOO_LARGE = "That paper is too large. Papers can be up to 100 MB."
 UNSUPPORTED_PAGE = "Only PDF, JPEG, PNG, or HEIC files can be added."
 ONE_PAPER_ONLY = "Send each PDF on its own, or send photos together as one paper."
+HELD_REASON = "Moved back to Inbox to be checked again."
+DISCARDED_REASON = "Discarded."
+GONE_REASON = "The file was removed before it could be filed."
 
 _ALLOWED_KINDS = frozenset({FileKind.pdf, FileKind.jpeg, FileKind.png, FileKind.heic})
 
@@ -107,14 +110,19 @@ def _folder_of(rel_path: str | None) -> str | None:
 
 
 def _reason_of(item: Item, state: PaperState) -> str | None:
-    if state not in ("needs-answer", "not-read"):
+    if state == "needs-answer":
+        if isinstance(item.question, dict):
+            text = item.question.get("text")
+            if isinstance(text, str) and text:
+                return text
+        if item.state == "held":
+            return HELD_REASON
         return None
-    if isinstance(item.question, dict):
-        text = item.question.get("text")
-        if isinstance(text, str) and text:
-            return text
-    if item.reasons:
-        return item.reasons[0].value
+    if state == "not-read":
+        if item.state == "discarded":
+            return DISCARDED_REASON
+        if item.state == "gone":
+            return GONE_REASON
     return None
 
 
@@ -218,6 +226,7 @@ class PaperIntake:
                     return existing
                 raise
 
+            committed_item_id: int | None = None
             try:
                 sha = document_key([data for _, data in typed])
                 original_name = _safe_name(pages[0][0], typed[0][0])
@@ -232,6 +241,7 @@ class PaperIntake:
                         " values (?, ?, ?, ?, ?, ?)",
                         (name, item.id, device_id, name, len(typed), _utc_iso(now)),
                     )
+                committed_item_id = item.id
                 self.staging.commit(name)
                 stored = self.store.item(item.id)
                 return PaperReceipt(
@@ -248,6 +258,15 @@ class PaperIntake:
                 raise
             except BaseException:
                 self.staging.remove(f"{name}.partial")
+                if committed_item_id is not None:
+                    with self.store.transaction():
+                        self.store.conn.execute("delete from uploads where client_id = ?", (name,))
+                        self.store.conn.execute(
+                            "delete from jobs where item_id = ?", (committed_item_id,)
+                        )
+                        self.store.conn.execute(
+                            "delete from items where id = ?", (committed_item_id,)
+                        )
                 raise
 
     def _build_statuses(self, rows: list[sqlite3.Row]) -> list[PaperStatus]:

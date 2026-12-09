@@ -326,7 +326,7 @@ class Filer:
     ) -> Item:
         with self.lock:
             item = self._idle(item)
-            if item.rel_path is None and item.origin != "upload":
+            if item.rel_path is None and self.store.staged_name(item.id) is None:
                 raise ValueError("this item has no file in the vault to move")
             stored = None
             if reading is not None:

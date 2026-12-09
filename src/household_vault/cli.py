@@ -142,6 +142,7 @@ def _process() -> None:
     _single_instance(settings)
     state = build_app_state(settings)
     try:
+        state.worker.sweep_staging()
         state.worker.start_up()
         state.worker.drain()
         counts = Counter(i.state for i in state.store.items(_ALL_STATES))

@@ -116,11 +116,7 @@ class VisionPageReader:
             raise ValueError("audio is not a page")
         files = source.images if source.images is not None else [source.data or b""]
         return [
-            self._ocr(
-                open_image(f, FileKind.heic if sniff(f[:64]) is FileKind.heic else source.kind),
-                i,
-            )
-            for i, f in enumerate(files)
+            self._ocr(open_image(f, sniff(f[:64]) or source.kind), i) for i, f in enumerate(files)
         ]
 
 

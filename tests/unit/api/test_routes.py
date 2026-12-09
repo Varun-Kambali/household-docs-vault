@@ -780,7 +780,10 @@ _ROUTES_WITHOUT_BYTES = {
 _FRAMEWORK_PATHS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 _FILER_ENTRIES = {
     "file": "gated: CardPhotoError for a card sha",
-    "file_new": "files bytes the app made (the masked copy), never the raw photo",
+    "file_new": (
+        "files made bytes (masked card copy, joined non-card PDF, or staged PDF); card safety "
+        "for staged papers rests on the card branch and is_card_photo before joining"
+    ),
     "to_needs_a_look": "gated: a card photo stays where it is",
     "undo": "moves a filed document back to Inbox: the filed copy is masked or not a card",
     "undo_card": "writes the original photo back to Inbox from the secrets store, by design",

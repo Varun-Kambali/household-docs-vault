@@ -15,10 +15,11 @@ from vault_synth.household import HOUSEHOLD
 from household_vault.access.password import PASSWORD_KEY, hash_password
 from household_vault.api.app import MAX_UPLOAD_BYTES, TOO_LARGE, create_app
 from household_vault.app_state import build_app_state
-from household_vault.intake.papers import MAX_PAGES_PER_PAPER, MAX_PAPER_BYTES
+from household_vault.doctypes import DocType
+from household_vault.intake.papers import MAX_PAGES_PER_PAPER, MAX_PAPER_BYTES, PAPER_TOO_LARGE
 from household_vault.intake.sniff import FileKind
 from household_vault.reading.engines import Engines
-from tests.conftest import HOUSEHOLD_PASSWORD, AwareClock, row
+from tests.conftest import HOUSEHOLD_PASSWORD, AwareClock, fileable, row
 from tests.fakes import TruthModels, TruthPages
 
 TS = "vault.test.ts.net"
@@ -154,6 +155,7 @@ def test_a_file_over_25_mb_is_refused(app, state) -> None:
     r = _post_paper(client, cid, [("huge.jpg", big)])
     assert r.status_code == 413
     assert r.json() == {"detail": TOO_LARGE}
+    assert "photo" not in TOO_LARGE.lower()
     assert state.store.items(["queued"]) == []
     assert not state.staging.root.exists() or list(state.staging.root.iterdir()) == []
 
@@ -190,18 +192,26 @@ def test_two_devices_add_at_once(app, state) -> None:
     dev_a = _phone(app, "a@x", ANDROID)
     dev_b = _phone(app, "b@x", IPHONE)
     cid_a, cid_b = str(uuid4()), str(uuid4())
-    img_a, img_b = _jpeg_bytes((11, 22, 33)), _jpeg_bytes((44, 55, 66))
+    doc_a = fileable(DocType.tax_invoice, variant="photo")
+    doc_b = fileable(DocType.warranty_card, variant="photo")
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        fa = pool.submit(_post_paper, dev_a, cid_a, [("a.jpg", img_a)])
-        fb = pool.submit(_post_paper, dev_b, cid_b, [("b.jpg", img_b)])
+        fa = pool.submit(_post_paper, dev_a, cid_a, [("a.jpg", doc_a.data)])
+        fb = pool.submit(_post_paper, dev_b, cid_b, [("b.jpg", doc_b.data)])
         ra, rb = fa.result(), fb.result()
 
     assert ra.status_code == 201 and rb.status_code == 201
     assert ra.json()["item_id"] != rb.json()["item_id"]
     assert len(state.store.items(["queued"])) == 2
-    assert state.staging.pages(cid_a) == [(FileKind.jpeg, img_a)]
-    assert state.staging.pages(cid_b) == [(FileKind.jpeg, img_b)]
+
+    state.worker.drain()
+
+    statuses = {p["client_id"]: p for p in dev_a.get(f"/v1/papers?ids={cid_a},{cid_b}").json()}
+    assert statuses[cid_a]["state"] == "filed"
+    assert statuses[cid_b]["state"] == "filed"
+    assert len(state.store.items(["filed"])) == 2
+    assert not (state.staging.root / cid_a).exists()
+    assert not (state.staging.root / cid_b).exists()
 
 
 def test_missing_or_malformed_client_id_and_mixed_pdf_give_400(
@@ -291,12 +301,19 @@ def test_papers_route_allows_100_mb_while_cards_keeps_51_mb_limit(app) -> None:
     r = _post_paper(client, cid, [(f"p{i}.jpg", page_19mb) for i in range(3)])
     assert r.status_code == 201
 
-    # Over 100 MB on /v1/papers is still refused with 413.
-    page_21mb = b"\xff\xd8\xff" + b"\0" * (21 * 1024 * 1024 - 3)
-    assert len(page_21mb) <= MAX_UPLOAD_BYTES
-    assert 5 * len(page_21mb) > MAX_PAPER_BYTES
-    r_over = _post_paper(client, str(uuid4()), [(f"q{i}.jpg", page_21mb) for i in range(5)])
+    # Over 100 MB (but <= 101 MB BodyLimit) hits /v1/papers route check with PAPER_TOO_LARGE.
+    page_20_1mb = b"\xff\xd8\xff" + b"\0" * (20 * 1024 * 1024 + 128 * 1024 - 3)
+    assert len(page_20_1mb) <= MAX_UPLOAD_BYTES
+    assert 5 * len(page_20_1mb) > MAX_PAPER_BYTES
+    r_over = _post_paper(client, str(uuid4()), [(f"q{i}.jpg", page_20_1mb) for i in range(5)])
     assert r_over.status_code == 413
+    assert r_over.json() == {"detail": PAPER_TOO_LARGE}
+
+    # Over 101 MB hits BodyLimit on /v1/papers and also answers with PAPER_TOO_LARGE.
+    page_21mb = b"\xff\xd8\xff" + b"\0" * (21 * 1024 * 1024 - 3)
+    r_body = _post_paper(client, str(uuid4()), [(f"b{i}.jpg", page_21mb) for i in range(5)])
+    assert r_body.status_code == 413
+    assert r_body.json() == {"detail": PAPER_TOO_LARGE}
 
     # /v1/cards still rejects a body over 51 MB at BodyLimit.
     r_cards = client.post(
