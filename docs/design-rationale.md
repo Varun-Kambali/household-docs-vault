@@ -448,6 +448,15 @@ I chose the docked tab bar, with two parts from the ledger strip: its compact pa
 - **Sheet first:** Add sits in a box that always looks selected, so it reads as a second current place. Its rows carry arrows that promise a new screen, when they really open the camera or a picker. It also blurs whether Add is a place or an overlay.
 - **An amber "papers waiting" row** (in three of the four): the wrong meaning, as above.
 
+**Checked by hand** on the built app, at 360 and 393 px, at 1440 px, with the keyboard alone and with reduced motion:
+- At 360 px in dark mode each place is 64 by 51 px and no word wraps. The current place's word is 6.04:1 on its box and the others are 7.51:1 on the bar. At 393 px in light mode they are 7.98:1 and 6.38:1.
+- The Menu sheet closes with Escape, with Close or with a tap outside it, and focus goes back to Menu. It holds only what the bar does not: Inbox, Pinned, People, Areas and signed-in devices.
+- Search opens with its field focused at 16 px, so the iPhone does not zoom in, and a phone shows one search field there, not two. A document opened from the results shows Back, which returns to the same results.
+- The keyboard goes Skip, the toolbar, the page, then the bar, and a 2 px outline marks focus. With reduced motion the sheet appears without sliding.
+- At 1440 px there is no bar and no Back. With the Mac away, the top line reads in full and the bar stays below the page.
+- The code scan found no blockers.
+- Left for later: between 760 and 1024 px wide, a phone on its side, the Home band runs 8 px past the window. It was like that before the bar.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
