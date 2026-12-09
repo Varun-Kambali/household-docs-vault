@@ -44,8 +44,11 @@ test('the sign-in screen makes no /v1 data request and logs one refusal, the ses
 }) => {
   const asked: string[] = []
   const failed: string[] = []
+  // Count only refused loads: WebKit on Linux also logs that it ignores the viewport's
+  // interactive-widget key, which is not a request.
   page.on('console', (message) => {
-    if (message.type() === 'error') failed.push(message.text())
+    if (message.type() === 'error' && message.text().startsWith('Failed to load resource'))
+      failed.push(message.text())
   })
   await signedOut(page, asked)
   await page.goto('/')
