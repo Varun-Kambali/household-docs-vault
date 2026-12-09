@@ -180,12 +180,12 @@ describe('useReach', () => {
     }
   })
 
-  test('useReachState reads ReachContext and falls back to ok outside a provider', () => {
-    const { result: fallback } = renderHook(() => useReachState())
-    expect(fallback.current.reach).toBe('ok')
-    fallback.current.retry()
-    const off = fallback.current.onGood(() => undefined)
-    off()
+  test('useReachState reads ReachContext and refuses to run outside a provider', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(() => renderHook(() => useReachState())).toThrow(
+      'useReachState needs ReachContext from App',
+    )
+    vi.mocked(console.error).mockRestore()
 
     const value = {
       reach: 'mac-away' as const,

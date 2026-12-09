@@ -38,17 +38,14 @@ export type ReachState = {
   onGood(fn: () => void): () => void
 }
 
-const DEFAULT_REACH: ReachState = {
-  reach: 'ok',
-  retry: () => undefined,
-  onGood: () => () => undefined,
-}
-
 // App provides the single reach probe; screens below it read this context instead of starting a second one.
-export const ReachContext = createContext<ReachState>(DEFAULT_REACH)
+// No default: a screen outside App would otherwise read "ok" forever and send while the Mac is away.
+export const ReachContext = createContext<ReachState | null>(null)
 
 export function useReachState(): ReachState {
-  return useContext(ReachContext)
+  const state = useContext(ReachContext)
+  if (state === null) throw new Error('useReachState needs ReachContext from App')
+  return state
 }
 
 export function useReach(): ReachState {

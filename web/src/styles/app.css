@@ -285,11 +285,6 @@ a.button {
   gap: var(--space-3);
 }
 
-.dialog .file-input {
-  width: 100%;
-  min-width: 0;
-}
-
 .dialog-form .actions,
 .dialog-body .actions {
   margin-block-start: var(--space-2);

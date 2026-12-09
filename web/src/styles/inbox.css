@@ -496,43 +496,6 @@
   align-items: center;
 }
 
-/* The browser's own file button, made to match .button. The chosen name reads as body text. */
-
-.inbox-screen .file-input {
-  max-width: 100%;
-  color: var(--color-text);
-  font: inherit;
-}
-
-.inbox-screen .file-input::file-selector-button {
-  height: var(--control-height);
-  margin-inline-end: var(--space-3);
-  padding: 0 var(--space-4);
-  background: var(--color-raised);
-  color: var(--color-text);
-  font: inherit;
-  font-weight: var(--weight-strong);
-  border: 1px solid var(--color-control-border);
-  border-radius: var(--radius-control);
-  cursor: pointer;
-}
-
-/* The Floor: on a phone the file button is a 44 px target like every other control. */
-
-@media (max-width: 60rem) {
-  .inbox-screen .file-input::file-selector-button {
-    height: var(--hit-target);
-  }
-}
-
-.inbox-screen .file-input:hover::file-selector-button {
-  background-image: linear-gradient(var(--color-hover), var(--color-hover));
-}
-
-.inbox-screen .file-input:active::file-selector-button {
-  background-image: linear-gradient(var(--color-press), var(--color-press));
-}
-
 @media (max-width: 60rem) {
   .inbox-screen .inbox-item {
     grid-template-columns: minmax(0, 1fr);

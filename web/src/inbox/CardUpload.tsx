@@ -46,9 +46,12 @@ function CardFileRow({
           className="visually-hidden"
           type="file"
           accept="image/jpeg,image/png,image/heic"
+          aria-describedby={`${id}-name`}
           onChange={(event) => onPick(event.target.files?.[0] ?? null)}
         />
-        <span className="card-file-name">{file?.name ?? 'No photo chosen'}</span>
+        <span id={`${id}-name`} className="card-file-name">
+          {file?.name ?? 'No photo chosen'}
+        </span>
       </div>
     </div>
   )

@@ -1,6 +1,8 @@
 /* The card upload dialog: file-choice rows shared by Inbox and Add. Every value is a token. */
 
 .card-file-choice {
+  /* Anchors the visually hidden input, so it stays beside its button. */
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
