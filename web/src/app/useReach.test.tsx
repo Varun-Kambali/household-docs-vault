@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { useReach } from './reach.ts'
+import { ReachContext, useReach, useReachState } from './reach.ts'
 
 let health: () => Promise<Response>
 let onLine = true
@@ -178,5 +178,25 @@ describe('useReach', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  test('useReachState reads ReachContext and falls back to ok outside a provider', () => {
+    const { result: fallback } = renderHook(() => useReachState())
+    expect(fallback.current.reach).toBe('ok')
+    fallback.current.retry()
+    const off = fallback.current.onGood(() => undefined)
+    off()
+
+    const value = {
+      reach: 'mac-away' as const,
+      retry: vi.fn<() => void>(),
+      onGood: () => () => undefined,
+    }
+    const { result: provided } = renderHook(() => useReachState(), {
+      wrapper: ({ children }) => (
+        <ReachContext.Provider value={value}>{children}</ReachContext.Provider>
+      ),
+    })
+    expect(provided.current).toBe(value)
   })
 })

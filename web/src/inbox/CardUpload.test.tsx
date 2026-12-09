@@ -90,9 +90,26 @@ describe('CardUpload', () => {
     expect(calls).toHaveLength(0)
   })
 
-  test('the file inputs take the button look from the design system', () => {
+  test('each file choice in the card dialog is a button that opens its input', async () => {
+    const user = userEvent.setup()
     show()
-    expect(screen.getByLabelText('Front of the card')).toHaveClass('file-input')
-    expect(screen.getByLabelText('Back of the card (optional)')).toHaveClass('file-input')
+    expect(screen.getAllByText('No photo chosen')).toHaveLength(2)
+    for (const labelText of ['Front of the card', 'Back of the card (optional)']) {
+      const input = screen.getByLabelText(labelText) as HTMLInputElement
+      expect(input).toHaveAttribute('type', 'file')
+      expect(input).toHaveClass('visually-hidden')
+      expect(input.id).toBeTruthy()
+      const buttonLabel = document.querySelector(`label[for="${input.id}"]`)
+      expect(buttonLabel).not.toBeNull()
+      expect(buttonLabel).toHaveClass('button')
+      expect(buttonLabel).not.toHaveClass('button-primary')
+      const clicked = vi.fn<() => void>()
+      input.addEventListener('click', clicked)
+      await user.click(buttonLabel!)
+      expect(clicked).toHaveBeenCalledTimes(1)
+    }
+    await user.upload(screen.getByLabelText('Front of the card'), photo('front.jpg'))
+    expect(screen.getByText('front.jpg')).toBeInTheDocument()
+    expect(screen.getAllByText('No photo chosen')).toHaveLength(1)
   })
 })

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
 
 import { Icon } from '../app/icons.tsx'
-import { useReach } from '../app/reach.ts'
+import { useReachState } from '../app/reach.ts'
 import { CardUpload } from '../inbox/CardUpload.tsx'
 import { SecretsDialog } from '../inbox/SecretsDialog.tsx'
 import { holdPaper, useHeldPapers } from './heldStore.ts'
@@ -27,7 +27,7 @@ const HOLD_FAILED = 'This phone could not keep the paper. Try again.'
 
 export function AddPage({ onChanged }: { onChanged?: () => void }) {
   const { recent, state, error, refresh } = usePapers()
-  const { reach } = useReach()
+  const { reach } = useReachState()
   const held = useHeldPapers()
   const sendingClientId = useSendingClientId()
   const { tray: papers, refused } = useTrayState()

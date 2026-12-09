@@ -2,7 +2,7 @@
 // service worker's kept copy when the Mac is away, so the app opens either way; this finds out why
 // nothing loads and says so. It asks `/healthz`, which the worker never keeps and which needs no
 // session, so the answer is the real network's.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { STOPPED_STATUSES } from '../swPolicy.ts'
 
@@ -32,11 +32,26 @@ export async function probeMac(fetchFn: typeof fetch, timeoutMs = TIMEOUT_MS): P
   }
 }
 
-export function useReach(): {
+export type ReachState = {
   reach: Reach
   retry(): void
   onGood(fn: () => void): () => void
-} {
+}
+
+const DEFAULT_REACH: ReachState = {
+  reach: 'ok',
+  retry: () => undefined,
+  onGood: () => () => undefined,
+}
+
+// App provides the single reach probe; screens below it read this context instead of starting a second one.
+export const ReachContext = createContext<ReachState>(DEFAULT_REACH)
+
+export function useReachState(): ReachState {
+  return useContext(ReachContext)
+}
+
+export function useReach(): ReachState {
   const [reach, setReach] = useState<Reach>('ok')
   const was = useRef<Reach>('ok')
   const round = useRef(0)
@@ -99,5 +114,5 @@ export function useReach(): {
     }
   }, [])
 
-  return { reach, retry, onGood }
+  return useMemo(() => ({ reach, retry, onGood }), [reach, retry, onGood])
 }

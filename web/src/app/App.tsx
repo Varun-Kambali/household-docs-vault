@@ -34,7 +34,7 @@ import { useCounts } from './useCounts.ts'
 import { useInboxCount } from './useInboxCount.ts'
 import { useScrolled } from './useScrolled.ts'
 import { MacAway } from './MacAway.tsx'
-import { useReach } from './reach.ts'
+import { ReachContext, useReach } from './reach.ts'
 import { ServeWarning } from './ServeWarning.tsx'
 import { SignIn } from './SignIn.tsx'
 import { UpdateReady } from './UpdateReady.tsx'
@@ -57,7 +57,8 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
   const route = useRoute()
   const phone = usePhone()
   const held = useHeldPapers().length
-  const { reach, retry, onGood } = useReach()
+  const reachState = useReach()
+  const { reach, retry, onGood } = reachState
   const marks = usePersonMarks()
   const [menuOpen, setMenuOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -280,27 +281,34 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
           route={route}
           back={phone ? <BackControl route={route} /> : undefined}
         />
-        <DueRefresh.Provider value={refreshDue}>
-          <main id="main" ref={main} className="main">
-            <MacAway reach={reach} heldCount={held} retry={retry} />
-            <UpdateReady />
-            <ServeWarning active={onTheMac} />
-            {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
-            {route.name === 'inbox' && <InboxScreen onChanged={refresh} item={route.item} />}
-            {route.name === 'add' && <AddScreen onChanged={refresh} />}
-            {route.name === 'coming' && <ComingScreen onChanged={homeChanged} />}
-            {route.name === 'home' && <HomeScreen spot={spot} onChanged={homeChanged} />}
-            {route.name === 'person' && <PersonScreen id={route.id} onChanged={homeChanged} />}
-            {route.name === 'area' && (
-              <AreaScreen area={route.area} list={route.list} sort={route.sort} />
-            )}
-            {route.name === 'doc' && (
-              <DocScreen id={route.id} page={route.page} lines={route.lines} field={route.field} />
-            )}
-            {route.name === 'devices' && <DevicesScreen />}
-            {route.name === 'notfound' && <NotFoundScreen />}
-          </main>
-        </DueRefresh.Provider>
+        <ReachContext.Provider value={reachState}>
+          <DueRefresh.Provider value={refreshDue}>
+            <main id="main" ref={main} className="main">
+              <MacAway reach={reach} heldCount={held} retry={retry} />
+              <UpdateReady />
+              <ServeWarning active={onTheMac} />
+              {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
+              {route.name === 'inbox' && <InboxScreen onChanged={refresh} item={route.item} />}
+              {route.name === 'add' && <AddScreen onChanged={refresh} />}
+              {route.name === 'coming' && <ComingScreen onChanged={homeChanged} />}
+              {route.name === 'home' && <HomeScreen spot={spot} onChanged={homeChanged} />}
+              {route.name === 'person' && <PersonScreen id={route.id} onChanged={homeChanged} />}
+              {route.name === 'area' && (
+                <AreaScreen area={route.area} list={route.list} sort={route.sort} />
+              )}
+              {route.name === 'doc' && (
+                <DocScreen
+                  id={route.id}
+                  page={route.page}
+                  lines={route.lines}
+                  field={route.field}
+                />
+              )}
+              {route.name === 'devices' && <DevicesScreen />}
+              {route.name === 'notfound' && <NotFoundScreen />}
+            </main>
+          </DueRefresh.Provider>
+        </ReachContext.Provider>
       </div>
       {phone && (
         <BottomBar

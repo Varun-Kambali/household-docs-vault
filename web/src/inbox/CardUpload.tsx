@@ -24,6 +24,36 @@ export function CardUpload({
   )
 }
 
+function CardFileRow({
+  id,
+  label,
+  file,
+  onPick,
+}: {
+  id: string
+  label: string
+  file: File | null
+  onPick: (file: File | null) => void
+}) {
+  return (
+    <div className="field-row">
+      <div className="card-file-choice">
+        <label htmlFor={id} className="button">
+          {label}
+        </label>
+        <input
+          id={id}
+          className="visually-hidden"
+          type="file"
+          accept="image/jpeg,image/png,image/heic"
+          onChange={(event) => onPick(event.target.files?.[0] ?? null)}
+        />
+        <span className="card-file-name">{file?.name ?? 'No photo chosen'}</span>
+      </div>
+    </div>
+  )
+}
+
 function CardForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [front, setFront] = useState<File | null>(null)
   const [back, setBack] = useState<File | null>(null)
@@ -68,26 +98,20 @@ function CardForm({ onClose, onDone }: { onClose: () => void; onDone: () => void
   return (
     <form onSubmit={(event) => void submit(event)} className="dialog-form">
       <p>The photos are read on this Mac. The number and the security code are never shown here.</p>
-      <div className="field-row" key={round}>
-        <label htmlFor={frontId}>Front of the card</label>
-        <input
-          id={frontId}
-          className="file-input"
-          type="file"
-          accept="image/jpeg,image/png,image/heic"
-          onChange={(event) => setFront(event.target.files?.[0] ?? null)}
-        />
-      </div>
-      <div className="field-row" key={`back-${round}`}>
-        <label htmlFor={backId}>Back of the card (optional)</label>
-        <input
-          id={backId}
-          className="file-input"
-          type="file"
-          accept="image/jpeg,image/png,image/heic"
-          onChange={(event) => setBack(event.target.files?.[0] ?? null)}
-        />
-      </div>
+      <CardFileRow
+        key={`front-${round}`}
+        id={frontId}
+        label="Front of the card"
+        file={front}
+        onPick={setFront}
+      />
+      <CardFileRow
+        key={`back-${round}`}
+        id={backId}
+        label="Back of the card (optional)"
+        file={back}
+        onPick={setBack}
+      />
       <PasswordField label="Master password" value={master} onChange={setMaster} />
       {problem !== null && (
         <p className="region-error" role="alert">

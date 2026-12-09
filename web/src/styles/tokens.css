@@ -255,6 +255,7 @@
   --icon-tile: 0.75rem; /* the icon inside an area tile: 12 px */
   --icon-chevron: 0.75rem; /* the chevron that unfolds a person: 12 px */
   --icon-bar: 1.25rem; /* the icon in the phone's bottom bar and Back control: 20 px */
+  --bar-box-width: 3.5rem; /* the current-place box around an icon in the phone's bottom bar: 56 px */
   --stroke-tree: 1.5px; /* the tree line under an unfolded person */
   --tree-offset: 1.0625rem; /* 17 px: from the row's edge to the tree line, under the face's centre */
   --stroke-icon: 2; /* the sun's rays, in viewBox units */

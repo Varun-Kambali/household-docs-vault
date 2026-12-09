@@ -99,10 +99,10 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-1);
-    /* The bar's height less the margins and the 1 px hairline above it (no hairline token). */
-    block-size: calc(var(--phone-bar-height) - var(--space-2) - 1px);
-    margin: var(--space-1);
-    padding: 0;
+    /* At least the bar's height less its 1 px top hairline (no hairline token), padded evenly. */
+    min-block-size: calc(var(--phone-bar-height) - 1px);
+    margin: 0;
+    padding: var(--space-1) 0;
     border: 0;
     border-radius: var(--radius-control);
     background: none;
@@ -115,30 +115,40 @@
     cursor: pointer;
   }
 
-  /* The place the person is on: a soft box and a heavier word, as well as the colour. It moves
-     with no animation. */
+  .bar-place:focus-visible {
+    outline-offset: var(--outline-inset);
+  }
+
+  /* The place the person is on: strong brand word below a soft box around the icon only, no motion. */
   .bar-place[data-current='true'] {
-    background: var(--color-brand-soft);
     color: var(--color-brand);
     font-weight: var(--weight-strong);
+  }
+
+  .bar-place[data-current='true'] .bar-icon {
+    background: var(--color-brand-soft);
   }
 
   .bar-icon {
     position: relative;
     display: grid;
     place-items: center;
+    width: var(--bar-box-width);
+    height: var(--space-6);
+    border-radius: var(--radius-panel);
   }
 
   .bar-icon .ic {
     width: var(--icon-bar);
     height: var(--icon-bar);
+    stroke-width: var(--stroke-icon);
   }
 
-  /* Papers waiting on this phone: a small count on the Add icon. Brand on soft brand, with a
-     hairline in the brand colour so it still reads on the current place's own soft box. */
+  /* Papers waiting on this phone: a small count on the Add icon inside the icon box. Brand on
+     soft brand, with a hairline in the brand colour so it still reads on the current place's box. */
   .bar-count {
     position: absolute;
-    inset-block-start: calc(var(--space-2) * -1);
+    inset-block-start: 0;
     inset-inline-start: calc(50% + var(--space-1));
     min-width: var(--space-4);
     height: var(--space-4);
