@@ -1,34 +1,48 @@
-// The Add screen: choose A paper or A card, take or pick pages into one tray, send each paper
-// to the Mac with stable client ids across retries, and watch the recent list as it files.
-import { useCallback, useId, useRef, useState, type ChangeEvent } from 'react'
+// The Add screen: choose A paper or A card, take or pick pages into one tray held above the
+// sign-in gate, hold every paper in IndexedDB on Send before uploading, and watch Recent.
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
 
 import { Icon } from '../app/icons.tsx'
 import { useReach } from '../app/reach.ts'
 import { CardUpload } from '../inbox/CardUpload.tsx'
 import { SecretsDialog } from '../inbox/SecretsDialog.tsx'
+import { holdPaper, useHeldPapers } from './heldStore.ts'
 import { PageStrip } from './PageStrip.tsx'
 import { PaperList } from './PaperList.tsx'
-import { addFilesToTray, removeEntryFromTray, type RefusedPick, type TrayPaper } from './pick.ts'
-import { sendPaper } from './send.ts'
+import { sendHeld, useSendingClientId } from './sender.ts'
+import {
+  clearTray,
+  paperLabel,
+  pickFilesToTray,
+  removeTrayEntry,
+  setRefused,
+  setTray,
+  useTrayState,
+} from './trayStore.ts'
 import { usePapers } from './usePapers.ts'
 
-function paperLabel(files: File[]): string {
-  const first = files[0]?.name ?? 'paper'
-  const rest = files.length - 1
-  return rest > 0 ? `${first} and ${rest} more` : first
-}
+const STORAGE_FULL =
+  "This phone is out of space. The paper wasn't kept; it is still in your Photos or Files."
+const HOLD_FAILED = 'This phone could not keep the paper. Try again.'
 
 export function AddPage({ onChanged }: { onChanged?: () => void }) {
   const { recent, state, error, refresh } = usePapers()
   const { reach } = useReach()
+  const held = useHeldPapers()
+  const sendingClientId = useSendingClientId()
+  const { tray: papers, refused } = useTrayState()
   const [mode, setMode] = useState<'paper' | 'card'>('paper')
   const [cardOpen, setCardOpen] = useState(false)
   const [prevReach, setPrevReach] = useState(reach)
-  const [papers, setPapers] = useState<TrayPaper[]>([])
-  const [refused, setRefused] = useState<RefusedPick[]>([])
-  const [sending, setSending] = useState(false)
+  const [holding, setHolding] = useState(false)
   const [unlockOpen, setUnlockOpen] = useState(false)
   const groupName = useId()
+
+  useEffect(() => {
+    if (prevReach !== 'ok' && reach === 'ok') {
+      refresh()
+    }
+  }, [prevReach, reach, refresh])
 
   if (reach !== prevReach) {
     setPrevReach(reach)
@@ -40,62 +54,62 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
   const photosRef = useRef<HTMLInputElement>(null)
   const filesRef = useRef<HTMLInputElement>(null)
 
-  const handlePick = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      const added = Array.from(event.target.files ?? [])
-      event.target.value = ''
-      if (added.length === 0) return
-      const next = addFilesToTray(papers, added)
-      setPapers(next.tray)
-      // Drop earlier pick-time refusals, keep server refusals for papers still waiting in the tray.
-      setRefused((prev) => [...prev.filter((r) => r.paperClientId !== undefined), ...next.refused])
-    },
-    [papers],
-  )
+  const handlePick = useCallback((event: ChangeEvent<HTMLInputElement>) => {
+    const added = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (added.length === 0) return
+    pickFilesToTray(added)
+  }, [])
 
-  const handleRemove = useCallback(
-    (entryId: string) => {
-      const next = removeEntryFromTray(papers, entryId)
-      setPapers(next.tray)
-      setRefused((prev) =>
-        prev.filter(
-          (r) => r.paperClientId !== undefined && !next.changedClientIds.has(r.paperClientId),
-        ),
-      )
-    },
-    [papers],
-  )
+  const handleRemove = useCallback((entryId: string) => {
+    removeTrayEntry(entryId)
+  }, [])
 
   const handleSend = useCallback(async () => {
-    if (sending || papers.length === 0) return
-    setSending(true)
+    if (holding || papers.length === 0) return
+    setHolding(true)
     setRefused([])
-    const failures: RefusedPick[] = []
-    let sentAny = false
-    for (const paper of papers) {
-      setPapers((prev) =>
-        prev.map((p) => (p.clientId === paper.clientId ? { ...p, tried: true } : p)),
-      )
-      const files = paper.entries.map((e) => e.file)
-      try {
-        await sendPaper({ clientId: paper.clientId, pages: files, kind: paper.kind })
-        sentAny = true
-        setPapers((prev) => prev.filter((p) => p.clientId !== paper.clientId))
-      } catch (reason) {
-        failures.push({
-          name: paperLabel(files),
-          reason: (reason as Error).message,
-          paperClientId: paper.clientId,
-        })
+    const snapshot = papers
+    let heldAny = false
+    try {
+      for (let i = 0; i < snapshot.length; i += 1) {
+        const paper = snapshot[i]!
+        const files = paper.entries.map((e) => e.file)
+        const names = files.map((f) => f.name)
+        let stored: 'ok' | 'no-space'
+        try {
+          stored = await holdPaper({ clientId: paper.clientId, pages: files, names })
+        } catch {
+          setTray(snapshot.slice(i))
+          setRefused([
+            { name: paperLabel(names), reason: HOLD_FAILED, paperClientId: paper.clientId },
+          ])
+          return
+        }
+        if (stored === 'no-space') {
+          setTray(snapshot.slice(i))
+          setRefused([
+            { name: paperLabel(names), reason: STORAGE_FULL, paperClientId: paper.clientId },
+          ])
+          return
+        }
+        heldAny = true
+      }
+      clearTray()
+    } finally {
+      setHolding(false)
+      if (heldAny) {
+        void sendHeld()
+          .then((result) => {
+            if (result.sent > 0) {
+              refresh()
+              onChanged?.()
+            }
+          })
+          .catch(() => undefined)
       }
     }
-    setRefused(failures)
-    setSending(false)
-    if (sentAny) {
-      refresh()
-      onChanged?.()
-    }
-  }, [sending, papers, refresh, onChanged])
+  }, [holding, papers, refresh, onChanged])
 
   return (
     <div className="add-page">
@@ -162,7 +176,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
             <button
               type="button"
               className="add-picker"
-              disabled={sending}
+              disabled={holding}
               onClick={() => takeRef.current?.click()}
             >
               <Icon name="camera" />
@@ -171,7 +185,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
             <button
               type="button"
               className="add-picker"
-              disabled={sending}
+              disabled={holding}
               onClick={() => photosRef.current?.click()}
             >
               <Icon name="image" />
@@ -180,7 +194,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
             <button
               type="button"
               className="add-picker"
-              disabled={sending}
+              disabled={holding}
               onClick={() => filesRef.current?.click()}
             >
               <Icon name="folder" />
@@ -221,14 +235,21 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
           <PageStrip
             papers={papers}
             refused={refused}
-            sending={sending}
+            sending={holding}
             onRemove={handleRemove}
             onSend={() => void handleSend()}
           />
         </>
       )}
 
-      <PaperList recent={recent} state={state} error={error} onUnlock={() => setUnlockOpen(true)} />
+      <PaperList
+        held={held}
+        sendingClientId={sendingClientId}
+        recent={recent}
+        state={state}
+        error={error}
+        onUnlock={() => setUnlockOpen(true)}
+      />
 
       <CardUpload
         open={mode === 'card' && reach === 'ok' && cardOpen}

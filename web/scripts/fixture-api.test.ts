@@ -641,6 +641,59 @@ describe('the fixture API', () => {
       await fetch(`${base}/__scenario/addrefused?to=/add`, { redirect: 'manual' })
       expect(await (await fetch(`${base}/add`)).text()).toContain('/__stub/refused.js')
       expect(await (await fetch(`${base}/__stub/refused.js`)).text()).toContain('notes.docx')
+
+      // fail-once cookie fails the next POST /v1/papers once, then clears itself.
+      await fetch(`${base}/__scenario/waiting?to=/add`, { redirect: 'manual' })
+      const failOnceRes = await fetch(`${base}/__papers/fail-once?status=401`, { method: 'POST' })
+      expect(failOnceRes.status).toBe(204)
+      const failCookie = failOnceRes.headers.get('set-cookie')?.split(';')[0] ?? ''
+      expect(failCookie).toBe('paper_fail=401')
+      const formFail = new FormData()
+      formFail.append('client_id', 'fail-once-id')
+      formFail.append('page', new File(['p'], 'page.jpg', { type: 'image/jpeg' }))
+      const failedPost = await fetch(`${base}/v1/papers`, {
+        method: 'POST',
+        headers: { cookie: failCookie },
+        body: formFail,
+      })
+      expect(failedPost.status).toBe(401)
+      expect(failedPost.headers.get('set-cookie')).toContain('Max-Age=0')
+      const okAfter = await fetch(`${base}/v1/papers`, {
+        method: 'POST',
+        body: formFail,
+      })
+      expect(okAfter.status).toBe(201)
+
+      // addheld cuts both /healthz and POST /v1/papers and seeds plain byte pages (no Blob).
+      vi.useRealTimers()
+      await fetch(`${base}/__scenario/addheld?to=/add`, { redirect: 'manual' })
+      expect(await (await fetch(`${base}/add`)).text()).toContain('/__stub/held.js')
+      const heldStub = await (await fetch(`${base}/__stub/held.js`)).text()
+      expect(heldStub).toContain('policy-held.pdf')
+      expect(heldStub).toContain('Uint8Array')
+      expect(heldStub).not.toContain('new Blob')
+      await expect(fetch(`${base}/healthz`)).rejects.toThrow(/./)
+      await expect(fetch(`${base}/v1/papers`, { method: 'POST', body: formFail })).rejects.toThrow(
+        /./,
+      )
+
+      // addsending answers /healthz 200 and holds POST /v1/papers open from the start.
+      await fetch(`${base}/__scenario/addsending?to=/add`, { redirect: 'manual' })
+      expect(await (await fetch(`${base}/add`)).text()).toContain('/__stub/held.js')
+      expect((await fetch(`${base}/healthz`)).status).toBe(200)
+      const controller = new AbortController()
+      let settled = false
+      const hangingPost = fetch(`${base}/v1/papers`, {
+        method: 'POST',
+        body: formFail,
+        signal: controller.signal,
+      }).finally(() => {
+        settled = true
+      })
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      expect(settled).toBe(false)
+      controller.abort()
+      await expect(hangingPost).rejects.toThrow(/./)
     } finally {
       vi.useRealTimers()
     }

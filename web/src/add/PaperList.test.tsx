@@ -1,0 +1,145 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { heldPapers, holdPaper } from './heldStore.ts'
+import { PaperList } from './PaperList.tsx'
+
+function photo(name: string): File {
+  return new File(['img'], name, { type: 'image/jpeg' })
+}
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  }
+})
+
+describe('PaperList', () => {
+  test('held papers show in the Add list as Waiting on this phone, then Sending', async () => {
+    await holdPaper({ clientId: 'c-1', pages: [photo('one.jpg')], addedAt: 100 })
+    await holdPaper({ clientId: 'c-2', pages: [photo('two.jpg')], addedAt: 200 })
+    const held = await heldPapers()
+
+    const view = render(
+      <PaperList
+        held={held}
+        sendingClientId={null}
+        recent={[]}
+        state="ready"
+        error={null}
+        onUnlock={() => undefined}
+      />,
+    )
+    expect(screen.getAllByText('Waiting on this phone')).toHaveLength(2)
+    expect(screen.queryByText('Sending')).not.toBeInTheDocument()
+
+    view.rerender(
+      <PaperList
+        held={held}
+        sendingClientId="c-1"
+        recent={[]}
+        state="ready"
+        error={null}
+        onUnlock={() => undefined}
+      />,
+    )
+    const rows = screen.getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('one.jpg')
+    expect(rows[0]).toHaveTextContent('Sending')
+    expect(rows[1]).toHaveTextContent('two.jpg')
+    expect(rows[1]).toHaveTextContent('Waiting on this phone')
+  })
+
+  test('PaperList shows Not sent yet and Discard after 3 attempts and not before', async () => {
+    const held = [
+      {
+        v: 1 as const,
+        clientId: 'c-two',
+        pages: [{ name: 'two.jpg', type: 'image/jpeg', bytes: new ArrayBuffer(1) }],
+        addedAt: 100,
+        attempts: 2,
+        lastError: 'Server busy.',
+      },
+      {
+        v: 1 as const,
+        clientId: 'c-three',
+        pages: [{ name: 'three.jpg', type: 'image/jpeg', bytes: new ArrayBuffer(1) }],
+        addedAt: 200,
+        attempts: 3,
+        lastError: 'Something went wrong. Nothing was changed.',
+      },
+    ]
+
+    render(
+      <PaperList
+        held={held}
+        sendingClientId={null}
+        recent={[]}
+        state="ready"
+        error={null}
+        onUnlock={() => undefined}
+      />,
+    )
+    const rows = screen.getAllByRole('listitem')
+    expect(rows[0]).not.toHaveTextContent('Not sent yet')
+    expect(within(rows[0]!).queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument()
+
+    expect(rows[1]).toHaveTextContent('Not sent yet: Something went wrong. Nothing was changed.')
+    const discard = within(rows[1]!).getByRole('button', { name: 'Discard' })
+    expect(discard).toHaveClass('b', 's')
+  })
+
+  test('Discard asks first and drops only that paper', async () => {
+    await holdPaper({ clientId: 'c-drop', pages: [photo('drop.jpg')], addedAt: 100 })
+    await holdPaper({ clientId: 'c-keep', pages: [photo('keep.jpg')], addedAt: 200 })
+    const list = await heldPapers()
+    const stuck = [
+      { ...list[0]!, attempts: 3, lastError: 'Reader offline.' },
+      { ...list[1]!, attempts: 3, lastError: 'Reader offline.' },
+    ]
+
+    const lockCalls: string[] = []
+    const origRequest = vi.fn<(_name: string, fn: () => Promise<unknown>) => Promise<unknown>>(
+      async (name, fn) => {
+        lockCalls.push(name)
+        return fn()
+      },
+    )
+    vi.stubGlobal('navigator', { ...navigator, locks: { request: origRequest } })
+
+    const user = userEvent.setup()
+    render(
+      <PaperList
+        held={stuck}
+        sendingClientId={null}
+        recent={[]}
+        state="ready"
+        error={null}
+        onUnlock={() => undefined}
+      />,
+    )
+
+    // Cancel keeps both papers.
+    const rows = screen.getAllByRole('listitem')
+    await user.click(within(rows[0]!).getByRole('button', { name: 'Discard' }))
+    const dialog = screen.getByRole('dialog', { name: 'Discard this paper?' })
+    expect(dialog).toHaveTextContent(
+      'It stays in your Photos or Files, but a photo taken here with Take a photo is gone.',
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await heldPapers()).toHaveLength(2)
+
+    // Confirming Discard takes arca-send lock and drops only c-drop.
+    await user.click(within(rows[0]!).getByRole('button', { name: 'Discard' }))
+    const confirmDialog = screen.getByRole('dialog', { name: 'Discard this paper?' })
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(lockCalls).toEqual(['arca-send'])
+    expect((await heldPapers()).map((p) => p.clientId)).toEqual(['c-keep'])
+  })
+})

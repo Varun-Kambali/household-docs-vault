@@ -111,6 +111,8 @@ type Scenario =
   | 'updateready'
   | 'addrecent'
   | 'addrefused'
+  | 'addheld'
+  | 'addsending'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -138,6 +140,8 @@ const SCENARIOS: Scenario[] = [
   'updateready',
   'addrecent',
   'addrefused',
+  'addheld',
+  'addsending',
 ]
 // Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
 type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
@@ -306,6 +310,12 @@ function stoppedFor(request: IncomingMessage): boolean {
   return /(?:^|;\s*)stopped=1/.test(request.headers.cookie ?? '')
 }
 
+// A browser told to fail the next POST /v1/papers once with this status (POST /__papers/fail-once).
+function paperFailOf(request: IncomingMessage): number | null {
+  const match = /(?:^|;\s*)paper_fail=(\d+)/.exec(request.headers.cookie ?? '')
+  return match !== null ? Number(match[1]) : null
+}
+
 // The two states a server cannot make: a phone with no network, and a build waiting in the
 // service worker. Each is one same-origin script put in front of the app's own (see the header).
 const STUBS: Record<string, string> = {
@@ -329,6 +339,52 @@ const STUBS: Record<string, string> = {
       return
     }
     return orig.call(this)
+  }
+})()`,
+  held: `(() => {
+  const seed = (store) => {
+    store.put({
+      v: 1,
+      clientId: '00000000-0000-4000-8000-000000000101',
+      pages: [
+        {
+          name: 'policy-held.pdf',
+          type: 'application/pdf',
+          bytes: new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52, 10]).buffer,
+        },
+      ],
+      addedAt: 100,
+      attempts: 1,
+      lastError: 'The Mac is asleep.',
+    })
+    store.put({
+      v: 1,
+      clientId: '00000000-0000-4000-8000-000000000102',
+      pages: [
+        {
+          name: 'receipt-held.jpg',
+          type: 'image/jpeg',
+          bytes: new Uint8Array([105, 109, 103]).buffer,
+        },
+      ],
+      addedAt: 200,
+      attempts: 0,
+      lastError: null,
+    })
+  }
+  const req = indexedDB.open('arca', 1)
+  req.onupgradeneeded = () => {
+    const db = req.result
+    const store = db.objectStoreNames.contains('held')
+      ? req.transaction.objectStore('held')
+      : db.createObjectStore('held', { keyPath: 'clientId' })
+    seed(store)
+  }
+  req.onsuccess = () => {
+    const db = req.result
+    const tx = db.transaction('held', 'readwrite')
+    seed(tx.objectStore('held'))
+    tx.oncomplete = () => db.close()
   }
 })()`,
 }
@@ -651,18 +707,29 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       return send(response, 204, 'text/plain', '', {
         'Set-Cookie': 'stopped=; Path=/; Max-Age=0',
       })
+    if (request.method === 'POST' && pathname === '/__papers/fail-once') {
+      const wanted = Number(
+        searchParams.get('status') ??
+          ((await readBody(request)) as { status?: number }).status ??
+          503,
+      )
+      const status = [400, 401, 413, 500, 502, 503].includes(wanted) ? wanted : 503
+      return send(response, 204, 'text/plain', '', {
+        'Set-Cookie': `paper_fail=${status}; Path=/`,
+      })
+    }
     if (pathname === '/sw.js' && deployOf(request) > 0) {
       const body = await readFile(path.join(DIST, 'sw.js'), 'utf8')
       return send(response, 200, TYPES['.js']!, `${body}\n// deploy ${deployOf(request)}\n`, {
         'Cache-Control': 'no-cache',
       })
     }
-    const stub = /^\/__stub\/(offline|update|refused)\.js$/.exec(pathname)?.[1]
+    const stub = /^\/__stub\/(offline|update|refused|held)\.js$/.exec(pathname)?.[1]
     if (stub !== undefined)
       return send(response, 200, TYPES['.js']!, STUBS[stub]!, { 'Content-Security-Policy': CSP })
     if (pathname === '/healthz') {
       // The Mac asleep: the connection is cut with no answer. The Mac on, Arca stopped: 503.
-      if (scenario === 'macaway') return void request.socket.destroy()
+      if (scenario === 'macaway' || scenario === 'addheld') return void request.socket.destroy()
       if (scenario === 'appstopped' || stoppedFor(request))
         return send(response, 503, 'text/plain', 'Service Unavailable')
       return send(response, 200, TYPES['.json']!, health)
@@ -899,6 +966,34 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     if (pathname === '/v1/inbox/progress')
       return send(response, 200, TYPES['.json']!, await recorded('progress.json'))
     if (pathname === '/v1/papers' && request.method === 'POST') {
+      const failStatus = paperFailOf(request)
+      if (failStatus !== null) {
+        const detail =
+          failStatus === 401
+            ? SIGN_IN
+            : failStatus === 413
+              ? 'That file is too large. Files can be up to 25 MB.'
+              : 'Something went wrong. Nothing was changed.'
+        return json(
+          response,
+          failStatus,
+          { detail },
+          { 'Set-Cookie': 'paper_fail=; Path=/; Max-Age=0' },
+        )
+      }
+      if (scenario === 'addheld') return void request.socket.destroy()
+      if (scenario === 'addsending') {
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 5000)
+          timer.unref()
+          request.once('close', () => {
+            clearTimeout(timer)
+            resolve()
+          })
+        })
+        if (response.writableEnded || request.destroyed) return
+        return json(response, 503, { detail: 'Something went wrong. Nothing was changed.' })
+      }
       const form = await readMultipart(request)
       if (form === null) return json(response, 400, { detail: 'Attach at least one page.' })
       const rawId = form.get('client_id')
@@ -1080,7 +1175,9 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
           ? 'update'
           : scenario === 'addrefused'
             ? 'refused'
-            : null
+            : scenario === 'addheld' || scenario === 'addsending'
+              ? 'held'
+              : null
     // The stub runs before the app's own module script, so the app starts in that state.
     if (stubbed !== null) {
       const tag = `<script src="/__stub/${stubbed}.js"></script>`

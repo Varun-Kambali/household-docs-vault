@@ -15,6 +15,7 @@ import {
   waitingItem,
 } from '../test/api.ts'
 import { AREAS } from './areas.ts'
+import { heldPapers, holdPaper } from '../add/heldStore.ts'
 import { resetSession } from './useSession.ts'
 
 // One paper in every area, for the whole vault; an area's own list, asked with an area in the
@@ -969,5 +970,419 @@ describe('on a phone', () => {
     vi.stubGlobal('matchMedia', undefined)
     view.rerender(<App />)
     expect(document.querySelector('dialog[open]')).toBeNull()
+  })
+})
+
+describe('held papers, reach and sign-in', () => {
+  const PHONE = {
+    id: 'd-phone',
+    name: 'Android phone',
+    platform: 'android',
+    last_used: '2026-12-09T09:00:00Z',
+    this_device: true,
+  }
+
+  beforeEach(() => {
+    phoneWidth()
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open')
+    }
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('startup with the Mac away shows the shell, not sign-in, and counts held papers', async () => {
+    await holdPaper({
+      clientId: 'c-away-1',
+      pages: [new File([new Uint8Array([1])], 'away.jpg', { type: 'image/jpeg' })],
+      names: ['away.jpg'],
+      addedAt: 100,
+    })
+    vi.stubGlobal('location', new URL('http://phone.localhost:4173/add'))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+    )
+
+    open('/add')
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Add' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Sign in' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'The Mac is asleep or out of reach. 1 paper is waiting on this phone and will go when it is back.',
+    )
+    expect(screen.getByRole('link', { name: 'Add, 1 paper waiting' })).toBeInTheDocument()
+    expect(screen.getByText('away.jpg')).toBeInTheDocument()
+    expect(screen.getByText('Waiting on this phone')).toBeInTheDocument()
+  })
+
+  test('a session ending mid-send loses nothing and resumes after sign-in', async () => {
+    let signedIn = false
+    const postedIds: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), 'http://localhost').pathname
+        if (url === '/healthz') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: 'ok' }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (url === '/v1/session' && init?.method === 'POST') {
+          signedIn = true
+          return Promise.resolve(
+            new Response(JSON.stringify({ device: PHONE }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (url === '/v1/session') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ kind: 'tailnet', device: PHONE }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (url === '/v1/papers' && init?.method === 'POST') {
+          const cid = String((init.body as FormData).get('client_id'))
+          postedIds.push(cid)
+          if (!signedIn) {
+            return Promise.resolve(
+              new Response(JSON.stringify({ detail: 'Sign in to use Arca.' }), {
+                status: 401,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+            )
+          }
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                client_id: cid,
+                item_id: 9,
+                state: 'reading',
+                title: 'photo.jpg',
+                document_id: null,
+                where: null,
+                reason: null,
+              }),
+              { status: 201, headers: { 'Content-Type': 'application/json' } },
+            ),
+          )
+        }
+        if (url === '/v1/papers/recent') {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify(
+                signedIn && postedIds.length > 1
+                  ? [
+                      {
+                        client_id: postedIds[0],
+                        item_id: 9,
+                        state: 'reading',
+                        title: 'photo.jpg',
+                        document_id: null,
+                        where: null,
+                        reason: null,
+                      },
+                    ]
+                  : [],
+              ),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          )
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }),
+    )
+
+    open('/add')
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = render(<App />)
+    await screen.findByRole('heading', { level: 1, name: 'Add' })
+
+    const file = new File([new Uint8Array([1, 2, 3])], 'photo.jpg', { type: 'image/jpeg' })
+    await user.upload(
+      container.querySelector('input[accept="image/*,.heic,.heif"]') as HTMLInputElement,
+      [file],
+    )
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    // Session ended mid-send -> sign-in screen appears, paper stays held in IndexedDB.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument()
+    const held = await heldPapers()
+    expect(held).toHaveLength(1)
+
+    await user.type(
+      screen.getByLabelText('Household password'),
+      'synthetic-household-password{Enter}',
+    )
+
+    // After sign-in, shell returns to /add and resumes sending with the exact same client_id.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Add' })).toBeInTheDocument()
+    await vi.waitFor(async () => expect(await heldPapers()).toEqual([]))
+    expect(postedIds).toEqual([held[0]!.clientId, held[0]!.clientId])
+    expect(await screen.findByText('photo.jpg')).toBeInTheDocument()
+  })
+
+  test('the tray survives a sign-in in the same tab', async () => {
+    let signedIn = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), 'http://localhost').pathname
+        if (url === '/healthz') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: 'ok' }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (url === '/v1/session' && init?.method === 'POST') {
+          signedIn = true
+          return Promise.resolve(
+            new Response(JSON.stringify({ device: PHONE }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (!signedIn) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ detail: 'Sign in to use Arca.' }), {
+              status: 401,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (url === '/v1/session') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ kind: 'tailnet', device: PHONE }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }),
+    )
+
+    open('/add')
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = render(<App />)
+    await screen.findByRole('heading', { level: 1, name: 'Add' })
+
+    const file = new File([new Uint8Array([1, 2, 3])], 'unsent.jpg', { type: 'image/jpeg' })
+    await user.upload(
+      container.querySelector('input[accept="image/*,.heic,.heif"]') as HTMLInputElement,
+      [file],
+    )
+    expect(screen.getByText('1 page, one paper')).toBeInTheDocument()
+    // Tray is NOT written to IndexedDB and NOT sent without Send.
+    expect(await heldPapers()).toEqual([])
+
+    // Session expires while a request runs (e.g. tab visibility refresh).
+    signedIn = false
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument()
+
+    // Signing in restores /add with the unsent tray still intact.
+    await user.type(
+      screen.getByLabelText('Household password'),
+      'synthetic-household-password{Enter}',
+    )
+    expect(await screen.findByRole('heading', { level: 1, name: 'Add' })).toBeInTheDocument()
+    expect(screen.getByText('1 page, one paper')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove unsent.jpg' })).toBeInTheDocument()
+  })
+
+  test('runs the sender on visibilitychange and when the Mac comes back (onGood)', async () => {
+    await holdPaper({
+      clientId: 'c-wake',
+      pages: [new File([new Uint8Array([1])], 'wake.jpg', { type: 'image/jpeg' })],
+      names: ['wake.jpg'],
+      addedAt: 100,
+    })
+
+    let macUp = false
+    const posts: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), 'http://localhost').pathname
+        if (!macUp) return Promise.reject(new TypeError('Failed to fetch'))
+        if (url === '/healthz') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: 'ok' }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (url === '/v1/session') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ kind: 'tailnet', device: PHONE }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (url === '/v1/papers' && init?.method === 'POST') {
+          posts.push(String((init.body as FormData).get('client_id')))
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                client_id: 'c-wake',
+                item_id: 1,
+                state: 'reading',
+                title: 'wake.jpg',
+                document_id: null,
+                where: null,
+                reason: null,
+              }),
+              { status: 201, headers: { 'Content-Type': 'application/json' } },
+            ),
+          )
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }),
+    )
+
+    open('/')
+    render(<App />)
+    expect(await screen.findByRole('link', { name: 'Add, 1 paper waiting' })).toBeInTheDocument()
+
+    // Mac wakes up and phone comes back online -> onGood fires -> sender sends the held paper.
+    macUp = true
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    await vi.waitFor(async () => expect(await heldPapers()).toEqual([]))
+    expect(posts).toEqual(['c-wake'])
+    expect(await screen.findByRole('link', { name: 'Add' })).toBeInTheDocument()
+
+    // Also runs on visibilitychange when returning to the foreground.
+    await holdPaper({
+      clientId: 'c-vis',
+      pages: [new File([new Uint8Array([1])], 'vis.jpg', { type: 'image/jpeg' })],
+      names: ['vis.jpg'],
+      addedAt: 200,
+    })
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await vi.waitFor(async () => expect(await heldPapers()).toEqual([]))
+    expect(posts).toEqual(['c-wake', 'c-vis'])
+  })
+
+  test('shows the Mac-away line after a Send whose run stalls while the app stays open', async () => {
+    vi.stubGlobal('location', new URL('http://phone.localhost:4173/add'))
+    let macUp = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const path = new URL(String(input), 'http://localhost').pathname
+        if (path === '/healthz') {
+          if (!macUp) return Promise.reject(new TypeError('Failed to fetch'))
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: 'ok' }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (path === '/v1/session') {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                kind: 'tailnet',
+                device: {
+                  id: 'd-1',
+                  name: 'Phone',
+                  platform: 'android',
+                  last_used: '2026-12-09T09:00:00Z',
+                  this_device: true,
+                },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          )
+        }
+        if (
+          path === '/v1/needs-a-look' ||
+          path === '/v1/activity' ||
+          path === '/v1/papers/recent'
+        ) {
+          return Promise.resolve(
+            new Response(JSON.stringify([]), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (path === '/v1/secrets/status') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ count: 0 }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({}), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }),
+    )
+
+    const user = userEvent.setup({ applyAccept: false })
+    open('/add')
+    const { container } = render(<App />)
+    await screen.findByText('Papers you add show here.')
+    expect(document.querySelector('.mac-away')).not.toBeInTheDocument()
+
+    // Mac falls asleep while the app stays open in front, then the user taps Send.
+    macUp = false
+    await user.upload(
+      container.querySelector('input[accept="image/*,.heic,.heif"]') as HTMLInputElement,
+      [new File([new Uint8Array([1, 2, 3])], 'stalled.jpg', { type: 'image/jpeg' })],
+    )
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(
+      await screen.findByText(
+        /The Mac is asleep or out of reach\. 1 paper is waiting on this phone and will go when it is back\./,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 })

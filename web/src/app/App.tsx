@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { HeldSignOutDialog } from '../add/HeldSignOutDialog.tsx'
+import { useHeldPapers } from '../add/heldStore.ts'
+import { onRunStalled, sendHeld } from '../add/sender.ts'
 import { Sheet } from '../common/Sheet.tsx'
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { usePhone } from '../common/usePhone.ts'
@@ -35,7 +38,7 @@ import { useReach } from './reach.ts'
 import { ServeWarning } from './ServeWarning.tsx'
 import { SignIn } from './SignIn.tsx'
 import { UpdateReady } from './UpdateReady.tsx'
-import { useSession } from './useSession.ts'
+import { recheckSession, useSession } from './useSession.ts'
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -53,10 +56,8 @@ export function App() {
 function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: boolean }) {
   const route = useRoute()
   const phone = usePhone()
-  // Papers held on the phone are counted here once Task 73 holds them. The bar's count on Add and
-  // the reach line read the same number.
-  const held = 0
-  const { reach, retry } = useReach()
+  const held = useHeldPapers().length
+  const { reach, retry, onGood } = useReach()
   const marks = usePersonMarks()
   const [menuOpen, setMenuOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -85,6 +86,34 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
     refresh()
     refreshDue()
   }, [refresh, refreshDue])
+  const sendAndRefresh = useCallback(() => {
+    void sendHeld()
+      .then((result) => {
+        if (result.sent > 0) homeChanged()
+      })
+      .catch(() => undefined)
+  }, [homeChanged])
+  // Run the held sender when the app opens, returns to the foreground, or the Mac answers again.
+  useEffect(() => {
+    sendAndRefresh()
+  }, [sendAndRefresh])
+  useEffect(() => {
+    function onVisibility(): void {
+      if (document.visibilityState === 'visible') sendAndRefresh()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [sendAndRefresh])
+  useEffect(() => onRunStalled(retry), [retry])
+  useEffect(
+    () =>
+      onGood(() => {
+        recheckSession()
+        sendAndRefresh()
+        refresh()
+      }),
+    [onGood, sendAndRefresh, refresh],
+  )
   const counts = useCounts(countsRound)
   const [spot, setSpot] = useState<string | null>(null)
   const main = useRef<HTMLElement>(null)
@@ -283,6 +312,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
         />
       )}
       <Palette open={paletteOpen} onClose={closePalette} origin={origin} counts={counts} />
+      <HeldSignOutDialog />
     </div>
   )
 }

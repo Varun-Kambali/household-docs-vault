@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { PaperOut } from '../api/types.ts'
 import { stubApi } from '../test/api.ts'
 import { AddPage } from './AddPage.tsx'
+import { heldPapers, holdPaper, resetHeldStore } from './heldStore.ts'
+import { sendHeld } from './sender.ts'
 
 function makeFile(name: string, type: string, size = 4): File {
   return new File([new Uint8Array(size)], name, { type })
@@ -165,6 +167,13 @@ describe('AddPage', () => {
     recentList = [paper({ title: 'one.pdf', state: 'reading' })]
     await user.click(screen.getByRole('button', { name: 'Send' }))
 
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(
+        ([url, init]) => String(url) === '/v1/papers' && init?.method === 'POST',
+      )
+      expect(posts).toHaveLength(3)
+    })
+
     for (const [url, init] of fetchMock.mock.calls) {
       if (String(url) === '/v1/papers' && init?.method === 'POST') {
         const form = init.body as FormData
@@ -177,7 +186,7 @@ describe('AddPage', () => {
     expect(onChanged).toHaveBeenCalled()
   })
 
-  test('one paper accepted, the next fails, Send again uses the same client_id and keeps its sentence', async () => {
+  test('one paper accepted, the next fails with 500 -> held as Waiting on this phone, retry uses the same client_id', async () => {
     const sent: { clientId: string; names: string[] }[] = []
     let postCount = 0
     let failSecond = true
@@ -211,6 +220,14 @@ describe('AddPage', () => {
     expect(screen.getByText('2 papers')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Send' }))
 
+    await vi.waitFor(async () => {
+      expect(await heldPapers()).toHaveLength(1)
+      const posts = fetchMock.mock.calls.filter(
+        ([url, init]) => String(url) === '/v1/papers' && init?.method === 'POST',
+      )
+      expect(posts).toHaveLength(2)
+    })
+
     for (const [url, init] of fetchMock.mock.calls) {
       if (String(url) === '/v1/papers' && init?.method === 'POST') {
         const form = init.body as FormData
@@ -223,27 +240,16 @@ describe('AddPage', () => {
     expect(sent).toHaveLength(2)
     const failedClientId = sent[1]!.clientId
     expect(screen.queryByRole('button', { name: 'Remove ok.pdf' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Remove p1.jpg' })).toBeInTheDocument()
-    const alert = screen.getByRole('alert')
-    expect(alert.tagName).toBe('DIV')
-    expect(within(alert).getByRole('list')).toBeInTheDocument()
-    expect(alert).toHaveTextContent('p1.jpg and 1 more')
-    expect(alert).toHaveTextContent('Something went wrong. Nothing was changed.')
+    expect(screen.queryByRole('button', { name: 'Remove p1.jpg' })).not.toBeInTheDocument()
+    expect(screen.getByText('p1.jpg and 1 more')).toBeInTheDocument()
+    expect(screen.getByText('Waiting on this phone')).toBeInTheDocument()
 
-    // Picking another file does not clear the still-waiting paper's server sentence.
-    await user.upload(
-      container.querySelector(
-        'input[accept="application/pdf,image/*,.heic,.heif"]',
-      ) as HTMLInputElement,
-      [makeFile('bad.docx', 'text/plain')],
-    )
-    expect(screen.getByRole('alert')).toHaveTextContent('p1.jpg and 1 more')
-    expect(screen.getByRole('alert')).toHaveTextContent('bad.docx')
-
-    // Sending again carries the exact same client_id for the failed paper.
+    // Resending carries the exact same client_id for the held paper.
     failSecond = false
     const callsBefore = fetchMock.mock.calls.length
-    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await act(async () => {
+      await sendHeld()
+    })
     const retryIds: string[] = []
     for (const [url, init] of fetchMock.mock.calls.slice(callsBefore)) {
       if (String(url) === '/v1/papers' && init?.method === 'POST') {
@@ -251,6 +257,7 @@ describe('AddPage', () => {
       }
     }
     expect(retryIds).toEqual([failedClientId])
+    expect(await heldPapers()).toEqual([])
   })
 
   test('A card shows a panel with Upload a card button, keeps A card on Cancel/Done, and handles Mac away cleanly', async () => {
@@ -406,13 +413,13 @@ describe('AddPage', () => {
     ).toBeInTheDocument()
   })
 
-  test('refused paper labels single vs multi-page, and removing another page keeps a server refusal', async () => {
+  test('refused 400/413 paper is dropped from the store and shows its sentence in the refusals box', async () => {
     stubApi((call) => {
       if (call.path === '/v1/papers/recent') return { body: [] }
       if (call.method === 'POST' && call.path === '/v1/papers') {
         return {
-          status: 500,
-          body: { detail: 'Could not reach the Mac.' },
+          status: 413,
+          body: { detail: 'That file is too large. Files can be up to 25 MB.' },
         }
       }
       return undefined
@@ -423,36 +430,171 @@ describe('AddPage', () => {
       'input[accept="application/pdf,image/*,.heic,.heif"]',
     ) as HTMLInputElement
 
-    // Multi-page refused paper shows "<first> and N more".
+    // Multi-page refused paper shows "<first> and N more" and is dropped from heldStore.
     await user.upload(filesInput, [
       makeFile('first.jpg', 'image/jpeg'),
       makeFile('second.jpg', 'image/jpeg'),
       makeFile('third.jpg', 'image/jpeg'),
     ])
     await user.click(screen.getByRole('button', { name: 'Send' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('first.jpg and 2 more')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('first.jpg and 2 more')
+    expect(alert).toHaveTextContent('That file is too large. Files can be up to 25 MB.')
+    expect(await heldPapers()).toEqual([])
+  })
 
-    // Removing the multi-page paper clears its refusal.
-    await user.click(screen.getByRole('button', { name: 'Remove first.jpg' }))
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Remove second.jpg' }))
-    await user.click(screen.getByRole('button', { name: 'Remove third.jpg' }))
+  test('held papers show Waiting on this phone and Sending above Recent rows, and storage full keeps the tray', async () => {
+    await holdPaper({
+      clientId: 'c-sending',
+      pages: [makeFile('sending.jpg', 'image/jpeg')],
+      names: ['sending.jpg'],
+      addedAt: 100,
+    })
+    await holdPaper({
+      clientId: 'c-waiting',
+      pages: [makeFile('waiting.pdf', 'application/pdf')],
+      names: ['waiting.pdf'],
+      addedAt: 200,
+    })
 
-    // Single-page refused paper is named by its file name alone.
-    await user.upload(filesInput, [makeFile('only.jpg', 'image/jpeg')])
-    await user.click(screen.getByRole('button', { name: 'Send' }))
-    const singleAlert = screen.getByRole('alert')
-    expect(singleAlert).toHaveTextContent('only.jpg')
-    expect(singleAlert).not.toHaveTextContent('more')
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((r) => (releaseFirst = r))
+    stubApi((call) => {
+      if (call.path === '/v1/papers/recent') {
+        return {
+          body: [
+            paper({
+              client_id: 'c-recent',
+              title: 'older.pdf',
+              state: 'filed',
+              where: 'Kiran Rao/Insurance',
+            }),
+          ],
+        }
+      }
+      if (call.method === 'POST' && call.path === '/v1/papers') {
+        return firstGate.then(() => ({ status: 503, body: { detail: 'Mac busy.' } }))
+      }
+      return undefined
+    })
 
-    // Adding another paper and removing it keeps the still-waiting paper's refusal.
-    await user.upload(filesInput, [makeFile('other.pdf', 'application/pdf')])
-    await user.click(screen.getByRole('button', { name: 'Remove other.pdf' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('only.jpg')
+    const firstView = render(<AddPage />)
+    expect(await screen.findByText('older.pdf')).toBeInTheDocument()
+    const rows = screen.getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('sending.jpg')
+    expect(rows[0]).toHaveTextContent('Waiting on this phone')
+    expect(rows[1]).toHaveTextContent('waiting.pdf')
+    expect(rows[2]).toHaveTextContent('older.pdf')
 
-    // Removing the refused paper clears its refusal.
-    await user.click(screen.getByRole('button', { name: 'Remove only.jpg' }))
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    let sendingRun!: ReturnType<typeof sendHeld>
+    act(() => {
+      sendingRun = sendHeld()
+    })
+    expect(await screen.findByText('Sending')).toBeInTheDocument()
+    expect(screen.getByText('Waiting on this phone')).toBeInTheDocument()
+    releaseFirst()
+    await act(async () => {
+      await sendingRun
+    })
+    expect(await screen.findAllByText('Waiting on this phone')).toHaveLength(2)
+    firstView.unmount()
+
+    // QuotaExceededError keeps the tray and shows the storage-full sentence.
+    resetHeldStore()
+    const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError')
+    const openSpy = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
+      const request = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          onversionchange: null,
+          close: vi.fn<() => void>(),
+          transaction: () => ({
+            error: quotaError,
+            oncomplete: null,
+            onabort: null,
+            onerror: null,
+            abort: vi.fn<() => void>(),
+            objectStore: () => ({
+              put: () => {
+                throw quotaError
+              },
+            }),
+          }),
+        },
+        onsuccess: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        onupgradeneeded: null as (() => void) | null,
+      }
+      queueMicrotask(() => request.onsuccess?.())
+      return request as unknown as IDBOpenDBRequest
+    })
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = render(<AddPage />)
+    await user.upload(
+      container.querySelector('input[accept="image/*,.heic,.heif"]') as HTMLInputElement,
+      [makeFile('full.jpg', 'image/jpeg')],
+    )
+    await user.click(screen.getAllByRole('button', { name: 'Send' })[0]!)
+    expect(
+      await screen.findByText(
+        "This phone is out of space. The paper wasn't kept; it is still in your Photos or Files.",
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove full.jpg' })).toBeInTheDocument()
+    openSpy.mockRestore()
+    resetHeldStore()
+  })
+
+  test('indexedDB.open rejecting resets holding, keeps the tray, and shows the try-again sentence so Send works again', async () => {
+    let posted = 0
+    let recentReads = 0
+    stubApi((call) => {
+      if (call.path === '/v1/papers/recent') {
+        recentReads += 1
+        return { body: [] }
+      }
+      if (call.method === 'POST' && call.path === '/v1/papers') {
+        posted += 1
+        return { status: 201, body: paper({ title: 'retry.jpg' }) }
+      }
+      return undefined
+    })
+
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = render(<AddPage />)
+    await screen.findByText('Papers you add show here.')
+    resetHeldStore()
+    const openSpy = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
+      const request = {
+        error: new DOMException('IDB blocked', 'UnknownError'),
+        onsuccess: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        onupgradeneeded: null as (() => void) | null,
+      }
+      queueMicrotask(() => request.onerror?.())
+      return request as unknown as IDBOpenDBRequest
+    })
+    await user.upload(
+      container.querySelector('input[accept="image/*,.heic,.heif"]') as HTMLInputElement,
+      [makeFile('retry.jpg', 'image/jpeg')],
+    )
+
+    const sendBtn = screen.getByRole('button', { name: 'Send' })
+    await user.click(sendBtn)
+
+    expect(
+      await screen.findByText('This phone could not keep the paper. Try again.'),
+    ).toBeInTheDocument()
+    expect(sendBtn).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Remove retry.jpg' })).toBeInTheDocument()
+    expect(posted).toBe(0)
+
+    // Next tap on Send works cleanly once IndexedDB is available again.
+    openSpy.mockRestore()
+    await user.click(sendBtn)
+    await vi.waitFor(() => expect(posted).toBe(1))
+    await vi.waitFor(() => expect(recentReads).toBe(2))
+    expect(screen.queryByRole('button', { name: 'Remove retry.jpg' })).not.toBeInTheDocument()
   })
 
   test('choosing A card then A paper shows the pickers again, and CardUpload Close/Done work', async () => {

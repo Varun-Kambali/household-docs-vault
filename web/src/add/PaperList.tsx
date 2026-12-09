@@ -1,13 +1,22 @@
-// Recent papers sent from this device: renders through Region with honest loading, error, empty
-// and full states, showing each paper's title, status icon, and next action button.
+// Recent papers sent from this device: renders held papers on this phone above the Mac's
+// recent list through Region with honest loading, error, empty and full states, and lets the
+// person discard a paper that failed 3 or more times after confirming.
+import { useState } from 'react'
+
 import type { PaperOut } from '../api/types.ts'
 import { Region } from '../app/Region.tsx'
 import { hrefFor } from '../app/route.ts'
+import { Dialog } from '../common/Dialog.tsx'
 import { StatusIcon, type IconName } from '../common/StatusIcon.tsx'
 import { go } from '../home/go.ts'
+import type { HeldPaper } from './heldStore.ts'
+import { discardHeldPaper } from './sender.ts'
+import { paperLabel } from './trayStore.ts'
 import type { PapersState } from './usePapers.ts'
 
 type Tone = 'missing' | 'done' | 'answer' | 'expired'
+
+const STUCK_ATTEMPTS = 3
 
 function describe(paper: PaperOut): { tone: Tone; icon: IconName; text: string } {
   switch (paper.state) {
@@ -33,29 +42,55 @@ function describe(paper: PaperOut): { tone: Tone; icon: IconName; text: string }
 }
 
 export function PaperList({
+  held = [],
+  sendingClientId = null,
   recent,
   state,
   error,
   onUnlock,
 }: {
+  held?: HeldPaper[]
+  sendingClientId?: string | null
   recent: PaperOut[]
   state: PapersState
   error: string | null
   onUnlock: () => void
 }) {
+  const [discarding, setDiscarding] = useState<HeldPaper | null>(null)
+  const [discardBusy, setDiscardBusy] = useState(false)
+  const [discardError, setDiscardError] = useState<string | null>(null)
+
+  const heldIds = new Set(held.map((p) => p.clientId))
+  const macRecent = recent.filter((p) => !heldIds.has(p.client_id))
   const regionState =
-    state === 'loading'
-      ? 'loading'
-      : state === 'error' && recent.length === 0
-        ? 'error'
-        : recent.length === 0
-          ? 'empty'
-          : 'full'
+    held.length > 0
+      ? 'full'
+      : state === 'loading'
+        ? 'loading'
+        : state === 'error' && macRecent.length === 0
+          ? 'error'
+          : macRecent.length === 0
+            ? 'empty'
+            : 'full'
+
+  async function confirmDiscard(): Promise<void> {
+    const target = discarding!
+    setDiscardBusy(true)
+    setDiscardError(null)
+    try {
+      await discardHeldPaper(target.clientId)
+      setDiscarding(null)
+    } catch (reason) {
+      setDiscardError(reason instanceof Error ? reason.message : 'Could not discard.')
+    } finally {
+      setDiscardBusy(false)
+    }
+  }
 
   return (
     <section aria-labelledby="add-recent-title" className="add-recent">
       <h2 id="add-recent-title">Recent</h2>
-      {error !== null && recent.length > 0 && (
+      {error !== null && macRecent.length > 0 && (
         <p className="region-error add-recent-error" role="alert">
           {error}
         </p>
@@ -67,7 +102,45 @@ export function PaperList({
         error={error ?? undefined}
       >
         <ul className="paper-list">
-          {recent.map((paper) => {
+          {held.map((paper) => {
+            const isSending = sendingClientId === paper.clientId
+            const stuck = paper.attempts >= STUCK_ATTEMPTS
+            return (
+              <li
+                key={paper.clientId}
+                className="paper-row"
+                data-state={isSending ? 'sending' : 'held'}
+              >
+                <div className="paper-info">
+                  <span className="paper-title">{paperLabel(paper.pages.map((p) => p.name))}</span>
+                  <span className="paper-status status-missing">
+                    <StatusIcon name="clock" />
+                    <span>{isSending ? 'Sending' : 'Waiting on this phone'}</span>
+                  </span>
+                  {stuck && (
+                    <p className="paper-reason">
+                      Not sent yet: {paper.lastError ?? 'Could not send.'}
+                    </p>
+                  )}
+                </div>
+                {stuck && (
+                  <div className="paper-action">
+                    <button
+                      type="button"
+                      className="b s"
+                      onClick={() => {
+                        setDiscardError(null)
+                        setDiscarding(paper)
+                      }}
+                    >
+                      Discard
+                    </button>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+          {macRecent.map((paper) => {
             const status = describe(paper)
             const docHref =
               paper.state === 'filed' && paper.document_id != null
@@ -111,6 +184,39 @@ export function PaperList({
           })}
         </ul>
       </Region>
+      <Dialog
+        open={discarding !== null}
+        title="Discard this paper?"
+        onClose={() => {
+          if (!discardBusy) setDiscarding(null)
+        }}
+      >
+        <p>It stays in your Photos or Files, but a photo taken here with Take a photo is gone.</p>
+        {discardError !== null && (
+          <p className="region-error" role="alert">
+            {discardError}
+          </p>
+        )}
+        <div className="actions">
+          <button
+            type="button"
+            className="button button-danger"
+            disabled={discardBusy}
+            onClick={() => void confirmDiscard()}
+          >
+            Discard
+          </button>
+          <button
+            type="button"
+            className="button"
+            data-autofocus=""
+            disabled={discardBusy}
+            onClick={() => setDiscarding(null)}
+          >
+            Cancel
+          </button>
+        </div>
+      </Dialog>
     </section>
   )
 }

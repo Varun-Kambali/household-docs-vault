@@ -2,9 +2,10 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { api } from '../api/client.ts'
+import { pickFilesToTray, useTrayState } from '../add/trayStore.ts'
 import type { DeviceOut } from '../api/types.ts'
 import { stubApi } from '../test/api.ts'
-import { registerSignOutCheck, resetSession, useSession } from './useSession.ts'
+import { recheckSession, registerSignOutCheck, resetSession, useSession } from './useSession.ts'
 
 const PASSWORD = 'synthetic-household-password'
 
@@ -118,5 +119,65 @@ describe('useSession', () => {
     const { result } = renderHook(() => useSession())
     await waitFor(() => expect(result.current.kind).toBe('unknown'))
     expect(result.current.needsSignIn).toBe(false)
+  })
+
+  test('recheckSession re-asks only while kind is unknown and not signed out', async () => {
+    let up = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        up
+          ? Promise.resolve(
+              new Response(JSON.stringify({ kind: 'tailnet', device: PHONE }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+            )
+          : Promise.reject(new TypeError('Failed to fetch')),
+      ),
+    )
+    const { result } = renderHook(() => useSession())
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    expect(result.current.kind).toBe('unknown')
+    expect(result.current.needsSignIn).toBe(false)
+
+    up = true
+    act(() => recheckSession())
+    await waitFor(() => expect(result.current.kind).toBe('tailnet'))
+
+    // Once known, recheckSession does not call fetch again.
+    act(() => recheckSession())
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  test('deliberate sign-out clears the tray while a 401 keeps it', async () => {
+    let fail401 = false
+    stubApi((call) => {
+      if (call.method === 'DELETE') return { status: 204 }
+      if (fail401) return SIGN_IN
+      return call.path === '/v1/session' ? { body: { kind: 'tailnet', device: PHONE } } : undefined
+    })
+
+    const { result: session } = renderHook(() => useSession())
+    const { result: tray } = renderHook(() => useTrayState())
+    await waitFor(() => expect(session.current.kind).toBe('tailnet'))
+
+    act(() => {
+      pickFilesToTray([new File(['a'], 'keep.jpg', { type: 'image/jpeg' })])
+    })
+    expect(tray.current.tray).toHaveLength(1)
+
+    // 401 keeps the tray (R53b).
+    fail401 = true
+    await act(async () => {
+      await api('/v1/needs-a-look').catch(() => undefined)
+    })
+    expect(session.current.needsSignIn).toBe(true)
+    expect(tray.current.tray).toHaveLength(1)
+
+    // Deliberate sign-out clears the tray.
+    fail401 = false
+    await act(() => session.current.signOut())
+    expect(tray.current.tray).toEqual([])
   })
 })

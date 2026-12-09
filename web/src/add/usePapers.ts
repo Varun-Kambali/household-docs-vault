@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
 import type { PaperOut } from '../api/types.ts'
+import { onPapersSent } from './sender.ts'
 
 export const POLL_MS = 3000
 
@@ -55,10 +56,12 @@ export function usePapers(): {
 
     read()
     document.addEventListener('visibilitychange', onVisibility)
+    const unsubSent = onPapersSent(refresh)
     return () => {
       controller.abort()
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisibility)
+      unsubSent()
     }
     // `round` only asks for another read.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
