@@ -68,7 +68,7 @@
 /* One raised chip slides to the current row. The rows sit above it (z-raised). It is placed
  * without a slide the first time; data-ready turns the slide on. Only transform and opacity
  * animate (the rows are one size, so the width and height just follow). */
-.chip {
+.side-list .chip {
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
@@ -79,11 +79,11 @@
   pointer-events: none;
 }
 
-.chip[data-shown='true'] {
+.side-list .chip[data-shown='true'] {
   opacity: 1;
 }
 
-.chip[data-ready='true'] {
+.side-list .chip[data-ready='true'] {
   transition:
     transform var(--dur-short) var(--ease),
     opacity var(--dur-micro) var(--ease);
