@@ -69,6 +69,12 @@ export function ask(): void {
   })
 }
 
+export function recheckSession(): void {
+  if (state.kind !== 'unknown' || state.needsSignIn) return
+  asked = false
+  ask()
+}
+
 const signOutChecks = new Set<() => Promise<boolean>>()
 
 // A screen that holds something the person would lose by signing out (papers waiting to be sent,

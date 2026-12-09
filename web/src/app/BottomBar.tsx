@@ -2,6 +2,8 @@
 // Coming up are links; Menu opens the sheet that holds everything else. The place the person is on
 // sits in a soft box with its word in weight 600, and carries aria-current, so the colour is not
 // the only sign. The bar hides while the on-screen keyboard is up.
+import { HeldLine } from '../add/HeldLine.tsx'
+import { heldWaiting } from '../add/heldStore.ts'
 import { go } from '../home/go.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { type Route, hrefFor } from './route.ts'
@@ -15,10 +17,6 @@ const PLACES: Place[] = [
   { label: 'Add', icon: 'plus', route: { name: 'add' }, names: ['add'] },
   { label: 'Coming up', icon: 'cal', route: { name: 'coming' }, names: ['coming'] },
 ]
-
-function waiting(count: number): string {
-  return count === 1 ? '1 paper waiting' : `${count} papers waiting`
-}
 
 export function BottomBar({
   route,
@@ -50,16 +48,12 @@ export function BottomBar({
             href={href}
             data-current={current}
             aria-current={current ? 'page' : undefined}
-            aria-label={count > 0 ? `${place.label}, ${waiting(count)}` : undefined}
+            aria-label={count > 0 ? `${place.label}, ${heldWaiting(count)}` : undefined}
             onClick={go(href)}
           >
             <span className="bar-icon">
               <Icon name={place.icon} />
-              {count > 0 && (
-                <span className="bar-count" aria-hidden="true">
-                  {count}
-                </span>
-              )}
+              {place.label === 'Add' && <HeldLine count={held} />}
             </span>
             <span className="bar-word">{place.label}</span>
           </a>

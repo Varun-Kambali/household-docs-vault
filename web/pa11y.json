@@ -1563,6 +1563,64 @@
         "click element .add-picker:nth-child(3)",
         "wait for element .add-refusals to be visible"
       ]
+    },
+    {
+      "url": "http://phone.localhost:4173/__scenario/addheld?to=%2Fadd&view=phone&screen=phone-add-held-360",
+      "viewport": {
+        "width": 360,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .mac-away to be visible",
+        "wait for element .bar-count to be visible",
+        "wait for element .paper-row[data-state=held] to be visible"
+      ]
+    },
+    {
+      "url": "http://phone.localhost:4173/__scenario/addheld?to=%2Fadd&view=phone&screen=phone-add-held-393",
+      "viewport": {
+        "width": 393,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .mac-away to be visible",
+        "wait for element .bar-count to be visible",
+        "wait for element .paper-row[data-state=held] to be visible"
+      ]
+    },
+    {
+      "url": "http://phone.localhost:4173/__scenario/addsending?to=%2Fadd&view=phone&screen=phone-add-sending-360",
+      "viewport": {
+        "width": 360,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .mac-away .button to be visible",
+        "wait for element .paper-row[data-state=held] to be visible",
+        "click element .mac-away .button",
+        "wait for element .paper-row[data-state=sending] to be visible"
+      ]
+    },
+    {
+      "url": "http://phone.localhost:4173/__scenario/addsending?to=%2Fadd&view=phone&screen=phone-add-sending-393",
+      "viewport": {
+        "width": 393,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .mac-away .button to be visible",
+        "wait for element .paper-row[data-state=held] to be visible",
+        "click element .mac-away .button",
+        "wait for element .paper-row[data-state=sending] to be visible"
+      ]
     }
   ]
 }

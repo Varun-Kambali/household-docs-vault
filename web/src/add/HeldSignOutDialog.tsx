@@ -1,0 +1,130 @@
+// Prompts when signing out while papers are still waiting on this phone (registerSignOutCheck):
+// Send first (runs the sender, then signs out), Discard (drops them, then signs out), or Cancel.
+import { useEffect, useRef, useState } from 'react'
+
+import { registerSignOutCheck } from '../app/useSession.ts'
+import { Dialog } from '../common/Dialog.tsx'
+import { dropPaper, heldPapers } from './heldStore.ts'
+import { sendHeld } from './sender.ts'
+
+type PromptState = {
+  count: number
+  busy: boolean
+  error: string | null
+}
+
+export function HeldSignOutDialog() {
+  const [prompt, setPrompt] = useState<PromptState | null>(null)
+  const resolver = useRef<((proceed: boolean) => void) | null>(null)
+
+  function settle(proceed: boolean): void {
+    const resolve = resolver.current
+    resolver.current = null
+    setPrompt(null)
+    resolve?.(proceed)
+  }
+
+  useEffect(() => {
+    const unregister = registerSignOutCheck(async () => {
+      const waiting = await heldPapers()
+      if (waiting.length === 0) return true
+      return new Promise<boolean>((resolve) => {
+        resolver.current = resolve
+        setPrompt({ count: waiting.length, busy: false, error: null })
+      })
+    })
+    return () => {
+      unregister()
+      const resolve = resolver.current
+      resolver.current = null
+      resolve?.(false)
+    }
+  }, [])
+
+  async function handleSendFirst(): Promise<void> {
+    setPrompt({ count: prompt!.count, busy: true, error: null })
+    const result = await sendHeld()
+    if (result.stopped === 'sign-in') {
+      settle(false)
+      return
+    }
+    const remaining = await heldPapers()
+    if (remaining.length === 0) {
+      settle(true)
+      return
+    }
+    setPrompt({
+      count: remaining.length,
+      busy: false,
+      error: remaining[0]!.lastError ?? 'Could not reach the Mac. Nothing was signed out.',
+    })
+  }
+
+  async function handleDiscard(): Promise<void> {
+    setPrompt({ count: prompt!.count, busy: true, error: null })
+    const waiting = await heldPapers()
+    for (const paper of waiting) {
+      await dropPaper(paper.clientId)
+    }
+    settle(true)
+  }
+
+  const title =
+    prompt === null
+      ? ''
+      : prompt.count === 1
+        ? '1 paper waiting on this phone'
+        : `${prompt.count} papers waiting on this phone`
+
+  return (
+    <Dialog
+      open={prompt !== null}
+      title={title}
+      onClose={() => {
+        if (!prompt?.busy) settle(false)
+      }}
+    >
+      {prompt !== null && (
+        <>
+          <p>
+            {prompt.count === 1
+              ? 'Send it before signing out, or discard it from this phone.'
+              : 'Send them before signing out, or discard them from this phone.'}
+          </p>
+          {prompt.error !== null && (
+            <p className="region-error" role="alert">
+              {prompt.error}
+            </p>
+          )}
+          <div className="actions">
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={prompt.busy}
+              onClick={() => void handleSendFirst()}
+            >
+              Send first
+            </button>
+            <button
+              type="button"
+              className="button button-danger"
+              disabled={prompt.busy}
+              onClick={() => void handleDiscard()}
+            >
+              Discard
+            </button>
+            <button
+              type="button"
+              className="button"
+              data-autofocus=""
+              disabled={prompt.busy}
+              onClick={() => settle(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </>
+      )}
+    </Dialog>
+  )
+}

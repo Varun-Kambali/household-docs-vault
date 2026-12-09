@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { api } from '../api/client.ts'
 import type { DeviceOut } from '../api/types.ts'
 import { stubApi } from '../test/api.ts'
-import { registerSignOutCheck, resetSession, useSession } from './useSession.ts'
+import { recheckSession, registerSignOutCheck, resetSession, useSession } from './useSession.ts'
 
 const PASSWORD = 'synthetic-household-password'
 
@@ -118,5 +118,34 @@ describe('useSession', () => {
     const { result } = renderHook(() => useSession())
     await waitFor(() => expect(result.current.kind).toBe('unknown'))
     expect(result.current.needsSignIn).toBe(false)
+  })
+
+  test('recheckSession re-asks only while kind is unknown and not signed out', async () => {
+    let up = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        up
+          ? Promise.resolve(
+              new Response(JSON.stringify({ kind: 'tailnet', device: PHONE }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+            )
+          : Promise.reject(new TypeError('Failed to fetch')),
+      ),
+    )
+    const { result } = renderHook(() => useSession())
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    expect(result.current.kind).toBe('unknown')
+    expect(result.current.needsSignIn).toBe(false)
+
+    up = true
+    act(() => recheckSession())
+    await waitFor(() => expect(result.current.kind).toBe('tailnet'))
+
+    // Once known, recheckSession does not call fetch again.
+    act(() => recheckSession())
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 })

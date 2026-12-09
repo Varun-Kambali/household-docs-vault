@@ -1,10 +1,12 @@
-// Recent papers sent from this device: renders through Region with honest loading, error, empty
-// and full states, showing each paper's title, status icon, and next action button.
+// Recent papers sent from this device: renders held papers on this phone above the Mac's
+// recent list through Region with honest loading, error, empty and full states.
 import type { PaperOut } from '../api/types.ts'
 import { Region } from '../app/Region.tsx'
 import { hrefFor } from '../app/route.ts'
 import { StatusIcon, type IconName } from '../common/StatusIcon.tsx'
 import { go } from '../home/go.ts'
+import type { HeldPaper } from './heldStore.ts'
+import { paperLabel } from './trayStore.ts'
 import type { PapersState } from './usePapers.ts'
 
 type Tone = 'missing' | 'done' | 'answer' | 'expired'
@@ -33,29 +35,37 @@ function describe(paper: PaperOut): { tone: Tone; icon: IconName; text: string }
 }
 
 export function PaperList({
+  held = [],
+  sendingClientId = null,
   recent,
   state,
   error,
   onUnlock,
 }: {
+  held?: HeldPaper[]
+  sendingClientId?: string | null
   recent: PaperOut[]
   state: PapersState
   error: string | null
   onUnlock: () => void
 }) {
+  const heldIds = new Set(held.map((p) => p.clientId))
+  const macRecent = recent.filter((p) => !heldIds.has(p.client_id))
   const regionState =
-    state === 'loading'
-      ? 'loading'
-      : state === 'error' && recent.length === 0
-        ? 'error'
-        : recent.length === 0
-          ? 'empty'
-          : 'full'
+    held.length > 0
+      ? 'full'
+      : state === 'loading'
+        ? 'loading'
+        : state === 'error' && macRecent.length === 0
+          ? 'error'
+          : macRecent.length === 0
+            ? 'empty'
+            : 'full'
 
   return (
     <section aria-labelledby="add-recent-title" className="add-recent">
       <h2 id="add-recent-title">Recent</h2>
-      {error !== null && recent.length > 0 && (
+      {error !== null && macRecent.length > 0 && (
         <p className="region-error add-recent-error" role="alert">
           {error}
         </p>
@@ -67,7 +77,25 @@ export function PaperList({
         error={error ?? undefined}
       >
         <ul className="paper-list">
-          {recent.map((paper) => {
+          {held.map((paper) => {
+            const isSending = sendingClientId === paper.clientId
+            return (
+              <li
+                key={paper.clientId}
+                className="paper-row"
+                data-state={isSending ? 'sending' : 'held'}
+              >
+                <div className="paper-info">
+                  <span className="paper-title">{paperLabel(paper.names)}</span>
+                  <span className="paper-status status-missing">
+                    <StatusIcon name="clock" />
+                    <span>{isSending ? 'Sending' : 'Waiting on this phone'}</span>
+                  </span>
+                </div>
+              </li>
+            )
+          })}
+          {macRecent.map((paper) => {
             const status = describe(paper)
             const docHref =
               paper.state === 'filed' && paper.document_id != null
