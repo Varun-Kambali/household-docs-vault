@@ -3,9 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { Icon } from '../app/icons.tsx'
-import { fileKindOf, type PlannedPaper, type RefusedPick } from './pick.ts'
-
-export type TrayEntry = { id: string; file: File }
+import { fileKindOf, type RefusedPick, type TrayPaper } from './pick.ts'
 
 function PhotoThumb({ file }: { file: File }) {
   const imgRef = useRef<HTMLImageElement>(null)
@@ -32,11 +30,11 @@ function PhotoThumb({ file }: { file: File }) {
   )
 }
 
-function countLabel(papers: PlannedPaper[]): string {
+function countLabel(papers: TrayPaper[]): string {
   if (papers.length === 1) {
     const only = papers[0]!
     if (only.kind === 'photos') {
-      const n = only.pages.length
+      const n = only.entries.length
       return n === 1 ? '1 page, one paper' : `${n} pages, one paper`
     }
     return '1 paper'
@@ -45,20 +43,19 @@ function countLabel(papers: PlannedPaper[]): string {
 }
 
 export function PageStrip({
-  entries,
   papers,
   refused,
   sending,
   onRemove,
   onSend,
 }: {
-  entries: TrayEntry[]
-  papers: PlannedPaper[]
+  papers: TrayPaper[]
   refused: RefusedPick[]
   sending: boolean
   onRemove: (id: string) => void
   onSend: () => void
 }) {
+  const entries = papers.flatMap((paper) => paper.entries)
   return (
     <>
       {entries.length > 0 && (
@@ -105,13 +102,15 @@ export function PageStrip({
         </div>
       )}
       {refused.length > 0 && (
-        <ul className="add-refusals" role="alert">
-          {refused.map((item, idx) => (
-            <li key={`${item.name}-${idx}`} className="add-refusal">
-              <span className="add-refusal-name">{item.name}</span> {item.reason}
-            </li>
-          ))}
-        </ul>
+        <div className="add-refusals region-error" role="alert">
+          <ul>
+            {refused.map((item, idx) => (
+              <li key={`${item.name}-${idx}`} className="add-refusal">
+                <span className="add-refusal-name">{item.name}</span> {item.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </>
   )

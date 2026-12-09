@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { planPapers } from './pick.ts'
+import { addFilesToTray, planPapers, removeEntryFromTray } from './pick.ts'
 
 const MB = 1024 * 1024
 
@@ -94,5 +94,41 @@ describe('planPapers', () => {
     expect(result.refused).toEqual([
       { name: 'big5.jpg', reason: 'That paper is too large. Papers can be up to 100 MB.' },
     ])
+  })
+})
+
+describe('tray client ids', () => {
+  test('PDF ids stay fixed, untried photo id renews on change, and tried papers stay fixed', () => {
+    const pdf1 = makeFile('one.pdf', 'application/pdf')
+    const p1 = makeFile('p1.jpg', 'image/jpeg')
+    const p2 = makeFile('p2.jpg', 'image/jpeg')
+    const p3 = makeFile('p3.jpg', 'image/jpeg')
+
+    const first = addFilesToTray([], [pdf1, p1])
+    expect(first.tray).toHaveLength(2)
+    const pdfId = first.tray[0]!.clientId
+    const photoIdBefore = first.tray[1]!.clientId
+
+    // Adding another photo renews the untried photo paper's id while keeping the PDF id.
+    const second = addFilesToTray(first.tray, [p2])
+    expect(second.tray).toHaveLength(2)
+    expect(second.tray[0]!.clientId).toBe(pdfId)
+    expect(second.tray[1]!.clientId).not.toBe(photoIdBefore)
+    const triedPhotoId = second.tray[1]!.clientId
+
+    // Once Send is tried for the photo paper, its id and pages stay fixed when new photos arrive.
+    const markedTried = second.tray.map((p) => (p.kind === 'photos' ? { ...p, tried: true } : p))
+    const third = addFilesToTray(markedTried, [p3])
+    expect(third.tray).toHaveLength(3)
+    expect(third.tray[1]!.clientId).toBe(triedPhotoId)
+    expect(third.tray[1]!.entries.map((e) => e.file)).toEqual([p1, p2])
+    expect(third.tray[2]!.entries.map((e) => e.file)).toEqual([p3])
+
+    // Removing a page from the tried photo paper starts a new untried paper with a new id.
+    const removed = removeEntryFromTray(third.tray, third.tray[1]!.entries[0]!.id)
+    expect(removed.changedClientIds.has(triedPhotoId)).toBe(true)
+    expect(removed.tray[1]!.clientId).not.toBe(triedPhotoId)
+    expect(removed.tray[1]!.tried).toBe(false)
+    expect(removed.tray[1]!.entries.map((e) => e.file)).toEqual([p2])
   })
 })

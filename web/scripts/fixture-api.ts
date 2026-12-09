@@ -110,6 +110,7 @@ type Scenario =
   | 'phoneoffline'
   | 'updateready'
   | 'addrecent'
+  | 'addrefused'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -136,6 +137,7 @@ const SCENARIOS: Scenario[] = [
   'phoneoffline',
   'updateready',
   'addrecent',
+  'addrefused',
 ]
 // Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
 type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
@@ -315,6 +317,19 @@ const STUBS: Record<string, string> = {
     configurable: true,
     get: () => ({ controller: {}, register: async () => registration, addEventListener() {}, removeEventListener() {} }),
   })
+})()`,
+  refused: `(() => {
+  const orig = HTMLInputElement.prototype.click
+  HTMLInputElement.prototype.click = function () {
+    if (this.type === 'file') {
+      const dt = new DataTransfer()
+      dt.items.add(new File(['fake'], 'notes.docx', { type: 'text/plain' }))
+      this.files = dt.files
+      this.dispatchEvent(new Event('change', { bubbles: true }))
+      return
+    }
+    return orig.call(this)
+  }
 })()`,
 }
 
@@ -642,7 +657,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         'Cache-Control': 'no-cache',
       })
     }
-    const stub = /^\/__stub\/(offline|update)\.js$/.exec(pathname)?.[1]
+    const stub = /^\/__stub\/(offline|update|refused)\.js$/.exec(pathname)?.[1]
     if (stub !== undefined)
       return send(response, 200, TYPES['.js']!, STUBS[stub]!, { 'Content-Security-Policy': CSP })
     if (pathname === '/healthz') {
@@ -806,6 +821,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       return json(response, 200, list)
     }
     if (pathname === '/v1/papers/recent' && request.method === 'GET') {
+      if (scenario === 'down') return send(response, 500, TYPES['.json']!, refusal)
       if (scenario === 'addrecent' && papers.length === 0) {
         return json(response, 200, addRecentFixture)
       }
@@ -946,7 +962,13 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     if (stoppedFor(request)) return send(response, 502, 'text/plain', 'Bad Gateway')
     let page = await readFile(path.join(DIST, 'index.html'), 'utf8')
     const stubbed =
-      scenario === 'phoneoffline' ? 'offline' : scenario === 'updateready' ? 'update' : null
+      scenario === 'phoneoffline'
+        ? 'offline'
+        : scenario === 'updateready'
+          ? 'update'
+          : scenario === 'addrefused'
+            ? 'refused'
+            : null
     // The stub runs before the app's own module script, so the app starts in that state.
     if (stubbed !== null) {
       const tag = `<script src="/__stub/${stubbed}.js"></script>`

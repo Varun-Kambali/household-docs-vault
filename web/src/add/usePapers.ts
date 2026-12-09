@@ -1,15 +1,25 @@
-// Reads the device's recent papers from /v1/papers/recent and polls every 3 s while any paper
-// is still reading, stopping when none is, while the page is hidden, or on unmount.
-import { useCallback, useEffect, useState } from 'react'
+// Reads the device's recent papers from /v1/papers/recent with honest loading/error/ready
+// states, keeps the last list shown on error, and polls every 3 s while any paper is reading.
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
 import type { PaperOut } from '../api/types.ts'
 
 export const POLL_MS = 3000
 
-export function usePapers(): { recent: PaperOut[]; refresh(): void } {
+export type PapersState = 'loading' | 'error' | 'ready'
+
+export function usePapers(): {
+  recent: PaperOut[]
+  state: PapersState
+  error: string | null
+  refresh(): void
+} {
   const [recent, setRecent] = useState<PaperOut[]>([])
+  const [state, setState] = useState<PapersState>('loading')
+  const [error, setError] = useState<string | null>(null)
   const [round, setRound] = useState(0)
+  const lastList = useRef<PaperOut[]>([])
   const refresh = useCallback(() => setRound((n) => n + 1), [])
 
   useEffect(() => {
@@ -20,12 +30,21 @@ export function usePapers(): { recent: PaperOut[]; refresh(): void } {
       clearTimeout(timer)
       api<PaperOut[]>('/v1/papers/recent', { signal: controller.signal })
         .then((list) => {
+          lastList.current = list
           setRecent(list)
-          const anyReading = list.some((paper) => paper.state === 'reading')
-          if (anyReading && !document.hidden) timer = setTimeout(read, POLL_MS)
+          setState('ready')
+          setError(null)
+          if (list.some((paper) => paper.state === 'reading') && !document.hidden) {
+            timer = setTimeout(read, POLL_MS)
+          }
         })
-        .catch((error: unknown) => {
-          if (isAbort(error)) return
+        .catch((reason: unknown) => {
+          if (isAbort(reason)) return
+          setError((reason as Error).message)
+          setState('error')
+          if (lastList.current.some((paper) => paper.state === 'reading') && !document.hidden) {
+            timer = setTimeout(read, POLL_MS)
+          }
         })
     }
 
@@ -45,5 +64,5 @@ export function usePapers(): { recent: PaperOut[]; refresh(): void } {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [round, refresh])
 
-  return { recent, refresh }
+  return { recent, state, error, refresh }
 }

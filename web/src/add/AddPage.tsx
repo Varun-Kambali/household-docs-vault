@@ -1,69 +1,91 @@
 // The Add screen: choose A paper or A card, take or pick pages into one tray, send each paper
-// to the Mac, and watch the recent list as it files.
-import { useCallback, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
+// to the Mac with stable client ids across retries, and watch the recent list as it files.
+import { useCallback, useId, useRef, useState, type ChangeEvent } from 'react'
 
 import { Icon } from '../app/icons.tsx'
 import { useReach } from '../app/reach.ts'
 import { CardUpload } from '../inbox/CardUpload.tsx'
 import { SecretsDialog } from '../inbox/SecretsDialog.tsx'
-import { PageStrip, type TrayEntry } from './PageStrip.tsx'
+import { PageStrip } from './PageStrip.tsx'
 import { PaperList } from './PaperList.tsx'
-import { planPapers, type RefusedPick } from './pick.ts'
+import { addFilesToTray, removeEntryFromTray, type RefusedPick, type TrayPaper } from './pick.ts'
 import { sendPaper } from './send.ts'
 import { usePapers } from './usePapers.ts'
 
+function paperLabel(files: File[]): string {
+  const first = files[0]?.name ?? 'paper'
+  const rest = files.length - 1
+  return rest > 0 ? `${first} and ${rest} more` : first
+}
+
 export function AddPage({ onChanged }: { onChanged?: () => void }) {
-  const { recent, refresh } = usePapers()
+  const { recent, state, error, refresh } = usePapers()
   const { reach } = useReach()
   const [mode, setMode] = useState<'paper' | 'card'>('paper')
-  const [entries, setEntries] = useState<TrayEntry[]>([])
+  const [prevReach, setPrevReach] = useState(reach)
+  const [papers, setPapers] = useState<TrayPaper[]>([])
   const [refused, setRefused] = useState<RefusedPick[]>([])
   const [sending, setSending] = useState(false)
   const [unlockOpen, setUnlockOpen] = useState(false)
   const groupName = useId()
 
+  if (reach !== prevReach) {
+    setPrevReach(reach)
+    // Leaving 'ok' while A card is open drops back to A paper so the dialog never pops back open
+    // on its own when the Mac returns.
+    if (prevReach === 'ok' && reach !== 'ok' && mode === 'card') setMode('paper')
+  }
+
   const takeRef = useRef<HTMLInputElement>(null)
   const photosRef = useRef<HTMLInputElement>(null)
   const filesRef = useRef<HTMLInputElement>(null)
-
-  const planned = useMemo(() => planPapers(entries.map((e) => e.file)), [entries])
 
   const handlePick = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
       const added = Array.from(event.target.files ?? [])
       event.target.value = ''
       if (added.length === 0) return
-      const addedEntries: TrayEntry[] = added.map((file) => ({ id: crypto.randomUUID(), file }))
-      const combined = [...entries, ...addedEntries]
-      const next = planPapers(combined.map((e) => e.file))
-      const keptFiles = new Set(next.papers.flatMap((p) => p.pages))
-      setEntries(combined.filter((e) => keptFiles.has(e.file)))
-      setRefused(next.refused)
+      const next = addFilesToTray(papers, added)
+      setPapers(next.tray)
+      // Drop earlier pick-time refusals, keep server refusals for papers still waiting in the tray.
+      setRefused((prev) => [...prev.filter((r) => r.paperClientId !== undefined), ...next.refused])
     },
-    [entries],
+    [papers],
   )
 
-  const handleRemove = useCallback((id: string) => {
-    setEntries((prev) => prev.filter((e) => e.id !== id))
-    setRefused([])
-  }, [])
+  const handleRemove = useCallback(
+    (entryId: string) => {
+      const next = removeEntryFromTray(papers, entryId)
+      setPapers(next.tray)
+      setRefused((prev) =>
+        prev.filter(
+          (r) => r.paperClientId !== undefined && !next.changedClientIds.has(r.paperClientId),
+        ),
+      )
+    },
+    [papers],
+  )
 
   const handleSend = useCallback(async () => {
-    if (sending || planned.papers.length === 0) return
+    if (sending || papers.length === 0) return
     setSending(true)
     setRefused([])
     const failures: RefusedPick[] = []
     let sentAny = false
-    for (const paper of planned.papers) {
+    for (const paper of papers) {
+      setPapers((prev) =>
+        prev.map((p) => (p.clientId === paper.clientId ? { ...p, tried: true } : p)),
+      )
+      const files = paper.entries.map((e) => e.file)
       try {
-        await sendPaper(paper)
+        await sendPaper({ clientId: paper.clientId, pages: files, kind: paper.kind })
         sentAny = true
-        const sentFiles = new Set(paper.pages)
-        setEntries((prev) => prev.filter((e) => !sentFiles.has(e.file)))
+        setPapers((prev) => prev.filter((p) => p.clientId !== paper.clientId))
       } catch (reason) {
         failures.push({
-          name: paper.pages.map((f) => f.name).join(', '),
+          name: paperLabel(files),
           reason: (reason as Error).message,
+          paperClientId: paper.clientId,
         })
       }
     }
@@ -73,7 +95,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
       refresh()
       onChanged?.()
     }
-  }, [sending, planned.papers, refresh, onChanged])
+  }, [sending, papers, refresh, onChanged])
 
   return (
     <div className="add-page">
@@ -147,7 +169,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
               type="file"
               accept="image/*"
               capture="environment"
-              aria-label="Take a photo"
+              aria-hidden="true"
               className="visually-hidden"
               tabIndex={-1}
               onChange={handlePick}
@@ -157,7 +179,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
               type="file"
               accept="image/*,.heic,.heif"
               multiple
-              aria-label="Photos"
+              aria-hidden="true"
               className="visually-hidden"
               tabIndex={-1}
               onChange={handlePick}
@@ -167,7 +189,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
               type="file"
               accept="application/pdf,image/*,.heic,.heif"
               multiple
-              aria-label="Files"
+              aria-hidden="true"
               className="visually-hidden"
               tabIndex={-1}
               onChange={handlePick}
@@ -175,8 +197,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
           </div>
 
           <PageStrip
-            entries={entries}
-            papers={planned.papers}
+            papers={papers}
             refused={refused}
             sending={sending}
             onRemove={handleRemove}
@@ -185,7 +206,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
         </>
       )}
 
-      <PaperList recent={recent} onUnlock={() => setUnlockOpen(true)} />
+      <PaperList recent={recent} state={state} error={error} onUnlock={() => setUnlockOpen(true)} />
 
       <CardUpload
         open={mode === 'card' && reach === 'ok'}

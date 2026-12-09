@@ -1040,14 +1040,69 @@ def test_paper_title_starts_as_filename_and_becomes_document_title(
     s.worker.drain()
 
     (doc,) = s.store.documents_of_type(DocType.tax_invoice)
-    assert doc.description
+    assert " - " in doc.description
+    expected = doc.description.replace(" - ", ", ")
     by_id = dev.get(f"/v1/papers?ids={cid}").json()[0]
     assert by_id["state"] == "filed"
-    assert by_id["title"] == doc.description
+    assert by_id["title"] == expected
     recent = dev.get("/v1/papers/recent").json()[0]
     assert recent["state"] == "filed"
-    assert recent["title"] == doc.description
+    assert recent["title"] == expected
     resent_filed = _post_paper(dev, cid, [("bill-front.jpg", invoice.data)])
     assert resent_filed.status_code == 200
     assert resent_filed.json()["state"] == "filed"
-    assert resent_filed.json()["title"] == doc.description
+    assert resent_filed.json()["title"] == expected
+
+
+def test_paper_title_formats_filed_description_and_falls_back_for_generic_document(
+    make_pipeline: Callable[..., AppState],
+) -> None:
+    from uuid import UUID
+
+    from tests.conftest import row as make_doc
+
+    s = make_pipeline()
+    app = create_app(s, start_worker=False)
+    dev = _phone(app)
+
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    cid_policy = str(uuid4())
+    r1 = _post_paper(dev, cid_policy, [("accident.jpg", invoice.data)])
+    assert r1.status_code == 201
+    item1 = r1.json()["item_id"]
+    policy_doc = make_doc(
+        "doc-acc",
+        item_id=item1,
+        doc_type=DocType.accident_policy,
+        description="Accident policy - Western Ghats Life Assurance Limited",
+        rel_path="Kiran Rao/Insurance/accident.pdf",
+    )
+    s.store.add_document(policy_doc, [("p3", "owner")], [])
+    s.store.update_item(item1, state="filed", document_id=policy_doc.id)
+
+    cid_generic = str(uuid4())
+    other = fileable(DocType.warranty_card, variant="photo")
+    r2 = _post_paper(dev, cid_generic, [("scan.jpg", other.data)])
+    assert r2.status_code == 201
+    item2 = r2.json()["item_id"]
+    generic_doc = make_doc(
+        "doc-gen",
+        item_id=item2,
+        doc_type=DocType.other,
+        description="Document",
+        rel_path="Kiran Rao/Other/scan.pdf",
+    )
+    s.store.add_document(generic_doc, [("p3", "owner")], [])
+    s.store.update_item(item2, state="filed", document_id=generic_doc.id)
+
+    statuses = {
+        p["client_id"]: p for p in dev.get(f"/v1/papers?ids={cid_policy},{cid_generic}").json()
+    }
+    assert statuses[cid_policy]["title"] == "Accident policy, Western Ghats Life Assurance Limited"
+    assert statuses[cid_generic]["title"] == "scan.jpg"
+    assert s.papers.status([UUID(cid_policy)])[0].title == (
+        "Accident policy, Western Ghats Life Assurance Limited"
+    )
+    assert (
+        s.papers.receive(UUID(cid_generic), [("scan.jpg", other.data)], "dev").title == "scan.jpg"
+    )

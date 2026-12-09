@@ -1471,6 +1471,20 @@
       ]
     },
     {
+      "url": "http://127.0.0.1:4173/__scenario/addrefused?to=%2Fadd&view=phone&screen=phone-add-refused-360",
+      "viewport": {
+        "width": 360,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .add-recent .region-empty to be visible",
+        "click element .add-picker:nth-child(3)",
+        "wait for element .add-refusals to be visible"
+      ]
+    },
+    {
       "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=phone-bar-393",
       "viewport": {
         "width": 393,
@@ -1534,6 +1548,20 @@
         "wait for element #main h1 to be visible",
         "wait for element .bottom-bar a[aria-current=page] to be visible",
         "wait for element .paper-row to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/addrefused?to=%2Fadd&view=phone&screen=phone-add-refused-393",
+      "viewport": {
+        "width": 393,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .add-recent .region-empty to be visible",
+        "click element .add-picker:nth-child(3)",
+        "wait for element .add-refusals to be visible"
       ]
     }
   ]

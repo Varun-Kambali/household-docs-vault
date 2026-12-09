@@ -19,7 +19,6 @@ from household_vault.intake.papers import (
     TOO_LARGE,
     TOO_MANY_PAGES,
     PaperError,
-    PaperState,
     PaperStatus,
 )
 
@@ -32,23 +31,12 @@ def _detail(status: int, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"detail": message})
 
 
-def _paper_title(state: AppState, item_id: int, paper_state: PaperState, doc_id: str | None) -> str:
-    item = state.store.item(item_id)
-    if paper_state == "filed":
-        resolved_doc_id = doc_id or item.document_id
-        if resolved_doc_id is not None:
-            doc = state.store.document(resolved_doc_id)
-            if doc is not None:
-                return doc.description
-    return item.original_name
-
-
-def _status_out(state: AppState, status: PaperStatus) -> PaperOut:
+def _status_out(status: PaperStatus) -> PaperOut:
     return PaperOut(
         client_id=status.client_id,
         item_id=status.item_id,
         state=status.state,
-        title=_paper_title(state, status.item_id, status.state, status.document_id),
+        title=status.title,
         document_id=status.document_id,
         where=status.where,
         reason=status.reason,
@@ -105,7 +93,7 @@ def add_paper_routes(app: FastAPI, state: AppState) -> None:
                 client_id=receipt.client_id,
                 item_id=receipt.item_id,
                 state=receipt.state,
-                title=_paper_title(state, receipt.item_id, receipt.state, None),
+                title=receipt.title,
             )
         finally:
             await form.close()
@@ -121,11 +109,11 @@ def add_paper_routes(app: FastAPI, state: AppState) -> None:
                 parsed.append(UUID(part))
             except ValueError:
                 return _detail(400, "A valid paper id is required.")
-        return [_status_out(state, s) for s in state.papers.status(parsed)]
+        return [_status_out(s) for s in state.papers.status(parsed)]
 
     @app.get("/v1/papers/recent", response_model=list[PaperOut])
     def recent_papers(request: Request) -> list[PaperOut] | Response:
         device_id = getattr(request.state, "device_id", "")
         if not device_id:
             return _detail(401, "Sign in to use Arca.")
-        return [_status_out(state, s) for s in state.papers.recent(device_id, limit=20)]
+        return [_status_out(s) for s in state.papers.recent(device_id, limit=20)]

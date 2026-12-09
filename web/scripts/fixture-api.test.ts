@@ -608,6 +608,10 @@ describe('the fixture API', () => {
         'waiting-secrets',
         'not-read',
       ])
+
+      await fetch(`${base}/__scenario/addrefused?to=/add`, { redirect: 'manual' })
+      expect(await (await fetch(`${base}/add`)).text()).toContain('/__stub/refused.js')
+      expect(await (await fetch(`${base}/__stub/refused.js`)).text()).toContain('notes.docx')
     } finally {
       vi.useRealTimers()
     }

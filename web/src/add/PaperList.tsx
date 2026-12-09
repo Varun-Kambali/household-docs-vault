@@ -1,9 +1,11 @@
-// Recent papers sent from this device: each row shows the paper's title, its state with a status
-// icon, and the one next action when it has one (Open, Answer, or Unlock).
+// Recent papers sent from this device: renders through Region with honest loading, error, empty
+// and full states, showing each paper's title, status icon, and next action button.
 import type { PaperOut } from '../api/types.ts'
+import { Region } from '../app/Region.tsx'
 import { hrefFor } from '../app/route.ts'
 import { StatusIcon, type IconName } from '../common/StatusIcon.tsx'
 import { go } from '../home/go.ts'
+import type { PapersState } from './usePapers.ts'
 
 type Tone = 'missing' | 'done' | 'answer' | 'expired'
 
@@ -30,13 +32,40 @@ function describe(paper: PaperOut): { tone: Tone; icon: IconName; text: string }
   }
 }
 
-export function PaperList({ recent, onUnlock }: { recent: PaperOut[]; onUnlock: () => void }) {
+export function PaperList({
+  recent,
+  state,
+  error,
+  onUnlock,
+}: {
+  recent: PaperOut[]
+  state: PapersState
+  error: string | null
+  onUnlock: () => void
+}) {
+  const regionState =
+    state === 'loading'
+      ? 'loading'
+      : state === 'error' && recent.length === 0
+        ? 'error'
+        : recent.length === 0
+          ? 'empty'
+          : 'full'
+
   return (
     <section aria-labelledby="add-recent-title" className="add-recent">
       <h2 id="add-recent-title">Recent</h2>
-      {recent.length === 0 ? (
-        <p className="region-empty">Papers you add show here.</p>
-      ) : (
+      {error !== null && recent.length > 0 && (
+        <p className="region-error add-recent-error" role="alert">
+          {error}
+        </p>
+      )}
+      <Region
+        state={regionState}
+        what="recent papers"
+        empty="Papers you add show here."
+        error={error ?? undefined}
+      >
         <ul className="paper-list">
           {recent.map((paper) => {
             const status = describe(paper)
@@ -59,17 +88,17 @@ export function PaperList({ recent, onUnlock }: { recent: PaperOut[]; onUnlock: 
                 </div>
                 <div className="paper-action">
                   {docHref !== null && (
-                    <a className="link-button" href={docHref} onClick={go(docHref)}>
+                    <a className="b s" href={docHref} onClick={go(docHref)}>
                       Open
                     </a>
                   )}
                   {answerHref !== null && (
-                    <a className="link-button" href={answerHref} onClick={go(answerHref)}>
+                    <a className="b s" href={answerHref} onClick={go(answerHref)}>
                       Answer
                     </a>
                   )}
                   {paper.state === 'waiting-secrets' && (
-                    <button type="button" className="link-button" onClick={onUnlock}>
+                    <button type="button" className="b s" onClick={onUnlock}>
                       Unlock
                     </button>
                   )}
@@ -78,7 +107,7 @@ export function PaperList({ recent, onUnlock }: { recent: PaperOut[]; onUnlock: 
             )
           })}
         </ul>
-      )}
+      </Region>
     </section>
   )
 }

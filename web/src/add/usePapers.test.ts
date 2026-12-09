@@ -43,11 +43,15 @@ describe('usePapers', () => {
     }))
 
     const { result } = renderHook(() => usePapers())
+    expect(result.current.state).toBe('loading')
+    expect(result.current.error).toBeNull()
     await act(async () => {
       await Promise.resolve()
     })
     expect(calls).toHaveLength(1)
     expect(calls[0]!.path).toBe('/v1/papers/recent')
+    expect(result.current.state).toBe('ready')
+    expect(result.current.error).toBeNull()
     expect(result.current.recent[0]?.state).toBe('reading')
 
     await act(async () => {
@@ -123,5 +127,38 @@ describe('usePapers', () => {
       await vi.advanceTimersByTimeAsync(9000)
     })
     expect(calls).toHaveLength(2)
+  })
+
+  test('keeps the last list and continues polling on error while any paper is reading', async () => {
+    let fail = false
+    const { calls } = stubApi(() => {
+      if (fail) return { status: 500, body: { detail: 'This could not be read.' } }
+      return { body: [paper({ state: 'reading', title: 'still-reading.jpg' })] }
+    })
+
+    const { result } = renderHook(() => usePapers())
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(result.current.state).toBe('ready')
+    expect(result.current.recent).toHaveLength(1)
+
+    fail = true
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(calls).toHaveLength(2)
+    expect(result.current.state).toBe('error')
+    expect(result.current.error).toBe('This could not be read.')
+    expect(result.current.recent.map((p) => p.title)).toEqual(['still-reading.jpg'])
+
+    // Error did not stop the 3 s polling while the last known list had a reading paper.
+    fail = false
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(calls).toHaveLength(3)
+    expect(result.current.state).toBe('ready')
+    expect(result.current.error).toBeNull()
   })
 })

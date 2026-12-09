@@ -21,8 +21,8 @@ test('one photo, three photos, a PDF, a 26 MB file and an unsupported file', asy
   await page.goto('/add')
   await expect(page.getByRole('heading', { level: 1, name: 'Add' })).toBeVisible()
 
-  const photos = page.getByLabel('Photos')
-  const files = page.getByLabel('Files')
+  const photos = page.locator('input[type="file"][accept="image/*,.heic,.heif"]')
+  const files = page.locator('input[type="file"][accept="application/pdf,image/*,.heic,.heif"]')
 
   // One photo -> tray count, Send, Reading then Filed with Open.
   await photos.setInputFiles([{ name: `one-${tag}.jpg`, mimeType: 'image/jpeg', buffer: JPEG }])
@@ -123,7 +123,7 @@ test('rotating the phone with a page in the tray keeps the tray and Send working
   const tag = testInfo.project.name
   await page.goto('/add')
   await page
-    .getByLabel('Photos')
+    .locator('input[type="file"][accept="image/*,.heic,.heif"]')
     .setInputFiles([{ name: `rotate-${tag}.jpg`, mimeType: 'image/jpeg', buffer: JPEG }])
   await expect(page.getByText('1 page, one paper')).toBeVisible()
 
@@ -132,6 +132,9 @@ test('rotating the phone with a page in the tray keeps the tray and Send working
 
   await expect(page.locator('.add-tray')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
+  const thumbsBox = await page.locator('.add-thumbs').boundingBox()
+  const summaryBox = await page.locator('.add-summary').boundingBox()
+  expect(summaryBox!.x).toBeGreaterThan(thumbsBox!.x)
   const fits = await page.evaluate(() => {
     const main = document.querySelector('.window-main')!
     return main.scrollWidth <= main.clientWidth
