@@ -107,7 +107,7 @@ test('double-tap zooms to 2, cited lines stay tappable, one-finger pans, and sec
   const tapX = secondOutlineBox.x + secondOutlineBox.width / 2
   const tapY = secondOutlineBox.y + secondOutlineBox.height + 16
 
-  // Double-tap just below the lower outline's hit box so line 0 stays in view after zoom.
+  // Double-tap just below the lower outline's hit box so line 3 stays in view after zoom.
   await page.touchscreen.tap(tapX, tapY)
   await page.touchscreen.tap(tapX, tapY)
 
@@ -123,10 +123,18 @@ test('double-tap zooms to 2, cited lines stay tappable, one-finger pans, and sec
   })
   expect(overflow).toBeLessThanOrEqual(0)
 
-  // Tap 8 px outside the first outline's drawn mark (inside its hit box) while zoomed and before pan.
-  const markBox = await settledBox(page.locator('.outline-mark').first())
-  await page.touchscreen.tap(markBox.x + markBox.width / 2, markBox.y + markBox.height + 8)
-  await expect.poll(() => new URL(page.url()).searchParams.get('lines')).toBe('0')
+  // Tap 8 px outside line 3's drawn mark (inside its hit box) while zoomed and before pan.
+  const markBox = await settledBox(page.locator('.outline-mark').nth(1))
+  const tapMarkX = markBox.x + markBox.width / 2
+  const tapMarkY = markBox.y + markBox.height + 8
+  const hitLine = await page.evaluate(
+    ([x, y]) =>
+      document.elementFromPoint(x!, y!)?.closest('.outline')?.getAttribute('data-line') ?? null,
+    [tapMarkX, tapMarkY],
+  )
+  expect(hitLine, '8 px tap point did not land on line 3 outline').toBe('3')
+  await page.touchscreen.tap(tapMarkX, tapMarkY)
+  await expect.poll(() => new URL(page.url()).searchParams.get('lines')).toBe('3')
   await expect.poll(() => scaleOf(content)).toBeCloseTo(2, 1)
 
   // One-finger pan while zoomed moves the page.
@@ -153,9 +161,35 @@ test('double-tap zooms to 2, cited lines stay tappable, one-finger pans, and sec
   )
   await expect.poll(() => panOf(content)).not.toEqual(beforePan)
 
-  // Second double-tap away from outlines resets to scale 1 and restores pan-x pan-y scrolling.
-  await page.touchscreen.tap(tapX, tapY)
-  await page.touchscreen.tap(tapX, tapY)
+  // Pick a visible point inside .zoom-content that is not inside any .outline after the pan.
+  const resetPoint = await page.evaluate(() => {
+    const zoomLayer = document.querySelector('.zoom-layer')
+    if (!zoomLayer) return null
+    const rect = zoomLayer.getBoundingClientRect()
+    const left = Math.max(rect.left + 8, 8)
+    const right = Math.min(rect.right - 8, window.innerWidth - 8)
+    const top = Math.max(rect.top + 8, 64)
+    const bottom = Math.min(rect.bottom - 8, window.innerHeight - 80)
+    const cols = 6
+    const rows = 8
+    for (let r = 0; r < rows; r += 1) {
+      const y = top + ((bottom - top) * (r + 0.5)) / rows
+      for (let c = 0; c < cols; c += 1) {
+        const x = left + ((right - left) * (c + 0.5)) / cols
+        const el = document.elementFromPoint(x, y)
+        if (el?.closest('.zoom-content') && !el.closest('.outline')) {
+          return { x, y }
+        }
+      }
+    }
+    return null
+  })
+  expect(
+    resetPoint,
+    'No clear point inside .zoom-content away from .outline for second double-tap',
+  ).not.toBeNull()
+  await page.touchscreen.tap(resetPoint!.x, resetPoint!.y)
+  await page.touchscreen.tap(resetPoint!.x, resetPoint!.y)
 
   await expect.poll(() => scaleOf(content)).toBeCloseTo(1, 1)
   await expect(layer).toHaveCSS('touch-action', 'pan-x pan-y')

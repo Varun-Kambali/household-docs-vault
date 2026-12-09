@@ -465,16 +465,26 @@ describe('the page viewer', () => {
       const reset = within(group).getByRole('button', { name: 'Reset zoom' })
       const zoomIn = within(group).getByRole('button', { name: 'Zoom in' })
       const layer = page_document.querySelector('.zoom-layer') as HTMLElement
+      const content = page_document.querySelector('.zoom-content') as HTMLElement
 
       fireEvent.click(zoomIn)
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      })
       expect(reset).toBeEnabled()
       expect(layer.style.touchAction).toBe('none')
+      expect(content.style.transition).not.toBe('none')
       events.length = 0
 
       fireEvent.click(screen.getByRole('button', { name: 'Insurer: Care Health, show on page' }))
       expect(reset).toBeDisabled()
       expect(layer.style.touchAction).toBe('pan-x pan-y')
       expect(events).toEqual(['scroll:pan-x pan-y'])
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      })
+      expect(content.style.transition).toBe('none')
+      expect(content.style.transform).toContain('scale(1)')
     } finally {
       Element.prototype.scrollIntoView = original
     }

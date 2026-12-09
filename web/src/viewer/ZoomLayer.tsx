@@ -11,6 +11,8 @@ import {
   useRef,
 } from 'react'
 
+import { cssMs } from '../common/cssMs.ts'
+
 const DOUBLE_TAP_MS = 300
 const DOUBLE_TAP_PX = 24
 const TAP_SLOP_PX = 8
@@ -23,6 +25,7 @@ export type ZoomHandle = {
   zoomIn: () => void
   zoomOut: () => void
   reset: () => void
+  snap: () => void
 }
 
 function reducedMotion(): boolean {
@@ -37,12 +40,8 @@ function isAtMin(scale: number, min: number): boolean {
 }
 
 function readMotion(layer: Element): { duration: number; easing: string } {
-  const style = getComputedStyle(layer)
-  const rawDuration = style.getPropertyValue('--dur-short')
-  const match = /^\s*([\d.]+)(ms|s)\s*$/.exec(rawDuration)
-  const duration =
-    match === null ? DEFAULT_DURATION_MS : Number(match[1]) * (match[2] === 's' ? 1000 : 1)
-  const easing = style.getPropertyValue('--ease').trim() || DEFAULT_EASING
+  const duration = cssMs('--dur-short', DEFAULT_DURATION_MS)
+  const easing = getComputedStyle(layer).getPropertyValue('--ease').trim() || DEFAULT_EASING
   return { duration, easing }
 }
 
@@ -233,6 +232,12 @@ export function ZoomLayer({
           }
         }),
       reset: () => run((instance, opts) => instance.reset(opts)),
+      snap: () => {
+        const instance = panzoomRef.current
+        if (instance === null) return
+        instance.reset({ animate: false })
+        syncScale(instance)
+      },
     }
   }, [min, syncScale])
 

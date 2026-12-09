@@ -12,8 +12,19 @@ function tap(el: Element, x: number, y: number, pointerId = 1): void {
 
 async function flushFrame(): Promise<void> {
   await act(async () => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
   })
+}
+
+function mockNow(): { advance: (ms: number) => void } {
+  let now = Date.now()
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  return {
+    advance: (ms: number) => {
+      now += ms
+    },
+  }
 }
 
 function mockBox(content: HTMLElement, width = 400, height = 600): void {
@@ -77,6 +88,9 @@ function Harness({ onOpen = () => undefined }: { onOpen?: (idx: number) => void 
       <button type="button" onClick={() => zoom.current?.reset()}>
         Reset zoom
       </button>
+      <button type="button" onClick={() => zoom.current?.snap()}>
+        Snap zoom
+      </button>
       <button type="button" onClick={() => zoom.current?.zoomIn()}>
         Zoom in
       </button>
@@ -101,6 +115,7 @@ afterEach(() => {
 describe('ZoomLayer', () => {
   test('plus, minus and reset change the scale between 1 and 4', async () => {
     render(<Harness />)
+    await flushFrame()
     const scale = screen.getByTestId('scale')
     const zoomIn = screen.getByRole('button', { name: 'Zoom in' })
     const zoomOut = screen.getByRole('button', { name: 'Zoom out' })
@@ -131,6 +146,7 @@ describe('ZoomLayer', () => {
 
   test('the layer lets the page scroll at scale 1 and takes the pan once zoomed', async () => {
     render(<Harness />)
+    await flushFrame()
     const layer = document.querySelector('.zoom-layer') as HTMLElement
     const content = document.querySelector('.zoom-content') as HTMLElement
 
@@ -147,10 +163,12 @@ describe('ZoomLayer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset zoom' }))
     expect(layer.style.touchAction).toBe('pan-x pan-y')
     expect(content.style.touchAction).toBe('pan-x pan-y')
+    await flushFrame()
   })
 
-  test('four Zoom in presses then four Zoom out presses snap back to scale 1 and pan-x pan-y', () => {
+  test('four Zoom in presses then four Zoom out presses snap back to scale 1 and pan-x pan-y', async () => {
     render(<Harness />)
+    await flushFrame()
     const layer = document.querySelector('.zoom-layer') as HTMLElement
     const scale = screen.getByTestId('scale')
     const zoomIn = screen.getByRole('button', { name: 'Zoom in' })
@@ -163,13 +181,13 @@ describe('ZoomLayer', () => {
     for (let i = 0; i < 4; i += 1) fireEvent.click(zoomOut)
     expect(Number(scale.textContent)).toBe(1)
     expect(layer.style.touchAction).toBe('pan-x pan-y')
+    await flushFrame()
   })
 
-  test('reads motion duration and easing tokens from the layer and keeps double-tap reset non-animated', async () => {
+  test('reads motion duration and easing tokens from the layer and keeps double-tap reset and snap non-animated', async () => {
     document.documentElement.style.setProperty('--dur-short', '0.32s')
     document.documentElement.style.setProperty('--ease', 'ease-out')
-    let now = 1000
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const clock = mockNow()
     render(<Harness />)
     const content = document.querySelector('.zoom-content') as HTMLElement
     mockBox(content, 400, 600)
@@ -180,15 +198,23 @@ describe('ZoomLayer', () => {
     expect(content.style.transition).toBe('transform 320ms ease-out')
 
     tap(content, 200, 300)
-    now += 150
+    clock.advance(150)
     tap(content, 200, 300)
     await flushFrame()
     expect(content.style.transition).toBe('none')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    await flushFrame()
+    expect(content.style.transition).toBe('transform 320ms ease-out')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Snap zoom' }))
+    await flushFrame()
+    expect(content.style.transition).toBe('none')
+    expect(Number(screen.getByTestId('scale').textContent)).toBe(1)
   })
 
   test('a double tap zooms to 2 at the tap and a second double tap resets', async () => {
-    let now = 1000
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const clock = mockNow()
     render(<Harness />)
     const content = document.querySelector('.zoom-content') as HTMLElement
     const scale = screen.getByTestId('scale')
@@ -196,7 +222,7 @@ describe('ZoomLayer', () => {
     await flushFrame()
 
     tap(content, 300, 150)
-    now += 150
+    clock.advance(150)
     tap(content, 306, 154)
     expect(Number(scale.textContent)).toBe(2)
     await flushFrame()
@@ -204,9 +230,9 @@ describe('ZoomLayer', () => {
     // Tapping right and above center (200, 300) shifts content left (negative x) and down (positive y).
     expect(content.style.transform).toMatch(/translate\(-[\d.]+px,\s*[\d.]+px\)/)
 
-    now += 400
+    clock.advance(400)
     tap(content, 200, 300)
-    now += 150
+    clock.advance(150)
     tap(content, 200, 300)
     expect(Number(scale.textContent)).toBe(1)
     await flushFrame()
@@ -214,48 +240,49 @@ describe('ZoomLayer', () => {
     expect(content.style.transition).toBe('none')
   })
 
-  test('slow or distant taps and taps on an outline do not double-tap zoom', () => {
-    let now = 1000
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
+  test('slow or distant taps and taps on an outline do not double-tap zoom', async () => {
+    const clock = mockNow()
     render(<Harness />)
+    await flushFrame()
     const content = document.querySelector('.zoom-content') as HTMLElement
     const outline = screen.getByRole('button', { name: /Line 4/ })
     const scale = screen.getByTestId('scale')
 
     // Too slow (> 300 ms)
     tap(content, 100, 100)
-    now += 350
+    clock.advance(350)
     tap(content, 100, 100)
     expect(Number(scale.textContent)).toBe(1)
 
     // Too far (> 24 px)
-    now += 500
+    clock.advance(500)
     tap(content, 100, 100)
-    now += 100
+    clock.advance(100)
     tap(content, 140, 100)
     expect(Number(scale.textContent)).toBe(1)
 
     // Double tap on an outline does not zoom
-    now += 500
+    clock.advance(500)
     tap(outline, 120, 176)
-    now += 100
+    clock.advance(100)
     tap(outline, 120, 176)
     expect(Number(scale.textContent)).toBe(1)
+    await flushFrame()
   })
 
   test('a tap within 8 px of an outline selects that line while zoomed', async () => {
     measuredOutlineFrame()
     const onOpen = vi.fn<(idx: number) => void>()
-    let now = 1000
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const clock = mockNow()
     render(<Harness onOpen={onOpen} />)
 
     const content = document.querySelector('.zoom-content') as HTMLElement
     mockBox(content, 328, 430)
+    await flushFrame()
 
     // Double-tap on blank page area to zoom to 2.
     tap(content, 280, 350)
-    now += 120
+    clock.advance(120)
     tap(content, 280, 350)
     expect(Number(screen.getByTestId('scale').textContent)).toBe(2)
 
@@ -270,6 +297,7 @@ describe('ZoomLayer', () => {
 
     expect(onOpen).toHaveBeenCalledWith(3)
     expect(Number(screen.getByTestId('scale').textContent)).toBe(2)
+    await flushFrame()
   })
 
   test('a drag pan does not trigger an outline click, and a pinch updates scale via panzoomchange', async () => {
@@ -277,6 +305,7 @@ describe('ZoomLayer', () => {
     render(<Harness onOpen={onOpen} />)
     const content = document.querySelector('.zoom-content') as HTMLElement
     mockBox(content, 400, 600)
+    await flushFrame()
 
     // Zoom in first, then drag starting on the outline (> 8 px) -> trailing click is suppressed.
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
@@ -305,6 +334,7 @@ describe('ZoomLayer', () => {
       media: query,
     }))
     render(<Harness />)
+    await flushFrame()
     const content = document.querySelector('.zoom-content') as HTMLElement
 
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
@@ -316,10 +346,10 @@ describe('ZoomLayer', () => {
     expect(content.style.transition).toBe('none')
   })
 
-  test('ignores secondary clicks and cancelled pointers, and handles unmeasured frames on double-tap', () => {
-    let now = 1000
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
+  test('ignores secondary clicks and cancelled pointers, and handles unmeasured frames on double-tap', async () => {
+    const clock = mockNow()
     render(<Harness />)
+    await flushFrame()
     const content = document.querySelector('.zoom-content') as HTMLElement
     const scale = screen.getByTestId('scale')
 
@@ -330,7 +360,7 @@ describe('ZoomLayer', () => {
     // Cancelled pointer clears pending tap.
     fireEvent.pointerDown(content, { pointerId: 1, button: 0, clientX: 50, clientY: 50 })
     fireEvent.pointerCancel(document, { pointerId: 1 })
-    now += 100
+    clock.advance(100)
     tap(content, 50, 50)
     expect(Number(scale.textContent)).toBe(1)
 
@@ -340,10 +370,11 @@ describe('ZoomLayer', () => {
     expect(Number(scale.textContent)).toBe(1)
 
     // Unmeasured frame (0x0 bounding rect) still double-tap zooms to 2 cleanly.
-    now += 500
+    clock.advance(500)
     tap(content, 50, 50)
-    now += 100
+    clock.advance(100)
     tap(content, 50, 50)
     expect(Number(scale.textContent)).toBe(2)
+    await flushFrame()
   })
 })

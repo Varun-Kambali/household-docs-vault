@@ -96,7 +96,7 @@ function Page({
     if (!current || scrollKey === '') return
     if (chosen !== prevChosen.current) {
       prevChosen.current = chosen
-      zoomRef.current?.reset()
+      zoomRef.current?.snap()
     }
     bringIntoView(ref.current?.querySelector('.outline'))
   }, [current, scrollKey, chosen, ref])
@@ -242,7 +242,7 @@ export function PageViewer({
   useEffect(() => {
     if (prevZoomKey.current === zoomKey) return
     prevZoomKey.current = zoomKey
-    for (const handle of zoomRefs.current.values()) handle.reset()
+    for (const handle of zoomRefs.current.values()) handle.snap()
     setScale(1)
   }, [zoomKey])
 
@@ -390,7 +390,7 @@ export function PageViewer({
                 doc={loaded.doc}
                 chosen={field}
                 onChoose={(name, at) => {
-                  zoomRefs.current.get(current - 1)?.reset()
+                  zoomRefs.current.get(current - 1)?.snap()
                   setScale(1)
                   setChosen((count) => count + 1)
                   navigate(
