@@ -17,6 +17,10 @@
 
 .outline {
   position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  height: var(--h);
   padding: 0;
   background: var(--color-cite-fill);
   border: 0;
@@ -32,4 +36,36 @@
   outline-color: var(--color-focus-on-page);
   box-shadow: 0 0 0 calc(var(--outline-offset) + var(--outline-width-strong))
     var(--color-focus-on-page);
+}
+
+/* The exact box of a line, drawn apart from its button. Only a touch screen needs it: there the
+   button is a larger target and its own box is not drawn. */
+.outline-mark {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .outline-mark {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    display: block;
+    width: var(--w);
+    height: var(--h);
+    background: var(--color-cite-fill);
+    outline: var(--outline-width) solid var(--color-cite);
+    outline-offset: var(--outline-offset);
+    pointer-events: none;
+  }
+
+  /* A line is a few pixels tall on a phone: the button is at least 44 px each way, centred on it. */
+  .outline {
+    left: var(--cx);
+    top: var(--cy);
+    width: max(var(--w), var(--hit-target));
+    height: max(var(--h), var(--hit-target));
+    translate: -50% -50%;
+    background: none;
+    outline: none;
+  }
 }

@@ -1,0 +1,48 @@
+/* A thumb, not a pointer: under (pointer: coarse) every control is at least --hit-target each way.
+   The Mac keeps the sizes the screens set. This file loads last, so it wins over each screen's own
+   rule of the same weight. The cited-line buttons are in page.css; the shell's own controls are in
+   phone.css. */
+@media (pointer: coarse) {
+  .button,
+  .b {
+    height: auto;
+    min-height: var(--hit-target);
+  }
+
+  /* Safari draws a native select at its own height and ignores a min-height on it. */
+  .sentence-select {
+    height: var(--hit-target);
+  }
+
+  .link-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--hit-target);
+    min-height: var(--hit-target);
+  }
+
+  /* A ticket's title is its link, and it is the whole line, not a link inside a sentence. */
+  .home .tk .ti a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--hit-target);
+  }
+
+  /* The chevron that unfolds a person's areas is its own 44 px box, so it stays centred where the
+     12 px icon was. */
+  .chev {
+    width: var(--hit-target);
+  }
+
+  .chev::before {
+    inset-inline: 0;
+  }
+
+  .person-row .chev {
+    inset-inline-end: calc(
+      var(--hit-target) + var(--space-2) + var(--count-width) + var(--space-2) -
+        (var(--hit-target) - var(--icon-chevron)) / 2
+    );
+  }
+}

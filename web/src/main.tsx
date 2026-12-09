@@ -27,6 +27,7 @@ import './styles/signin.css'
 import './styles/serve-warning.css'
 import './styles/reach.css'
 import './styles/phone.css'
+import './styles/touch.css'
 
 applyStoredTheme()
 askWhoIsThere()
