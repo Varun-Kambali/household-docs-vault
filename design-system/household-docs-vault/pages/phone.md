@@ -9,13 +9,13 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
 - Docked to the bottom edge, full width, on `--color-raised` with a 1 px `--color-border` top edge. No shadow, no glass, no rounded corners, no floating card.
 - It pads its bottom by `env(safe-area-inset-bottom)` (using `safe-area-max-inset-bottom` where it is supported), so the iPhone's home bar never sits on a word.
 - **Five places, in this order:** Home, Search, Add, Coming up, Menu.
-  - Each place is an icon above its word, in `--text-cap`.
+  - Each place is an icon drawn at stroke 2, at the `--icon-bar` size (20 px), above its word, in `--text-cap`.
   - Each takes one fifth of the width and at least `--hit-target` of height. At 360 px a place is 72 px wide, and "Coming up" fits on one line: no word is cut or wrapped.
 - **The current place:**
-  - A `--color-brand-soft` box sits behind its icon and word, at `--radius-control`.
-  - Its word is in weight 600 and `--color-brand`, and it carries `aria-current="page"`.
+  - Marked by a box around the icon only (`--radius-panel`, `--color-selected` fill, about `3.5rem` by `2rem`), never a square that fills the bar's height.
+  - Its label sits below in `--weight-strong` and `--color-brand`, and the place carries `aria-current="page"`.
   - The other places use `--color-text-muted`.
-  - The box and the weight mark the current place as well as the colour does.
+  - The icon box and the weight mark the current place as well as the colour does.
 - **Add** is a place like the other four. It is not a raised or larger button.
 - **Search** opens `/search` with the field focused. **Menu** opens the Menu sheet.
 - **Papers waiting on this phone:**

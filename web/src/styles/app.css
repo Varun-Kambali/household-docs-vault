@@ -244,8 +244,8 @@ a.button {
 }
 
 .button-danger {
-  color: var(--color-danger);
-  border-color: var(--color-danger);
+  background: var(--color-expired-soft);
+  color: var(--color-expired-ink);
 }
 
 .link-button:active {

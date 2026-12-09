@@ -110,6 +110,13 @@ describe('tokens.css', () => {
     expect(light('--radius-round')).toBe('50%')
   })
 
+  test('--radius-mark is 2px in both themes', () => {
+    expect(light('--radius-mark')).toBe('2px')
+    expect(dark('--radius-mark')).toBe('2px')
+    expect(darkBlock.has('--radius-mark')).toBe(false)
+    expect(systemDark.has('--radius-mark')).toBe(false)
+  })
+
   test('the window is 248 px of sidebar and a 52 px toolbar, with rows on a 28 px grid', () => {
     expect(light('--sidebar-width')).toBe('15.5rem')
     expect(light('--toolbar-height')).toBe('3.25rem')

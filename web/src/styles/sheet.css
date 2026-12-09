@@ -1,0 +1,130 @@
+/* Shared Finder Sheet foundations (Task 70b-1): a sheet panel, its edge-to-edge heading row,
+ * status icon tile, hairline-divided rows, status tag and status mark. Every value is a token.
+ * The sheet selectors exclude <dialog> so phone.css's bottom modal sheet keeps its own layout. */
+
+.group {
+  overflow: clip;
+  background: var(--color-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+}
+
+.group > .group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.group > .group-head > h2,
+.group > .group-head > h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-heading);
+  line-height: var(--text-heading-line);
+  font-weight: var(--weight-strong);
+}
+
+.group-count {
+  flex: none;
+  color: var(--color-text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
+  font-weight: var(--weight-count);
+  font-variant-numeric: tabular-nums;
+}
+
+.group-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--size-sheet-tile);
+  height: var(--size-sheet-tile);
+  border-radius: var(--radius-control);
+  background: var(--status-soft, var(--color-missing-soft));
+  color: var(--status-ink, var(--color-missing-ink));
+}
+
+.group-tile svg {
+  width: var(--icon-row);
+  height: var(--icon-row);
+}
+
+.group-rows {
+  display: grid;
+}
+
+.group-rows > * {
+  min-width: 0;
+}
+
+.group-rows > * + * {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-mark);
+  background: var(--status-soft, var(--color-missing-soft));
+  color: var(--status-ink, var(--color-missing-ink));
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+
+.tag svg {
+  flex: none;
+  width: var(--icon-chip);
+  height: var(--icon-chip);
+}
+
+.mark-status {
+  display: inline-block;
+  flex: none;
+  width: var(--size-key);
+  height: var(--size-key);
+  border-radius: var(--radius-mark);
+  background: var(--status, var(--color-missing));
+}
+
+:is(.group-tile, .tag, .mark-status)[data-status='answer'],
+.group[data-status='answer'] > .group-head > .group-tile {
+  --status: var(--color-answer);
+  --status-soft: var(--color-answer-soft);
+  --status-ink: var(--color-answer-ink);
+}
+
+:is(.group-tile, .tag, .mark-status)[data-status='due'],
+.group[data-status='due'] > .group-head > .group-tile {
+  --status: var(--color-due);
+  --status-soft: var(--color-due-soft);
+  --status-ink: var(--color-due-ink);
+}
+
+:is(.group-tile, .tag, .mark-status)[data-status='expired'],
+.group[data-status='expired'] > .group-head > .group-tile {
+  --status: var(--color-expired);
+  --status-soft: var(--color-expired-soft);
+  --status-ink: var(--color-expired-ink);
+}
+
+:is(.group-tile, .tag, .mark-status)[data-status='missing'],
+.group[data-status='missing'] > .group-head > .group-tile {
+  --status: var(--color-missing);
+  --status-soft: var(--color-missing-soft);
+  --status-ink: var(--color-missing-ink);
+}
+
+:is(.group-tile, .tag, .mark-status)[data-status='done'],
+.group[data-status='done'] > .group-head > .group-tile {
+  --status: var(--color-done);
+  --status-soft: var(--color-done-soft);
+  --status-ink: var(--color-done-ink);
+}

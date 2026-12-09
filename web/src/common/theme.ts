@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 export type Theme = 'light' | 'dark'
 
 const KEY = 'arca.theme'
+const DARK = '(prefers-color-scheme: dark)'
 
 function stored(): Theme | null {
   try {
@@ -14,7 +15,7 @@ function stored(): Theme | null {
 }
 
 function system(): Theme {
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  return window.matchMedia?.(DARK).matches ? 'dark' : 'light'
 }
 
 // Called once at start, before the first render: a stored choice is on the page from the first
@@ -28,23 +29,37 @@ export function applyStoredTheme(): void {
 // The theme of this browser: a choice made with the switch, else what the system says. The choice
 // is a preference of this Mac, so it lives in the browser and not in the vault.
 export function useTheme(): { theme: Theme; toggle: () => void } {
-  const [theme, setTheme] = useState<Theme>(() => stored() ?? system())
+  const [choice, setChoice] = useState<Theme | null>(() => stored())
+  const [sys, setSys] = useState<Theme>(() => system())
+  const theme = choice ?? sys
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
   }, [theme])
 
+  useEffect(() => {
+    // Only follow OS theme changes when the user has not explicitly picked a theme.
+    if (choice !== null) return
+    const query = window.matchMedia?.(DARK)
+    if (typeof query?.addEventListener !== 'function') return
+    const onChange = (event: MediaQueryListEvent) => {
+      setSys(event.matches ? 'dark' : 'light')
+    }
+    query.addEventListener('change', onChange)
+    return () => {
+      query.removeEventListener?.('change', onChange)
+    }
+  }, [choice])
+
   const toggle = useCallback(() => {
-    setTheme((current) => {
-      const next: Theme = current === 'dark' ? 'light' : 'dark'
-      try {
-        window.localStorage.setItem(KEY, next)
-      } catch {
-        // not remembered, still switched
-      }
-      return next
-    })
-  }, [])
+    const next: Theme = theme === 'dark' ? 'light' : 'dark'
+    try {
+      window.localStorage.setItem(KEY, next)
+    } catch {
+      // not remembered, still switched
+    }
+    setChoice(next)
+  }, [theme])
 
   return { theme, toggle }
 }
