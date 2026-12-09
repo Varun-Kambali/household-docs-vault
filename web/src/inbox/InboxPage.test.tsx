@@ -163,4 +163,30 @@ describe('InboxPage', () => {
     render(<InboxPage onChanged={vi.fn<() => void>()} focusItem={8} />)
     expect(await screen.findByRole('heading', { name: 'Focused question?' })).toBeInTheDocument()
   })
+
+  test('changing focusItem on an open Inbox switches the question, and undefined keeps it', async () => {
+    const second = waitingItem({
+      id: 8,
+      name: 'second.pdf',
+      question: { ...waitingItem().question, text: 'Second question?' },
+    })
+    const third = waitingItem({
+      id: 9,
+      name: 'third.pdf',
+      question: { ...waitingItem().question, text: 'Third question?' },
+    })
+    server([waitingItem(), second, third])
+    const onChanged = vi.fn<() => void>()
+    const { rerender } = render(<InboxPage onChanged={onChanged} />)
+    expect(await screen.findByRole('heading', { name: /Whose is it\?/ })).toBeInTheDocument()
+
+    rerender(<InboxPage onChanged={onChanged} focusItem={8} />)
+    expect(await screen.findByRole('heading', { name: 'Second question?' })).toBeInTheDocument()
+
+    rerender(<InboxPage onChanged={onChanged} focusItem={9} />)
+    expect(await screen.findByRole('heading', { name: 'Third question?' })).toBeInTheDocument()
+
+    rerender(<InboxPage onChanged={onChanged} focusItem={undefined} />)
+    expect(screen.getByRole('heading', { name: 'Third question?' })).toBeInTheDocument()
+  })
 })

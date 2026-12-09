@@ -72,6 +72,39 @@ describe('AddPage', () => {
     expect(filesInput).toHaveAttribute('tabindex', '-1')
   })
 
+  test('Take a photo, Photos and Files buttons each click their matching file input', async () => {
+    stubApi((call) => (call.path === '/v1/papers/recent' ? { body: [] } : undefined))
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = render(<AddPage />)
+
+    const takeInput = container.querySelector('input[capture="environment"]') as HTMLInputElement
+    const photosInput = container.querySelector(
+      'input[accept="image/*,.heic,.heif"]',
+    ) as HTMLInputElement
+    const filesInput = container.querySelector(
+      'input[accept="application/pdf,image/*,.heic,.heif"]',
+    ) as HTMLInputElement
+
+    expect(takeInput).toHaveAttribute('accept', 'image/*')
+    expect(photosInput).not.toHaveAttribute('capture')
+    expect(filesInput).not.toHaveAttribute('capture')
+
+    const takeClick = vi.spyOn(takeInput, 'click').mockImplementation(() => {})
+    const photosClick = vi.spyOn(photosInput, 'click').mockImplementation(() => {})
+    const filesClick = vi.spyOn(filesInput, 'click').mockImplementation(() => {})
+
+    await user.click(screen.getByRole('button', { name: 'Take a photo' }))
+    expect(takeClick).toHaveBeenCalledTimes(1)
+    expect(photosClick).not.toHaveBeenCalled()
+    expect(filesClick).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Photos' }))
+    expect(photosClick).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Files' }))
+    expect(filesClick).toHaveBeenCalledTimes(1)
+  })
+
   test('a page can be removed from the strip before sending, revoking its object URL', async () => {
     const createUrl = vi.fn<() => string>(() => 'blob:mock-1')
     const revokeUrl = vi.fn<(url: string) => void>()
@@ -331,6 +364,161 @@ describe('AddPage', () => {
 
     expect(screen.getByText('blur.jpg')).toBeInTheDocument()
     expect(screen.getByText("Couldn't be read: Discarded.")).toBeInTheDocument()
+  })
+
+  test('refused paper labels single vs multi-page, and removing another page keeps a server refusal', async () => {
+    stubApi((call) => {
+      if (call.path === '/v1/papers/recent') return { body: [] }
+      if (call.method === 'POST' && call.path === '/v1/papers') {
+        return {
+          status: 500,
+          body: { detail: 'Could not reach the Mac.' },
+        }
+      }
+      return undefined
+    })
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = render(<AddPage />)
+    const filesInput = container.querySelector(
+      'input[accept="application/pdf,image/*,.heic,.heif"]',
+    ) as HTMLInputElement
+
+    // Multi-page refused paper shows "<first> and N more".
+    await user.upload(filesInput, [
+      makeFile('first.jpg', 'image/jpeg'),
+      makeFile('second.jpg', 'image/jpeg'),
+      makeFile('third.jpg', 'image/jpeg'),
+    ])
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('first.jpg and 2 more')
+
+    // Removing the multi-page paper clears its refusal.
+    await user.click(screen.getByRole('button', { name: 'Remove first.jpg' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove second.jpg' }))
+    await user.click(screen.getByRole('button', { name: 'Remove third.jpg' }))
+
+    // Single-page refused paper is named by its file name alone.
+    await user.upload(filesInput, [makeFile('only.jpg', 'image/jpeg')])
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    const singleAlert = screen.getByRole('alert')
+    expect(singleAlert).toHaveTextContent('only.jpg')
+    expect(singleAlert).not.toHaveTextContent('more')
+
+    // Adding another paper and removing it keeps the still-waiting paper's refusal.
+    await user.upload(filesInput, [makeFile('other.pdf', 'application/pdf')])
+    await user.click(screen.getByRole('button', { name: 'Remove other.pdf' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('only.jpg')
+
+    // Removing the refused paper clears its refusal.
+    await user.click(screen.getByRole('button', { name: 'Remove only.jpg' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  test('choosing A card then A paper shows the pickers again, and CardUpload Close/Done work', async () => {
+    let recentReads = 0
+    let uploaded = false
+    stubApi((call) => {
+      if (call.path === '/v1/papers/recent') {
+        recentReads += 1
+        return {
+          body: uploaded
+            ? [paper({ client_id: 'card-1', title: 'Visa card', state: 'reading' })]
+            : [],
+        }
+      }
+      if (call.method === 'POST' && call.path === '/v1/cards') {
+        uploaded = true
+        return { body: { status: 'filed', item_id: 9 } }
+      }
+      return undefined
+    })
+    const onChanged = vi.fn<() => void>()
+    const user = userEvent.setup({ applyAccept: false })
+    render(<AddPage onChanged={onChanged} />)
+    await screen.findByText('Papers you add show here.')
+    expect(recentReads).toBe(1)
+
+    // Opening A card hides the paper pickers; clicking A paper brings them back.
+    await user.click(screen.getByRole('radio', { name: 'A card' }))
+    expect(screen.getByRole('dialog', { name: 'Upload a card' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Take a photo' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'A paper' }))
+    expect(screen.queryByRole('dialog', { name: 'Upload a card' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Take a photo' })).toBeInTheDocument()
+
+    // Cancel (Close) returns to A paper without calling onChanged or re-reading Recent.
+    await user.click(screen.getByRole('radio', { name: 'A card' }))
+    const dialog = screen.getByRole('dialog', { name: 'Upload a card' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'A paper' })).toBeChecked()
+    expect(onChanged).not.toHaveBeenCalled()
+
+    // Uploading a card triggers Done -> refreshes Recent and calls onChanged; closing returns to A paper.
+    await user.click(screen.getByRole('radio', { name: 'A card' }))
+    const cardDialog = screen.getByRole('dialog', { name: 'Upload a card' })
+    await user.upload(
+      within(cardDialog).getByLabelText('Front of the card'),
+      makeFile('front.jpg', 'image/jpeg'),
+    )
+    await user.type(within(cardDialog).getByLabelText('Master password'), 'secret-pw')
+    await user.click(within(cardDialog).getByRole('button', { name: 'Upload the card' }))
+    await vi.waitFor(() => expect(recentReads).toBe(2))
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('Visa card')).toBeInTheDocument()
+    await user.click(within(cardDialog).getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'A paper' })).toBeChecked()
+  })
+
+  test('Unlock dialog Close closes it and Done refreshes Recent and calls onChanged', async () => {
+    let recentReads = 0
+    let unlocked = false
+    stubApi((call) => {
+      if (call.path === '/v1/papers/recent') {
+        recentReads += 1
+        return {
+          body: [
+            paper({
+              client_id: 'c4',
+              item_id: 44,
+              state: unlocked ? 'reading' : 'waiting-secrets',
+              title: 'card.jpg',
+            }),
+          ],
+        }
+      }
+      if (call.path === '/v1/secrets/status') return { body: { exists: true, unlocked: false } }
+      if (call.method === 'POST' && call.path === '/v1/secrets/unlock') {
+        unlocked = true
+        return { body: { unlocked: true } }
+      }
+      return undefined
+    })
+    const onChanged = vi.fn<() => void>()
+    const user = userEvent.setup({ applyAccept: false })
+    render(<AddPage onChanged={onChanged} />)
+    expect(await screen.findByText('Waiting for the secrets file')).toBeInTheDocument()
+    expect(recentReads).toBe(1)
+
+    // Cancel closes the Unlock dialog without refreshing.
+    await user.click(screen.getByRole('button', { name: 'Unlock' }))
+    const firstDialog = screen.getByRole('dialog', { name: 'Secrets file' })
+    await user.click(within(firstDialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(onChanged).not.toHaveBeenCalled()
+
+    // Submitting unlocks -> refreshes Recent and calls onChanged, then Done closes the dialog.
+    await user.click(screen.getByRole('button', { name: 'Unlock' }))
+    const dialog = screen.getByRole('dialog', { name: 'Secrets file' })
+    await user.type(await within(dialog).findByLabelText('Master password'), 'secret-pw')
+    await user.click(within(dialog).getByRole('button', { name: 'Unlock Secrets.kdbx' }))
+    await vi.waitFor(() => expect(recentReads).toBe(2))
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('Reading')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   test('Recent shows Region error when initial load fails', async () => {
