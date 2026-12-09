@@ -33,6 +33,7 @@ let inTabTail: Promise<void> = Promise.resolve()
 let activeClientId: string | null = null
 const sendingWatchers = new Set<() => void>()
 const sentWatchers = new Set<() => void>()
+const stalledWatchers = new Set<() => void>()
 
 function setActiveClientId(id: string | null): void {
   if (activeClientId === id) return
@@ -62,6 +63,17 @@ export function onPapersSent(listener: () => void): () => void {
 
 function notifyPapersSent(): void {
   for (const listener of [...sentWatchers]) listener()
+}
+
+export function onRunStalled(listener: () => void): () => void {
+  stalledWatchers.add(listener)
+  return () => {
+    stalledWatchers.delete(listener)
+  }
+}
+
+function notifyRunStalled(): void {
+  for (const listener of [...stalledWatchers]) listener()
 }
 
 async function withSendLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -127,7 +139,7 @@ export async function sendHeld(
   send: SendFn = sendPaperOutcome,
   probe: ProbeFn = defaultProbe,
 ): Promise<SendRunResult> {
-  return withSendLock(async () => {
+  const result = await withSendLock(async (): Promise<SendRunResult> => {
     const initial = await heldPapers()
     if (initial.length === 0) return { sent: 0, stopped: 'done' }
     if ((await probe()) !== 'ok') return { sent: 0, stopped: 'retry' }
@@ -187,4 +199,7 @@ export async function sendHeld(
       if (sent > 0) notifyPapersSent()
     }
   })
+  // Notify only after arca-send unlocks so listeners (such as useReach().retry -> onGood) never wait on this lock.
+  if (result.stopped === 'retry') notifyRunStalled()
+  return result
 }

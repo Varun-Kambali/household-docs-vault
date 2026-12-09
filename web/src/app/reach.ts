@@ -11,6 +11,8 @@ export type Reach = 'ok' | 'phone-offline' | 'mac-away' | 'app-stopped'
 // A Mac asleep does not refuse the connection; it just does not answer. Four seconds is long
 // enough for a slow phone connection and short enough that the line shows while the person looks.
 const TIMEOUT_MS = 4000
+// Re-probe the Mac while it appears unreachable and the app stays open in the foreground.
+const RETRY_EVERY_MS = 30_000
 
 export async function probeMac(fetchFn: typeof fetch, timeoutMs = TIMEOUT_MS): Promise<Reach> {
   if (navigator.onLine === false) return 'phone-offline'
@@ -69,6 +71,26 @@ export function useReach(): {
       document.removeEventListener('visibilitychange', back)
     }
   }, [retry])
+
+  useEffect(() => {
+    if (reach === 'ok') return
+    let timer: ReturnType<typeof setInterval> | undefined
+    const sync = (): void => {
+      const visible = document.visibilityState === 'visible'
+      if (visible && timer === undefined) {
+        timer = setInterval(retry, RETRY_EVERY_MS)
+      } else if (!visible && timer !== undefined) {
+        clearInterval(timer)
+        timer = undefined
+      }
+    }
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      document.removeEventListener('visibilitychange', sync)
+      if (timer !== undefined) clearInterval(timer)
+    }
+  }, [reach, retry])
 
   const onGood = useCallback((fn: () => void) => {
     listeners.current.add(fn)

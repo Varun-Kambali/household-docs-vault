@@ -1301,4 +1301,88 @@ describe('held papers, reach and sign-in', () => {
     await vi.waitFor(async () => expect(await heldPapers()).toEqual([]))
     expect(posts).toEqual(['c-wake', 'c-vis'])
   })
+
+  test('shows the Mac-away line after a Send whose run stalls while the app stays open', async () => {
+    vi.stubGlobal('location', new URL('http://phone.localhost:4173/add'))
+    let macUp = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const path = new URL(String(input), 'http://localhost').pathname
+        if (path === '/healthz') {
+          if (!macUp) return Promise.reject(new TypeError('Failed to fetch'))
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: 'ok' }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (path === '/v1/session') {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                kind: 'tailnet',
+                device: {
+                  id: 'd-1',
+                  name: 'Phone',
+                  platform: 'android',
+                  last_used: '2026-12-09T09:00:00Z',
+                  this_device: true,
+                },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          )
+        }
+        if (
+          path === '/v1/needs-a-look' ||
+          path === '/v1/activity' ||
+          path === '/v1/papers/recent'
+        ) {
+          return Promise.resolve(
+            new Response(JSON.stringify([]), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (path === '/v1/secrets/status') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ count: 0 }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({}), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }),
+    )
+
+    const user = userEvent.setup({ applyAccept: false })
+    open('/add')
+    const { container } = render(<App />)
+    await screen.findByText('Papers you add show here.')
+    expect(document.querySelector('.mac-away')).not.toBeInTheDocument()
+
+    // Mac falls asleep while the app stays open in front, then the user taps Send.
+    macUp = false
+    await user.upload(
+      container.querySelector('input[accept="image/*,.heic,.heif"]') as HTMLInputElement,
+      [new File([new Uint8Array([1, 2, 3])], 'stalled.jpg', { type: 'image/jpeg' })],
+    )
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(
+      await screen.findByText(
+        /The Mac is asleep or out of reach\. 1 paper is waiting on this phone and will go when it is back\./,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
 })

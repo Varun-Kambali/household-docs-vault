@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { setUpdateHold, useUpdateReady } from '../app/updates.ts'
 import { stubApi } from '../test/api.ts'
 import { heldPapers, holdPaper, resetHeldStore } from './heldStore.ts'
-import { discardHeldPaper, sendHeld, sendPaperOutcome, type SendFn } from './sender.ts'
+import {
+  discardHeldPaper,
+  onRunStalled,
+  sendHeld,
+  sendPaperOutcome,
+  type SendFn,
+} from './sender.ts'
 import { resetTrayStore, useTrayState } from './trayStore.ts'
 
 function photo(name: string, text = 'img', type = 'image/jpeg'): File {
@@ -364,5 +370,80 @@ describe('sender', () => {
     await sending
     expect(result.current.ready).toBe(true)
     stop()
+  })
+
+  test('notifies onRunStalled after releasing lock on failed probe or network failure, not on done or sign-in', async () => {
+    const events: string[] = []
+    let lockFreeInListener = false
+    let heldLock = false
+    const origLocks = navigator.locks
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      locks: {
+        request: async (_name: string, fn: () => Promise<unknown>) => {
+          expect(heldLock).toBe(false)
+          heldLock = true
+          try {
+            return await fn()
+          } finally {
+            heldLock = false
+          }
+        },
+      },
+    })
+
+    const off = onRunStalled(() => {
+      events.push('stalled')
+      lockFreeInListener = !heldLock
+    })
+
+    // Empty queue ('done'): does not notify.
+    expect(await sendHeld(async () => 'sent')).toEqual({ sent: 0, stopped: 'done' })
+    expect(events).toEqual([])
+
+    // Failed probe ('retry'): notifies after releasing lock.
+    await holdPaper({ clientId: 'c-stall-1', pages: [photo('a.jpg')], addedAt: 100 })
+    expect(
+      await sendHeld(
+        async () => 'sent',
+        async () => 'mac-away',
+      ),
+    ).toEqual({ sent: 0, stopped: 'retry' })
+    expect(events).toEqual(['stalled'])
+    expect(lockFreeInListener).toBe(true)
+
+    // Network failure ('retry'): notifies after releasing lock.
+    lockFreeInListener = false
+    expect(
+      await sendHeld(
+        async () => ({ status: 'retry', reason: 'network down', kind: 'network' }),
+        async () => 'ok',
+      ),
+    ).toEqual({ sent: 0, stopped: 'retry' })
+    expect(events).toEqual(['stalled', 'stalled'])
+    expect(lockFreeInListener).toBe(true)
+
+    // 'sign-in': does not notify.
+    expect(
+      await sendHeld(
+        async () => 'sign-in',
+        async () => 'ok',
+      ),
+    ).toEqual({ sent: 0, stopped: 'sign-in' })
+    expect(events).toEqual(['stalled', 'stalled'])
+
+    // 'sent' ('done'): does not notify.
+    expect(
+      await sendHeld(
+        async () => 'sent',
+        async () => 'ok',
+      ),
+    ).toEqual({ sent: 1, stopped: 'done' })
+    expect(events).toEqual(['stalled', 'stalled'])
+
+    off()
+    if (origLocks !== undefined) {
+      vi.stubGlobal('navigator', { ...navigator, locks: origLocks })
+    }
   })
 })

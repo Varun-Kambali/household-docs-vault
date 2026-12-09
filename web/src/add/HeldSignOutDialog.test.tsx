@@ -217,7 +217,9 @@ describe('sign-out check', () => {
 
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: 'Send first' }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not reach the Mac.')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'The Mac is asleep or out of reach. The paper is still on this phone.',
+    )
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
 
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
@@ -320,5 +322,86 @@ describe('sign-out check', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     sendSpy.mockRestore()
     dropSpy.mockRestore()
+  })
+
+  test('Send first with probe failing shows the phone Mac-away sentence for 1 and 2 papers with all buttons enabled', async () => {
+    await holdPaper({ clientId: 'c-p1', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
+    stubApi((call) => {
+      if (call.path === '/v1/session' && call.method === 'GET') {
+        return { body: { kind: 'tailnet', device: PHONE } }
+      }
+      if (call.path === '/healthz') throw new TypeError('Failed to fetch')
+      return undefined
+    })
+
+    const user = userEvent.setup()
+    render(<Host />)
+
+    let pending1!: Promise<void>
+    act(() => {
+      pending1 = signOut()
+    })
+
+    const dialog1 = await screen.findByRole('dialog', { name: '1 paper waiting on this phone' })
+    await user.click(within(dialog1).getByRole('button', { name: 'Send first' }))
+    expect(await within(dialog1).findByRole('alert')).toHaveTextContent(
+      'The Mac is asleep or out of reach. The paper is still on this phone.',
+    )
+    expect(within(dialog1).getByRole('button', { name: 'Send first' })).toBeEnabled()
+    expect(within(dialog1).getByRole('button', { name: 'Discard' })).toBeEnabled()
+    expect(within(dialog1).getByRole('button', { name: 'Cancel' })).toBeEnabled()
+
+    await user.click(within(dialog1).getByRole('button', { name: 'Cancel' }))
+    await pending1
+
+    await holdPaper({ clientId: 'c-p2', pages: [blob('b')], names: ['b.jpg'], addedAt: 200 })
+    let pending2!: Promise<void>
+    act(() => {
+      pending2 = signOut()
+    })
+
+    const dialog2 = await screen.findByRole('dialog', { name: '2 papers waiting on this phone' })
+    await user.click(within(dialog2).getByRole('button', { name: 'Send first' }))
+    expect(await within(dialog2).findByRole('alert')).toHaveTextContent(
+      'The Mac is asleep or out of reach. The papers are still on this phone.',
+    )
+    expect(within(dialog2).getByRole('button', { name: 'Send first' })).toBeEnabled()
+    expect(within(dialog2).getByRole('button', { name: 'Discard' })).toBeEnabled()
+    expect(within(dialog2).getByRole('button', { name: 'Cancel' })).toBeEnabled()
+
+    await user.click(within(dialog2).getByRole('button', { name: 'Cancel' }))
+    await pending2
+  })
+
+  test('Send first keeps a 3-attempt server error sentence when done stops with held papers remaining', async () => {
+    await holdPaper({ clientId: 'c-5xx', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
+    stubApi((call) => {
+      if (call.path === '/v1/session' && call.method === 'GET') {
+        return { body: { kind: 'tailnet', device: PHONE } }
+      }
+      if (call.path === '/v1/papers' && call.method === 'POST') {
+        return { status: 500, body: { detail: 'Reader crashed.' } }
+      }
+      return undefined
+    })
+
+    // Pre-seed two prior 500 attempts so the Send first run hits attempt 3 and ends with stopped 'done'.
+    await sender.sendHeld()
+    await sender.sendHeld()
+
+    const user = userEvent.setup()
+    render(<Host />)
+
+    let pending!: Promise<void>
+    act(() => {
+      pending = signOut()
+    })
+
+    const dialog = await screen.findByRole('dialog', { name: '1 paper waiting on this phone' })
+    await user.click(within(dialog).getByRole('button', { name: 'Send first' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Reader crashed.')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await pending
   })
 })

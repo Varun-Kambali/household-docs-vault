@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { HeldSignOutDialog } from '../add/HeldSignOutDialog.tsx'
 import { useHeldPapers } from '../add/heldStore.ts'
-import { sendHeld } from '../add/sender.ts'
+import { onRunStalled, sendHeld } from '../add/sender.ts'
 import { Sheet } from '../common/Sheet.tsx'
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { usePhone } from '../common/usePhone.ts'
@@ -104,6 +104,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [sendAndRefresh])
+  useEffect(() => onRunStalled(retry), [retry])
   useEffect(
     () =>
       onGood(() => {

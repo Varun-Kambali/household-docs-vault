@@ -104,4 +104,79 @@ describe('useReach', () => {
     await act(async () => release(new Response('{}')))
     expect(fetch).toHaveBeenCalledTimes(1)
   })
+
+  test('re-probes every 30 s while away and visible, stops when ok, does not probe while hidden, clears on unmount', async () => {
+    vi.useFakeTimers()
+    try {
+      let visibility: DocumentVisibilityState = 'visible'
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+      health = async () => {
+        throw new TypeError('x')
+      }
+
+      const { result, unmount } = renderHook(() => useReach())
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(result.current.reach).toBe('mac-away')
+      expect(fetch).toHaveBeenCalledTimes(1)
+
+      const good = vi.fn<() => void>()
+      result.current.onGood(good)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(29_999)
+      })
+      expect(fetch).toHaveBeenCalledTimes(1)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(fetch).toHaveBeenCalledTimes(2)
+
+      // Hidden tab stops probing.
+      visibility = 'hidden'
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'))
+        await vi.advanceTimersByTimeAsync(90_000)
+      })
+      expect(fetch).toHaveBeenCalledTimes(2)
+
+      // Returning visible resumes probing immediately + on a 30 s interval.
+      visibility = 'visible'
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      expect(fetch).toHaveBeenCalledTimes(3)
+
+      // Mac comes back on the next 30 s tick -> fires onGood and stops the interval.
+      health = async () => new Response('{}')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000)
+      })
+      expect(fetch).toHaveBeenCalledTimes(4)
+      expect(result.current.reach).toBe('ok')
+      expect(good).toHaveBeenCalledTimes(1)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(90_000)
+      })
+      expect(fetch).toHaveBeenCalledTimes(4)
+
+      // Leaving mounted while away then unmounting clears the interval.
+      health = async () => {
+        throw new TypeError('x')
+      }
+      await act(async () => result.current.retry())
+      expect(result.current.reach).toBe('mac-away')
+      expect(fetch).toHaveBeenCalledTimes(5)
+      unmount()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000)
+      })
+      expect(fetch).toHaveBeenCalledTimes(5)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

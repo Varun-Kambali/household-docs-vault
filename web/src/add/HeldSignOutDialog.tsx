@@ -41,6 +41,12 @@ export function HeldSignOutDialog() {
     }
   }, [])
 
+  function stillOnPhoneError(remainingCount: number): string {
+    return remainingCount === 1
+      ? 'The Mac is asleep or out of reach. The paper is still on this phone.'
+      : 'The Mac is asleep or out of reach. The papers are still on this phone.'
+  }
+
   async function handleSendFirst(): Promise<void> {
     const count = prompt!.count
     setPrompt({ count, busy: true, error: null })
@@ -58,7 +64,10 @@ export function HeldSignOutDialog() {
       setPrompt({
         count: remaining.length,
         busy: false,
-        error: remaining[0]!.lastError ?? 'Could not reach the Mac. Nothing was signed out.',
+        error:
+          result.stopped === 'retry'
+            ? stillOnPhoneError(remaining.length)
+            : (remaining[0]!.lastError ?? stillOnPhoneError(remaining.length)),
       })
     } catch (reason) {
       setPrompt({
