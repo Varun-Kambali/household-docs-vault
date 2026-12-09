@@ -470,6 +470,7 @@ class PaperOut(BaseModel):
     client_id: UUID
     item_id: int
     state: PaperState
+    title: str
     document_id: str | None = None
     where: str | None = None
     reason: str | None = None

@@ -36,6 +36,7 @@ def _status_out(status: PaperStatus) -> PaperOut:
         client_id=status.client_id,
         item_id=status.item_id,
         state=status.state,
+        title=status.title,
         document_id=status.document_id,
         where=status.where,
         reason=status.reason,
@@ -92,6 +93,7 @@ def add_paper_routes(app: FastAPI, state: AppState) -> None:
                 client_id=receipt.client_id,
                 item_id=receipt.item_id,
                 state=receipt.state,
+                title=receipt.title,
             )
         finally:
             await form.close()

@@ -176,4 +176,14 @@ describe('the Update ready line', () => {
     const { container } = render(<UpdateReady />)
     expect(container).toBeEmptyDOMElement()
   })
+
+  test('when register resolves undefined (blocked service workers), returns no-op cleanup without throwing', async () => {
+    const blocked = fakeContainer({ controller: true })
+    ;(blocked.container.register as ReturnType<typeof vi.fn>).mockResolvedValueOnce(undefined)
+    const cleanup = await registerUpdates(blocked.container, vi.fn())
+    expect(typeof cleanup).toBe('function')
+    expect(() => cleanup()).not.toThrow()
+    const { container } = render(<UpdateReady />)
+    expect(container).toBeEmptyDOMElement()
+  })
 })

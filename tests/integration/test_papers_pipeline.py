@@ -1016,3 +1016,145 @@ def test_recover_of_staged_item_stopped_in_file_new(
     assert len(s.store.documents_of_type(DocType.warranty_card)) == 1
     assert not (s.staging.root / cid2).exists()
     assert s.store.staged_name(filing2.id) is None
+
+
+def test_paper_title_starts_as_filename_and_becomes_document_title(
+    make_pipeline: Callable[..., AppState],
+) -> None:
+    s = make_pipeline()
+    app = create_app(s, start_worker=False)
+    dev = _phone(app)
+
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    cid = str(uuid4())
+    created = _post_paper(dev, cid, [("bill-front.jpg", invoice.data)])
+    assert created.status_code == 201
+    assert created.json()["title"] == "bill-front.jpg"
+
+    resent = _post_paper(dev, cid, [("bill-front.jpg", invoice.data)])
+    assert resent.status_code == 200
+    assert resent.json()["title"] == "bill-front.jpg"
+    assert dev.get(f"/v1/papers?ids={cid}").json()[0]["title"] == "bill-front.jpg"
+    assert dev.get("/v1/papers/recent").json()[0]["title"] == "bill-front.jpg"
+
+    s.worker.drain()
+
+    (doc,) = s.store.documents_of_type(DocType.tax_invoice)
+    assert " - " in doc.description
+    expected = doc.description.replace(" - ", ", ")
+    by_id = dev.get(f"/v1/papers?ids={cid}").json()[0]
+    assert by_id["state"] == "filed"
+    assert by_id["title"] == expected
+    recent = dev.get("/v1/papers/recent").json()[0]
+    assert recent["state"] == "filed"
+    assert recent["title"] == expected
+    resent_filed = _post_paper(dev, cid, [("bill-front.jpg", invoice.data)])
+    assert resent_filed.status_code == 200
+    assert resent_filed.json()["state"] == "filed"
+    assert resent_filed.json()["title"] == expected
+
+
+def test_paper_title_formats_filed_description_and_falls_back_for_generic_document(
+    make_pipeline: Callable[..., AppState],
+) -> None:
+    from uuid import UUID
+
+    from tests.conftest import row as make_doc
+
+    s = make_pipeline()
+    app = create_app(s, start_worker=False)
+    dev = _phone(app)
+
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    cid_policy = str(uuid4())
+    r1 = _post_paper(dev, cid_policy, [("accident.jpg", invoice.data)])
+    assert r1.status_code == 201
+    item1 = r1.json()["item_id"]
+    policy_doc = make_doc(
+        "doc-acc",
+        item_id=item1,
+        doc_type=DocType.accident_policy,
+        description="Accident policy - Western Ghats Life Assurance Limited",
+        rel_path="Kiran Rao/Insurance/accident.pdf",
+    )
+    s.store.add_document(policy_doc, [("p3", "owner")], [])
+    s.store.update_item(item1, state="filed", document_id=policy_doc.id)
+
+    cid_generic = str(uuid4())
+    other = fileable(DocType.warranty_card, variant="photo")
+    r2 = _post_paper(dev, cid_generic, [("scan.jpg", other.data)])
+    assert r2.status_code == 201
+    item2 = r2.json()["item_id"]
+    generic_doc = make_doc(
+        "doc-gen",
+        item_id=item2,
+        doc_type=DocType.other,
+        description="Document",
+        rel_path="Kiran Rao/Other/scan.pdf",
+    )
+    s.store.add_document(generic_doc, [("p3", "owner")], [])
+    s.store.update_item(item2, state="filed", document_id=generic_doc.id)
+
+    statuses = {
+        p["client_id"]: p for p in dev.get(f"/v1/papers?ids={cid_policy},{cid_generic}").json()
+    }
+    assert statuses[cid_policy]["title"] == "Accident policy, Western Ghats Life Assurance Limited"
+    assert statuses[cid_generic]["title"] == "scan.jpg"
+    assert s.papers.status([UUID(cid_policy)])[0].title == (
+        "Accident policy, Western Ghats Life Assurance Limited"
+    )
+    assert (
+        s.papers.receive(UUID(cid_generic), [("scan.jpg", other.data)], "dev").title == "scan.jpg"
+    )
+
+
+def test_deferred_paper_reason_mappings_and_zero_attempts(
+    make_pipeline: Callable[..., AppState],
+) -> None:
+    from household_vault.activity import Step
+    from household_vault.reading.ollama import ModelUnavailable
+    from household_vault.worker import FOLDER_GONE, READER_DOWN, VAULT_AWAY
+
+    class DownPages(TruthPages):
+        def read_pages(self, *args: Any, **kwargs: Any) -> Any:
+            raise ModelUnavailable("Ollama is not running")
+
+    s = make_pipeline(pages=DownPages())
+    app = create_app(s, start_worker=False)
+    dev = _phone(app)
+
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    fresh_cid = str(uuid4())
+    r_fresh = _post_paper(dev, fresh_cid, [("fresh.jpg", invoice.data)])
+    assert r_fresh.status_code == 201
+    # Attempts == 0: queued paper has no reason even if an activity row exists.
+    s.activity.record(r_fresh.json()["item_id"], Step.waiting, "waiting", READER_DOWN)
+    assert dev.get(f"/v1/papers?ids={fresh_cid}").json()[0]["reason"] is None
+
+    # Real worker deferral on ModelUnavailable sets attempts > 0 and activity READER_DOWN.
+    s.worker.drain()
+    reader_down = dev.get(f"/v1/papers?ids={fresh_cid}").json()[0]
+    assert reader_down["state"] == "reading"
+    assert reader_down["reason"] == "Waiting for the reader on the Mac. Arca tries again by itself."
+
+    expected_by_detail = [
+        (VAULT_AWAY, "Waiting for the vault folder on the Mac to come back."),
+        (FOLDER_GONE, "Waiting for its folder on the Mac to come back."),
+        ("Some other mac wait", "Waiting on the Mac. Arca tries again by itself."),
+    ]
+    for idx, (detail, expected) in enumerate(expected_by_detail):
+        cid = str(uuid4())
+        r = _post_paper(dev, cid, [(f"wait-{idx}.jpg", invoice.data)])
+        assert r.status_code == 201
+        item_id = r.json()["item_id"]
+        with s.store.transaction():
+            s.store.conn.execute(
+                "update jobs set attempts = 1 where item_id = ? and state = 'queued'",
+                (item_id,),
+            )
+        s.activity.record(item_id, Step.waiting, "waiting", detail)
+        by_id = dev.get(f"/v1/papers?ids={cid}").json()[0]
+        assert by_id["state"] == "reading"
+        assert by_id["reason"] == expected
+        recent = next(p for p in dev.get("/v1/papers/recent").json() if p["client_id"] == cid)
+        assert recent["reason"] == expected

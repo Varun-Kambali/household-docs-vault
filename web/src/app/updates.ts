@@ -29,14 +29,17 @@ export async function registerUpdates(
   reload: () => void = () => window.location.reload(),
 ): Promise<() => void> {
   if (container === undefined) return () => undefined
-  let registration: ServiceWorkerRegistration
+  let registered: ServiceWorkerRegistration | undefined
   try {
-    registration = await container.register('/sw.js', { scope: '/' })
+    registered = await container.register('/sw.js', { scope: '/' })
   } catch {
     // A browser that refuses the worker (a private window, an insecure address) runs the app as a
     // plain page: nothing to update.
     return () => undefined
   }
+  // Playwright's serviceWorkers: 'block' makes register() resolve to undefined; treat as no worker.
+  if (typeof registered !== 'object' || registered === null) return () => undefined
+  const registration: ServiceWorkerRegistration = registered
   // The first install is not an update: it is only an update when an older build is in charge.
   // It is an update only while it is really waiting: a worker that goes on to be active straight
   // away (a first install, or one that took over) is withdrawn the moment its state moves on.

@@ -1,10 +1,12 @@
+// @vitest-environment node
+// The fixture is a Node server: Node's fetch, FormData and File must be the ones the test uses.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { serve } from './fixture-api.ts'
 
@@ -549,5 +551,98 @@ describe('the fixture API', () => {
     expect(
       ((await (await fetch(`${base}/v1/devices`)).json()) as unknown[]).length,
     ).toBeGreaterThan(0)
+  })
+
+  test('papers intake accepts any client_id idempotently and moves papers to filed after 2 s', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-09T10:00:00Z'))
+      const base = await start()
+      expect(await (await fetch(`${base}/v1/papers/recent`)).json()).toEqual([])
+
+      const form = new FormData()
+      form.append('client_id', 'any-client-id-1')
+      form.append(
+        'page',
+        new File([new Uint8Array([1, 2, 3])], 'first-page.jpg', { type: 'image/jpeg' }),
+      )
+      form.append(
+        'page',
+        new File([new Uint8Array([4, 5, 6])], 'second-page.jpg', { type: 'image/jpeg' }),
+      )
+
+      const created = await fetch(`${base}/v1/papers`, { method: 'POST', body: form })
+      expect(created.status).toBe(201)
+      const first = (await created.json()) as {
+        client_id: string
+        item_id: number
+        state: string
+        title: string
+        document_id: string | null
+        where: string | null
+      }
+      expect(first).toMatchObject({
+        client_id: 'any-client-id-1',
+        state: 'reading',
+        title: 'first-page.jpg',
+        document_id: null,
+        where: null,
+      })
+
+      // Resending the same client_id answers 200 with the same paper.
+      const dupForm = new FormData()
+      dupForm.append('client_id', 'any-client-id-1')
+      dupForm.append(
+        'page',
+        new File([new Uint8Array([1, 2, 3])], 'first-page.jpg', { type: 'image/jpeg' }),
+      )
+      const resent = await fetch(`${base}/v1/papers`, { method: 'POST', body: dupForm })
+      expect(resent.status).toBe(200)
+      expect((await resent.json()) as { item_id: number }).toMatchObject({ item_id: first.item_id })
+
+      const reading = (await (
+        await fetch(`${base}/v1/papers?ids=any-client-id-1`)
+      ).json()) as (typeof first)[]
+      expect(reading).toHaveLength(1)
+      expect(reading[0]?.state).toBe('reading')
+
+      // After 2 s, status and recent report filed with where "Kiran Rao/Insurance" and a document id.
+      vi.setSystemTime(new Date('2026-12-09T10:00:02Z'))
+      const byIds = (await (
+        await fetch(`${base}/v1/papers?ids=any-client-id-1`)
+      ).json()) as (typeof first)[]
+      expect(byIds[0]).toMatchObject({
+        client_id: 'any-client-id-1',
+        state: 'filed',
+        title: 'first-page.jpg',
+        where: 'Kiran Rao/Insurance',
+      })
+      expect(byIds[0]?.document_id).toBeTruthy()
+
+      const recent = (await (await fetch(`${base}/v1/papers/recent`)).json()) as (typeof first)[]
+      expect(recent).toHaveLength(1)
+      expect(recent[0]).toMatchObject({
+        client_id: 'any-client-id-1',
+        state: 'filed',
+        where: 'Kiran Rao/Insurance',
+      })
+
+      // addrecent scenario serves representative Recent rows for accessibility scans.
+      await fetch(`${base}/__scenario/addrecent?to=/add`, { redirect: 'manual' })
+      const preset = (await (await fetch(`${base}/v1/papers/recent`)).json()) as { state: string }[]
+      expect(preset.map((p) => p.state)).toEqual([
+        'reading',
+        'filed',
+        'needs-answer',
+        'waiting-secrets',
+        'not-read',
+      ])
+
+      await fetch(`${base}/__scenario/addrefused?to=/add`, { redirect: 'manual' })
+      expect(await (await fetch(`${base}/add`)).text()).toContain('/__stub/refused.js')
+      expect(await (await fetch(`${base}/__stub/refused.js`)).text()).toContain('notes.docx')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

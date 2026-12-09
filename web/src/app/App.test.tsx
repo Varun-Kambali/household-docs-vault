@@ -704,6 +704,17 @@ describe('the window', () => {
     expect(screen.getByRole('dialog', { name: 'Search and commands' })).toBeInTheDocument()
   })
 
+  test('the toolbar Add button opens the Add screen on a wide screen', async () => {
+    stubApi(() => ({ body: [] }))
+    open('/')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('link', { name: 'Add' }))
+    expect(window.location.pathname).toBe('/add')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Add' })).toBeInTheDocument()
+    expect(document.title).toContain('Add')
+  })
+
   test('the toolbar calls the household person Home papers, as the sidebar does', async () => {
     stubApi((call) => (call.path === '/v1/people' ? { body: PEOPLE } : { body: [] }))
     open('/people/home')
@@ -913,7 +924,7 @@ describe('on a phone', () => {
     expect(await screen.findByText('Nothing needs you today')).toBeInTheDocument()
   })
 
-  test('Add marks itself current and shows the Inbox until its own screen is built', async () => {
+  test('Add marks itself current and shows the Add screen', async () => {
     open('/add')
     render(<App />)
     expect(
@@ -921,7 +932,7 @@ describe('on a phone', () => {
         current: 'page',
       }),
     ).toHaveTextContent('Add')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Add' })).toBeInTheDocument()
     expect(document.title).toContain('Add')
   })
 

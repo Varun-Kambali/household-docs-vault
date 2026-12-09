@@ -31,6 +31,18 @@ HELD_REASON = "Moved back to Inbox to be checked again."
 DISCARDED_REASON = "Discarded."
 GONE_REASON = "The file was removed before it could be filed."
 
+# Keys match `worker.py` READER_DOWN, VAULT_AWAY, FOLDER_GONE.
+_WAIT_REASONS: dict[str, str] = {
+    "Waiting for the reader (Ollama is not running)": (
+        "Waiting for the reader on the Mac. Arca tries again by itself."
+    ),
+    "Waiting for the vault folder to come back": (
+        "Waiting for the vault folder on the Mac to come back."
+    ),
+    "Waiting for the folder to come back": ("Waiting for its folder on the Mac to come back."),
+}
+_WAIT_FALLBACK = "Waiting on the Mac. Arca tries again by itself."
+
 _ALLOWED_KINDS = frozenset({FileKind.pdf, FileKind.jpeg, FileKind.png, FileKind.heic})
 
 PaperState = Literal["reading", "filed", "needs-answer", "waiting-secrets", "not-read"]
@@ -74,6 +86,7 @@ class PaperReceipt:
     client_id: UUID
     item_id: int
     state: PaperState
+    title: str
     created: bool
 
 
@@ -82,6 +95,7 @@ class PaperStatus:
     client_id: UUID
     item_id: int
     state: PaperState
+    title: str
     document_id: str | None = None
     where: str | None = None
     reason: str | None = None
@@ -107,6 +121,12 @@ def _folder_of(rel_path: str | None) -> str | None:
         return None
     parent = PurePosixPath(rel_path).parent
     return None if parent == PurePosixPath(".") else parent.as_posix()
+
+
+def _title_of(original_name: str, state: PaperState, description: str | None) -> str:
+    if state == "filed" and description and description != "Document":
+        return description.replace(" - ", ", ")
+    return original_name
 
 
 def _reason_of(item: Item, state: PaperState) -> str | None:
@@ -161,16 +181,22 @@ class PaperIntake:
     def _find_upload(self, client_id: UUID) -> PaperReceipt | None:
         with self.store.lock:
             row = self.store.conn.execute(
-                "select u.client_id, u.item_id, i.state from uploads u"
-                " join items i on i.id = u.item_id where u.client_id = ?",
+                "select u.client_id, u.item_id, i.state, i.original_name,"
+                " d.description as doc_description"
+                " from uploads u"
+                " join items i on i.id = u.item_id"
+                " left join documents d on d.id = i.document_id"
+                " where u.client_id = ?",
                 (str(client_id),),
             ).fetchone()
         if row is None:
             return None
+        state = _STATE_MAP[cast(ItemState, row["state"])]
         return PaperReceipt(
             client_id=UUID(row["client_id"]),
             item_id=int(row["item_id"]),
-            state=_STATE_MAP[cast(ItemState, row["state"])],
+            state=state,
+            title=_title_of(str(row["original_name"]), state, row["doc_description"]),
             created=False,
         )
 
@@ -250,6 +276,7 @@ class PaperIntake:
                     client_id=client_id,
                     item_id=stored.id,
                     state=paper_state(stored),
+                    title=stored.original_name,
                     created=True,
                 )
             except sqlite3.IntegrityError:
@@ -282,14 +309,21 @@ class PaperIntake:
             state = paper_state(item)
             doc_id = item.document_id if state == "filed" else None
             where = _folder_of(row["doc_rel_path"]) if state == "filed" else None
+            detail = self.store.deferred_waiting_detail(item.id) if item.state == "queued" else None
+            reason = (
+                _WAIT_REASONS.get(detail, _WAIT_FALLBACK)
+                if detail is not None
+                else _reason_of(item, state)
+            )
             statuses.append(
                 PaperStatus(
                     client_id=UUID(row["client_id"]),
                     item_id=item.id,
                     state=state,
+                    title=_title_of(item.original_name, state, row["doc_description"]),
                     document_id=doc_id,
                     where=where,
-                    reason=_reason_of(item, state),
+                    reason=reason,
                 )
             )
         return statuses
@@ -302,7 +336,8 @@ class PaperIntake:
         marks = ",".join("?" * len(unique))
         with self.store.lock:
             rows = self.store.conn.execute(
-                "select u.client_id, u.item_id, d.rel_path as doc_rel_path"
+                "select u.client_id, u.item_id, d.rel_path as doc_rel_path,"
+                " d.description as doc_description"
                 " from uploads u"
                 " join items i on i.id = u.item_id"
                 " left join documents d on d.id = i.document_id"
@@ -318,7 +353,8 @@ class PaperIntake:
             return []
         with self.store.lock:
             rows = self.store.conn.execute(
-                "select u.client_id, u.item_id, d.rel_path as doc_rel_path"
+                "select u.client_id, u.item_id, d.rel_path as doc_rel_path,"
+                " d.description as doc_description"
                 " from uploads u"
                 " join items i on i.id = u.item_id"
                 " left join documents d on d.id = i.document_id"

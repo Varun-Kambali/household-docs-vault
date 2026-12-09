@@ -2,9 +2,11 @@
 // once its big title has scrolled away, the search box and the light and dark switch. On a phone
 // the back and forward buttons go, and the Back control takes the left end (the Menu is a place on
 // the bottom bar).
-import type { ReactNode, Ref } from 'react'
+import { type ReactNode, type Ref } from 'react'
 
+import { go } from '../home/go.ts'
 import { Icon } from './icons.tsx'
+import { type Route, hrefFor } from './route.ts'
 import { ThemeSwitch } from './ThemeSwitch.tsx'
 
 export function Toolbar({
@@ -13,6 +15,7 @@ export function Toolbar({
   onSearch,
   phone = false,
   back,
+  route,
   searchRef,
 }: {
   title: string
@@ -22,9 +25,11 @@ export function Toolbar({
   // phone's search, and the Back control takes the left end.
   phone?: boolean
   back?: ReactNode
+  route?: Route
   // So the app can measure the box the palette grows from, and give the focus back to it.
   searchRef?: Ref<HTMLButtonElement>
 }) {
+  const addHref = hrefFor({ name: 'add' })
   return (
     <header className="toolbar" data-scrolled={scrolled}>
       {back}
@@ -52,18 +57,29 @@ export function Toolbar({
         {title}
       </span>
       {!phone && (
-        <button
-          ref={searchRef}
-          type="button"
-          className="tool-search"
-          aria-haspopup="dialog"
-          aria-keyshortcuts="Meta+K Control+K"
-          onClick={onSearch}
-        >
-          <Icon name="q" />
-          <span className="tool-search-label">Search</span>
-          <kbd aria-hidden="true">⌘K</kbd>
-        </button>
+        <>
+          <button
+            ref={searchRef}
+            type="button"
+            className="tool-search"
+            aria-haspopup="dialog"
+            aria-keyshortcuts="Meta+K Control+K"
+            onClick={onSearch}
+          >
+            <Icon name="q" />
+            <span className="tool-search-label">Search</span>
+            <kbd aria-hidden="true">⌘K</kbd>
+          </button>
+          <a
+            href={addHref}
+            className="tool-button tool-add"
+            aria-current={route?.name === 'add' ? 'page' : undefined}
+            onClick={go(addHref)}
+          >
+            <Icon name="plus" />
+            <span>Add</span>
+          </a>
+        </>
       )}
       <ThemeSwitch />
     </header>

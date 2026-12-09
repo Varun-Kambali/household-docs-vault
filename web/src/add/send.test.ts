@@ -1,0 +1,63 @@
+import { describe, expect, test } from 'vitest'
+
+import { ApiError } from '../api/client.ts'
+import { stubApi } from '../test/api.ts'
+import type { PlannedPaper } from './pick.ts'
+import { sendPaper } from './send.ts'
+
+function photo(name: string): File {
+  return new File([new Uint8Array([1, 2, 3])], name, { type: 'image/jpeg' })
+}
+
+describe('sendPaper', () => {
+  test('posts client_id and page parts through the api client and returns PaperOut', async () => {
+    const p1 = photo('front.jpg')
+    const p2 = photo('back.jpg')
+    const planned: PlannedPaper = {
+      clientId: '11111111-1111-4111-8111-111111111111',
+      pages: [p1, p2],
+      kind: 'photos',
+    }
+    const { fetchMock } = stubApi(() => ({
+      status: 201,
+      body: {
+        client_id: planned.clientId,
+        item_id: 42,
+        state: 'reading',
+        title: 'front.jpg',
+        document_id: null,
+        where: null,
+        reason: null,
+      },
+    }))
+
+    const out = await sendPaper(planned)
+    expect(out.item_id).toBe(42)
+    expect(out.title).toBe('front.jpg')
+    expect(out.state).toBe('reading')
+    expect(fetchMock.mock.calls[0]![0]).toBe('/v1/papers')
+    const init = fetchMock.mock.calls[0]![1]!
+    expect(init.method).toBe('POST')
+    const form = init.body as FormData
+    expect(form).toBeInstanceOf(FormData)
+    expect(form.get('client_id')).toBe(planned.clientId)
+    expect(form.getAll('page').map((f) => (f as File).name)).toEqual(['front.jpg', 'back.jpg'])
+  })
+
+  test('a refusal throws an ApiError with the server sentence', async () => {
+    stubApi(() => ({
+      status: 413,
+      body: { detail: 'That file is too large. Files can be up to 25 MB.' },
+    }))
+    const planned: PlannedPaper = {
+      clientId: '11111111-1111-4111-8111-111111111112',
+      pages: [photo('big.jpg')],
+      kind: 'photos',
+    }
+
+    await expect(sendPaper(planned)).rejects.toThrow(ApiError)
+    await expect(sendPaper(planned)).rejects.toThrow(
+      'That file is too large. Files can be up to 25 MB.',
+    )
+  })
+})

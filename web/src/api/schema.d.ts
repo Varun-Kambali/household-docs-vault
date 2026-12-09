@@ -1223,6 +1223,8 @@ export interface components {
        * @enum {string}
        */
       state: 'reading' | 'filed' | 'needs-answer' | 'waiting-secrets' | 'not-read'
+      /** Title */
+      title: string
       /** Where */
       where?: string | null
     }

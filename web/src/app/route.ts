@@ -9,8 +9,8 @@ export type Route =
   | { name: 'search'; q: string; list?: ListQuery }
   // `field` is the stored field an answer came from, marked in the viewer's list.
   | { name: 'doc'; id: string; page: number; lines: string | null; field?: string }
-  | { name: 'inbox' }
-  // Add a paper or a card. Until its own screen is built it shows the Inbox, where the upload lives.
+  | { name: 'inbox'; item?: number }
+  // Add a paper or a card.
   | { name: 'add' }
   | { name: 'coming' }
   | { name: 'home' }
@@ -49,7 +49,11 @@ export function parseRoute(pathname: string, search: string): Route {
   if (parts.length === 2 && head === 'people' && tail !== undefined) {
     return { name: 'person', id: decoded(tail) }
   }
-  if (parts.length === 1 && head === 'inbox') return { name: 'inbox' }
+  if (parts.length === 1 && head === 'inbox') {
+    const raw = params.get('item')
+    const item = raw !== null ? Number(raw) : NaN
+    return Number.isInteger(item) && item > 0 ? { name: 'inbox', item } : { name: 'inbox' }
+  }
   if (parts.length === 1 && head === 'add') return { name: 'add' }
   if (parts.length === 1 && head === 'devices') return { name: 'devices' }
   if (parts.length === 1 && head === 'coming-up') return { name: 'coming' }
@@ -94,7 +98,7 @@ export function hrefFor(route: Route): string {
     case 'person':
       return `/people/${encodeURIComponent(route.id)}`
     case 'inbox':
-      return '/inbox'
+      return route.item !== undefined ? `/inbox?item=${route.item}` : '/inbox'
     case 'add':
       return '/add'
     case 'devices':

@@ -20,6 +20,7 @@ from household_vault.pages import NoSuchPage, render_png
 from household_vault.reading.ocr import EngineUnavailable
 from household_vault.reading.render import DamagedFileError, LockedPdfError
 from household_vault.reveal import RevealFailed
+from household_vault.safety import is_within
 from household_vault.vaultroot import SECRETS_FILE, VaultPathError
 
 NOT_HERE = "Show in folder works on the Mac itself, so the Drive path was copied instead."
@@ -48,14 +49,7 @@ def add_page_routes(
     card_private: Callable[[], JSONResponse],
 ) -> None:
 
-    def drawn(rel: str | None, page: int, width: int) -> Response:
-        if rel is None or _private(rel):
-            raise HTTPException(404, NO_PAGE)
-        try:
-            data = state.vault.read_bytes(rel)
-        except VaultPathError:
-            raise HTTPException(404, NO_PAGE) from None
-        kind = sniff(data[:64])
+    def draw_response(data: bytes, kind: FileKind | None, page: int, width: int) -> Response:
         if kind not in _DRAWABLE:
             raise HTTPException(404, NO_PAGE)
         try:
@@ -73,6 +67,35 @@ def add_page_routes(
                 "Content-Security-Policy": "sandbox; default-src 'none'",
             },
         )
+
+    def drawn(rel: str | None, page: int, width: int) -> Response:
+        if rel is None or _private(rel):
+            raise HTTPException(404, NO_PAGE)
+        try:
+            data = state.vault.read_bytes(rel)
+        except VaultPathError:
+            raise HTTPException(404, NO_PAGE) from None
+        return draw_response(data, sniff(data[:64]), page, width)
+
+    def drawn_staged(item_id: int, page: int, width: int) -> Response:
+        staged = state.store.staged_name(item_id)
+        if staged is None:
+            raise HTTPException(404, NO_PAGE)
+        folder = state.staging.root / staged
+        if folder.is_symlink() or not is_within(folder, state.staging.root):
+            raise HTTPException(404, NO_PAGE)
+        try:
+            staged_pages = state.staging.pages(staged)
+        except (FileNotFoundError, ValueError):
+            raise HTTPException(404, NO_PAGE) from None
+        if not staged_pages:
+            raise HTTPException(404, NO_PAGE)
+        if len(staged_pages) == 1 and staged_pages[0][0] is FileKind.pdf:
+            return draw_response(staged_pages[0][1], FileKind.pdf, page, width)
+        if page >= len(staged_pages):
+            raise HTTPException(404, NO_PAGE)
+        kind, data = staged_pages[page]
+        return draw_response(data, kind, 0, width)
 
     def lines_of_document(doc_id: str, page: int) -> PageLinesOut:
         stored = state.store.lines_of(doc_id, page)
@@ -114,6 +137,8 @@ def add_page_routes(
         item = known_item(item_id)
         if shares_card_photo(state.store, item):
             return card_private()
+        if item.rel_path is None:
+            return drawn_staged(item.id, page, width)
         return drawn(item.rel_path, page, width)
 
     @app.get(

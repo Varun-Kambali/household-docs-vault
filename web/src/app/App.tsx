@@ -15,6 +15,7 @@ import { HOME_ID, usePersonMarks } from '../common/personColour.ts'
 import { navigate, useRoute } from './location.ts'
 import { hrefFor } from './route.ts'
 import {
+  AddScreen,
   AreaScreen,
   ComingScreen,
   DevicesScreen,
@@ -247,6 +248,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
           onSearch={openPalette}
           searchRef={searchBox}
           phone={phone}
+          route={route}
           back={phone ? <BackControl route={route} /> : undefined}
         />
         <DueRefresh.Provider value={refreshDue}>
@@ -255,10 +257,8 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
             <UpdateReady />
             <ServeWarning active={onTheMac} />
             {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
-            {/* Add shows the Inbox, where the upload lives, until its own screen is built. */}
-            {(route.name === 'inbox' || route.name === 'add') && (
-              <InboxScreen onChanged={refresh} />
-            )}
+            {route.name === 'inbox' && <InboxScreen onChanged={refresh} item={route.item} />}
+            {route.name === 'add' && <AddScreen onChanged={refresh} />}
             {route.name === 'coming' && <ComingScreen onChanged={homeChanged} />}
             {route.name === 'home' && <HomeScreen spot={spot} onChanged={homeChanged} />}
             {route.name === 'person' && <PersonScreen id={route.id} onChanged={homeChanged} />}
