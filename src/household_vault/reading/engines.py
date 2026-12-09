@@ -11,7 +11,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from household_vault.config import ConfigError, Settings
 from household_vault.doctypes import DocType
-from household_vault.intake.sniff import FileKind
+from household_vault.intake.sniff import FileKind, sniff
 from household_vault.reading.cues import best_cue_match
 from household_vault.reading.heic import heic_to_png
 from household_vault.reading.lines import PageText
@@ -115,7 +115,13 @@ class VisionPageReader:
         if source.kind is FileKind.audio:
             raise ValueError("audio is not a page")
         files = source.images if source.images is not None else [source.data or b""]
-        return [self._ocr(open_image(f, source.kind), i) for i, f in enumerate(files)]
+        return [
+            self._ocr(
+                open_image(f, FileKind.heic if sniff(f[:64]) is FileKind.heic else source.kind),
+                i,
+            )
+            for i, f in enumerate(files)
+        ]
 
 
 def prefill_for(model: str) -> bool:

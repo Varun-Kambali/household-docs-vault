@@ -125,14 +125,16 @@ def build_app_state(
     # The real command runs only for the real reader or a given runner, as for the host lookup.
     watching = tailscale_runner is not None or settings.reader == "mac"
     watch = serve if watching else None
-    worker = Worker(settings, vault, store, activity, chosen, filer, cards, now, vectors, watch)
+    staging = Staging.from_settings(settings)
+    worker = Worker(
+        settings, vault, store, activity, chosen, filer, cards, now, vectors, watch, staging
+    )
     actions = Actions(worker, filer, store, activity, household, gate)
     activity.backfill_csv()  # rows a failed CSV write left behind reach the vault log
     ts_host = settings.ts_host.strip().rstrip(".").lower() if settings.ts_host else None
     if ts_host is None and (tailscale_runner is not None or settings.reader == "mac"):
         # Looked up once, now. The real command runs only for the real reader or a given runner.
         ts_host = tailnet.tailnet_host(tailscale_runner or tailnet.run_tailscale, ts_cli)
-    staging = Staging.from_settings(settings)
     papers = PaperIntake(store, staging, now)
     return AppState(
         settings,

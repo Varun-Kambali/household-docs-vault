@@ -79,3 +79,20 @@ def test_a_new_database_is_at_version_5_and_has_uploads(tmp_path):
         "pages",
         "created_at",
     ]
+
+
+def test_the_leak_scan_covers_uploads(store, tmp_path, vault):
+    from household_vault.leakscan import scan_outputs
+
+    iid = item_id(store)
+    card = "4111 1111 1111 1111"
+    store.conn.execute(
+        "insert into uploads (client_id, item_id, device_id, staged, pages, created_at)"
+        " values (?, ?, ?, ?, ?, ?)",
+        ("cid-1", iid, f"dev-{card}", f"staged-{card}", 1, "2026-12-01T00:00:00+00:00"),
+    )
+    (tmp_path / "logs").mkdir(exist_ok=True)
+    db_path = tmp_path / "db" / "vault.db"
+    hits = scan_outputs(vault, db_path, tmp_path / "logs")
+    assert any("vault.db:uploads.device_id" in h for h in hits), hits
+    assert any("vault.db:uploads.staged" in h for h in hits), hits

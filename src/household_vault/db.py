@@ -1019,3 +1019,36 @@ class Store:
     def running_jobs(self) -> list[Job]:
         rows = self.conn.execute("select * from jobs where state = 'running' order by id")
         return [_job(r) for r in rows.fetchall()]
+
+    # -- uploads -------------------------------------------------------------------------------
+
+    @_locked
+    def staged_name(self, item_id: int) -> str | None:
+        """The staging folder name for `item_id`, or None when not staged or already cleared."""
+        row = self.conn.execute(
+            "select staged from uploads where item_id = ? and staged is not null limit 1",
+            (item_id,),
+        ).fetchone()
+        return None if row is None else str(row["staged"])
+
+    @_locked
+    def clear_staged(self, item_id: int) -> None:
+        """Mark `item_id`'s staged folder as removed."""
+        self.conn.execute("update uploads set staged = null where item_id = ?", (item_id,))
+
+    @_locked
+    def active_staged_names(self) -> set[str]:
+        """Staging folder names of uploads whose items are not yet finished."""
+        rows = self.conn.execute(
+            "select u.staged from uploads u join items i on i.id = u.item_id"
+            " where u.staged is not null and i.state not in ('filed', 'discarded', 'gone')"
+        ).fetchall()
+        return {str(r[0]) for r in rows}
+
+    @_locked
+    def clear_finished_staged(self) -> None:
+        """Clear `staged` on uploads whose items are already finished."""
+        self.conn.execute(
+            "update uploads set staged = null where staged is not null and item_id in ("
+            " select id from items where state in ('filed', 'discarded', 'gone'))"
+        )
