@@ -1016,6 +1016,22 @@ class Store:
         return row is not None
 
     @_locked
+    def deferred_waiting_detail(self, item_id: int) -> str | None:
+        """Latest `waiting` activity detail when `item_id` has a deferred queued job."""
+        deferred = self.conn.execute(
+            "select 1 from jobs where item_id = ? and state = 'queued' and attempts > 0 limit 1",
+            (item_id,),
+        ).fetchone()
+        if deferred is None:
+            return None
+        row = self.conn.execute(
+            "select detail from activity where item_id = ? and step = 'waiting'"
+            " order by id desc limit 1",
+            (item_id,),
+        ).fetchone()
+        return "" if row is None else str(row["detail"])
+
+    @_locked
     def running_jobs(self) -> list[Job]:
         rows = self.conn.execute("select * from jobs where state = 'running' order by id")
         return [_job(r) for r in rows.fetchall()]

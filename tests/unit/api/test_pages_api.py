@@ -298,3 +298,87 @@ def test_page_images_and_lines_are_never_kept_by_the_browser(
     ):
         r = search_client.get(path)
         assert r.status_code == 200 and r.headers["cache-control"] == "no-store", path
+
+
+def test_staged_two_photo_upload_draws_pages_zero_and_one_and_404s_two(search_client, search_state):
+    from uuid import uuid4
+
+    from household_vault.api.pages import NO_PAGE
+
+    receipt = search_state.papers.receive(
+        uuid4(),
+        [("p1.jpg", jpeg((80, 40))), ("p2.jpg", jpeg((60, 60)))],
+        "dev-phone",
+    )
+    assert search_state.store.item(receipt.item_id).rel_path is None
+
+    r0 = search_client.get(f"/v1/items/{receipt.item_id}/pages/0.png", params={"width": 400})
+    assert r0.status_code == 200
+    assert r0.headers["cache-control"] == "no-store"
+    assert r0.headers["x-content-type-options"] == "nosniff"
+    assert png_size(r0.content) == (400, 200)
+
+    r1 = search_client.get(f"/v1/items/{receipt.item_id}/pages/1.png", params={"width": 400})
+    assert r1.status_code == 200
+    assert png_size(r1.content) == (400, 400)
+
+    r2 = search_client.get(f"/v1/items/{receipt.item_id}/pages/2.png")
+    assert r2.status_code == 404
+    assert r2.json()["detail"] == NO_PAGE
+
+
+def test_staged_pdf_upload_draws_page_zero(search_client, search_state):
+    from uuid import uuid4
+
+    from household_vault.api.pages import NO_PAGE
+    from household_vault.doctypes import DocType
+    from tests.conftest import fileable
+
+    pdf = fileable(DocType.warranty_card)
+    receipt = search_state.papers.receive(uuid4(), [("aadhaar-5-scan.pdf", pdf.data)], "dev-phone")
+    assert search_state.store.item(receipt.item_id).rel_path is None
+
+    r0 = search_client.get(f"/v1/items/{receipt.item_id}/pages/0.png", params={"width": 500})
+    assert r0.status_code == 200
+    assert png_size(r0.content)[0] == 500
+
+    past = search_client.get(f"/v1/items/{receipt.item_id}/pages/20.png")
+    assert past.status_code == 404
+    assert past.json()["detail"] == NO_PAGE
+
+
+def test_staged_card_photo_stays_private(search_client, search_state):
+    from uuid import uuid4
+
+    receipt = search_state.papers.receive(uuid4(), [("card.jpg", jpeg((80, 40)))], "dev-phone")
+    search_state.store.update_item(receipt.item_id, reasons=[Reason.card_unreadable])
+
+    r = search_client.get(f"/v1/items/{receipt.item_id}/pages/0.png")
+    assert r.status_code == 423
+    assert "secrets store" in r.json()["detail"]
+
+
+def test_unstaged_or_symlinked_item_with_no_rel_path_404s(search_client, search_state, tmp_path):
+    from uuid import uuid4
+
+    from household_vault.api.pages import NO_PAGE
+
+    unstaged = search_state.store.add_item(
+        "deadbeef" * 8, "plain.jpg", None, search_state.worker.clock()
+    )
+    r_unstaged = search_client.get(f"/v1/items/{unstaged.id}/pages/0.png")
+    assert r_unstaged.status_code == 404
+    assert r_unstaged.json()["detail"] == NO_PAGE
+
+    # A symlinked staging directory must never be followed.
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "0000.jpg").write_bytes(jpeg((80, 40)))
+    receipt = search_state.papers.receive(uuid4(), [("real.jpg", jpeg((80, 40)))], "dev-phone")
+    staged = search_state.store.staged_name(receipt.item_id)
+    assert staged is not None
+    search_state.staging.remove(staged)
+    (search_state.staging.root / staged).symlink_to(outside, target_is_directory=True)
+    r_sym = search_client.get(f"/v1/items/{receipt.item_id}/pages/0.png")
+    assert r_sym.status_code == 404
+    assert r_sym.json()["detail"] == NO_PAGE

@@ -12,7 +12,7 @@ type Tone = 'missing' | 'done' | 'answer' | 'expired'
 function describe(paper: PaperOut): { tone: Tone; icon: IconName; text: string } {
   switch (paper.state) {
     case 'reading':
-      return { tone: 'missing', icon: 'clock', text: 'Reading' }
+      return { tone: 'missing', icon: 'clock', text: paper.reason ? 'Waiting' : 'Reading' }
     case 'filed':
       return {
         tone: 'done',
@@ -85,6 +85,9 @@ export function PaperList({
                     <StatusIcon name={status.icon} />
                     <span>{status.text}</span>
                   </span>
+                  {paper.state === 'reading' && paper.reason && (
+                    <p className="paper-reason">{paper.reason}</p>
+                  )}
                 </div>
                 <div className="paper-action">
                   {docHref !== null && (

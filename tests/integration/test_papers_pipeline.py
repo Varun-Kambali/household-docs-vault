@@ -1106,3 +1106,55 @@ def test_paper_title_formats_filed_description_and_falls_back_for_generic_docume
     assert (
         s.papers.receive(UUID(cid_generic), [("scan.jpg", other.data)], "dev").title == "scan.jpg"
     )
+
+
+def test_deferred_paper_reason_mappings_and_zero_attempts(
+    make_pipeline: Callable[..., AppState],
+) -> None:
+    from household_vault.activity import Step
+    from household_vault.reading.ollama import ModelUnavailable
+    from household_vault.worker import FOLDER_GONE, READER_DOWN, VAULT_AWAY
+
+    class DownPages(TruthPages):
+        def read_pages(self, *args: Any, **kwargs: Any) -> Any:
+            raise ModelUnavailable("Ollama is not running")
+
+    s = make_pipeline(pages=DownPages())
+    app = create_app(s, start_worker=False)
+    dev = _phone(app)
+
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    fresh_cid = str(uuid4())
+    r_fresh = _post_paper(dev, fresh_cid, [("fresh.jpg", invoice.data)])
+    assert r_fresh.status_code == 201
+    # Attempts == 0: queued paper has no reason even if an activity row exists.
+    s.activity.record(r_fresh.json()["item_id"], Step.waiting, "waiting", READER_DOWN)
+    assert dev.get(f"/v1/papers?ids={fresh_cid}").json()[0]["reason"] is None
+
+    # Real worker deferral on ModelUnavailable sets attempts > 0 and activity READER_DOWN.
+    s.worker.drain()
+    reader_down = dev.get(f"/v1/papers?ids={fresh_cid}").json()[0]
+    assert reader_down["state"] == "reading"
+    assert reader_down["reason"] == "Waiting for the reader on the Mac. Arca tries again by itself."
+
+    expected_by_detail = [
+        (VAULT_AWAY, "Waiting for the vault folder on the Mac to come back."),
+        (FOLDER_GONE, "Waiting for its folder on the Mac to come back."),
+        ("Some other mac wait", "Waiting on the Mac. Arca tries again by itself."),
+    ]
+    for idx, (detail, expected) in enumerate(expected_by_detail):
+        cid = str(uuid4())
+        r = _post_paper(dev, cid, [(f"wait-{idx}.jpg", invoice.data)])
+        assert r.status_code == 201
+        item_id = r.json()["item_id"]
+        with s.store.transaction():
+            s.store.conn.execute(
+                "update jobs set attempts = 1 where item_id = ? and state = 'queued'",
+                (item_id,),
+            )
+        s.activity.record(item_id, Step.waiting, "waiting", detail)
+        by_id = dev.get(f"/v1/papers?ids={cid}").json()[0]
+        assert by_id["state"] == "reading"
+        assert by_id["reason"] == expected
+        recent = next(p for p in dev.get("/v1/papers/recent").json() if p["client_id"] == cid)
+        assert recent["reason"] == expected

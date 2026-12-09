@@ -253,7 +253,7 @@ describe('AddPage', () => {
     expect(retryIds).toEqual([failedClientId])
   })
 
-  test('A card opens CardUpload, resets to A paper if Mac leaves, and does not reopen on return', async () => {
+  test('A card shows a panel with Upload a card button, keeps A card on Cancel/Done, and handles Mac away cleanly', async () => {
     let healthReject = false
     let healthCalls = 0
     stubApi((call) => {
@@ -268,33 +268,47 @@ describe('AddPage', () => {
     const user = userEvent.setup({ applyAccept: false })
     render(<AddPage />)
 
-    await user.click(screen.getByRole('radio', { name: 'A card' }))
-    expect(screen.getByRole('dialog', { name: 'Upload a card' })).toBeInTheDocument()
+    // Arrow key onto A card changes radio choice without opening any dialog (WCAG 3.2.2).
+    const paperRadio = screen.getByRole('radio', { name: 'A paper' })
+    paperRadio.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('radio', { name: 'A card' })).toBeChecked()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'A card is read on the Mac. Its number and security code are never shown here.',
+      ),
+    ).toBeInTheDocument()
+    const uploadBtn = screen.getByRole('button', { name: 'Upload a card' })
+    expect(uploadBtn).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(screen.queryByRole('button', { name: 'Take a photo' })).not.toBeInTheDocument()
 
-    // Mac goes away while CardUpload is open -> mode resets to A paper and dialog closes.
+    // Clicking Upload a card opens CardUpload; Cancel returns focus to it and keeps A card.
+    await user.click(uploadBtn)
+    const dialog = screen.getByRole('dialog', { name: 'Upload a card' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'A card' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Upload a card' })).toHaveFocus()
+
+    // Mac goes away while CardUpload is open -> dialog closes, shows away sentence, no button.
+    await user.click(screen.getByRole('button', { name: 'Upload a card' }))
+    expect(screen.getByRole('dialog', { name: 'Upload a card' })).toBeInTheDocument()
     const beforeDrop = healthCalls
     healthReject = true
     fireEvent(window, new Event('online'))
     await vi.waitFor(() => expect(healthCalls).toBeGreaterThan(beforeDrop))
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(screen.getByRole('radio', { name: 'A paper' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'A card' })).toBeChecked()
+    expect(screen.getByText('A card needs the Mac. Try again when it is back.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Upload a card' })).not.toBeInTheDocument()
 
-    // Mac comes back -> CardUpload must NOT reopen by itself.
+    // Mac comes back -> panel shows Upload a card again, dialog does NOT reopen by itself.
     const beforeReturn = healthCalls
     healthReject = false
     fireEvent(window, new Event('online'))
     await vi.waitFor(() => expect(healthCalls).toBeGreaterThan(beforeReturn))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-
-    // Choosing A card while Mac is already away shows the away line and keeps nothing.
-    const beforeAway = healthCalls
-    healthReject = true
-    fireEvent(window, new Event('online'))
-    await vi.waitFor(() => expect(healthCalls).toBeGreaterThan(beforeAway))
-    await user.click(screen.getByRole('radio', { name: 'A card' }))
-    expect(
-      await screen.findByText('A card needs the Mac. Try again when it is back.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Upload a card' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -364,6 +378,32 @@ describe('AddPage', () => {
 
     expect(screen.getByText('blur.jpg')).toBeInTheDocument()
     expect(screen.getByText("Couldn't be read: Discarded.")).toBeInTheDocument()
+  })
+
+  test('Recent shows Waiting and one-line reason when a reading paper has a reason', async () => {
+    stubApi((call) => {
+      if (call.path === '/v1/papers/recent') {
+        return {
+          body: [
+            paper({
+              client_id: 'c-wait',
+              item_id: 91,
+              state: 'reading',
+              title: 'ollama-down.pdf',
+              reason: 'Waiting for the reader on the Mac. Arca tries again by itself.',
+            }),
+          ],
+        }
+      }
+      return undefined
+    })
+    render(<AddPage />)
+    expect(await screen.findByText('ollama-down.pdf')).toBeInTheDocument()
+    expect(screen.getByText('Waiting')).toBeInTheDocument()
+    expect(screen.queryByText('Reading')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Waiting for the reader on the Mac. Arca tries again by itself.'),
+    ).toBeInTheDocument()
   })
 
   test('refused paper labels single vs multi-page, and removing another page keeps a server refusal', async () => {
@@ -439,24 +479,26 @@ describe('AddPage', () => {
     await screen.findByText('Papers you add show here.')
     expect(recentReads).toBe(1)
 
-    // Opening A card hides the paper pickers; clicking A paper brings them back.
+    // Opening A card hides the paper pickers without opening any dialog; clicking A paper brings them back.
     await user.click(screen.getByRole('radio', { name: 'A card' }))
-    expect(screen.getByRole('dialog', { name: 'Upload a card' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Take a photo' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload a card' })).toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: 'A paper' }))
-    expect(screen.queryByRole('dialog', { name: 'Upload a card' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Take a photo' })).toBeInTheDocument()
 
-    // Cancel (Close) returns to A paper without calling onChanged or re-reading Recent.
+    // Cancel closes Upload a card, keeps A card selected, and returns focus to Upload a card.
     await user.click(screen.getByRole('radio', { name: 'A card' }))
+    await user.click(screen.getByRole('button', { name: 'Upload a card' }))
     const dialog = screen.getByRole('dialog', { name: 'Upload a card' })
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'A paper' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'A card' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Upload a card' })).toHaveFocus()
     expect(onChanged).not.toHaveBeenCalled()
 
-    // Uploading a card triggers Done -> refreshes Recent and calls onChanged; closing returns to A paper.
-    await user.click(screen.getByRole('radio', { name: 'A card' }))
+    // Uploading a card triggers Done -> refreshes Recent and calls onChanged; Done returns focus and keeps A card.
+    await user.click(screen.getByRole('button', { name: 'Upload a card' }))
     const cardDialog = screen.getByRole('dialog', { name: 'Upload a card' })
     await user.upload(
       within(cardDialog).getByLabelText('Front of the card'),
@@ -469,7 +511,8 @@ describe('AddPage', () => {
     expect(await screen.findByText('Visa card')).toBeInTheDocument()
     await user.click(within(cardDialog).getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'A paper' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'A card' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Upload a card' })).toHaveFocus()
   })
 
   test('Unlock dialog Close closes it and Done refreshes Recent and calls onChanged', async () => {

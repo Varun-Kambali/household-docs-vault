@@ -31,6 +31,18 @@ HELD_REASON = "Moved back to Inbox to be checked again."
 DISCARDED_REASON = "Discarded."
 GONE_REASON = "The file was removed before it could be filed."
 
+# Keys match `worker.py` READER_DOWN, VAULT_AWAY, FOLDER_GONE.
+_WAIT_REASONS: dict[str, str] = {
+    "Waiting for the reader (Ollama is not running)": (
+        "Waiting for the reader on the Mac. Arca tries again by itself."
+    ),
+    "Waiting for the vault folder to come back": (
+        "Waiting for the vault folder on the Mac to come back."
+    ),
+    "Waiting for the folder to come back": ("Waiting for its folder on the Mac to come back."),
+}
+_WAIT_FALLBACK = "Waiting on the Mac. Arca tries again by itself."
+
 _ALLOWED_KINDS = frozenset({FileKind.pdf, FileKind.jpeg, FileKind.png, FileKind.heic})
 
 PaperState = Literal["reading", "filed", "needs-answer", "waiting-secrets", "not-read"]
@@ -297,6 +309,12 @@ class PaperIntake:
             state = paper_state(item)
             doc_id = item.document_id if state == "filed" else None
             where = _folder_of(row["doc_rel_path"]) if state == "filed" else None
+            detail = self.store.deferred_waiting_detail(item.id) if item.state == "queued" else None
+            reason = (
+                _WAIT_REASONS.get(detail, _WAIT_FALLBACK)
+                if detail is not None
+                else _reason_of(item, state)
+            )
             statuses.append(
                 PaperStatus(
                     client_id=UUID(row["client_id"]),
@@ -305,7 +323,7 @@ class PaperIntake:
                     title=_title_of(item.original_name, state, row["doc_description"]),
                     document_id=doc_id,
                     where=where,
-                    reason=_reason_of(item, state),
+                    reason=reason,
                 )
             )
         return statuses

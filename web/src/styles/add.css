@@ -49,8 +49,27 @@
   outline-offset: var(--outline-offset);
 }
 
+.add-page .add-card-panel {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  max-width: var(--measure-bar);
+  margin-block-end: var(--space-4);
+}
+
+.add-page .add-card-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
+}
+
+.add-page .add-card-button {
+  min-width: var(--measure-chip);
+}
+
 .add-page .add-card-away {
-  margin: 0 0 var(--space-4);
+  margin: 0;
   padding: var(--space-3) var(--space-4);
   background: var(--color-answer-soft);
   color: var(--color-answer-ink);
@@ -302,6 +321,14 @@
   min-width: 0;
   font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
+}
+
+.add-page .paper-reason {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
 }
 
 .add-page .paper-status {

@@ -100,6 +100,7 @@ test.describe('with the Mac away', () => {
     await page.locator('label.add-kind', { hasText: 'A card' }).click()
     await expect(page.getByRole('radio', { name: 'A card' })).toBeChecked()
     await expect(page.getByText('A card needs the Mac. Try again when it is back.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Upload a card' })).toHaveCount(0)
     await expect(page.locator('dialog[open]')).toHaveCount(0)
   })
 })

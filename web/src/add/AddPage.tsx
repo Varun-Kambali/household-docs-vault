@@ -22,6 +22,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
   const { recent, state, error, refresh } = usePapers()
   const { reach } = useReach()
   const [mode, setMode] = useState<'paper' | 'card'>('paper')
+  const [cardOpen, setCardOpen] = useState(false)
   const [prevReach, setPrevReach] = useState(reach)
   const [papers, setPapers] = useState<TrayPaper[]>([])
   const [refused, setRefused] = useState<RefusedPick[]>([])
@@ -31,9 +32,8 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
 
   if (reach !== prevReach) {
     setPrevReach(reach)
-    // Leaving 'ok' while A card is open drops back to A paper so the dialog never pops back open
-    // on its own when the Mac returns.
-    if (prevReach === 'ok' && reach !== 'ok' && mode === 'card') setMode('paper')
+    // Close CardUpload if reach drops so it does not reopen on its own when the Mac returns.
+    if (prevReach === 'ok' && reach !== 'ok') setCardOpen(false)
   }
 
   const takeRef = useRef<HTMLInputElement>(null)
@@ -109,7 +109,10 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
             name={groupName}
             value="paper"
             checked={mode === 'paper'}
-            onChange={() => setMode('paper')}
+            onChange={() => {
+              setMode('paper')
+              setCardOpen(false)
+            }}
           />
           {mode === 'paper' && <Icon name="check" />}
           <span>A paper</span>
@@ -128,10 +131,29 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
         </label>
       </div>
 
-      {mode === 'card' && reach !== 'ok' && (
-        <p className="add-card-away" role="alert">
-          A card needs the Mac. Try again when it is back.
-        </p>
+      {mode === 'card' && (
+        <div className="add-card-panel">
+          {reach !== 'ok' ? (
+            <p className="add-card-away" role="alert">
+              A card needs the Mac. Try again when it is back.
+            </p>
+          ) : (
+            <>
+              <p className="add-card-note">
+                A card is read on the Mac. Its number and security code are never shown here.
+              </p>
+              <button
+                type="button"
+                className="add-picker add-card-button"
+                aria-haspopup="dialog"
+                onClick={() => setCardOpen(true)}
+              >
+                <Icon name="card" />
+                <span>Upload a card</span>
+              </button>
+            </>
+          )}
+        </div>
       )}
 
       {mode === 'paper' && (
@@ -209,8 +231,8 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
       <PaperList recent={recent} state={state} error={error} onUnlock={() => setUnlockOpen(true)} />
 
       <CardUpload
-        open={mode === 'card' && reach === 'ok'}
-        onClose={() => setMode('paper')}
+        open={mode === 'card' && reach === 'ok' && cardOpen}
+        onClose={() => setCardOpen(false)}
         onDone={() => {
           refresh()
           onChanged?.()
