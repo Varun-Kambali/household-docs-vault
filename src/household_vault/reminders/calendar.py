@@ -56,7 +56,9 @@ def _clip(text: str) -> str:
 
 
 def title_of(rule: Rule, doc: DocumentRow, part: str | None) -> str:
-    pieces = [f"{rule.verb} {TYPE_LABELS[doc.doc_type]}"]
+    label = TYPE_LABELS[doc.doc_type]
+    head = rule.verb.rstrip(":") if label.lower() in rule.verb.lower() else f"{rule.verb} {label}"
+    pieces = [head]
     if part:
         pieces.append(part)
     place = _place(doc)

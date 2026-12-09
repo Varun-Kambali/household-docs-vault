@@ -13,9 +13,11 @@ function moveOnFrom(key: string): void {
   if (slot === undefined || !slot.contains(document.activeElement)) return
   let next = slot.nextElementSibling
   while (next !== null && next.querySelector('.left') !== null) next = next.nextElementSibling
+  const details = next?.querySelector<HTMLDetailsElement>('details.tk')
   const target =
-    next?.querySelector<HTMLElement>('.act a, .act button') ??
-    next?.querySelector<HTMLElement>('.ti a')
+    details?.open === true
+      ? details.querySelector<HTMLElement>('.act a, .act button')
+      : next?.querySelector<HTMLElement>('summary')
   const heading = slot.closest('section')?.querySelector<HTMLElement>('h2, h3')
   ;(target ?? heading)?.focus()
 }

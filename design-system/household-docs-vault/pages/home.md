@@ -33,3 +33,6 @@
 
 - **Mac (`min-width: 64rem` on the main column):** Needs your answer sits on the left at about three fifths of the width, with Due soon, Expired and the Missing line stacked on the right.
 - **Phone:** one column.
+
+## Filled buttons
+- Each open ticket shows its own one filled button. Tickets open on their own, not one at a time (an exclusive list hides what you just read), so two open tickets show two filled buttons. MASTER's "one primary per screen" is read here as one per task in front of you.

@@ -1158,6 +1158,8 @@ export interface components {
       id: number
       /** Name */
       name: string
+      /** Paper */
+      paper: string | null
       question: components['schemas']['QuestionOut']
       /** Reasons */
       reasons: string[]
@@ -1367,6 +1369,8 @@ export interface components {
       options: components['schemas']['OptionOut'][]
       /** Reason */
       reason: string
+      /** Short */
+      short: string
       /** Text */
       text: string
     }

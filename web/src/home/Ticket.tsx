@@ -1,15 +1,14 @@
-// One thing that needs attention, drawn as a paper with its owners pinned on it. Answer, Replace
-// and Add it are links to where that work is done. Done, Snooze and Not needed happen in place:
-// by button, or by swiping the ticket (right is Done, left is Snooze, where it has a reminder).
-// An acted ticket leaves a line behind with a stamp and Undo for four seconds. Every state has
-// words as well as colour: the status line carries an icon and a sentence.
+// One thing that needs attention, rendered as a native <details> row in a sheet. Summary is one
+// plain-text line (chevron, title, short need, people marks); opening reveals the small paper
+// picture, full sentence and actions. Done and Snooze still swipe on the summary row for reminder
+// tickets, and acted tickets leave an Undo line for four seconds.
 import { useEffect, useId, useRef } from 'react'
 
 import { Icon } from '../app/icons.tsx'
 import { hrefFor } from '../app/route.ts'
 import { Owners, Pins } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
-import { LOCKED_TITLE, type TicketData } from './board.ts'
+import type { TicketData } from './board.ts'
 import type { MorphKind } from '../app/morph.ts'
 import { go, goMorph } from './go.ts'
 import { STATUS_ICON } from './statusIcon.ts'
@@ -97,7 +96,7 @@ export function Ticket({
 }) {
   // A paper to open (no nominee found) is not a reminder: it has no Due colour or clock.
   const look = ticket.open === true ? 'open' : ticket.column
-  const locked = ticket.column === 'answer' && ticket.title === LOCKED_TITLE
+  const locked = ticket.column === 'answer' && ticket.locked === true
   const inbox = hrefFor({ name: 'inbox' })
   const paperHref =
     ticket.documentId === null
@@ -109,29 +108,32 @@ export function Ticket({
   const act = (kind: Act, swiped = false): void =>
     onAct(ticket, kind, who, FLING_SIDE[kind], swiped)
 
-  // Only a ticket with a reminder swipes. Right is Done, left is Snooze; an expired paper offers
-  // Snooze only, so its swipe is left only and the keyboard has everything the swipe has.
+  // Only a ticket with a reminder swipes, on its summary row. Right is Done, left is Snooze; an
+  // expired paper offers Snooze only, so its swipe is left only and the keyboard has all of it.
   const remind = ticket.reminderKey !== null
   const canRight = remind && ticket.column === 'due'
   const canLeft = remind
-  const card = useRef<HTMLDivElement>(null)
-  useSwipe(card, {
+  const card = useRef<HTMLDetailsElement>(null)
+  const summaryRef = useRef<HTMLElement>(null)
+  useSwipe(summaryRef, {
+    target: card,
     enabled: (canLeft || canRight) && !busy && line === undefined,
     onRight: canRight ? () => act('done', true) : undefined,
     onLeft: canLeft ? () => act('snooze', true) : undefined,
   })
 
-  // The keyboard follows the ticket: to Undo while its line shows, back to its first button after.
+  // The keyboard follows the ticket: to Undo while its line shows, back to its first button (if
+  // open) or its summary (if closed) after.
   const undo = useRef<HTMLButtonElement>(null)
   const shown = line !== undefined
-  // The flung card has landed when its transform stops. Where the card has no transition (reduced
+  // The flung ticket has landed when its transform stops. Where it has no transition (reduced
   // motion turns them off), no end event will come, so it has landed at once.
   useEffect(() => {
     const el = card.current
     if (flung === undefined || el === null) return
     if (!(Number.parseFloat(getComputedStyle(el).transitionDuration) > 0)) onLanded(ticket.key)
     // Runs when a fling starts; the callback and key do not change what it checks.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
+    // oxlint-disable-next-line react/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [flung])
   const had = useRef(false)
   const slot = useRef<HTMLLIElement>(null)
@@ -143,9 +145,38 @@ export function Ticket({
       const on = document.activeElement
       if (on === null || on === document.body || slot.current?.contains(on) === true)
         undo.current?.focus()
-    } else if (had.current) card.current?.querySelector<HTMLElement>('.act a, .act button')?.focus()
+    } else if (had.current) {
+      const target = card.current?.open
+        ? card.current.querySelector<HTMLElement>('.act a, .act button')
+        : summaryRef.current
+      ;(target ?? summaryRef.current)?.focus()
+    }
     had.current = shown
   }, [shown])
+
+  const thumb =
+    ticket.column === 'missing' ? (
+      <span className="gap" aria-hidden="true">
+        <Pins people={owners} />
+        <Icon name="id" />
+      </span>
+    ) : (
+      <div className="page" aria-hidden="true">
+        <Pins people={owners} maybe={ticket.maybe} />
+        {locked ? (
+          <span className="page-lock">
+            <Icon name="lock" />
+          </span>
+        ) : (
+          <>
+            <i className="h" />
+            <i />
+            <i className="s" />
+            <i />
+          </>
+        )}
+      </div>
+    )
 
   return (
     <li
@@ -163,7 +194,7 @@ export function Ticket({
               <span className="under-left">Snooze</span>
             </div>
           )}
-          <div
+          <details
             className="tk"
             ref={card}
             hidden={shown}
@@ -173,118 +204,131 @@ export function Ticket({
                 onLanded(ticket.key)
             }}
           >
-            {ticket.column === 'missing' ? (
-              <div className="pv miss" aria-hidden="true">
-                <span className="gap">
-                  <Pins people={owners} />
-                  <Icon name="id" />
+            <summary className="tk-sum" ref={summaryRef}>
+              <span className="tk-chev" aria-hidden="true">
+                <Icon name="chev" />
+              </span>
+              <span className="tk-title">{ticket.title}</span>
+              {ticket.need !== null && (
+                <span className="tk-need" data-status={look}>
+                  {ticket.need}
                 </span>
-              </div>
-            ) : (
-              <div className="pv" aria-hidden="true">
-                <div className="page">
-                  <Pins people={owners} maybe={ticket.maybe} />
-                  {locked ? (
-                    <span className="page-lock">
-                      <Icon name="lock" />
-                    </span>
-                  ) : (
-                    <>
-                      <i className="h" />
-                      <i />
-                      <i className="s" />
-                      <i />
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
-            <div className="in">
-              <p className="ti">
-                {paperHref === null ? (
-                  ticket.title
-                ) : (
-                  <a href={paperHref} onClick={goMorph(paperHref, 'paper')}>
-                    {ticket.title}
-                  </a>
-                )}
-              </p>
-              {(owners.length > 0 || ticket.detail !== null) && (
-                <p className="meta">
-                  {asksWho && <span>Names on it:</span>}
-                  <Owners people={owners} maybe={ticket.maybe} />
-                  {ticket.detail !== null && (
-                    <span className="detail">
-                      {owners.length > 0 ? '· ' : ''}
-                      {ticket.detail}
-                    </span>
-                  )}
-                </p>
               )}
-              <p className="stt">
-                <Icon name={STATUS_ICON[look]} />
-                {ticket.status}
-              </p>
-              <div className="act">
+              {owners.length > 0 && (
+                <span className="tk-owners">
+                  <Owners people={owners} maybe={ticket.maybe} />
+                </span>
+              )}
+            </summary>
+            <div className="tk-body">
+              {paperHref === null ? (
+                <div className="pv tk-thumb" aria-hidden="true">
+                  {thumb}
+                </div>
+              ) : (
+                <a
+                  className="pv tk-thumb"
+                  href={paperHref}
+                  aria-label={`Open: ${ticket.title}`}
+                  onClick={goMorph(paperHref, 'paper')}
+                >
+                  {thumb}
+                </a>
+              )}
+              <div className="tk-content">
                 {ticket.column === 'answer' && (
-                  <Link href={inbox} primary label={locked ? 'Unlock' : 'Answer'} />
-                )}
-                {ticket.column === 'due' && ticket.open === true && paperHref !== null && (
-                  <Link
-                    href={paperHref}
-                    primary={false}
-                    label="Open"
-                    morph="paper"
-                    name={`Open: ${ticket.title}`}
-                  />
-                )}
-                {ticket.column === 'due' && ticket.open !== true && (
                   <>
-                    <Do
-                      primary
-                      label="Done"
-                      name={`Done: ${ticket.title}`}
-                      busy={busy}
-                      onClick={() => act('done')}
-                    />
-                    <Do
-                      primary={false}
-                      label="Snooze"
-                      name={`Snooze: ${ticket.title}`}
-                      busy={busy}
-                      onClick={() => act('snooze')}
-                    />
-                  </>
-                )}
-                {ticket.column === 'expired' && (
-                  <>
-                    <Link href={inbox} primary label="Replace" name={`Replace: ${ticket.title}`} />
-                    {remind && (
-                      <Do
-                        primary={false}
-                        label="Snooze"
-                        name={`Snooze: ${ticket.title}`}
-                        busy={busy}
-                        onClick={() => act('snooze')}
-                      />
+                    <p className="tk-full">{ticket.full}</p>
+                    {asksWho && owners.length > 0 && (
+                      <p className="tk-names">
+                        Names on it: {owners.map((o) => o.short).join(', ')}
+                      </p>
                     )}
                   </>
                 )}
-                {ticket.column === 'missing' && ticket.checklist !== null && (
-                  <>
-                    <Link href={inbox} primary label="Add it" name={`Add it: ${ticket.title}`} />
-                    <Do
-                      primary={false}
-                      label="Not needed"
-                      name={`Not needed: ${ticket.title}`}
-                      busy={busy}
-                      onClick={() => act('unneeded')}
-                    />
-                  </>
+                {(ticket.column === 'due' || ticket.column === 'expired') &&
+                  ticket.open !== true && (
+                    <p className="tk-status">
+                      <span className="tag" data-status={look}>
+                        <Icon name={STATUS_ICON[look]} />
+                        <span>{ticket.full}</span>
+                      </span>
+                    </p>
+                  )}
+                {ticket.column === 'missing' && (
+                  <p className="tk-status">
+                    <span className="tag" data-status="missing">
+                      <Icon name={STATUS_ICON[look]} />
+                      <span>{ticket.status}</span>
+                    </span>
+                    {ticket.detail !== null && <span className="detail">{ticket.detail}</span>}
+                  </p>
+                )}
+                {ticket.open === true && <p className="tk-full">{ticket.full}</p>}
+                {ticket.open !== true && (
+                  <div className="act">
+                    {ticket.column === 'answer' && (
+                      <Link href={inbox} primary label={locked ? 'Unlock' : 'Answer'} />
+                    )}
+                    {ticket.column === 'due' && (
+                      <>
+                        <Do
+                          primary
+                          label="Done"
+                          name={`Done: ${ticket.title}`}
+                          busy={busy}
+                          onClick={() => act('done')}
+                        />
+                        <Do
+                          primary={false}
+                          label="Snooze"
+                          name={`Snooze: ${ticket.title}`}
+                          busy={busy}
+                          onClick={() => act('snooze')}
+                        />
+                      </>
+                    )}
+                    {ticket.column === 'expired' && (
+                      <>
+                        <Link
+                          href={inbox}
+                          primary
+                          label="Replace"
+                          name={`Replace: ${ticket.title}`}
+                        />
+                        {remind && (
+                          <Do
+                            primary={false}
+                            label="Snooze"
+                            name={`Snooze: ${ticket.title}`}
+                            busy={busy}
+                            onClick={() => act('snooze')}
+                          />
+                        )}
+                      </>
+                    )}
+                    {ticket.column === 'missing' && ticket.checklist !== null && (
+                      <>
+                        <Link
+                          href={inbox}
+                          primary
+                          label="Add it"
+                          name={`Add it: ${ticket.title}`}
+                        />
+                        <Do
+                          primary={false}
+                          label="Not needed"
+                          name={`Not needed: ${ticket.title}`}
+                          busy={busy}
+                          onClick={() => act('unneeded')}
+                        />
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
-          </div>
+          </details>
           {line !== undefined && (
             <div className="left" data-kind={line.kind}>
               <div className="txt">

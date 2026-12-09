@@ -3,6 +3,7 @@
 
 .home {
   position: relative;
+  container-type: inline-size;
   /* The hello rises into the photo, which sits behind the toolbar and the top of the page. */
   margin-block-start: calc(var(--space-2) * -1);
   padding-block-end: var(--space-7);
@@ -219,7 +220,7 @@
 .home .key i {
   width: var(--size-key);
   height: var(--size-key);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-mark);
 }
 
 .home .key b {
@@ -273,125 +274,65 @@
   color: var(--color-text-muted);
 }
 
-/* The board */
+/* The board: Finder sheets */
 
 .home .board {
-  /* A swiped ticket leaves sideways; clip, unlike hidden, keeps the headers sticky. */
+  /* A swiped ticket leaves sideways; clip keeps the sheet headings sticky without scrolling. */
   overflow-x: clip;
   overflow-clip-margin: var(--space-1);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--column-min), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
 }
 
+.home .board-side {
+  display: contents;
+}
+
+@container (min-width: 64rem) {
+  .home .board {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .home .board-side {
+    display: grid;
+    gap: var(--space-4);
+    align-content: start;
+  }
+}
+
 .home .col {
-  padding: 0 var(--space-3) var(--space-3);
-  background: transparent;
-  border-radius: var(--radius-panel);
-  box-shadow: inset 0 0 0 1px var(--color-border);
-  scroll-margin-block-start: var(--toolbar-bottom);
+  /* A jump lands with the group's 1 px top line under the bar, so its heading sits flush. */
+  scroll-margin-block-start: calc(var(--toolbar-bottom) - 1px);
 }
 
 .home .col[data-flash] {
   box-shadow: 0 0 0 var(--outline-width) var(--color-focus);
 }
 
-.home .colh {
+.home .col > .group-head {
   position: sticky;
   inset-block-start: var(--toolbar-bottom);
   z-index: var(--z-sticky);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: var(--space-7);
-  padding: 0 var(--space-1);
-  background: var(--glass);
-  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
-  -webkit-backdrop-filter: blur(var(--blur-colh)) saturate(1.4) var(--glass-dim);
-  backdrop-filter: blur(var(--blur-colh)) saturate(1.4) var(--glass-dim);
+  background: var(--color-raised);
 }
 
-.home .colh h3 {
-  font-size: var(--text-body);
-  font-weight: var(--weight-strong);
-}
-
-/* The chip at the start of a column heading: the column's colour, with its status icon in white. */
-.home .colh-ic {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--size-chip);
-  height: var(--size-chip);
-  border-radius: var(--radius-control);
-  color: var(--color-on-person);
-}
-
-.home .colh-ic .ic {
-  width: var(--icon-chip);
-  height: var(--icon-chip);
-}
-
-.home .col-answer .colh-ic {
-  background: var(--color-answer);
-}
-
-.home .col-due .colh-ic {
-  background: var(--color-due);
-}
-
-.home .col-expired .colh-ic {
-  background: var(--color-expired);
-}
-
-.home .col-missing .colh-ic {
-  background: var(--color-missing);
-}
-
-.home .colh .c {
-  margin-inline-start: auto;
-  font-size: var(--text-caption);
-  font-weight: var(--weight-count);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.home .col-answer .c,
-.home .tk-answer .stt {
-  color: var(--color-answer-ink);
-}
-
-.home .col-due .c,
-.home .tk-due .stt {
-  color: var(--color-due-ink);
-}
-
-.home .col-expired .c,
-.home .tk-expired .stt {
-  color: var(--color-expired-ink);
-}
-
-.home .col-missing .c,
-.home .tk-missing .stt {
-  color: var(--color-missing-ink);
-}
-
-/* A paper to open (no nominee found) belongs to no column, so it takes no column's colour. */
-.home .tk-open .stt {
+.home .col-empty {
+  padding: var(--space-3) var(--space-4);
   color: var(--color-text-muted);
-}
-
-.home .col ul {
-  display: grid;
-  gap: var(--space-3);
 }
 
 .home .col-error {
   display: grid;
   justify-items: start;
   gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
   color: var(--color-danger);
+}
+
+.home .col-error + .group-rows {
+  border-block-start: 1px solid var(--color-border);
 }
 
 /* A ticket and a card fade when the Spotlight is on someone else. A ticket's space also closes
@@ -422,14 +363,17 @@
   position: relative;
   overflow: hidden;
   background: var(--color-raised);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow);
-  /* The swipe moves the card by --dx and --turn; the page scrolls up and down under a finger. */
+  /* The swipe moves the row by --dx and --turn; the page scrolls up and down under a finger. */
   touch-action: pan-y;
   transform: translateX(var(--dx, 0)) rotate(var(--turn, 0deg));
   transition:
     transform var(--dur-short) var(--ease),
     opacity var(--dur-short) var(--ease);
+}
+
+.home .pp-needs .tk {
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
 }
 
 .home .tk[data-drag] {
@@ -595,9 +539,14 @@
   }
 }
 
+.home .group-rows .left {
+  margin: var(--space-2) var(--space-3);
+}
+
 /* What went wrong with the last action, under the ticket it was for. */
 .home .tk-problem {
-  margin-block-start: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3);
   color: var(--color-danger);
   font-size: var(--text-caption);
 }
@@ -610,19 +559,133 @@
   }
 }
 
-.home .tk .pv {
+.home .tk-sum {
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  height: var(--preview-height);
-  padding-block-start: var(--space-3);
-  background: var(--color-well);
-  border-block-end: 1px solid var(--color-border);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  list-style: none;
+  cursor: pointer;
 }
 
-.home .tk .pv.miss {
+.home .tk-sum::-webkit-details-marker {
+  display: none;
+}
+
+.home .tk-sum:focus-visible {
+  outline-offset: var(--outline-inset);
+}
+
+@media (hover: hover) {
+  .home .tk-sum:hover {
+    background-image: linear-gradient(var(--color-hover), var(--color-hover));
+  }
+}
+
+.home .tk-chev {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--color-text-faint);
+}
+
+.home .tk-chev .ic {
+  width: var(--icon-chevron);
+  height: var(--icon-chevron);
+  transition: transform var(--dur-short) var(--ease);
+}
+
+.home .tk[open] .tk-chev .ic {
+  transform: rotate(90deg);
+}
+
+.home .tk-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-md);
+  line-height: var(--text-md-line);
+  font-weight: var(--weight-title);
+}
+
+.home .tk-need {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.home .tk-need[data-status='answer'] {
+  color: var(--color-answer-ink);
+}
+
+.home .tk-need[data-status='due'] {
+  color: var(--color-due-ink);
+}
+
+.home .tk-need[data-status='expired'] {
+  color: var(--color-expired-ink);
+}
+
+.home .tk-need[data-status='open'] {
+  color: var(--color-text-muted);
+}
+
+.home .tk-owners {
+  flex: none;
+  display: inline-flex;
   align-items: center;
-  padding: 0;
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
+}
+
+.home .tk-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4)
+    calc(var(--space-4) + var(--icon-chevron) + var(--space-2));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home .tk {
+    interpolate-size: allow-keywords;
+  }
+
+  .home .tk::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size var(--dur-short) var(--ease),
+      content-visibility var(--dur-short) allow-discrete;
+  }
+
+  .home .tk[open]::details-content {
+    block-size: auto;
+  }
+}
+
+.home .tk-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--row-thumb-width);
+  height: var(--row-thumb-height);
+  background: var(--color-well);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.home a.tk-thumb:focus-visible {
+  outline-offset: var(--outline-offset);
 }
 
 .home .page {
@@ -637,8 +700,24 @@
   transition: transform var(--dur-short) var(--ease);
 }
 
+.home .tk-thumb .page {
+  width: var(--row-page-width);
+  height: var(--row-page-height);
+  padding: var(--space-1);
+  border-block-end: 1px solid var(--color-page-line);
+}
+
+.home .tk-thumb .pins {
+  inset-inline-start: var(--space-1);
+}
+
 @media (hover: hover) {
-  .home .tk:hover .page,
+  .home a.tk-thumb:hover .page {
+    transform: translateY(var(--lift));
+  }
+}
+
+@media (hover: hover) {
   .home .file:hover .page {
     transform: translateY(var(--lift));
   }
@@ -678,8 +757,8 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: var(--gap-width);
-  height: var(--gap-height);
+  width: var(--row-page-width);
+  height: var(--row-page-height);
   color: var(--color-missing);
   background: var(--color-raised);
   border: var(--stroke-tree) dashed var(--color-missing);
@@ -691,60 +770,39 @@
   height: var(--lead-width);
 }
 
-.home .tk .in {
-  padding: var(--space-3);
+.home .tk-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
 }
 
-.home .tk .ti {
-  font-size: var(--text-md);
-  font-weight: var(--weight-strong);
-  line-height: var(--text-caption-line);
+.home .tk-full {
+  font-size: var(--text-body);
+  line-height: var(--text-body-line);
 }
 
-.home .tk .ti a {
-  color: inherit;
-  text-decoration: none;
+.home .tk-names {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
 }
 
-@media (hover: hover) {
-  .home .tk .ti a:hover {
-    text-decoration: underline;
-  }
-}
-
-.home .tk .meta {
+.home .tk-status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  margin-block-start: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
-}
-
-/* The meta line is a flex row, so the dot needs its own gap after the owner it follows. */
-.home .tk .meta .own + .detail {
-  margin-inline-start: var(--space-2);
-}
-
-.home .stt {
-  display: flex;
-  align-items: center;
   gap: var(--space-2);
-  margin-block-start: var(--space-2);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-strong);
-}
-
-.home .stt .ic {
-  width: var(--icon-chip);
-  height: var(--icon-chip);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
 }
 
 .home .act {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-block-start: var(--space-3);
 }
 
 /* Recently filed */
@@ -855,8 +913,8 @@
     margin-inline-start: 0;
   }
 
-  .home .board {
-    grid-template-columns: minmax(0, 1fr);
+  .home .tk-sum {
+    min-height: var(--hit-target);
   }
 
   .home .grid {
@@ -864,10 +922,9 @@
   }
 }
 
-/* No backdrop blur: the three glass surfaces fall back to the solid raised colour. */
+/* No backdrop blur: the frosted summary falls back to the solid raised colour. */
 @supports not (backdrop-filter: blur(1px)) {
-  .home .summary,
-  .home .colh {
+  .home .summary {
     background: var(--color-raised);
   }
 }

@@ -22,6 +22,18 @@
       "actions": ["wait for element #main h1 to be visible"]
     },
     {
+      "url": "http://127.0.0.1:4173/__scenario/sixpeople?to=%2F&view=desktop&weekday=wednesday&screen=home-six-people-open",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element .home .tk-sum to be visible",
+        "click element .home .col-due .tk-sum",
+        "wait for element .home .col-due .tk[open] .act to be visible"
+      ]
+    },
+    {
       "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Finbox&view=desktop&screen=inbox-waiting",
       "viewport": {
         "width": 1440,
@@ -161,6 +173,19 @@
         "isMobile": true
       },
       "actions": ["wait for element #main h1 to be visible"]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/sixpeople?to=%2F&view=phone&weekday=wednesday&screen=home-six-people-open",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element .home .tk-sum to be visible",
+        "click element .home .col-due .tk-sum",
+        "wait for element .home .col-due .tk[open] .act to be visible"
+      ]
     },
     {
       "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Finbox&view=phone&screen=inbox-waiting",

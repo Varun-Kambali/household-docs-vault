@@ -3,6 +3,7 @@
     "file": "Needs a look/health_policy-1-locked.pdf",
     "id": 3,
     "name": "health_policy-1-locked.pdf",
+    "paper": null,
     "question": {
       "answer_kind": "unlock",
       "field": null,
@@ -13,6 +14,7 @@
         }
       ],
       "reason": "locked",
+      "short": "Needs its password",
       "text": "This PDF is locked. Unlock it with its password to read it."
     },
     "reasons": [
@@ -24,6 +26,7 @@
     "file": "Needs a look/health_policy-1-photo.jpg",
     "id": 4,
     "name": "health_policy-1-photo.jpg",
+    "paper": "Health policy",
     "question": {
       "answer_kind": "copy",
       "field": null,
@@ -38,6 +41,7 @@
         }
       ],
       "reason": "possible_copy",
+      "short": "A copy: keep both?",
       "text": "This looks like a copy of Suresh's Health policy, Care Health Insurance Limited, filed on 26 Nov 2026. Keep both, or discard this one?"
     },
     "reasons": [
@@ -49,6 +53,7 @@
     "file": "Needs a look/health_policy-1-scan.pdf",
     "id": 5,
     "name": "health_policy-1-scan.pdf",
+    "paper": "Health policy",
     "question": {
       "answer_kind": "copy",
       "field": null,
@@ -63,6 +68,7 @@
         }
       ],
       "reason": "possible_copy",
+      "short": "A copy: keep both?",
       "text": "This looks like a copy of Suresh's Health policy, Care Health Insurance Limited, filed on 26 Nov 2026. Keep both, or discard this one?"
     },
     "reasons": [

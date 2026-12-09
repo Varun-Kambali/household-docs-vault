@@ -130,3 +130,44 @@ def test_calendar_titles_drop_digit_runs_in_any_script(store):
     title = title_of(RULES_BY_NAME["period_end"], doc_of(store, "d"), None)
     assert not re.search(r"\d{4}", title)
     assert title == "Cover ends for extended warranty, Croma Store"
+
+
+def test_title_never_repeats_its_paper(store):
+    samples = {
+        "policy_renewal": ("life_policy", {"insurer": "LIC", "end_date": "2027-03-14"}, None),
+        "premium_due": (
+            "health_policy",
+            {"insurer": "Care Health", "premium_due_date": "2027-03-14"},
+            None,
+        ),
+        "warranty_end": ("warranty_card", {"seller": "LG"}, "compressor"),
+        "period_end": ("amc", {"seller": "Croma", "period_end": "2027-03-14"}, None),
+        "passport_expiry": ("passport", {"expiry_date": "2027-12-14"}, None),
+        "licence_rc_puc": ("driving_licence", {"expiry_date": "2027-03-14"}, None),
+        "rent_end": ("rent_agreement", {"expiry_date": "2027-03-14"}, None),
+        "card_expiry": ("card_front", {"bank": "HDFC", "expiry": "03/27"}, None),
+        "card_payment_due": (
+            "card_statement",
+            {"bank": "HDFC", "payment_due_date": "2027-03-14"},
+            None,
+        ),
+        "next_checkup": ("prescription", {"hospital": "Manipal", "next_visit": "2027-03-14"}, None),
+    }
+    assert set(samples) == set(RULES_BY_NAME)
+    expected = {
+        "policy_renewal": "Renew life insurance policy, LIC",
+        "premium_due": "Pay premium for health insurance policy, Care Health",
+        "warranty_end": "Warranty ends for warranty card, compressor, LG",
+        "period_end": "Cover ends for annual maintenance contract, Croma",
+        "passport_expiry": "Renew passport",
+        "licence_rc_puc": "Renew driving licence",
+        "rent_end": "Rent agreement ends",
+        "card_expiry": "Card expires, HDFC",
+        "card_payment_due": "Pay card statement, HDFC",
+        "next_checkup": "Checkup due: prescription, Manipal",
+    }
+    for rule_name, (doc_type, fields, part) in samples.items():
+        add_doc(store, f"doc-{rule_name}", doc_type, fields, ["x"])
+        got = title_of(RULES_BY_NAME[rule_name], doc_of(store, f"doc-{rule_name}"), part)
+        assert got == expected[rule_name], rule_name
+    assert title_of(CUSTOM_RULE, doc_of(store, "doc-rent_end"), None) == "Check rent agreement"

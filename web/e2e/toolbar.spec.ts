@@ -63,7 +63,7 @@ test('no ticket shows between the top bar and the sticky column head', async ({ 
   const gap = await page.evaluate(() => {
     const bar = document.querySelector('.toolbar')!.getBoundingClientRect()
     // The sticky head that has stuck is the one nearest under the bar.
-    const heads = Array.from(document.querySelectorAll('.colh'))
+    const heads = Array.from(document.querySelectorAll('.group-head'))
       .map((el) => el.getBoundingClientRect())
       .filter((box) => box.top >= bar.bottom - 0.5)
       .sort((a, b) => a.top - b.top)

@@ -190,6 +190,7 @@ describe('NeedsALook', () => {
         reasons: ['duplicate'],
         question: {
           reason: 'duplicate',
+          short: 'A copy: keep both?',
           text: 'This is the same file as a.pdf. Discard this copy, or keep both?',
           answer_kind: 'copy',
           options: [
@@ -233,6 +234,7 @@ describe('NeedsALook', () => {
       reasons: ['damaged'],
       question: {
         reason: 'damaged',
+        short: 'Cannot read this file',
         text: 'I cannot read this file (it is damaged). Discard it, or drop a PDF or a photo instead.',
         answer_kind: 'discard',
         options: [{ value: 'discard', label: 'Discard' }],
@@ -258,6 +260,7 @@ describe('NeedsALook', () => {
       waitingItem({
         question: {
           reason: 'damaged',
+          short: 'Cannot read this file',
           text: 'Damaged.',
           answer_kind: 'discard',
           options: [{ value: 'discard', label: 'Discard' }],
@@ -280,6 +283,7 @@ describe('NeedsALook', () => {
         reasons: ['duplicate'],
         question: {
           reason: 'duplicate',
+          short: 'A copy: keep both?',
           text: 'This is the same file as a.pdf. Discard this copy, or keep both?',
           answer_kind: 'copy',
           options: [
@@ -303,6 +307,7 @@ describe('NeedsALook', () => {
         reasons: ['missing_required'],
         question: {
           reason: 'missing_required',
+          short: 'What is the policy number?',
           text: 'I could not read the policy number on this health policy. What is it?',
           answer_kind: 'field',
           options: [],
@@ -332,6 +337,7 @@ describe('NeedsALook', () => {
         reasons: ['read_failed'],
         question: {
           reason: 'read_failed',
+          short: 'Could not read it',
           text: 'I could not read this document. Try again, or tell me what it is.',
           answer_kind: 'retry',
           options: [
@@ -424,6 +430,7 @@ describe('NeedsALook', () => {
         reasons: ['missing_required'],
         question: {
           reason: 'missing_required',
+          short: 'What is the policy number?',
           text: 'What is the policy number?',
           answer_kind: 'field',
           options: [],

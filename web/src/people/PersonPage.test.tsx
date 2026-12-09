@@ -161,15 +161,19 @@ describe('the header', () => {
 
 describe('Needs attention', () => {
   test("lists that person's tickets: the expired paper, the missing one and the policy with no nominee", async () => {
+    const user = userEvent.setup()
     show('p1')
     const section = await screen.findByRole('region', { name: 'Needs attention' })
-    const passport = await within(section).findByRole('link', { name: 'Passport' })
+    const passportSummary = (await within(section).findByText('Passport')).closest('summary')!
+    await user.click(passportSummary)
+    const passport = within(section).getByRole('link', { name: 'Open: Passport' })
     expect(passport).toHaveAttribute('href', '/doc/doc-pp')
     expect(within(section).getByText('PAN card')).toBeInTheDocument()
     expect(within(section).getAllByRole('listitem')).toHaveLength(3)
   })
 
   test("another person's reminder is not here, a reminder with this person among its owners is", async () => {
+    const user = userEvent.setup()
     show('p1', {
       reminders: [
         reminder({
@@ -187,8 +191,9 @@ describe('Needs attention', () => {
       ],
     })
     const section = await screen.findByRole('region', { name: 'Needs attention' })
-    expect(await within(section).findByText('Renew health policy')).toBeInTheDocument()
+    const sum = (await within(section).findByText('Renew health policy')).closest('summary')!
     expect(within(section).queryByText('Renew vehicle insurance')).toBeNull()
+    await user.click(sum)
     expect(
       within(section).getByRole('button', { name: 'Done: Renew health policy' }),
     ).toBeInTheDocument()
@@ -501,8 +506,11 @@ describe('the household itself', () => {
         }),
       },
     })
+    const user = userEvent.setup()
     const section = await screen.findByRole('region', { name: 'Needs attention' })
-    expect(await within(section).findByText('Expired on 1 Oct 2026')).toBeInTheDocument()
+    const rentSum = (await within(section).findByText('Rent agreement')).closest('summary')!
+    await user.click(rentSum)
+    expect(within(section).getByText('Expired on 1 Oct 2026')).toBeInTheDocument()
     const head = screen.getByRole('heading', { level: 1 }).closest('header') as HTMLElement
     await waitFor(() => expect(head).toHaveTextContent('1 paper · 1 needs attention'))
     expect(head.querySelector('.av')?.getAttribute('style') ?? '').not.toContain('person-')
@@ -511,12 +519,14 @@ describe('the household itself', () => {
 
 describe('no nominee found', () => {
   test('is a ticket with one action, Open, and no Done or swipe', async () => {
+    const user = userEvent.setup()
     show('p1')
     const section = await screen.findByRole('region', { name: 'Needs attention' })
     const tickets = await within(section).findAllByText('No nominee found')
     expect(tickets).toHaveLength(1)
     const ticket = tickets[0]!.closest('li') as HTMLElement
     expect(ticket).toHaveTextContent('Life insurance policy')
+    await user.click(ticket.querySelector('summary')!)
     expect(
       within(ticket).getByRole('link', { name: 'Open: Life insurance policy' }),
     ).toHaveAttribute('href', '/doc/doc-lp')
@@ -657,6 +667,7 @@ describe('acting on a ticket here', () => {
       'header',
     )!
     await waitFor(() => expect(head).toHaveTextContent('1 needs attention'))
+    await user.click((await screen.findByText('Renew rent deal')).closest('summary')!)
     const done = await screen.findByRole('button', { name: 'Done: Renew rent deal' })
     done.focus()
     await user.click(done)

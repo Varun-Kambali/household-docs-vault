@@ -264,7 +264,7 @@ function comingUp(): object {
       'rent_end',
       'doc-photo',
       ['p4'],
-      'Rent agreement ends: Flat 4B',
+      'Rent agreement ends, Flat 4B',
       58,
       -2,
       true,
