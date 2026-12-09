@@ -2,8 +2,9 @@
 // people with the areas each one has papers in, and the twelve areas. Every row is a real link.
 // One highlight glides between rows (useGlide), the current row sits on a sliding chip (useCurrentChip), and
 // pointing at or focusing a person reports them through onSpot, so the screen can fade the papers
-// that are not theirs. On a phone the sidebar is a sheet that the toolbar's menu button opens.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+// that are not theirs. On a phone its list is the Menu sheet, without Home and Coming up, which
+// the bottom bar has.
+import { useCallback, useMemo, useState } from 'react'
 
 import type { PersonMark } from '../common/personColour.ts'
 import { type AreaId, isAreaId } from './areas.ts'
@@ -47,7 +48,6 @@ type Place = {
 export function Sidebar({
   route,
   marks,
-  open,
   onClose,
   onSpot,
   waiting,
@@ -56,12 +56,11 @@ export function Sidebar({
   counts: given,
   inert = false,
   showDevices = false,
+  phone = false,
 }: {
   route: Route
   // Each person by id, read once by the app (the people list is not read again here).
   marks: ReadonlyMap<string, PersonMark>
-  // The sheet on a phone; on a wide screen the sidebar is always there.
-  open: boolean
   onClose: () => void
   onSpot: (personId: string | null) => void
   waiting: number | null
@@ -76,14 +75,11 @@ export function Sidebar({
   // The signed-in devices entry, once the session says who is asking (a vault with no answer
   // from the session route shows none).
   showDevices?: boolean
+  // The list in the Menu sheet: Home and Coming up are on the bottom bar, so they are left out.
+  phone?: boolean
 }) {
   const own = useCounts(countsRound, given === undefined)
   const counts = given === undefined ? own : given
-  const nav = useRef<HTMLElement>(null)
-  // Opening the sheet puts the keyboard on its first link.
-  useEffect(() => {
-    if (open) nav.current?.querySelector('a')?.focus()
-  }, [open])
   const { listRef, glideRef } = useGlide()
   const chipRef = useCurrentChip(listRef)
   // A pin stays only while its person is in the household and its area is one of the twelve.
@@ -98,7 +94,7 @@ export function Sidebar({
   const people = [...marks.values()].filter((mark) => mark.slot !== null)
   const home = marks.get('home')!
 
-  const places: Place[] = [
+  const everyPlace: Place[] = [
     {
       label: 'Home',
       icon: 'home',
@@ -124,6 +120,7 @@ export function Sidebar({
       name: due !== null && due > 0 ? `Coming up ${due} due now` : undefined,
     },
   ]
+  const places = phone ? everyPlace.filter((place) => place.label === 'Inbox') : everyPlace
 
   // An area row is the current one unless the person's own row for that area, unfolded under
   // them, shows it.
@@ -146,14 +143,7 @@ export function Sidebar({
   }
 
   return (
-    <nav
-      id="places"
-      className="sidebar"
-      ref={nav}
-      aria-label="Vault"
-      data-open={open}
-      inert={inert}
-    >
+    <nav className="sidebar" aria-label="Vault" inert={inert}>
       <div className="brand">
         <Mark size={28} animate />
         <div>

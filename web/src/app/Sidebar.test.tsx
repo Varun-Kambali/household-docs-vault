@@ -40,7 +40,6 @@ function mount(
   return render(
     <Sidebar
       route={over.route ?? { name: 'home' }}
-      open={false}
       onClose={over.onClose ?? (() => undefined)}
       onSpot={over.onSpot ?? (() => undefined)}
       waiting={3}
@@ -60,19 +59,27 @@ afterEach(() => {
 })
 
 describe('the places', () => {
-  test('opening the sheet puts the keyboard on its first link', () => {
-    const props = {
-      route: { name: 'home' } as Route,
-      onClose: () => undefined,
-      onSpot: () => undefined,
-      waiting: 3,
-      due: 2,
-      countsRound: 0,
-    }
-    const { rerender } = render(<Sidebar {...props} open={false} />)
-    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveFocus()
-    rerender(<Sidebar {...props} open />)
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveFocus()
+  test('on a phone the list leaves out Home and Coming up, which the bottom bar has', () => {
+    const view = render(
+      <Sidebar
+        route={{ name: 'home' }}
+        onClose={() => undefined}
+        onSpot={() => undefined}
+        waiting={3}
+        due={2}
+        countsRound={0}
+        phone
+      />,
+    )
+    expect(screen.queryByRole('link', { name: 'Home' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /^Coming up/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Inbox 3 waiting' })).toBeInTheDocument()
+    expect(screen.getByText('People')).toBeInTheDocument()
+    expect(screen.getByText('Areas')).toBeInTheDocument()
+    view.unmount()
+    mount()
+    expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Coming up/ })).toBeInTheDocument()
   })
 
   test('reads the counts again when asked, keeping the old numbers meanwhile', async () => {
@@ -85,7 +92,6 @@ describe('the places', () => {
     )
     const props = {
       route: { name: 'home' } as Route,
-      open: false,
       onClose: () => undefined,
       onSpot: () => undefined,
       waiting: 0,
@@ -112,7 +118,6 @@ describe('the places', () => {
     render(
       <Sidebar
         route={{ name: 'home' }}
-        open={false}
         onClose={() => undefined}
         onSpot={() => undefined}
         waiting={0}
@@ -326,7 +331,6 @@ describe('what the sidebar leaves to the app', () => {
       <RealSidebar
         route={{ name: 'home' }}
         marks={marksOf(PEOPLE)}
-        open={false}
         onClose={() => undefined}
         onSpot={() => undefined}
         waiting={0}

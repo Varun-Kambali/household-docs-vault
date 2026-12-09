@@ -1,5 +1,5 @@
 // One line when the phone cannot get an answer from the Mac, and why. The three sentences are
-// drafts; Task 69 fixes the words. Papers already filed are in Drive, so they are safe whatever
+// fixed in design-system/household-docs-vault/pages/phone.md. Filed papers are in Drive, so they are safe whatever
 // the Mac is doing; papers a phone is still holding go when the Mac is back.
 import { Icon, type IconName } from './icons.tsx'
 import { isMacHost } from './macHost.ts'
@@ -32,7 +32,7 @@ export function MacAway({
     text = `This phone has no connection.${held ? ` ${waiting(heldCount)} and will go when it is back.` : ''}`
   } else if (reach === 'mac-away') {
     icon = 'clock'
-    text = `The Mac is asleep or out of reach.${held ? ` ${waiting(heldCount)} and will go when it is back.` : ''} Papers already filed are still in Drive.`
+    text = `The Mac is asleep or out of reach.${held ? ` ${waiting(heldCount)} and will go when it is back.` : ''} Filed papers are still in Drive.`
   } else {
     icon = 'x'
     text = `The Mac is on, but Arca is not running on it.${held ? ` ${waiting(heldCount)}.` : ''} It has to be started there.`

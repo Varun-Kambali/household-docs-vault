@@ -25,6 +25,7 @@ import './styles/area.css'
 import './styles/signin.css'
 import './styles/serve-warning.css'
 import './styles/reach.css'
+import './styles/phone.css'
 
 applyStoredTheme()
 // The service worker is part of the built app only: the dev server has none to register.

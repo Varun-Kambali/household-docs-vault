@@ -83,6 +83,19 @@ function open(path: string): void {
   window.history.replaceState(null, '', path)
 }
 
+// The window is at the phone width: the bottom bar, the Back control and the Menu sheet exist.
+function phoneWidth(): void {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: query.includes('max-width: 47.5rem'),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })),
+  )
+}
+
 beforeEach(() => {
   resetSession()
   answerWith(0)
@@ -233,45 +246,6 @@ describe('the shell', () => {
     window.history.back()
     expect(await screen.findByText('Nothing needs you today')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: 'Inbox' })).not.toBeInTheDocument()
-  })
-
-  test('the menu button opens and closes the list of places', async () => {
-    open('/')
-    const user = userEvent.setup()
-    render(<App />)
-    const button = screen.getByRole('button', { name: 'Menu' })
-    expect(button).toHaveAttribute('aria-expanded', 'false')
-    await user.click(button)
-    expect(button).toHaveAttribute('aria-expanded', 'true')
-    await user.keyboard('{Escape}')
-    expect(button).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  test('Esc that closes the list of places leaves the face picked on Home', async () => {
-    stubApi((call) =>
-      call.path === '/v1/people' ? { body: PEOPLE } : (homeReply(call) ?? { body: [] }),
-    )
-    open('/')
-    const user = userEvent.setup()
-    render(<App />)
-    await user.click(await screen.findByRole('button', { name: "Only Kavita's papers" }))
-    await user.click(screen.getByRole('button', { name: 'Menu' }))
-    await user.keyboard('{Escape}')
-    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('button', { name: "Only Kavita's papers" })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-  })
-
-  test('choosing a place closes the menu', async () => {
-    open('/')
-    const user = userEvent.setup()
-    render(<App />)
-    const button = screen.getByRole('button', { name: 'Menu' })
-    await user.click(button)
-    await user.click(await screen.findByRole('link', { name: /^Tax/ }))
-    expect(button).toHaveAttribute('aria-expanded', 'false')
   })
 })
 
@@ -740,34 +714,6 @@ describe('the window', () => {
     expect(banner).toHaveAttribute('data-scrolled', 'true')
   })
 
-  test('the phone sheet takes the keyboard when it opens, and the Menu button gets it back', async () => {
-    stubApi(() => ({ body: [] }))
-    open('/inbox')
-    const user = userEvent.setup()
-    const { container } = render(<App />)
-    const main = container.querySelector('.window-main')!
-    const menu = screen.getByRole('button', { name: 'Menu' })
-    expect(main).not.toHaveAttribute('inert')
-    await user.click(menu)
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveFocus()
-    expect(main).toHaveAttribute('inert')
-    await user.keyboard('{Escape}')
-    expect(main).not.toHaveAttribute('inert')
-    expect(menu).toHaveFocus()
-  })
-
-  test('a click on the scrim closes the sheet and returns the keyboard to Menu', async () => {
-    stubApi(() => ({ body: [] }))
-    open('/inbox')
-    const user = userEvent.setup()
-    const { container } = render(<App />)
-    const menu = screen.getByRole('button', { name: 'Menu' })
-    await user.click(menu)
-    await user.click(container.querySelector('.scrim')!)
-    expect(menu).toHaveAttribute('aria-expanded', 'false')
-    expect(menu).toHaveFocus()
-  })
-
   test('an Inbox change reads the paper counts again', async () => {
     let listed = 0
     const { calls } = stubApi((call) => {
@@ -839,5 +785,146 @@ describe('signing in', () => {
       await screen.findByRole('heading', { level: 1, name: 'Signed-in devices' }),
     ).toBeInTheDocument()
     expect(document.title).toBe('Signed-in devices - Arca')
+  })
+})
+
+describe('on a phone', () => {
+  beforeEach(() => {
+    phoneWidth()
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open')
+    }
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('the bottom bar has the five places and the wide window has none', async () => {
+    open('/')
+    const view = render(<App />)
+    const bar = screen.getByRole('navigation', { name: 'Main' })
+    expect([...bar.querySelectorAll('a, button')].map((el) => el.textContent)).toEqual([
+      'Home',
+      'Search',
+      'Add',
+      'Coming up',
+      'Menu',
+    ])
+    expect(within(bar).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByText('Nothing needs you today')).toBeInTheDocument()
+    view.unmount()
+    vi.stubGlobal('matchMedia', undefined)
+    render(<App />)
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
+  })
+
+  test('Menu opens the sheet with the places and Escape closes it, the keyboard back on Menu', async () => {
+    open('/inbox')
+    const user = userEvent.setup()
+    render(<App />)
+    const menu = screen.getByRole('button', { name: 'Menu' })
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await user.click(menu)
+    expect(menu).toHaveAttribute('aria-expanded', 'true')
+    const sheet = document.querySelector('dialog')!
+    expect(within(sheet).getByRole('heading', { name: 'Menu' })).toBeInTheDocument()
+    // Home and Coming up are on the bar, so the sheet starts with Inbox.
+    expect(within(sheet).queryByRole('link', { name: 'Home' })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('link', { name: /^Coming up/ })).not.toBeInTheDocument()
+    expect(within(sheet).getByRole('link', { name: /^Inbox/ })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+    expect(menu).toHaveFocus()
+  })
+
+  test('choosing a place in the sheet closes it and takes the keyboard to the new title', async () => {
+    open('/')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    await user.click(await screen.findByRole('link', { name: /^Tax/ }))
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tax' })).toHaveFocus()
+  })
+
+  test('Esc that closes the Menu sheet leaves the face picked on Home', async () => {
+    stubApi((call) =>
+      call.path === '/v1/people' ? { body: PEOPLE } : (homeReply(call) ?? { body: [] }),
+    )
+    open('/')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: "Only Kavita's papers" }))
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: "Only Kavita's papers" })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
+  test('Back is on every view but Home, and walks back in the app', async () => {
+    open('/')
+    const user = userEvent.setup()
+    render(<App />)
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+    await screen.findByText('Nothing needs you today')
+    await user.click(screen.getByRole('link', { name: 'Coming up' }))
+    await user.click(await screen.findByRole('button', { name: 'Back' }))
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/'))
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument(),
+    )
+    expect(await screen.findByText('Nothing needs you today')).toBeInTheDocument()
+  })
+
+  test('Add marks itself current and shows the Inbox until its own screen is built', async () => {
+    open('/add')
+    render(<App />)
+    expect(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', {
+        current: 'page',
+      }),
+    ).toHaveTextContent('Add')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument()
+    expect(document.title).toContain('Add')
+  })
+
+  test('the Search place opens /search with the field focused, and the toolbar has no search box', async () => {
+    open('/')
+    const user = userEvent.setup()
+    render(<App />)
+    expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Search' }))
+    expect(await screen.findByRole('combobox')).toHaveFocus()
+    expect(screen.getAllByRole('combobox')).toHaveLength(1)
+  })
+
+  test('a screen that changes under the Menu sheet (the browser back) closes it', async () => {
+    open('/inbox')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(document.querySelector('dialog[open]')).not.toBeNull()
+    act(() => {
+      window.history.replaceState(null, '', '/coming-up')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(document.querySelector('dialog[open]')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('a window turned wide again closes the Menu sheet', async () => {
+    open('/')
+    const user = userEvent.setup()
+    const view = render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(document.querySelector('dialog[open]')).not.toBeNull()
+    vi.stubGlobal('matchMedia', undefined)
+    view.rerender(<App />)
+    expect(document.querySelector('dialog[open]')).toBeNull()
   })
 })
