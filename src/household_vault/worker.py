@@ -647,12 +647,11 @@ class Worker:
             self._ask(item, [Reason.damaged], None, {"why": _WHY[Reason.damaged]})
             return
         label = LABEL[reading.doc_type] if reading.doc_type else "an unknown type"
-        seconds = sum(reading.seconds.values())
         self.activity.record(
             item.id,
             Step.read,
             reading.doc_type.value if reading.doc_type else "no_type",
-            f"Read as {label} in {seconds:.1f} s",
+            f"Read as {label}",
             file=rel,
         )
         if "reread" in item.overrides:

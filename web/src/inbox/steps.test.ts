@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'vitest'
 
-import { formatClock, formatDay, formatWhen, stepLabel, whereFiled } from './steps.ts'
+import {
+  formatClock,
+  formatDay,
+  formatTimelineDay,
+  formatWhen,
+  stepLabel,
+  stepStatus,
+  whereFiled,
+} from './steps.ts'
 
 describe('steps', () => {
   test('a step is named in words, and one it does not know is still readable', () => {
@@ -25,5 +33,26 @@ describe('steps', () => {
     expect(whereFiled('Kavita Rao/Health/2026-09-20 Prescription.pdf')).toBe('Kavita Rao / Health')
     expect(whereFiled('Prescription.pdf')).toBeNull()
     expect(whereFiled(null)).toBeNull()
+  })
+
+  test('timeline days read Today, Yesterday, or Mon, 7 Dec', () => {
+    expect(formatTimelineDay('2026-12-09', '2026-12-09')).toBe('Today')
+    expect(formatTimelineDay('2026-12-08', '2026-12-09')).toBe('Yesterday')
+    expect(formatTimelineDay('2026-12-07', '2026-12-09')).toBe('Mon, 7 Dec')
+    expect(formatTimelineDay('bad', '2026-12-09')).toBe('bad')
+  })
+
+  test('stepStatus maps steps to their status words and meaning tones', () => {
+    expect(stepStatus('filed')).toMatchObject({ label: 'Filed', tone: 'done' })
+    expect(stepStatus('needs_a_look')).toMatchObject({ label: 'Needs you', tone: 'answer' })
+    expect(stepStatus('waiting')).toMatchObject({ label: 'Waiting', tone: 'answer' })
+    expect(stepStatus('error')).toMatchObject({ label: 'Problem', tone: 'expired' })
+    expect(stepStatus('undone')).toMatchObject({ label: 'Undone', tone: 'missing' })
+    expect(stepStatus('discarded')).toMatchObject({ label: 'Discarded', tone: 'missing' })
+    expect(stepStatus('kept_both')).toMatchObject({ label: 'Kept both', tone: 'missing' })
+    expect(stepStatus('answered')).toMatchObject({ label: 'Answered', tone: 'missing' })
+    expect(stepStatus('noticed')).toMatchObject({ label: 'Found', tone: 'missing' })
+    expect(stepStatus('read')).toMatchObject({ label: 'Read', tone: 'missing' })
+    expect(stepStatus('checked')).toMatchObject({ label: 'Checked', tone: 'missing' })
   })
 })

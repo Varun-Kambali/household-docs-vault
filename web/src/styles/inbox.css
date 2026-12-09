@@ -242,45 +242,206 @@
   color: var(--color-success);
 }
 
-/* Activity: a row each, newest first */
+/* Activity: a vertical timeline of days, each opening into one row per paper */
 
-.inbox-screen .activity {
+.inbox-screen .activity-timeline {
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.inbox-screen .activity-timeline::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--space-4) var(--space-2);
+  inset-inline-start: var(--space-2);
+  width: 1px;
+  background: var(--color-line-strong);
+}
+
+.inbox-screen .timeline-day {
+  position: relative;
+  padding-inline-start: var(--space-5);
+}
+
+.inbox-screen .timeline-point {
+  position: absolute;
+  inset-inline-start: var(--space-2);
+  inset-block-start: calc(var(--hit-target) / 2);
+  width: var(--size-dot);
+  height: var(--size-dot);
+  border-radius: var(--radius-round);
+  background: var(--color-text-muted);
+  transform: translate(-50%, -50%);
+}
+
+.inbox-screen .timeline-point[data-state='answer'] {
+  width: var(--size-key);
+  height: var(--size-key);
+  background: var(--color-bg);
+  border: var(--stroke-hollow) solid var(--color-answer);
+}
+
+.inbox-screen .timeline-point[data-state='problem'] {
+  width: var(--size-key);
+  height: var(--size-key);
+  background: var(--color-bg);
+  border: var(--stroke-hollow) solid var(--color-expired);
+}
+
+.inbox-screen .timeline-day-head {
+  margin: 0;
+}
+
+.inbox-screen .timeline-day-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--hit-target);
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .inbox-screen .timeline-day-button:hover {
+    background: var(--color-hover);
+  }
+}
+
+.inbox-screen .timeline-day-button:active {
+  background: var(--color-press);
+}
+
+.inbox-screen .timeline-day-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+.inbox-screen .timeline-day-label {
+  font-size: var(--text-md);
+  line-height: var(--text-md-line);
+  font-weight: var(--weight-strong);
+}
+
+.inbox-screen .timeline-day-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.inbox-screen .timeline-count-papers {
+  color: var(--color-text-muted);
+}
+
+.inbox-screen .timeline-count-answer {
+  color: var(--color-answer-ink);
+  font-weight: var(--weight-strong);
+}
+
+.inbox-screen .timeline-count-problem {
+  color: var(--color-expired-ink);
+  font-weight: var(--weight-strong);
+}
+
+.inbox-screen .timeline-day-chev {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-muted);
+}
+
+.inbox-screen .timeline-day-chev .ic {
+  width: var(--icon-chevron);
+  height: var(--icon-chevron);
+  transition: transform var(--dur-short) var(--ease);
+}
+
+.inbox-screen .timeline-day-button[aria-expanded='true'] .timeline-day-chev .ic {
+  transform: rotate(90deg);
+}
+
+.inbox-screen .timeline-day-panel {
+  margin-block-start: var(--space-2);
+}
+
+.inbox-screen .activity-papers {
   background: var(--color-raised);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
 }
 
-.inbox-screen .activity-day + .activity-day {
-  margin-block-start: var(--space-4);
-}
-
-.inbox-screen .activity > .activity-row:last-child {
-  border-block-end: 0;
-}
-
-.inbox-screen .activity-day > h3 {
-  padding: var(--space-2) var(--space-3);
-  color: var(--color-text-muted);
-  font-size: var(--text-cap);
-  line-height: var(--text-cap-line);
-  font-weight: var(--weight-strong);
-}
-
-.inbox-screen .activity-row {
+.inbox-screen .activity-paper {
   display: grid;
-  grid-template-columns: var(--activity-time-width) var(--activity-step-width) minmax(0, 1fr) auto;
+  grid-template-columns:
+    var(--activity-time-width) minmax(var(--activity-step-width), max-content) minmax(0, 1fr)
+    var(--activity-actions-width);
   gap: var(--space-3);
   align-items: start;
   padding: var(--space-3);
   border-block-end: 1px solid var(--color-border);
 }
 
-.inbox-screen .activity-time {
-  color: var(--color-text-muted);
+.inbox-screen .activity-papers > .activity-paper:last-child {
+  border-block-end: 0;
 }
 
-.inbox-screen .activity-step {
+.inbox-screen .activity-paper-meta {
+  display: contents;
+}
+
+.inbox-screen .activity-time {
+  color: var(--color-text-muted);
+  padding-block-start: var(--space-1);
+}
+
+.inbox-screen .activity-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-missing-soft);
+  color: var(--color-missing-ink);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
   font-weight: var(--weight-strong);
+  border-radius: var(--radius-control);
+  white-space: nowrap;
+}
+
+.inbox-screen .activity-status[data-tone='done'] {
+  background: var(--color-done-soft);
+  color: var(--color-done-ink);
+}
+
+.inbox-screen .activity-status[data-tone='answer'] {
+  background: var(--color-answer-soft);
+  color: var(--color-answer-ink);
+}
+
+.inbox-screen .activity-status[data-tone='expired'] {
+  background: var(--color-expired-soft);
+  color: var(--color-expired-ink);
+}
+
+.inbox-screen .activity-status .status-icon {
+  flex: none;
 }
 
 .inbox-screen .activity-detail {
@@ -288,20 +449,51 @@
   overflow-wrap: anywhere;
 }
 
+.inbox-screen .activity-sentence {
+  display: block;
+}
+
 .inbox-screen .activity-file {
   display: block;
-  margin-block-start: 0;
+  margin-block-start: var(--space-1);
+}
+
+.inbox-screen .activity-earlier {
+  margin-block-start: var(--space-1);
+}
+
+.inbox-screen .activity-steps-toggle {
+  margin-inline-start: 0;
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  color: var(--color-text-muted);
+}
+
+.inbox-screen .activity-steps {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--color-line-strong);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  color: var(--color-text-muted);
+}
+
+.inbox-screen .activity-step-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .inbox-screen .activity-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
-  justify-content: flex-end;
-}
-
-.inbox-screen .activity-actions .link-button {
-  margin-inline-start: 0;
+  gap: var(--space-2);
+  justify-content: flex-start;
+  align-items: center;
 }
 
 /* The browser's own file button, made to match .button. The chosen name reads as body text. */
@@ -353,17 +545,60 @@
     display: none;
   }
 
-  .inbox-screen .activity-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-1) var(--space-3);
+  .inbox-screen .activity-paper {
+    grid-template-columns: minmax(0, 1fr) var(--activity-actions-width);
+    gap: var(--space-2) var(--space-3);
   }
 
+  .inbox-screen .activity-paper-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    grid-column: 1;
+  }
+
+  .inbox-screen .activity-time {
+    padding-block-start: 0;
+  }
+
+  .inbox-screen .activity-detail {
+    grid-column: 1;
+  }
+
+  .inbox-screen .activity-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (max-width: 47.5rem) {
+  .inbox-screen .activity-paper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inbox-screen .activity-paper-meta,
   .inbox-screen .activity-detail,
   .inbox-screen .activity-actions {
     grid-column: 1 / -1;
+    grid-row: auto;
   }
 
   .inbox-screen .activity-actions {
     justify-content: flex-start;
+  }
+}
+
+@media (pointer: coarse) {
+  .inbox-screen .timeline-day-button,
+  .inbox-screen .activity-steps-toggle,
+  .inbox-screen .activity-actions .b {
+    min-height: var(--hit-target);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inbox-screen .timeline-day-chev .ic {
+    transition: none;
   }
 }

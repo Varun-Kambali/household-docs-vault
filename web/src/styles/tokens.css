@@ -221,6 +221,7 @@
   --dialog-width: 32rem; /* a password dialog */
   --activity-time-width: 5rem; /* an activity row: the clock time */
   --activity-step-width: 7rem; /* an activity row: step */
+  --activity-actions-width: 10.5rem; /* an activity row: fixed-width actions column */
   --inspector-width: 20rem; /* 320 px: the viewer's inspector and the answer's page image */
   --finder-type-width: 9rem; /* a finder row: kind of document */
   --finder-people-width: 11rem; /* a finder row: people */

@@ -7,6 +7,7 @@ value or a secret; `outcome` is a short code and `detail` the sentence a person 
 
 import csv
 import io
+import json
 import logging
 import threading
 from collections.abc import Callable
@@ -15,6 +16,7 @@ from datetime import datetime
 from enum import StrEnum
 
 from household_vault.db import Store
+from household_vault.reasons import Reason
 from household_vault.schemas.parse import mask_card_numbers
 from household_vault.vaultroot import LOGS, VaultPathError, VaultRoot
 
@@ -52,6 +54,16 @@ class ActivityEntry:
     outcome: str
     file: str | None
     detail: str
+
+
+@dataclass(frozen=True)
+class ActivityDay:
+    day: str
+    papers: int
+    events: int
+    filed: int
+    needs_you: int
+    problems: int
 
 
 def csv_cell(text: str) -> str:
@@ -166,12 +178,17 @@ class Activity:
         )
         self.vault.append_text(rel, buf.getvalue())
 
-    def entries(self, limit: int = 100, before_id: int | None = None) -> list[ActivityEntry]:
-        """Newest first. Pass the last id of a page as `before_id` to get the next page."""
+    def entries(
+        self, limit: int = 100, before_id: int | None = None, day: str | None = None
+    ) -> list[ActivityEntry]:
+        """Newest first. Pass `before_id` for the next page, or `day` (YYYY-MM-DD) for one day."""
         with self.store.lock:
             rows = self.store.conn.execute(
-                "select * from activity where (? is null or id < ?) order by id desc limit ?",
-                (before_id, before_id, limit),
+                "select * from activity"
+                " where (? is null or id < ?)"
+                " and (? is null or substr(time, 1, 10) = ?)"
+                " order by id desc limit ?",
+                (before_id, before_id, day, day, limit),
             ).fetchall()
         return [
             ActivityEntry(
@@ -185,3 +202,90 @@ class Activity:
             )
             for r in rows
         ]
+
+    def days(self, limit: int = 30, before: str | None = None) -> tuple[list[ActivityDay], bool]:
+        """Newest local day first. Pass `before` (YYYY-MM-DD, exclusive) to page older days."""
+        with self.store.lock:
+            day_rows = self.store.conn.execute(
+                "select distinct substr(time, 1, 10) as day from activity"
+                " where (? is null or substr(time, 1, 10) < ?)"
+                " order by day desc limit ?",
+                (before, before, limit + 1),
+            ).fetchall()
+            more = len(day_rows) > limit
+            days = [r["day"] for r in day_rows[:limit]]
+            if not days:
+                return [], False
+            marks = ",".join("?" * len(days))
+            totals = {
+                r["day"]: (r["papers"], r["events"])
+                for r in self.store.conn.execute(
+                    f"select substr(time, 1, 10) as day,"
+                    f" count(distinct item_id) as papers, count(*) as events"
+                    f" from activity where substr(time, 1, 10) in ({marks}) group by day",
+                    days,
+                ).fetchall()
+            }
+            last_rows = self.store.conn.execute(
+                "select substr(a.time, 1, 10) as day, a.item_id, a.step"
+                " from activity a join ("
+                f"  select substr(time, 1, 10) as day, item_id, max(id) as max_id"
+                f"  from activity where item_id is not null and substr(time, 1, 10) in ({marks})"
+                "  group by day, item_id"
+                ") last on a.id = last.max_id",
+                days,
+            ).fetchall()
+            seen_by_day: dict[str, list[int]] = {d: [] for d in days}
+            filed_by_day: dict[str, int] = {d: 0 for d in days}
+            all_items: set[int] = set()
+            for r in last_rows:
+                d, item_id, step = r["day"], r["item_id"], r["step"]
+                seen_by_day[d].append(item_id)
+                all_items.add(item_id)
+                if step == Step.filed.value:
+                    filed_by_day[d] += 1
+            item_info: dict[int, tuple[str, list[str]]] = {}
+            latest_step: dict[int, str] = {}
+            if all_items:
+                item_ids = sorted(all_items)
+                imarks = ",".join("?" * len(item_ids))
+                for r in self.store.conn.execute(
+                    f"select id, state, reasons from items where id in ({imarks})", item_ids
+                ).fetchall():
+                    item_info[r["id"]] = (r["state"], json.loads(r["reasons"]))
+                for r in self.store.conn.execute(
+                    "select a.item_id, a.step from activity a join ("
+                    f" select item_id, max(id) as max_id from activity where item_id in ({imarks})"
+                    " group by item_id"
+                    ") m on a.id = m.max_id",
+                    item_ids,
+                ).fetchall():
+                    latest_step[r["item_id"]] = r["step"]
+
+        out: list[ActivityDay] = []
+        for d in days:
+            needs_you = 0
+            problems = 0
+            for item_id in seen_by_day[d]:
+                info = item_info.get(item_id)
+                if info is None:
+                    continue
+                state, reasons = info
+                if state in ("asked", "waiting_secrets"):
+                    needs_you += 1
+                if (state in ("asked", "held") and Reason.read_failed.value in reasons) or (
+                    state == "held" and latest_step.get(item_id) != Step.undone.value
+                ):
+                    problems += 1
+            papers, events = totals[d]
+            out.append(
+                ActivityDay(
+                    day=d,
+                    papers=papers,
+                    events=events,
+                    filed=filed_by_day[d],
+                    needs_you=needs_you,
+                    problems=problems,
+                )
+            )
+        return out, more
