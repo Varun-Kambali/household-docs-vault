@@ -862,8 +862,9 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .snooze > .b",
-        "wait for element .snooze-menu to be visible"
+        "click element .reminder-more",
+        "wait for element dialog.sheet[open] .reminder-snooze to be visible",
+        "wait for element .sheet-close to be visible"
       ]
     },
     {
@@ -875,7 +876,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .reminder-actions > .b.p",
+        "click element .reminder-actions > button[aria-label^=Done]",
         "wait for element .coming-note .link-button to be visible"
       ]
     },
@@ -889,7 +890,10 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .reminder to be visible",
-        "click element .reminder-actions > .b.p",
+        "click element .reminder-more",
+        "wait for element dialog.sheet[open] .reminder-sheet .b.p to be visible",
+        "wait for element .sheet-close to be visible",
+        "click element dialog.sheet[open] .reminder-sheet .b.p",
         "wait for element .coming-note .link-button to be visible"
       ]
     },

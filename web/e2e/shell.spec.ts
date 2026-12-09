@@ -13,7 +13,7 @@ import { expect, test } from './fixtures.ts'
 test.use({ serviceWorkers: 'block' })
 
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Main' })
-const sheet = (page: Page) => page.locator('dialog.sheet')
+const sheet = (page: Page) => page.locator('dialog.sheet[open]')
 
 async function overflow(page: Page): Promise<number> {
   return page.evaluate(() => {
@@ -241,7 +241,7 @@ for (const address of [
     await expect(sheet(page)).toBeVisible()
     expect(await overflow(page)).toBeLessThanOrEqual(0)
     const fits = await page.evaluate(() => {
-      const panel = document.querySelector('.sheet')!.getBoundingClientRect()
+      const panel = document.querySelector('.sheet[open]')!.getBoundingClientRect()
       return panel.left >= 0 && panel.right <= window.innerWidth + 0.5
     })
     expect(fits).toBe(true)
