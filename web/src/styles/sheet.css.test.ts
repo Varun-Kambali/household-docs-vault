@@ -20,10 +20,10 @@ describe('sheet.css', () => {
 
   test('defines sheet, heading row, icon tile, rows, tag and status mark using the design tokens', () => {
     const css = read('sheet.css')
-    expect(css).toContain('.sheet:not(dialog)')
-    expect(css).toContain('.sheet:not(dialog) > .sheet-head')
-    expect(css).toContain('.sheet-tile')
-    expect(css).toContain('.sheet-rows')
+    expect(css).toContain('.group')
+    expect(css).toContain('.group > .group-head')
+    expect(css).toContain('.group-tile')
+    expect(css).toContain('.group-rows')
     expect(css).toContain('.tag')
     expect(css).toContain('.mark-status')
     expect(css).toContain('var(--radius-panel)')

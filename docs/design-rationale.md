@@ -516,7 +516,7 @@ Computed from the token definitions in `web/src/styles/tokens.css` (alpha-compos
 | `--color-border` on `--color-raised` | 1.37:1 | 1.21:1 | Fail at 3:1 (rows also divided by spacing) |
 | `--color-line-strong` on `--color-raised` | 1.59:1 | 1.42:1 | Fail at 3:1 (decorative hairline only) |
 
-Every status text pair passes 4.5:1 in both themes (from 6.42:1 to 11.13:1). The hairlines (`--color-border` and `--color-line-strong`) are below 3:1 against `--color-raised`; inside a sheet, rows are also divided by padding and spacing, and the sheet itself carries `--shadow` and the surface contrast against `--color-bg`, so no token colour was changed.
+Every status text pair passes 4.5:1 in both themes (from 6.42:1 to 11.13:1). The hairlines (`--color-border` and `--color-line-strong`) are below 3:1 against `--color-raised`; so a hairline is never the only thing that tells two things apart: rows inside a group also have padding between them, and each group has its own heading row. I left the colours as they are; a stronger line would be a new colour, and that is a separate choice.
 
 ## Tried and rejected
 
