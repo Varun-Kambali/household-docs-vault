@@ -110,6 +110,239 @@ def test_activity_pages_by_id(client, filed_doc):
     assert client.get("/v1/activity", params={"limit": 0}).status_code == 422
 
 
+def test_activity_days_empty(client):
+    assert client.get("/v1/activity/days").json() == {"days": [], "more": False}
+
+
+def test_activity_days_groups_by_local_day_counts_and_pages(client, state, clock):
+    from datetime import datetime
+
+    from household_vault.activity import Step
+    from tests.conftest import csv_rows
+
+    # Day 1: 2026-12-07 — one filed paper (multiple steps) and one standalone event (no item_id).
+    clock.set(datetime(2026, 12, 7, 10, 0).astimezone())
+    drop(state.vault, "d1.pdf", fileable(DocType.health_policy).data)
+    state.worker.drain()
+    (d1_doc,) = state.store.documents_of_type(DocType.health_policy)
+    state.activity.record(None, Step.waiting, "waiting", "Nightly summary paused")
+
+    # Day 2: 2026-12-08 — one Needs a look, one waiting_secrets, one undone (not a problem).
+    clock.set(datetime(2026, 12, 8, 9, 0).astimezone())
+    state.engines.models.patch = {"patient": "Anita Sharma"}
+    drop(state.vault, "d2_ask.pdf", fileable(DocType.prescription).data)
+    state.worker.drain()
+    state.engines.models.patch = {}
+    (asked_item,) = state.store.items(["asked"])
+
+    state.vault.write_atomic("Inbox/card.jpg", b"card")
+    card_item = state.store.add_item("c" * 64, "card.jpg", "Inbox/card.jpg", clock())
+    state.store.update_item(card_item.id, state="waiting_secrets")
+    state.activity.record(
+        card_item.id, Step.waiting, "waiting", "Unlock secrets", file="Inbox/card.jpg"
+    )
+
+    drop(state.vault, "d2_undo.pdf", fileable(DocType.tax_invoice).data)
+    state.worker.drain()
+    (tax_doc,) = state.store.documents_of_type(DocType.tax_invoice)
+    state.actions.undo_document(tax_doc.id)
+
+    # Day 3: 2026-12-09 — one read_failed item (asked) and one held-after-error item.
+    clock.set(datetime(2026, 12, 9, 8, 0).astimezone())
+    failed_item = state.store.add_item("f" * 64, "bad.pdf", "Inbox/bad.pdf", clock())
+    state.store.update_item(failed_item.id, state="asked", reasons=[Reason.read_failed])
+    state.activity.record(
+        failed_item.id,
+        Step.error,
+        "read_failed",
+        "Could not read this file: RuntimeError",
+        file="Inbox/bad.pdf",
+    )
+    held_err_item = state.store.add_item("e" * 64, "err.pdf", "Inbox/err.pdf", clock())
+    state.store.update_item(held_err_item.id, state="held")
+    state.activity.record(held_err_item.id, Step.error, "held", "Held after an error: OSError")
+
+    page1 = client.get("/v1/activity/days", params={"limit": 2}).json()
+    assert page1["more"] is True
+    assert [d["day"] for d in page1["days"]] == ["2026-12-09", "2026-12-08"]
+    day9, day8 = page1["days"]
+    assert day9 == {
+        "day": "2026-12-09",
+        "papers": 2,
+        "events": 2,
+        "filed": 0,
+        "needs_you": 0,
+        "problems": 2,
+    }
+    assert day8["papers"] == 3
+    assert day8["filed"] == 0
+    assert day8["needs_you"] == 2
+    assert day8["problems"] == 0
+
+    page2 = client.get("/v1/activity/days", params={"before": "2026-12-08", "limit": 2}).json()
+    assert page2["more"] is False
+    assert page2["days"] == [
+        {
+            "day": "2026-12-07",
+            "papers": 1,
+            "events": state.store.conn.execute(
+                "select count(*) from activity where substr(time, 1, 10) = '2026-12-07'"
+            ).fetchone()[0],
+            "filed": 1,
+            "needs_you": 0,
+            "problems": 0,
+        }
+    ]
+    assert d1_doc.id
+
+    # Answering the asked item drops needs_you on 2026-12-08 from 2 to 1.
+    clock.set(datetime(2026, 12, 8, 12, 0).astimezone())
+    state.actions.answer(asked_item.id, "person", "p2")
+    state.worker.drain()
+    refreshed = client.get("/v1/activity/days", params={"limit": 3}).json()["days"]
+    day8_after = next(d for d in refreshed if d["day"] == "2026-12-08")
+    assert day8_after["needs_you"] == 1
+
+    assert client.get("/v1/activity/days", params={"limit": 0}).status_code == 422
+    assert client.get("/v1/activity/days", params={"limit": 91}).status_code == 422
+    assert client.get("/v1/activity/days", params={"before": "not-a-date"}).status_code == 422
+    assert csv_rows(state.vault, "_system/log/2026-12.csv")
+
+
+def test_activity_days_needs_you_and_problems_do_not_overlap(client, state, clock):
+    from datetime import datetime
+
+    from household_vault.activity import Step
+
+    clock.set(datetime(2026, 12, 9, 10, 0).astimezone())
+    asked_item = state.store.add_item("a" * 64, "ask.pdf", "Inbox/ask.pdf", clock())
+    state.store.update_item(asked_item.id, state="asked", reasons=[Reason.person_unknown])
+    state.activity.record(
+        asked_item.id, Step.needs_a_look, "needs_a_look", "Whose is this?", file="Inbox/ask.pdf"
+    )
+
+    secrets_item = state.store.add_item("b" * 64, "card.jpg", "Inbox/card.jpg", clock())
+    state.store.update_item(secrets_item.id, state="waiting_secrets")
+    state.activity.record(
+        secrets_item.id, Step.waiting, "waiting", "Unlock secrets", file="Inbox/card.jpg"
+    )
+
+    failed_item = state.store.add_item("c" * 64, "bad.pdf", "Inbox/bad.pdf", clock())
+    state.store.update_item(failed_item.id, state="asked", reasons=[Reason.read_failed])
+    state.activity.record(
+        failed_item.id,
+        Step.error,
+        "read_failed",
+        "Could not read this file: RuntimeError",
+        file="Inbox/bad.pdf",
+    )
+
+    days = client.get("/v1/activity/days").json()["days"]
+    assert days == [
+        {
+            "day": "2026-12-09",
+            "papers": 3,
+            "events": 3,
+            "filed": 0,
+            "needs_you": 2,
+            "problems": 1,
+        }
+    ]
+
+
+def test_activity_day_filter_orders_by_time_newest_first_then_id(client, state):
+    from household_vault.activity import Step
+
+    with state.store.lock:
+        # Insert newer time first (lower id) and older time second (higher id).
+        state.store.conn.execute(
+            "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
+            " values (?, ?, ?, ?, ?, ?, 0)",
+            ("2026-12-09T06:41:00+05:30", None, Step.noticed.value, "ok", None, "Later time"),
+        )
+        state.store.conn.execute(
+            "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
+            " values (?, ?, ?, ?, ?, ?, 0)",
+            ("2026-12-09T05:48:00+05:30", None, Step.noticed.value, "ok", None, "Earlier time"),
+        )
+        state.store.conn.execute(
+            "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
+            " values (?, ?, ?, ?, ?, ?, 0)",
+            ("2026-12-09T06:41:00+05:30", None, Step.noticed.value, "ok", None, "Tie newer id"),
+        )
+
+    entries = client.get("/v1/activity", params={"day": "2026-12-09"}).json()
+    assert [e["detail"] for e in entries] == ["Tie newer id", "Later time", "Earlier time"]
+
+
+def test_activity_day_filter_returns_entries_of_that_local_day(client, state, clock):
+    from datetime import datetime
+
+    from household_vault.activity import Step
+
+    # Late evening in +05:30 (would be next day if compared in UTC) stays on 2026-12-08.
+    with state.store.lock:
+        state.store.conn.execute(
+            "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
+            " values (?, ?, ?, ?, ?, ?, 0)",
+            ("2026-12-08T23:45:00+05:30", None, Step.waiting.value, "waiting", None, "Late note"),
+        )
+        state.store.conn.execute(
+            "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
+            " values (?, ?, ?, ?, ?, ?, 0)",
+            (
+                "2026-12-09T00:15:00+05:30",
+                None,
+                Step.waiting.value,
+                "waiting",
+                None,
+                "Morning note",
+            ),
+        )
+    # Also verify > 100 entries on one day are returned (cap 2000, not default limit 100).
+    clock.set(datetime(2026, 12, 8, 10, 0).astimezone())
+    for idx in range(105):
+        state.activity.record(None, Step.noticed, "ok", f"Step {idx}")
+
+    day_entries = client.get("/v1/activity", params={"day": "2026-12-08"}).json()
+    assert len(day_entries) == 106
+    assert day_entries[0]["detail"] == "Late note"
+    assert day_entries[1]["detail"] == "Step 104"
+    assert day_entries[-1]["detail"] == "Step 0"
+    assert all(e["time"].startswith("2026-12-08") for e in day_entries)
+    assert client.get("/v1/activity", params={"day": "not-a-date"}).status_code == 422
+
+
+def test_activity_read_omits_seconds_and_strips_old_rows(client, state, filed_doc, clock):
+    from household_vault.activity import Step
+    from tests.conftest import csv_rows
+
+    read_entries = [e for e in client.get("/v1/activity").json() if e["step"] == "read"]
+    assert read_entries
+    assert all(" in " not in e["detail"] for e in read_entries)
+
+    # Older stored rows keep seconds in DB and CSV, while the API strips trailing " in <number> s".
+    with state.store.lock:
+        state.store.conn.execute(
+            "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
+            " values (?, ?, ?, ?, ?, ?, 1)",
+            (
+                clock().isoformat(timespec="seconds"),
+                filed_doc.item_id,
+                Step.read.value,
+                "health_policy",
+                filed_doc.rel_path,
+                "Read as Health policy in 12.3 s",
+            ),
+        )
+    state.activity.backfill_csv()
+    rows = csv_rows(state.vault, f"_system/log/{clock():%Y-%m}.csv")
+    assert any(r[4] == "Read as Health policy in 12.3 s" for r in rows[1:])
+
+    api_rows = client.get("/v1/activity").json()
+    assert api_rows[0]["detail"] == "Read as Health policy"
+
+
 def test_progress(client, state, filed_doc):
     body = client.get("/v1/inbox/progress").json()
     assert body["waiting"] == 0 and body["total_in_batch"] == 1 and body["done_in_batch"] == 1
@@ -753,7 +986,8 @@ _ROUTES_WITH_BYTES = {
     ("GET", "/v1/items/{item_id}/pages/{page}.png"): "draws the file; refuses a card item or sha",
 }
 _ROUTES_WITHOUT_BYTES = {
-    ("GET", "/healthz"), ("GET", "/v1/activity"), ("GET", "/v1/inbox/progress"),
+    ("GET", "/healthz"), ("GET", "/v1/activity"), ("GET", "/v1/activity/days"),
+    ("GET", "/v1/inbox/progress"),
     ("GET", "/v1/needs-a-look"), ("POST", "/v1/needs-a-look/answer-many"),
     ("POST", "/v1/needs-a-look/{item_id}/answer"), ("POST", "/v1/needs-a-look/{item_id}/unlock"),
     ("POST", "/v1/needs-a-look/{item_id}/undo"), ("POST", "/v1/documents/{doc_id}/undo"),

@@ -1,4 +1,7 @@
-// The words for each step the activity log records, and for a time as it is read in a list.
+// The words and status marks for each step the activity log records, and day/clock formats.
+import { daysBetween } from '../common/days.ts'
+import type { IconName } from '../common/StatusIcon.tsx'
+
 const STEPS: Record<string, string> = {
   noticed: 'Found',
   checked: 'Checked',
@@ -19,6 +22,53 @@ const STEPS: Record<string, string> = {
 
 export function stepLabel(step: string): string {
   return STEPS[step] ?? step.replace(/_/g, ' ')
+}
+
+export type StepTone = 'done' | 'answer' | 'expired' | 'missing'
+
+export type StepStatus = {
+  label: string
+  tone: StepTone
+  icon: IconName
+}
+
+const STEP_STATUS: Record<string, StepStatus> = {
+  filed: { label: 'Filed', tone: 'done', icon: 'circle-check' },
+  needs_a_look: { label: 'Needs you', tone: 'answer', icon: 'clock' },
+  waiting: { label: 'Waiting', tone: 'answer', icon: 'clock' },
+  error: { label: 'Problem', tone: 'expired', icon: 'circle-x' },
+  undone: { label: 'Undone', tone: 'missing', icon: 'refresh-ccw' },
+  discarded: { label: 'Discarded', tone: 'missing', icon: 'circle-dashed' },
+  kept_both: { label: 'Kept both', tone: 'missing', icon: 'circle-check' },
+  answered: { label: 'Answered', tone: 'missing', icon: 'circle-check' },
+  noticed: { label: 'Found', tone: 'missing', icon: 'circle-dashed' },
+  read: { label: 'Read', tone: 'missing', icon: 'circle-dashed' },
+  checked: { label: 'Checked', tone: 'missing', icon: 'circle-dashed' },
+  unlocked: { label: 'Unlocked', tone: 'missing', icon: 'circle-check' },
+  secrets: { label: 'Secrets', tone: 'missing', icon: 'circle-dashed' },
+  gone: { label: 'Gone', tone: 'missing', icon: 'circle-dashed' },
+  retried: { label: 'Tried again', tone: 'missing', icon: 'refresh-ccw' },
+}
+
+export function stepStatus(step: string): StepStatus {
+  return STEP_STATUS[step] ?? { label: stepLabel(step), tone: 'missing', icon: 'circle-dashed' }
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+// Formats YYYY-MM-DD as "Today", "Yesterday", or "Mon, 7 Dec".
+export function formatTimelineDay(day: string, today: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  if (match === null) return day
+  const diff = daysBetween(day, today)
+  if (diff === 0) return 'Today'
+  if (diff === 1) return 'Yesterday'
+  const [year, month, date] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  const at = new Date(Date.UTC(year, month - 1, date))
+  if (at.getUTCFullYear() !== year || at.getUTCMonth() !== month - 1 || at.getUTCDate() !== date)
+    return day
+  return `${WEEKDAYS[at.getUTCDay()]}, ${date} ${MONTHS[month - 1]}`
 }
 
 const WHEN = new Intl.DateTimeFormat('en-IN', {

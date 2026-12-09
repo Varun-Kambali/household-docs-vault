@@ -3,7 +3,16 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 
 import type { NeedsALookOut } from '../api/types.ts'
-import { activityEntry, idle, lockedItem, stubApi, waitingItem, type Call } from '../test/api.ts'
+import {
+  activityDay,
+  activityDays,
+  activityEntry,
+  idle,
+  lockedItem,
+  stubApi,
+  waitingItem,
+  type Call,
+} from '../test/api.ts'
 import { InboxPage } from './InboxPage.tsx'
 
 function server(
@@ -14,6 +23,7 @@ function server(
     const reply = extra?.(call)
     if (reply !== undefined) return reply
     if (call.path === '/v1/needs-a-look') return { body: items }
+    if (call.path.startsWith('/v1/activity/days')) return { body: activityDays() }
     if (call.path.startsWith('/v1/activity')) return { body: [activityEntry({ item_id: 99 })] }
     if (call.path === '/v1/inbox/progress') return { body: idle() }
     if (call.path === '/v1/secrets/status') return { body: { exists: true, unlocked: false } }
@@ -47,7 +57,9 @@ describe('InboxPage', () => {
         ? { status: 500, body: { detail: 'This could not be read.' } }
         : call.path === '/v1/inbox/progress'
           ? { body: idle() }
-          : { body: [] },
+          : call.path.startsWith('/v1/activity/days')
+            ? { body: activityDays([], false) }
+            : { body: [] },
     )
     render(<InboxPage onChanged={vi.fn<() => void>()} />)
     expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent('This could not be read')
@@ -85,9 +97,12 @@ describe('InboxPage', () => {
       name: 'second.pdf',
       question: { ...waitingItem().question, text: 'Another question?' },
     })
-    server([waitingItem(), second], (call) =>
-      call.path.startsWith('/v1/activity') ? { body: [asked] } : undefined,
-    )
+    server([waitingItem(), second], (call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return { body: activityDays([activityDay({ day: '2026-11-26', needs_you: 1 })]) }
+      if (call.path.startsWith('/v1/activity')) return { body: [asked] }
+      return undefined
+    })
     const user = userEvent.setup()
     render(<InboxPage onChanged={vi.fn<() => void>()} />)
     await screen.findByRole('heading', { name: /Whose is it\?/ })
@@ -138,11 +153,13 @@ describe('InboxPage', () => {
 
   test('Undo on the line saying where the file went sends it back and the line goes', async () => {
     const now = new Date().toISOString()
-    server([waitingItem()], (call) =>
-      call.path.startsWith('/v1/activity')
-        ? { body: [activityEntry({ item_id: 7, time: now })] }
-        : undefined,
-    )
+    server([waitingItem()], (call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return { body: activityDays([activityDay({ day: now.slice(0, 10) })]) }
+      if (call.path.startsWith('/v1/activity'))
+        return { body: [activityEntry({ item_id: 7, time: now })] }
+      return undefined
+    })
     const user = userEvent.setup()
     render(<InboxPage onChanged={vi.fn<() => void>()} />)
     await user.click(await screen.findByRole('radio', { name: 'Home' }))
