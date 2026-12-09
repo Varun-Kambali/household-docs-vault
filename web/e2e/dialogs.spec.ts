@@ -4,6 +4,7 @@
 // plain grid column does not shrink below.
 import type { Page } from '@playwright/test'
 
+import { signedInWithTwoDevices } from './devices.ts'
 import { expect, test } from './fixtures.ts'
 
 test.use({ serviceWorkers: 'block' })
@@ -26,37 +27,65 @@ async function expectFits(page: Page): Promise<void> {
   expect(sizes.scroll).toBe(sizes.client)
 }
 
-test('Upload a card fits its box', async ({ page }) => {
-  await page.goto('/inbox')
-  await page.getByRole('button', { name: 'Upload a card' }).click()
-  await expectFits(page)
-})
+// The preset's own width, and the narrowest phone still sold (320 px).
+const WIDTHS = [null, 320] as const
 
-test('Secrets file fits its box', async ({ page }) => {
-  await page.goto('/inbox')
-  await page.getByRole('button', { name: 'Secrets file' }).click()
-  await expectFits(page)
-})
+const DIALOGS: [string, (page: Page) => Promise<void>][] = [
+  [
+    'Upload a card',
+    async (page) => {
+      await page.goto('/inbox')
+      await page.getByRole('button', { name: 'Upload a card' }).click()
+    },
+  ],
+  [
+    'Secrets file',
+    async (page) => {
+      await page.goto('/inbox')
+      await page.getByRole('button', { name: 'Secrets file' }).click()
+    },
+  ],
+  [
+    'Unlock this PDF',
+    async (page) => {
+      await page.goto('/inbox')
+      await page.getByRole('button', { name: 'Enter the password' }).first().click()
+      await expect(page.getByRole('heading', { name: 'Unlock this PDF' })).toBeVisible()
+    },
+  ],
+  [
+    'Reminder times',
+    async (page) => {
+      await page.goto('/coming-up')
+      await page.getByRole('button', { name: 'Change' }).click()
+      await expect(page.getByRole('heading', { name: 'Reminder times' })).toBeVisible()
+    },
+  ],
+  [
+    'Checklist',
+    async (page) => {
+      await page.goto('/people/p1')
+      await page.getByRole('button', { name: 'Checklist' }).click()
+      await expect(page.locator('.check-form')).toBeVisible()
+    },
+  ],
+  [
+    'Sign out another device',
+    async (page) => {
+      await signedInWithTwoDevices(page)
+      await page.goto('/devices')
+      await page.getByRole('button', { name: 'Sign out iPhone' }).click()
+      await expect(page.getByRole('heading', { name: 'Sign out iPhone?' })).toBeVisible()
+    },
+  ],
+]
 
-test('Reminder times fits its box', async ({ page }) => {
-  await page.goto('/coming-up')
-  await page.getByRole('button', { name: 'Change' }).click()
-  await expect(page.getByRole('heading', { name: 'Reminder times' })).toBeVisible()
-  await expectFits(page)
-})
-
-test('the Checklist fits its box', async ({ page }) => {
-  await page.goto('/people/p1')
-  await page.getByRole('button', { name: 'Checklist' }).click()
-  await expect(
-    page.getByRole('heading', { name: 'Checklist' }).or(page.locator('.check-form')),
-  ).toBeVisible()
-  await expectFits(page)
-})
-
-test('Unlock this PDF fits its box', async ({ page }) => {
-  await page.goto('/inbox')
-  await page.getByRole('button', { name: 'Enter the password' }).first().click()
-  await expect(page.getByRole('heading', { name: 'Unlock this PDF' })).toBeVisible()
-  await expectFits(page)
-})
+for (const width of WIDTHS) {
+  for (const [name, open] of DIALOGS) {
+    test(`${name} fits its box${width === null ? '' : ` at ${width} px`}`, async ({ page }) => {
+      if (width !== null) await page.setViewportSize({ width, height: 700 })
+      await open(page)
+      await expectFits(page)
+    })
+  }
+}

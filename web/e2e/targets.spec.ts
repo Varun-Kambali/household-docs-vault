@@ -4,6 +4,7 @@
 // touch devices, so (pointer: coarse) is what they match.
 import type { Page } from '@playwright/test'
 
+import { signedInWithTwoDevices } from './devices.ts'
 import { expect, test } from './fixtures.ts'
 
 test.use({ serviceWorkers: 'block' })
@@ -87,30 +88,20 @@ for (const [name, path] of PAGES) {
 }
 
 test('Signed-in devices: every control is 44 px', async ({ page }) => {
-  const phone = {
-    id: 'd-1',
-    name: 'Android phone',
-    platform: 'android',
-    last_used: '2026-12-09T09:00:00Z',
-  }
-  await page.route('**/v1/session', (route) =>
-    route.request().method() === 'GET'
-      ? route.fulfill({ json: { kind: 'tailnet', device: { ...phone, this_device: true } } })
-      : route.fallback(),
-  )
-  await page.route('**/v1/devices', (route) =>
-    route.fulfill({
-      json: [
-        { ...phone, this_device: true },
-        { ...phone, id: 'd-2', name: 'iPhone', platform: 'ios', this_device: false },
-      ],
-    }),
-  )
+  await signedInWithTwoDevices(page)
   await page.goto('/devices')
   await expect(page.getByRole('heading', { level: 1, name: 'Signed-in devices' })).toBeVisible()
   await expect(page.getByText('This device')).toBeVisible()
   await settle(page)
   expect(await small(page)).toEqual([])
+})
+
+test('the Sign out dialog on Signed-in devices: every control is 44 px', async ({ page }) => {
+  await signedInWithTwoDevices(page)
+  await page.goto('/devices')
+  await page.getByRole('button', { name: 'Sign out iPhone' }).click()
+  await expect(page.locator('dialog.dialog[open]')).toBeVisible()
+  expect(await small(page, 'dialog[open]')).toEqual([])
 })
 
 test('the dialogs: every control is 44 px', async ({ page }) => {
