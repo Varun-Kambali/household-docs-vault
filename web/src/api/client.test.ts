@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   ApiError,
@@ -217,8 +217,13 @@ describe('a refusal that asks for a sign-in', () => {
 })
 
 describe('requests held until the session is known', () => {
+  beforeEach(() => {
+    // A phone's page: the tailnet name, not a loopback one.
+    vi.stubGlobal('location', new URL('https://vault.test.ts.net/'))
+  })
   afterEach(() => {
     releaseHeldRequests()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -259,4 +264,48 @@ describe('requests held until the session is known', () => {
     await api('/v1/session')
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
+
+  test('an answer that never comes opens the gate after 8 seconds', async () => {
+    vi.useFakeTimers()
+    const fetchMock = answering()
+    holdUntilSessionKnown(new Promise<boolean>(() => undefined))
+    const pending = api<unknown[]>('/v1/people')
+    await vi.advanceTimersByTimeAsync(7_900)
+    expect(fetchMock).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(200)
+    await expect(pending).resolves.toEqual([])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('a held request whose signal aborts leaves the queue at once', async () => {
+    const fetchMock = answering()
+    holdUntilSessionKnown(new Promise<boolean>(() => undefined))
+    const controller = new AbortController()
+    const pending = api('/v1/people', { signal: controller.signal })
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('a request already aborted is never held or sent', async () => {
+    const fetchMock = answering()
+    holdUntilSessionKnown(new Promise<boolean>(() => undefined))
+    const controller = new AbortController()
+    controller.abort()
+    await expect(api('/v1/people', { signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test.each(['127.0.0.1', 'localhost', '[::1]'])(
+    'a page on %s (the Mac) is never held',
+    async (host) => {
+      vi.stubGlobal('location', new URL(`http://${host}:8710/`))
+      const fetchMock = answering()
+      holdUntilSessionKnown(new Promise<boolean>(() => undefined))
+      await api('/v1/people')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    },
+  )
 })

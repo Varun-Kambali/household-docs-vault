@@ -5,9 +5,13 @@
 // state shared by every test running at once.
 import type { Page } from '@playwright/test'
 
+import { FIXTURE_PORT } from './env.ts'
 import { expect, test } from './fixtures.ts'
 
 test.use({ serviceWorkers: 'block' })
+// A phone's page is not on a loopback name (the Mac's page is, and is never held); `phone.localhost`
+// is not one of those names yet every browser sends it to this machine (see reach.spec.ts).
+test.use({ baseURL: `http://phone.localhost:${FIXTURE_PORT}` })
 
 const DEVICE = {
   id: 'd-test',
