@@ -475,9 +475,19 @@
     inset-inline: calc((var(--hit-target) - var(--icon-chevron)) / -2);
   }
 
+  /* Docked to the top edge like the bottom bar, and solid. The floating glass island left a strip
+   * above it and a gap beside it, and let a column heading scrolling out underneath show in both
+   * and through it. Nothing that scrolls shows above, beside or through it now. */
   .toolbar {
+    inset-block-start: 0;
     gap: var(--space-2);
+    margin: 0;
     padding: 0 var(--space-3);
+    background: var(--color-raised);
+    border-radius: 0;
+    box-shadow: 0 1px 0 var(--color-border);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   /* The history buttons and the search box are not rendered at this width: the bar's Search is
