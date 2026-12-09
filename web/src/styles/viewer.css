@@ -37,6 +37,17 @@
   max-width: none;
 }
 
+.viewer .zoom-layer {
+  width: 100%;
+  touch-action: pan-y;
+}
+
+.viewer .zoom-content {
+  position: relative;
+  width: 100%;
+  touch-action: pan-y;
+}
+
 .viewer .inspector {
   position: sticky;
   inset-block-start: calc(var(--toolbar-bottom) + var(--space-2));
@@ -97,6 +108,26 @@
 .viewer .size-option:has(input:focus-visible) {
   outline: var(--outline-width) solid var(--color-focus);
   outline-offset: var(--outline-offset);
+}
+
+.viewer .zoom-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+}
+
+.viewer .zoom-button {
+  justify-content: center;
+  min-width: var(--control-height);
+  padding: 0 var(--space-3);
+}
+
+@media (pointer: coarse) {
+  .viewer .zoom-button {
+    min-width: var(--hit-target);
+    min-height: var(--hit-target);
+  }
 }
 
 .viewer .fields {

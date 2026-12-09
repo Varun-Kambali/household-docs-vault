@@ -1,9 +1,10 @@
 // The viewer: the pages of one document as images, stacked and centred, with the cited lines
 // outlined, and the stored fields beside them. Pages load as they come into view. The address is
 // the state: /doc/:id?page=2&lines=3,4 (the page from 1, the lines as the API counts them).
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import type { DocumentOut } from '../api/types.ts'
+import { Icon } from '../app/icons.tsx'
 import { navigate } from '../app/location.ts'
 import { Region } from '../app/Region.tsx'
 import { hrefFor } from '../app/route.ts'
@@ -17,6 +18,7 @@ import { useLines } from '../common/useLines.ts'
 import { useReveal } from '../common/useReveal.ts'
 import { NotesEditor } from './NotesEditor.tsx'
 import { Outlines } from './Outlines.tsx'
+import { ZoomLayer, type ZoomHandle } from './ZoomLayer.tsx'
 import { parseLines } from './lines.ts'
 import { useDocument } from './useDocument.ts'
 
@@ -55,6 +57,8 @@ function Page({
   outlined,
   chosen,
   onOutline,
+  onZoomRef,
+  onScaleChange,
 }: {
   id: string
   index: number
@@ -64,12 +68,18 @@ function Page({
   outlined: number[]
   chosen: number
   onOutline: (idx: number) => void
+  onZoomRef: (index: number, handle: ZoomHandle | null) => void
+  onScaleChange?: (scale: number) => void
 }) {
   const { ref, seen } = useInView<HTMLDivElement>()
   const [failed, setFailed] = useState(false)
   const load = seen || current
   const lines = useLines(load && outlined.length > 0 ? id : null, index)
   const boxes = lines.boxes.filter((line) => outlined.includes(line.idx))
+  const setZoomRef = useCallback(
+    (handle: ZoomHandle | null) => onZoomRef(index, handle),
+    [index, onZoomRef],
+  )
   // The boxes only exist once the lines have been read, so the scroll to the first one waits for
   // them (and for the image, which is already in its fixed-ratio frame).
   // Choosing another field moves the box on the same page, so the scroll follows the lines too,
@@ -90,17 +100,18 @@ function Page({
       {!load ? null : failed ? (
         <p className="region-empty">This page cannot be shown.</p>
       ) : (
-        <>
+        <ZoomLayer ref={setZoomRef} min={1} max={4} onScaleChange={onScaleChange}>
           <img
             src={`/v1/documents/${encodeURIComponent(id)}/pages/${index}.png?width=${size === 'fit' ? 1200 : 1600}`}
             alt={`Page ${index + 1} of ${total}`}
+            draggable={false}
             onError={() => setFailed(true)}
           />
           <Outlines
             outlines={boxes.map((line) => ({ idx: line.idx, bbox: line.bbox, text: line.text }))}
             onOpen={onOutline}
           />
-        </>
+        </ZoomLayer>
       )}
     </div>
   )
@@ -202,12 +213,27 @@ export function PageViewer({
   const loaded = useDocument(id)
   const { state: revealed, reveal } = useReveal()
   const [size, setSize] = useState<Size>('fit')
+  const [scale, setScale] = useState(1)
   const [chosen, setChosen] = useState(0)
   const root = useRef<HTMLDivElement>(null)
+  const zoomRefs = useRef(new Map<number, ZoomHandle>())
+  const bindZoom = useCallback((index: number, handle: ZoomHandle | null) => {
+    if (handle === null) zoomRefs.current.delete(index)
+    else zoomRefs.current.set(index, handle)
+  }, [])
   const total = loaded.state === 'full' ? Math.max(loaded.doc.page_count, 1) : 1
   const current = Math.min(Math.max(page, 1), total)
   // `lines=` counts from 0 as the API does, while `page=` counts from 1.
   const outlined = parseLines(lines)
+
+  const zoomKey = `${id}#${current}#${size}`
+  const prevZoomKey = useRef(zoomKey)
+  useEffect(() => {
+    if (prevZoomKey.current === zoomKey) return
+    prevZoomKey.current = zoomKey
+    for (const handle of zoomRefs.current.values()) handle.reset()
+    setScale(1)
+  }, [zoomKey])
 
   // On opening, and on a move to another page, the page (or the first cited line) comes into view.
   useEffect(() => {
@@ -260,6 +286,8 @@ export function PageViewer({
                   current={index + 1 === current}
                   outlined={index + 1 === current ? outlined : []}
                   chosen={chosen}
+                  onZoomRef={bindZoom}
+                  onScaleChange={index + 1 === current ? setScale : undefined}
                   onOutline={(idx) =>
                     navigate(hrefFor({ name: 'doc', id, page: current, lines: String(idx) }), {
                       replace: true,
@@ -292,6 +320,36 @@ export function PageViewer({
                     <span>{text}</span>
                   </label>
                 ))}
+              </div>
+              {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+              <div className="zoom-controls" role="group" aria-label="Zoom">
+                <button
+                  type="button"
+                  className="button zoom-button"
+                  aria-label="Zoom out"
+                  disabled={scale <= 1}
+                  onClick={() => zoomRefs.current.get(current - 1)?.zoomOut()}
+                >
+                  <Icon name="zoomOut" />
+                </button>
+                <button
+                  type="button"
+                  className="button zoom-button"
+                  aria-label="Reset zoom"
+                  disabled={scale <= 1}
+                  onClick={() => zoomRefs.current.get(current - 1)?.reset()}
+                >
+                  <Icon name="zoomReset" />
+                </button>
+                <button
+                  type="button"
+                  className="button zoom-button"
+                  aria-label="Zoom in"
+                  disabled={scale >= 4}
+                  onClick={() => zoomRefs.current.get(current - 1)?.zoomIn()}
+                >
+                  <Icon name="zoomIn" />
+                </button>
               </div>
               <div className="actions">
                 <button
