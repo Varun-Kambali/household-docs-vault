@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 
 import type { NeedsALookOut } from '../api/types.ts'
+import { loadStyles } from '../test/styles.ts'
 import {
   activityDay,
   activityDays,
@@ -219,5 +220,15 @@ describe('InboxPage', () => {
     expect(secrets).toHaveClass('b', 's')
     expect(card.querySelector('svg.ic')).not.toBeNull()
     expect(secrets.querySelector('svg.ic')).not.toBeNull()
+  })
+
+  test('renders no visible empty notices row when nothing is pending', async () => {
+    loadStyles()
+    server([waitingItem()])
+    const { container } = render(<InboxPage onChanged={vi.fn<() => void>()} />)
+    await screen.findByRole('heading', { level: 1, name: 'Inbox' })
+    const notices = container.querySelector('.notices') as HTMLElement
+    expect(notices).toBeEmptyDOMElement()
+    expect(getComputedStyle(notices).display).toBe('none')
   })
 })

@@ -171,6 +171,15 @@ describe('PaperList', () => {
             client_id: 'c-3',
             item_id: 3,
             state: 'reading',
+            title: 'unknown-wait.pdf',
+            document_id: null,
+            where: null,
+            reason: 'Waiting on a busy queue',
+          },
+          {
+            client_id: 'c-4',
+            item_id: 4,
+            state: 'reading',
             title: 'scanning.pdf',
             document_id: null,
             where: null,
@@ -193,6 +202,9 @@ describe('PaperList', () => {
     expect(rows[1]).toHaveTextContent('The reader has not started it yet.')
 
     expect(within(rows[2]!).getAllByText(/\bWaiting\b/i)).toHaveLength(1)
-    expect(rows[2]).toHaveTextContent('Reading page 2 of 4.')
+    expect(rows[2]).toHaveTextContent('The Mac has not started reading it yet.')
+
+    expect(within(rows[3]!).getAllByText(/\bWaiting\b/i)).toHaveLength(1)
+    expect(rows[3]).toHaveTextContent('Reading page 2 of 4.')
   })
 })

@@ -240,6 +240,7 @@ describe('the signed-in devices list', () => {
     expect(list).toHaveClass('group-rows')
     const rows = within(list).getAllByRole('listitem')
     expect(rows).toHaveLength(2)
+    expect(rows[0]!.querySelector('.device-meta')).toHaveTextContent(/^Last used today$/)
     expect(rows[0]!.querySelector('.device-icon svg.ic')).not.toBeNull()
     const rename = within(rows[0]!).getByRole('button', { name: 'Rename Android phone' })
     expect(rename).toHaveClass('button')

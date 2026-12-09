@@ -42,3 +42,7 @@ test('the timeline takes its phone layout on a phone on its side too', () => {
   expect(css).toContain('@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {')
   expect(css).not.toMatch(/@media \(max-width: 47\.5rem\) \{/)
 })
+
+test('an empty notices slot is hidden so Inbox shows no blank band when idle', () => {
+  expect(css).toMatch(/\.inbox-screen \.notices:empty\s*\{\s*display:\s*none;\s*\}/)
+})

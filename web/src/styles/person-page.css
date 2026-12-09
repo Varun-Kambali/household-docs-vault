@@ -112,7 +112,6 @@
   width: var(--row-thumb-width);
   height: var(--row-thumb-height);
   border: 1px solid var(--color-border);
-  border-block-end: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   overflow: hidden;
 }

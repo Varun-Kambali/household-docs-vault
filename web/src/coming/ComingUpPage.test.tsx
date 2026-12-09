@@ -799,7 +799,7 @@ describe('the reminder times', () => {
     expect(button.querySelector('svg.ic')).not.toBeNull()
   })
 
-  test('the empty state offers Add', async () => {
+  test('the empty state is one group with its sentence and no button', async () => {
     // R73: one sheet with the existing sentence (pointing to Remind me) and no new button.
     show([])
     const sentence = await screen.findByText(

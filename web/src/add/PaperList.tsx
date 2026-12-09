@@ -19,6 +19,7 @@ type Tone = 'missing' | 'done' | 'answer' | 'expired'
 const STUCK_ATTEMPTS = 3
 
 const WAITING_REASONS: Record<string, string> = {
+  'Waiting for the reader': 'The reader has not started it yet.',
   'Waiting for the reader (Ollama is not running)': 'The reader on the Mac has not started yet.',
   'Waiting for the reader on the Mac. Arca tries again by itself.':
     'The reader on the Mac has not started yet. Arca tries again by itself.',
@@ -35,14 +36,7 @@ function waitingReason(reason: string): string {
   const mapped = WAITING_REASONS[reason]
   if (mapped !== undefined) return mapped
   if (!/^waiting\b/i.test(reason)) return reason
-  const forMatch = /^waiting\s+for\s+(.+?)\.?$/i.exec(reason)
-  if (forMatch !== null) {
-    const what = forMatch[1]!
-    return `${what.charAt(0).toUpperCase()}${what.slice(1)} has not started it yet.`
-  }
-  const rest = reason.replace(/^waiting\b[\s,]*/i, '').trim()
-  if (rest === '') return 'Queued on the Mac.'
-  return `${rest.charAt(0).toUpperCase()}${rest.slice(1)}`
+  return 'The Mac has not started reading it yet.'
 }
 
 function describe(paper: PaperOut): { tone: Tone; icon: IconName; text: string } {
