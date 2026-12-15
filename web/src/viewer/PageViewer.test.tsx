@@ -232,6 +232,32 @@ describe('the page viewer', () => {
     ).toBeInTheDocument()
   })
 
+  test('a card front shows a secondary Show card details button that opens the Card details sheet', async () => {
+    const user = userEvent.setup()
+    open('/doc/doc-a?page=1')
+    api({ doc: { body: document({ doc_type: 'card_front', fields: { bank: 'HDFC' } }) } })
+    render(<App />)
+    await flush()
+    const trigger = screen.getByRole('button', { name: 'Show card details' })
+    expect(trigger).toHaveClass('button')
+    expect(trigger).not.toHaveClass('button-primary')
+    await user.click(trigger)
+    expect(screen.getByRole('heading', { name: 'Card details' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('heading', { name: 'Card details' })).not.toBeInTheDocument()
+  })
+
+  test('non-card documents and card statements do not show Show card details', async () => {
+    for (const docType of ['health_policy', 'card_statement', 'card_welcome_letter']) {
+      open('/doc/doc-a?page=1')
+      api({ doc: { body: document({ doc_type: docType }) } })
+      const view = render(<App />)
+      await flush()
+      expect(screen.queryByRole('button', { name: 'Show card details' })).not.toBeInTheDocument()
+      view.unmount()
+    }
+  })
+
   test('says so when the file is not there, and while it loads', async () => {
     open('/doc/doc-a?page=1')
     api({ doc: { status: 404, body: { detail: 'That file is not available.' } } })

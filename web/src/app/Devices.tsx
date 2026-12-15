@@ -8,6 +8,7 @@ import { api, isAbort } from '../api/client.ts'
 import type { DeviceOut } from '../api/types.ts'
 import { Dialog } from '../common/Dialog.tsx'
 import { formatDate } from '../common/format.ts'
+import { formatWhen } from '../inbox/steps.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { Region } from './Region.tsx'
 import { useSession } from './useSession.ts'
@@ -131,6 +132,21 @@ export function Devices() {
                         )}
                       </div>
                       <div className="device-meta">{lastUsedWords(device.last_used)}</div>
+                      {(device.reveals ?? []).length > 0 && (
+                        <ul
+                          className="device-reveals"
+                          aria-label={`Card reveals on ${device.name}`}
+                        >
+                          {(device.reveals ?? []).map((rev, index) => (
+                            <li
+                              key={`${rev.document_id}-${rev.at}-${index}`}
+                              className="device-reveal"
+                            >
+                              {rev.title}, <time dateTime={rev.at}>{formatWhen(rev.at)}</time>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                     <div className="device-actions">
                       <button

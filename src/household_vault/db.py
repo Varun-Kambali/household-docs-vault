@@ -24,7 +24,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 ItemState = Literal[
     "queued",
@@ -205,6 +205,17 @@ create table uploads (
 create index uploads_by_item on uploads (item_id);
 """
 
+# Schema 6: card secret reveals logged per device (never holds a secret value).
+_SCHEMA_6 = """
+create table reveal_log (
+    id integer primary key,
+    document_id text not null,
+    device_id text not null,
+    at text not null
+);
+create index reveal_log_by_device on reveal_log (device_id, id);
+"""
+
 log = logging.getLogger(__name__)
 
 
@@ -236,6 +247,7 @@ def migrate(conn: sqlite3.Connection) -> int:
                 + _SCHEMA_3
                 + _SCHEMA_4
                 + _SCHEMA_5
+                + _SCHEMA_6
                 + version_row
                 + "commit;"
             )
@@ -258,6 +270,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 4:
         _upgrade_4_to_5(conn)
         version = 5
+    if version == 5:
+        _upgrade_5_to_6(conn)
+        version = 6
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     return version
@@ -304,6 +319,16 @@ def _upgrade_4_to_5(conn: sqlite3.Connection) -> None:
             if statement.strip():
                 conn.execute(statement)
         conn.execute("update meta set value = '5' where key = 'schema_version'")
+
+
+def _upgrade_5_to_6(conn: sqlite3.Connection) -> None:
+    """Add the reveal_log table, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_6.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '6' where key = 'schema_version'")
 
 
 class StateChanged(Exception):
@@ -394,6 +419,15 @@ class Job:
     state: str
     attempts: int
     not_before: datetime | None
+
+
+@dataclass(frozen=True)
+class RevealEntry:
+    """One recorded card reveal on a device; never holds a secret value."""
+
+    document_id: str
+    title: str
+    at: datetime
 
 
 _ITEM_COLUMNS = frozenset(
@@ -1068,3 +1102,33 @@ class Store:
             "update uploads set staged = null where staged is not null and item_id in ("
             " select id from items where state in ('filed', 'discarded', 'gone'))"
         )
+
+    # -- reveal log ----------------------------------------------------------------------------
+
+    @_locked
+    def record_reveal(self, document_id: str, device_id: str) -> int:
+        """Record that `device_id` revealed `document_id`. Never holds a secret value."""
+        cur = self.conn.execute(
+            "insert into reveal_log (document_id, device_id, at) values (?, ?, ?)",
+            (document_id, device_id, self._clock().astimezone().isoformat()),
+        )
+        assert cur.lastrowid is not None
+        return cur.lastrowid
+
+    @_locked
+    def reveals_for_device(self, device_id: str, limit: int = 20) -> list[RevealEntry]:
+        """The newest reveals on `device_id`, newest first, up to `limit`."""
+        rows = self.conn.execute(
+            "select r.document_id, coalesce(d.description, r.document_id) as title, r.at"
+            " from reveal_log r left join documents d on d.id = r.document_id"
+            " where r.device_id = ? order by r.id desc limit ?",
+            (device_id, limit),
+        ).fetchall()
+        return [
+            RevealEntry(
+                document_id=r["document_id"],
+                title=r["title"],
+                at=datetime.fromisoformat(r["at"]),
+            )
+            for r in rows
+        ]

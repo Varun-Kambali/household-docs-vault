@@ -246,3 +246,127 @@
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
 }
+
+/* The card details sheet: password step matching sign-in, and revealed values in mono tabular figures. */
+
+.viewer .reveal-form {
+  display: grid;
+  gap: var(--space-3);
+  max-width: var(--dialog-width);
+}
+
+.viewer .reveal-form .field-row {
+  margin-block-end: 0;
+}
+
+.viewer .reveal-control {
+  position: relative;
+}
+
+.viewer .reveal-control .prompt {
+  padding-inline-end: var(--hit-target);
+}
+
+.viewer .reveal-control .reveal-toggle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  justify-content: center;
+  width: var(--hit-target);
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--color-text-muted);
+}
+
+.viewer .reveal-toggle[aria-pressed='true'] {
+  color: var(--color-brand);
+}
+
+.viewer .reveal-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-expired-ink);
+  font-weight: var(--weight-strong);
+}
+
+.viewer .reveal-problem:empty {
+  display: none;
+}
+
+.viewer .reveal-problem .status-icon {
+  flex: none;
+  margin-block-start: var(--space-1);
+}
+
+.viewer .reveal-submit {
+  justify-content: center;
+  width: 100%;
+}
+
+.viewer .reveal-details {
+  display: grid;
+  gap: var(--space-3);
+  max-width: var(--dialog-width);
+}
+
+.viewer .reveal-fields {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.viewer .reveal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.viewer .reveal-value-group {
+  min-width: 0;
+}
+
+.viewer .reveal-value-group dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-cap);
+  line-height: var(--text-cap-line);
+}
+
+.viewer .reveal-value {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-line);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.viewer .reveal-copy {
+  flex: none;
+}
+
+.viewer .reveal-countdown {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer .reveal-copied {
+  margin: 0;
+}
+
+@media (max-width: 47.5rem), (pointer: coarse) {
+  .viewer .reveal-submit,
+  .viewer .reveal-control .prompt {
+    min-height: var(--hit-target);
+  }
+}

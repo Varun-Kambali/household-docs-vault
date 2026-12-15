@@ -16,6 +16,7 @@ const PHONE: DeviceOut = {
   platform: 'android',
   last_used: '2026-12-09T09:00:00Z',
   this_device: true,
+  reveals: [],
 }
 
 function blob(text: string): Blob {

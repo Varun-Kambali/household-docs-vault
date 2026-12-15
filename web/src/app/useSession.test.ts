@@ -15,6 +15,7 @@ const PHONE: DeviceOut = {
   platform: 'android',
   last_used: '2026-12-06T09:30:00Z',
   this_device: true,
+  reveals: [],
 }
 
 const SIGN_IN = { status: 401, body: { detail: 'Sign in to use Arca.' } }

@@ -224,6 +224,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/documents/{doc_id}/secret': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Reveal Card Secret */
+    post: operations['reveal_card_secret_v1_documents__doc_id__secret_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/documents/{doc_id}/undo': {
     parameters: {
       query?: never
@@ -956,6 +973,11 @@ export interface components {
        * @enum {string}
        */
       platform: 'android' | 'iphone' | 'mac' | 'other'
+      /**
+       * Reveals
+       * @default []
+       */
+      reveals: components['schemas']['RevealOut'][]
       /** This Device */
       this_device: boolean
     }
@@ -1473,6 +1495,18 @@ export interface components {
       /** Name */
       name: string
     }
+    /** RevealOut */
+    RevealOut: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string
+      /** Document Id */
+      document_id: string
+      /** Title */
+      title: string
+    }
     /** RowOut */
     RowOut: {
       /** Area */
@@ -1539,6 +1573,18 @@ export interface components {
        * @enum {string}
        */
       vectors: 'on' | 'off' | 'stale'
+    }
+    /**
+     * SecretOut
+     * @description Returned only by `POST /v1/documents/{doc_id}/secret` with `Cache-Control: no-store`.
+     */
+    SecretOut: {
+      /** Cvv */
+      cvv?: string | null
+      /** Expiry */
+      expiry: string
+      /** Number */
+      number: string
     }
     /** SecretsStatusOut */
     SecretsStatusOut: {
@@ -2118,6 +2164,41 @@ export interface operations {
         }
         content: {
           'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  reveal_card_secret_v1_documents__doc_id__secret_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MasterPasswordIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SecretOut']
         }
       }
       /** @description Validation Error */

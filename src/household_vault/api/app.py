@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import math
 import re
 import sqlite3
 import threading
@@ -32,10 +33,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from household_vault import __version__
-from household_vault.access.gate import SignInGate
+from household_vault.access.gate import MAC_DEVICE, SignInGate
 from household_vault.actions import AnswerError, PartlyAnswered, item_doc_type
 from household_vault.activity import ActivityEntry, Step
-from household_vault.api.access import add_access_routes, from_the_mac
+from household_vault.api.access import TOO_MANY, add_access_routes, from_the_mac
 from household_vault.api.models import (
     ActivityDayOut,
     ActivityDaysOut,
@@ -54,6 +55,7 @@ from household_vault.api.models import (
     OptionOut,
     ProgressOut,
     QuestionOut,
+    SecretOut,
     SecretsStatusOut,
     UnlockIn,
 )
@@ -93,6 +95,7 @@ from household_vault.schemas import SCHEMAS
 from household_vault.schemas._coerce import field_kind
 from household_vault.secrets.cards import CardUploadError
 from household_vault.secrets.mask import MaskError
+from household_vault.secrets.reveal import WRONG_MASTER_PASSWORD, read_card_secret
 from household_vault.secrets.store import SecretsLocked
 from household_vault.vaultroot import SECRETS_FILE, VaultGone, VaultPathError, VaultRoot
 
@@ -753,6 +756,36 @@ def create_app(
     def secrets_unlock(body: MasterPasswordIn) -> dict[str, str]:
         state.gate.unlock(body.master_password)
         return {"status": "unlocked"}
+
+    @app.post("/v1/documents/{doc_id}/secret", response_model=SecretOut)
+    def reveal_card_secret(
+        doc_id: str, body: MasterPasswordIn, request: Request, response: Response
+    ) -> Response | SecretOut:
+        doc = known_document(doc_id)
+        if doc.doc_type is not DocType.card_front or not doc.secret_ref:
+            raise HTTPException(404, "That document is not in the vault.")
+        if not state.vault.exists(SECRETS_FILE):
+            raise SecretsLocked("There is no secrets file yet.")
+        device_id = getattr(request.state, "device_id", MAC_DEVICE)
+        key = f"reveal:{device_id}"
+        wait = state.throttle.reserve(key)
+        if wait > 0:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": TOO_MANY},
+                headers={"Retry-After": str(max(1, math.ceil(wait)))},
+            )
+        try:
+            secret = read_card_secret(state.vault, doc.secret_ref, body.master_password)
+        except SecretsLocked:
+            return _detail(403, WRONG_MASTER_PASSWORD)
+        except KeyError:
+            raise HTTPException(404, "That document is not in the vault.") from None
+        state.throttle.succeeded(key)
+        state.store.record_reveal(doc.id, device_id)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+        return SecretOut(number=secret.number, expiry=secret.expiry, cvv=secret.cvv)
 
     @app.get("/v1/emergency-sheet")
     def emergency_sheet() -> HTMLResponse:

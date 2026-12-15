@@ -156,6 +156,14 @@ class SecretsStatusOut(BaseModel):
     unlocked: bool
 
 
+class SecretOut(BaseModel):
+    """Returned only by `POST /v1/documents/{doc_id}/secret` with `Cache-Control: no-store`."""
+
+    number: str
+    expiry: str
+    cvv: str | None = None
+
+
 class ItemOut(BaseModel):
     id: int
     state: str

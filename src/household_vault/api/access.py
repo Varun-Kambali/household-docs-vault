@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -20,6 +21,7 @@ from household_vault.access.gate import COOKIE, MAC_DEVICE, SIGN_IN
 from household_vault.access.password import PASSWORD_KEY, burn_verify, verify_password
 from household_vault.access.sessions import SESSION_DAYS, Device
 from household_vault.app_state import AppState
+from household_vault.db import RevealEntry
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +34,12 @@ _NAME_MAX = 60
 __all__ = ["NO_PASSWORD_YET", "SIGN_IN", "TOO_MANY", "WRONG_PASSWORD", "add_access_routes"]
 
 
+class RevealOut(BaseModel):
+    document_id: str
+    title: str
+    at: datetime
+
+
 class DeviceOut(BaseModel):
     """A device as the list shows it. The tailnet login is never part of it."""
 
@@ -40,6 +48,7 @@ class DeviceOut(BaseModel):
     platform: Literal["android", "iphone", "mac", "other"]
     last_used: datetime
     this_device: bool
+    reveals: list[RevealOut] = []
 
 
 class SessionOut(BaseModel):
@@ -75,13 +84,14 @@ def _detail(status: int, message: str, **headers: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"detail": message}, headers=headers)
 
 
-def _out(device: Device, this: str) -> DeviceOut:
+def _out(device: Device, this: str, reveals: Sequence[RevealEntry] = ()) -> DeviceOut:
     return DeviceOut(
         id=device.id,
         name=device.name,
         platform=device.platform,
         last_used=device.last_used_at,
         this_device=device.id == this,
+        reveals=[RevealOut(document_id=r.document_id, title=r.title, at=r.at) for r in reveals],
     )
 
 
@@ -155,14 +165,17 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
     @app.get("/v1/devices")
     def devices(request: Request) -> list[DeviceOut]:
         this = here(request)
-        return [_out(d, this) for d in state.sessions.devices()]
+        return [
+            _out(d, this, state.store.reveals_for_device(d.id)) for d in state.sessions.devices()
+        ]
 
     @app.patch("/v1/devices/{device_id}", response_model=DeviceOut)
     def rename(device_id: str, body: RenameIn, request: Request) -> Response | DeviceOut:
         try:
-            return _out(state.sessions.rename(device_id, body.name), here(request))
+            renamed = state.sessions.rename(device_id, body.name)
         except KeyError:
             return _detail(404, NO_DEVICE)
+        return _out(renamed, here(request), state.store.reveals_for_device(device_id))
 
     @app.delete("/v1/devices/{device_id}", status_code=204)
     def end_device(device_id: str) -> Response:

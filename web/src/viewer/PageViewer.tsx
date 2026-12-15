@@ -17,8 +17,10 @@ import { useLines } from '../common/useLines.ts'
 import { useReveal } from '../common/useReveal.ts'
 import { NotesEditor } from './NotesEditor.tsx'
 import { Outlines } from './Outlines.tsx'
+import { RevealSheet } from './RevealSheet.tsx'
 import { parseLines } from './lines.ts'
 import { useDocument } from './useDocument.ts'
+import { REVEAL_TEXT } from './useSecretReveal.ts'
 
 type Size = 'fit' | 'actual'
 
@@ -203,6 +205,7 @@ export function PageViewer({
   const { state: revealed, reveal } = useReveal()
   const [size, setSize] = useState<Size>('fit')
   const [chosen, setChosen] = useState(0)
+  const [revealOpen, setRevealOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const total = loaded.state === 'full' ? Math.max(loaded.doc.page_count, 1) : 1
   const current = Math.min(Math.max(page, 1), total)
@@ -301,6 +304,11 @@ export function PageViewer({
                 >
                   Show in folder
                 </button>
+                {loaded.doc.doc_type === 'card_front' && (
+                  <button type="button" className="button" onClick={() => setRevealOpen(true)}>
+                    {REVEAL_TEXT.trigger}
+                  </button>
+                )}
                 {!isCard(loaded.doc.doc_type) && (
                   <a
                     className="button"
@@ -336,6 +344,14 @@ export function PageViewer({
               />
               <NotesEditor documentId={loaded.doc.id} />
             </aside>
+            {loaded.doc.doc_type === 'card_front' && (
+              <RevealSheet
+                key={loaded.doc.id}
+                documentId={loaded.doc.id}
+                open={revealOpen}
+                onClose={() => setRevealOpen(false)}
+              />
+            )}
           </div>
         )}
       </Region>
