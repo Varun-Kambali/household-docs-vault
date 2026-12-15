@@ -10,10 +10,13 @@ import type { ReminderOut } from '../api/types.ts'
 import { Icon } from '../app/icons.tsx'
 import { Region } from '../app/Region.tsx'
 import { formatDate } from '../common/format.ts'
+import { StatusIcon } from '../common/StatusIcon.tsx'
+import { usePhone } from '../common/usePhone.ts'
 import { usePersonMarks } from '../common/personColour.ts'
 import { groupReminders, todayIso } from './dates.ts'
 import { LeadSettings } from './LeadSettings.tsx'
 import { ReminderRow, type Kind, type Note } from './ReminderRow.tsx'
+import { ReminderSheet } from './ReminderSheet.tsx'
 import { useComingUp } from './useComingUp.ts'
 
 const SHOWN_MS = 10_000
@@ -40,8 +43,11 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
   const hidden = hiddenAt.read === read ? hiddenAt.keys : new Set<string>()
   const [refusal, setRefusal] = useState<string | null>(null)
   const [settings, setSettings] = useState(false)
+  // The key of the reminder the phone's one actions sheet is open for, or null.
+  const [actionsKey, setActionsKey] = useState<string | null>(null)
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
   const today = todayIso()
+  const phone = usePhone()
 
   // What the callbacks below need to see as it is now, not as it was when they were made.
   const readRef = useRef(read)
@@ -165,6 +171,8 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
   }, [])
 
   const shown = read?.list.reminders.filter((r) => !hidden.has(r.key)) ?? []
+  // Looked up in the current list each render: a reminder that has left it has no sheet.
+  const actionsFor = shown.find((r) => r.key === actionsKey) ?? null
   const groups = groupReminders(shown, today)
   // Rows whose reminder time has come, counted from what is on screen so an action changes it.
   const needNow = shown.filter((r) => r.fire <= today).length
@@ -182,7 +190,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
     const titleOf = (key: string | undefined) =>
       [...document.querySelectorAll<HTMLElement>('[data-reminder-row]')]
         .find((row) => row.dataset.reminderRow === key)
-        ?.querySelector<HTMLElement>('.reminder-title')
+        ?.querySelector<HTMLElement>(phone ? '.reminder-more' : '.reminder-title')
     let target: HTMLElement | null | undefined
     if (wish.kind === 'heading') target = headingEl()
     else if (wish.kind === 'first') target = titleOf(flat.current[0]?.key) ?? headingEl()
@@ -199,7 +207,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
 
   // The keyboard: Cmd+Z undoes the last action while its line shows; on a row (focus on its title
   // or one of its actions) the arrows move between rows, D marks it done (removes one you added)
-  // and S opens its Snooze menu. Enter on a title is the link itself.
+  // and S opens its Snooze menu on the Mac, or its actions sheet on a phone. Enter on a title is the link itself.
   const last = notes[notes.length - 1]
   // The listener is attached once and calls the latest handler, which is set as the page commits,
   // so a key pressed straight after a render never meets a handler from an earlier one.
@@ -238,7 +246,9 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
         void act(r.custom ? 'removed' : 'done', r)
       } else if (event.key.toLowerCase() === 's') {
         event.preventDefault()
-        row.querySelector<HTMLElement>('.snooze > button')?.click()
+        // On the Mac the row's Snooze button opens its menu; on a phone S opens the actions sheet.
+        if (phone) setActionsKey(r.key)
+        else row.querySelector<HTMLElement>('.snooze > button')?.click()
       }
     }
   })
@@ -319,22 +329,39 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
             </section>
           ) : (
             groups.map((group) => (
-              <section key={group.id} className="coming-group" aria-labelledby={`g-${group.id}`}>
-                <h2 id={`g-${group.id}`}>{group.heading}</h2>
-                <ul className="reminder-rows">
-                  {group.items.map((r) => (
-                    <ReminderRow
-                      key={r.key}
-                      r={r}
-                      today={today}
-                      owners={r.person_ids
-                        .map((id) => people.get(id))
-                        .filter((m) => m !== undefined)}
-                      busy={pending.has(r.key)}
-                      onAct={(kind, row, until) => void act(kind, row, until)}
-                    />
-                  ))}
-                </ul>
+              <section
+                key={group.id}
+                className="group coming-group"
+                aria-labelledby={`g-${group.id}`}
+              >
+                <div className="group-head">
+                  <span
+                    className="group-tile"
+                    data-status={group.id === 'overdue' ? 'expired' : 'due'}
+                    aria-hidden="true"
+                  >
+                    {group.id === 'overdue' ? <StatusIcon name="circle-x" /> : <Icon name="cal" />}
+                  </span>
+                  <h2 id={`g-${group.id}`}>{group.heading}</h2>
+                  <span className="group-count">{group.items.length}</span>
+                </div>
+                <div className="group-rows">
+                  <ul className="reminder-rows">
+                    {group.items.map((r) => (
+                      <ReminderRow
+                        key={r.key}
+                        r={r}
+                        today={today}
+                        owners={r.person_ids
+                          .map((id) => people.get(id))
+                          .filter((m) => m !== undefined)}
+                        busy={pending.has(r.key)}
+                        onAct={(kind, row, until) => void act(kind, row, until)}
+                        onActions={(row) => setActionsKey(row.key)}
+                      />
+                    ))}
+                  </ul>
+                </div>
               </section>
             ))
           )}
@@ -345,6 +372,13 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
           </button>
         )}
       </div>
+      <ReminderSheet
+        r={actionsFor}
+        today={today}
+        busy={actionsFor !== null && pending.has(actionsFor.key)}
+        onAct={(kind, row, until) => void act(kind, row, until)}
+        onClose={() => setActionsKey(null)}
+      />
       <LeadSettings
         open={settings}
         onClose={() => setSettings(false)}
