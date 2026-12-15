@@ -106,15 +106,24 @@ def _file_card(
     return doc_id
 
 
-def test_reveal_reads_once_and_leaves_the_gate_closed(app, state):
+def test_reveal_reads_once_and_leaves_the_gate_closed(app, state, monkeypatch):
     doc_id = _file_card(state)
     assert not state.gate.is_open()
+    opens = 0
+    real_open = SecretsStore.open
 
+    def spy_open(v, password):
+        nonlocal opens
+        opens += 1
+        return real_open(v, password)
+
+    monkeypatch.setattr(SecretsStore, "open", spy_open)
     r = phone(app).post(f"/v1/documents/{doc_id}/secret", json={"master_password": MASTER_PASSWORD})
     assert r.status_code == 200
     assert r.json() == {"number": CARD_NUMBER, "expiry": CARD_EXPIRY, "cvv": CARD_CVV}
     assert r.headers["cache-control"] == "no-store"
     assert r.headers["pragma"] == "no-cache"
+    assert opens == 1
     assert not state.gate.is_open()
 
 
@@ -249,10 +258,56 @@ def test_wrong_master_password_is_slowed(app, state, clock):
         == 403
     )
 
-    # After waiting out the delay, the right master password works and clears the throttle.
+    # After waiting out the delay, the right master password works and clears the throttle,
+    # so the next wrong try starts a fresh window (not 429).
     clock.advance(timedelta(seconds=10).total_seconds())
     ok = a.post(f"/v1/documents/{doc_id}/secret", json={"master_password": MASTER_PASSWORD})
     assert ok.status_code == 200
+    fresh_wrong = a.post(f"/v1/documents/{doc_id}/secret", json={"master_password": WRONG_MASTER})
+    assert fresh_wrong.status_code == 403
+
+
+def test_unlock_and_reveal_share_one_master_password_throttle_per_login(app, state):
+    doc_id = _file_card(state)
+    a1 = phone(app, "a@x")
+
+    # Three wrong unlocks block a reveal with the right password on the same login (429).
+    for _ in range(3):
+        r = a1.post("/v1/secrets/unlock", json={"master_password": WRONG_MASTER})
+        assert r.status_code == 423
+    blocked_reveal = a1.post(
+        f"/v1/documents/{doc_id}/secret", json={"master_password": MASTER_PASSWORD}
+    )
+    assert blocked_reveal.status_code == 429
+    assert blocked_reveal.json() == {"detail": TOO_MANY}
+    assert int(blocked_reveal.headers["retry-after"]) >= 1
+
+    # Signing in again on the same login as a new device inherits the throttle (429).
+    a2 = phone(app, "a@x")
+    new_device_try = a2.post(
+        f"/v1/documents/{doc_id}/secret", json={"master_password": MASTER_PASSWORD}
+    )
+    assert new_device_try.status_code == 429
+
+    # Mac and another tailnet login each have their own bucket.
+    assert (
+        mac(app)
+        .post(f"/v1/documents/{doc_id}/secret", json={"master_password": MASTER_PASSWORD})
+        .status_code
+        == 200
+    )
+
+    # Three wrong reveals on b@x block unlock on b@x (429), leaving Mac untouched.
+    b = phone(app, "b@x")
+    for _ in range(3):
+        r = b.post(f"/v1/documents/{doc_id}/secret", json={"master_password": WRONG_MASTER})
+        assert r.status_code == 403
+    blocked_unlock = b.post("/v1/secrets/unlock", json={"master_password": MASTER_PASSWORD})
+    assert blocked_unlock.status_code == 429
+    assert blocked_unlock.json() == {"detail": TOO_MANY}
+    assert int(blocked_unlock.headers["retry-after"]) >= 1
+    mac_unlock = mac(app).post("/v1/secrets/unlock", json={"master_password": MASTER_PASSWORD})
+    assert mac_unlock.status_code == 200
 
 
 def test_reveal_needs_a_session_through_serve_and_works_on_mac(app, state):
@@ -277,6 +332,9 @@ def test_reveal_needs_a_session_through_serve_and_works_on_mac(app, state):
 def test_failed_reveal_log_write_returns_500_and_no_values(app, state, monkeypatch):
     doc_id = _file_card(state)
     client = phone(app)
+    for _ in range(2):
+        r = client.post(f"/v1/documents/{doc_id}/secret", json={"master_password": WRONG_MASTER})
+        assert r.status_code == 403
 
     def broken(document_id: str, device_id: str) -> int:
         raise sqlite3.OperationalError("database is locked")
@@ -294,6 +352,93 @@ def test_failed_reveal_log_write_returns_500_and_no_values(app, state, monkeypat
     )
     assert r.status_code == 500
     assert CARD_NUMBER not in r.text and CARD_CVV not in r.text and MASTER_PASSWORD not in r.text
+    # Because record_reveal failed, succeeded() did not run and the 2 prior tries stay counted.
+    slowed = client.post(
+        f"/v1/documents/{doc_id}/secret", json={"master_password": MASTER_PASSWORD}
+    )
+    assert slowed.status_code == 429
+
+
+def test_missing_secrets_file_and_missing_keepass_entry(app, state):
+    iid = item_id(state.store)
+    state.store.add_document(
+        row(
+            "card-ghost",
+            item_id=iid,
+            doc_type=DocType.card_front,
+            area="cards",
+            secret_ref="00000000-0000-0000-0000-000000000000",
+        ),
+        [("p1", "owner")],
+        [],
+    )
+    client = phone(app)
+    no_file = client.post(
+        "/v1/documents/card-ghost/secret", json={"master_password": MASTER_PASSWORD}
+    )
+    assert no_file.status_code == 423
+    assert no_file.json() == {"detail": "There is no secrets file yet."}
+
+    # Once Secrets.kdbx exists, two wrong tries then a right password hitting a missing entry
+    # returns 404 and clears the throttle count (M2 + M3).
+    SecretsStore.create(state.vault, MASTER_PASSWORD)
+    for _ in range(2):
+        bad = client.post("/v1/documents/card-ghost/secret", json={"master_password": WRONG_MASTER})
+        assert bad.status_code == 403
+    missing_entry = client.post(
+        "/v1/documents/card-ghost/secret", json={"master_password": MASTER_PASSWORD}
+    )
+    assert missing_entry.status_code == 404
+    fresh = client.post("/v1/documents/card-ghost/secret", json={"master_password": WRONG_MASTER})
+    assert fresh.status_code == 403
+
+
+def test_removed_card_reveal_shows_fallback_title_and_document_has_secret(app, state):
+    doc_id = _file_card(state)
+    no_ref_iid = item_id(state.store)
+    state.store.add_document(
+        row(
+            "card-plain",
+            item_id=no_ref_iid,
+            doc_type=DocType.card_front,
+            area="cards",
+            secret_ref=None,
+        ),
+        [("p1", "owner")],
+        [],
+    )
+    policy_iid = item_id(state.store)
+    state.store.add_document(
+        row("policy-1", item_id=policy_iid, doc_type=DocType.health_policy),
+        [("p1", "owner")],
+        [],
+    )
+    client = phone(app)
+    assert client.get(f"/v1/documents/{doc_id}").json()["has_secret"] is True
+    assert client.get("/v1/documents/card-plain").json()["has_secret"] is False
+    assert client.get("/v1/documents/policy-1").json()["has_secret"] is False
+
+    ok = client.post(f"/v1/documents/{doc_id}/secret", json={"master_password": MASTER_PASSWORD})
+    assert ok.status_code == 200
+    state.store.conn.execute("delete from documents where id = ?", (doc_id,))
+    devices = client.get("/v1/devices").json()
+    assert devices[0]["reveals"][0]["title"] == "A card no longer in the vault"
+
+
+def test_master_key_fails_closed_without_gate_state():
+    from fastapi import HTTPException
+    from starlette.requests import Request
+
+    from household_vault.api.app import _master_key
+
+    req_missing = Request({"type": "http", "headers": [], "state": {}})
+    with pytest.raises(AttributeError):
+        _master_key(req_missing)
+
+    req_bad = Request({"type": "http", "headers": [], "state": {"kind": "tailnet", "login": None}})
+    with pytest.raises(HTTPException) as exc:
+        _master_key(req_bad)
+    assert exc.value.status_code == 401
 
 
 def test_validation_error_does_not_echo_password(app, state):

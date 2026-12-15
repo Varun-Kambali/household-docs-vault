@@ -1072,6 +1072,11 @@ export interface components {
       fields: {
         [key: string]: unknown
       }
+      /**
+       * Has Secret
+       * @default false
+       */
+      has_secret: boolean
       /** Id */
       id: string
       /** Issues */
@@ -3011,9 +3016,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': {
-            [key: string]: string
-          }
+          'application/json': unknown
         }
       }
       /** @description Validation Error */

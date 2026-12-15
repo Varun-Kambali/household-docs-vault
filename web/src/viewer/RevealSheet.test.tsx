@@ -4,12 +4,15 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { stubApi } from '../test/api.ts'
+import { resetClipboardGuardForTest } from './clipboardGuard.ts'
 import { RevealSheet } from './RevealSheet.tsx'
 
 const MASTER = 'synthetic-master-password'
 const WRONG = 'That is not the master password.'
 const TOO_MANY = 'Too many tries. Wait a moment, then try again.'
 const CARD_SECRET = { number: '4111111111111111', expiry: '09/29', cvv: '737' }
+const COPIED_TEXT =
+  'Copied. Arca clears the clipboard after 30 seconds, or at your first tap in Arca after that.'
 
 function Harness({ startOpen = true }: { startOpen?: boolean }) {
   const [open, setOpen] = useState(startOpen)
@@ -27,6 +30,16 @@ function passwordField(): HTMLInputElement {
   return screen.getByLabelText('Master password')
 }
 
+function setVisibility(state: DocumentVisibilityState): void {
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    value: state,
+  })
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+}
+
 beforeEach(() => {
   vi.stubGlobal('navigator', {
     ...window.navigator,
@@ -37,12 +50,17 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetClipboardGuardForTest()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    value: 'visible',
+  })
 })
 
 describe('the card reveal sheet', () => {
-  test('asks for the master password every time', async () => {
+  test('asks for the master password every time with an isolated secrets username field', async () => {
     const user = userEvent.setup()
     const { calls } = stubApi((call) => {
       if (call.path === '/v1/documents/doc-card/secret' && call.method === 'POST') {
@@ -55,9 +73,20 @@ describe('the card reveal sheet', () => {
     await user.click(screen.getByRole('button', { name: 'Show card details' }))
 
     expect(screen.getByRole('heading', { name: 'Card details' })).toBeInTheDocument()
+    const form = document.querySelector('form.card-secret-form')!
+    const username = form.querySelector<HTMLInputElement>('input[name="username"]')!
+    expect(username).toBeInTheDocument()
+    expect(username).toHaveAttribute('autocomplete', 'username')
+    expect(username).toHaveValue('Arca secrets file')
+    expect(username).toHaveAttribute('readonly')
+    expect(username).toHaveAttribute('tabindex', '-1')
+    expect(username).toHaveAttribute('aria-hidden', 'true')
+    expect(username).toHaveClass('visually-hidden')
+
     const input = passwordField()
     expect(input).toHaveAttribute('type', 'password')
     expect(input).toHaveAttribute('autocomplete', 'current-password')
+    expect(input).toBeRequired()
 
     await user.type(input, MASTER)
     await user.click(screen.getByRole('button', { name: 'Show' }))
@@ -66,6 +95,19 @@ describe('the card reveal sheet', () => {
     expect(screen.getByText('09/29')).toBeInTheDocument()
     expect(screen.getByText('737')).toBeInTheDocument()
     expect(screen.getByText('Hidden again in 30 seconds.')).toBeInTheDocument()
+
+    // Focus moves to the revealed values group; definition list uses dl > div > dt + dd cleanly.
+    const details = document.querySelector<HTMLElement>('.card-secret-details')!
+    expect(details).toHaveAttribute('tabindex', '-1')
+    expect(details).toHaveFocus()
+    const dl = details.querySelector('dl.card-secret-fields')!
+    const rows = Array.from(dl.children)
+    expect(rows).toHaveLength(3)
+    for (const row of rows) {
+      expect(row.tagName).toBe('DIV')
+      expect(Array.from(row.children).map((el) => el.tagName)).toEqual(['DT', 'DD'])
+      expect(within(row as HTMLElement).getByRole('button', { name: /^Copy / })).toBeInTheDocument()
+    }
 
     // Closing clears the values at once; reopening asks for the password again without reusing it.
     await user.click(screen.getByRole('button', { name: 'Close' }))
@@ -77,7 +119,7 @@ describe('the card reveal sheet', () => {
     expect(calls).toHaveLength(1)
   })
 
-  test('hides the values after 30 s (fake timers)', async () => {
+  test('hides the values after 30 s (fake timers), refocuses password, and announces status', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     stubApi((call) =>
@@ -103,9 +145,45 @@ describe('the card reveal sheet', () => {
     expect(screen.queryByText('09/29')).not.toBeInTheDocument()
     expect(screen.queryByText('737')).not.toBeInTheDocument()
     expect(passwordField()).toHaveValue('')
+    expect(passwordField()).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent('Card details hidden.')
   })
 
-  test('Copy writes the value and clears the clipboard after 30 s; the sheet says clearing may not work in the background', async () => {
+  test('hides revealed values and typed password on hidden visibilitychange and pagehide', async () => {
+    const user = userEvent.setup()
+    stubApi((call) =>
+      call.path === '/v1/documents/doc-card/secret' ? { body: CARD_SECRET } : undefined,
+    )
+
+    render(<Harness />)
+    await user.type(passwordField(), 'in-progress')
+    setVisibility('hidden')
+    expect(passwordField()).toHaveValue('')
+    setVisibility('visible')
+
+    await user.type(passwordField(), MASTER)
+    await user.click(screen.getByRole('button', { name: 'Show' }))
+    expect(await screen.findByText('4111 1111 1111 1111')).toBeInTheDocument()
+
+    setVisibility('hidden')
+    expect(screen.queryByText('4111 1111 1111 1111')).not.toBeInTheDocument()
+    expect(passwordField()).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent('Card details hidden.')
+
+    // Also clears on pagehide (bfcache).
+    setVisibility('visible')
+    await user.type(passwordField(), MASTER)
+    await user.click(screen.getByRole('button', { name: 'Show' }))
+    expect(await screen.findByText('4111 1111 1111 1111')).toBeInTheDocument()
+
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    expect(screen.queryByText('4111 1111 1111 1111')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Card details hidden.')
+  })
+
+  test('Copy writes the value, clears the clipboard after 30 s even after unmount, and states the rule', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const written: string[] = []
@@ -122,20 +200,22 @@ describe('the card reveal sheet', () => {
       call.path === '/v1/documents/doc-card/secret' ? { body: CARD_SECRET } : undefined,
     )
 
-    render(<Harness />)
+    const view = render(<Harness />)
     await user.type(passwordField(), MASTER)
     await user.click(screen.getByRole('button', { name: 'Show' }))
     await screen.findByText('4111 1111 1111 1111')
 
     await user.click(screen.getByRole('button', { name: 'Copy card number' }))
     expect(written).toEqual(['4111111111111111'])
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Copied. The clipboard is cleared in 30 seconds if Arca is still open.',
-    )
+    expect(screen.getByRole('status')).toHaveTextContent(COPIED_TEXT)
 
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
     await user.click(screen.getByRole('button', { name: 'Copy expiry' }))
     await user.click(screen.getByRole('button', { name: 'Copy CVV' }))
     expect(written).toEqual(['4111111111111111', '09/29', '737'])
+
+    // Closing the sheet or unmounting the viewer leaves the shared clipboard clear armed.
+    view.unmount()
 
     await act(() => vi.advanceTimersByTimeAsync(29_000))
     expect(written).toEqual(['4111111111111111', '09/29', '737'])
@@ -144,7 +224,7 @@ describe('the card reveal sheet', () => {
     expect(written).toEqual(['4111111111111111', '09/29', '737', ''])
   })
 
-  test('reports empty password, non-ApiError failure, and clipboard rejection', async () => {
+  test('reports non-ApiError failure and clipboard rejection', async () => {
     const user = userEvent.setup()
     vi.stubGlobal('navigator', {
       ...window.navigator,
@@ -159,10 +239,6 @@ describe('the card reveal sheet', () => {
     )
 
     render(<Harness />)
-    // Empty submit via form bypasses native required validation and shows the validation line.
-    fireEvent.submit(document.querySelector('form.reveal-form')!)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Type the master password.')
-
     fetchMock.mockRejectedValueOnce(new Error('network'))
     await user.type(passwordField(), MASTER)
     await user.click(screen.getByRole('button', { name: 'Show' }))
@@ -179,7 +255,7 @@ describe('the card reveal sheet', () => {
     )
   })
 
-  test('clears the password field after a wrong password and handles 429 retry-after', async () => {
+  test('clears the password field after a wrong password and keeps 429 problem across reopen', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const { fetchMock } = stubApi(() => undefined)
@@ -212,11 +288,18 @@ describe('the card reveal sheet', () => {
     await user.click(screen.getByRole('button', { name: 'Show' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(TOO_MANY)
     expect(passwordField()).toHaveValue('')
-    const button = screen.getByRole('button', { name: 'Show' })
-    expect(button).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Show' })).toBeDisabled()
+
+    // Reopening the sheet while throttled still shows the reason and disabled button (M7).
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    await user.click(screen.getByRole('button', { name: 'Show card details' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(TOO_MANY)
+    const reopenedButton = screen.getByRole('button', { name: 'Show' })
+    expect(reopenedButton).toBeDisabled()
 
     await act(() => vi.advanceTimersByTimeAsync(4_100))
-    expect(button).toBeEnabled()
+    expect(reopenedButton).toBeEnabled()
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement()
   })
 
   test('Show password toggles type between password and text', async () => {
@@ -257,7 +340,7 @@ describe('the card reveal sheet', () => {
     const view = render(<Harness />)
     await user.type(passwordField(), MASTER)
     await user.click(screen.getByRole('button', { name: 'Show' }))
-    fireEvent.submit(document.querySelector('form.reveal-form')!)
+    fireEvent.submit(document.querySelector('form.card-secret-form')!)
     expect(calls).toHaveLength(1)
     expect(calls[0]?.signal?.aborted).toBe(false)
     await user.click(screen.getByRole('button', { name: 'Close' }))

@@ -249,25 +249,25 @@
 
 /* The card details sheet: password step matching sign-in, and revealed values in mono tabular figures. */
 
-.viewer .reveal-form {
+.viewer .card-secret-form {
   display: grid;
   gap: var(--space-3);
   max-width: var(--dialog-width);
 }
 
-.viewer .reveal-form .field-row {
+.viewer .card-secret-form .field-row {
   margin-block-end: 0;
 }
 
-.viewer .reveal-control {
+.viewer .card-secret-control {
   position: relative;
 }
 
-.viewer .reveal-control .prompt {
+.viewer .card-secret-control .prompt {
   padding-inline-end: var(--hit-target);
 }
 
-.viewer .reveal-control .reveal-toggle {
+.viewer .card-secret-control .card-secret-toggle {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
@@ -281,11 +281,19 @@
   color: var(--color-text-muted);
 }
 
-.viewer .reveal-toggle[aria-pressed='true'] {
+.viewer .card-secret-toggle[aria-pressed='true'] {
   color: var(--color-brand);
 }
 
-.viewer .reveal-problem {
+.viewer .card-secret-status {
+  margin: 0;
+}
+
+.viewer .card-secret-status:empty {
+  display: none;
+}
+
+.viewer .card-secret-problem {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
@@ -293,53 +301,61 @@
   font-weight: var(--weight-strong);
 }
 
-.viewer .reveal-problem:empty {
+.viewer .card-secret-problem:empty {
   display: none;
 }
 
-.viewer .reveal-problem .status-icon {
+.viewer .card-secret-problem .status-icon {
   flex: none;
   margin-block-start: var(--space-1);
 }
 
-.viewer .reveal-submit {
+.viewer .card-secret-submit {
   justify-content: center;
   width: 100%;
 }
 
-.viewer .reveal-details {
+.viewer .card-secret-details {
   display: grid;
   gap: var(--space-3);
   max-width: var(--dialog-width);
 }
 
-.viewer .reveal-fields {
+.viewer .card-secret-details:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: var(--space-1);
+}
+
+.viewer .card-secret-fields {
   display: grid;
   gap: var(--space-2);
   margin: 0;
 }
 
-.viewer .reveal-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+.viewer .card-secret-row {
+  display: grid;
+  gap: var(--space-1);
   padding-block: var(--space-2);
   border-block-end: 1px solid var(--color-border);
 }
 
-.viewer .reveal-value-group {
-  min-width: 0;
-}
-
-.viewer .reveal-value-group dt {
+.viewer .card-secret-row dt {
   color: var(--color-text-muted);
   font-size: var(--text-cap);
   line-height: var(--text-cap-line);
 }
 
-.viewer .reveal-value {
+.viewer .card-secret-dd {
   margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.viewer .card-secret-value {
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--text-lg);
   line-height: var(--text-lg-line);
@@ -348,11 +364,11 @@
   overflow-wrap: anywhere;
 }
 
-.viewer .reveal-copy {
+.viewer .card-secret-copy {
   flex: none;
 }
 
-.viewer .reveal-countdown {
+.viewer .card-secret-countdown {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-caption);
@@ -360,13 +376,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-.viewer .reveal-copied {
+.viewer .card-secret-copied {
   margin: 0;
 }
 
 @media (max-width: 47.5rem), (pointer: coarse) {
-  .viewer .reveal-submit,
-  .viewer .reveal-control .prompt {
+  .viewer .card-secret-submit,
+  .viewer .card-secret-control .prompt {
     min-height: var(--hit-target);
   }
 }

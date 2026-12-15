@@ -69,9 +69,9 @@ def test_a_failed_upgrade_leaves_the_schema_4_database_as_it_was(store, monkeypa
     assert "uploads" not in _tables(store.conn)
 
 
-def test_a_new_database_is_at_version_5_and_has_uploads(tmp_path):
+def test_a_new_database_matches_schema_version_and_has_uploads(tmp_path):
     conn = connect(tmp_path / "n" / "v.db", tmp_path / "vault")
-    assert migrate(conn) == 6
+    assert migrate(conn) == db.SCHEMA_VERSION
     assert "uploads" in _tables(conn)
     assert [c[0] for c in _columns(conn, "uploads")] == [
         "client_id",

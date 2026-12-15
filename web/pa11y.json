@@ -1648,6 +1648,40 @@
         "wait for element .paper-row[data-state=sending] to be visible",
         "wait for element .paper-row[data-state=held] to be visible"
       ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fdoc%2Fdoc-card&view=phone&screen=card-details-password",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .viewer .actions button:nth-of-type(2) to be visible",
+        "click element .viewer .actions button:nth-of-type(2)",
+        "wait for element dialog.sheet[open] .card-secret-form input[name=password] to be visible",
+        "wait for element .sheet-close to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fdoc%2Fdoc-card&view=phone&screen=card-details-shown",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .viewer .actions button:nth-of-type(2) to be visible",
+        "click element .viewer .actions button:nth-of-type(2)",
+        "wait for element dialog.sheet[open] .card-secret-form input[name=password] to be visible",
+        "wait for element .sheet-close to be visible",
+        "set field dialog.sheet[open] .card-secret-form input[name=password] to synthetic-master-password",
+        "click element dialog.sheet[open] .card-secret-form button[type=submit]",
+        "wait for element dialog.sheet[open] .card-secret-fields to be visible",
+        "wait for element .sheet-close to be visible"
+      ]
     }
   ]
 }

@@ -232,10 +232,14 @@ describe('the page viewer', () => {
     ).toBeInTheDocument()
   })
 
-  test('a card front shows a secondary Show card details button that opens the Card details sheet', async () => {
+  test('a card front with a stored secret shows Show card details and opens Card details', async () => {
     const user = userEvent.setup()
     open('/doc/doc-a?page=1')
-    api({ doc: { body: document({ doc_type: 'card_front', fields: { bank: 'HDFC' } }) } })
+    api({
+      doc: {
+        body: document({ doc_type: 'card_front', fields: { bank: 'HDFC' }, has_secret: true }),
+      },
+    })
     render(<App />)
     await flush()
     const trigger = screen.getByRole('button', { name: 'Show card details' })
@@ -247,10 +251,15 @@ describe('the page viewer', () => {
     expect(screen.queryByRole('heading', { name: 'Card details' })).not.toBeInTheDocument()
   })
 
-  test('non-card documents and card statements do not show Show card details', async () => {
-    for (const docType of ['health_policy', 'card_statement', 'card_welcome_letter']) {
+  test('non-card documents and card fronts without a stored secret do not show Show card details', async () => {
+    for (const [docType, hasSecret] of [
+      ['card_front', false],
+      ['health_policy', false],
+      ['card_statement', false],
+      ['card_welcome_letter', false],
+    ] as const) {
       open('/doc/doc-a?page=1')
-      api({ doc: { body: document({ doc_type: docType }) } })
+      api({ doc: { body: document({ doc_type: docType, has_secret: hasSecret }) } })
       const view = render(<App />)
       await flush()
       expect(screen.queryByRole('button', { name: 'Show card details' })).not.toBeInTheDocument()

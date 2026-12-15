@@ -51,6 +51,6 @@ Because serve marks every proxied request with `X-Forwarded-*`, a follow-up chan
 
 ## 18. Card secret reveal with master password, 30 s hide, clipboard clear and device reveal log
 
-**Automated cover:** `tests/unit/test_secret_reveal.py`, `tests/integration/test_reveal_api.py`, `web/src/viewer/RevealSheet.test.tsx`, and `web/e2e/reveal.spec.ts` (for both `galaxy-s24` and `iphone-15` presets; Playwright e2e run by the controller outside the sandbox).
+**Automated cover:** `tests/unit/test_secret_reveal.py`, `tests/integration/test_reveal_api.py`, `web/src/viewer/RevealSheet.test.tsx`, and `web/e2e/reveal.spec.ts` (Playwright, both presets).
 
 **Real-phone half:** waits until Varun has filed a card of his own.

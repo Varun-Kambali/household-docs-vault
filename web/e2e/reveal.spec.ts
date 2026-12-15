@@ -109,7 +109,7 @@ test('card details reveal with master password, auto-hide and clear clipboard at
   // Copy writes the value and shows the 30 s clearing message.
   await sheet.getByRole('button', { name: 'Copy card number' }).click()
   await expect(sheet.getByRole('status')).toHaveText(
-    'Copied. The clipboard is cleared in 30 seconds if Arca is still open.',
+    'Copied. Arca clears the clipboard after 30 seconds, or at your first tap in Arca after that.',
   )
   expect(
     await page.evaluate(() => (window as unknown as { copiedValues: string[] }).copiedValues),

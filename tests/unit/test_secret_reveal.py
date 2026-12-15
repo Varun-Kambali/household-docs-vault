@@ -10,15 +10,21 @@ CVV = "737"
 EXPIRY = "09/29"
 
 
-def test_reveal_reads_once_and_leaves_the_gate_closed(vault):
+def test_read_card_secret_opens_store_once(vault, monkeypatch):
     store = SecretsStore.create(vault, MASTER_PASSWORD)
     uid = store.add_card("Deccan card ending 1111", CARD, EXPIRY, CVV, "Ravi Rao", [])
-    gate = SecretsGate(vault, FakeClock())
-    assert not gate.is_open()
+    opens = 0
+    real_open = SecretsStore.open
 
+    def spy_open(v, password):
+        nonlocal opens
+        opens += 1
+        return real_open(v, password)
+
+    monkeypatch.setattr(SecretsStore, "open", spy_open)
     secret = read_card_secret(vault, uid, MASTER_PASSWORD)
     assert secret == CardSecret(number=CARD, expiry=EXPIRY, cvv=CVV)
-    assert not gate.is_open()
+    assert opens == 1
 
 
 def test_reveal_never_uses_the_filing_unlock_in_store_module(vault):

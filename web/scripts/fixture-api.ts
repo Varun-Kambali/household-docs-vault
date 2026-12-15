@@ -196,6 +196,7 @@ const DOC_CARD = {
   field_kinds: { bank: 'text', holder: 'name', last4: 'text' },
   page_count: 1,
   field_lines: {},
+  has_secret: true,
 }
 const DAY_MS = 86_400_000
 const CALENDAR = 'https://calendar.google.com/calendar/render'
@@ -1142,7 +1143,8 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (!DOCS.includes(id)) return send(response, 404, TYPES['.json']!, notFile)
       if (rest === '') {
         if (id === 'doc-card') return json(response, 200, DOC_CARD)
-        return send(response, 200, TYPES['.json']!, await recorded(`${id}.json`))
+        const recordedDoc = JSON.parse(await recorded(`${id}.json`)) as Record<string, unknown>
+        return json(response, 200, { has_secret: false, ...recordedDoc })
       }
       if (rest === 'notes') {
         if (request.method === 'PUT')

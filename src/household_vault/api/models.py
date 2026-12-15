@@ -198,6 +198,7 @@ class DocumentOut(BaseModel):
     field_kinds: dict[str, str]
     page_count: int
     field_lines: dict[str, FieldLine]
+    has_secret: bool = False
 
 
 # -- search ---------------------------------------------------------------------------------------

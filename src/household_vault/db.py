@@ -1119,7 +1119,8 @@ class Store:
     def reveals_for_device(self, device_id: str, limit: int = 20) -> list[RevealEntry]:
         """The newest reveals on `device_id`, newest first, up to `limit`."""
         rows = self.conn.execute(
-            "select r.document_id, coalesce(d.description, r.document_id) as title, r.at"
+            "select r.document_id,"
+            " coalesce(d.description, 'A card no longer in the vault') as title, r.at"
             " from reveal_log r left join documents d on d.id = r.document_id"
             " where r.device_id = ? order by r.id desc limit ?",
             (device_id, limit),

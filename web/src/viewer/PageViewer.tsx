@@ -304,7 +304,7 @@ export function PageViewer({
                 >
                   Show in folder
                 </button>
-                {loaded.doc.doc_type === 'card_front' && (
+                {loaded.doc.doc_type === 'card_front' && loaded.doc.has_secret && (
                   <button type="button" className="button" onClick={() => setRevealOpen(true)}>
                     {REVEAL_TEXT.trigger}
                   </button>
@@ -344,7 +344,7 @@ export function PageViewer({
               />
               <NotesEditor documentId={loaded.doc.id} />
             </aside>
-            {loaded.doc.doc_type === 'card_front' && (
+            {loaded.doc.doc_type === 'card_front' && loaded.doc.has_secret && (
               <RevealSheet
                 key={loaded.doc.id}
                 documentId={loaded.doc.id}
