@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -130,5 +130,23 @@ describe('FilingNotice', () => {
   test('keeps its slot when nothing is pending, so the page does not move when a notice comes', () => {
     show([], [])
     expect(document.querySelector('.notices')).toBeInTheDocument()
+  })
+
+  test('Undo carries aria-keyshortcuts and shows ⌘Z on Mac or Ctrl Z elsewhere', async () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    const view = show(PENDING, [fresh()])
+    const undo = await screen.findByRole('button', { name: 'Undo' })
+    expect(undo).toHaveAttribute('aria-keyshortcuts', 'Meta+Z Control+Z')
+    const kbd = undo.querySelector('kbd.kbd-hint')
+    expect(kbd).not.toBeNull()
+    expect(kbd).toHaveAttribute('aria-hidden', 'true')
+    expect(kbd).toHaveTextContent('⌘Z')
+
+    cleanup()
+    platform.mockReturnValue('Win32')
+    show(PENDING, [fresh()])
+    const undoWin = await screen.findByRole('button', { name: 'Undo' })
+    expect(undoWin.querySelector('kbd.kbd-hint')).toHaveTextContent('Ctrl Z')
+    void view
   })
 })

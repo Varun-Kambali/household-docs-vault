@@ -1,3 +1,6 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
@@ -143,6 +146,19 @@ describe('the adjustable sentence', () => {
         .getAllByRole('option')
         .map((o) => o.textContent),
     ).toEqual(['Health policy', 'Life policy'])
+  })
+
+  test('a sentence part is a native select that is at least 44 px tall on a touch screen', () => {
+    draw()
+    const select = menu('Kind of document')
+    expect(select.tagName).toBe('SELECT')
+    expect(select).toHaveClass('sentence-select')
+    const touch = readFileSync(join(import.meta.dirname, '../styles/touch.css'), 'utf8')
+    const tokens = readFileSync(join(import.meta.dirname, '../styles/tokens.css'), 'utf8')
+    expect(touch).toMatch(
+      /@media \(pointer: coarse\)[\s\S]*\.sentence-select\s*\{[^}]*height:\s*var\(--hit-target\)/,
+    )
+    expect(tokens).toMatch(/--hit-target:\s*2\.75rem/)
   })
 
   describe('the custom range', () => {

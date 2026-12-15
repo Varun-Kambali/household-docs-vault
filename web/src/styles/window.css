@@ -473,14 +473,9 @@
   flex: 1;
 }
 
-.tool-search kbd {
-  padding: 0 var(--space-1);
-  border: 1px solid var(--glass-line);
-  border-radius: var(--radius-control);
+.tool-search .kbd-hint {
+  border-color: var(--glass-line);
   color: var(--color-text-on-glass);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--text-caption);
 }
 
 /* Phones: the sidebar's list is the Menu sheet (phone.css), opened from the bottom bar. Every

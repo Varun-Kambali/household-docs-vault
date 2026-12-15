@@ -29,11 +29,13 @@ export function Sheet({
   open,
   title,
   onClose,
+  opener,
   children,
 }: {
   open: boolean
   title: string
   onClose: () => void
+  opener?: () => HTMLElement | null
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -43,11 +45,13 @@ export function Sheet({
 
   // The listeners that are not about keys read the keyboard's lift from here.
   const lift = useRef(0)
-  // The latest onClose, so a parent that passes a new function every render does not reopen the sheet.
+  // The latest onClose and opener, so a parent that passes a new function every render does not reopen the sheet.
   const closer = useRef(onClose)
+  const returnTo = useRef(opener)
   useEffect(() => {
     lift.current = inset
     closer.current = onClose
+    returnTo.current = opener
   })
 
   // The field that raises the keyboard has the focus before the keyboard is up, so the lift is 0
@@ -77,7 +81,7 @@ export function Sheet({
     dialog.addEventListener('focusin', focused)
     // A touch on iPhone Safari does not focus the button it presses, so there may be no opener.
     const was = document.activeElement
-    const opener = was instanceof HTMLElement && was !== document.body ? was : null
+    const captured = was instanceof HTMLElement && was !== document.body ? was : null
     // jsdom (the tests) has no showModal; the attribute is the same state.
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else dialog.setAttribute('open', '')
@@ -88,10 +92,12 @@ export function Sheet({
       if (typeof dialog.close === 'function') dialog.close()
       else dialog.removeAttribute('open')
       // A link chosen in the sheet has already taken the keyboard to the new screen's title: leave
-      // it there. Otherwise it goes back to the opener, or to the title if the opener is gone.
+      // it there. Otherwise return to the given opener, the captured focus, or the title.
       const at = document.activeElement
       if (at !== null && at !== document.body && !dialog.contains(at)) return
-      const back = opener?.isConnected ? opener : document.querySelector<HTMLElement>('main h1')
+      const given = returnTo.current?.() ?? null
+      const candidate = given?.isConnected ? given : captured?.isConnected ? captured : null
+      const back = candidate ?? document.querySelector<HTMLElement>('main h1')
       back?.focus()
     }
   }, [open])

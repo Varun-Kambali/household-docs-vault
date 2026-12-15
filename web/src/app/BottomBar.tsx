@@ -2,6 +2,8 @@
 // Coming up are links; Menu opens the sheet that holds everything else. For the current place, a
 // soft box wraps only the icon, its word sits below in weight 600, and it carries aria-current,
 // so the colour is not the only sign. The bar hides while the on-screen keyboard is up.
+import type { Ref } from 'react'
+
 import { HeldLine } from '../add/HeldLine.tsx'
 import { heldWaiting } from '../add/heldStore.ts'
 import { go } from '../home/go.ts'
@@ -23,6 +25,7 @@ export function BottomBar({
   held = 0,
   menuOpen,
   onMenu,
+  menuRef,
   inert = false,
 }: {
   route: Route
@@ -30,6 +33,7 @@ export function BottomBar({
   held?: number
   menuOpen: boolean
   onMenu: () => void
+  menuRef?: Ref<HTMLButtonElement>
   // Out of reach while the palette is open over the page.
   inert?: boolean
 }) {
@@ -60,6 +64,7 @@ export function BottomBar({
         )
       })}
       <button
+        ref={menuRef}
         type="button"
         className="bar-place"
         data-current={menuOpen}

@@ -45,6 +45,11 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
   const [settings, setSettings] = useState(false)
   // The key of the reminder the phone's one actions sheet is open for, or null.
   const [actionsKey, setActionsKey] = useState<string | null>(null)
+  const lastActionsKey = useRef<string | null>(null)
+  const openActions = useCallback((key: string) => {
+    lastActionsKey.current = key
+    setActionsKey(key)
+  }, [])
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
   const today = todayIso()
   const phone = usePhone()
@@ -247,7 +252,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
       } else if (event.key.toLowerCase() === 's') {
         event.preventDefault()
         // On the Mac the row's Snooze button opens its menu; on a phone S opens the actions sheet.
-        if (phone) setActionsKey(r.key)
+        if (phone) openActions(r.key)
         else row.querySelector<HTMLElement>('.snooze > button')?.click()
       }
     }
@@ -357,7 +362,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
                           .filter((m) => m !== undefined)}
                         busy={pending.has(r.key)}
                         onAct={(kind, row, until) => void act(kind, row, until)}
-                        onActions={(row) => setActionsKey(row.key)}
+                        onActions={(row) => openActions(row.key)}
                       />
                     ))}
                   </ul>
@@ -378,6 +383,15 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
         busy={actionsFor !== null && pending.has(actionsFor.key)}
         onAct={(kind, row, until) => void act(kind, row, until)}
         onClose={() => setActionsKey(null)}
+        opener={() => {
+          const key = lastActionsKey.current
+          if (key === null) return null
+          return (
+            Array.from(document.querySelectorAll<HTMLElement>('[data-reminder-row]'))
+              .find((row) => row.dataset.reminderRow === key)
+              ?.querySelector<HTMLElement>('.reminder-more') ?? null
+          )
+        }}
       />
       <LeadSettings
         open={settings}

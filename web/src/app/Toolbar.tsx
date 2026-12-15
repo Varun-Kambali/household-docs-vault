@@ -68,7 +68,9 @@ export function Toolbar({
           >
             <Icon name="q" />
             <span className="tool-search-label">Search</span>
-            <kbd aria-hidden="true">⌘K</kbd>
+            <kbd className="kbd-hint" aria-hidden="true">
+              ⌘K
+            </kbd>
           </button>
           <a
             href={addHref}

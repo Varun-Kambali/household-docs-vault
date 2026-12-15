@@ -13,6 +13,9 @@ const SHOWN_MS = 10_000
 const GIVE_UP_MS = 180_000 // the log still has it, and a file asked again is in the list above
 const SKEW_MS = 5000
 
+const isMacPlatform = (): boolean =>
+  /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+
 type Note =
   | { kind: 'filing' }
   | { kind: 'filed'; where: string | null; documentId: string | null }
@@ -160,9 +163,13 @@ function Line({
         <button
           type="button"
           className="link-button"
+          aria-keyshortcuts="Meta+Z Control+Z"
           onClick={() => void onUndo(pending, note.documentId ?? '')}
         >
           Undo
+          <kbd className="kbd-hint" aria-hidden="true">
+            {isMacPlatform() ? '⌘Z' : 'Ctrl Z'}
+          </kbd>
         </button>
       )}
     </output>

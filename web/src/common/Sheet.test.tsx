@@ -173,6 +173,39 @@ describe('where the focus goes when it closes', () => {
     await user.click(screen.getByRole('button', { name: 'Go' }))
     expect(screen.getByRole('heading', { name: 'Screen title' })).toHaveFocus()
   })
+
+  test('with no focused opener, closing returns focus to the given element', async () => {
+    function TouchTap() {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <main>
+            <h1 tabIndex={-1}>Screen title</h1>
+            <button type="button" onClick={() => setOpen(true)}>
+              Opener
+            </button>
+          </main>
+          <Sheet
+            open={open}
+            title="Menu"
+            onClose={() => setOpen(false)}
+            opener={() => document.querySelector<HTMLElement>('main button')}
+          >
+            <a href="/x">First link</a>
+          </Sheet>
+        </>
+      )
+    }
+    const user = userEvent.setup()
+    render(<TouchTap />)
+    const button = screen.getByRole('button', { name: 'Opener' })
+    // Simulate a touch tap on iPhone Safari: opens the sheet without moving focus to the button.
+    fireEvent.click(button)
+    expect(button).not.toHaveFocus()
+    expect(screen.getByRole('link', { name: 'First link' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(button).toHaveFocus()
+  })
 })
 
 describe('with the on-screen keyboard up', () => {

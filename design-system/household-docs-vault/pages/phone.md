@@ -1,6 +1,6 @@
 # Phone screens (overrides MASTER.md where they differ)
 
-Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with little height (`(pointer: coarse) and (max-height: 32rem)`, a phone on its side, Ruling R47). Chosen on 2026-12-08 from four directions; the reasons are in `docs/design-rationale.md`, "The phone shell (M4b)". Build only from the tokens in MASTER.md. The phone adds no colour, type size or font.
+Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with little height (`(pointer: coarse) and (max-height: 32rem)`, a phone on its side). Chosen on 2026-12-08 from four directions; the reasons are in `docs/design-rationale.md`, "The phone shell (M4b)". Build only from the tokens in MASTER.md. The phone adds no colour, type size or font.
 
 **One job:** the phone is for three things: look something up, add a paper, and see what is coming up. Every phone screen keeps those three one tap away.
 
@@ -33,26 +33,27 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
 
 ## Reach line (the Mac cannot be reached)
 
-- It is the first line under the toolbar, above the screen's heading, in the page's width, as built in Task 68. It uses the answer status, with its icon, its words and Try again at the end of the line.
+- It is the first line under the toolbar, above the screen's heading, in the page's width. It uses the answer status, with its icon, its words and Try again at the end of the line.
 - **Fixed words (2026-12-08).** The part in square brackets shows only when papers wait, with "1 paper is waiting" for one:
   - Phone offline: "This phone has no connection. [2 papers are waiting on this phone and will go when it is back.]"
   - Mac away: "The Mac is asleep or out of reach. [2 papers are waiting on this phone and will go when it is back.] Filed papers are still in Drive."
   - App stopped: "The Mac is on, but Arca is not running on it. [2 papers are waiting on this phone.] It has to be started there."
 
-## Sheets
+## Sheets and native pickers
 
 - One `<dialog>` sheet rises from the bottom on phones, used for:
-  - the Menu;
-  - the sentence pickers (Task 76);
-  - the viewer's line sheet (Task 75);
-  - the reveal (Task 77).
+  - the Menu (opened from the Menu button on the bottom bar);
+  - Coming up row actions (`ReminderSheet`, opened from a row's Actions button).
 - It is on `--color-raised`, with its top corners at `--radius-panel`.
 - A title row holds the sheet's name and a Close button. The body scrolls inside the sheet, never the page behind it.
 - It pads its bottom by the safe area, the same as the bar.
 - It opens with `--dur-short` and `--ease`. With reduced motion it appears without sliding.
-- **Menu** holds what the phone drawer holds today: Inbox activity, People, Areas, Pinned, signed-in devices and settings.
+- **Focus return:** `Sheet` accepts an `opener` callback so closing returns focus to the button that opened it (Menu on the bottom bar, or the reminder row's Actions button) even on iPhone Safari where a tap does not focus the button pressed.
+- **Menu** holds what the sidebar holds: Home, Inbox, Coming up, Pinned, People, Areas, and Signed-in devices.
+- **Search pickers:** the parts of the "what I understood" sentence stay native `<select>` elements and the custom date range stays two native date inputs, at least `--hit-target` tall under `(pointer: coarse)` and `max-width: 60rem`, so each phone uses its own system picker sheet.
+- **Shortcut hints:** `.kbd-hint` hints inside controls are hidden under `(pointer: coarse)`.
 
-## Add screen (built in Task 72)
+## Add screen
 
 - **Heading "Add".** Under it, a choice of two, side by side: "A paper" and "A card".
   - It is a radio group (one is always chosen), not checkboxes.
@@ -62,7 +63,7 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
   - Page thumbnails on the left, each with a remove button that is a 44 px target.
   - On the right, the count above Send: "3 pages, one paper". A mixed pick reads as what it will become ("3 papers").
   - Send is the screen's one primary button.
-- **"Recent":** one row per paper: its title, then its state in words with an icon.
+- **"Recent":** one row per paper inside a `--color-raised` sheet panel: its title, then its state in words with an icon.
   - "Waiting on this phone"
   - "Sending"
   - "Reading"

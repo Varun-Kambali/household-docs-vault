@@ -446,4 +446,15 @@ describe('NeedsALook', () => {
     show([waitingItem()])
     expect(screen.getByText(/Press 1 to 3 to choose/)).toHaveClass('keys-hint')
   })
+
+  test('Skip for now carries its shortcut hint and aria-keyshortcuts', () => {
+    stubApi(() => OK)
+    show([waitingItem(), SECOND])
+    const skip = screen.getByRole('button', { name: 'Skip for now' })
+    expect(skip).toHaveAttribute('aria-keyshortcuts', 'S')
+    const kbd = skip.querySelector('kbd.kbd-hint')
+    expect(kbd).not.toBeNull()
+    expect(kbd).toHaveAttribute('aria-hidden', 'true')
+    expect(kbd).toHaveTextContent('S')
+  })
 })

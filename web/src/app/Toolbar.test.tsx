@@ -1,3 +1,6 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fireEvent, render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -91,4 +94,23 @@ test('on a wide screen the toolbar keeps the search box, Add button and the hist
   expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Add' })).toHaveAttribute('href', '/add')
   expect(screen.getByRole('button', { name: 'Forward' })).toBeInTheDocument()
+})
+
+test('shortcut hints show with a fine pointer and hide with a coarse one', () => {
+  mount()
+  const search = screen.getByRole('button', { name: 'Search' })
+  expect(search).toHaveAttribute('aria-keyshortcuts', 'Meta+K Control+K')
+  const kbd = search.querySelector('kbd.kbd-hint')
+  expect(kbd).not.toBeNull()
+  expect(kbd).toHaveAttribute('aria-hidden', 'true')
+  expect(kbd).toHaveTextContent('⌘K')
+
+  const css = readFileSync(join(import.meta.dirname, '../styles/app.css'), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  )
+  expect(css).toMatch(/\.kbd-hint\s*\{[^}]*display:\s*inline-block/)
+  const coarse = /@media \(pointer: coarse\)\s*\{([\s\S]*?)\n\}/.exec(css)
+  expect(coarse).not.toBeNull()
+  expect(coarse![1]).toMatch(/\.kbd-hint\s*\{[^}]*display:\s*none/)
 })
