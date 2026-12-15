@@ -120,6 +120,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
   const main = useRef<HTMLElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const searchBox = useRef<HTMLButtonElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
   const scrolled = useScrolled(scroller)
   const firstRoute = useRef(true)
 
@@ -265,7 +266,12 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
       </a>
       {phone ? (
         // On a phone the places are the Menu sheet; it holds the sidebar's own list.
-        <Sheet open={menuOpen} title="Menu" onClose={() => setMenuOpen(false)}>
+        <Sheet
+          open={menuOpen}
+          title="Menu"
+          onClose={() => setMenuOpen(false)}
+          opener={() => menuButton.current}
+        >
           {sidebar}
         </Sheet>
       ) : (
@@ -316,6 +322,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
           held={held}
           menuOpen={menuOpen}
           onMenu={() => setMenuOpen((open) => !open)}
+          menuRef={menuButton}
           inert={paletteOpen}
         />
       )}
