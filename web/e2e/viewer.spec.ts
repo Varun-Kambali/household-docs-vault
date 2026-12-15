@@ -172,7 +172,7 @@ test('double-tap zooms to 2, cited lines stay tappable, one-finger pans, and sec
     const right = Math.min(rect.right - 8, window.innerWidth - 8)
     const top = Math.max(rect.top + 8, 64)
     const bottom = Math.min(rect.bottom - 8, window.innerHeight - 80)
-    const outlines = [...document.querySelectorAll('.outline')].map((o) =>
+    const outlines = Array.from(document.querySelectorAll('.outline'), (o) =>
       o.getBoundingClientRect(),
     )
     const REACH = 32
