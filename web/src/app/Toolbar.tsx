@@ -4,6 +4,7 @@
 // the bottom bar).
 import { type ReactNode, type Ref } from 'react'
 
+import { modKey } from '../common/platform.ts'
 import { go } from '../home/go.ts'
 import { Icon } from './icons.tsx'
 import { type Route, hrefFor } from './route.ts'
@@ -68,7 +69,9 @@ export function Toolbar({
           >
             <Icon name="q" />
             <span className="tool-search-label">Search</span>
-            <kbd aria-hidden="true">⌘K</kbd>
+            <kbd className="kbd-hint" aria-hidden="true">
+              {modKey() === '⌘' ? '⌘K' : 'Ctrl K'}
+            </kbd>
           </button>
           <a
             href={addHref}

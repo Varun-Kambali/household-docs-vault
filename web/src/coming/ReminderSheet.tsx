@@ -19,15 +19,17 @@ export function ReminderSheet({
   busy,
   onAct,
   onClose,
+  opener,
 }: {
   r: ReminderOut | null
   today: string
   busy: boolean
   onAct: (kind: Kind, r: ReminderOut, until?: string) => void
   onClose: () => void
+  opener?: () => HTMLElement | null
 }) {
   return (
-    <Sheet open={r !== null} title={r?.title ?? ''} onClose={onClose}>
+    <Sheet open={r !== null} title={r?.title ?? ''} onClose={onClose} opener={opener}>
       {r !== null && <Body r={r} today={today} busy={busy} onAct={onAct} onClose={onClose} />}
     </Sheet>
   )

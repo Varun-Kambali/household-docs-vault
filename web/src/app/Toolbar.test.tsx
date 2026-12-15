@@ -1,3 +1,6 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fireEvent, render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -30,6 +33,7 @@ test('shows the screen title only once scrolled', () => {
 })
 
 test('the search box asks to search and hints the shortcut', async () => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
   const user = userEvent.setup()
   const props = mount()
   const search = screen.getByRole('button', { name: 'Search' })
@@ -91,4 +95,32 @@ test('on a wide screen the toolbar keeps the search box, Add button and the hist
   expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Add' })).toHaveAttribute('href', '/add')
   expect(screen.getByRole('button', { name: 'Forward' })).toBeInTheDocument()
+})
+
+test('shortcut hints show with a fine pointer and hide with a coarse one', () => {
+  const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+  mount()
+  const search = screen.getByRole('button', { name: 'Search' })
+  expect(search).toHaveAttribute('aria-keyshortcuts', 'Meta+K Control+K')
+  const kbd = search.querySelector('kbd.kbd-hint')
+  expect(kbd).not.toBeNull()
+  expect(kbd).toHaveAttribute('aria-hidden', 'true')
+  expect(kbd).toHaveTextContent('⌘K')
+
+  platform.mockReturnValue('Win32')
+  const { container } = render(
+    <Toolbar title="Inbox" scrolled={false} onSearch={vi.fn<() => void>()} />,
+  )
+  const nonApple = container.querySelector('button.tool-search')
+  expect(nonApple).toHaveAttribute('aria-keyshortcuts', 'Meta+K Control+K')
+  expect(nonApple?.querySelector('kbd.kbd-hint')).toHaveTextContent('Ctrl K')
+
+  const css = readFileSync(join(import.meta.dirname, '../styles/app.css'), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  )
+  expect(css).toMatch(/\.kbd-hint\s*\{[^}]*display:\s*inline-block/)
+  const coarse = /@media \(pointer: coarse\)\s*\{([\s\S]*?)\n\}/.exec(css)
+  expect(coarse).not.toBeNull()
+  expect(coarse![1]).toMatch(/\.kbd-hint\s*\{[^}]*display:\s*none/)
 })

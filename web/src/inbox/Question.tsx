@@ -273,8 +273,11 @@ export function Question({
               </button>
             )}
             {onSkip !== null && (
-              <button type="button" className="button" onClick={onSkip}>
+              <button type="button" className="button" aria-keyshortcuts="S" onClick={onSkip}>
                 Skip for now
+                <kbd className="kbd-hint" aria-hidden="true">
+                  S
+                </kbd>
               </button>
             )}
           </div>

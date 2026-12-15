@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -321,6 +321,31 @@ describe('on a phone, the one sheet', () => {
     await user.keyboard('s')
     expect(document.querySelector('.snooze-menu')).not.toBeNull()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('closing the actions sheet without a focused opener returns focus to the row Actions button', async () => {
+    phone()
+    show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await screen.findByRole('link', { name: VEHICLE })
+    const actions = screen.getByRole('button', { name: `Actions: ${VEHICLE}` })
+    fireEvent.click(actions)
+    expect(actions).not.toHaveFocus()
+    const dialog = await screen.findByRole('dialog', { name: VEHICLE })
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(actions).toHaveFocus()
+  })
+
+  test('pressing S on a row title opens the actions sheet and closing returns focus to the title', async () => {
+    phone()
+    show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const title = await screen.findByRole('link', { name: VEHICLE })
+    title.focus()
+    await user.keyboard('s')
+    const dialog = await screen.findByRole('dialog', { name: VEHICLE })
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(title).toHaveFocus()
   })
 })
 

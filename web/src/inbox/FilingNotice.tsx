@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
 import type { ActivityOut } from '../api/types.ts'
+import { modKey } from '../common/platform.ts'
 import { stepLabel, whereFiled } from './steps.ts'
 
 export type Pending = { id: number; name: string; at: number }
@@ -160,9 +161,13 @@ function Line({
         <button
           type="button"
           className="link-button"
+          aria-keyshortcuts="Meta+Z Control+Z"
           onClick={() => void onUndo(pending, note.documentId ?? '')}
         >
           Undo
+          <kbd className="kbd-hint" aria-hidden="true">
+            {modKey() === '⌘' ? '⌘Z' : 'Ctrl Z'}
+          </kbd>
         </button>
       )}
     </output>

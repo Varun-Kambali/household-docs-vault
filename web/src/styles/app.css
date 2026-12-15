@@ -311,6 +311,29 @@ a.button {
   opacity: var(--opacity-disabled);
 }
 
+.kbd-hint {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
+  line-height: var(--text-caption-line);
+}
+
+.link-button .kbd-hint {
+  margin-inline-start: var(--space-1);
+}
+
+@media (pointer: coarse) {
+  .kbd-hint {
+    display: none;
+  }
+}
+
 /* The ticket's buttons (Home's tickets, Coming up's rows): .p is the main action in the brand
    colour, .s an outlined one. */
 
