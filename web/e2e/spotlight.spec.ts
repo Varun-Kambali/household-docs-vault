@@ -15,7 +15,7 @@ test('a tap on a person in the Menu, then Home, leaves every ticket normal', asy
   await expect(page.locator('.home .tk').first()).toBeVisible()
   const bar = page.getByRole('navigation', { name: 'Main' })
   await bar.getByRole('button', { name: 'Menu' }).tap()
-  const sheet = page.locator('dialog.sheet')
+  const sheet = page.locator('dialog.sheet[open]')
   await sheet
     .getByRole('link', { name: /^Kavita/ })
     .first()

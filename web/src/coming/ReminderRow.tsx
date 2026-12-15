@@ -1,6 +1,8 @@
-// One reminder: its due date, its title (a link to the document), who it is about, what state it
-// is in, and its actions as the ticket's buttons. What happened after an action is said by the page,
-// in the one line under the count, so a row has nothing to show after it leaves.
+// One reminder, as a row in its group's sheet: the title (a link to the document) with the date at
+// the end of the line, then what state it is in as a tag and who it is about. On the Mac its
+// actions are secondary buttons at the row's end; on a phone one button asks the page to open the
+// page's one actions sheet for it (ReminderSheet). What happened after an action is said by the page, in the one
+// line under the count, so a row has nothing to show after it leaves.
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 
 import type { ReminderOut } from '../api/types.ts'
@@ -9,7 +11,9 @@ import { hrefFor } from '../app/route.ts'
 import { formatDate } from '../common/format.ts'
 import { Owners } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
-import { StatusLine } from '../common/StatusLine.tsx'
+import { StatusIcon } from '../common/StatusIcon.tsx'
+import { usePhone } from '../common/usePhone.ts'
+import { Icon } from '../app/icons.tsx'
 import { addDays, addMonths, statusOf } from './dates.ts'
 
 export type Kind = 'done' | 'snoozed' | 'removed'
@@ -23,15 +27,18 @@ export function ReminderRow({
   owners,
   busy,
   onAct,
+  onActions,
 }: {
   r: ReminderOut
   today: string
   owners: PersonMark[]
   busy: boolean
   onAct: (kind: Kind, r: ReminderOut, until?: string) => void
+  onActions: (r: ReminderOut) => void
 }) {
   const [menu, setMenu] = useState<'closed' | 'list' | 'date'>('closed')
   const [until, setUntil] = useState('')
+  const phone = usePhone()
   const hintId = useId()
   const rangeId = useId()
   const wrap = useRef<HTMLDivElement>(null)
@@ -87,17 +94,43 @@ export function ReminderRow({
     if (!busy) onAct('snoozed', r, date)
   }
 
+  const calendar =
+    r.calendar_link !== null ? (
+      <a
+        className="b s"
+        href={r.calendar_link}
+        aria-disabled={busy || undefined}
+        onClick={(event) => {
+          if (busy) event.preventDefault()
+        }}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Add to calendar <span className="visually-hidden">(opens in a new tab)</span>
+      </a>
+    ) : null
+
   return (
     <li className="reminder" data-reminder-row={r.key} data-status={kind}>
-      <time className="reminder-date" dateTime={r.due}>
-        {formatDate(r.due)}
-      </time>
       <div className="reminder-main">
-        <a className="reminder-title" href={href} aria-disabled={busy || undefined} onClick={open}>
-          {r.title}
-        </a>
+        <div className="reminder-line">
+          <a
+            className="reminder-title"
+            href={href}
+            aria-disabled={busy || undefined}
+            onClick={open}
+          >
+            {r.title}
+          </a>
+          <time className="reminder-date" dateTime={r.due}>
+            {formatDate(r.due)}
+          </time>
+        </div>
         <p className="reminder-meta">
-          <StatusLine kind={kind} text={status.text} />
+          <span className="tag" data-status={kind === 'expired' ? 'expired' : 'due'}>
+            <StatusIcon name={kind === 'expired' ? 'circle-x' : 'clock'} />
+            {status.text}
+          </span>
           {owners.length > 0 && (
             <span>
               <Owners people={owners} />
@@ -106,11 +139,21 @@ export function ReminderRow({
           {r.custom && <span>Added by you</span>}
         </p>
       </div>
-      <div className="reminder-actions" ref={wrap}>
-        <>
+      {phone ? (
+        <button
+          type="button"
+          className="reminder-more"
+          aria-label={`Actions: ${r.title}`}
+          aria-haspopup="dialog"
+          onClick={() => onActions(r)}
+        >
+          <Icon name="more" />
+        </button>
+      ) : (
+        <div className="reminder-actions" ref={wrap}>
           <button
             type="button"
-            className={r.custom ? 'b s' : 'b p'}
+            className="b s"
             aria-label={`${verb}: ${r.title}`}
             aria-disabled={busy || undefined}
             onClick={() => {
@@ -183,22 +226,9 @@ export function ReminderRow({
               </fieldset>
             )}
           </span>
-          {r.calendar_link !== null && (
-            <a
-              className="b s"
-              href={r.calendar_link}
-              aria-disabled={busy || undefined}
-              onClick={(event) => {
-                if (busy) event.preventDefault()
-              }}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Add to calendar <span className="visually-hidden">(opens in a new tab)</span>
-            </a>
-          )}
-        </>
-      </div>
+          {calendar}
+        </div>
+      )}
     </li>
   )
 }

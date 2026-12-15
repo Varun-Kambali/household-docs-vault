@@ -518,6 +518,13 @@ Computed from the token definitions in `web/src/styles/tokens.css` (alpha-compos
 
 Every status text pair passes 4.5:1 in both themes (from 6.42:1 to 11.13:1). The hairlines (`--color-border` and `--color-line-strong`) are below 3:1 against `--color-raised`; so a hairline is never the only thing that tells two things apart: rows inside a group also have padding between them, and each group has its own heading row. I left the colours as they are; a stronger line would be a new colour, and that is a separate choice.
 
+**Checks before it shipped (December 2026):**
+- **Scan:** no blockers and no tells. The one note is the glass top bar, already explained above.
+- **Rendered audit** at 375, 1280, 1440 and 1920 px on Home, Inbox, Coming up, Add, Devices, a person and an area. What I dismissed and why: "Unlock" is the literal action on a locked PDF, not a buzzword; the parts it called hidden at rest (the theme icon's rays, a ticket flung away, the toolbar title, the sidebar arrow) are states that show on a toggle, a swipe, a scroll, or hover and keyboard focus, not content waiting for a script; a recently filed card it flagged as overflowing measured clean when I checked it. What I kept on purpose: the light theme's raised panels are plain white, because the page behind them carries the tint and the paper look depends on white; the person filter on Home stays at 28 px on the Mac (44 px on a phone), because it is a row of faces, not a row of buttons; Add's three choices are 68 px tall because they are the screen's whole job; the Activity step toggles are text-sized on the Mac and 44 px on touch.
+- **Keyboard on the Mac:** Enter on a ticket's line opens it and keeps focus on the line; Tab goes to its button and then to the next line; the focus ring shows in full at each stop.
+- **Phone walk** on an Android preset (Chromium) and an iPhone preset (WebKit), light and dark, on the sample household: nothing scrolls sideways, nothing under 44 px, no page errors, and an open ticket shows one filled button. The walk found two slips in the one-line tickets and both are fixed: four guessed owners' names squeezed the title to a few letters on a phone (owners now show as their dots there, with the names kept for a screen reader), and a long title could cut the date beside it ("in 24 ..."), so a date no longer shrinks.
+- **Left for the phone screens task:** Coming up still shows each reminder as its own card with a filled Done, so a month with three reminders has three filled buttons. That screen's phone layout is the next task, and it moves the row actions into a sheet.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
