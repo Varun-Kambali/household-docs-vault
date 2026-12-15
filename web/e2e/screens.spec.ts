@@ -191,6 +191,9 @@ test('Inbox with a question waiting: no text under 12 px and no sideways scroll'
       name: 'Prescription with no name I know on it. Whose is it?',
     }),
   ).toBeVisible()
+  for (const name of ['Ravi Kumar Rao', 'Kavita Rao', 'Home']) {
+    await expect(page.getByRole('radio', { name }).first()).toBeVisible()
+  }
   await waitForPageReady(page)
   await expectHealthyScreen(page, '/inbox?waiting')
 })
