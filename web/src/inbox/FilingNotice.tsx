@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
 import type { ActivityOut } from '../api/types.ts'
+import { modKey } from '../common/platform.ts'
 import { stepLabel, whereFiled } from './steps.ts'
 
 export type Pending = { id: number; name: string; at: number }
@@ -12,9 +13,6 @@ export type Pending = { id: number; name: string; at: number }
 const SHOWN_MS = 10_000
 const GIVE_UP_MS = 180_000 // the log still has it, and a file asked again is in the list above
 const SKEW_MS = 5000
-
-const isMacPlatform = (): boolean =>
-  /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
 
 type Note =
   | { kind: 'filing' }
@@ -168,7 +166,7 @@ function Line({
         >
           Undo
           <kbd className="kbd-hint" aria-hidden="true">
-            {isMacPlatform() ? '⌘Z' : 'Ctrl Z'}
+            {modKey() === '⌘' ? '⌘Z' : 'Ctrl Z'}
           </kbd>
         </button>
       )}

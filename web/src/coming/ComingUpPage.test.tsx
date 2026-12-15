@@ -335,6 +335,18 @@ describe('on a phone, the one sheet', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(actions).toHaveFocus()
   })
+
+  test('pressing S on a row title opens the actions sheet and closing returns focus to the title', async () => {
+    phone()
+    show()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const title = await screen.findByRole('link', { name: VEHICLE })
+    title.focus()
+    await user.keyboard('s')
+    const dialog = await screen.findByRole('dialog', { name: VEHICLE })
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(title).toHaveFocus()
+  })
 })
 
 describe('a failed re-read', () => {

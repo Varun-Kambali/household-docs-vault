@@ -33,6 +33,7 @@ test('shows the screen title only once scrolled', () => {
 })
 
 test('the search box asks to search and hints the shortcut', async () => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
   const user = userEvent.setup()
   const props = mount()
   const search = screen.getByRole('button', { name: 'Search' })
@@ -97,6 +98,7 @@ test('on a wide screen the toolbar keeps the search box, Add button and the hist
 })
 
 test('shortcut hints show with a fine pointer and hide with a coarse one', () => {
+  const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
   mount()
   const search = screen.getByRole('button', { name: 'Search' })
   expect(search).toHaveAttribute('aria-keyshortcuts', 'Meta+K Control+K')
@@ -104,6 +106,14 @@ test('shortcut hints show with a fine pointer and hide with a coarse one', () =>
   expect(kbd).not.toBeNull()
   expect(kbd).toHaveAttribute('aria-hidden', 'true')
   expect(kbd).toHaveTextContent('⌘K')
+
+  platform.mockReturnValue('Win32')
+  const { container } = render(
+    <Toolbar title="Inbox" scrolled={false} onSearch={vi.fn<() => void>()} />,
+  )
+  const nonApple = container.querySelector('button.tool-search')
+  expect(nonApple).toHaveAttribute('aria-keyshortcuts', 'Meta+K Control+K')
+  expect(nonApple?.querySelector('kbd.kbd-hint')).toHaveTextContent('Ctrl K')
 
   const css = readFileSync(join(import.meta.dirname, '../styles/app.css'), 'utf8').replace(
     /\/\*[\s\S]*?\*\//g,

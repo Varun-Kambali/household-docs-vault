@@ -43,12 +43,12 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
   const hidden = hiddenAt.read === read ? hiddenAt.keys : new Set<string>()
   const [refusal, setRefusal] = useState<string | null>(null)
   const [settings, setSettings] = useState(false)
-  // The key of the reminder the phone's one actions sheet is open for, or null.
-  const [actionsKey, setActionsKey] = useState<string | null>(null)
-  const lastActionsKey = useRef<string | null>(null)
-  const openActions = useCallback((key: string) => {
-    lastActionsKey.current = key
-    setActionsKey(key)
+  // The key of the reminder the phone's one actions sheet is open for, and whether a tap opened it.
+  const [actionsState, setActionsState] = useState<{ key: string; fromTap: boolean } | null>(null)
+  const lastTapKey = useRef<string | null>(null)
+  const openActions = useCallback((key: string, fromTap: boolean) => {
+    lastTapKey.current = fromTap ? key : null
+    setActionsState({ key, fromTap })
   }, [])
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
   const today = todayIso()
@@ -177,7 +177,8 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
 
   const shown = read?.list.reminders.filter((r) => !hidden.has(r.key)) ?? []
   // Looked up in the current list each render: a reminder that has left it has no sheet.
-  const actionsFor = shown.find((r) => r.key === actionsKey) ?? null
+  const actionsFor =
+    actionsState === null ? null : (shown.find((r) => r.key === actionsState.key) ?? null)
   const groups = groupReminders(shown, today)
   // Rows whose reminder time has come, counted from what is on screen so an action changes it.
   const needNow = shown.filter((r) => r.fire <= today).length
@@ -252,7 +253,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
       } else if (event.key.toLowerCase() === 's') {
         event.preventDefault()
         // On the Mac the row's Snooze button opens its menu; on a phone S opens the actions sheet.
-        if (phone) openActions(r.key)
+        if (phone) openActions(r.key, false)
         else row.querySelector<HTMLElement>('.snooze > button')?.click()
       }
     }
@@ -362,7 +363,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
                           .filter((m) => m !== undefined)}
                         busy={pending.has(r.key)}
                         onAct={(kind, row, until) => void act(kind, row, until)}
-                        onActions={(row) => openActions(row.key)}
+                        onActions={(row) => openActions(row.key, true)}
                       />
                     ))}
                   </ul>
@@ -382,16 +383,20 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
         today={today}
         busy={actionsFor !== null && pending.has(actionsFor.key)}
         onAct={(kind, row, until) => void act(kind, row, until)}
-        onClose={() => setActionsKey(null)}
-        opener={() => {
-          const key = lastActionsKey.current
-          if (key === null) return null
-          return (
-            Array.from(document.querySelectorAll<HTMLElement>('[data-reminder-row]'))
-              .find((row) => row.dataset.reminderRow === key)
-              ?.querySelector<HTMLElement>('.reminder-more') ?? null
-          )
-        }}
+        onClose={() => setActionsState(null)}
+        opener={
+          actionsState?.fromTap
+            ? () => {
+                const key = lastTapKey.current
+                if (key === null) return null
+                return (
+                  Array.from(document.querySelectorAll<HTMLElement>('[data-reminder-row]'))
+                    .find((row) => row.dataset.reminderRow === key)
+                    ?.querySelector<HTMLElement>('.reminder-more') ?? null
+                )
+              }
+            : undefined
+        }
       />
       <LeadSettings
         open={settings}

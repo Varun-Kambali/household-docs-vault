@@ -134,7 +134,7 @@ describe('FilingNotice', () => {
 
   test('Undo carries aria-keyshortcuts and shows ⌘Z on Mac or Ctrl Z elsewhere', async () => {
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
-    const view = show(PENDING, [fresh()])
+    show(PENDING, [fresh()])
     const undo = await screen.findByRole('button', { name: 'Undo' })
     expect(undo).toHaveAttribute('aria-keyshortcuts', 'Meta+Z Control+Z')
     const kbd = undo.querySelector('kbd.kbd-hint')
@@ -147,6 +147,5 @@ describe('FilingNotice', () => {
     show(PENDING, [fresh()])
     const undoWin = await screen.findByRole('button', { name: 'Undo' })
     expect(undoWin.querySelector('kbd.kbd-hint')).toHaveTextContent('Ctrl Z')
-    void view
   })
 })

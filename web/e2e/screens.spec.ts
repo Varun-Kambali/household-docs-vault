@@ -10,15 +10,29 @@ import { expect, test } from './fixtures.ts'
 test.use({ serviceWorkers: 'block' })
 
 const MIN_FONT_PX = 12
+const MIN_TEXT_NODES = 10
 
-async function settle(page: Page): Promise<void> {
-  await page.waitForTimeout(900)
+async function waitForPageReady(page: Page, readySelector?: string): Promise<void> {
+  await expect(page.locator('#main h1, main h1').first()).toBeVisible()
+  if (readySelector !== undefined) {
+    await expect(page.locator(readySelector).first()).toBeVisible()
+  }
+  await expect(
+    page.locator(
+      '#main .region-loading, main .region-loading, #main [aria-busy="true"], main [aria-busy="true"]',
+    ),
+  ).toHaveCount(0)
+  await page.waitForTimeout(150)
 }
 
-async function smallText(page: Page, route: string): Promise<string[]> {
+async function smallText(
+  page: Page,
+  route: string,
+): Promise<{ offenders: string[]; checked: number }> {
   return page.evaluate(
     ([min, path]) => {
       const offenders: string[] = []
+      let checked = 0
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
       let current = walker.nextNode()
       while (current !== null) {
@@ -40,6 +54,7 @@ async function smallText(page: Page, route: string): Promise<string[]> {
             const rects = Array.from(range.getClientRects())
             const visible = rects.some((rect) => rect.width > 1 && rect.height > 1)
             if (visible) {
+              checked += 1
               const size = parseFloat(style.fontSize)
               if (size < Number(min)) {
                 const cls = String(parent.className).trim().split(/\s+/).filter(Boolean).join('.')
@@ -54,45 +69,58 @@ async function smallText(page: Page, route: string): Promise<string[]> {
         }
         current = walker.nextNode()
       }
-      return offenders
+      return { offenders, checked }
     },
     [String(MIN_FONT_PX), route] as const,
   )
 }
 
-async function overflow(page: Page): Promise<{ doc: number; main: number }> {
+async function overflow(
+  page: Page,
+): Promise<{ doc: number; main: number; docWidth: number; mainWidth: number }> {
   return page.evaluate(() => {
     const root = document.scrollingElement!
     const main = document.querySelector<HTMLElement>('.window-main')!
     return {
       doc: root.scrollWidth - root.clientWidth,
       main: main.scrollWidth - main.clientWidth,
+      docWidth: root.clientWidth,
+      mainWidth: main.clientWidth,
     }
   })
 }
 
-const PAGES: [string, string][] = [
-  ['Home', '/'],
-  ['Search with results', '/search?q=expire'],
-  ['Coming up', '/coming-up'],
-  ['Inbox', '/inbox'],
-  ['Add', '/add'],
-  ['a person page', '/people/p1'],
-  ['an area page', '/area/insurance'],
-  ['a photo in the viewer', '/doc/doc-photo'],
-  ['a PDF in the viewer', '/doc/doc-pdf'],
-  ['a photo with its cited lines marked', '/doc/doc-photo?lines=0,1,2'],
+async function expectHealthyScreen(page: Page, route: string): Promise<void> {
+  const text = await smallText(page, route)
+  expect(text.checked, `${route}: visible text nodes measured`).toBeGreaterThanOrEqual(
+    MIN_TEXT_NODES,
+  )
+  expect(text.offenders).toEqual([])
+  const spread = await overflow(page)
+  expect(spread.docWidth, `${route}: document clientWidth`).toBeGreaterThan(0)
+  expect(spread.mainWidth, `${route}: .window-main clientWidth`).toBeGreaterThan(0)
+  expect(spread.doc).toBeLessThanOrEqual(0)
+  expect(spread.main).toBeLessThanOrEqual(0)
+}
+
+const PAGES: [string, string, string | undefined][] = [
+  ['Home', '/', '.home .tk'],
+  ['Search with results', '/search?q=expire', '.sentence'],
+  ['Coming up', '/coming-up', '.coming-group, .coming-empty'],
+  ['Inbox', '/inbox', '.inbox-item, .inbox-screen .region-empty'],
+  ['Add', '/add', '.add-kinds'],
+  ['a person page', '/people/p1', '.pp-section'],
+  ['an area page', '/area/insurance', '.area-rows, .area-none, .area-page .region-empty'],
+  ['a photo in the viewer', '/doc/doc-photo', '.viewer-page img'],
+  ['a PDF in the viewer', '/doc/doc-pdf', '.viewer-page img'],
+  ['a photo with its cited lines marked', '/doc/doc-photo?lines=0,1,2', '.outline'],
 ]
 
-for (const [name, path] of PAGES) {
+for (const [name, path, readySelector] of PAGES) {
   test(`${name} (${path}): no text under 12 px and no sideways scroll`, async ({ page }) => {
     await page.goto(path)
-    await expect(page.locator('#main h1, main h1').first()).toBeVisible()
-    await settle(page)
-    expect(await smallText(page, path)).toEqual([])
-    const spread = await overflow(page)
-    expect(spread.doc).toBeLessThanOrEqual(0)
-    expect(spread.main).toBeLessThanOrEqual(0)
+    await waitForPageReady(page, readySelector)
+    await expectHealthyScreen(page, path)
   })
 }
 
@@ -103,11 +131,8 @@ test('Signed-in devices (/devices): no text under 12 px and no sideways scroll',
   await page.goto('/devices')
   await expect(page.getByRole('heading', { level: 1, name: 'Signed-in devices' })).toBeVisible()
   await expect(page.getByText('This device')).toBeVisible()
-  await settle(page)
-  expect(await smallText(page, '/devices')).toEqual([])
-  const spread = await overflow(page)
-  expect(spread.doc).toBeLessThanOrEqual(0)
-  expect(spread.main).toBeLessThanOrEqual(0)
+  await waitForPageReady(page)
+  await expectHealthyScreen(page, '/devices')
 })
 
 test('Inbox with a question waiting: no text under 12 px and no sideways scroll', async ({
@@ -166,11 +191,8 @@ test('Inbox with a question waiting: no text under 12 px and no sideways scroll'
       name: 'Prescription with no name I know on it. Whose is it?',
     }),
   ).toBeVisible()
-  await settle(page)
-  expect(await smallText(page, '/inbox?waiting')).toEqual([])
-  const spread = await overflow(page)
-  expect(spread.doc).toBeLessThanOrEqual(0)
-  expect(spread.main).toBeLessThanOrEqual(0)
+  await waitForPageReady(page)
+  await expectHealthyScreen(page, '/inbox?waiting')
 })
 
 test('Search answer (/search?q=policy%20number): page image sits below the value, no text under 12 px, no sideways scroll', async ({
@@ -181,15 +203,19 @@ test('Search answer (/search?q=policy%20number): page image sits below the value
   const image = page.locator('.answer-page-image')
   await expect(value).toBeVisible()
   await expect(image).toBeVisible()
-  await settle(page)
+  await waitForPageReady(page)
   const boxes = await page.evaluate(() => {
     const v = document.querySelector('.answer-value')!.getBoundingClientRect()
     const img = document.querySelector('.answer-page-image')!.getBoundingClientRect()
-    return { valueBottom: v.bottom, imageTop: img.top }
+    return {
+      valueBottom: v.bottom,
+      valueHeight: v.height,
+      imageTop: img.top,
+      imageHeight: img.height,
+    }
   })
+  expect(boxes.valueHeight).toBeGreaterThan(0)
+  expect(boxes.imageHeight).toBeGreaterThan(0)
   expect(boxes.imageTop).toBeGreaterThanOrEqual(boxes.valueBottom - 0.5)
-  expect(await smallText(page, '/search?q=policy%20number')).toEqual([])
-  const spread = await overflow(page)
-  expect(spread.doc).toBeLessThanOrEqual(0)
-  expect(spread.main).toBeLessThanOrEqual(0)
+  await expectHealthyScreen(page, '/search?q=policy%20number')
 })
