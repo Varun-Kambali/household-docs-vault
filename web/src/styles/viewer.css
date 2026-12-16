@@ -281,10 +281,6 @@
 
 /* The card details sheet: password step matching sign-in, and revealed values in mono tabular figures. */
 
-.viewer .card-secret-sheet {
-  max-width: var(--dialog-width);
-}
-
 .viewer .card-secret-form {
   display: grid;
   gap: var(--space-3);
