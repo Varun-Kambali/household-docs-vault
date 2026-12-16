@@ -135,6 +135,12 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
           signal: controller.signal,
         })
         if (gone.current) return false
+        if (document.visibilityState === 'hidden') {
+          // The answer came back while the page was put away: never show it behind the app
+          // switcher. The person asks again when they come back.
+          setStatusNote(REVEAL_TEXT.hiddenStatus)
+          return false
+        }
         stopRevealTimers()
         const expiresAt = Date.now() + REVEAL_MS
         hasSecretRef.current = true

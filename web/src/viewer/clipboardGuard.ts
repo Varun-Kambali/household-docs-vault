@@ -1,12 +1,14 @@
-// One shared clipboard-clear timer per tab so closing the sheet or navigating to another page
-// cannot orphan a copied card number or CVV on the clipboard.
+// One shared clipboard-clear timer per tab so closing the sheet or moving to another screen in
+// Arca cannot orphan a copied card number or CVV on the clipboard. A reload or a closed tab
+// within the 30 s drops the timer.
 //
 // Arca never calls navigator.clipboard.readText() to compare before clearing: readText asks for
 // permission on Chromium and shows a Paste button on Safari. When a timed writeText('') is
 // refused outside a user gesture (as Safari does on iPhone), Arca listens with capture for
-// pointerup, touchend, click and keydown (a touch's pointerdown gives no user activation under
-// the HTML standard, whereas pointerup, touchend, click and keydown do) and keeps the listeners
-// until a write succeeds.
+// pointerup, touchend, click and keydown and keeps the listeners until a write succeeds. A
+// touch's pointerdown gives no user activation under the HTML standard; a touch's pointerup and
+// touchend do, and so do most key presses (not Escape). Writes that the browser still refuses
+// leave the listeners in place for the next gesture.
 
 type ClearState = {
   timer: ReturnType<typeof setTimeout> | null

@@ -40,6 +40,20 @@ function setVisibility(state: DocumentVisibilityState): void {
   })
 }
 
+// act() flushes every update before it returns, so a hide sent through it would pass even
+// without flushSync. This sends the event bare and lets the test read the DOM straight after.
+function hideOutsideAct(): void {
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  const was = env.IS_REACT_ACT_ENVIRONMENT
+  env.IS_REACT_ACT_ENVIRONMENT = false
+  try {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  } finally {
+    env.IS_REACT_ACT_ENVIRONMENT = was
+  }
+}
+
 beforeEach(() => {
   vi.stubGlobal('navigator', {
     ...window.navigator,
@@ -177,11 +191,15 @@ describe('the card reveal sheet', () => {
       await Promise.resolve()
     })
 
-    // Fire hidden right after the response resolves; flushSync clears the DOM inside the event.
-    setVisibility('hidden')
+    // Fire hidden right after the response resolves, outside act(): the values must leave the DOM
+    // inside the event itself (flushSync), before an app-switcher snapshot can be taken.
+    expect(screen.getByText('4111 1111 1111 1111')).toBeInTheDocument()
+    hideOutsideAct()
     expect(screen.queryByText('4111 1111 1111 1111')).not.toBeInTheDocument()
-    expect(passwordField()).toHaveFocus()
+    expect(document.body.innerHTML).not.toContain('4111')
     expect(screen.getByRole('status')).toHaveTextContent('Card details hidden.')
+    await act(async () => {})
+    expect(passwordField()).toHaveFocus()
 
     // Also clears on pagehide (bfcache).
     setVisibility('visible')
@@ -197,6 +215,30 @@ describe('the card reveal sheet', () => {
     })
     expect(screen.queryByText('4111 1111 1111 1111')).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Card details hidden.')
+  })
+
+  test('an answer that arrives while the page is hidden is never shown', async () => {
+    const user = userEvent.setup()
+    let resolveSecret!: (reply: { body: typeof CARD_SECRET }) => void
+    const pendingSecret = new Promise<{ body: typeof CARD_SECRET }>((r) => {
+      resolveSecret = r
+    })
+    stubApi((call) => (call.path === '/v1/documents/doc-card/secret' ? pendingSecret : undefined))
+
+    render(<Harness />)
+    await user.type(passwordField(), MASTER)
+    await user.click(screen.getByRole('button', { name: 'Show' }))
+    setVisibility('hidden')
+    await act(async () => {
+      resolveSecret({ body: CARD_SECRET })
+      await Promise.resolve()
+    })
+
+    expect(screen.queryByText('4111 1111 1111 1111')).not.toBeInTheDocument()
+    expect(document.body.innerHTML).not.toContain('4111')
+    expect(screen.getByRole('status')).toHaveTextContent('Card details hidden.')
+    setVisibility('visible')
+    expect(passwordField()).toHaveValue('')
   })
 
   test('arms the 30 s clipboard clear even when unmounted before writeText resolves', async () => {
@@ -263,6 +305,9 @@ describe('the card reveal sheet', () => {
     await user.click(screen.getByRole('button', { name: 'Copy card number' }))
     expect(written).toEqual(['4111111111111111'])
     expect(screen.getByRole('status')).toHaveTextContent(COPIED_TEXT)
+    // The note changing must not pull focus back to the values group (effects flushed first).
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByRole('button', { name: 'Copy card number' })).toHaveFocus()
 
     await act(() => vi.advanceTimersByTimeAsync(10_000))
     await user.click(screen.getByRole('button', { name: 'Copy expiry' }))

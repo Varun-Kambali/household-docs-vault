@@ -35,14 +35,17 @@ export function RevealSheet({
   const inputId = useId()
   const problemId = useId()
 
+  // Keyed on whether the hidden note is showing, not on the note itself: a Copy changes the note,
+  // and focus must stay on the Copy button the person just pressed.
+  const hiddenNote = reveal.statusNote === REVEAL_TEXT.hiddenStatus
   useEffect(() => {
     if (!open) return
     if (reveal.secret !== null) {
       valuesGroup.current?.focus()
-    } else if (reveal.statusNote === REVEAL_TEXT.hiddenStatus) {
+    } else if (hiddenNote) {
       field.current?.focus()
     }
-  }, [open, reveal.secret, reveal.statusNote])
+  }, [open, reveal.secret, hiddenNote])
 
   function handleClose(): void {
     reveal.reset()
