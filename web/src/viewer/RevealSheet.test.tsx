@@ -239,6 +239,7 @@ describe('the card reveal sheet', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Card details hidden.')
     setVisibility('visible')
     expect(passwordField()).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Show' })).toBeEnabled()
   })
 
   test('arms the 30 s clipboard clear even when unmounted before writeText resolves', async () => {
