@@ -744,4 +744,32 @@ describe('the fixture API', () => {
     expect(mine.reveals).toHaveLength(1)
     expect(mine.reveals[0]!.title).toBe(doc.description)
   })
+
+  test('calendar links are created, fetched as ICS, and cancelled', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/tailnet?to=/`, { redirect: 'manual' })
+    const madeRes = await fetch(`${base}/v1/calendar-links`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'alarm-test' }),
+    })
+    expect(madeRes.status).toBe(200)
+    const made = (await madeRes.json()) as {
+      url: string
+      link: { token_hash: string; kind: string; expires_at: string | null }
+    }
+    expect(made.link.kind).toBe('alarm-test')
+    expect(made.link.expires_at).not.toBeNull()
+    const pathPart = new URL(made.url).pathname
+    const calRes = await fetch(`${base}${pathPart}`)
+    expect(calRes.status).toBe(200)
+    expect(calRes.headers.get('content-type')).toBe('text/calendar; charset=utf-8')
+    expect(await calRes.text()).toContain('SUMMARY:Arca alarm test')
+
+    expect(
+      (await fetch(`${base}/v1/calendar-links/${made.link.token_hash}`, { method: 'DELETE' }))
+        .status,
+    ).toBe(204)
+    expect((await fetch(`${base}${pathPart}`)).status).toBe(404)
+  })
 })

@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from household_vault.access.gate import COOKIE, MAC_DEVICE, SIGN_IN
+from household_vault.access.links import CalendarLink, LinkKind
 from household_vault.access.password import PASSWORD_KEY, burn_verify, verify_password
 from household_vault.access.sessions import SESSION_DAYS, Device
 from household_vault.app_state import AppState
@@ -29,6 +30,7 @@ WRONG_PASSWORD = "That is not the household password."
 NO_PASSWORD_YET = "The household password has not been set yet. Set it at the Mac."
 TOO_MANY = "Too many tries. Wait a moment, then try again."
 NO_DEVICE = "That device is not known."
+NO_LINK = "That calendar link is not known."
 _NAME_MAX = 60
 
 __all__ = ["NO_PASSWORD_YET", "SIGN_IN", "TOO_MANY", "WRONG_PASSWORD", "add_access_routes"]
@@ -40,6 +42,26 @@ class RevealOut(BaseModel):
     at: datetime
 
 
+class CalendarLinkOut(BaseModel):
+    """A calendar link on a device. Never holds the raw address or token."""
+
+    token_hash: str
+    kind: LinkKind
+    created_at: datetime
+    expires_at: datetime | None = None
+
+
+class CalendarLinkIn(BaseModel):
+    kind: LinkKind
+
+
+class CalendarLinkCreatedOut(BaseModel):
+    """Returned once when a calendar link is created."""
+
+    url: str
+    link: CalendarLinkOut
+
+
 class DeviceOut(BaseModel):
     """A device as the list shows it. The tailnet login is never part of it."""
 
@@ -49,6 +71,7 @@ class DeviceOut(BaseModel):
     last_used: datetime
     this_device: bool
     reveals: list[RevealOut] = []
+    calendar_links: list[CalendarLinkOut] = []
 
 
 class SessionOut(BaseModel):
@@ -84,7 +107,21 @@ def _detail(status: int, message: str, **headers: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"detail": message}, headers=headers)
 
 
-def _out(device: Device, this: str, reveals: Sequence[RevealEntry] = ()) -> DeviceOut:
+def _link_out(link: CalendarLink) -> CalendarLinkOut:
+    return CalendarLinkOut(
+        token_hash=link.token_hash,
+        kind=link.kind,
+        created_at=link.created_at,
+        expires_at=link.expires_at,
+    )
+
+
+def _out(
+    device: Device,
+    this: str,
+    reveals: Sequence[RevealEntry] = (),
+    links: Sequence[CalendarLink] = (),
+) -> DeviceOut:
     return DeviceOut(
         id=device.id,
         name=device.name,
@@ -92,7 +129,12 @@ def _out(device: Device, this: str, reveals: Sequence[RevealEntry] = ()) -> Devi
         last_used=device.last_used_at,
         this_device=device.id == this,
         reveals=[RevealOut(document_id=r.document_id, title=r.title, at=r.at) for r in reveals],
+        calendar_links=[_link_out(lnk) for lnk in links],
     )
+
+
+def _request_host(request: Request) -> str:
+    return (request.headers.get("host") or request.url.netloc).strip()
 
 
 def from_the_mac(request: Request) -> bool:
@@ -166,7 +208,13 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
     def devices(request: Request) -> list[DeviceOut]:
         this = here(request)
         return [
-            _out(d, this, state.store.reveals_for_device(d.id)) for d in state.sessions.devices()
+            _out(
+                d,
+                this,
+                state.store.reveals_for_device(d.id),
+                state.links.of_device(d.id),
+            )
+            for d in state.sessions.devices()
         ]
 
     @app.patch("/v1/devices/{device_id}", response_model=DeviceOut)
@@ -175,13 +223,47 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
             renamed = state.sessions.rename(device_id, body.name)
         except KeyError:
             return _detail(404, NO_DEVICE)
-        return _out(renamed, here(request), state.store.reveals_for_device(device_id))
+        return _out(
+            renamed,
+            here(request),
+            state.store.reveals_for_device(device_id),
+            state.links.of_device(device_id),
+        )
 
     @app.delete("/v1/devices/{device_id}", status_code=204)
     def end_device(device_id: str) -> Response:
         if all(d.id != device_id for d in state.sessions.devices()):
             return _detail(404, NO_DEVICE)
         state.sessions.end_device(device_id)
+        return Response(status_code=204)
+
+    @app.post("/v1/calendar-links", response_model=CalendarLinkCreatedOut)
+    def make_calendar_link(
+        body: CalendarLinkIn, request: Request
+    ) -> Response | CalendarLinkCreatedOut:
+        kind = getattr(request.state, "kind", None)
+        login = getattr(request.state, "login", None)
+        if kind == "mac":
+            device_id = MAC_DEVICE
+            link_login: str | None = None
+            host = state.tailnet_host or _request_host(request)
+        elif kind == "tailnet" and isinstance(login, str) and login:
+            device_id = here(request)
+            if not device_id:
+                return _detail(401, SIGN_IN)
+            link_login = login
+            host = _request_host(request)
+        else:
+            return _detail(401, SIGN_IN)
+        raw = state.links.make(device_id, link_login, body.kind)
+        created = state.links.find(raw, link_login)
+        assert created is not None
+        return CalendarLinkCreatedOut(url=f"https://{host}/cal/{raw}.ics", link=_link_out(created))
+
+    @app.delete("/v1/calendar-links/{token_hash}", status_code=204)
+    def cancel_calendar_link(token_hash: str) -> Response:
+        if not state.links.cancel(token_hash):
+            return _detail(404, NO_LINK)
         return Response(status_code=204)
 
     @app.get("/v1/serve-check", response_model=ServeCheckOut)

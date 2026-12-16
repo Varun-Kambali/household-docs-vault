@@ -8,6 +8,7 @@ const PHONE = {
   platform: 'android',
   last_used: '2026-12-09T09:00:00Z',
   reveals: [],
+  calendar_links: [],
 }
 
 export async function signedInWithTwoDevices(page: Page): Promise<void> {

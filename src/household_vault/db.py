@@ -24,7 +24,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 ItemState = Literal[
     "queued",
@@ -216,6 +216,19 @@ create table reveal_log (
 create index reveal_log_by_device on reveal_log (device_id, id);
 """
 
+# Schema 7: private calendar subscription links per device.
+_SCHEMA_7 = """
+create table calendar_links (
+    token_hash text primary key,
+    device_id text not null,
+    login text,
+    kind text not null check (kind in ('feed', 'alarm-test')),
+    created_at text not null,
+    revoked_at text
+);
+create index calendar_links_by_device on calendar_links (device_id, created_at);
+"""
+
 log = logging.getLogger(__name__)
 
 
@@ -248,6 +261,7 @@ def migrate(conn: sqlite3.Connection) -> int:
                 + _SCHEMA_4
                 + _SCHEMA_5
                 + _SCHEMA_6
+                + _SCHEMA_7
                 + version_row
                 + "commit;"
             )
@@ -273,6 +287,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 5:
         _upgrade_5_to_6(conn)
         version = 6
+    if version == 6:
+        _upgrade_6_to_7(conn)
+        version = 7
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     return version
@@ -329,6 +346,16 @@ def _upgrade_5_to_6(conn: sqlite3.Connection) -> None:
             if statement.strip():
                 conn.execute(statement)
         conn.execute("update meta set value = '6' where key = 'schema_version'")
+
+
+def _upgrade_6_to_7(conn: sqlite3.Connection) -> None:
+    """Add the calendar_links table, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_7.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '7' where key = 'schema_version'")
 
 
 class StateChanged(Exception):

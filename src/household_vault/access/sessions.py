@@ -134,6 +134,7 @@ class SessionStore:
 
     def end(self, raw_id: str) -> None:
         s = self._store
+        now = self._clock()
         with s.transaction():
             r = s.conn.execute(
                 "select device_id from sessions where id_hash = ?", (_hash(raw_id),)
@@ -145,18 +146,38 @@ class SessionStore:
                     " (select 1 from sessions where device_id = devices.id)",
                     (r["device_id"],),
                 )
+                remaining = s.conn.execute(
+                    "select 1 from sessions where device_id = ? limit 1", (r["device_id"],)
+                ).fetchone()
+                if remaining is None:
+                    s.conn.execute(
+                        "update calendar_links set revoked_at = ?"
+                        " where device_id = ? and revoked_at is null",
+                        (_text(now), r["device_id"]),
+                    )
 
     def end_device(self, device_id: str) -> None:
         s = self._store
+        now = self._clock()
         with s.transaction():
             s.conn.execute("delete from sessions where device_id = ?", (device_id,))
             s.conn.execute("delete from devices where id = ?", (device_id,))
+            s.conn.execute(
+                "update calendar_links set revoked_at = ?"
+                " where device_id = ? and revoked_at is null",
+                (_text(now), device_id),
+            )
 
     def end_all(self) -> None:
         s = self._store
+        now = self._clock()
         with s.transaction():
             s.conn.execute("delete from sessions")
             s.conn.execute("delete from devices")
+            s.conn.execute(
+                "update calendar_links set revoked_at = ? where revoked_at is null",
+                (_text(now),),
+            )
 
     def devices(self) -> list[Device]:
         """The devices with a live session, most recently used first."""

@@ -15,6 +15,7 @@ const THIS: DeviceOut = {
   last_used: '2026-12-07T09:00:00Z',
   this_device: true,
   reveals: [],
+  calendar_links: [],
 }
 const OTHER: DeviceOut = {
   id: 'd-other',
@@ -23,6 +24,7 @@ const OTHER: DeviceOut = {
   last_used: '2026-12-01T09:00:00Z',
   this_device: false,
   reveals: [],
+  calendar_links: [],
 }
 
 function serve(kind: 'mac' | 'tailnet', devices: DeviceOut[]) {
@@ -114,6 +116,7 @@ describe('the signed-in devices list', () => {
       last_used: '2026-12-07T10:00:00Z',
       this_device: true,
       reveals: [],
+      calendar_links: [],
     }
     serve('mac', [mac, OTHER])
     render(<Devices />)
@@ -288,5 +291,116 @@ describe('the signed-in devices list', () => {
     expect(items).toHaveLength(2)
     expect(items[0]).toHaveTextContent(/^Card - Axis Bank ending 4242, /)
     expect(items[1]).toHaveTextContent(/^Card - Deccan Trust Bank ending 1111, /)
+  })
+
+  test('Make a calendar link shows the link once, with Copy, and lists it with Cancel', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const madeUrl = 'https://arca.example.ts.net/cal/synthetic-token-1.ics'
+    const madeLink = {
+      token_hash: 'a'.repeat(64),
+      kind: 'feed' as const,
+      created_at: '2026-12-07T12:00:00Z',
+      expires_at: null,
+    }
+    let current = [
+      { ...THIS, calendar_links: [] as (typeof madeLink)[] },
+      { ...OTHER, calendar_links: [] as (typeof madeLink)[] },
+    ]
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices') return { body: current }
+      if (call.method === 'POST' && call.path === '/v1/calendar-links') {
+        current = current.map((d) => (d.id === THIS.id ? { ...d, calendar_links: [madeLink] } : d))
+        return { body: { url: madeUrl, link: madeLink } }
+      }
+      if (call.method === 'DELETE' && call.path === `/v1/calendar-links/${madeLink.token_hash}`) {
+        current = current.map((d) => (d.id === THIS.id ? { ...d, calendar_links: [] } : d))
+        return { status: 204 }
+      }
+      return undefined
+    })
+
+    render(<Devices />)
+    const thisRow = (await screen.findByText('Android phone')).closest('li') as HTMLElement
+    const otherRow = screen.getByText('iPhone').closest('li') as HTMLElement
+
+    // Only This device has the two link-making buttons.
+    expect(within(otherRow).queryByRole('button', { name: 'Make a calendar link' })).toBeNull()
+    expect(within(otherRow).queryByRole('button', { name: 'Make an alarm test link' })).toBeNull()
+    const makeCal = within(thisRow).getByRole('button', { name: 'Make a calendar link' })
+    const makeAlarm = within(thisRow).getByRole('button', { name: 'Make an alarm test link' })
+    expect(makeCal).toHaveClass('button')
+    expect(makeAlarm).toHaveClass('button')
+    expect(makeCal).not.toHaveClass('button-primary')
+    expect(makeAlarm).not.toHaveClass('button-primary')
+
+    await user.click(makeCal)
+    expect(await within(thisRow).findByText(madeUrl)).toBeVisible()
+    expect(
+      within(thisRow).getByText(
+        "This address is shown once. Anyone on this phone's Tailscale login with it can read your reminders.",
+      ),
+    ).toBeVisible()
+
+    const copyButton = within(thisRow).getByRole('button', { name: 'Copy' })
+    await user.click(copyButton)
+    expect(writeText).toHaveBeenCalledWith(madeUrl)
+
+    const linksList = within(thisRow).getByRole('list', { name: 'Calendar links on Android phone' })
+    const linkItems = within(linksList).getAllByRole('listitem')
+    expect(linkItems).toHaveLength(1)
+    expect(linkItems[0]).toHaveTextContent(/Calendar link/)
+    const cancel = within(linkItems[0]!).getByRole('button', { name: 'Cancel' })
+    expect(cancel).toHaveClass('button', 'button-danger')
+
+    await user.click(cancel)
+    await waitFor(() =>
+      expect(
+        within(thisRow).queryByRole('list', { name: 'Calendar links on Android phone' }),
+      ).toBeNull(),
+    )
+    expect(within(thisRow).queryByText(madeUrl)).toBeNull()
+  })
+
+  test('Make an alarm test link shows expiry and reports copy failure cleanly', async () => {
+    const user = userEvent.setup()
+    const writeText = vi
+      .fn<(text: string) => Promise<void>>()
+      .mockRejectedValue(new Error('denied'))
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText },
+    })
+    const alarmUrl = 'https://arca.example.ts.net/cal/synthetic-alarm-1.ics'
+    const alarmLink = {
+      token_hash: 'b'.repeat(64),
+      kind: 'alarm-test' as const,
+      created_at: '2026-12-07T12:00:00Z',
+      expires_at: '2026-12-07T14:00:00Z',
+    }
+    const postedBodies: unknown[] = []
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices') return { body: [THIS, OTHER] }
+      if (call.method === 'POST' && call.path === '/v1/calendar-links') {
+        postedBodies.push(call.body)
+        return { body: { url: alarmUrl, link: alarmLink } }
+      }
+      return undefined
+    })
+
+    render(<Devices />)
+    const thisRow = (await screen.findByText('Android phone')).closest('li') as HTMLElement
+    await user.click(within(thisRow).getByRole('button', { name: 'Make an alarm test link' }))
+
+    expect(postedBodies).toEqual([{ kind: 'alarm-test' }])
+    expect(await within(thisRow).findByText(alarmUrl)).toBeVisible()
+    const linksList = within(thisRow).getByRole('list', { name: 'Calendar links on Android phone' })
+    expect(linksList).toHaveTextContent(/Alarm test link/)
+    expect(linksList).toHaveTextContent(/expires/)
+
+    await user.click(within(thisRow).getByRole('button', { name: 'Copy' }))
+    expect(await within(thisRow).findByRole('alert')).toHaveTextContent(
+      'Could not copy. Select the address above instead.',
+    )
   })
 })

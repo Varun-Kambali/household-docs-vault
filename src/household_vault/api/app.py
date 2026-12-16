@@ -37,6 +37,7 @@ from household_vault.access.gate import MAC_DEVICE, SignInGate
 from household_vault.actions import AnswerError, PartlyAnswered, item_doc_type
 from household_vault.activity import ActivityEntry, Step
 from household_vault.api.access import TOO_MANY, add_access_routes, from_the_mac
+from household_vault.api.calendar import add_calendar_routes
 from household_vault.api.models import (
     ActivityDayOut,
     ActivityDaysOut,
@@ -556,6 +557,7 @@ def create_app(
 
     # Registered on the app itself, so every route shows in `app.routes` for the card-photo check.
     add_access_routes(app, state)
+    add_calendar_routes(app, state)
     add_paper_routes(app, state)
     add_search_routes(app, state)
     add_reminder_routes(app, state)

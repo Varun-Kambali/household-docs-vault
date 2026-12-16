@@ -1,6 +1,23 @@
 // Generated from the API by web/scripts/generate-types.ts. Do not edit by hand:
 // change the API, then run `npm run types` in web/.
 export interface paths {
+  '/cal/{token}.ics': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Calendar Feed */
+    get: operations['calendar_feed_cal__token__ics_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/healthz': {
     parameters: {
       query?: never
@@ -47,6 +64,40 @@ export interface paths {
     put?: never
     post?: never
     delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/calendar-links': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Make Calendar Link */
+    post: operations['make_calendar_link_v1_calendar_links_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/calendar-links/{token_hash}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Cancel Calendar Link */
+    delete: operations['cancel_calendar_link_v1_calendar_links__token_hash__delete']
     options?: never
     head?: never
     patch?: never
@@ -906,6 +957,43 @@ export interface components {
       | 'property'
       | 'rent'
       | 'utilities'
+    /**
+     * CalendarLinkCreatedOut
+     * @description Returned once when a calendar link is created.
+     */
+    CalendarLinkCreatedOut: {
+      link: components['schemas']['CalendarLinkOut']
+      /** Url */
+      url: string
+    }
+    /** CalendarLinkIn */
+    CalendarLinkIn: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'feed' | 'alarm-test'
+    }
+    /**
+     * CalendarLinkOut
+     * @description A calendar link on a device. Never holds the raw address or token.
+     */
+    CalendarLinkOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Expires At */
+      expires_at?: string | null
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'feed' | 'alarm-test'
+      /** Token Hash */
+      token_hash: string
+    }
     /** CardOut */
     CardOut: {
       /** Document Id */
@@ -959,6 +1047,11 @@ export interface components {
      * @description A device as the list shows it. The tailnet login is never part of it.
      */
     DeviceOut: {
+      /**
+       * Calendar Links
+       * @default []
+       */
+      calendar_links: components['schemas']['CalendarLinkOut'][]
       /** Id */
       id: string
       /**
@@ -1737,6 +1830,37 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
+  calendar_feed_cal__token__ics_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        token: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   healthz_healthz_get: {
     parameters: {
       query?: never
@@ -1810,6 +1934,68 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ActivityDaysOut']
         }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  make_calendar_link_v1_calendar_links_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CalendarLinkIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CalendarLinkCreatedOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  cancel_calendar_link_v1_calendar_links__token_hash__delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        token_hash: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       /** @description Validation Error */
       422: {

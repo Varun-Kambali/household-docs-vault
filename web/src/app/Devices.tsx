@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
-import type { DeviceOut } from '../api/types.ts'
+import type { CalendarLinkCreatedOut, CalendarLinkOut, DeviceOut } from '../api/types.ts'
 import { Dialog } from '../common/Dialog.tsx'
 import { formatDate } from '../common/format.ts'
 import { formatWhen } from '../inbox/steps.ts'
@@ -36,6 +36,7 @@ function deviceIcon(platform: string): IconName {
 }
 
 type Phase = { name: 'loading' } | { name: 'error'; text: string } | { name: 'ready' }
+type CreatedLink = { deviceId: string; url: string; link: CalendarLinkOut }
 
 export function Devices() {
   const { signOut } = useSession()
@@ -44,6 +45,11 @@ export function Devices() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [leaving, setLeaving] = useState<DeviceOut | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [making, setMaking] = useState<'feed' | 'alarm-test' | null>(null)
+  const [cancelling, setCancelling] = useState<string | null>(null)
+  const [created, setCreated] = useState<CreatedLink | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState<string | null>(null)
   const back = useRef<string | null>(null)
 
   useEffect(() => {
@@ -80,6 +86,65 @@ export function Devices() {
       setLeaving(null)
     } catch (error) {
       setProblem((error as Error).message)
+    }
+  }
+
+  async function makeLink(deviceId: string, kind: 'feed' | 'alarm-test'): Promise<void> {
+    setProblem(null)
+    setMaking(kind)
+    setCopied(false)
+    setCopyError(null)
+    try {
+      const made = await api<CalendarLinkCreatedOut>('/v1/calendar-links', {
+        method: 'POST',
+        body: JSON.stringify({ kind }),
+      })
+      setCreated({ deviceId, url: made.url, link: made.link })
+      setDevices((list) =>
+        list.map((d) =>
+          d.id === deviceId
+            ? { ...d, calendar_links: [made.link, ...(d.calendar_links ?? [])] }
+            : d,
+        ),
+      )
+    } catch (error) {
+      setProblem((error as Error).message)
+    } finally {
+      setMaking(null)
+    }
+  }
+
+  async function cancelLink(deviceId: string, tokenHash: string): Promise<void> {
+    setProblem(null)
+    setCancelling(tokenHash)
+    try {
+      await api<void>(`/v1/calendar-links/${encodeURIComponent(tokenHash)}`, { method: 'DELETE' })
+      setDevices((list) =>
+        list.map((d) =>
+          d.id === deviceId
+            ? {
+                ...d,
+                calendar_links: (d.calendar_links ?? []).filter((l) => l.token_hash !== tokenHash),
+              }
+            : d,
+        ),
+      )
+      setCreated((current) => (current?.link.token_hash === tokenHash ? null : current))
+    } catch (error) {
+      setProblem((error as Error).message)
+    } finally {
+      setCancelling(null)
+    }
+  }
+
+  async function copyUrl(url: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+      setCopyError(null)
+    } catch {
+      setCopied(false)
+      setCopyError('Could not copy. Select the address above instead.')
     }
   }
 
@@ -132,20 +197,107 @@ export function Devices() {
                         )}
                       </div>
                       <div className="device-meta">{lastUsedWords(device.last_used)}</div>
-                      {(device.reveals ?? []).length > 0 && (
-                        <ul
-                          className="device-reveals"
-                          aria-label={`Card reveals on ${device.name}`}
-                        >
-                          {(device.reveals ?? []).map((rev, index) => (
-                            <li
-                              key={`${rev.document_id}-${rev.at}-${index}`}
-                              className="device-reveal"
+                      {((device.reveals ?? []).length > 0 ||
+                        (device.calendar_links ?? []).length > 0) && (
+                        <div className="device-lists">
+                          {(device.reveals ?? []).length > 0 && (
+                            <ul
+                              className="device-reveals"
+                              aria-label={`Card reveals on ${device.name}`}
                             >
-                              {rev.title}, <time dateTime={rev.at}>{formatWhen(rev.at)}</time>
-                            </li>
-                          ))}
-                        </ul>
+                              {(device.reveals ?? []).map((rev, index) => (
+                                <li
+                                  key={`${rev.document_id}-${rev.at}-${index}`}
+                                  className="device-reveal"
+                                >
+                                  {rev.title}, <time dateTime={rev.at}>{formatWhen(rev.at)}</time>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {(device.calendar_links ?? []).length > 0 && (
+                            <ul
+                              className="device-links"
+                              aria-label={`Calendar links on ${device.name}`}
+                            >
+                              {(device.calendar_links ?? []).map((link) => (
+                                <li key={link.token_hash} className="device-link">
+                                  <span className="device-link-info">
+                                    {link.kind === 'alarm-test'
+                                      ? 'Alarm test link'
+                                      : 'Calendar link'}
+                                    , made{' '}
+                                    <time dateTime={link.created_at}>
+                                      {formatWhen(link.created_at)}
+                                    </time>
+                                    {link.expires_at != null && (
+                                      <>
+                                        , expires{' '}
+                                        <time dateTime={link.expires_at}>
+                                          {formatWhen(link.expires_at)}
+                                        </time>
+                                      </>
+                                    )}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="button button-danger"
+                                    disabled={cancelling === link.token_hash}
+                                    onClick={() => void cancelLink(device.id, link.token_hash)}
+                                  >
+                                    Cancel
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+                      {device.this_device && (
+                        <div className="device-calendar">
+                          {created !== null && created.deviceId === device.id && (
+                            <div className="device-link-once">
+                              <div className="device-link-address-row">
+                                <code className="device-link-url">{created.url}</code>
+                                <button
+                                  type="button"
+                                  className="button"
+                                  onClick={() => void copyUrl(created.url)}
+                                >
+                                  Copy
+                                </button>
+                              </div>
+                              {copied && <output className="device-link-copied">Copied</output>}
+                              {copyError !== null && (
+                                <p className="device-problem" role="alert">
+                                  {copyError}
+                                </p>
+                              )}
+                              <p className="device-link-note">
+                                This address is shown once. Anyone on this phone&apos;s Tailscale
+                                login with it can read your reminders.
+                              </p>
+                            </div>
+                          )}
+                          <div className="device-link-actions">
+                            <button
+                              type="button"
+                              className="button"
+                              disabled={making !== null}
+                              onClick={() => void makeLink(device.id, 'feed')}
+                            >
+                              Make a calendar link
+                            </button>
+                            <button
+                              type="button"
+                              className="button"
+                              disabled={making !== null}
+                              onClick={() => void makeLink(device.id, 'alarm-test')}
+                            >
+                              Make an alarm test link
+                            </button>
+                          </div>
+                        </div>
                       )}
                     </div>
                     <div className="device-actions">
