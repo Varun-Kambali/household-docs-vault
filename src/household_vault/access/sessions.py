@@ -193,8 +193,13 @@ class SessionStore:
 
     def rename(self, device_id: str, name: str) -> Device:
         s = self._store
-        with s.lock:
+        with s.transaction():
             s.conn.execute("update devices set name = ? where id = ?", (name, device_id))
+            s.conn.execute(
+                "update calendar_links set device_name = ?"
+                " where device_id = ? and revoked_at is null",
+                (name, device_id),
+            )
             r = s.conn.execute("select * from devices where id = ?", (device_id,)).fetchone()
         if r is None:
             raise KeyError(device_id)

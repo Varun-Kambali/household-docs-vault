@@ -25,4 +25,5 @@ export async function signedInWithTwoDevices(page: Page): Promise<void> {
       ],
     }),
   )
+  await page.route('**/v1/calendar-links/earlier', (route) => route.fulfill({ json: [] }))
 }

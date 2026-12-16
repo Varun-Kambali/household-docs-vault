@@ -1055,8 +1055,8 @@ _ROUTES_WITHOUT_BYTES = {
     ("GET", "/v1/devices"), ("PATCH", "/v1/devices/{device_id}"),
     ("DELETE", "/v1/devices/{device_id}"), ("GET", "/v1/serve-check"),
     ("POST", "/v1/papers"), ("GET", "/v1/papers"), ("GET", "/v1/papers/recent"),
-    ("POST", "/v1/calendar-links"), ("DELETE", "/v1/calendar-links/{token_hash}"),
-    ("GET", "/cal/{token}.ics"),
+    ("POST", "/v1/calendar-links"), ("GET", "/v1/calendar-links/earlier"),
+    ("DELETE", "/v1/calendar-links/{token_hash}"), ("GET", "/cal/{token}.ics"),
 }  # fmt: skip
 _FRAMEWORK_PATHS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 _FILER_ENTRIES = {

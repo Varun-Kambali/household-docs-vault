@@ -31,6 +31,7 @@ NO_PASSWORD_YET = "The household password has not been set yet. Set it at the Ma
 TOO_MANY = "Too many tries. Wait a moment, then try again."
 NO_DEVICE = "That device is not known."
 NO_LINK = "That calendar link is not known."
+NO_LINK_ON_MAC = "Make a calendar link on the phone that will use it."
 _NAME_MAX = 60
 
 __all__ = ["NO_PASSWORD_YET", "SIGN_IN", "TOO_MANY", "WRONG_PASSWORD", "add_access_routes"]
@@ -49,6 +50,12 @@ class CalendarLinkOut(BaseModel):
     kind: LinkKind
     created_at: datetime
     expires_at: datetime | None = None
+
+
+class EarlierLinkOut(CalendarLinkOut):
+    """An active calendar link whose device session has ended by expiry."""
+
+    device_name: str
 
 
 class CalendarLinkIn(BaseModel):
@@ -239,26 +246,41 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
 
     @app.post("/v1/calendar-links", response_model=CalendarLinkCreatedOut)
     def make_calendar_link(
-        body: CalendarLinkIn, request: Request
+        body: CalendarLinkIn, request: Request, response: Response
     ) -> Response | CalendarLinkCreatedOut:
         kind = getattr(request.state, "kind", None)
         login = getattr(request.state, "login", None)
         if kind == "mac":
-            device_id = MAC_DEVICE
-            link_login: str | None = None
-            host = state.tailnet_host or _request_host(request)
-        elif kind == "tailnet" and isinstance(login, str) and login:
-            device_id = here(request)
-            if not device_id:
-                return _detail(401, SIGN_IN)
-            link_login = login
-            host = _request_host(request)
-        else:
+            return _detail(409, NO_LINK_ON_MAC)
+        if kind != "tailnet" or not isinstance(login, str) or not login:
             return _detail(401, SIGN_IN)
-        raw = state.links.make(device_id, link_login, body.kind)
-        created = state.links.find(raw, link_login)
-        assert created is not None
-        return CalendarLinkCreatedOut(url=f"https://{host}/cal/{raw}.ics", link=_link_out(created))
+        device_id = here(request)
+        device = next((d for d in state.sessions.devices() if d.id == device_id), None)
+        if not device_id or device is None:
+            return _detail(401, SIGN_IN)
+        try:
+            raw, created = state.links.make(device_id, login, body.kind, device.name)
+        except LookupError:
+            return _detail(401, SIGN_IN)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+        return CalendarLinkCreatedOut(
+            url=f"https://{_request_host(request)}/cal/{raw}.ics",
+            link=_link_out(created),
+        )
+
+    @app.get("/v1/calendar-links/earlier", response_model=list[EarlierLinkOut])
+    def earlier_calendar_links() -> list[EarlierLinkOut]:
+        return [
+            EarlierLinkOut(
+                token_hash=lnk.token_hash,
+                kind=lnk.kind,
+                created_at=lnk.created_at,
+                expires_at=lnk.expires_at,
+                device_name=lnk.device_name,
+            )
+            for lnk in state.links.earlier()
+        ]
 
     @app.delete("/v1/calendar-links/{token_hash}", status_code=204)
     def cancel_calendar_link(token_hash: str) -> Response:

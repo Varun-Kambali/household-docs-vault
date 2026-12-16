@@ -98,8 +98,38 @@
   color: var(--color-text-muted);
 }
 
+.devices .devices-status {
+  display: block;
+  min-height: var(--space-5);
+  margin-block-start: var(--space-2);
+  color: var(--color-done-ink);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  font-weight: var(--weight-strong);
+}
+
 .devices .devices-sheet {
+  margin-block-start: var(--space-3);
+}
+
+.devices .devices-earlier {
   margin-block-start: var(--space-5);
+}
+
+.devices .devices-earlier-lead {
+  padding: var(--space-3) var(--space-4) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+.devices .device-earlier-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
 }
 
 .devices .device {
@@ -215,17 +245,23 @@
   overflow-wrap: anywhere;
 }
 
-.devices .device-link-copied {
-  color: var(--color-done-ink);
+.devices .device-link-ring {
+  color: var(--color-text);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
   font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
 }
 
 .devices .device-link-note {
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
+}
+
+.devices .button[aria-disabled='true'] {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
 }
 
 .devices .device-actions {

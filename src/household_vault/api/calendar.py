@@ -7,24 +7,28 @@ set by `SignInGate`. Every failure answers 404 with one fixed body.
 
 from __future__ import annotations
 
+import json
+
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse
 
 from household_vault.app_state import AppState
 from household_vault.reminders.feed import alarm_test_ics, empty_feed_ics
 
+_NOT_FOUND_BODY = json.dumps({"detail": "Not found."}).encode()
 
-def _not_found() -> JSONResponse:
-    return JSONResponse(
+
+def _not_found(head: bool) -> Response:
+    return Response(
         status_code=404,
-        content={"detail": "Not found."},
-        headers={"Cache-Control": "no-store"},
+        content=b"" if head else _NOT_FOUND_BODY,
+        media_type="application/json",
+        headers={"Cache-Control": "no-store", "Content-Length": str(len(_NOT_FOUND_BODY))},
     )
 
 
 def add_calendar_routes(app: FastAPI, state: AppState) -> None:
-    @app.get("/cal/{token}.ics")
-    def calendar_feed(token: str, request: Request) -> Response:
+    def serve(token: str, request: Request) -> Response:
+        head = request.method == "HEAD"
         kind = getattr(request.state, "kind", None)
         login = getattr(request.state, "login", None)
         if kind == "mac":
@@ -32,17 +36,26 @@ def add_calendar_routes(app: FastAPI, state: AppState) -> None:
         elif kind == "tailnet" and isinstance(login, str) and login:
             caller_login = login
         else:
-            return _not_found()
+            return _not_found(head)
         link = state.links.find(token, caller_login)
         if link is None:
-            return _not_found()
+            return _not_found(head)
         body = (
-            alarm_test_ics(link.created_at, uid=link.token_hash)
+            alarm_test_ics(link.created_at, token_hash=link.token_hash)
             if link.kind == "alarm-test"
             else empty_feed_ics()
         )
+        encoded = body.encode("utf-8")
         return Response(
-            content=body,
+            content=b"" if head else encoded,
             media_type="text/calendar; charset=utf-8",
-            headers={"Cache-Control": "no-store"},
+            headers={"Cache-Control": "no-store", "Content-Length": str(len(encoded))},
         )
+
+    @app.get("/cal/{token}.ics")
+    def calendar_feed(token: str, request: Request) -> Response:
+        return serve(token, request)
+
+    @app.head("/cal/{token}.ics")
+    def calendar_feed_head(token: str, request: Request) -> Response:
+        return serve(token, request)

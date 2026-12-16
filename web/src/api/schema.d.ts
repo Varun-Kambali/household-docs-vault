@@ -14,7 +14,8 @@ export interface paths {
     post?: never
     delete?: never
     options?: never
-    head?: never
+    /** Calendar Feed Head */
+    head: operations['calendar_feed_head_cal__token__ics_head']
     patch?: never
     trace?: never
   }
@@ -80,6 +81,23 @@ export interface paths {
     put?: never
     /** Make Calendar Link */
     post: operations['make_calendar_link_v1_calendar_links_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/calendar-links/earlier': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Earlier Calendar Links */
+    get: operations['earlier_calendar_links_v1_calendar_links_earlier_get']
+    put?: never
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -1187,6 +1205,28 @@ export interface components {
       /** Rel Path */
       rel_path: string
     }
+    /**
+     * EarlierLinkOut
+     * @description An active calendar link whose device session has ended by expiry.
+     */
+    EarlierLinkOut: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Device Name */
+      device_name: string
+      /** Expires At */
+      expires_at?: string | null
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'feed' | 'alarm-test'
+      /** Token Hash */
+      token_hash: string
+    }
     /** FieldLine */
     FieldLine: {
       /** Lines */
@@ -1861,6 +1901,37 @@ export interface operations {
       }
     }
   }
+  calendar_feed_head_cal__token__ics_head: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        token: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   healthz_healthz_get: {
     parameters: {
       query?: never
@@ -1975,6 +2046,26 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  earlier_calendar_links_v1_calendar_links_earlier_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['EarlierLinkOut'][]
         }
       }
     }

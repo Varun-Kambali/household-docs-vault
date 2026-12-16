@@ -764,12 +764,32 @@ describe('the fixture API', () => {
     const calRes = await fetch(`${base}${pathPart}`)
     expect(calRes.status).toBe(200)
     expect(calRes.headers.get('content-type')).toBe('text/calendar; charset=utf-8')
-    expect(await calRes.text()).toContain('SUMMARY:Arca alarm test')
+    const ics = await calRes.text()
+    expect(ics).toContain('X-WR-CALNAME:Arca alarm test')
+    expect(ics).toContain('SUMMARY:Arca alarm test')
 
     expect(
       (await fetch(`${base}/v1/calendar-links/${made.link.token_hash}`, { method: 'DELETE' }))
         .status,
     ).toBe(204)
     expect((await fetch(`${base}${pathPart}`)).status).toBe(404)
+
+    await fetch(`${base}/__scenario/deviceslinks?to=/devices`, { redirect: 'manual' })
+    const earlier = (await (await fetch(`${base}/v1/calendar-links/earlier`)).json()) as {
+      device_name: string
+    }[]
+    expect(earlier).toHaveLength(1)
+    expect(earlier[0]?.device_name).toBe('Old phone')
+
+    await fetch(`${base}/__scenario/mac?to=/devices`, { redirect: 'manual' })
+    expect(
+      (
+        await fetch(`${base}/v1/calendar-links`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'feed' }),
+        })
+      ).status,
+    ).toBe(409)
   })
 })

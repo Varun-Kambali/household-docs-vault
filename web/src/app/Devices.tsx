@@ -5,15 +5,22 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
-import type { CalendarLinkCreatedOut, CalendarLinkOut, DeviceOut } from '../api/types.ts'
+import type {
+  CalendarLinkCreatedOut,
+  CalendarLinkOut,
+  DeviceOut,
+  EarlierLinkOut,
+} from '../api/types.ts'
 import { Dialog } from '../common/Dialog.tsx'
 import { formatDate } from '../common/format.ts'
-import { formatWhen } from '../inbox/steps.ts'
+import { formatClock, formatWhen } from '../inbox/steps.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { Region } from './Region.tsx'
 import { useSession } from './useSession.ts'
 
 const DAY_MS = 86_400_000
+// An alarm-test event starts at +30 minutes with a -15 minute VALARM, so it rings 15 minutes after creation.
+const ALARM_RING_OFFSET_MS = 15 * 60_000
 
 function localDay(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
@@ -35,27 +42,65 @@ function deviceIcon(platform: string): IconName {
   return platform === 'android' || platform === 'iphone' || platform === 'ios' ? 'phone' : 'monitor'
 }
 
+function ringIsoOf(createdAt: string): string | null {
+  const ms = Date.parse(createdAt)
+  return Number.isNaN(ms) ? null : new Date(ms + ALARM_RING_OFFSET_MS).toISOString()
+}
+
+function cancelButtonLabel(link: Pick<CalendarLinkOut, 'kind' | 'created_at'>): string {
+  const when = formatWhen(link.created_at)
+  return link.kind === 'alarm-test'
+    ? `Cancel alarm test link made ${when}`
+    : `Cancel calendar link made ${when}`
+}
+
 type Phase = { name: 'loading' } | { name: 'error'; text: string } | { name: 'ready' }
 type CreatedLink = { deviceId: string; url: string; link: CalendarLinkOut }
+type CancelTarget = {
+  tokenHash: string
+  deviceName: string
+  fromEarlier: boolean
+  deviceId?: string
+}
 
 export function Devices() {
   const { signOut } = useSession()
   const [phase, setPhase] = useState<Phase>({ name: 'loading' })
   const [devices, setDevices] = useState<DeviceOut[]>([])
+  const [earlier, setEarlier] = useState<EarlierLinkOut[]>([])
   const [renaming, setRenaming] = useState<string | null>(null)
   const [leaving, setLeaving] = useState<DeviceOut | null>(null)
+  const [cancellingTarget, setCancellingTarget] = useState<CancelTarget | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [making, setMaking] = useState<'feed' | 'alarm-test' | null>(null)
   const [cancelling, setCancelling] = useState<string | null>(null)
   const [created, setCreated] = useState<CreatedLink | null>(null)
-  const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState<string | null>(null)
+  const [statusNote, setStatusNote] = useState('')
+  const [cancelFocus, setCancelFocus] = useState<{
+    seq: number
+    target: 'make' | 'earlier'
+  } | null>(null)
   const back = useRef<string | null>(null)
+  const handledCancelSeq = useRef(0)
+  const addressBlockRef = useRef<HTMLDivElement>(null)
+  const makeCalButtonRef = useRef<HTMLButtonElement>(null)
+  const earlierHeadingRef = useRef<HTMLHeadingElement>(null)
+  const devicesHeadingRef = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
-    api<DeviceOut[]>('/v1/devices', { signal: controller.signal })
-      .then((list) => {
+    const devicesReq = api<DeviceOut[]>('/v1/devices', { signal: controller.signal })
+    const earlierReq = api<EarlierLinkOut[]>('/v1/calendar-links/earlier', {
+      signal: controller.signal,
+    }).catch((error: unknown) => {
+      if (!isAbort(error)) setProblem((error as Error).message)
+      return null
+    })
+    devicesReq
+      .then(async (list) => {
+        const oldLinks = await earlierReq
+        if (oldLinks !== null) setEarlier(oldLinks)
         setDevices(list)
         setPhase({ name: 'ready' })
       })
@@ -74,6 +119,23 @@ export function Devices() {
     }
   }, [renaming])
 
+  // Move focus to the once-only address block when a link is newly made.
+  useEffect(() => {
+    if (created !== null) addressBlockRef.current?.focus()
+  }, [created])
+
+  // Move focus cleanly when a Cancel removes a focused link row (after Dialog cleanup if open).
+  useEffect(() => {
+    if (cancellingTarget !== null || cancelFocus === null) return
+    if (handledCancelSeq.current === cancelFocus.seq) return
+    handledCancelSeq.current = cancelFocus.seq
+    if (cancelFocus.target === 'earlier') {
+      ;(earlierHeadingRef.current ?? makeCalButtonRef.current ?? devicesHeadingRef.current)?.focus()
+    } else {
+      ;(makeCalButtonRef.current ?? devicesHeadingRef.current)?.focus()
+    }
+  }, [cancellingTarget, cancelFocus])
+
   async function endIt(device: DeviceOut): Promise<void> {
     setProblem(null)
     try {
@@ -90,9 +152,9 @@ export function Devices() {
   }
 
   async function makeLink(deviceId: string, kind: 'feed' | 'alarm-test'): Promise<void> {
+    if (making !== null) return
     setProblem(null)
     setMaking(kind)
-    setCopied(false)
     setCopyError(null)
     try {
       const made = await api<CalendarLinkCreatedOut>('/v1/calendar-links', {
@@ -107,6 +169,7 @@ export function Devices() {
             : d,
         ),
       )
+      setStatusNote('Calendar link made.')
     } catch (error) {
       setProblem((error as Error).message)
     } finally {
@@ -114,22 +177,36 @@ export function Devices() {
     }
   }
 
-  async function cancelLink(deviceId: string, tokenHash: string): Promise<void> {
+  async function performCancel(target: CancelTarget): Promise<void> {
     setProblem(null)
-    setCancelling(tokenHash)
+    setCancelling(target.tokenHash)
     try {
-      await api<void>(`/v1/calendar-links/${encodeURIComponent(tokenHash)}`, { method: 'DELETE' })
-      setDevices((list) =>
-        list.map((d) =>
-          d.id === deviceId
-            ? {
-                ...d,
-                calendar_links: (d.calendar_links ?? []).filter((l) => l.token_hash !== tokenHash),
-              }
-            : d,
-        ),
-      )
-      setCreated((current) => (current?.link.token_hash === tokenHash ? null : current))
+      await api<void>(`/v1/calendar-links/${encodeURIComponent(target.tokenHash)}`, {
+        method: 'DELETE',
+      })
+      setCancelFocus((prev) => ({
+        seq: (prev?.seq ?? 0) + 1,
+        target: target.fromEarlier ? 'earlier' : 'make',
+      }))
+      if (target.fromEarlier) {
+        setEarlier((list) => list.filter((l) => l.token_hash !== target.tokenHash))
+      } else {
+        setDevices((list) =>
+          list.map((d) =>
+            d.id === target.deviceId
+              ? {
+                  ...d,
+                  calendar_links: (d.calendar_links ?? []).filter(
+                    (l) => l.token_hash !== target.tokenHash,
+                  ),
+                }
+              : d,
+          ),
+        )
+        setCreated((current) => (current?.link.token_hash === target.tokenHash ? null : current))
+      }
+      setCancellingTarget(null)
+      setStatusNote('Link cancelled.')
     } catch (error) {
       setProblem((error as Error).message)
     } finally {
@@ -140,13 +217,17 @@ export function Devices() {
   async function copyUrl(url: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(url)
-      setCopied(true)
       setCopyError(null)
+      setStatusNote('Copied')
     } catch {
-      setCopied(false)
       setCopyError('Could not copy. Select the address above instead.')
     }
   }
+
+  const createdRingIso =
+    created !== null && created.link.kind === 'alarm-test'
+      ? ringIsoOf(created.link.created_at)
+      : null
 
   return (
     <div className="devices">
@@ -154,6 +235,9 @@ export function Devices() {
       <p className="devices-lead">
         A phone stays signed in for 30 days. Sign one out and it needs the household password again.
       </p>
+      <output className="devices-status" aria-live="polite">
+        {statusNote}
+      </output>
       <Region
         state={phase.name === 'ready' ? (devices.length === 0 ? 'empty' : 'full') : phase.name}
         empty="No phone is signed in."
@@ -165,7 +249,9 @@ export function Devices() {
             <span className="group-tile" aria-hidden="true">
               <Icon name="phone" />
             </span>
-            <h2 id="devices-sheet-title">Signed-in devices</h2>
+            <h2 id="devices-sheet-title" ref={devicesHeadingRef} tabIndex={-1}>
+              Signed-in devices
+            </h2>
             <span className="group-count">{devices.length}</span>
           </div>
           <ul className="group-rows device-list">
@@ -220,35 +306,58 @@ export function Devices() {
                               className="device-links"
                               aria-label={`Calendar links on ${device.name}`}
                             >
-                              {(device.calendar_links ?? []).map((link) => (
-                                <li key={link.token_hash} className="device-link">
-                                  <span className="device-link-info">
-                                    {link.kind === 'alarm-test'
-                                      ? 'Alarm test link'
-                                      : 'Calendar link'}
-                                    , made{' '}
-                                    <time dateTime={link.created_at}>
-                                      {formatWhen(link.created_at)}
-                                    </time>
-                                    {link.expires_at != null && (
-                                      <>
-                                        , expires{' '}
-                                        <time dateTime={link.expires_at}>
-                                          {formatWhen(link.expires_at)}
-                                        </time>
-                                      </>
-                                    )}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    className="button button-danger"
-                                    disabled={cancelling === link.token_hash}
-                                    onClick={() => void cancelLink(device.id, link.token_hash)}
-                                  >
-                                    Cancel
-                                  </button>
-                                </li>
-                              ))}
+                              {(device.calendar_links ?? []).map((link) => {
+                                const ringIso =
+                                  link.kind === 'alarm-test' ? ringIsoOf(link.created_at) : null
+                                return (
+                                  <li key={link.token_hash} className="device-link">
+                                    <span className="device-link-info">
+                                      {link.kind === 'alarm-test'
+                                        ? 'Alarm test link'
+                                        : 'Calendar link'}
+                                      , made{' '}
+                                      <time dateTime={link.created_at}>
+                                        {formatWhen(link.created_at)}
+                                      </time>
+                                      {ringIso !== null && (
+                                        <>
+                                          , rings at{' '}
+                                          <time dateTime={ringIso}>{formatClock(ringIso)}</time>
+                                        </>
+                                      )}
+                                      {link.expires_at != null && (
+                                        <>
+                                          , expires{' '}
+                                          <time dateTime={link.expires_at}>
+                                            {formatWhen(link.expires_at)}
+                                          </time>
+                                        </>
+                                      )}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="button button-danger"
+                                      aria-label={cancelButtonLabel(link)}
+                                      disabled={cancelling === link.token_hash}
+                                      onClick={() => {
+                                        const target: CancelTarget = {
+                                          tokenHash: link.token_hash,
+                                          deviceName: device.name,
+                                          fromEarlier: false,
+                                          deviceId: device.id,
+                                        }
+                                        if (device.this_device) void performCancel(target)
+                                        else {
+                                          setProblem(null)
+                                          setCancellingTarget(target)
+                                        }
+                                      }}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </li>
+                                )
+                              })}
                             </ul>
                           )}
                         </div>
@@ -256,7 +365,12 @@ export function Devices() {
                       {device.this_device && (
                         <div className="device-calendar">
                           {created !== null && created.deviceId === device.id && (
-                            <div className="device-link-once">
+                            <div
+                              ref={addressBlockRef}
+                              tabIndex={-1}
+                              aria-label="New calendar address"
+                              className="device-link-once"
+                            >
                               <div className="device-link-address-row">
                                 <code className="device-link-url">{created.url}</code>
                                 <button
@@ -267,23 +381,32 @@ export function Devices() {
                                   Copy
                                 </button>
                               </div>
-                              {copied && <output className="device-link-copied">Copied</output>}
                               {copyError !== null && (
                                 <p className="device-problem" role="alert">
                                   {copyError}
                                 </p>
                               )}
+                              {createdRingIso !== null && (
+                                <p className="device-link-ring">
+                                  Rings at{' '}
+                                  <time dateTime={createdRingIso}>
+                                    {formatClock(createdRingIso)}
+                                  </time>
+                                  . Subscribe within 15 minutes, or make a new link.
+                                </p>
+                              )}
                               <p className="device-link-note">
-                                This address is shown once. Anyone on this phone&apos;s Tailscale
-                                login with it can read your reminders.
+                                Shown once. Anyone who has this address and your Tailscale login can
+                                read your reminders.
                               </p>
                             </div>
                           )}
                           <div className="device-link-actions">
                             <button
+                              ref={makeCalButtonRef}
                               type="button"
                               className="button"
-                              disabled={making !== null}
+                              aria-disabled={making !== null ? 'true' : undefined}
                               onClick={() => void makeLink(device.id, 'feed')}
                             >
                               Make a calendar link
@@ -291,7 +414,7 @@ export function Devices() {
                             <button
                               type="button"
                               className="button"
-                              disabled={making !== null}
+                              aria-disabled={making !== null ? 'true' : undefined}
                               onClick={() => void makeLink(device.id, 'alarm-test')}
                             >
                               Make an alarm test link
@@ -333,12 +456,69 @@ export function Devices() {
             ))}
           </ul>
         </section>
-        {problem !== null && leaving === null && (
-          <p className="region-error" role="alert">
-            {problem}
-          </p>
-        )}
       </Region>
+      {phase.name === 'ready' && earlier.length > 0 && (
+        <section className="group devices-earlier" aria-labelledby="devices-earlier-title">
+          <div className="group-head">
+            <span className="group-tile" aria-hidden="true">
+              <Icon name="clock" />
+            </span>
+            <h2 id="devices-earlier-title" ref={earlierHeadingRef} tabIndex={-1}>
+              Calendar links from earlier sign-ins
+            </h2>
+            <span className="group-count">{earlier.length}</span>
+          </div>
+          <p className="devices-earlier-lead">
+            These calendars still update. Cancel one to stop it.
+          </p>
+          <ul className="group-rows device-list">
+            {earlier.map((link) => {
+              const ringIso = link.kind === 'alarm-test' ? ringIsoOf(link.created_at) : null
+              return (
+                <li key={link.token_hash} className="device-earlier-row">
+                  <span className="device-link-info">
+                    {link.kind === 'alarm-test' ? 'Alarm test link' : 'Calendar link'} for{' '}
+                    {link.device_name}, made{' '}
+                    <time dateTime={link.created_at}>{formatWhen(link.created_at)}</time>
+                    {ringIso !== null && (
+                      <>
+                        , rings at <time dateTime={ringIso}>{formatClock(ringIso)}</time>
+                      </>
+                    )}
+                    {link.expires_at != null && (
+                      <>
+                        , expires{' '}
+                        <time dateTime={link.expires_at}>{formatWhen(link.expires_at)}</time>
+                      </>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    className="button button-danger"
+                    aria-label={cancelButtonLabel(link)}
+                    disabled={cancelling === link.token_hash}
+                    onClick={() => {
+                      setProblem(null)
+                      setCancellingTarget({
+                        tokenHash: link.token_hash,
+                        deviceName: link.device_name,
+                        fromEarlier: true,
+                      })
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+      {problem !== null && leaving === null && cancellingTarget === null && (
+        <p className="region-error" role="alert">
+          {problem}
+        </p>
+      )}
       <Dialog
         open={leaving !== null}
         title={leaving === null ? '' : `Sign out ${leaving.name}?`}
@@ -365,6 +545,44 @@ export function Devices() {
             onClick={() => setLeaving(null)}
           >
             Keep signed in
+          </button>
+        </div>
+      </Dialog>
+      <Dialog
+        open={cancellingTarget !== null}
+        title={
+          cancellingTarget === null ? '' : `Cancel ${cancellingTarget.deviceName}'s calendar link?`
+        }
+        onClose={() => {
+          setProblem(null)
+          setCancellingTarget(null)
+        }}
+      >
+        <p>Its calendar stops updating. A new link would need subscribing again.</p>
+        {problem !== null && (
+          <p className="region-error" role="alert">
+            {problem}
+          </p>
+        )}
+        <div className="actions">
+          <button
+            type="button"
+            className="button button-danger"
+            disabled={cancelling !== null}
+            onClick={() => cancellingTarget !== null && void performCancel(cancellingTarget)}
+          >
+            Cancel link
+          </button>
+          <button
+            type="button"
+            className="button"
+            data-autofocus=""
+            onClick={() => {
+              setProblem(null)
+              setCancellingTarget(null)
+            }}
+          >
+            Keep it
           </button>
         </div>
       </Dialog>

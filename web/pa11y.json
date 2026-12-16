@@ -1319,6 +1319,58 @@
       ]
     },
     {
+      "url": "http://127.0.0.1:4173/__scenario/deviceslinks?to=%2Fdevices&view=desktop&screen=devices-links",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .device-link to be visible",
+        "wait for element .devices-earlier to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/deviceslinks?to=%2Fdevices&view=phone&screen=devices-links",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .device-link to be visible",
+        "wait for element .devices-earlier to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/tailnet?to=%2Fdevices&view=desktop&screen=devices-link-made",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .device-link-actions button to be visible",
+        "click element .device-link-actions button:first-child",
+        "wait for element .device-link-once to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/tailnet?to=%2Fdevices&view=phone&screen=devices-link-made",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .device-link-actions button to be visible",
+        "click element .device-link-actions button:first-child",
+        "wait for element .device-link-once to be visible"
+      ]
+    },
+    {
       "url": "http://127.0.0.1:4173/__scenario/noserve?to=%2F&view=desktop&screen=serve-warning",
       "viewport": {
         "width": 1440,

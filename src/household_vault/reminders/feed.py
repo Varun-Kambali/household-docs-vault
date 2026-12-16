@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 PRODID = "-//Arca//Household Vault//EN"
+ALARM_TEST_EVENT_LEAD = timedelta(minutes=30)
+ALARM_TEST_ALARM_LEAD = timedelta(minutes=15)
+ALARM_TEST_RING_AFTER = ALARM_TEST_EVENT_LEAD - ALARM_TEST_ALARM_LEAD
 _MAX_OCTETS = 75
 
 
@@ -46,6 +50,12 @@ def _utc_stamp(dt: datetime) -> str:
     return dt.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
 
 
+def alarm_test_uid(token_hash: str) -> str:
+    """Derive a stable VEVENT UID from `token_hash` without putting the DB key in the feed."""
+    digest = hashlib.sha256(f"uid:{token_hash}".encode()).hexdigest()[:16]
+    return f"arca-alarm-test-{digest}@arca"
+
+
 def empty_feed_ics() -> str:
     """A valid empty calendar feed so a phone can subscribe before events are added."""
     return _render_calendar(
@@ -60,13 +70,16 @@ def empty_feed_ics() -> str:
     )
 
 
-def alarm_test_ics(now: datetime, *, uid: str | None = None) -> str:
+def alarm_test_ics(now: datetime, *, token_hash: str | None = None, uid: str | None = None) -> str:
     """A calendar with one alarm-test event 30 minutes after `now` and a 15-minute VALARM."""
     made_utc = now.astimezone(UTC)
-    start = made_utc + timedelta(minutes=30)
+    start = made_utc + ALARM_TEST_EVENT_LEAD
     end = start + timedelta(minutes=15)
-    stamp = uid if uid else _utc_stamp(made_utc)
-    event_uid = f"arca-alarm-test-{stamp}@arca"
+    if token_hash is not None:
+        event_uid = alarm_test_uid(token_hash)
+    else:
+        stamp = uid if uid else _utc_stamp(made_utc)
+        event_uid = f"arca-alarm-test-{stamp}@arca"
     summary = escape_text("Arca alarm test")
     return _render_calendar(
         [
@@ -74,7 +87,7 @@ def alarm_test_ics(now: datetime, *, uid: str | None = None) -> str:
             "VERSION:2.0",
             f"PRODID:{PRODID}",
             "CALSCALE:GREGORIAN",
-            "X-WR-CALNAME:Arca",
+            "X-WR-CALNAME:Arca alarm test",
             "BEGIN:VEVENT",
             f"UID:{event_uid}",
             f"DTSTAMP:{_utc_stamp(made_utc)}",

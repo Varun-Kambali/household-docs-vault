@@ -221,6 +221,7 @@ _SCHEMA_7 = """
 create table calendar_links (
     token_hash text primary key,
     device_id text not null,
+    device_name text not null,
     login text,
     kind text not null check (kind in ('feed', 'alarm-test')),
     created_at text not null,

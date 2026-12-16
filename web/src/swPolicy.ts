@@ -1,13 +1,19 @@
 // What the service worker does with a request. The worker keeps the shell only: the page, the
 // built files, the icons and the manifest. It never touches `/v1` (the API, which holds papers and
-// answers who is signed in) or `/healthz` (the Mac-away check must see the real network), so
-// sw.ts asks this for every request and leaves a 'network' one alone.
+// answers who is signed in), `/cal` (calendar feeds) or `/healthz` (the Mac-away check must see
+// the real network), so sw.ts asks this for every request and leaves a 'network' one alone.
 export type Plan = 'network' | 'shell' | 'asset'
 
 type Request = { url: string; method: string; mode: string; origin: string }
 
 export function isApiPath(pathname: string): boolean {
-  return pathname === '/healthz' || pathname === '/v1' || pathname.startsWith('/v1/')
+  return (
+    pathname === '/healthz' ||
+    pathname === '/v1' ||
+    pathname.startsWith('/v1/') ||
+    pathname === '/cal' ||
+    pathname.startsWith('/cal/')
+  )
 }
 
 // Always asked of the server: a new build has to reach the phone through them.

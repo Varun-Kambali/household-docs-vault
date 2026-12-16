@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { formatClock, formatWhen } from '../inbox/steps.ts'
 import type { DeviceOut } from '../api/types.ts'
 import { stubApi, type Call } from '../test/api.ts'
 import { Devices } from './Devices.tsx'
@@ -32,6 +33,7 @@ function serve(kind: 'mac' | 'tailnet', devices: DeviceOut[]) {
   return stubApi((call: Call) => {
     if (call.path === '/v1/session') return { body: { kind, device: kind === 'mac' ? null : THIS } }
     if (call.method === 'GET' && call.path === '/v1/devices') return { body: list }
+    if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier') return { body: [] }
     if (call.method === 'DELETE' && call.path.startsWith('/v1/devices/')) {
       list = list.filter((d) => `/v1/devices/${d.id}` !== call.path)
       return { status: 204 }
@@ -158,11 +160,12 @@ describe('the signed-in devices list', () => {
   })
 
   test('shows the server sentence when the list cannot be read', async () => {
-    stubApi((call) =>
-      call.path === '/v1/devices'
+    stubApi((call) => {
+      if (call.path === '/v1/calendar-links/earlier') return { body: [] }
+      return call.path === '/v1/devices'
         ? { status: 500, body: { detail: 'This could not be read.' } }
-        : undefined,
-    )
+        : undefined
+    })
     render(<Devices />)
     expect(await screen.findByRole('alert')).toHaveTextContent('This could not be read.')
   })
@@ -185,6 +188,7 @@ describe('the signed-in devices list', () => {
     const user = userEvent.setup()
     stubApi((call) => {
       if (call.path === '/v1/devices' && call.method === 'GET') return { body: [THIS, OTHER] }
+      if (call.path === '/v1/calendar-links/earlier' && call.method === 'GET') return { body: [] }
       if (call.method === 'PATCH')
         return { status: 422, body: { detail: 'a device name is 1 to 60 characters' } }
       return undefined
@@ -212,6 +216,7 @@ describe('the signed-in devices list', () => {
     const user = userEvent.setup()
     stubApi((call) => {
       if (call.path === '/v1/devices' && call.method === 'GET') return { body: [THIS, OTHER] }
+      if (call.path === '/v1/calendar-links/earlier' && call.method === 'GET') return { body: [] }
       if (call.method === 'DELETE')
         return { status: 404, body: { detail: 'That device is not known.' } }
       return undefined
@@ -310,6 +315,7 @@ describe('the signed-in devices list', () => {
     ]
     stubApi((call) => {
       if (call.method === 'GET' && call.path === '/v1/devices') return { body: current }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier') return { body: [] }
       if (call.method === 'POST' && call.path === '/v1/calendar-links') {
         current = current.map((d) => (d.id === THIS.id ? { ...d, calendar_links: [madeLink] } : d))
         return { body: { url: madeUrl, link: madeLink } }
@@ -325,6 +331,10 @@ describe('the signed-in devices list', () => {
     const thisRow = (await screen.findByText('Android phone')).closest('li') as HTMLElement
     const otherRow = screen.getByText('iPhone').closest('li') as HTMLElement
 
+    // One polite status region stays mounted from the start.
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('')
+
     // Only This device has the two link-making buttons.
     expect(within(otherRow).queryByRole('button', { name: 'Make a calendar link' })).toBeNull()
     expect(within(otherRow).queryByRole('button', { name: 'Make an alarm test link' })).toBeNull()
@@ -336,22 +346,28 @@ describe('the signed-in devices list', () => {
     expect(makeAlarm).not.toHaveClass('button-primary')
 
     await user.click(makeCal)
-    expect(await within(thisRow).findByText(madeUrl)).toBeVisible()
+    const addressBlock = await within(thisRow).findByLabelText('New calendar address')
+    expect(addressBlock).toHaveTextContent(madeUrl)
+    expect(addressBlock).toHaveFocus()
+    expect(status).toHaveTextContent('Calendar link made.')
     expect(
       within(thisRow).getByText(
-        "This address is shown once. Anyone on this phone's Tailscale login with it can read your reminders.",
+        'Shown once. Anyone who has this address and your Tailscale login can read your reminders.',
       ),
     ).toBeVisible()
 
     const copyButton = within(thisRow).getByRole('button', { name: 'Copy' })
     await user.click(copyButton)
     expect(writeText).toHaveBeenCalledWith(madeUrl)
+    expect(status).toHaveTextContent('Copied')
 
     const linksList = within(thisRow).getByRole('list', { name: 'Calendar links on Android phone' })
     const linkItems = within(linksList).getAllByRole('listitem')
     expect(linkItems).toHaveLength(1)
     expect(linkItems[0]).toHaveTextContent(/Calendar link/)
-    const cancel = within(linkItems[0]!).getByRole('button', { name: 'Cancel' })
+    const cancel = within(linkItems[0]!).getByRole('button', {
+      name: `Cancel calendar link made ${formatWhen(madeLink.created_at)}`,
+    })
     expect(cancel).toHaveClass('button', 'button-danger')
 
     await user.click(cancel)
@@ -361,9 +377,11 @@ describe('the signed-in devices list', () => {
       ).toBeNull(),
     )
     expect(within(thisRow).queryByText(madeUrl)).toBeNull()
+    expect(makeCal).toHaveFocus()
+    expect(status).toHaveTextContent('Link cancelled.')
   })
 
-  test('Make an alarm test link shows expiry and reports copy failure cleanly', async () => {
+  test('Make an alarm test link shows ring time and reports copy failure cleanly', async () => {
     const user = userEvent.setup()
     const writeText = vi
       .fn<(text: string) => Promise<void>>()
@@ -378,9 +396,11 @@ describe('the signed-in devices list', () => {
       created_at: '2026-12-07T12:00:00Z',
       expires_at: '2026-12-07T14:00:00Z',
     }
+    const ringTime = formatClock('2026-12-07T12:15:00Z')
     const postedBodies: unknown[] = []
     stubApi((call) => {
       if (call.method === 'GET' && call.path === '/v1/devices') return { body: [THIS, OTHER] }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier') return { body: [] }
       if (call.method === 'POST' && call.path === '/v1/calendar-links') {
         postedBodies.push(call.body)
         return { body: { url: alarmUrl, link: alarmLink } }
@@ -393,14 +413,167 @@ describe('the signed-in devices list', () => {
     await user.click(within(thisRow).getByRole('button', { name: 'Make an alarm test link' }))
 
     expect(postedBodies).toEqual([{ kind: 'alarm-test' }])
-    expect(await within(thisRow).findByText(alarmUrl)).toBeVisible()
+    const addressBlock = await within(thisRow).findByLabelText('New calendar address')
+    expect(addressBlock).toHaveTextContent(alarmUrl)
+    expect(addressBlock).toHaveTextContent(
+      `Rings at ${ringTime}. Subscribe within 15 minutes, or make a new link.`,
+    )
     const linksList = within(thisRow).getByRole('list', { name: 'Calendar links on Android phone' })
     expect(linksList).toHaveTextContent(/Alarm test link/)
+    expect(linksList).toHaveTextContent(`rings at ${ringTime}`)
     expect(linksList).toHaveTextContent(/expires/)
+    expect(
+      within(linksList).getByRole('button', {
+        name: `Cancel alarm test link made ${formatWhen(alarmLink.created_at)}`,
+      }),
+    ).toBeVisible()
 
     await user.click(within(thisRow).getByRole('button', { name: 'Copy' }))
     expect(await within(thisRow).findByRole('alert')).toHaveTextContent(
       'Could not copy. Select the address above instead.',
     )
+  })
+
+  test('Make buttons keep focus with aria-disabled while in flight', async () => {
+    const user = userEvent.setup()
+    let resolvePost: ((reply: { body: unknown }) => void) | undefined
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices') return { body: [THIS] }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier') return { body: [] }
+      if (call.method === 'POST' && call.path === '/v1/calendar-links') {
+        return new Promise((resolve) => {
+          resolvePost = resolve
+        })
+      }
+      return undefined
+    })
+
+    render(<Devices />)
+    const makeCal = await screen.findByRole('button', { name: 'Make a calendar link' })
+    await user.click(makeCal)
+    expect(makeCal).toHaveAttribute('aria-disabled', 'true')
+    expect(makeCal).not.toBeDisabled()
+    expect(makeCal).toHaveFocus()
+
+    const link = {
+      token_hash: 'c'.repeat(64),
+      kind: 'feed' as const,
+      created_at: '2026-12-07T12:00:00Z',
+      expires_at: null,
+    }
+    resolvePost!({ body: { url: 'https://arca.example.ts.net/cal/t.ics', link } })
+    expect(await screen.findByLabelText('New calendar address')).toHaveFocus()
+  })
+
+  test('cancelling another device link or an earlier link asks first and returns focus', async () => {
+    const user = userEvent.setup()
+    const otherLink = {
+      token_hash: 'd'.repeat(64),
+      kind: 'feed' as const,
+      created_at: '2026-12-06T09:00:00Z',
+      expires_at: null,
+    }
+    const earlierLinks = [
+      {
+        token_hash: 'e'.repeat(64),
+        kind: 'feed' as const,
+        created_at: '2026-11-01T09:00:00Z',
+        expires_at: null,
+        device_name: 'Old phone',
+      },
+      {
+        token_hash: 'f'.repeat(64),
+        kind: 'alarm-test' as const,
+        created_at: '2026-12-07T11:30:00Z',
+        expires_at: '2026-12-07T13:30:00Z',
+        device_name: 'Backup tablet',
+      },
+    ]
+    let currentDevices = [THIS, { ...OTHER, calendar_links: [otherLink] }]
+    let currentEarlier = [...earlierLinks]
+    const deleted: string[] = []
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices') return { body: currentDevices }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier')
+        return { body: currentEarlier }
+      if (call.method === 'DELETE' && call.path.startsWith('/v1/calendar-links/')) {
+        const hash = call.path.split('/').at(-1)!
+        deleted.push(hash)
+        currentDevices = currentDevices.map((d) => ({
+          ...d,
+          calendar_links: d.calendar_links.filter((l) => l.token_hash !== hash),
+        }))
+        currentEarlier = currentEarlier.filter((l) => l.token_hash !== hash)
+        return { status: 204 }
+      }
+      return undefined
+    })
+
+    render(<Devices />)
+    const otherCancel = await screen.findByRole('button', {
+      name: `Cancel calendar link made ${formatWhen(otherLink.created_at)}`,
+    })
+    await user.click(otherCancel)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading')).toHaveTextContent("Cancel iPhone's calendar link?")
+    expect(
+      within(dialog).getByText(
+        'Its calendar stops updating. A new link would need subscribing again.',
+      ),
+    ).toBeVisible()
+    const keepIt = within(dialog).getByRole('button', { name: 'Keep it' })
+    expect(keepIt).toHaveFocus()
+    await user.click(keepIt)
+    expect(deleted).toEqual([])
+    expect(otherCancel).toHaveFocus()
+
+    await user.click(otherCancel)
+    const dialog2 = await screen.findByRole('dialog')
+    const confirm = within(dialog2).getByRole('button', { name: 'Cancel link' })
+    expect(confirm).toHaveClass('button', 'button-danger')
+    await user.click(confirm)
+    await waitFor(() => expect(deleted).toEqual([otherLink.token_hash]))
+    expect(screen.getByRole('button', { name: 'Make a calendar link' })).toHaveFocus()
+
+    // Earlier section shows both rows with device names and ring time on the alarm test.
+    const earlierHeading = screen.getByRole('heading', {
+      level: 2,
+      name: 'Calendar links from earlier sign-ins',
+    })
+    expect(screen.getByText('These calendars still update. Cancel one to stop it.')).toBeVisible()
+    const earlierSection = earlierHeading.closest('section') as HTMLElement
+    expect(earlierSection).toHaveTextContent(/Calendar link for Old phone, made /)
+    expect(earlierSection).toHaveTextContent(
+      new RegExp(
+        `Alarm test link for Backup tablet, made .*rings at ${formatClock('2026-12-07T11:45:00Z')}`,
+      ),
+    )
+
+    const earlierCancel = within(earlierSection).getByRole('button', {
+      name: `Cancel calendar link made ${formatWhen(earlierLinks[0]!.created_at)}`,
+    })
+    await user.click(earlierCancel)
+    const dialog3 = await screen.findByRole('dialog')
+    expect(within(dialog3).getByRole('heading')).toHaveTextContent(
+      "Cancel Old phone's calendar link?",
+    )
+    await user.click(within(dialog3).getByRole('button', { name: 'Cancel link' }))
+    await waitFor(() =>
+      expect(deleted).toEqual([otherLink.token_hash, earlierLinks[0]!.token_hash]),
+    )
+    expect(earlierHeading).toHaveFocus()
+  })
+
+  test('a failed earlier-links read shows the problem line', async () => {
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices') return { body: [THIS] }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier')
+        return { status: 500, body: { detail: 'Earlier links could not be read.' } }
+      return undefined
+    })
+
+    render(<Devices />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Earlier links could not be read.')
+    expect(screen.getByText('Android phone')).toBeVisible()
   })
 })

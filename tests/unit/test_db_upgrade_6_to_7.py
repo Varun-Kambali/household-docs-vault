@@ -38,6 +38,7 @@ def test_upgrade_from_6_adds_calendar_links(store):
     assert _columns(store.conn, "calendar_links") == [
         ("token_hash", "text", 0, 1),
         ("device_id", "text", 1, 0),
+        ("device_name", "text", 1, 0),
         ("login", "text", 0, 0),
         ("kind", "text", 1, 0),
         ("created_at", "text", 1, 0),
@@ -69,6 +70,7 @@ def test_a_new_database_is_at_version_7_and_has_calendar_links(tmp_path):
     assert [c[0] for c in _columns(conn, "calendar_links")] == [
         "token_hash",
         "device_id",
+        "device_name",
         "login",
         "kind",
         "created_at",
@@ -81,11 +83,13 @@ def test_the_leak_scan_covers_calendar_links(store, tmp_path, vault):
 
     card = "4111 1111 1111 1111"
     store.conn.execute(
-        "insert into calendar_links (token_hash, device_id, login, kind, created_at, revoked_at)"
-        " values (?, ?, ?, ?, ?, null)",
-        ("a" * 64, f"dev-{card}", "a@x", "feed", "2026-12-01T00:00:00+00:00"),
+        "insert into calendar_links"
+        " (token_hash, device_id, device_name, login, kind, created_at, revoked_at)"
+        " values (?, ?, ?, ?, ?, ?, null)",
+        ("a" * 64, f"dev-{card}", f"name-{card}", "a@x", "feed", "2026-12-01T00:00:00+00:00"),
     )
     (tmp_path / "logs").mkdir(exist_ok=True)
     db_path = tmp_path / "db" / "vault.db"
     hits = scan_outputs(vault, db_path, tmp_path / "logs")
     assert any("vault.db:calendar_links.device_id" in h for h in hits), hits
+    assert any("vault.db:calendar_links.device_name" in h for h in hits), hits

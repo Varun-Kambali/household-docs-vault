@@ -54,3 +54,11 @@ Because serve marks every proxied request with `X-Forwarded-*`, a follow-up chan
 **Automated cover:** `tests/unit/test_secret_reveal.py`, `tests/integration/test_reveal_api.py`, `web/src/viewer/RevealSheet.test.tsx`, and `web/e2e/reveal.spec.ts` (Playwright, both presets).
 
 **Real-phone half:** waits until Varun has filed a card of his own; include these steps: copy the number, wait 30 s with Arca in the background, come back, tap once, then paste in another app: nothing is pasted. Then tap Copy once more: the number copies (the tap that cleared must not use up the next Copy).
+
+## 19. Private calendar links and the alarm test
+
+**Automated cover:** `tests/unit/test_calendar_links.py`, `tests/integration/test_calendar_api.py`, `tests/unit/test_db_upgrade_6_to_7.py`, and `web/src/app/Devices.test.tsx`.
+
+**Real-phone half (pending Step 3 on both phones):**
+1. On each phone (Android phone and iPhone), open Signed-in devices and tap "Make a calendar link". Copy the address once and subscribe in the phone's calendar app (ICSx5 on Android; Settings > Calendar > Accounts > Add Account > Other > Add Subscribed Calendar on the iPhone, on the device, not iCloud, Event Alerts on). Confirm it subscribes to an empty calendar named `Arca` (Task 79 populates events later).
+2. On each phone, tap "Make an alarm test link" and subscribe within 15 minutes of making it (before the listed "Rings at" time). Confirm the subscribed calendar is named `Arca alarm test` and record whether each phone rings at the 15-minute `VALARM` and at the event time.

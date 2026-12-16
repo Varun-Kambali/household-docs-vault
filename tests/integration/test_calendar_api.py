@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from vault_synth.household import HOUSEHOLD
 
 from household_vault.access.password import PASSWORD_KEY, hash_password
+from household_vault.api.access import NO_LINK_ON_MAC
 from household_vault.api.app import create_app
 from household_vault.app_state import build_app_state
 from household_vault.reading.engines import Engines
@@ -75,12 +76,21 @@ def _token_from_url(url: str) -> str:
     return parts.path.removeprefix("/cal/").removesuffix(".ics")
 
 
+def _assert_uniform_404(resp, baseline) -> None:
+    assert resp.status_code == 404
+    assert resp.content == baseline.content
+    for header in ("content-type", "content-length", "cache-control"):
+        assert resp.headers[header] == baseline.headers[header]
+
+
 def test_make_calendar_link_and_fetch_feed_without_session_cookie(app, state):
     client = phone(app, "a@x")
     sign_in(client)
 
     made = client.post("/v1/calendar-links", json={"kind": "feed"})
     assert made.status_code == 200
+    assert made.headers["cache-control"] == "no-store"
+    assert made.headers["pragma"] == "no-cache"
     body = made.json()
     assert body["url"].startswith(f"https://{TS}/cal/")
     assert body["url"].endswith(".ics")
@@ -104,8 +114,15 @@ def test_make_calendar_link_and_fetch_feed_without_session_cookie(app, state):
     assert cal.headers["content-type"] == "text/calendar; charset=utf-8"
     assert cal.headers["cache-control"] == "no-store"
     assert "BEGIN:VCALENDAR" in cal.text
-    assert "X-WR-CALNAME:Arca" in cal.text
+    assert "X-WR-CALNAME:Arca\r\n" in cal.text
     assert "END:VCALENDAR" in cal.text
+
+    # HEAD on a live link answers 200 with no body and the same calendar headers.
+    head = bare_tailnet_client(app, "a@x").head(f"/cal/{token}.ics")
+    assert head.status_code == 200
+    assert head.content == b""
+    assert head.headers["content-type"] == "text/calendar; charset=utf-8"
+    assert head.headers["cache-control"] == "no-store"
 
 
 def test_a_cancelled_link_and_an_expired_alarm_test_answer_404(app, clock):
@@ -117,16 +134,24 @@ def test_a_cancelled_link_and_an_expired_alarm_test_answer_404(app, clock):
     feed_token = _token_from_url(feed_body["url"])
     alarm_token = _token_from_url(alarm_body["url"])
 
-    # Alarm test works before expiry and includes one VEVENT with VALARM.
+    # Alarm test works before expiry, names its own calendar, and hides token_hash from UID.
     alarm_cal = bare_tailnet_client(app, "a@x").get(f"/cal/{alarm_token}.ics")
     assert alarm_cal.status_code == 200
+    assert "X-WR-CALNAME:Arca alarm test\r\n" in alarm_cal.text
     assert "SUMMARY:Arca alarm test" in alarm_cal.text
     assert "BEGIN:VALARM" in alarm_cal.text
     assert "TRIGGER:-PT15M" in alarm_cal.text
+    alarm_hash = alarm_body["link"]["token_hash"]
+    expected_uid = hashlib.sha256(f"uid:{alarm_hash}".encode()).hexdigest()[:16]
+    assert f"UID:arca-alarm-test-{expected_uid}@arca" in alarm_cal.text.replace("\r\n ", "")
+    assert alarm_hash not in alarm_cal.text
 
-    # Wrong login, unknown token, cancelled link, and expired alarm test give one fixed 404.
-    wrong_login = bare_tailnet_client(app, "b@x").get(f"/cal/{feed_token}.ics")
     unknown = bare_tailnet_client(app, "a@x").get("/cal/does-not-exist.ics")
+    assert unknown.status_code == 404
+    wrong_login = bare_tailnet_client(app, "b@x").get(f"/cal/{feed_token}.ics")
+    no_login = bare_tailnet_client(app, None).get(f"/cal/{feed_token}.ics")
+    empty_login = bare_tailnet_client(app, "").get(f"/cal/{feed_token}.ics")
+    head_unknown = bare_tailnet_client(app, "a@x").head("/cal/does-not-exist.ics")
 
     assert client.delete(f"/v1/calendar-links/{feed_body['link']['token_hash']}").status_code == 204
     assert client.delete(f"/v1/calendar-links/{feed_body['link']['token_hash']}").status_code == 404
@@ -135,25 +160,33 @@ def test_a_cancelled_link_and_an_expired_alarm_test_answer_404(app, clock):
     clock.advance(2 * 3600)
     expired = bare_tailnet_client(app, "a@x").get(f"/cal/{alarm_token}.ics")
 
-    for resp in (wrong_login, unknown, cancelled, expired):
-        assert resp.status_code == 404
-        assert resp.content == unknown.content
+    for resp in (wrong_login, no_login, empty_login, cancelled, expired):
+        _assert_uniform_404(resp, unknown)
+    assert head_unknown.status_code == 404
+    assert head_unknown.content == b""
+    assert head_unknown.headers["content-type"] == unknown.headers["content-type"]
+    assert head_unknown.headers["cache-control"] == unknown.headers["cache-control"]
 
 
-def test_links_need_the_tailnet(app):
-    """A Mac request to /cal/... works only for its own Mac-made link; tailnet links need
-    the tailnet login, and forwarding headers make a loopback request a tailnet one (R29)."""
+def test_links_need_the_tailnet(app, state):
+    """The Mac does not make links via POST; a Mac request to /cal/... works only for its own
+    Mac-made link; forwarding headers make a loopback request a tailnet one (R29)."""
     phone_client = phone(app, "a@x")
     sign_in(phone_client)
     phone_token = _token_from_url(
         phone_client.post("/v1/calendar-links", json={"kind": "feed"}).json()["url"]
     )
 
-    mac_made = mac(app).post("/v1/calendar-links", json={"kind": "feed"})
-    assert mac_made.status_code == 200
-    mac_url = mac_made.json()["url"]
-    assert mac_url.startswith(f"https://{TS}/cal/")
-    mac_token = _token_from_url(mac_url)
+    # Mac POST answers 409 and creates no row.
+    before = state.store.conn.execute("select count(*) from calendar_links").fetchone()[0]
+    mac_post = mac(app).post("/v1/calendar-links", json={"kind": "feed"})
+    assert mac_post.status_code == 409
+    assert mac_post.json() == {"detail": NO_LINK_ON_MAC}
+    assert mac_post.json() == {"detail": "Make a calendar link on the phone that will use it."}
+    after = state.store.conn.execute("select count(*) from calendar_links").fetchone()[0]
+    assert after == before
+
+    mac_token, _ = state.links.make("mac", None, "feed", "This Mac")
 
     # Mac works ONLY for its own Mac-made link.
     assert mac(app).get(f"/cal/{mac_token}.ics").status_code == 200
@@ -192,24 +225,46 @@ def test_signing_a_device_out_cancels_its_links_through_the_api(app):
     assert bare_tailnet_client(app, "a@x").get(f"/cal/{tok_a}.ics").status_code == 404
 
 
-def test_mac_link_falls_back_to_request_host_when_tailnet_host_is_unknown(
-    settings, tmp_path, clock, dist
-):
-    people = tmp_path / "household.json"
-    people.write_text(HOUSEHOLD.model_dump_json())
-    ready = settings.model_copy(update={"household_path": people, "settle_seconds": 0.0})
-    s = build_app_state(ready, engines=Engines(TruthPages(), TruthModels()), clock=clock)
-    try:
-        assert s.tailnet_host is None
-        app = create_app(s, start_worker=False, web_dist=dist)
-        made = TestClient(app, base_url="http://localhost:8710").post(
-            "/v1/calendar-links", json={"kind": "feed"}
-        )
-        assert made.status_code == 200
-        assert made.json()["url"].startswith("https://localhost:8710/cal/")
-    finally:
-        s.gate.lock()
-        s.store.conn.close()
+def test_expired_session_moves_link_to_earlier_endpoint_and_keeps_it_live(app, state, clock):
+    client = phone(app, "a@x")
+    sign_in(client)
+    (dev,) = client.get("/v1/devices").json()
+    assert client.patch(f"/v1/devices/{dev['id']}", json={"name": "Rohan phone"}).status_code == 200
+
+    made = client.post("/v1/calendar-links", json={"kind": "feed"}).json()
+    token = _token_from_url(made["url"])
+    assert client.get("/v1/calendar-links/earlier").json() == []
+
+    # 31 days later: session expired, phone signs in again; old link stays live under earlier.
+    clock.advance(31 * 86400)
+    again = phone(app, "a@x")
+    sign_in(again)
+    assert bare_tailnet_client(app, "a@x").get(f"/cal/{token}.ics").status_code == 200
+    for d in again.get("/v1/devices").json():
+        assert d["calendar_links"] == []
+
+    earlier = again.get("/v1/calendar-links/earlier").json()
+    assert len(earlier) == 1
+    assert earlier[0]["token_hash"] == made["link"]["token_hash"]
+    assert earlier[0]["device_name"] == "Rohan phone"
+
+    # Mac can also list and cancel earlier links.
+    assert mac(app).get("/v1/calendar-links/earlier").json() == earlier
+    assert mac(app).delete(f"/v1/calendar-links/{earlier[0]['token_hash']}").status_code == 204
+    assert bare_tailnet_client(app, "a@x").get(f"/cal/{token}.ics").status_code == 404
+    assert again.get("/v1/calendar-links/earlier").json() == []
+
+
+def test_making_a_link_after_another_device_signed_this_one_out_answers_401(app, state):
+    a = phone(app, "a@x")
+    sign_in(a)
+    (dev,) = a.get("/v1/devices").json()
+    state.sessions.end_device(dev["id"])
+    # Also simulate a race where the gate checked before sign-out: calling make directly fails.
+    with pytest.raises(LookupError):
+        state.links.make(dev["id"], "a@x", "feed", "Android phone")
+    assert a.post("/v1/calendar-links", json={"kind": "feed"}).status_code == 401
+    assert state.store.conn.execute("select count(*) from calendar_links").fetchone()[0] == 0
 
 
 def test_nothing_secret_in_logs_for_calendar_links(app, state, caplog):
