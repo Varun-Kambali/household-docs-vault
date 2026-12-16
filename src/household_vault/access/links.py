@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal, cast
 
 from household_vault.db import Store
+from household_vault.reminders.feed import ALARM_TEST_RING_AFTER
 
 LinkKind = Literal["feed", "alarm-test"]
 ALARM_TEST_TTL = timedelta(hours=2)
@@ -37,6 +38,10 @@ class CalendarLink:
     @property
     def expires_at(self) -> datetime | None:
         return self.created_at + ALARM_TEST_TTL if self.kind == "alarm-test" else None
+
+    @property
+    def rings_at(self) -> datetime | None:
+        return self.created_at + ALARM_TEST_RING_AFTER if self.kind == "alarm-test" else None
 
 
 def _hash(raw_token: str) -> str:

@@ -1009,6 +1009,8 @@ export interface components {
        * @enum {string}
        */
       kind: 'feed' | 'alarm-test'
+      /** Rings At */
+      rings_at?: string | null
       /** Token Hash */
       token_hash: string
     }
@@ -1224,6 +1226,8 @@ export interface components {
        * @enum {string}
        */
       kind: 'feed' | 'alarm-test'
+      /** Rings At */
+      rings_at?: string | null
       /** Token Hash */
       token_hash: string
     }

@@ -8,6 +8,8 @@ import pytest
 from household_vault.access.links import ALARM_TEST_TTL, CalendarLinks
 from household_vault.access.sessions import SessionStore
 from household_vault.reminders.feed import (
+    ALARM_TEST_ALARM_LEAD,
+    ALARM_TEST_EVENT_LENGTH,
     ALARM_TEST_RING_AFTER,
     alarm_test_ics,
     empty_feed_ics,
@@ -33,7 +35,9 @@ def test_tokens_are_stored_hashed_and_bound_to_the_login(store, clock):
     assert raw != raw_other
     assert made.device_id == sess.device_id
     assert made.device_name == "Android phone"
+    assert made.rings_at is None
     assert made_other.kind == "alarm-test"
+    assert made_other.rings_at == made_other.created_at + ALARM_TEST_RING_AFTER
 
     rows = store.conn.execute("select * from calendar_links").fetchall()
     assert len(rows) == 2
@@ -170,6 +174,32 @@ def test_links_outlive_session_expiry_and_appear_in_earlier(store, clock):
     assert links.earlier() == []
 
 
+def test_rename_updates_active_links_only_and_missing_device_leaves_earlier_unchanged(store, clock):
+    sessions = SessionStore(store, clock)
+    links = CalendarLinks(store, clock)
+    _, sess = sessions.create("a@x", ANDROID)
+    raw_active, active = links.make(sess.device_id, "a@x", "feed", "Android phone")
+    _, revoked = links.make(sess.device_id, "a@x", "feed", "Android phone")
+    links.cancel(revoked.token_hash)
+
+    sessions.rename(sess.device_id, "Rohan phone")
+    assert [lnk.device_name for lnk in links.of_device(sess.device_id)] == ["Rohan phone"]
+    revoked_row = store.conn.execute(
+        "select device_name from calendar_links where token_hash = ?", (revoked.token_hash,)
+    ).fetchone()
+    assert revoked_row["device_name"] == "Android phone"
+
+    clock.advance(31 * 86400)
+    sessions.create("a@x", ANDROID)
+    with pytest.raises(KeyError):
+        sessions.rename(sess.device_id, "Stale phone")
+    assert [lnk.device_name for lnk in links.earlier()] == ["Rohan phone"]
+    found = links.find(raw_active, "a@x")
+    assert found is not None
+    assert found.token_hash == active.token_hash
+    assert found.device_name == "Rohan phone"
+
+
 def test_invalid_kind_is_refused(store, clock):
     sessions = SessionStore(store, clock)
     links = CalendarLinks(store, clock)
@@ -185,6 +215,10 @@ def test_alarm_test_has_one_event_with_a_valarm():
     assert "\r\n" in ics
     assert "\n" not in ics.replace("\r\n", "")
     assert ALARM_TEST_RING_AFTER.total_seconds() == 900
+    assert ALARM_TEST_ALARM_LEAD.total_seconds() == 900
+    assert ALARM_TEST_EVENT_LENGTH.total_seconds() == 900
+    with pytest.raises(TypeError):
+        alarm_test_ics(made_at, token_hash=token_hash, uid="legacy")  # type: ignore[call-arg]
 
     lines = _unfold(ics)
     assert lines[0] == "BEGIN:VCALENDAR"

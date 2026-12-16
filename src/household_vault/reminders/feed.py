@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 PRODID = "-//Arca//Household Vault//EN"
 ALARM_TEST_EVENT_LEAD = timedelta(minutes=30)
+ALARM_TEST_EVENT_LENGTH = timedelta(minutes=15)
 ALARM_TEST_ALARM_LEAD = timedelta(minutes=15)
 ALARM_TEST_RING_AFTER = ALARM_TEST_EVENT_LEAD - ALARM_TEST_ALARM_LEAD
 _MAX_OCTETS = 75
@@ -70,16 +71,13 @@ def empty_feed_ics() -> str:
     )
 
 
-def alarm_test_ics(now: datetime, *, token_hash: str | None = None, uid: str | None = None) -> str:
-    """A calendar with one alarm-test event 30 minutes after `now` and a 15-minute VALARM."""
+def alarm_test_ics(now: datetime, *, token_hash: str) -> str:
+    """A calendar with one alarm-test event and a VALARM, using `token_hash` for a stable UID."""
     made_utc = now.astimezone(UTC)
     start = made_utc + ALARM_TEST_EVENT_LEAD
-    end = start + timedelta(minutes=15)
-    if token_hash is not None:
-        event_uid = alarm_test_uid(token_hash)
-    else:
-        stamp = uid if uid else _utc_stamp(made_utc)
-        event_uid = f"arca-alarm-test-{stamp}@arca"
+    end = start + ALARM_TEST_EVENT_LENGTH
+    event_uid = alarm_test_uid(token_hash)
+    alarm_minutes = int(ALARM_TEST_ALARM_LEAD.total_seconds() // 60)
     summary = escape_text("Arca alarm test")
     return _render_calendar(
         [
@@ -96,7 +94,7 @@ def alarm_test_ics(now: datetime, *, token_hash: str | None = None, uid: str | N
             f"SUMMARY:{summary}",
             "BEGIN:VALARM",
             "ACTION:DISPLAY",
-            "TRIGGER:-PT15M",
+            f"TRIGGER:-PT{alarm_minutes}M",
             f"DESCRIPTION:{summary}",
             "END:VALARM",
             "END:VEVENT",

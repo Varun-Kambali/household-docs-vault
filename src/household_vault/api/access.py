@@ -50,6 +50,7 @@ class CalendarLinkOut(BaseModel):
     kind: LinkKind
     created_at: datetime
     expires_at: datetime | None = None
+    rings_at: datetime | None = None
 
 
 class EarlierLinkOut(CalendarLinkOut):
@@ -120,6 +121,7 @@ def _link_out(link: CalendarLink) -> CalendarLinkOut:
         kind=link.kind,
         created_at=link.created_at,
         expires_at=link.expires_at,
+        rings_at=link.rings_at,
     )
 
 
@@ -277,6 +279,7 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
                 kind=lnk.kind,
                 created_at=lnk.created_at,
                 expires_at=lnk.expires_at,
+                rings_at=lnk.rings_at,
                 device_name=lnk.device_name,
             )
             for lnk in state.links.earlier()

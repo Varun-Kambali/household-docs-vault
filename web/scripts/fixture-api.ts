@@ -166,6 +166,7 @@ type FixtureCalendarLink = {
   kind: 'feed' | 'alarm-test'
   created_at: string
   expires_at: string | null
+  rings_at: string | null
 }
 type StoredCalendarLink = FixtureCalendarLink & {
   raw: string
@@ -719,9 +720,11 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const linkKind = asked.kind === 'alarm-test' ? 'alarm-test' : 'feed'
       const raw = `synthetic-cal-token-${++nextLinkSeq}`
       const tokenHash = createHash('sha256').update(raw).digest('hex')
-      const createdAt = NOW_ISO()
+      const nowMs = Date.now()
+      const createdAt = new Date(nowMs).toISOString()
       const expiresAt =
-        linkKind === 'alarm-test' ? new Date(Date.now() + 2 * 3600_000).toISOString() : null
+        linkKind === 'alarm-test' ? new Date(nowMs + 2 * 3600_000).toISOString() : null
+      const ringsAt = linkKind === 'alarm-test' ? new Date(nowMs + 15 * 60_000).toISOString() : null
       const deviceId = 'd-this'
       const deviceName = phones.find((p) => p.id === deviceId)?.name ?? 'Android phone'
       const link: FixtureCalendarLink = {
@@ -729,6 +732,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         kind: linkKind,
         created_at: createdAt,
         expires_at: expiresAt,
+        rings_at: ringsAt,
       }
       calendarLinks.unshift({
         ...link,
@@ -758,11 +762,12 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
             !lnk.revoked &&
             (lnk.expires_at === null || Date.parse(lnk.expires_at) > nowMs),
         )
-        .map(({ token_hash, kind, created_at, expires_at, device_name }) => ({
+        .map(({ token_hash, kind, created_at, expires_at, rings_at, device_name }) => ({
           token_hash,
           kind,
           created_at,
           expires_at,
+          rings_at,
           device_name,
         }))
       json(response, 200, items)
@@ -832,19 +837,23 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         const earlierHash = createHash('sha256').update('synthetic-seed-earlier').digest('hex')
         const feedCreated = new Date(Date.now() - 2 * DAY_MS).toISOString()
         const alarmCreated = NOW_ISO()
-        const alarmExpires = new Date(Date.now() + 2 * 3600_000).toISOString()
+        const alarmCreatedMs = Date.parse(alarmCreated)
+        const alarmExpires = new Date(alarmCreatedMs + 2 * 3600_000).toISOString()
+        const alarmRings = new Date(alarmCreatedMs + 15 * 60_000).toISOString()
         const earlierCreated = new Date(Date.now() - 35 * DAY_MS).toISOString()
         const feedLink: FixtureCalendarLink = {
           token_hash: feedHash,
           kind: 'feed',
           created_at: feedCreated,
           expires_at: null,
+          rings_at: null,
         }
         const alarmLink: FixtureCalendarLink = {
           token_hash: alarmHash,
           kind: 'alarm-test',
           created_at: alarmCreated,
           expires_at: alarmExpires,
+          rings_at: alarmRings,
         }
         phones[0]!.calendar_links = [alarmLink, feedLink]
         calendarLinks = [
@@ -867,6 +876,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
             kind: 'feed',
             created_at: earlierCreated,
             expires_at: null,
+            rings_at: null,
             raw: 'synthetic-seed-earlier',
             device_id: 'd-old',
             device_name: 'Old phone',

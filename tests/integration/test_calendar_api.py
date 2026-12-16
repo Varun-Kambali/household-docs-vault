@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -14,6 +15,7 @@ from household_vault.api.access import NO_LINK_ON_MAC
 from household_vault.api.app import create_app
 from household_vault.app_state import build_app_state
 from household_vault.reading.engines import Engines
+from household_vault.reminders.feed import ALARM_TEST_RING_AFTER
 from tests.conftest import HOUSEHOLD_PASSWORD
 from tests.fakes import TruthModels, TruthPages
 
@@ -96,6 +98,7 @@ def test_make_calendar_link_and_fetch_feed_without_session_cookie(app, state):
     assert body["url"].endswith(".ics")
     assert body["link"]["kind"] == "feed"
     assert body["link"]["expires_at"] is None
+    assert body["link"]["rings_at"] is None
 
     token = _token_from_url(body["url"])
     expected_hash = hashlib.sha256(token.encode()).hexdigest()
@@ -117,12 +120,13 @@ def test_make_calendar_link_and_fetch_feed_without_session_cookie(app, state):
     assert "X-WR-CALNAME:Arca\r\n" in cal.text
     assert "END:VCALENDAR" in cal.text
 
-    # HEAD on a live link answers 200 with no body and the same calendar headers.
+    # HEAD on a live link answers 200 with no body and the same calendar headers and length as GET.
     head = bare_tailnet_client(app, "a@x").head(f"/cal/{token}.ics")
-    assert head.status_code == 200
+    assert head.status_code == cal.status_code == 200
     assert head.content == b""
     assert head.headers["content-type"] == "text/calendar; charset=utf-8"
     assert head.headers["cache-control"] == "no-store"
+    assert head.headers["content-length"] == cal.headers["content-length"]
 
 
 def test_a_cancelled_link_and_an_expired_alarm_test_answer_404(app, clock):
@@ -131,6 +135,11 @@ def test_a_cancelled_link_and_an_expired_alarm_test_answer_404(app, clock):
 
     feed_body = client.post("/v1/calendar-links", json={"kind": "feed"}).json()
     alarm_body = client.post("/v1/calendar-links", json={"kind": "alarm-test"}).json()
+    assert datetime.fromisoformat(alarm_body["link"]["rings_at"]) == (
+        datetime.fromisoformat(alarm_body["link"]["created_at"]) + ALARM_TEST_RING_AFTER
+    )
+    listed = client.get("/v1/devices").json()[0]["calendar_links"]
+    assert alarm_body["link"] in listed
     feed_token = _token_from_url(feed_body["url"])
     alarm_token = _token_from_url(alarm_body["url"])
 
@@ -162,9 +171,10 @@ def test_a_cancelled_link_and_an_expired_alarm_test_answer_404(app, clock):
 
     for resp in (wrong_login, no_login, empty_login, cancelled, expired):
         _assert_uniform_404(resp, unknown)
-    assert head_unknown.status_code == 404
+    assert head_unknown.status_code == unknown.status_code == 404
     assert head_unknown.content == b""
     assert head_unknown.headers["content-type"] == unknown.headers["content-type"]
+    assert head_unknown.headers["content-length"] == unknown.headers["content-length"]
     assert head_unknown.headers["cache-control"] == unknown.headers["cache-control"]
 
 
@@ -232,11 +242,13 @@ def test_expired_session_moves_link_to_earlier_endpoint_and_keeps_it_live(app, s
     assert client.patch(f"/v1/devices/{dev['id']}", json={"name": "Rohan phone"}).status_code == 200
 
     made = client.post("/v1/calendar-links", json={"kind": "feed"}).json()
+    alarm_made = client.post("/v1/calendar-links", json={"kind": "alarm-test"}).json()
     token = _token_from_url(made["url"])
     assert client.get("/v1/calendar-links/earlier").json() == []
 
-    # 31 days later: session expired, phone signs in again; old link stays live under earlier.
+    # 31 days later: session expired, phone signs in again; feed stays live under earlier.
     clock.advance(31 * 86400)
+    assert alarm_made["link"]["rings_at"] is not None
     again = phone(app, "a@x")
     sign_in(again)
     assert bare_tailnet_client(app, "a@x").get(f"/cal/{token}.ics").status_code == 200
@@ -247,6 +259,7 @@ def test_expired_session_moves_link_to_earlier_endpoint_and_keeps_it_live(app, s
     assert len(earlier) == 1
     assert earlier[0]["token_hash"] == made["link"]["token_hash"]
     assert earlier[0]["device_name"] == "Rohan phone"
+    assert earlier[0]["rings_at"] is None
 
     # Mac can also list and cancel earlier links.
     assert mac(app).get("/v1/calendar-links/earlier").json() == earlier

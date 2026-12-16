@@ -346,7 +346,7 @@ describe('the signed-in devices list', () => {
     expect(makeAlarm).not.toHaveClass('button-primary')
 
     await user.click(makeCal)
-    const addressBlock = await within(thisRow).findByLabelText('New calendar address')
+    const addressBlock = await within(thisRow).findByRole('group', { name: 'New calendar address' })
     expect(addressBlock).toHaveTextContent(madeUrl)
     expect(addressBlock).toHaveFocus()
     expect(status).toHaveTextContent('Calendar link made.')
@@ -395,6 +395,7 @@ describe('the signed-in devices list', () => {
       kind: 'alarm-test' as const,
       created_at: '2026-12-07T12:00:00Z',
       expires_at: '2026-12-07T14:00:00Z',
+      rings_at: '2026-12-07T12:15:00Z',
     }
     const ringTime = formatClock('2026-12-07T12:15:00Z')
     const postedBodies: unknown[] = []
@@ -413,7 +414,7 @@ describe('the signed-in devices list', () => {
     await user.click(within(thisRow).getByRole('button', { name: 'Make an alarm test link' }))
 
     expect(postedBodies).toEqual([{ kind: 'alarm-test' }])
-    const addressBlock = await within(thisRow).findByLabelText('New calendar address')
+    const addressBlock = await within(thisRow).findByRole('group', { name: 'New calendar address' })
     expect(addressBlock).toHaveTextContent(alarmUrl)
     expect(addressBlock).toHaveTextContent(
       `Rings at ${ringTime}. Subscribe within 15 minutes, or make a new link.`,
@@ -462,7 +463,70 @@ describe('the signed-in devices list', () => {
       expires_at: null,
     }
     resolvePost!({ body: { url: 'https://arca.example.ts.net/cal/t.ics', link } })
-    expect(await screen.findByLabelText('New calendar address')).toHaveFocus()
+    expect(await screen.findByRole('group', { name: 'New calendar address' })).toHaveFocus()
+  })
+
+  test('Subscribe window minutes come from rings_at minus created_at', async () => {
+    const user = userEvent.setup()
+    const alarmLink = {
+      token_hash: '9'.repeat(64),
+      kind: 'alarm-test' as const,
+      created_at: '2026-12-07T12:00:00Z',
+      expires_at: '2026-12-07T14:00:00Z',
+      rings_at: '2026-12-07T12:10:00Z',
+    }
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices') return { body: [THIS] }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier') return { body: [] }
+      if (call.method === 'POST' && call.path === '/v1/calendar-links') {
+        return { body: { url: 'https://arca.example.ts.net/cal/t-10.ics', link: alarmLink } }
+      }
+      return undefined
+    })
+
+    render(<Devices />)
+    await user.click(await screen.findByRole('button', { name: 'Make an alarm test link' }))
+    const addressBlock = await screen.findByRole('group', { name: 'New calendar address' })
+    expect(addressBlock).toHaveTextContent(
+      `Rings at ${formatClock('2026-12-07T12:10:00Z')}. Subscribe within 10 minutes, or make a new link.`,
+    )
+  })
+
+  test('failed Cancel keeps focus on its Cancel button with aria-disabled while in flight', async () => {
+    const user = userEvent.setup()
+    const feedLink = {
+      token_hash: 'a'.repeat(64),
+      kind: 'feed' as const,
+      created_at: '2026-12-07T11:00:00Z',
+      expires_at: null,
+      rings_at: null,
+    }
+    let rejectDelete: ((reply: { status: number; body: unknown }) => void) | undefined
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices')
+        return { body: [{ ...THIS, calendar_links: [feedLink] }] }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier') return { body: [] }
+      if (call.method === 'DELETE' && call.path === `/v1/calendar-links/${feedLink.token_hash}`) {
+        return new Promise((resolve) => {
+          rejectDelete = resolve
+        })
+      }
+      return undefined
+    })
+
+    render(<Devices />)
+    const cancelButton = await screen.findByRole('button', {
+      name: `Cancel calendar link made ${formatWhen(feedLink.created_at)}`,
+    })
+    await user.click(cancelButton)
+    expect(cancelButton).toHaveAttribute('aria-disabled', 'true')
+    expect(cancelButton).not.toBeDisabled()
+    expect(cancelButton).toHaveFocus()
+
+    rejectDelete!({ status: 500, body: { detail: 'Link could not be cancelled.' } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Link could not be cancelled.')
+    expect(cancelButton).not.toHaveAttribute('aria-disabled')
+    expect(cancelButton).toHaveFocus()
   })
 
   test('cancelling another device link or an earlier link asks first and returns focus', async () => {
@@ -486,6 +550,7 @@ describe('the signed-in devices list', () => {
         kind: 'alarm-test' as const,
         created_at: '2026-12-07T11:30:00Z',
         expires_at: '2026-12-07T13:30:00Z',
+        rings_at: '2026-12-07T11:45:00Z',
         device_name: 'Backup tablet',
       },
     ]
@@ -562,6 +627,21 @@ describe('the signed-in devices list', () => {
       expect(deleted).toEqual([otherLink.token_hash, earlierLinks[0]!.token_hash]),
     )
     expect(earlierHeading).toHaveFocus()
+
+    // Cancelling the last remaining earlier link removes the section and moves focus to Make a calendar link.
+    const lastEarlierCancel = within(earlierSection).getByRole('button', {
+      name: `Cancel alarm test link made ${formatWhen(earlierLinks[1]!.created_at)}`,
+    })
+    await user.click(lastEarlierCancel)
+    const dialog4 = await screen.findByRole('dialog')
+    await user.click(within(dialog4).getByRole('button', { name: 'Cancel link' }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('heading', { level: 2, name: 'Calendar links from earlier sign-ins' }),
+      ).toBeNull(),
+    )
+    expect(document.activeElement).not.toBe(document.body)
+    expect(screen.getByRole('button', { name: 'Make a calendar link' })).toHaveFocus()
   })
 
   test('a failed earlier-links read shows the problem line', async () => {

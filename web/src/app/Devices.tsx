@@ -19,8 +19,6 @@ import { Region } from './Region.tsx'
 import { useSession } from './useSession.ts'
 
 const DAY_MS = 86_400_000
-// An alarm-test event starts at +30 minutes with a -15 minute VALARM, so it rings 15 minutes after creation.
-const ALARM_RING_OFFSET_MS = 15 * 60_000
 
 function localDay(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
@@ -42,9 +40,15 @@ function deviceIcon(platform: string): IconName {
   return platform === 'android' || platform === 'iphone' || platform === 'ios' ? 'phone' : 'monitor'
 }
 
-function ringIsoOf(createdAt: string): string | null {
-  const ms = Date.parse(createdAt)
-  return Number.isNaN(ms) ? null : new Date(ms + ALARM_RING_OFFSET_MS).toISOString()
+function subscribeWindowMinutes(
+  link: Pick<CalendarLinkOut, 'created_at' | 'rings_at'>,
+): number | null {
+  if (link.rings_at == null) return null
+  const created = Date.parse(link.created_at)
+  const rings = Date.parse(link.rings_at)
+  if (Number.isNaN(created) || Number.isNaN(rings)) return null
+  const minutes = Math.round((rings - created) / 60_000)
+  return minutes > 0 ? minutes : null
 }
 
 function cancelButtonLabel(link: Pick<CalendarLinkOut, 'kind' | 'created_at'>): string {
@@ -178,6 +182,7 @@ export function Devices() {
   }
 
   async function performCancel(target: CancelTarget): Promise<void> {
+    if (cancelling !== null) return
     setProblem(null)
     setCancelling(target.tokenHash)
     try {
@@ -224,10 +229,8 @@ export function Devices() {
     }
   }
 
-  const createdRingIso =
-    created !== null && created.link.kind === 'alarm-test'
-      ? ringIsoOf(created.link.created_at)
-      : null
+  const createdRingIso = created?.link.rings_at ?? null
+  const createdWindowMinutes = created !== null ? subscribeWindowMinutes(created.link) : null
 
   return (
     <div className="devices">
@@ -307,8 +310,7 @@ export function Devices() {
                               aria-label={`Calendar links on ${device.name}`}
                             >
                               {(device.calendar_links ?? []).map((link) => {
-                                const ringIso =
-                                  link.kind === 'alarm-test' ? ringIsoOf(link.created_at) : null
+                                const ringIso = link.rings_at ?? null
                                 return (
                                   <li key={link.token_hash} className="device-link">
                                     <span className="device-link-info">
@@ -338,8 +340,9 @@ export function Devices() {
                                       type="button"
                                       className="button button-danger"
                                       aria-label={cancelButtonLabel(link)}
-                                      disabled={cancelling === link.token_hash}
+                                      aria-disabled={cancelling !== null ? 'true' : undefined}
                                       onClick={() => {
+                                        if (cancelling !== null) return
                                         const target: CancelTarget = {
                                           tokenHash: link.token_hash,
                                           deviceName: device.name,
@@ -367,6 +370,8 @@ export function Devices() {
                           {created !== null && created.deviceId === device.id && (
                             <div
                               ref={addressBlockRef}
+                              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+                              role="group"
                               tabIndex={-1}
                               aria-label="New calendar address"
                               className="device-link-once"
@@ -392,7 +397,9 @@ export function Devices() {
                                   <time dateTime={createdRingIso}>
                                     {formatClock(createdRingIso)}
                                   </time>
-                                  . Subscribe within 15 minutes, or make a new link.
+                                  .
+                                  {createdWindowMinutes !== null &&
+                                    ` Subscribe within ${createdWindowMinutes} ${createdWindowMinutes === 1 ? 'minute' : 'minutes'}, or make a new link.`}
                                 </p>
                               )}
                               <p className="device-link-note">
@@ -473,7 +480,7 @@ export function Devices() {
           </p>
           <ul className="group-rows device-list">
             {earlier.map((link) => {
-              const ringIso = link.kind === 'alarm-test' ? ringIsoOf(link.created_at) : null
+              const ringIso = link.rings_at ?? null
               return (
                 <li key={link.token_hash} className="device-earlier-row">
                   <span className="device-link-info">
@@ -496,8 +503,9 @@ export function Devices() {
                     type="button"
                     className="button button-danger"
                     aria-label={cancelButtonLabel(link)}
-                    disabled={cancelling === link.token_hash}
+                    aria-disabled={cancelling !== null ? 'true' : undefined}
                     onClick={() => {
+                      if (cancelling !== null) return
                       setProblem(null)
                       setCancellingTarget({
                         tokenHash: link.token_hash,
@@ -568,7 +576,7 @@ export function Devices() {
           <button
             type="button"
             className="button button-danger"
-            disabled={cancelling !== null}
+            aria-disabled={cancelling !== null ? 'true' : undefined}
             onClick={() => cancellingTarget !== null && void performCancel(cancellingTarget)}
           >
             Cancel link
