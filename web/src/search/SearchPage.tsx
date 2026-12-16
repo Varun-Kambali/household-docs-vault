@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import type { ListOut, RowOut } from '../api/types.ts'
 import { navigate } from '../app/location.ts'
+import { PhoneThemeSwitch } from '../app/PhoneThemeSwitch.tsx'
 import { hrefFor } from '../app/route.ts'
 import { Region } from '../app/Region.tsx'
 import { maskCards } from '../common/maskCards.ts'
@@ -133,7 +134,10 @@ export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
 
   return (
     <div className="search-page">
-      <h1 tabIndex={-1}>Search</h1>
+      <div className="page-head">
+        <h1 tabIndex={-1}>Search</h1>
+        <PhoneThemeSwitch />
+      </div>
       <input
         ref={box}
         className="prompt"

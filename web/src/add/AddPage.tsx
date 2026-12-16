@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
 
 import { Icon } from '../app/icons.tsx'
+import { PhoneThemeSwitch } from '../app/PhoneThemeSwitch.tsx'
 import { useReachState } from '../app/reach.ts'
 import { CardUpload } from '../inbox/CardUpload.tsx'
 import { SecretsDialog } from '../inbox/SecretsDialog.tsx'
@@ -113,7 +114,10 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <div className="add-page">
-      <h1 tabIndex={-1}>Add</h1>
+      <div className="page-head">
+        <h1 tabIndex={-1}>Add</h1>
+        <PhoneThemeSwitch />
+      </div>
 
       <div role="radiogroup" aria-label="What to add" className="add-kinds">
         <label className="add-kind" data-checked={mode === 'paper'}>
@@ -152,85 +156,138 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
               A card needs the Mac. Try again when it is back.
             </p>
           ) : (
-            <>
-              <p className="add-card-note">
-                A card is read on the Mac. Its number and security code are never shown here.
-              </p>
+            <div className="add-ways">
               <button
                 type="button"
-                className="add-picker add-card-button"
+                className="add-picker add-way add-card-button"
                 aria-haspopup="dialog"
+                aria-labelledby={`${groupName}-card-title`}
+                aria-describedby={`${groupName}-card-sub`}
                 onClick={() => setCardOpen(true)}
               >
-                <Icon name="card" />
-                <span>Upload a card</span>
+                <span className="add-way-well" aria-hidden="true">
+                  <Icon name="card" />
+                </span>
+                <span className="add-way-copy">
+                  <span id={`${groupName}-card-title`} className="add-way-title">
+                    Upload a card
+                  </span>
+                  <span id={`${groupName}-card-sub`} className="add-way-sub">
+                    Read on the Mac. Its number and security code are never shown here.
+                  </span>
+                </span>
+                <span className="add-way-chev" aria-hidden="true">
+                  <Icon name="chev" />
+                </span>
               </button>
-            </>
+            </div>
           )}
         </div>
       )}
 
       {mode === 'paper' && (
         <>
-          <div className="add-pickers">
+          <div className="add-pickers add-ways">
             <button
               type="button"
-              className="add-picker"
+              className="add-picker add-way"
               disabled={holding}
+              aria-labelledby={`${groupName}-take-title`}
+              aria-describedby={`${groupName}-take-sub`}
               onClick={() => takeRef.current?.click()}
             >
-              <Icon name="camera" />
-              <span>Take a photo</span>
+              <span className="add-way-well" aria-hidden="true">
+                <Icon name="camera" />
+              </span>
+              <span className="add-way-copy">
+                <span id={`${groupName}-take-title`} className="add-way-title">
+                  Take a photo
+                </span>
+                <span id={`${groupName}-take-sub`} className="add-way-sub">
+                  Photograph each page
+                </span>
+              </span>
+              <span className="add-way-chev" aria-hidden="true">
+                <Icon name="chev" />
+              </span>
             </button>
             <button
               type="button"
-              className="add-picker"
+              className="add-picker add-way"
               disabled={holding}
+              aria-labelledby={`${groupName}-photos-title`}
+              aria-describedby={`${groupName}-photos-sub`}
               onClick={() => photosRef.current?.click()}
             >
-              <Icon name="image" />
-              <span>Photos</span>
+              <span className="add-way-well" aria-hidden="true">
+                <Icon name="image" />
+              </span>
+              <span className="add-way-copy">
+                <span id={`${groupName}-photos-title`} className="add-way-title">
+                  Choose from Photos
+                </span>
+                <span id={`${groupName}-photos-sub`} className="add-way-sub">
+                  Pictures you already took
+                </span>
+              </span>
+              <span className="add-way-chev" aria-hidden="true">
+                <Icon name="chev" />
+              </span>
             </button>
             <button
               type="button"
-              className="add-picker"
+              className="add-picker add-way"
               disabled={holding}
+              aria-labelledby={`${groupName}-files-title`}
+              aria-describedby={`${groupName}-files-sub`}
               onClick={() => filesRef.current?.click()}
             >
-              <Icon name="folder" />
-              <span>Files</span>
+              <span className="add-way-well" aria-hidden="true">
+                <Icon name="folder" />
+              </span>
+              <span className="add-way-copy">
+                <span id={`${groupName}-files-title`} className="add-way-title">
+                  Choose a file
+                </span>
+                <span id={`${groupName}-files-sub`} className="add-way-sub">
+                  PDFs and scans from Files or Drive
+                </span>
+              </span>
+              <span className="add-way-chev" aria-hidden="true">
+                <Icon name="chev" />
+              </span>
             </button>
-            <input
-              ref={takeRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              aria-hidden="true"
-              className="visually-hidden"
-              tabIndex={-1}
-              onChange={handlePick}
-            />
-            <input
-              ref={photosRef}
-              type="file"
-              accept="image/*,.heic,.heif"
-              multiple
-              aria-hidden="true"
-              className="visually-hidden"
-              tabIndex={-1}
-              onChange={handlePick}
-            />
-            <input
-              ref={filesRef}
-              type="file"
-              accept="application/pdf,image/*,.heic,.heif"
-              multiple
-              aria-hidden="true"
-              className="visually-hidden"
-              tabIndex={-1}
-              onChange={handlePick}
-            />
           </div>
+          <input
+            ref={takeRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            aria-hidden="true"
+            className="visually-hidden"
+            tabIndex={-1}
+            onChange={handlePick}
+          />
+          <input
+            ref={photosRef}
+            type="file"
+            accept="image/*,.heic,.heif"
+            multiple
+            aria-hidden="true"
+            className="visually-hidden"
+            tabIndex={-1}
+            onChange={handlePick}
+          />
+          <input
+            ref={filesRef}
+            type="file"
+            accept="application/pdf,image/*,.heic,.heif"
+            multiple
+            aria-hidden="true"
+            className="visually-hidden"
+            tabIndex={-1}
+            onChange={handlePick}
+          />
 
           <PageStrip
             papers={papers}

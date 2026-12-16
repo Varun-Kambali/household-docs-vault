@@ -95,8 +95,9 @@ test('a tap on the backdrop closes the sheet and the focus goes back to Menu', a
   const menu = bar(page).getByRole('button', { name: 'Menu' })
   await menu.click()
   await expect(sheet(page)).toBeVisible()
-  // The top of the window is the backdrop: the sheet stops below the toolbar. On Chromium the
-  // browser closes it (closedby="any"); on WebKit the app's own click handler does.
+  // The top of the window is the backdrop: the sheet leaves at least the safe-area / --space-4
+  // top gap open. On Chromium the browser closes it (closedby="any"); on WebKit the app's own
+  // click handler does.
   const { width } = page.viewportSize()!
   await page.mouse.click(width / 2, 10)
   await expect(sheet(page)).toBeHidden()
@@ -104,9 +105,12 @@ test('a tap on the backdrop closes the sheet and the focus goes back to Menu', a
   await expect(page).toHaveURL(/\/$/)
 })
 
-test('the toolbar has no search box on a phone: the bar has the one Search', async ({ page }) => {
+test('no toolbar or search box on a phone tab screen: the bar has the one Search', async ({
+  page,
+}) => {
   await page.goto('/search')
   await expect(page.locator('input').first()).toBeFocused()
+  await expect(page.locator('.toolbar')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Search' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Search' })).toHaveCount(1)
   await expect(page.locator('input:visible')).toHaveCount(1)
@@ -134,13 +138,15 @@ test('Escape closes a sheet first, and the Back control then walks back a view',
   await page.goto('/')
   await expect(page.locator('#main h1')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0)
-  await bar(page).getByRole('link', { name: 'Coming up' }).click()
-  await expect(page).toHaveURL(/\/coming-up$/)
+  await bar(page).getByRole('button', { name: 'Menu' }).click()
+  await expect(sheet(page)).toBeVisible()
+  await sheet(page).getByRole('link', { name: 'Inbox' }).click()
+  await expect(page).toHaveURL(/\/inbox$/)
   await bar(page).getByRole('button', { name: 'Menu' }).click()
   await expect(sheet(page)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(sheet(page)).toBeHidden()
-  await expect(page).toHaveURL(/\/coming-up$/)
+  await expect(page).toHaveURL(/\/inbox$/)
   const back = page.getByRole('button', { name: 'Back' })
   await expect(back).toBeVisible()
   expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44)

@@ -99,7 +99,7 @@ describe('AddPage', () => {
     expect(filesInput).toHaveAttribute('tabindex', '-1')
   })
 
-  test('Take a photo, Photos and Files buttons each click their matching file input', async () => {
+  test('Take a photo, Choose from Photos and Choose a file buttons each have title, description, classes and file inputs', async () => {
     stubApi((call) => (call.path === '/v1/papers/recent' ? { body: [] } : undefined))
     const user = userEvent.setup({ applyAccept: false })
     const { container } = renderAdd()
@@ -120,15 +120,27 @@ describe('AddPage', () => {
     const photosClick = vi.spyOn(photosInput, 'click').mockImplementation(() => {})
     const filesClick = vi.spyOn(filesInput, 'click').mockImplementation(() => {})
 
-    await user.click(screen.getByRole('button', { name: 'Take a photo' }))
+    const takeBtn = screen.getByRole('button', { name: 'Take a photo' })
+    expect(takeBtn).toHaveAccessibleName('Take a photo')
+    expect(takeBtn).toHaveAccessibleDescription('Photograph each page')
+    expect(takeBtn).toHaveClass('add-picker', 'add-way')
+    await user.click(takeBtn)
     expect(takeClick).toHaveBeenCalledTimes(1)
     expect(photosClick).not.toHaveBeenCalled()
     expect(filesClick).not.toHaveBeenCalled()
 
-    await user.click(screen.getByRole('button', { name: 'Photos' }))
+    const photosBtn = screen.getByRole('button', { name: 'Choose from Photos' })
+    expect(photosBtn).toHaveAccessibleName('Choose from Photos')
+    expect(photosBtn).toHaveAccessibleDescription('Pictures you already took')
+    expect(photosBtn).toHaveClass('add-picker', 'add-way')
+    await user.click(photosBtn)
     expect(photosClick).toHaveBeenCalledTimes(1)
 
-    await user.click(screen.getByRole('button', { name: 'Files' }))
+    const filesBtn = screen.getByRole('button', { name: 'Choose a file' })
+    expect(filesBtn).toHaveAccessibleName('Choose a file')
+    expect(filesBtn).toHaveAccessibleDescription('PDFs and scans from Files or Drive')
+    expect(filesBtn).toHaveClass('add-picker', 'add-way')
+    await user.click(filesBtn)
     expect(filesClick).toHaveBeenCalledTimes(1)
   })
 
@@ -285,7 +297,7 @@ describe('AddPage', () => {
     expect(await heldPapers()).toEqual([])
   })
 
-  test('A card shows a panel with Upload a card button, keeps A card on Cancel/Done, and handles Mac away cleanly', async () => {
+  test('A card shows a panel row with Upload a card button, keeps A card on Cancel/Done, and handles Mac away cleanly', async () => {
     stubApi((call) => {
       if (call.path === '/v1/papers/recent') return { body: [] }
       return undefined
@@ -299,12 +311,13 @@ describe('AddPage', () => {
     await user.keyboard('{ArrowRight}')
     expect(screen.getByRole('radio', { name: 'A card' })).toBeChecked()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'A card is read on the Mac. Its number and security code are never shown here.',
-      ),
-    ).toBeInTheDocument()
+    expect(document.querySelector('.add-card-note')).toBeNull()
     const uploadBtn = screen.getByRole('button', { name: 'Upload a card' })
+    expect(uploadBtn).toHaveAccessibleName('Upload a card')
+    expect(uploadBtn).toHaveAccessibleDescription(
+      'Read on the Mac. Its number and security code are never shown here.',
+    )
+    expect(uploadBtn).toHaveClass('add-picker', 'add-way', 'add-card-button')
     expect(uploadBtn).toHaveAttribute('aria-haspopup', 'dialog')
     expect(screen.queryByRole('button', { name: 'Take a photo' })).not.toBeInTheDocument()
 

@@ -26,14 +26,16 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
 - The bar hides while the on-screen keyboard is open, and comes back when it closes.
 - No motion: the current-place box moves without animation.
 
-## Back control
+## Top of the screen
 
-- On every phone view except Home, a Back button at the left end of the toolbar: an arrow and the word "Back", at least `--hit-target`.
-- It goes back in the app's history. With no history, it goes to the parent: a document goes to the screen that opened it (else Home), and a person or an area goes to Home.
+- **Tab screens (Home, Search, Add, Coming up):** no top bar and no Back control. The theme switch (`--hit-target` by `--hit-target`, `--color-raised` fill with 1 px `--color-border`, icon in `--color-text-muted`) sits at the right end of each screen's heading row: one flex row (`h1` then the switch, aligned on the `h1`'s centre), rendered only on a phone. On Home it sits over the photo band and keeps that `--color-raised` fill and 1 px `--color-border` so it stays readable in both themes.
+- **Deeper screens (`person`, `area`, `doc`, `inbox`, `devices`, `notfound`):** one in-flow top row (`<Toolbar>`), never sticky or fixed, with no background, no border, no shadow, no glass, no `data-scrolled` styling and no small scrolled title. It holds Back at the left (arrow plus the word "Back", `--hit-target`, `--color-brand` text, no fill or border) and the theme switch at the right, and scrolls away with the page.
+- **Back** goes back in the app's history. With no history, it goes to Home.
+- **Safe area:** the page's top padding on a phone is `max(env(safe-area-inset-top), var(--space-4))` so an installed app never puts the heading or top row under the status bar.
 
 ## Reach line (the Mac cannot be reached)
 
-- It is the first line under the toolbar, above the screen's heading, in the page's width. It uses the answer status, with its icon, its words and Try again at the end of the line.
+- It is the first line in `<main>`, above the screen's heading (and below the Back row on deeper screens), in the page's width. It uses the answer status, with its icon, its words and Try again at the end of the line.
 - **Fixed words (2026-12-08).** The part in square brackets shows only when papers wait, with "1 paper is waiting" for one:
   - Phone offline: "This phone has no connection. [2 papers are waiting on this phone and will go when it is back.]"
   - Mac away: "The Mac is asleep or out of reach. [2 papers are waiting on this phone and will go when it is back.] Filed papers are still in Drive."
@@ -55,15 +57,20 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
 
 ## Add screen
 
-- **Heading "Add".** Under it, a choice of two, side by side: "A paper" and "A card".
-  - It is a radio group (one is always chosen), not checkboxes.
-  - The chosen one has a check icon and the `--color-brand-soft` fill.
-- **Under "A paper":** three equal buttons in a row, "Take a photo", "Photos" and "Files". Each is an icon above its word, at least `--hit-target` tall.
-- **The chosen pages:** one tray on `--color-well`.
-  - Page thumbnails on the left, each with a remove button that is a 44 px target.
+- **Heading row:** "Add" (`h1`) with the phone theme switch at its right end.
+- **Choice of two ("What to add"):** one segmented radio group (`--hit-target` tall, `--radius-control` container on `--color-well`, 1 px `--color-border`) for "A paper" and "A card". The chosen half uses `--color-brand-soft`, `--color-brand` text, `--weight-strong` and a check icon. Keyboard focus on the hidden radio draws the focus ring on its label.
+- **Under "A paper":** one `--color-raised` panel (1 px `--color-border`, `--radius-panel`, `--shadow`, rows divided edge to edge by 1 px `--color-border` lines, never a card inside a card) with three row buttons, each at least `calc(var(--hit-target) * 1.5)` tall: a 2.5rem (`--control-height`) square icon well (`--color-brand-soft`, `--radius-control`, icon in `--color-brand`), the title in `--weight-strong`, a muted description (`aria-describedby`), and a chevron at the right.
+  - "Take a photo" / "Photograph each page"
+  - "Choose from Photos" / "Pictures you already took"
+  - "Choose a file" / "PDFs and scans from Files or Drive"
+- **Under "A card":**
+  - With the Mac reachable: the same panel with one row: the card icon well, "Upload a card", the muted line "Read on the Mac. Its number and security code are never shown here.", and a chevron; it opens the card upload dialog (`aria-haspopup="dialog"`).
+  - With the Mac away: "A card needs the Mac. Try again when it is back." with no row. Nothing is kept on the phone.
+- **The chosen pages:** one `--color-raised` panel under the ways (`1 px --color-border`, `--radius-panel`, `--shadow`).
+  - Page thumbnails on the left (on `--color-well`), each with a remove button that is a 44 px target.
   - On the right, the count above Send: "3 pages, one paper". A mixed pick reads as what it will become ("3 papers").
   - Send is the screen's one primary button.
-- **"Recent":** one row per paper inside a `--color-raised` sheet panel: its title, then its state in words with an icon.
+- **"Recent":** one row per paper inside a `--color-raised` sheet panel (1 px `--color-border`, `--radius-panel`, `--shadow`): its title, then its state in words with an icon.
   - "Waiting on this phone"
   - "Sending"
   - "Reading"
@@ -73,5 +80,5 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
   - "Couldn't be read: <reason>"
 
   Status colours follow MASTER: Filed is done; Needs your answer and Waiting for the secrets file are answer.
-- **"A card" with the Mac away:** "A card needs the Mac. Try again when it is back." Nothing is kept on the phone.
+- **Rhythm:** `--space-6` between groups, `--space-7` above the "Recent" heading, `--space-4` inside a group, and no two controls closer than `--space-3`.
 - **Storage full:** "This phone is out of space. The paper wasn't kept; it is still in your Photos or Files."

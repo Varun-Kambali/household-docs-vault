@@ -90,6 +90,19 @@ test('the current-place box wraps only the icon at 3.5rem by 2rem, and bar icons
   expect(currentBox).toMatch(/background:\s*var\(--color-brand-soft\)/)
 })
 
+test('page top padding clears safe-area-inset-top and deeper toolbar row adds a space-4 gap', () => {
+  expect(phone).toMatch(
+    /\.main\s*\{[^}]*padding-block-start:\s*max\(\s*env\(safe-area-inset-top,\s*0px\),\s*var\(--space-4\)\s*\)/,
+  )
+  expect(phone).toMatch(/\.toolbar \+ \.main\s*\{[^}]*padding-block-start:\s*var\(--space-4\)/)
+  expect(phone).not.toContain('.toolbar > :last-child')
+  const sheet = block(phone, '.sheet {')
+  expect(sheet).not.toContain('--toolbar-bottom')
+  expect(sheet).toMatch(/max\(env\(safe-area-inset-top,\s*0px\),\s*var\(--space-4\)\)/)
+  const back = block(phone, '.back-control {')
+  expect(back).toContain('color: var(--color-brand)')
+})
+
 test('on a wide screen a sheet is a centred panel the width of a password dialog, not a bottom sheet', () => {
   // The complement of the phone media: wider than 47.5rem, and taller than 32rem or a fine pointer.
   const wide =

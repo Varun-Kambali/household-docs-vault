@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { api } from '../api/client.ts'
 import type { ReminderOut } from '../api/types.ts'
 import { Icon } from '../app/icons.tsx'
+import { PhoneThemeSwitch } from '../app/PhoneThemeSwitch.tsx'
 import { Region } from '../app/Region.tsx'
 import { formatDate } from '../common/format.ts'
 import { StatusIcon } from '../common/StatusIcon.tsx'
@@ -268,9 +269,12 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
 
   return (
     <div className="coming-page">
-      <h1 tabIndex={-1} ref={heading}>
-        Coming up
-      </h1>
+      <div className="page-head">
+        <h1 tabIndex={-1} ref={heading}>
+          Coming up
+        </h1>
+        <PhoneThemeSwitch />
+      </div>
       {(read !== null || error !== null) && (
         <div className="coming-lead">
           {read !== null && (

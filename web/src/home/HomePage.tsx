@@ -13,6 +13,7 @@ import { Faces } from './Faces.tsx'
 import { RecentCard } from './RecentCard.tsx'
 import { Summary } from './Summary.tsx'
 import { Icon } from '../app/icons.tsx'
+import { PhoneThemeSwitch } from '../app/PhoneThemeSwitch.tsx'
 import { STATUS_ICON } from './statusIcon.ts'
 import { Ticket } from './Ticket.tsx'
 import { useBoard } from './useBoard.ts'
@@ -131,8 +132,11 @@ export function HomePage({ spot, onChanged }: { spot: string | null; onChanged?:
     <div className="home">
       <div className="home-band" aria-hidden="true" />
       <div className="home-top">
-        <div>
-          <h1 tabIndex={-1}>{now.day}</h1>
+        <div className="home-title">
+          <div className="page-head">
+            <h1 tabIndex={-1}>{now.day}</h1>
+            <PhoneThemeSwitch />
+          </div>
           <p className="date">{now.date}</p>
         </div>
         <div ref={faces}>

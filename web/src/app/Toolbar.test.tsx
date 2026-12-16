@@ -81,11 +81,21 @@ test('useScrolled with nothing to watch stays false', () => {
   expect(result.current).toBe(false)
 })
 
-test('at the phone width the toolbar has no search box, Add button or history buttons', () => {
-  mount({ phone: true, back: <button type="button">Back control</button> })
+test('at the phone width the toolbar has no search box, Add button, history buttons, scrolled state or title', () => {
+  const { container } = render(
+    <Toolbar
+      title="Inbox"
+      scrolled
+      onSearch={vi.fn<() => void>()}
+      phone
+      back={<button type="button">Back control</button>}
+    />,
+  )
   expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Add' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Forward' })).not.toBeInTheDocument()
+  expect(container.querySelector('.tool-title')).not.toBeInTheDocument()
+  expect(screen.getByRole('banner')).not.toHaveAttribute('data-scrolled')
   expect(screen.getByRole('button', { name: 'Back control' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Switch to (dark|light) mode/ })).toBeInTheDocument()
 })

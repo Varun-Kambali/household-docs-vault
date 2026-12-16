@@ -478,9 +478,16 @@
   color: var(--color-text-on-glass);
 }
 
+/* No backdrop blur: the wide-screen toolbar falls back to the solid raised colour. */
+@supports not (backdrop-filter: blur(1px)) {
+  .toolbar {
+    background: var(--color-raised);
+  }
+}
+
 /* Phones: the sidebar's list is the Menu sheet (phone.css), opened from the bottom bar. Every
- * control is a 44 px target, and the toolbar keeps the Back control, the search box and the
- * switch. */
+ * control is a 44 px target. Tab screens have no toolbar; deeper screens show an in-flow row with
+ * Back at the left and the theme switch at the right, scrolling away with the page. */
 @media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
@@ -500,35 +507,27 @@
     inset-inline: calc((var(--hit-target) - var(--icon-chevron)) / -2);
   }
 
-  /* Docked to the top edge like the bottom bar, and solid. The floating glass island left a strip
-   * above it and a gap beside it, and let a column heading scrolling out underneath show in both
-   * and through it. Nothing that scrolls shows above, beside or through it now. */
   .toolbar {
-    inset-block-start: 0;
-    gap: var(--space-2);
-    margin: 0;
-    padding-block: 0;
-    padding-inline: calc(var(--space-3) + var(--safe-left)) calc(var(--space-3) + var(--safe-right));
-    background: var(--color-raised);
+    position: static;
+    inset-block-start: auto;
+    z-index: auto;
+    justify-content: space-between;
+    gap: var(--space-3);
+    height: auto;
+    min-height: var(--hit-target);
+    max-width: var(--container-max);
+    margin: 0 auto;
+    padding-block: max(env(safe-area-inset-top, 0px), var(--space-4)) 0;
+    padding-inline: calc(var(--space-4) + var(--safe-left)) calc(var(--space-4) + var(--safe-right));
+    background: none;
     border-radius: 0;
-    box-shadow: 0 1px 0 var(--color-border);
+    box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
   .toolbar::before {
     content: none;
-  }
-
-  /* The history buttons and the search box are not rendered at this width: the bar's Search is
-   * the phone's search. */
-  .tool-title {
-    display: none;
-  }
-
-  .tool-button {
-    width: var(--hit-target);
-    height: var(--hit-target);
   }
 }
 
@@ -560,12 +559,5 @@
     inset-inline-end: calc(
       var(--hit-target) + var(--space-2) + var(--count-width) + var(--space-2)
     );
-  }
-}
-
-/* No backdrop blur: the toolbar falls back to the solid raised colour. */
-@supports not (backdrop-filter: blur(1px)) {
-  .toolbar {
-    background: var(--color-raised);
   }
 }

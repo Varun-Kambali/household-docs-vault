@@ -32,7 +32,7 @@ export function Toolbar({
 }) {
   const addHref = hrefFor({ name: 'add' })
   return (
-    <header className="toolbar" data-scrolled={scrolled}>
+    <header className="toolbar" data-scrolled={phone ? undefined : scrolled}>
       {back}
       {!phone && (
         <div className="tool-history">
@@ -54,9 +54,11 @@ export function Toolbar({
           </button>
         </div>
       )}
-      <span className="tool-title" aria-hidden={!scrolled}>
-        {title}
-      </span>
+      {!phone && (
+        <span className="tool-title" aria-hidden={!scrolled}>
+          {title}
+        </span>
+      )}
       {!phone && (
         <>
           <button

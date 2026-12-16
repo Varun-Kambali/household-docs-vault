@@ -84,12 +84,30 @@ test('have.css is gone: its checklist rules are in checklist.css', () => {
 
 describe('shared rules a screen root would otherwise hide', () => {
   const app = selectorsOf('app.css')
-  test.each(['.inbox-screen', '.coming-page', '.search-page'])(
-    'the h1 under %s keeps the heading gap `.main > h1` gives',
-    (root) => {
-      expect(app).toContain(`${root} > h1`)
+  test.each(['.coming-page > .page-head', '.search-page > .page-head'])(
+    'the heading row under %s keeps the heading gap `.main > h1` gives',
+    (selector) => {
+      expect(app).toContain(selector)
     },
   )
+  test('the heading row is a flex row aligned on the heading centre', () => {
+    const css = readFileSync(join(import.meta.dirname, 'app.css'), 'utf8')
+    expect(css).toMatch(/\.page-head\s*\{[^}]*display:\s*flex[^}]*align-items:\s*center/)
+    expect(css).toMatch(/\.page-head\s*\{[^}]*justify-content:\s*space-between/)
+  })
+  test('Add screen uses segmented control with focus ring and ways-as-a-list panel', () => {
+    const css = readFileSync(join(import.meta.dirname, 'add.css'), 'utf8')
+    expect(css).toMatch(/\.add-page \.add-kinds\s*\{[^}]*background:\s*var\(--color-well\)/)
+    expect(css).toMatch(/\.add-page \.add-kind:has\(input:focus-visible\)/)
+    expect(css).toMatch(/\.add-page \.add-ways\s*\{[^}]*background:\s*var\(--color-raised\)/)
+    expect(css).toMatch(
+      /\.add-page \.add-way\s*\{[^}]*min-height:\s*calc\(var\(--hit-target\) \* 1\.5\)/,
+    )
+    expect(css).toMatch(
+      /\.add-page \.add-way-well\s*\{[^}]*background:\s*var\(--color-brand-soft\)/,
+    )
+    expect(css).toMatch(/\.add-page \.add-recent\s*\{[^}]*margin-block-start:\s*var\(--space-7\)/)
+  })
   test('the days input is shared: the checklist dialog uses it outside the Coming up page', () => {
     expect(app).toContain('.lead-number')
     expect(

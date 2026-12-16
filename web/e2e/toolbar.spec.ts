@@ -1,59 +1,36 @@
 /// <reference lib="dom" />
-// The top bar at phone size covers everything that scrolls under it: no column heading peeks above
-// it, beside it or through it after a count on Home scrolls the page.
+// Phone top behaviour: tab screens have no top bar and put the theme switch on the heading row,
+// Home's sticky column heads reach the top cleanly when scrolled, and deeper screens keep one
+// in-flow Back and theme row that scrolls away with the page.
 import { expect, test } from './fixtures.ts'
 
 test.use({ serviceWorkers: 'block' })
 
-test('nothing shows above, beside or through the top bar after a count scrolls Home', async ({
+test('Home on a phone has no top bar, keeps the theme switch on the heading row, and sticks heads cleanly', async ({
   page,
 }) => {
   await page.goto('/')
   await expect(page.locator('.home .tk').first()).toBeVisible()
-  await page
-    .locator('.home')
-    .getByRole('button', { name: /due soon/ })
-    .first()
-    .click()
-  await page.waitForTimeout(1200)
-  const seen = await page.evaluate(() => {
-    const bar = document.querySelector<HTMLElement>('.toolbar')!
-    const box = bar.getBoundingClientRect()
-    const width = document.documentElement.clientWidth
-    const points: [number, number][] = []
-    // The strip above the bar and the gaps beside it, down to the bar's own lower edge.
-    for (const y of [0, 2, Math.floor(box.top) - 1, Math.floor(box.bottom) - 1]) {
-      for (const x of [
-        0,
-        2,
-        Math.floor(box.left) - 1,
-        Math.floor(width / 2),
-        width - 3,
-        width - 1,
-      ]) {
-        if (y >= 0 && x >= 0) points.push([x, y])
-      }
-    }
-    const outside = points
-      .filter(([x, y]) => !document.elementFromPoint(x, y)?.closest('.toolbar'))
-      .map(([x, y]) => `${x},${y}`)
-    const style = getComputedStyle(bar)
+  await expect(page.locator('.toolbar')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0)
+
+  const headingRow = await page.evaluate(() => {
+    const h1 = document.querySelector('.home-title h1')!.getBoundingClientRect()
+    const sw = document.querySelector('.home-title .theme-switch')!.getBoundingClientRect()
     return {
-      outside,
-      background: style.backgroundColor,
-      blur: style.backdropFilter,
-      top: box.top,
+      h1CenterY: h1.top + h1.height / 2,
+      swCenterY: sw.top + sw.height / 2,
+      swRight: sw.right,
+      h1Right: h1.right,
+      swWidth: sw.width,
+      swHeight: sw.height,
     }
   })
-  expect(seen.outside).toEqual([])
-  // Opaque: no alpha channel in the computed colour.
-  expect(seen.background).not.toMatch(/\/|rgba|transparent/)
-  expect(seen.blur).toBe('none')
-})
+  expect(headingRow.swRight).toBeGreaterThan(headingRow.h1Right)
+  expect(Math.abs(headingRow.swCenterY - headingRow.h1CenterY)).toBeLessThanOrEqual(2)
+  expect(headingRow.swWidth).toBeGreaterThanOrEqual(44)
+  expect(headingRow.swHeight).toBeGreaterThanOrEqual(44)
 
-test('no ticket shows between the top bar and the sticky column head', async ({ page }) => {
-  await page.goto('/')
-  await expect(page.locator('.home .tk').first()).toBeVisible()
   await page
     .locator('.home')
     .getByRole('button', { name: /due soon/ })
@@ -61,20 +38,59 @@ test('no ticket shows between the top bar and the sticky column head', async ({ 
     .click()
   await page.waitForTimeout(1200)
   const gap = await page.evaluate(() => {
-    const bar = document.querySelector('.toolbar')!.getBoundingClientRect()
-    // The sticky head that has stuck is the one nearest under the bar.
-    const heads = Array.from(document.querySelectorAll('.group-head'))
-      .map((el) => el.getBoundingClientRect())
-      .filter((box) => box.top >= bar.bottom - 0.5)
+    const heads = Array.from(document.querySelectorAll('.group-head'), (el) =>
+      el.getBoundingClientRect(),
+    )
+      .filter((box) => box.top >= -0.5)
       .sort((a, b) => a.top - b.top)
     const head = heads[0]!
     const seen: string[] = []
-    for (let y = Math.ceil(bar.bottom); y < head.top; y += 1) {
+    for (let y = 0; y < head.top; y += 1) {
       const el = document.elementFromPoint(document.documentElement.clientWidth / 2, y)
       seen.push(`${y}:${el?.closest('.tk') ? 'ticket' : (el?.className ?? '')}`)
     }
-    return { strip: head.top - bar.bottom, seen }
+    return { top: head.top, seen }
   })
-  expect(gap.strip).toBeLessThanOrEqual(0.5)
+  expect(gap.top).toBeLessThanOrEqual(0.5)
   expect(gap.seen.filter((s) => s.endsWith('ticket'))).toEqual([])
+})
+
+test('a deeper screen has an in-flow Back and theme row with no bar styling that scrolls away', async ({
+  page,
+}) => {
+  await page.goto('/area/insurance')
+  await expect(page.locator('#main h1')).toBeVisible()
+  const row = await page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('.toolbar')!
+    const style = getComputedStyle(bar)
+    const back = bar.querySelector('.back-control')!.getBoundingClientRect()
+    const sw = bar.querySelector('.theme-switch')!.getBoundingClientRect()
+    return {
+      position: style.position,
+      backgroundColor: style.backgroundColor,
+      backdropFilter: style.backdropFilter,
+      boxShadow: style.boxShadow,
+      hasTitle: bar.querySelector('.tool-title') !== null,
+      backLeft: back.left,
+      backHeight: back.height,
+      swLeft: sw.left,
+      swHeight: sw.height,
+      initialTop: bar.getBoundingClientRect().top,
+    }
+  })
+  expect(row.position).toBe('static')
+  expect(row.backgroundColor).toMatch(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/)
+  expect(row.backdropFilter).toBe('none')
+  expect(row.boxShadow).toBe('none')
+  expect(row.hasTitle).toBe(false)
+  expect(row.backLeft).toBeLessThan(row.swLeft)
+  expect(row.backHeight).toBeGreaterThanOrEqual(44)
+  expect(row.swHeight).toBeGreaterThanOrEqual(44)
+
+  const scrolledTop = await page.evaluate(() => {
+    const main = document.querySelector<HTMLElement>('.window-main')!
+    main.scrollTop = 120
+    return document.querySelector<HTMLElement>('.toolbar')!.getBoundingClientRect().top
+  })
+  expect(scrolledTop).toBeLessThan(row.initialTop)
 })
