@@ -83,6 +83,9 @@ test('card details reveal with master password, auto-hide and clear clipboard at
     const bad: string[] = []
     const controls = root.querySelectorAll<HTMLElement>('button, input:not([type=hidden])')
     for (const el of Array.from(controls)) {
+      // The hidden "Arca secrets file" username is for password managers, not a tap target
+      // (aria-hidden, out of the tab order); targets.spec skips .visually-hidden the same way.
+      if (el.closest('.visually-hidden')) continue
       const box = el.getBoundingClientRect()
       if (box.width < 43.5 || box.height < 43.5) {
         bad.push(`${el.tagName}:${Math.round(box.width)}x${Math.round(box.height)}`)
