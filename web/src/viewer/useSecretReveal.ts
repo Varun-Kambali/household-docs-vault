@@ -2,6 +2,7 @@
 // returned values after 30 seconds or when the page is hidden (clearing them from React state),
 // and delegates clipboard clearing to the shared tab-level guard so Copy survives closing/leaving.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 import { ApiError, api, isAbort } from '../api/client.ts'
 import type { SecretOut } from '../api/types.ts'
@@ -44,9 +45,8 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
   const [busy, setBusy] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [copiedNote, setCopiedNote] = useState<string | null>(null)
-  const [copyError, setCopyError] = useState(false)
-  const [hiddenNotice, setHiddenNotice] = useState(false)
+  const [statusNote, setStatusNote] = useState('')
+  const [copyError, setCopyError] = useState<string | null>(null)
 
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const tickTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
@@ -78,31 +78,30 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
 
   const clearSecret = useCallback(() => {
     stopRevealTimers()
+    hasSecretRef.current = false
     setSecret(null)
     setSecondsLeft(0)
-    setCopiedNote(null)
-    setCopyError(false)
+    setCopyError(null)
   }, [stopRevealTimers])
-
-  const hideAndAnnounce = useCallback(() => {
-    clearSecret()
-    setHiddenNotice(true)
-  }, [clearSecret])
 
   const reset = useCallback(() => {
     abortRef.current?.abort()
     abortRef.current = undefined
     clearSecret()
+    setStatusNote('')
     setBusy(false)
-    setHiddenNotice(false)
     if (!waitingRef.current) setProblem(null)
   }, [clearSecret])
 
   useEffect(() => {
     gone.current = false
     const onHidden = () => {
-      onPageHideRef.current?.()
-      if (hasSecretRef.current) hideAndAnnounce()
+      flushSync(() => {
+        onPageHideRef.current?.()
+        const hadSecret = hasSecretRef.current
+        clearSecret()
+        if (hadSecret) setStatusNote(REVEAL_TEXT.hiddenStatus)
+      })
     }
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') onHidden()
@@ -117,7 +116,7 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
       stopRevealTimers()
       clearTimeout(waitTimer.current)
     }
-  }, [stopRevealTimers, hideAndAnnounce])
+  }, [stopRevealTimers, clearSecret])
 
   const submit = useCallback(
     async (masterPassword: string): Promise<boolean> => {
@@ -127,7 +126,8 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
       abortRef.current = controller
       setBusy(true)
       setProblem(null)
-      setHiddenNotice(false)
+      setStatusNote('')
+      setCopyError(null)
       try {
         const got = await api<SecretOut>(`/v1/documents/${encodeURIComponent(docId)}/secret`, {
           method: 'POST',
@@ -137,16 +137,18 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
         if (gone.current) return false
         stopRevealTimers()
         const expiresAt = Date.now() + REVEAL_MS
+        hasSecretRef.current = true
         setSecret(got)
         setSecondsLeft(REVEAL_SECONDS)
-        setCopiedNote(null)
-        setCopyError(false)
+        setStatusNote('')
+        setCopyError(null)
         tickTimer.current = setInterval(() => {
           const left = Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000))
           setSecondsLeft(left)
         }, 1000)
         hideTimer.current = setTimeout(() => {
-          hideAndAnnounce()
+          clearSecret()
+          setStatusNote(REVEAL_TEXT.hiddenStatus)
         }, REVEAL_MS)
         return true
       } catch (error) {
@@ -170,20 +172,20 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
         if (!gone.current) setBusy(false)
       }
     },
-    [busy, waiting, docId, stopRevealTimers, hideAndAnnounce],
+    [busy, waiting, docId, stopRevealTimers, clearSecret],
   )
 
   const copyValue = useCallback(async (value: string): Promise<void> => {
     try {
       await navigator.clipboard.writeText(value)
-      if (gone.current) return
-      setCopiedNote(REVEAL_TEXT.copiedNote)
-      setCopyError(false)
       armClear(REVEAL_MS)
+      if (gone.current) return
+      setStatusNote(REVEAL_TEXT.copiedNote)
+      setCopyError(null)
     } catch {
       if (gone.current) return
-      setCopiedNote(REVEAL_TEXT.copyFailed)
-      setCopyError(true)
+      setStatusNote('')
+      setCopyError(REVEAL_TEXT.copyFailed)
     }
   }, [])
 
@@ -193,9 +195,8 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
     busy,
     waiting,
     problem,
-    copiedNote,
+    statusNote,
     copyError,
-    hiddenNotice,
     submit,
     copyValue,
     reset,

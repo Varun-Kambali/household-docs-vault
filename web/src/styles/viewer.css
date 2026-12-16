@@ -281,10 +281,13 @@
 
 /* The card details sheet: password step matching sign-in, and revealed values in mono tabular figures. */
 
+.viewer .card-secret-sheet {
+  max-width: var(--dialog-width);
+}
+
 .viewer .card-secret-form {
   display: grid;
   gap: var(--space-3);
-  max-width: var(--dialog-width);
 }
 
 .viewer .card-secret-form .field-row {
@@ -318,11 +321,16 @@
 }
 
 .viewer .card-secret-status {
+  display: block;
   margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
 }
 
-.viewer .card-secret-status:empty {
-  display: none;
+.viewer .card-secret-status:not(:empty),
+.viewer .card-secret-copied {
+  margin-block-start: var(--space-3);
 }
 
 .viewer .card-secret-problem {
@@ -350,7 +358,6 @@
 .viewer .card-secret-details {
   display: grid;
   gap: var(--space-3);
-  max-width: var(--dialog-width);
 }
 
 .viewer .card-secret-details:focus-visible {

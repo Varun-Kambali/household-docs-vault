@@ -247,12 +247,32 @@ describe('the page viewer', () => {
     render(<App />)
     await flush()
     const trigger = screen.getByRole('button', { name: 'Show card details' })
-    expect(trigger).toHaveClass('button')
+    expect(trigger).toHaveClass('button', 'card-secret-trigger')
     expect(trigger).not.toHaveClass('button-primary')
     await user.click(trigger)
     expect(screen.getByRole('heading', { name: 'Card details' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('heading', { name: 'Card details' })).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+  })
+
+  test('closing Card details returns focus to a tapped trigger even when it was not focused first', async () => {
+    const user = userEvent.setup()
+    open('/doc/doc-a?page=1')
+    api({
+      doc: {
+        body: document({ doc_type: 'card_front', fields: { bank: 'HDFC' }, has_secret: true }),
+      },
+    })
+    render(<App />)
+    await flush()
+    const trigger = screen.getByRole('button', { name: 'Show card details' })
+    expect(page_document.activeElement).not.toBe(trigger)
+    // A tap on iPhone Safari fires click without focusing the button first; opener restores focus.
+    fireEvent.click(trigger)
+    expect(screen.getByRole('heading', { name: 'Card details' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(trigger).toHaveFocus()
   })
 
   test('non-card documents and card fronts without a stored secret do not show Show card details', async () => {

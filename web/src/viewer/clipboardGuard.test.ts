@@ -38,11 +38,12 @@ describe('clipboardGuard', () => {
     expect(readText).not.toHaveBeenCalled()
   })
 
-  test('falls back to a one-shot pointerdown or keydown gesture when timed writeText rejects', async () => {
+  test('keeps gesture listeners when a gesture write rejects, then clears and removes all on resolve', async () => {
     vi.useFakeTimers()
     const writeText = vi
       .fn<(text: string) => Promise<void>>()
       .mockRejectedValueOnce(new Error('NotAllowedError'))
+      .mockRejectedValueOnce(new Error('StillBlocked'))
       .mockResolvedValueOnce()
     vi.stubGlobal('navigator', { clipboard: { writeText } })
 
@@ -50,18 +51,54 @@ describe('clipboardGuard', () => {
     await act(() => vi.advanceTimersByTimeAsync(30_000))
     expect(writeText).toHaveBeenCalledTimes(1)
 
+    // pointerdown does not give user activation on touch; listeners must ignore it.
     fireEvent.pointerDown(document.body)
+    await act(() => Promise.resolve())
+    expect(writeText).toHaveBeenCalledTimes(1)
+
+    // First gesture rejects: listeners stay armed for the next gesture.
+    fireEvent.pointerUp(document.body)
+    await act(() => Promise.resolve())
+    expect(writeText).toHaveBeenCalledTimes(2)
+
+    // Second gesture resolves: writes '' and detaches all capture listeners.
+    fireEvent.click(document.body)
+    await act(() => Promise.resolve())
+    expect(writeText).toHaveBeenCalledTimes(3)
+    expect(writeText).toHaveBeenLastCalledWith('')
+
+    fireEvent.touchEnd(document.body)
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    fireEvent.pointerUp(document.body)
+    fireEvent.click(document.body)
+    await act(() => Promise.resolve())
+    expect(writeText).toHaveBeenCalledTimes(3)
+  })
+
+  test.each([
+    ['pointerup', () => fireEvent.pointerUp(document.body)],
+    ['touchend', () => fireEvent.touchEnd(document.body)],
+    ['click', () => fireEvent.click(document.body)],
+    ['keydown', () => fireEvent.keyDown(document.body, { key: 'Enter' })],
+  ])('%s triggers the fallback clear after a refused timed write', async (_name, fire) => {
+    vi.useFakeTimers()
+    const writeText = vi
+      .fn<(text: string) => Promise<void>>()
+      .mockRejectedValueOnce(new Error('NotAllowedError'))
+      .mockResolvedValueOnce()
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+
+    armClear(1_000)
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(writeText).toHaveBeenCalledTimes(1)
+
+    fire()
     await act(() => Promise.resolve())
     expect(writeText).toHaveBeenCalledTimes(2)
     expect(writeText).toHaveBeenLastCalledWith('')
-
-    // Listener detached itself after running once.
-    fireEvent.keyDown(document.body, { key: 'Enter' })
-    await act(() => Promise.resolve())
-    expect(writeText).toHaveBeenCalledTimes(2)
   })
 
-  test('also triggers the fallback on keydown and handles synchronous throws', async () => {
+  test('handles synchronous throws and resets a pending timer cleanly when clipboard is absent', async () => {
     vi.useFakeTimers()
     const writeText = vi
       .fn<(text: string) => Promise<void>>()
@@ -76,13 +113,11 @@ describe('clipboardGuard', () => {
     armClear(1_000)
     await act(() => vi.advanceTimersByTimeAsync(1_000))
     expect(writeText).toHaveBeenCalledTimes(1)
-
     fireEvent.keyDown(document.body, { key: 'Escape' })
+    await act(() => Promise.resolve())
     expect(writeText).toHaveBeenCalledTimes(2)
-  })
 
-  test('is a no-op when navigator.clipboard is absent and resets a pending timer cleanly', async () => {
-    vi.useFakeTimers()
+    resetClipboardGuardForTest()
     vi.stubGlobal('navigator', {})
     armClear(1_000)
     resetClipboardGuardForTest()

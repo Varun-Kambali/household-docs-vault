@@ -230,6 +230,7 @@ export function PageViewer({
   const [chosen, setChosen] = useState(0)
   const [revealOpen, setRevealOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const revealTrigger = useRef<HTMLButtonElement>(null)
   const zoomRefs = useRef(new Map<number, ZoomHandle>())
   const bindZoom = useCallback((index: number, handle: ZoomHandle | null) => {
     if (handle === null) zoomRefs.current.delete(index)
@@ -374,7 +375,12 @@ export function PageViewer({
                   Show in folder
                 </button>
                 {loaded.doc.doc_type === 'card_front' && loaded.doc.has_secret && (
-                  <button type="button" className="button" onClick={() => setRevealOpen(true)}>
+                  <button
+                    ref={revealTrigger}
+                    type="button"
+                    className="button card-secret-trigger"
+                    onClick={() => setRevealOpen(true)}
+                  >
                     {REVEAL_TEXT.trigger}
                   </button>
                 )}
@@ -421,6 +427,7 @@ export function PageViewer({
                 documentId={loaded.doc.id}
                 open={revealOpen}
                 onClose={() => setRevealOpen(false)}
+                opener={() => revealTrigger.current}
               />
             )}
           </div>

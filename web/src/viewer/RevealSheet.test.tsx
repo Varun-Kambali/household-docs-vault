@@ -88,6 +88,9 @@ describe('the card reveal sheet', () => {
     expect(input).toHaveAttribute('autocomplete', 'current-password')
     expect(input).toBeRequired()
 
+    const statusRegion = screen.getByRole('status')
+    expect(statusRegion).toHaveTextContent('')
+
     await user.type(input, MASTER)
     await user.click(screen.getByRole('button', { name: 'Show' }))
 
@@ -95,6 +98,7 @@ describe('the card reveal sheet', () => {
     expect(screen.getByText('09/29')).toBeInTheDocument()
     expect(screen.getByText('737')).toBeInTheDocument()
     expect(screen.getByText('Hidden again in 30 seconds.')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toBe(statusRegion)
 
     // Focus moves to the revealed values group; definition list uses dl > div > dt + dd cleanly.
     const details = document.querySelector<HTMLElement>('.card-secret-details')!
@@ -127,6 +131,7 @@ describe('the card reveal sheet', () => {
     )
 
     render(<Harness />)
+    const statusRegion = screen.getByRole('status')
     await user.type(passwordField(), MASTER)
     await user.click(screen.getByRole('button', { name: 'Show' }))
 
@@ -146,25 +151,33 @@ describe('the card reveal sheet', () => {
     expect(screen.queryByText('737')).not.toBeInTheDocument()
     expect(passwordField()).toHaveValue('')
     expect(passwordField()).toHaveFocus()
-    expect(screen.getByRole('status')).toHaveTextContent('Card details hidden.')
+    expect(screen.getByRole('status')).toBe(statusRegion)
+    expect(statusRegion).toHaveTextContent('Card details hidden.')
   })
 
-  test('hides revealed values and typed password on hidden visibilitychange and pagehide', async () => {
+  test('clears values synchronously on hide right after response and on pagehide', async () => {
     const user = userEvent.setup()
-    stubApi((call) =>
-      call.path === '/v1/documents/doc-card/secret' ? { body: CARD_SECRET } : undefined,
-    )
+    let resolveSecret!: (reply: { body: typeof CARD_SECRET }) => void
+    const pendingSecret = new Promise<{ body: typeof CARD_SECRET }>((r) => {
+      resolveSecret = r
+    })
+    stubApi((call) => (call.path === '/v1/documents/doc-card/secret' ? pendingSecret : undefined))
 
     render(<Harness />)
     await user.type(passwordField(), 'in-progress')
     setVisibility('hidden')
     expect(passwordField()).toHaveValue('')
+    expect(screen.getByRole('status')).toHaveTextContent('')
     setVisibility('visible')
 
     await user.type(passwordField(), MASTER)
     await user.click(screen.getByRole('button', { name: 'Show' }))
-    expect(await screen.findByText('4111 1111 1111 1111')).toBeInTheDocument()
+    await act(async () => {
+      resolveSecret({ body: CARD_SECRET })
+      await Promise.resolve()
+    })
 
+    // Fire hidden right after the response resolves; flushSync clears the DOM inside the event.
     setVisibility('hidden')
     expect(screen.queryByText('4111 1111 1111 1111')).not.toBeInTheDocument()
     expect(passwordField()).toHaveFocus()
@@ -172,6 +185,9 @@ describe('the card reveal sheet', () => {
 
     // Also clears on pagehide (bfcache).
     setVisibility('visible')
+    stubApi((call) =>
+      call.path === '/v1/documents/doc-card/secret' ? { body: CARD_SECRET } : undefined,
+    )
     await user.type(passwordField(), MASTER)
     await user.click(screen.getByRole('button', { name: 'Show' }))
     expect(await screen.findByText('4111 1111 1111 1111')).toBeInTheDocument()
@@ -181,6 +197,45 @@ describe('the card reveal sheet', () => {
     })
     expect(screen.queryByText('4111 1111 1111 1111')).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Card details hidden.')
+  })
+
+  test('arms the 30 s clipboard clear even when unmounted before writeText resolves', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const written: string[] = []
+    let resolveCopy!: () => void
+    vi.stubGlobal('navigator', {
+      ...window.navigator,
+      clipboard: {
+        writeText: vi.fn<(text: string) => Promise<void>>((text: string) => {
+          written.push(text)
+          if (written.length === 1) {
+            return new Promise<void>((resolve) => {
+              resolveCopy = resolve
+            })
+          }
+          return Promise.resolve()
+        }),
+      },
+    })
+    stubApi((call) =>
+      call.path === '/v1/documents/doc-card/secret' ? { body: CARD_SECRET } : undefined,
+    )
+
+    const view = render(<Harness />)
+    await user.type(passwordField(), MASTER)
+    await user.click(screen.getByRole('button', { name: 'Show' }))
+    await screen.findByText('4111 1111 1111 1111')
+
+    await user.click(screen.getByRole('button', { name: 'Copy card number' }))
+    view.unmount()
+    await act(async () => {
+      resolveCopy()
+      await Promise.resolve()
+    })
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(written).toEqual(['4111111111111111', ''])
   })
 
   test('Copy writes the value, clears the clipboard after 30 s even after unmount, and states the rule', async () => {

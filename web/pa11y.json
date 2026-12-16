@@ -1658,8 +1658,8 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .viewer .actions button:nth-of-type(2) to be visible",
-        "click element .viewer .actions button:nth-of-type(2)",
+        "wait for element .card-secret-trigger to be visible",
+        "click element .card-secret-trigger",
         "wait for element dialog.sheet[open] .card-secret-form input[name=password] to be visible",
         "wait for element .sheet-close to be visible"
       ]
@@ -1673,8 +1673,8 @@
       },
       "actions": [
         "wait for element #main h1 to be visible",
-        "wait for element .viewer .actions button:nth-of-type(2) to be visible",
-        "click element .viewer .actions button:nth-of-type(2)",
+        "wait for element .card-secret-trigger to be visible",
+        "click element .card-secret-trigger",
         "wait for element dialog.sheet[open] .card-secret-form input[name=password] to be visible",
         "wait for element .sheet-close to be visible",
         "set field dialog.sheet[open] .card-secret-form input[name=password] to synthetic-master-password",
