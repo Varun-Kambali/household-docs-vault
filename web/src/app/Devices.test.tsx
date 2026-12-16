@@ -360,6 +360,8 @@ describe('the signed-in devices list', () => {
     await user.click(copyButton)
     expect(writeText).toHaveBeenCalledWith(madeUrl)
     expect(status).toHaveTextContent('Copied')
+    // Beside the Copy button too, where the eye is.
+    expect(screen.getByRole('group', { name: 'New calendar address' })).toHaveTextContent('Copied')
 
     const linksList = within(thisRow).getByRole('list', { name: 'Calendar links on Android phone' })
     const linkItems = within(linksList).getAllByRole('listitem')
@@ -368,7 +370,9 @@ describe('the signed-in devices list', () => {
     const cancel = within(linkItems[0]!).getByRole('button', {
       name: `Cancel calendar link made ${formatWhen(madeLink.created_at)}`,
     })
-    expect(cancel).toHaveClass('button', 'button-danger')
+    // A link's Cancel is a plain button; red is kept for Sign out and the confirm.
+    expect(cancel).toHaveClass('button')
+    expect(cancel).not.toHaveClass('button-danger')
 
     await user.click(cancel)
     await waitFor(() =>

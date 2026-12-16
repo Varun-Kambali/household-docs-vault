@@ -81,6 +81,10 @@ export function Devices() {
   const [created, setCreated] = useState<CreatedLink | null>(null)
   const [copyError, setCopyError] = useState<string | null>(null)
   const [statusNote, setStatusNote] = useState('')
+  // Shown beside Copy for the eye; the status line above announces it.
+  const [copiedShown, setCopiedShown] = useState(false)
+  // The button that opened a confirm dialog, so focus goes back to it on iPhone Safari too.
+  const dialogOpener = useRef<HTMLElement | null>(null)
   const [cancelFocus, setCancelFocus] = useState<{
     seq: number
     target: 'make' | 'earlier'
@@ -173,6 +177,7 @@ export function Devices() {
             : d,
         ),
       )
+      setCopiedShown(false)
       setStatusNote('Calendar link made.')
     } catch (error) {
       setProblem((error as Error).message)
@@ -223,6 +228,7 @@ export function Devices() {
     try {
       await navigator.clipboard.writeText(url)
       setCopyError(null)
+      setCopiedShown(true)
       setStatusNote('Copied')
     } catch {
       setCopyError('Could not copy. Select the address above instead.')
@@ -338,11 +344,12 @@ export function Devices() {
                                     </span>
                                     <button
                                       type="button"
-                                      className="button button-danger"
+                                      className="button"
                                       aria-label={cancelButtonLabel(link)}
                                       aria-disabled={cancelling !== null ? 'true' : undefined}
-                                      onClick={() => {
+                                      onClick={(event) => {
                                         if (cancelling !== null) return
+                                        dialogOpener.current = event.currentTarget
                                         const target: CancelTarget = {
                                           tokenHash: link.token_hash,
                                           deviceName: device.name,
@@ -385,6 +392,11 @@ export function Devices() {
                                 >
                                   Copy
                                 </button>
+                                {copiedShown && (
+                                  <span className="device-link-copied" aria-hidden="true">
+                                    Copied
+                                  </span>
+                                )}
                               </div>
                               {copyError !== null && (
                                 <p className="device-problem" role="alert">
@@ -445,7 +457,8 @@ export function Devices() {
                           type="button"
                           className="button button-danger"
                           aria-label={`Sign out ${device.name}`}
-                          onClick={() => {
+                          onClick={(event) => {
+                            dialogOpener.current = event.currentTarget
                             if (device.this_device) void endIt(device)
                             else {
                               setProblem(null)
@@ -501,11 +514,12 @@ export function Devices() {
                   </span>
                   <button
                     type="button"
-                    className="button button-danger"
+                    className="button"
                     aria-label={cancelButtonLabel(link)}
                     aria-disabled={cancelling !== null ? 'true' : undefined}
-                    onClick={() => {
+                    onClick={(event) => {
                       if (cancelling !== null) return
+                      dialogOpener.current = event.currentTarget
                       setProblem(null)
                       setCancellingTarget({
                         tokenHash: link.token_hash,
@@ -531,6 +545,7 @@ export function Devices() {
         open={leaving !== null}
         title={leaving === null ? '' : `Sign out ${leaving.name}?`}
         onClose={() => setLeaving(null)}
+        opener={() => dialogOpener.current}
       >
         <p>That device needs the household password to get back in.</p>
         {problem !== null && (
@@ -565,6 +580,7 @@ export function Devices() {
           setProblem(null)
           setCancellingTarget(null)
         }}
+        opener={() => dialogOpener.current}
       >
         <p>Its calendar stops updating. A new link would need subscribing again.</p>
         {problem !== null && (

@@ -143,7 +143,16 @@
 .devices .device-icon {
   display: grid;
   place-items: center;
+  /* Level with the device's name, not the middle of a row that lists links. */
+  align-self: start;
+  min-height: calc(1em * var(--text-body-line));
   color: var(--color-text-muted);
+}
+
+.devices .device-link-copied {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
 }
 
 .devices .device-main {
