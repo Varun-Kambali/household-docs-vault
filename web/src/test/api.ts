@@ -157,6 +157,7 @@ export function document(over: Partial<DocumentOut> = {}): DocumentOut {
     field_kinds: { insurer: 'text', policy_number: 'identifier' },
     page_count: 2,
     field_lines: {},
+    has_secret: false,
     ...over,
   }
 }

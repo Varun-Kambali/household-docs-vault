@@ -89,3 +89,18 @@ test('the current-place box wraps only the icon at 3.5rem by 2rem, and bar icons
   const currentBox = block(phone, ".bar-place[data-current='true'] .bar-icon {")
   expect(currentBox).toMatch(/background:\s*var\(--color-brand-soft\)/)
 })
+
+test('on a wide screen a sheet is a centred panel the width of a password dialog, not a bottom sheet', () => {
+  // The complement of the phone media: wider than 47.5rem, and taller than 32rem or a fine pointer.
+  const wide =
+    /@media \(width > 47\.5rem\) and \(height > 32rem\),\s*\(width > 47\.5rem\) and \(pointer: fine\)\s*\{/
+  expect(phone).toMatch(wide)
+  const at = phone.search(wide)
+  const media = block(phone.slice(at), '@media')
+  const sheet = block(media, '.sheet {')
+  expect(sheet).toMatch(/inset:\s*0/)
+  expect(sheet).toMatch(/margin:\s*auto/)
+  expect(sheet).toMatch(/max-width:\s*var\(--dialog-width\)/)
+  expect(sheet).toMatch(/border-radius:\s*var\(--radius-panel\)/)
+  expect(block(media, '.sheet[open] {')).toMatch(/animation:\s*none/)
+})

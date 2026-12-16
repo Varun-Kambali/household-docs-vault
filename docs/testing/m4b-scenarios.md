@@ -48,3 +48,9 @@ Because serve marks every proxied request with `X-Forwarded-*`, a follow-up chan
 ## 1. First sign-in on each phone; wrong password; slowed retries; reset at the Mac
 
 **Android half, live, 2026-12-08:** the first sign-in, a wrong password and the household password set at the Mac (`vault password --app`), as recorded under scenario 25. Slowed retries are covered by `test_sign_in_*`; they were not forced on the phone. The iPhone half runs when the iPhone joins the tailnet.
+
+## 18. Card secret reveal with master password, 30 s hide, clipboard clear and device reveal log
+
+**Automated cover:** `tests/unit/test_secret_reveal.py`, `tests/integration/test_reveal_api.py`, `web/src/viewer/RevealSheet.test.tsx`, and `web/e2e/reveal.spec.ts` (Playwright, both presets).
+
+**Real-phone half:** waits until Varun has filed a card of his own; include these steps: copy the number, wait 30 s with Arca in the background, come back, tap once, then paste in another app: nothing is pasted. Then tap Copy once more: the number copies (the tap that cleared must not use up the next Copy).

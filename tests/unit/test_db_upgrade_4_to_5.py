@@ -31,10 +31,11 @@ def test_upgrade_from_4_keeps_data_and_adds_uploads(store):
         " values (?, ?, ?, ?, ?)",
         ("hash1", "dev1", "phone", "2026-12-01T00:00:00+00:00", "2027-01-01T00:00:00+00:00"),
     )
+    store.conn.execute("drop table reveal_log")
     store.conn.execute("drop table uploads")
     store.conn.execute("update meta set value = '4' where key = 'schema_version'")
 
-    assert migrate(store.conn) == SCHEMA_VERSION == 5
+    assert migrate(store.conn) == SCHEMA_VERSION == 6
     assert "uploads" in _tables(store.conn)
     assert _columns(store.conn, "uploads") == [
         ("client_id", "text", 0, 1),
@@ -51,10 +52,11 @@ def test_upgrade_from_4_keeps_data_and_adds_uploads(store):
         store.conn.execute("select device_id from sessions where id_hash = 'hash1'").fetchone()[0]
         == "dev1"
     )
-    assert migrate(store.conn) == 5
+    assert migrate(store.conn) == 6
 
 
 def test_a_failed_upgrade_leaves_the_schema_4_database_as_it_was(store, monkeypatch):
+    store.conn.execute("drop table reveal_log")
     store.conn.execute("drop table uploads")
     store.conn.execute("update meta set value = '4' where key = 'schema_version'")
     monkeypatch.setattr(db, "_SCHEMA_5", db._SCHEMA_5 + "\ncreate table broken (;")
@@ -67,9 +69,9 @@ def test_a_failed_upgrade_leaves_the_schema_4_database_as_it_was(store, monkeypa
     assert "uploads" not in _tables(store.conn)
 
 
-def test_a_new_database_is_at_version_5_and_has_uploads(tmp_path):
+def test_a_new_database_matches_schema_version_and_has_uploads(tmp_path):
     conn = connect(tmp_path / "n" / "v.db", tmp_path / "vault")
-    assert migrate(conn) == 5
+    assert migrate(conn) == db.SCHEMA_VERSION
     assert "uploads" in _tables(conn)
     assert [c[0] for c in _columns(conn, "uploads")] == [
         "client_id",

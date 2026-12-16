@@ -182,3 +182,21 @@ test('empty details pane matches the list visible height and centres its empty l
   expect(Math.abs(boxes.emptyCenterX - boxes.paneCenterX)).toBeLessThanOrEqual(8)
   expect(Math.abs(boxes.emptyCenterY - boxes.paneCenterY)).toBeLessThanOrEqual(8)
 })
+
+test('Card details on the Mac is a centred panel the width of a password dialog', async ({
+  page,
+}) => {
+  await page.goto('/__scenario/mac?to=/doc/doc-card')
+  await page.getByRole('button', { name: 'Show card details' }).click()
+  const sheet = page.locator('dialog.sheet[open]')
+  await expect(sheet.getByLabel('Master password')).toBeVisible()
+  const box = (await sheet.boundingBox())!
+  const rem = await page.evaluate(() =>
+    parseFloat(getComputedStyle(document.documentElement).fontSize),
+  )
+  expect(box.width).toBeLessThanOrEqual(32 * rem + 1)
+  // Centred both ways, with room around it: not docked to the bottom edge.
+  expect(Math.abs(box.x + box.width / 2 - 720)).toBeLessThanOrEqual(2)
+  expect(Math.abs(box.y + box.height / 2 - 450)).toBeLessThanOrEqual(2)
+  expect(900 - (box.y + box.height)).toBeGreaterThan(24)
+})

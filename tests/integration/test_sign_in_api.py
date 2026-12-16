@@ -186,7 +186,7 @@ def test_devices_list_and_sign_out_a_device(app):
     assert len(devices) == 2
     assert sum(d["this_device"] for d in devices) == 1
     assert "a@x" not in a.get("/v1/devices").text and "b@x" not in a.get("/v1/devices").text
-    assert set(devices[0]) == {"id", "name", "platform", "last_used", "this_device"}
+    assert set(devices[0]) == {"id", "name", "platform", "last_used", "this_device", "reveals"}
     other = next(d for d in devices if not d["this_device"])
     assert a.delete(f"/v1/devices/{other['id']}").status_code == 204
     assert b.get("/v1/activity").status_code == 401

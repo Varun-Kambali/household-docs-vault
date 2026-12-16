@@ -18,9 +18,11 @@ import { useLines } from '../common/useLines.ts'
 import { useReveal } from '../common/useReveal.ts'
 import { NotesEditor } from './NotesEditor.tsx'
 import { Outlines } from './Outlines.tsx'
+import { RevealSheet } from './RevealSheet.tsx'
 import { ZoomLayer, type ZoomHandle } from './ZoomLayer.tsx'
 import { parseLines } from './lines.ts'
 import { useDocument } from './useDocument.ts'
+import { REVEAL_TEXT } from './useSecretReveal.ts'
 
 type Size = 'fit' | 'actual'
 const SCALE_EPSILON = 0.001
@@ -226,7 +228,9 @@ export function PageViewer({
   const [size, setSize] = useState<Size>('fit')
   const [scale, setScale] = useState(1)
   const [chosen, setChosen] = useState(0)
+  const [revealOpen, setRevealOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const revealTrigger = useRef<HTMLButtonElement>(null)
   const zoomRefs = useRef(new Map<number, ZoomHandle>())
   const bindZoom = useCallback((index: number, handle: ZoomHandle | null) => {
     if (handle === null) zoomRefs.current.delete(index)
@@ -370,6 +374,16 @@ export function PageViewer({
                 >
                   Show in folder
                 </button>
+                {loaded.doc.doc_type === 'card_front' && loaded.doc.has_secret && (
+                  <button
+                    ref={revealTrigger}
+                    type="button"
+                    className="button card-secret-trigger"
+                    onClick={() => setRevealOpen(true)}
+                  >
+                    {REVEAL_TEXT.trigger}
+                  </button>
+                )}
                 {!isCard(loaded.doc.doc_type) && (
                   <a
                     className="button"
@@ -407,6 +421,15 @@ export function PageViewer({
               />
               <NotesEditor documentId={loaded.doc.id} />
             </aside>
+            {loaded.doc.doc_type === 'card_front' && loaded.doc.has_secret && (
+              <RevealSheet
+                key={loaded.doc.id}
+                documentId={loaded.doc.id}
+                open={revealOpen}
+                onClose={() => setRevealOpen(false)}
+                opener={() => revealTrigger.current}
+              />
+            )}
           </div>
         )}
       </Region>

@@ -7,6 +7,7 @@ const PHONE = {
   name: 'Android phone',
   platform: 'android',
   last_used: '2026-12-09T09:00:00Z',
+  reveals: [],
 }
 
 export async function signedInWithTwoDevices(page: Page): Promise<void> {

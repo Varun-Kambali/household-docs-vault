@@ -14,6 +14,7 @@ const THIS: DeviceOut = {
   platform: 'android',
   last_used: '2026-12-07T09:00:00Z',
   this_device: true,
+  reveals: [],
 }
 const OTHER: DeviceOut = {
   id: 'd-other',
@@ -21,6 +22,7 @@ const OTHER: DeviceOut = {
   platform: 'iphone',
   last_used: '2026-12-01T09:00:00Z',
   this_device: false,
+  reveals: [],
 }
 
 function serve(kind: 'mac' | 'tailnet', devices: DeviceOut[]) {
@@ -111,6 +113,7 @@ describe('the signed-in devices list', () => {
       platform: 'mac',
       last_used: '2026-12-07T10:00:00Z',
       this_device: true,
+      reveals: [],
     }
     serve('mac', [mac, OTHER])
     render(<Devices />)
@@ -258,5 +261,32 @@ describe('the signed-in devices list', () => {
     expect(tag).not.toBeNull()
     expect(tag).toHaveClass('device-this')
     expect(within(rows[1]!).queryByText('This device')).toBeNull()
+  })
+
+  test('lists card reveals under each device newest first', async () => {
+    serve('tailnet', [
+      {
+        ...THIS,
+        reveals: [
+          {
+            document_id: 'doc-card-2',
+            title: 'Card - Axis Bank ending 4242',
+            at: '2026-12-07T11:30:00Z',
+          },
+          {
+            document_id: 'doc-card-1',
+            title: 'Card - Deccan Trust Bank ending 1111',
+            at: '2026-12-07T09:15:00Z',
+          },
+        ],
+      },
+      OTHER,
+    ])
+    render(<Devices />)
+    const revealsList = await screen.findByRole('list', { name: 'Card reveals on Android phone' })
+    const items = within(revealsList).getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent(/^Card - Axis Bank ending 4242, /)
+    expect(items[1]).toHaveTextContent(/^Card - Deccan Trust Bank ending 1111, /)
   })
 })

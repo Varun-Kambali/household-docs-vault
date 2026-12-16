@@ -153,21 +153,51 @@ const SESSION_OF: Partial<Record<Scenario, Session>> = {
   macempty: 'mac',
 }
 export const HOUSEHOLD_PASSWORD = 'synthetic-household-password'
+export const MASTER_PASSWORD = 'synthetic-master-password'
 const SIGN_IN = 'Sign in to use Arca.'
 const NOW_ISO = (): string => new Date().toISOString()
+type FixtureReveal = { document_id: string; title: string; at: string }
 const THIS_PHONE = {
   id: 'd-this',
   name: 'Android phone',
   platform: 'android',
   this_device: true,
+  reveals: [] as FixtureReveal[],
 }
-const OTHER_PHONE = { id: 'd-iphone', name: 'iPhone', platform: 'iphone', this_device: false }
+const OTHER_PHONE = {
+  id: 'd-iphone',
+  name: 'iPhone',
+  platform: 'iphone',
+  this_device: false,
+  reveals: [] as FixtureReveal[],
+}
 // The two more people of the six-person household (the spec designs for six person slots).
 const SIX_EXTRA = [
   { id: 'p5', name: 'Meera Rao' },
   { id: 'p6', name: 'Arjun Rao' },
 ]
-const DOCS = ['doc-photo', 'doc-pdf']
+const DOCS = ['doc-photo', 'doc-pdf', 'doc-card']
+const DOC_CARD = {
+  id: 'doc-card',
+  item_id: 99,
+  doc_type: 'card_front',
+  owner: 'p1',
+  area: 'cards',
+  rel_path: 'Ravi Kumar Rao/Cards/2026-10-01 Card - Deccan Trust Bank ending 1111.jpg',
+  doc_date: '2026-10-01',
+  date_source: 'document',
+  description: 'Card - Deccan Trust Bank ending 1111',
+  fields: { bank: 'Deccan Trust Bank', holder: 'Ravi Kumar Rao', last4: '1111' },
+  issues: {},
+  created_at: '2026-10-01T10:00:00+05:30',
+  drive_path:
+    'My Drive/Family Vault/Ravi Kumar Rao/Cards/2026-10-01 Card - Deccan Trust Bank ending 1111.jpg',
+  people: ['p1'],
+  field_kinds: { bank: 'text', holder: 'name', last4: 'text' },
+  page_count: 1,
+  field_lines: {},
+  has_secret: true,
+}
 const DAY_MS = 86_400_000
 const CALENDAR = 'https://calendar.google.com/calendar/render'
 
@@ -413,8 +443,12 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
   let scenario: Scenario = 'waiting'
   let session: Session = 'none'
   const freshPhones = () => [
-    { ...THIS_PHONE, last_used: NOW_ISO() },
-    { ...OTHER_PHONE, last_used: new Date(Date.now() - 6 * DAY_MS).toISOString() },
+    { ...THIS_PHONE, last_used: NOW_ISO(), reveals: [] as FixtureReveal[] },
+    {
+      ...OTHER_PHONE,
+      last_used: new Date(Date.now() - 6 * DAY_MS).toISOString(),
+      reveals: [] as FixtureReveal[],
+    },
   ]
   let phones = freshPhones()
   type PaperRecord = {
@@ -1107,11 +1141,35 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     if (doc !== null) {
       const [, id = '', rest = ''] = doc
       if (!DOCS.includes(id)) return send(response, 404, TYPES['.json']!, notFile)
-      if (rest === '') return send(response, 200, TYPES['.json']!, await recorded(`${id}.json`))
+      if (rest === '') {
+        if (id === 'doc-card') return json(response, 200, DOC_CARD)
+        const recordedDoc = JSON.parse(await recorded(`${id}.json`)) as Record<string, unknown>
+        return json(response, 200, { has_secret: false, ...recordedDoc })
+      }
       if (rest === 'notes') {
         if (request.method === 'PUT')
           return send(response, 200, TYPES['.json']!, JSON.stringify(await readBody(request)))
+        if (id === 'doc-card') return json(response, 200, { paper: '', login: '' })
         return send(response, 200, TYPES['.json']!, await recorded(`notes-${id}.json`))
+      }
+      if (rest === 'secret' && request.method === 'POST') {
+        if (id !== 'doc-card')
+          return json(response, 404, { detail: 'That document is not in the vault.' })
+        const asked = (await readBody(request)) as { master_password?: string }
+        if (asked.master_password !== MASTER_PASSWORD)
+          return json(response, 403, { detail: 'That is not the master password.' })
+        if (session === 'tailnet' && phones[0] !== undefined) {
+          phones[0].reveals = [
+            { document_id: id, title: DOC_CARD.description, at: NOW_ISO() },
+            ...phones[0].reveals,
+          ].slice(0, 20)
+        }
+        return json(
+          response,
+          200,
+          { number: '4111111111111111', expiry: '09/29', cvv: '737' },
+          { 'Cache-Control': 'no-store', Pragma: 'no-cache' },
+        )
       }
       if (rest === 'reveal') {
         const detail =
@@ -1121,7 +1179,9 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const page = /^pages\/(\d+)(\.png|\/lines)$/.exec(rest)
       const number = page?.[1]
       const kind = page?.[2]
-      const name = kind === '.png' ? `${id}-page-${number}.png` : `${id}-lines-${number}.json`
+      const sourceId = id === 'doc-card' ? 'doc-photo' : id
+      const name =
+        kind === '.png' ? `${sourceId}-page-${number}.png` : `${sourceId}-lines-${number}.json`
       const found =
         page === null ? null : await readFile(path.join(FIXTURES, name)).catch(() => null)
       if (found === null) return send(response, 404, TYPES['.json']!, notFile)

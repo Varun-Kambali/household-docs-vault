@@ -145,6 +145,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+.devices .device-reveals {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-start: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  font-variant-numeric: tabular-nums;
+}
+
 .devices .device-actions {
   display: flex;
   flex-wrap: wrap;

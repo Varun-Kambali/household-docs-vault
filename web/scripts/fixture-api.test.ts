@@ -698,4 +698,50 @@ describe('the fixture API', () => {
       vi.useRealTimers()
     }
   })
+
+  test('doc-card reveals synthetic card details with the master password and logs on tailnet', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/tailnet?to=/`, { redirect: 'manual' })
+    const doc = (await (await fetch(`${base}/v1/documents/doc-card`)).json()) as {
+      doc_type: string
+      description: string
+    }
+    expect(doc.doc_type).toBe('card_front')
+
+    const wrong = await fetch(`${base}/v1/documents/doc-card/secret`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ master_password: 'wrong' }),
+    })
+    expect(wrong.status).toBe(403)
+    expect(await wrong.json()).toEqual({ detail: 'That is not the master password.' })
+
+    const nonCard = await fetch(`${base}/v1/documents/doc-photo/secret`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ master_password: 'synthetic-master-password' }),
+    })
+    expect(nonCard.status).toBe(404)
+
+    const ok = await fetch(`${base}/v1/documents/doc-card/secret`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ master_password: 'synthetic-master-password' }),
+    })
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('cache-control')).toBe('no-store')
+    expect(await ok.json()).toEqual({
+      number: '4111111111111111',
+      expiry: '09/29',
+      cvv: '737',
+    })
+
+    const devices = (await (await fetch(`${base}/v1/devices`)).json()) as {
+      this_device: boolean
+      reveals: { document_id: string; title: string; at: string }[]
+    }[]
+    const mine = devices.find((d) => d.this_device)!
+    expect(mine.reveals).toHaveLength(1)
+    expect(mine.reveals[0]!.title).toBe(doc.description)
+  })
 })
