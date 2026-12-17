@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect, useState } from 'react'
 import { describe, expect, test } from 'vitest'
@@ -22,7 +22,39 @@ function Host() {
   )
 }
 
+// iPhone Safari does not focus a button on a tap, so the page itself holds the focus at open.
+function TapHost() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" id="tap-opener" onClick={() => setOpen(true)}>
+        Open it
+      </button>
+      <Dialog
+        open={open}
+        title="Ask me"
+        onClose={() => setOpen(false)}
+        opener={() => document.getElementById('tap-opener')}
+      >
+        <button type="button">Go</button>
+      </Dialog>
+    </>
+  )
+}
+
 describe('Dialog', () => {
+  test('opened by a tap that focused nothing, it gives the focus back to its opener', async () => {
+    const user = userEvent.setup()
+    render(<TapHost />)
+    const opener = screen.getByRole('button', { name: 'Open it' })
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    fireEvent.click(opener)
+    expect(screen.getByRole('dialog', { name: 'Ask me' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+  })
+
   test('shows nothing until opened, then names itself and takes the focus', async () => {
     const user = userEvent.setup()
     render(<Host />)

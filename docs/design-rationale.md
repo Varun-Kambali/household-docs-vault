@@ -536,6 +536,16 @@ A payment card's front is filed like any other document, but its number and CVV 
 - **Gone when the page is put away.** I also clear the values, and any typed password, when the page is hidden or put away, not only at 30 seconds. iOS pauses timers in the background and keeps a snapshot for the app switcher, so waiting for the timer is not enough. If the answer arrives while the page is already hidden, I do not show it; the person asks again when they come back.
 - **Clearing the clipboard.** I do not read the clipboard before clearing it, because `readText` asks for permission on Chromium and shows a Paste button on Safari. Safari lets a page write to the clipboard only during a tap or key press, so when the timed clear is refused, Arca clears at the next tap or key press in Arca. The line after a copy says so: "Copied. Arca clears the clipboard after 30 seconds, or at your first tap in Arca after that." Closing the sheet or moving to another screen in Arca keeps the clear armed; a reload or a closed tab within those 30 seconds drops it, and that is a known limit.
 
+### Private calendar links on Signed-in devices (M4b)
+
+A phone's calendar app fetches a private `.ics` address over Tailscale with no browser cookie. I put the secret token in the address and bind it to that device's Tailscale login.
+
+- **Shown once, only on the phone that made it.** I hash the random token before saving it and return the full address only when the link is made. It opens in a focused group with a Copy button and a warning that anyone with both the address and that Tailscale login can read reminders. Showing it once stops another signed-in browser from reading the address later. Refusing link creation from the Mac avoids handing out a tailnet address that the Mac cannot use.
+- **One-tap Cancel here, confirm for every other link.** Cancelling a link on the row marked This device takes one tap, because the person is holding that phone. Cancelling a link on another signed-in device or in the "Calendar links from earlier sign-ins" section asks first ("Cancel \<device\>'s calendar link?"). Stopping another phone's feed silently would leave its calendar stale with no warning.
+- **Earlier sign-ins stay on the screen.** Sessions end at 30 days, while a calendar subscription should keep working after a phone signs in again. I keep those links live and list them in their own "Calendar links from earlier sign-ins" sheet below the device list, so every working link can still be found and cancelled.
+- **A plain Cancel on each link.** Red stays for Sign out and for the confirm step. A phone with three links would otherwise show three red buttons in one row and read as a warning.
+- **Its own calendar name and ring time for the alarm test.** I set `X-WR-CALNAME:Arca alarm test` on the test link while the real feed uses `Arca`, so the test calendar is not mistaken for the reminders calendar on a phone. Its single event sits 30 minutes after creation with a 15-minute `VALARM`. I show the exact ring time in the once-only box and on each alarm row, with the subscribe window in minutes.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**

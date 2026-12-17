@@ -57,6 +57,7 @@
 //   page loads answer 502 and /healthz 503 (serve with Arca stopped); POST /__sw/start undoes it.
 // - Paths of the app answer with the app page and the CSP the API sends; any other /v1 path is 404.
 
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import path from 'node:path'
@@ -113,6 +114,7 @@ type Scenario =
   | 'addrefused'
   | 'addheld'
   | 'addsending'
+  | 'deviceslinks'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -142,6 +144,7 @@ const SCENARIOS: Scenario[] = [
   'addrefused',
   'addheld',
   'addsending',
+  'deviceslinks',
 ]
 // Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
 type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
@@ -149,6 +152,7 @@ const SESSION_OF: Partial<Record<Scenario, Session>> = {
   signedout: 'out',
   limited: 'limited',
   tailnet: 'tailnet',
+  deviceslinks: 'tailnet',
   mac: 'mac',
   macempty: 'mac',
 }
@@ -157,12 +161,27 @@ export const MASTER_PASSWORD = 'synthetic-master-password'
 const SIGN_IN = 'Sign in to use Arca.'
 const NOW_ISO = (): string => new Date().toISOString()
 type FixtureReveal = { document_id: string; title: string; at: string }
+type FixtureCalendarLink = {
+  token_hash: string
+  kind: 'feed' | 'alarm-test'
+  created_at: string
+  expires_at: string | null
+  rings_at: string | null
+}
+type StoredCalendarLink = FixtureCalendarLink & {
+  raw: string
+  device_id: string
+  device_name: string
+  revoked: boolean
+  earlier?: boolean
+}
 const THIS_PHONE = {
   id: 'd-this',
   name: 'Android phone',
   platform: 'android',
   this_device: true,
   reveals: [] as FixtureReveal[],
+  calendar_links: [] as FixtureCalendarLink[],
 }
 const OTHER_PHONE = {
   id: 'd-iphone',
@@ -170,6 +189,7 @@ const OTHER_PHONE = {
   platform: 'iphone',
   this_device: false,
   reveals: [] as FixtureReveal[],
+  calendar_links: [] as FixtureCalendarLink[],
 }
 // The two more people of the six-person household (the spec designs for six person slots).
 const SIX_EXTRA = [
@@ -443,14 +463,22 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
   let scenario: Scenario = 'waiting'
   let session: Session = 'none'
   const freshPhones = () => [
-    { ...THIS_PHONE, last_used: NOW_ISO(), reveals: [] as FixtureReveal[] },
+    {
+      ...THIS_PHONE,
+      last_used: NOW_ISO(),
+      reveals: [] as FixtureReveal[],
+      calendar_links: [] as FixtureCalendarLink[],
+    },
     {
       ...OTHER_PHONE,
       last_used: new Date(Date.now() - 6 * DAY_MS).toISOString(),
       reveals: [] as FixtureReveal[],
+      calendar_links: [] as FixtureCalendarLink[],
     },
   ]
   let phones = freshPhones()
+  let calendarLinks: StoredCalendarLink[] = []
+  let nextLinkSeq = 0
   type PaperRecord = {
     client_id: string
     item_id: number
@@ -671,12 +699,94 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     if (pathname === '/v1/session') {
       if (method === 'DELETE') {
         session = 'out'
+        calendarLinks = calendarLinks.map((lnk) =>
+          lnk.device_id === 'd-this' ? { ...lnk, revoked: true } : lnk,
+        )
+        phones = phones.map((p) => (p.id === 'd-this' ? { ...p, calendar_links: [] } : p))
         send(response, 204, 'text/plain', '')
       } else
         json(response, 200, {
           kind: session,
           device: session === 'mac' ? null : phones[0],
         })
+      return true
+    }
+    if (pathname === '/v1/calendar-links' && method === 'POST') {
+      if (session === 'mac') {
+        json(response, 409, { detail: 'Make a calendar link on the phone that will use it.' })
+        return true
+      }
+      const asked = (await readBody(request)) as { kind?: 'feed' | 'alarm-test' }
+      const linkKind = asked.kind === 'alarm-test' ? 'alarm-test' : 'feed'
+      const raw = `synthetic-cal-token-${++nextLinkSeq}`
+      const tokenHash = createHash('sha256').update(raw).digest('hex')
+      const nowMs = Date.now()
+      const createdAt = new Date(nowMs).toISOString()
+      const expiresAt =
+        linkKind === 'alarm-test' ? new Date(nowMs + 2 * 3600_000).toISOString() : null
+      const ringsAt = linkKind === 'alarm-test' ? new Date(nowMs + 15 * 60_000).toISOString() : null
+      const deviceId = 'd-this'
+      const deviceName = phones.find((p) => p.id === deviceId)?.name ?? 'Android phone'
+      const link: FixtureCalendarLink = {
+        token_hash: tokenHash,
+        kind: linkKind,
+        created_at: createdAt,
+        expires_at: expiresAt,
+        rings_at: ringsAt,
+      }
+      calendarLinks.unshift({
+        ...link,
+        raw,
+        device_id: deviceId,
+        device_name: deviceName,
+        revoked: false,
+      })
+      phones = phones.map((p) =>
+        p.id === deviceId ? { ...p, calendar_links: [link, ...p.calendar_links] } : p,
+      )
+      const host = request.headers.host ?? `127.0.0.1:${PORT}`
+      json(
+        response,
+        200,
+        { url: `https://${host}/cal/${raw}.ics`, link },
+        { 'Cache-Control': 'no-store', Pragma: 'no-cache' },
+      )
+      return true
+    }
+    if (pathname === '/v1/calendar-links/earlier' && method === 'GET') {
+      const nowMs = Date.now()
+      const items = calendarLinks
+        .filter(
+          (lnk) =>
+            lnk.earlier === true &&
+            !lnk.revoked &&
+            (lnk.expires_at === null || Date.parse(lnk.expires_at) > nowMs),
+        )
+        .map(({ token_hash, kind, created_at, expires_at, rings_at, device_name }) => ({
+          token_hash,
+          kind,
+          created_at,
+          expires_at,
+          rings_at,
+          device_name,
+        }))
+      json(response, 200, items)
+      return true
+    }
+    const calLink = /^\/v1\/calendar-links\/([0-9a-f]+)$/.exec(pathname)
+    if (calLink !== null && method === 'DELETE') {
+      const hash = calLink[1]!
+      const found = calendarLinks.find((lnk) => lnk.token_hash === hash && !lnk.revoked)
+      if (found === undefined) {
+        json(response, 404, { detail: 'That calendar link is not known.' })
+      } else {
+        found.revoked = true
+        phones = phones.map((p) => ({
+          ...p,
+          calendar_links: p.calendar_links.filter((lnk) => lnk.token_hash !== hash),
+        }))
+        send(response, 204, 'text/plain', '')
+      }
       return true
     }
     const device = /^\/v1\/devices(?:\/([\w-]+))?$/.exec(pathname)
@@ -698,6 +808,9 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         json(response, 404, { detail: 'That device is not known.' })
       else {
         phones = phones.filter((p) => p.id !== id)
+        calendarLinks = calendarLinks.map((lnk) =>
+          lnk.device_id === id ? { ...lnk, revoked: true } : lnk,
+        )
         send(response, 204, 'text/plain', '')
       }
     } else json(response, 404, { detail: 'That device is not known.' })
@@ -717,6 +830,61 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (pins === null) return send(response, 400, 'text/plain', 'pins must be kind:id pairs')
       session = SESSION_OF[picked] ?? 'none'
       phones = picked === 'macempty' ? [] : freshPhones()
+      calendarLinks = []
+      if (picked === 'deviceslinks') {
+        const feedHash = createHash('sha256').update('synthetic-seed-feed').digest('hex')
+        const alarmHash = createHash('sha256').update('synthetic-seed-alarm').digest('hex')
+        const earlierHash = createHash('sha256').update('synthetic-seed-earlier').digest('hex')
+        const feedCreated = new Date(Date.now() - 2 * DAY_MS).toISOString()
+        const alarmCreated = NOW_ISO()
+        const alarmCreatedMs = Date.parse(alarmCreated)
+        const alarmExpires = new Date(alarmCreatedMs + 2 * 3600_000).toISOString()
+        const alarmRings = new Date(alarmCreatedMs + 15 * 60_000).toISOString()
+        const earlierCreated = new Date(Date.now() - 35 * DAY_MS).toISOString()
+        const feedLink: FixtureCalendarLink = {
+          token_hash: feedHash,
+          kind: 'feed',
+          created_at: feedCreated,
+          expires_at: null,
+          rings_at: null,
+        }
+        const alarmLink: FixtureCalendarLink = {
+          token_hash: alarmHash,
+          kind: 'alarm-test',
+          created_at: alarmCreated,
+          expires_at: alarmExpires,
+          rings_at: alarmRings,
+        }
+        phones[0]!.calendar_links = [alarmLink, feedLink]
+        calendarLinks = [
+          {
+            ...alarmLink,
+            raw: 'synthetic-seed-alarm',
+            device_id: 'd-this',
+            device_name: phones[0]!.name,
+            revoked: false,
+          },
+          {
+            ...feedLink,
+            raw: 'synthetic-seed-feed',
+            device_id: 'd-this',
+            device_name: phones[0]!.name,
+            revoked: false,
+          },
+          {
+            token_hash: earlierHash,
+            kind: 'feed',
+            created_at: earlierCreated,
+            expires_at: null,
+            rings_at: null,
+            raw: 'synthetic-seed-earlier',
+            device_id: 'd-old',
+            device_name: 'Old phone',
+            revoked: false,
+            earlier: true,
+          },
+        ]
+      }
       papers = []
       scenario = session === 'none' ? picked : 'waiting'
       if (pins !== undefined) {
@@ -771,9 +939,75 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     // No session scenario: the app is on the Mac, which the real API answers with its kind alone.
     if (pathname === '/v1/session' && session === 'none' && request.method === 'GET')
       return json(response, 200, { kind: 'mac', device: null })
+    if (pathname === '/v1/calendar-links/earlier' && session === 'none' && request.method === 'GET')
+      return json(response, 200, [])
     if (pathname.startsWith('/v1/') && session !== 'none') {
       const said = await sessionAnswer(pathname, request, response)
       if (said) return
+    }
+    const cal = /^\/cal\/([^/]+)\.ics$/.exec(pathname)
+    if (cal !== null && (request.method === 'GET' || request.method === 'HEAD')) {
+      const raw = cal[1]!
+      const found = calendarLinks.find(
+        (lnk) =>
+          lnk.raw === raw &&
+          !lnk.revoked &&
+          (lnk.expires_at === null || Date.parse(lnk.expires_at) > Date.now()),
+      )
+      if (found === undefined) {
+        const missing = JSON.stringify({ detail: 'Not found.' })
+        return send(response, 404, TYPES['.json']!, request.method === 'HEAD' ? '' : missing, {
+          'Content-Length': String(Buffer.byteLength(missing)),
+        })
+      }
+      const icsStamp = (ms: number) =>
+        new Date(ms)
+          .toISOString()
+          .replace(/[-:]/g, '')
+          .replace(/\.\d{3}Z$/, 'Z')
+      const madeMs = Date.parse(found.created_at)
+      const uidDigest = createHash('sha256')
+        .update(`uid:${found.token_hash}`)
+        .digest('hex')
+        .slice(0, 16)
+      const icsLines =
+        found.kind === 'alarm-test'
+          ? [
+              'BEGIN:VCALENDAR',
+              'VERSION:2.0',
+              'PRODID:-//Arca//Household Vault//EN',
+              'CALSCALE:GREGORIAN',
+              'X-WR-CALNAME:Arca alarm test',
+              'BEGIN:VEVENT',
+              `UID:arca-alarm-test-${uidDigest}@arca`,
+              `DTSTAMP:${icsStamp(madeMs)}`,
+              `DTSTART:${icsStamp(madeMs + 30 * 60_000)}`,
+              `DTEND:${icsStamp(madeMs + 45 * 60_000)}`,
+              'SUMMARY:Arca alarm test',
+              'BEGIN:VALARM',
+              'ACTION:DISPLAY',
+              'TRIGGER:-PT15M',
+              'DESCRIPTION:Arca alarm test',
+              'END:VALARM',
+              'END:VEVENT',
+              'END:VCALENDAR',
+            ]
+          : [
+              'BEGIN:VCALENDAR',
+              'VERSION:2.0',
+              'PRODID:-//Arca//Household Vault//EN',
+              'CALSCALE:GREGORIAN',
+              'X-WR-CALNAME:Arca',
+              'END:VCALENDAR',
+            ]
+      const body = `${icsLines.join('\r\n')}\r\n`
+      return send(
+        response,
+        200,
+        'text/calendar; charset=utf-8',
+        request.method === 'HEAD' ? '' : body,
+        { 'Content-Length': String(Buffer.byteLength(body)) },
+      )
     }
     if (pathname === '/v1/serve-check')
       return json(response, 200, { state: scenario === 'noserve' ? 'missing' : 'ok' })
