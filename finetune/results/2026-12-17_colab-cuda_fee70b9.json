@@ -1,0 +1,158 @@
+{
+  "date": "2026-12-17",
+  "commit": "fee70b9",
+  "run": "colab-cuda",
+  "machine": "Apple M5, 16 GB",
+  "settings": {
+    "model_id": "Qwen/Qwen3-VL-2B-Instruct",
+    "model_revision": "89644892e4d85e24eaac8bacfd4f463576704203",
+    "input": "page image",
+    "image_max_pixels_used": 786432,
+    "image_max_pixels_first_attempt": null,
+    "lora_rank": 8,
+    "lora_alpha": 16,
+    "lora_dropout": 0.05,
+    "lora_targets": "language model q,k,v,o,gate,up,down projections",
+    "steps": 20,
+    "learning_rate": 0.0002,
+    "batch_size": 1,
+    "seed": 7,
+    "split": {
+      "train": 0.7,
+      "val": 0.15,
+      "test": 0.15
+    },
+    "dataset": "spike-v0",
+    "libraries": {
+      "peft": "0.22.0 (from adapter_config.json)",
+      "others": "not recorded by the notebook"
+    },
+    "llama_cpp_homebrew": "0.9.0 (build 12110, commit cd959bae9)",
+    "llama_cpp_converter_source_commit": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
+    "ollama_version": "0.40.16",
+    "gguf_quantisation": "Q4_K_M (text), F16 (projector)",
+    "gguf_sizes_bytes": {
+      "f16": 3447350400,
+      "q4_k_m": 1107410048,
+      "mmproj_f16": 819394784
+    },
+    "merged_safetensors_bytes": 4255140312,
+    "ollama_model_name": "vault-colab-qwen3vl-2b (removed after the run)",
+    "train_where": "Google Colab, free tier, CUDA (GPU model not recorded by the notebook)",
+    "train_dtype": "bfloat16, picked because torch.cuda.is_bf16_supported() counts emulated bf16; fixed to native-only in the same change",
+    "merge_convert_load_where": "the Mac, Apple M5 16 GB, same commands as the Mac run",
+    "notebook_commit": "a10f9ab1742cc2d63361053f1ebd3e8e5c2f2c7c"
+  },
+  "stages": {
+    "prepare": {
+      "stage": "prepare",
+      "status": "ok",
+      "command": "uv run python -m finetune.prepare",
+      "error": null,
+      "seconds": 0.2,
+      "peak_rss_mib": 23.2,
+      "memory_note": "peak resident memory of this command and its child processes, psutil every 0.25 s"
+    },
+    "train": {
+      "stage": "train",
+      "status": "ok",
+      "error": null,
+      "seconds": 727.7,
+      "max_pixels": 786432,
+      "lora_rank": 8,
+      "steps_requested": 20,
+      "device": "cuda",
+      "dtype": "torch.bfloat16",
+      "steps_done": 20,
+      "loss_first": 0.4817,
+      "loss_last": 0.0128,
+      "step_seconds": [
+        38.3,
+        35.63,
+        34.74,
+        35.22,
+        37.08,
+        35.26,
+        34.6,
+        35.64,
+        35.45,
+        35.87,
+        35.47,
+        35.25,
+        34.68,
+        35.49,
+        34.74,
+        35.76,
+        35.03,
+        35.8,
+        35.4,
+        35.85
+      ],
+      "peak_rss_mib": 5026.3,
+      "peak_device_mib": 6538.5,
+      "memory_note": "peak_rss_mib: resident memory of this process, psutil every 0.25 s. peak_device_mib: highest torch.mps.driver_allocated_memory() (or CUDA max allocated) read after each step; machine RAM is 13 GiB"
+    },
+    "merge": {
+      "stage": "merge",
+      "status": "ok",
+      "command": "uv run --group finetune python -m finetune.train_lora merge --model finetune/out/base --adapter finetune/out/colab/adapter --out finetune/out/merged",
+      "error": null,
+      "seconds": 16.2,
+      "peak_rss_mib": 3637.5,
+      "memory_note": "peak resident memory of this command and its child processes, psutil every 0.25 s"
+    },
+    "convert": {
+      "stage": "convert",
+      "status": "ok",
+      "command": "sh finetune/convert-cmds.sh",
+      "error": null,
+      "seconds": 36.0,
+      "peak_rss_mib": 2123.3,
+      "memory_note": "peak resident memory of this command and its child processes, psutil every 0.25 s"
+    },
+    "import": {
+      "stage": "import",
+      "status": "ok",
+      "command": "ollama create vault-colab-qwen3vl-2b -f finetune/out/Modelfile",
+      "error": null,
+      "seconds": 1.8,
+      "peak_rss_mib": 48.5,
+      "memory_note": "peak resident memory of this command and its child processes, psutil every 0.25 s"
+    },
+    "load": {
+      "stage": "load",
+      "status": "ok",
+      "error": null,
+      "seconds": 1.5,
+      "ollama_rss_mib_after_load": 2328.0,
+      "memory_note": "resident memory of `ollama serve` and its children right after loading, psutil"
+    },
+    "extract": {
+      "stage": "extract",
+      "status": "ok",
+      "error": null,
+      "seconds": 24.7,
+      "documents": 1,
+      "doc_id": "tax_invoice-1-clean",
+      "doc_type": "tax_invoice",
+      "valid_json": true,
+      "fields_correct": 6,
+      "fields_total": 9,
+      "field_result": {
+        "seller": true,
+        "seller_location": false,
+        "gstin": false,
+        "invoice_number": true,
+        "invoice_date": true,
+        "product": true,
+        "model": false,
+        "serial_number": true,
+        "amount": true
+      },
+      "output": "{\"amount\":31990,\"buyer\":null,\"gstin\":null,\"invoice_date\":\"2025-03-20\",\"invoice_number\":\"INV/24-25/474076\",\"model\":null,\"product\":\"LG Double Door Refrigerator 242 L\",\"seller\":\"Reliance Digital\",\"seller_location\":\"Hyderabad, Telangana - 500263\",\"serial_number\":\"783ZHR554110\"}",
+      "ollama_rss_mib_after_extract": 3612.0,
+      "peak_rss_mib": 107.9,
+      "memory_note": "peak_rss_mib is this Python client; ollama_rss_* is the server tree read once after the call. One document: not an accuracy figure."
+    }
+  }
+}
