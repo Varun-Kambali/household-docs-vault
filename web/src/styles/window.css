@@ -517,7 +517,7 @@
     min-height: var(--hit-target);
     max-width: var(--container-max);
     margin: 0 auto;
-    padding-block: max(env(safe-area-inset-top, 0px), var(--space-4)) 0;
+    padding-block: var(--page-top) 0;
     padding-inline: calc(var(--space-4) + var(--safe-left)) calc(var(--space-4) + var(--safe-right));
     background: none;
     border-radius: 0;

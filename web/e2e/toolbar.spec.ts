@@ -24,9 +24,13 @@ test('Home on a phone has no top bar, keeps the theme switch on the heading row,
       h1Right: h1.right,
       swWidth: sw.width,
       swHeight: sw.height,
+      rightGap: document.documentElement.clientWidth - sw.right,
+      sidePadding: parseFloat(getComputedStyle(document.querySelector('.main')!).paddingInlineEnd),
     }
   })
   expect(headingRow.swRight).toBeGreaterThan(headingRow.h1Right)
+  // At the right end of the row: nothing but the page's own side padding beyond it.
+  expect(headingRow.rightGap).toBeLessThanOrEqual(headingRow.sidePadding + 1)
   expect(Math.abs(headingRow.swCenterY - headingRow.h1CenterY)).toBeLessThanOrEqual(2)
   expect(headingRow.swWidth).toBeGreaterThanOrEqual(44)
   expect(headingRow.swHeight).toBeGreaterThanOrEqual(44)

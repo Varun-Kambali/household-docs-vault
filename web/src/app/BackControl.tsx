@@ -4,17 +4,10 @@
 // area and the rest: a phone has no sidebar to find the way from.
 import { Icon } from './icons.tsx'
 import { canGoBack, navigate } from './location.ts'
-import { type Route, hrefFor } from './route.ts'
+import { type Route, TAB_ROUTES, hrefFor } from './route.ts'
 
 export function BackControl({ route }: { route: Route }) {
-  if (
-    route.name === 'home' ||
-    route.name === 'search' ||
-    route.name === 'add' ||
-    route.name === 'coming'
-  ) {
-    return null
-  }
+  if (TAB_ROUTES.has(route.name)) return null
   return (
     <button
       type="button"

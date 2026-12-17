@@ -91,14 +91,18 @@ test('the current-place box wraps only the icon at 3.5rem by 2rem, and bar icons
 })
 
 test('page top padding clears safe-area-inset-top and deeper toolbar row adds a space-4 gap', () => {
-  expect(phone).toMatch(
-    /\.main\s*\{[^}]*padding-block-start:\s*max\(\s*env\(safe-area-inset-top,\s*0px\),\s*var\(--space-4\)\s*\)/,
+  // One token says where a phone page starts, so the page, the top row, the sheet and Home's band
+  // all meet the same edge.
+  expect(tokens).toMatch(
+    /--page-top:\s*max\(\s*env\(safe-area-inset-top,\s*0px\),\s*var\(--space-4\)\s*\)/,
   )
+  expect(phone).toMatch(/\.main\s*\{[^}]*padding-block-start:\s*var\(--page-top\)/)
+  expect(phone).not.toContain('safe-area-inset-top')
   expect(phone).toMatch(/\.toolbar \+ \.main\s*\{[^}]*padding-block-start:\s*var\(--space-4\)/)
   expect(phone).not.toContain('.toolbar > :last-child')
   const sheet = block(phone, '.sheet {')
   expect(sheet).not.toContain('--toolbar-bottom')
-  expect(sheet).toMatch(/max\(env\(safe-area-inset-top,\s*0px\),\s*var\(--space-4\)\)/)
+  expect(sheet).toContain('var(--page-top)')
   const back = block(phone, '.back-control {')
   expect(back).toContain('color: var(--color-brand)')
 })

@@ -84,7 +84,7 @@ test('have.css is gone: its checklist rules are in checklist.css', () => {
 
 describe('shared rules a screen root would otherwise hide', () => {
   const app = selectorsOf('app.css')
-  test.each(['.coming-page > .page-head', '.search-page > .page-head'])(
+  test.each(['.inbox-screen > h1', '.coming-page > .page-head', '.search-page > .page-head'])(
     'the heading row under %s keeps the heading gap `.main > h1` gives',
     (selector) => {
       expect(app).toContain(selector)

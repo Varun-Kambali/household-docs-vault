@@ -8,9 +8,7 @@
   inset: auto 0 var(--keyboard-inset, 0px);
   width: 100%;
   max-width: none;
-  max-height: calc(
-    100dvh - max(env(safe-area-inset-top, 0px), var(--space-4)) - var(--keyboard-inset, 0px)
-  );
+  max-height: calc(100dvh - var(--page-top) - var(--keyboard-inset, 0px));
   padding: 0;
   overflow: hidden;
   background: var(--color-raised);
@@ -190,7 +188,7 @@
 
   /* Page content clears the status bar at the top and the bottom bar at the end. */
   .main {
-    padding-block-start: max(env(safe-area-inset-top, 0px), var(--space-4));
+    padding-block-start: var(--page-top);
     padding-block-end: calc(var(--space-4) + var(--phone-bar-height) + var(--safe-bottom));
     padding-inline: calc(var(--space-4) + var(--safe-left)) calc(var(--space-4) + var(--safe-right));
   }

@@ -900,7 +900,7 @@
   }
 
   .home .home-band {
-    inset-block-start: calc(max(env(safe-area-inset-top, 0px), var(--space-4)) * -1);
+    inset-block-start: calc(var(--page-top) * -1);
     inset-inline: calc(var(--space-4) * -1);
   }
 

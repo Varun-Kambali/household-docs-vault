@@ -1,7 +1,8 @@
 // The bar above the screen: back and forward through the browser's history, the screen's title
 // once its big title has scrolled away, the search box and the light and dark switch. On a phone
-// the back and forward buttons go, and the Back control takes the left end (the Menu is a place on
-// the bottom bar).
+// only the deeper screens (not the four bottom-bar places) render it, as one row in the page with
+// the Back control at the left end and the switch at the right, and no title: it scrolls away with
+// the page. The Menu is a place on the bottom bar.
 import { type ReactNode, type Ref } from 'react'
 
 import { modKey } from '../common/platform.ts'
@@ -22,8 +23,8 @@ export function Toolbar({
   title: string
   scrolled: boolean
   onSearch: () => void
-  // At the phone width the history buttons and the search box go: the bottom bar's Search is the
-  // phone's search, and the Back control takes the left end.
+  // At the phone width the history buttons, the search box and the title go: the bottom bar's
+  // Search is the phone's search, and the Back control takes the left end.
   phone?: boolean
   back?: ReactNode
   route?: Route

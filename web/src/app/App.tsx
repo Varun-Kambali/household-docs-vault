@@ -16,7 +16,7 @@ import { Toolbar } from './Toolbar.tsx'
 import { DueRefresh } from './DueRefresh.ts'
 import { HOME_ID, usePersonMarks } from '../common/personColour.ts'
 import { navigate, useRoute } from './location.ts'
-import { hrefFor, type Route } from './route.ts'
+import { hrefFor, TAB_ROUTES } from './route.ts'
 import {
   AddScreen,
   AreaScreen,
@@ -44,15 +44,6 @@ function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
-
-const PHONE_TOOLBAR_ROUTES = new Set<Route['name']>([
-  'person',
-  'area',
-  'doc',
-  'inbox',
-  'devices',
-  'notfound',
-])
 
 // The window, or the sign-in screen when the sign-in gate has refused a request. The address stays
 // as it was while the sign-in screen is up, so signing in brings the same screen back.
@@ -287,7 +278,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
         sidebar
       )}
       <div className="window-main" ref={scroller} inert={paletteOpen}>
-        {(!phone || PHONE_TOOLBAR_ROUTES.has(route.name)) && (
+        {(!phone || (!TAB_ROUTES.has(route.name) && route.name !== 'redirect')) && (
           <Toolbar
             title={toolbarTitle}
             scrolled={scrolled}

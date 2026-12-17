@@ -60,7 +60,7 @@ test('the phone deeper-route toolbar sits in the page flow with safe-area paddin
   expect(bar).toContain('background: none')
   expect(bar).toContain('box-shadow: none')
   expect(bar).toContain('backdrop-filter: none')
-  expect(bar).toContain('env(safe-area-inset-top, 0px)')
+  expect(bar).toContain('var(--page-top)')
   expect(bar).toContain('var(--safe-left)')
   expect(bar).toContain('var(--safe-right)')
   expect(phone).not.toContain('.tool-title')

@@ -4,6 +4,10 @@ import { type AreaId, isAreaId } from './areas.ts'
 
 export type AreaSort = 'oldest' | 'name'
 
+// The four places on the phone's bottom bar. On a phone these screens have no top row: the light
+// and dark switch sits in their heading row, and the bottom bar is the way between them.
+export const TAB_ROUTES: ReadonlySet<Route['name']> = new Set(['home', 'search', 'add', 'coming'])
+
 export type Route =
   // A search is a prompt, or (once a list has been narrowed, or linked to) the list's own query.
   | { name: 'search'; q: string; list?: ListQuery }
