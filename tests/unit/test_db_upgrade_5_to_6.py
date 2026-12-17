@@ -31,10 +31,11 @@ def test_upgrade_from_5_adds_the_reveal_log(store):
         " values (?, ?, ?, ?, ?, ?)",
         ("cid-1", iid, "dev1", None, 1, "2026-12-01T00:00:00+00:00"),
     )
+    store.conn.execute("drop table calendar_links")
     store.conn.execute("drop table reveal_log")
     store.conn.execute("update meta set value = '5' where key = 'schema_version'")
 
-    assert migrate(store.conn) == SCHEMA_VERSION == 6
+    assert migrate(store.conn) == SCHEMA_VERSION == 7
     assert "reveal_log" in _tables(store.conn)
     assert _columns(store.conn, "reveal_log") == [
         ("id", "integer", 0, 1),
@@ -45,10 +46,11 @@ def test_upgrade_from_5_adds_the_reveal_log(store):
     assert store.conn.execute("select id from documents").fetchone()[0] == "d1"
     assert store.setting("keep") == "me"
     assert store.conn.execute("select client_id from uploads").fetchone()[0] == "cid-1"
-    assert migrate(store.conn) == 6
+    assert migrate(store.conn) == 7
 
 
 def test_a_failed_upgrade_leaves_the_schema_5_database_as_it_was(store, monkeypatch):
+    store.conn.execute("drop table calendar_links")
     store.conn.execute("drop table reveal_log")
     store.conn.execute("update meta set value = '5' where key = 'schema_version'")
     monkeypatch.setattr(db, "_SCHEMA_6", db._SCHEMA_6 + "\ncreate table broken (;")
@@ -63,7 +65,7 @@ def test_a_failed_upgrade_leaves_the_schema_5_database_as_it_was(store, monkeypa
 
 def test_a_new_database_is_at_version_6_and_has_reveal_log(tmp_path):
     conn = connect(tmp_path / "n" / "v.db", tmp_path / "vault")
-    assert migrate(conn) == 6
+    assert migrate(conn) == SCHEMA_VERSION
     assert "reveal_log" in _tables(conn)
     assert [c[0] for c in _columns(conn, "reveal_log")] == [
         "id",

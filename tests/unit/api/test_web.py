@@ -64,6 +64,9 @@ def test_app_paths_fall_back_to_the_app_but_api_paths_do_not(client_with_dist):
     )
     assert client_with_dist.get("/healthz").json()["status"] == "ok"
     assert client_with_dist.get("/healthz/x").status_code == 404
+    cal = client_with_dist.get("/cal/anything")
+    assert cal.status_code == 404
+    assert cal.headers["content-type"].startswith("application/json")
 
 
 def test_built_files_are_served_with_their_types_and_the_csp(client_with_dist):

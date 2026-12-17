@@ -19,19 +19,28 @@ export function Dialog({
   title,
   onClose,
   children,
+  opener,
 }: {
   open: boolean
   title: string
   onClose: () => void
   children: ReactNode
+  // The button that opened it. iPhone Safari does not focus a button on a tap, so the focused
+  // element at open can be the page itself; this says where focus goes back to.
+  opener?: () => HTMLElement | null
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const openerRef = useRef(opener)
+  useEffect(() => {
+    openerRef.current = opener
+  })
   const titleId = useId()
 
   useEffect(() => {
     const dialog = ref.current
     if (!open || dialog === null) return
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const active = document.activeElement
+    const focused = active instanceof HTMLElement && active !== document.body ? active : null
     // jsdom (the tests) has no showModal; the attribute is the same state.
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else dialog.setAttribute('open', '')
@@ -48,7 +57,10 @@ export function Dialog({
       watcher.disconnect()
       if (typeof dialog.close === 'function') dialog.close()
       else dialog.removeAttribute('open')
-      const back = opener?.isConnected ? opener : document.querySelector<HTMLElement>('main h1')
+      const given = openerRef.current?.() ?? null
+      const back =
+        [given, focused].find((el) => el?.isConnected === true) ??
+        document.querySelector<HTMLElement>('main h1')
       back?.focus()
     }
   }, [open])

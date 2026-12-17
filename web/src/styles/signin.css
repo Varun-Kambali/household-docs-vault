@@ -98,8 +98,38 @@
   color: var(--color-text-muted);
 }
 
+.devices .devices-status {
+  display: block;
+  min-height: var(--space-5);
+  margin-block-start: var(--space-2);
+  color: var(--color-done-ink);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  font-weight: var(--weight-strong);
+}
+
 .devices .devices-sheet {
+  margin-block-start: var(--space-3);
+}
+
+.devices .devices-earlier {
   margin-block-start: var(--space-5);
+}
+
+.devices .devices-earlier-lead {
+  padding: var(--space-3) var(--space-4) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+.devices .device-earlier-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
 }
 
 .devices .device {
@@ -113,7 +143,16 @@
 .devices .device-icon {
   display: grid;
   place-items: center;
+  /* Level with the device's name, not the middle of a row that lists links. */
+  align-self: start;
+  min-height: calc(1em * var(--text-body-line));
   color: var(--color-text-muted);
+}
+
+.devices .device-link-copied {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
 }
 
 .devices .device-main {
@@ -145,14 +184,93 @@
   font-variant-numeric: tabular-nums;
 }
 
+.devices .device-lists {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-4);
+  margin-block-start: var(--space-2);
+}
+
 .devices .device-reveals {
   display: grid;
   gap: var(--space-1);
-  margin-block-start: var(--space-2);
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
   font-variant-numeric: tabular-nums;
+}
+
+.devices .device-links {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.devices .device-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.devices .device-calendar {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+}
+
+.devices .device-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.devices .device-link-once {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-well);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.devices .device-link-address-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.devices .device-link-url {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  overflow-wrap: anywhere;
+}
+
+.devices .device-link-ring {
+  color: var(--color-text);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.devices .device-link-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+}
+
+.devices .button[aria-disabled='true'] {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
 }
 
 .devices .device-actions {

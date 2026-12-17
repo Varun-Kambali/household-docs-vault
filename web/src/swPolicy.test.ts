@@ -7,11 +7,21 @@ const req = (path: string, extra: Partial<Parameters<typeof planFor>[0]> = {}) =
   planFor({ url: ORIGIN + path, method: 'GET', mode: 'cors', origin: ORIGIN, ...extra })
 
 describe('the service worker plan', () => {
-  test('the API and the health check are never touched', () => {
-    for (const path of ['/v1/activity', '/v1/session', '/v1/items/3/pages/0.png', '/healthz'])
+  test('the API, calendar feeds and the health check are never touched', () => {
+    for (const path of [
+      '/v1/activity',
+      '/v1/session',
+      '/v1/items/3/pages/0.png',
+      '/cal/token.ics',
+      '/cal',
+      '/healthz',
+    ])
       expect(req(path)).toBe('network')
     expect(isApiPath('/v1')).toBe(true)
     expect(isApiPath('/v1x')).toBe(false)
+    expect(isApiPath('/cal/token.ics')).toBe(true)
+    expect(isApiPath('/cal')).toBe(true)
+    expect(isApiPath('/calendar')).toBe(false)
   })
 
   test('a page navigation gets the shell, from the network first', () => {
@@ -19,8 +29,9 @@ describe('the service worker plan', () => {
     expect(req('/', { mode: 'navigate' })).toBe('shell')
   })
 
-  test('a navigation to an API path is still the network', () => {
+  test('a navigation to an API or calendar path is still the network', () => {
     expect(req('/v1/anything', { mode: 'navigate' })).toBe('network')
+    expect(req('/cal/token.ics', { mode: 'navigate' })).toBe('network')
   })
 
   test('files of the build are served from the cache first', () => {

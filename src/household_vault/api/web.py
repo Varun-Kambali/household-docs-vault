@@ -19,7 +19,7 @@ APP_CSP = (
     "connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
     "form-action 'self'"
 )
-_API_PREFIXES = ("v1", "healthz")
+_API_PREFIXES = ("v1", "healthz", "cal")
 _NO_STORE = "no-store"
 _HASHED = "public, max-age=31536000, immutable"
 # The service worker file and the manifest are revalidated on every visit, so a new build reaches

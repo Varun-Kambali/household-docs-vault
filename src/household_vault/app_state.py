@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from household_vault.access import tailnet
+from household_vault.access.links import CalendarLinks
 from household_vault.access.sessions import SessionStore
 from household_vault.access.throttle import FailedSignIns
 from household_vault.actions import Actions
@@ -71,6 +72,7 @@ class AppState:
     prompt_reader: PromptReader | None  # None: no model reads prompts (the reading is off)
     revealer: Revealer
     sessions: SessionStore
+    links: CalendarLinks
     throttle: FailedSignIns
     tailnet_host: str | None  # this Mac's tailnet name; None: tailnet requests are refused
     serve: tailnet.ServeWatch  # the latest `tailscale serve` check; the worker refreshes it
@@ -155,6 +157,7 @@ def build_app_state(
         prompt_reader,
         revealer or MacRevealer(),
         SessionStore(store, now),
+        CalendarLinks(store, now),
         FailedSignIns(now),
         ts_host,
         serve,
