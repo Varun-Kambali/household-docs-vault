@@ -30,8 +30,10 @@ def pick_device() -> tuple[str, Any]:
     import torch
 
     if torch.cuda.is_available():
-        # a free T4 has no bf16, so fp16 there
-        return "cuda", torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+        # A free T4 has no native bf16, so fp16 there. The default check also counts emulated
+        # bf16, which a T4 runs slowly, so ask for native support only.
+        native = torch.cuda.is_bf16_supported(including_emulation=False)
+        return "cuda", torch.bfloat16 if native else torch.float16
     if torch.backends.mps.is_available():
         return "mps", torch.bfloat16
     return "cpu", torch.float32

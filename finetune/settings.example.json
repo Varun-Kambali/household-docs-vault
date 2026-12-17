@@ -37,5 +37,5 @@
  },
  "merged_safetensors_bytes": 4255121408,
  "ollama_model_name": "vault-spike-qwen3vl-2b (removed after the run)",
- "colab_t4_run": "pending (owner runs it)"
+ "colab_t4_run": "done 2026-12-17: finetune/results/2026-12-17_colab-cuda_fee70b9.json"
 }

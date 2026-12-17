@@ -40,8 +40,15 @@ uv run --group finetune python -m finetune.train_lora merge --model finetune/out
 `merge` loads the base model on the CPU in bf16, applies the adapter with PEFT's
 `merge_and_unload()` and saves the full model plus the processor to `finetune/out/merged/`.
 Only the language model carries LoRA weights; the vision tower is the base model's.
-A Colab adapter (`adapter.zip` from `colab_train.ipynb`) unzips into `finetune/out/adapter/` and
-goes through the same merge command.
+A Colab adapter (`adapter.zip` from `colab_train.ipynb`) unzips into its own folder, so a Mac
+adapter in `finetune/out/adapter/` is kept, and goes through the same merge command with
+`--adapter`:
+
+```sh
+mkdir -p finetune/out/colab && (cd finetune/out/colab && unzip -q ../adapter.zip)
+uv run --group finetune python -m finetune.train_lora merge --model finetune/out/base \
+    --adapter finetune/out/colab/adapter
+```
 
 ## 2. Convert to GGUF
 

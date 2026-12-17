@@ -75,25 +75,52 @@ accuracy figure). The answer was valid JSON and 8 of 9 fields matched. The miss 
 same miss every Task 4 candidate made on tax invoices (`extraction.md`, 0 of 4 pages). The 22.6 s
 includes the first image encode after loading and is a single call, not a median.
 
-## Colab T4
+## Colab
 
-Pending. `finetune/colab_train.ipynb` clones the repo at commit
-`a10f9ab1742cc2d63361053f1ebd3e8e5c2f2c7c`, builds the data itself, downloads the model, trains
-the settings of the passing Mac run (same model, 786,432 px, rank 8, 20 steps) in fp16 instead of the Mac's bf16 (a free T4 has no bf16) and offers `adapter.zip` for download. The
-owner runs it; the merge and conversion then run on the Mac with the same commands. Until it
-runs, the fp16 path and the T4's time and memory are untested.
+The owner ran `finetune/colab_train.ipynb` on Colab's free T4 runtime, which the notebook asks
+for (the GPU name prints in the notebook and is not in the record). It trained the settings of
+the passing Mac run (same model, 786,432 px, rank 8, 20 steps) and returned `adapter.zip`; the
+merge, conversion, import and one held-out page then ran on the Mac with the commands above.
+Results: `finetune/results/2026-12-17_colab-cuda_fee70b9.json`.
+
+| Stage | Where | Status | Seconds | Memory |
+|---|---|---|---|---|
+| train, 786,432 px, 20 steps | Colab | ok | 727.7 | GPU peak 6.39 GiB, process resident 4.91 GiB |
+| merge | Mac | ok | 16.2 | resident peak 3.55 GiB |
+| convert (f16, projector, Q4_K_M) | Mac | ok | 36.0 | resident peak 2.07 GiB |
+| import into Ollama | Mac | ok | 1.8 | n/a |
+| load in Ollama | Mac | ok | 1.5 | server 2.27 GiB right after load |
+| extract one held-out page | Mac | ok | 24.7 | server 3.53 GiB read once after the call |
+
+**Steady, but slow per step.** Every step took 34.6 to 38.3 s, with no slowdown across the run,
+and the GPU peak stayed at 6.39 GiB, so memory was not the limit there as it was on the Mac. The
+loss went from 0.4817 to 0.0128. The steps were slower than the Mac's first steps (6.4 to 8.4 s)
+because the run trained in bf16: `torch.cuda.is_bf16_supported()` counts emulated bf16 by
+default, and a T4 has no native bf16, so the script picked emulated bf16 instead of the fp16 its
+comment meant. The script now asks for native support only (`including_emulation=False`, with a
+test for a T4, an Ampere card, a Mac and the CPU), and the notebook is pinned to that commit. The
+fp16 path on a T4 has still not run.
+
+**One held-out document** (`tax_invoice-1-clean`, the same page as the Mac run; one document,
+not an accuracy figure). The answer was valid JSON and 6 of 9 fields matched: `seller_location`
+missed as on the Mac, and `gstin` and `model` came back empty. Two 20-step runs on 24 pages on
+different hardware say nothing about which adapter is better.
+
+The Ollama model, the merged model and the GGUF files were removed after the run, as on the Mac.
 
 ## What works end to end
 
-Mac only, for 20 steps on page images at 786,432 pixels: prepare, train, merge, convert, import
-and load all worked and a held-out page came back as schema-valid JSON. Colab T4 is untested.
+For 20 steps on page images at 786,432 pixels, both paths reach a model that Ollama loads and
+that returns a held-out page as schema-valid JSON: training on the Mac (MPS, bf16), and training
+on a Colab T4 (CUDA, emulated bf16) with the rest on the Mac.
 
 ## M6 training plan this implies
 
-1. Train on Colab T4 if the notebook run confirms it fits; the Mac slowed after a few steps at
-   the smallest image size tried. If Colab does not work, fall back to short Mac runs at 786,432
-   pixels or fewer, or to a text-only model on Apple Vision text (the Task 3 pick), which was
-   not tried here.
+1. Train on the Colab T4. It fit with a 6.39 GiB GPU peak and steady steps, where the Mac
+   slowed after a few steps at the smallest image size tried. Time the first fp16 run before
+   planning the step count; the 35 s steps above were emulated bf16. If Colab stops working,
+   fall back to short Mac runs at 786,432 pixels or fewer, or to a text-only model on Apple
+   Vision text (the Task 3 pick), which was not tried here.
 2. Keep the pipeline as built: prepare, train, merge on the Mac, convert with the pinned
    llama.cpp commit, import with two `FROM` lines. Re-check the pin when upgrading Ollama or
    llama.cpp, since Qwen3-VL conversion is recent.

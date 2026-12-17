@@ -1,5 +1,5 @@
 # 0010. The fine-tune path: LoRA in PyTorch, merged and converted to GGUF for Ollama
-Date: 2026-11-13 · Status: accepted (Colab run pending)
+Date: 2026-11-13 · Status: accepted
 
 ## Context
 0007 chose PyTorch, Transformers and PEFT for the fine-tune. M6 depends on every step of that path working on this setup, so M1 tried all of them once on a tiny run before any real training: prepare the data, train a LoRA adapter, merge it, convert the result for the runtime the app uses (Ollama, see 0009), load it, and read a held-out page. The run used Qwen3-VL-2B-Instruct on page images from the synthetic spike set, rank 8, 20 steps. Method and numbers: `docs/spikes/finetune-path.md`; results: `finetune/results/2026-11-12_mac-mps_f67146f.json`.
@@ -20,6 +20,6 @@ All five steps worked on the Mac: training at 786,432 pixels a page took 400.4 s
 - **MLX for training and serving.** Not measured in M1 (0007 keeps it as an optional extra).
 
 ## Consequences
-- The Colab T4 path (fp16, since a T4 has no bf16) is untested until I run the notebook; until then M6's plan rests on the Mac proof.
+- The Colab T4 path also reached a loaded model that read the held-out page (2026-12-17). It trained in emulated bf16, because PyTorch's bf16 check counts emulation, so its 35 s steps are not the T4's fp16 pace; the script now asks for native bf16, and the fp16 path has not run yet. Details in `docs/spikes/finetune-path.md`.
 - The synthetic ground truth stores every field as text, amounts included, so the model learns to answer in strings. M2 moves the dataset to typed values before M6 trains for real.
 - The one held-out page shows the path works, not how accurate a tuned model is; M6 measures that on the held-out set.
