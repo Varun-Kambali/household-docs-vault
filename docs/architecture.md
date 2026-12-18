@@ -86,6 +86,10 @@ Built in M4a:
 - **Launch agent and lock.** `vault agent install`, `status` and `uninstall` manage a launchd plist. A lock file beside the database allows one app process at a time ([ADR 0025](decisions/0025-the-nightly-run-and-one-app-at-a-time.md)).
 - **Screens.** Home (a board of what needs me, then the recently filed papers), the person page (an editable checklist, notes beside each document, the PDF), an area page, Coming up (groups, done, snooze, calendar link, lead settings), and Remind me on list results. The design is in [ADR 0027](decisions/0027-arca-home-board-and-person-colours.md) and [ADR 0028](decisions/0028-glass-surfaces-geist-and-two-morphs.md).
 
+Built in M4b:
+
+- **Calendar feed.** Each signed-in device can subscribe over Tailscale to `/cal/{token}.ics` (bound to its Tailscale login and stored only as a token hash), which renders an all-day transparent `VEVENT` for every non-overdue calendar reminder due in the next 365 days (done and snoozed reminders stay out). Each event holds a stable SHA-256 `UID` derived from the reminder key, `DTSTAMP`, `DTSTART`/`DTEND` (`VALUE=DATE`), `SUMMARY` passed through `calendar_title`, which removes runs of four or more digits (including ones with spaces, dots, slashes, hyphens or commas between the digits) and clips the title, and detects identifiers or amounts no other way; and a `DISPLAY` `VALARM` at 09:00 on each reminder lead still ahead, or on the due day when none is. An event carries no `DESCRIPTION`, `LOCATION`, `URL` or `ATTENDEE` and never a document id; each alarm's own `DESCRIPTION` repeats the tidied title.
+
 Planned, from M4b:
 
 - **Transcriber (M5).** On the Mac only. Parakeet TDT 0.6B v2, through `parakeet-mlx`, turns a visit recording into a timestamped transcript. Each medicine name in the draft checkup is matched against that visit's prescription and a list of known medicine names, and a name that matches neither waits for my confirmation ([ADR 0011](decisions/0011-transcription-model.md)).
