@@ -53,11 +53,18 @@ test('the toolbar floats: its sticky top is the same gap as its margin, so it st
   expect(block('.toolbar {')).toMatch(/position: sticky;\s*inset-block-start: var\(--space-2\)/)
 })
 
-test('the phone top bar keeps clear of the notch and the camera cut-out on its sides', () => {
+test('the phone deeper-route toolbar sits in the page flow with safe-area padding and no bar styling', () => {
   const phone = block('@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem)')
   const bar = /\.toolbar\s*\{[^}]*\}/.exec(phone)?.[0] ?? ''
+  expect(bar).toContain('position: static')
+  expect(bar).toContain('background: none')
+  expect(bar).toContain('box-shadow: none')
+  expect(bar).toContain('backdrop-filter: none')
+  expect(bar).toContain('var(--page-top)')
   expect(bar).toContain('var(--safe-left)')
   expect(bar).toContain('var(--safe-right)')
+  expect(phone).not.toContain('.tool-title')
+  expect(phone).not.toContain('.tool-button')
 })
 
 test('the floating toolbar covers the 8 px band above it with the page background on desktop only', () => {

@@ -241,6 +241,7 @@ describe('tokens.css', () => {
     const phone = block('@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {')
     expect(phone.get('--text-title')).toBe('1.75rem')
     expect(phone.get('--text-hello')).toBe('2.25rem')
+    expect(phone.get('--toolbar-bottom')).toBe('0px')
     const base = readFileSync(join(import.meta.dirname, 'base.css'), 'utf8')
     expect(base).toMatch(
       /@media \(max-width: 47\.5rem\)[^{]* \{\s*input:not\(\[type='checkbox'\]\)[^{]*textarea \{\s*font-size: var\(--text-field\)/,

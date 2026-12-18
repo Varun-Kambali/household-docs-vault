@@ -178,7 +178,7 @@
       "url": "http://127.0.0.1:4173/__scenario/sixpeople?to=%2F&view=phone&weekday=wednesday&screen=home-six-people-open",
       "viewport": {
         "width": 375,
-        "height": 812,
+        "height": 900,
         "isMobile": true
       },
       "actions": [
@@ -1078,7 +1078,7 @@
       "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople%2Fp1&view=phone&screen=person-details",
       "viewport": {
         "width": 375,
-        "height": 812,
+        "height": 900,
         "isMobile": true
       },
       "actions": [
@@ -1566,6 +1566,20 @@
       ]
     },
     {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fadd&view=phone&screen=phone-add-card-360",
+      "viewport": {
+        "width": 360,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .add-recent .region-empty to be visible",
+        "click element .add-kind:nth-child(2)",
+        "wait for element .add-card-button to be visible"
+      ]
+    },
+    {
       "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2F&view=phone&screen=phone-bar-393",
       "viewport": {
         "width": 393,
@@ -1643,6 +1657,20 @@
         "wait for element .add-recent .region-empty to be visible",
         "click element .add-picker:nth-child(3)",
         "wait for element .add-refusals to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fadd&view=phone&screen=phone-add-card-393",
+      "viewport": {
+        "width": 393,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .add-recent .region-empty to be visible",
+        "click element .add-kind:nth-child(2)",
+        "wait for element .add-card-button to be visible"
       ]
     },
     {

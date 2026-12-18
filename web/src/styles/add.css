@@ -1,37 +1,47 @@
-/* The Add screen: paper vs card radio choice, three equal pickers, the page tray on --color-well,
- * and the Recent list below. Every rule starts at `.add-page` and uses tokens only. */
+/* The Add screen: segmented paper vs card choice, ways as a list inside one Finder Sheet panel,
+ * the page tray under it, and the Recent list below. Every rule starts at `.add-page` and uses
+ * tokens only. */
 
-.add-page > h1 {
-  margin-block-end: var(--space-4);
+.add-page .page-head {
+  margin-block-end: var(--space-6);
 }
 
 .add-page .add-kinds {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
+  min-height: var(--hit-target);
   max-width: var(--measure-bar);
-  margin-block-end: var(--space-4);
+  margin-block-end: var(--space-6);
+  background: var(--color-well);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
 }
 
 .add-page .add-kind {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   min-height: var(--hit-target);
   padding: 0 var(--space-3);
-  background: var(--color-raised);
   color: var(--color-text);
-  border: 1px solid var(--color-control-border);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
+  font-weight: var(--weight-regular);
   border-radius: var(--radius-control);
-  font-weight: var(--weight-strong);
   cursor: pointer;
+}
+
+.add-page .add-kind .ic {
+  width: var(--icon-row);
+  height: var(--icon-row);
 }
 
 .add-page .add-kind[data-checked='true'] {
   background: var(--color-brand-soft);
-  border-color: var(--color-brand);
   color: var(--color-brand);
+  font-weight: var(--weight-strong);
 }
 
 @media (hover: hover) {
@@ -46,26 +56,11 @@
 
 .add-page .add-kind:has(input:focus-visible) {
   outline: var(--outline-width) solid var(--color-focus);
-  outline-offset: var(--outline-offset);
+  outline-offset: var(--outline-inset);
 }
 
 .add-page .add-card-panel {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-3);
   max-width: var(--measure-bar);
-  margin-block-end: var(--space-4);
-}
-
-.add-page .add-card-note {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-line);
-}
-
-.add-page .add-card-button {
-  min-width: var(--measure-chip);
 }
 
 .add-page .add-card-away {
@@ -76,76 +71,119 @@
   border-radius: var(--radius-control);
 }
 
-.add-page .add-pickers {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
+.add-page .add-ways {
   max-width: var(--measure-bar);
-  margin-block-end: var(--space-4);
+  background: var(--color-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
 }
 
-.add-page .add-picker {
+.add-page .add-way {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  min-width: 0;
-  min-height: var(--hit-target);
-  padding: var(--space-3) var(--space-2);
-  background: var(--color-raised);
+  gap: var(--space-4);
+  width: 100%;
+  min-height: calc(var(--hit-target) * 1.5);
+  padding: var(--space-3) var(--space-4);
+  background: transparent;
   color: var(--color-text);
   font: inherit;
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-line);
-  font-weight: var(--weight-strong);
-  text-align: center;
-  border: 1px solid var(--color-control-border);
-  border-radius: var(--radius-control);
+  border: 0;
+  border-block-end: 1px solid var(--color-border);
+  text-align: start;
   cursor: pointer;
-  transition: transform var(--dur-micro) var(--ease);
 }
 
-.add-page .add-picker .ic {
-  width: var(--icon-bar);
-  height: var(--icon-bar);
-  color: var(--color-brand);
+.add-page .add-way:last-child {
+  border-block-end: 0;
+}
+
+.add-page .add-way:focus-visible {
+  outline-offset: var(--outline-inset);
 }
 
 @media (hover: hover) {
-  .add-page .add-picker:hover {
+  .add-page .add-way:hover {
     background-image: linear-gradient(var(--color-hover), var(--color-hover));
   }
 }
 
-.add-page .add-picker:active {
-  transform: scale(var(--press-scale));
+.add-page .add-way:active {
+  background-image: linear-gradient(var(--color-press), var(--color-press));
 }
 
-.add-page .add-picker:disabled {
+.add-page .add-way:disabled {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
-/* Tray of chosen pages on --color-well: thumbnails stay left (scrolling sideways inside the tray
- * when narrow) while count and Send stay on the right. */
+.add-page .add-way-well {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+  border-radius: var(--radius-control);
+}
+
+.add-page .add-way-well .ic {
+  width: var(--icon-bar);
+  height: var(--icon-bar);
+}
+
+.add-page .add-way-copy {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.add-page .add-way-title {
+  font-weight: var(--weight-strong);
+}
+
+.add-page .add-way-sub {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
+}
+
+.add-page .add-way-chev {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--color-text-faint);
+}
+
+.add-page .add-way-chev .ic {
+  width: var(--icon-row);
+  height: var(--icon-row);
+}
+
+/* Tray of chosen pages: thumbnails stay left (scrolling sideways inside the tray when narrow)
+ * while count and Send stay on the right. */
 
 .add-page .add-tray {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  margin-block-end: var(--space-3);
-  background: var(--color-well);
+  gap: var(--space-4);
+  margin-block-start: var(--space-6);
+  padding: var(--space-4);
+  background: var(--color-raised);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
 }
 
 .add-page .add-thumbs {
   display: flex;
   flex-wrap: nowrap;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
   overflow-x: auto;
   padding: var(--space-1);
@@ -159,7 +197,7 @@
   place-items: center;
   width: var(--thumb-height);
   height: var(--thumb-height);
-  background: var(--color-raised);
+  background: var(--color-well);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
 }
@@ -242,7 +280,7 @@
 
 .add-page .add-summary {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   justify-items: end;
 }
 
@@ -255,7 +293,11 @@
 }
 
 .add-page .add-refusals {
-  margin-block-end: var(--space-4);
+  margin-block-start: var(--space-6);
+}
+
+.add-page .add-tray + .add-refusals {
+  margin-block-start: var(--space-4);
 }
 
 .add-page .add-refusals ul {
@@ -277,21 +319,23 @@
 /* Recent papers */
 
 .add-page .add-recent {
-  margin-block-start: var(--space-6);
+  margin-block-start: var(--space-7);
 }
 
 .add-page .add-recent > h2 {
-  margin-block-end: var(--space-3);
+  margin-block-end: var(--space-4);
 }
 
 .add-page .add-recent-error {
-  margin-block-end: var(--space-3);
+  margin-block-end: var(--space-4);
 }
 
 .add-page .paper-list {
   background: var(--color-raised);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
+  overflow: hidden;
 }
 
 .add-page .paper-row {
@@ -299,8 +343,9 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-3);
+  gap: var(--space-3);
+  min-height: var(--hit-target);
+  padding: var(--space-3) var(--space-4);
   border-block-end: 1px solid var(--color-border);
 }
 

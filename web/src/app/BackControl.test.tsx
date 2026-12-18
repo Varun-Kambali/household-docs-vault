@@ -11,11 +11,30 @@ beforeEach(() => window.history.replaceState(null, '', '/'))
 const here = () => parseRoute(window.location.pathname, window.location.search)
 
 describe('the Back control', () => {
-  test('hidden on Home; on a doc opened from search it goes back to the search', async () => {
+  test('hidden on tab routes and shown on deeper routes', async () => {
     const user = userEvent.setup()
-    const view = render(<BackControl route={{ name: 'home' }} />)
-    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
-    view.unmount()
+    for (const route of [
+      { name: 'home' },
+      { name: 'search', q: '' },
+      { name: 'add' },
+      { name: 'coming' },
+    ] as const) {
+      const view = render(<BackControl route={route} />)
+      expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+      view.unmount()
+    }
+    for (const route of [
+      { name: 'person', id: 'p1' },
+      { name: 'area', area: 'insurance' },
+      { name: 'doc', id: 'doc-pdf', page: 1, lines: null },
+      { name: 'inbox' },
+      { name: 'devices' },
+      { name: 'notfound' },
+    ] as const) {
+      const view = render(<BackControl route={route} />)
+      expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument()
+      view.unmount()
+    }
     navigate('/search?q=policy')
     navigate('/doc/doc-pdf?page=1')
     render(<BackControl route={here()} />)

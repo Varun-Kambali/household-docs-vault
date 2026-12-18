@@ -16,7 +16,7 @@ import { Toolbar } from './Toolbar.tsx'
 import { DueRefresh } from './DueRefresh.ts'
 import { HOME_ID, usePersonMarks } from '../common/personColour.ts'
 import { navigate, useRoute } from './location.ts'
-import { hrefFor } from './route.ts'
+import { hrefFor, TAB_ROUTES } from './route.ts'
 import {
   AddScreen,
   AreaScreen,
@@ -278,15 +278,17 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
         sidebar
       )}
       <div className="window-main" ref={scroller} inert={paletteOpen}>
-        <Toolbar
-          title={toolbarTitle}
-          scrolled={scrolled}
-          onSearch={openPalette}
-          searchRef={searchBox}
-          phone={phone}
-          route={route}
-          back={phone ? <BackControl route={route} /> : undefined}
-        />
+        {(!phone || (!TAB_ROUTES.has(route.name) && route.name !== 'redirect')) && (
+          <Toolbar
+            title={toolbarTitle}
+            scrolled={scrolled}
+            onSearch={openPalette}
+            searchRef={searchBox}
+            phone={phone}
+            route={route}
+            back={phone ? <BackControl route={route} /> : undefined}
+          />
+        )}
         <ReachContext.Provider value={reachState}>
           <DueRefresh.Provider value={refreshDue}>
             <main id="main" ref={main} className="main">

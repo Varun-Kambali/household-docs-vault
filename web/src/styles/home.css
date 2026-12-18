@@ -895,8 +895,18 @@
     min-height: var(--hit-target);
   }
 
+  .home {
+    margin-block-start: 0;
+  }
+
   .home .home-band {
+    inset-block-start: calc(var(--page-top) * -1);
     inset-inline: calc(var(--space-4) * -1);
+  }
+
+  .home .home-title {
+    flex: 1 1 100%;
+    min-width: 0;
   }
 
   .home .summary {

@@ -217,6 +217,8 @@
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), env(safe-area-max-inset-bottom, 0px));
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+  /* Where a phone page starts: below the status bar, and never closer than 16 px to the top. */
+  --page-top: max(env(safe-area-inset-top, 0px), var(--space-4));
   --measure-bar: 30rem; /* the Inbox progress bar */
   --devices-width: 40rem; /* readable width for Signed-in devices on the Mac */
   --question-width: 26rem; /* the question beside the page image */
@@ -338,9 +340,8 @@
     --text-body: 1rem;
     --text-title: 1.75rem;
     --text-hello: 2.25rem;
-    /* The phone's top bar is docked to the edge (window.css), so it ends at its own height with no
-       gap above it: anything that sticks or scrolls below it uses this. */
-    --toolbar-bottom: var(--toolbar-height);
+    /* A phone has no docked top bar, so sticky column heads stick at the top edge. */
+    --toolbar-bottom: 0px;
   }
 }
 

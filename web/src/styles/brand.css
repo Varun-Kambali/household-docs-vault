@@ -64,6 +64,7 @@
 
 /* The switch: a sun that turns into a moon. */
 .theme-switch {
+  flex: none;
   display: grid;
   place-items: center;
   width: var(--control-compact);

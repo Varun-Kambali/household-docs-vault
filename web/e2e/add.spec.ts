@@ -23,6 +23,9 @@ test('one photo, three photos, a PDF, a 26 MB file and an unsupported file', asy
   const tag = testInfo.project.name
   await page.goto('/add')
   await expect(page.getByRole('heading', { level: 1, name: 'Add' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Take a photo' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Choose from Photos' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible()
 
   const photos = page.locator('input[type="file"][accept="image/*,.heic,.heif"]')
   const files = page.locator('input[type="file"][accept="application/pdf,image/*,.heic,.heif"]')
@@ -92,6 +95,9 @@ test.describe('with the Mac away', () => {
   test('A card with the Mac away is refused and keeps nothing', async ({ page, macAway }) => {
     await page.goto('/add')
     await expect(page.getByRole('heading', { level: 1, name: 'Add' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Take a photo' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose from Photos' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible()
     await macAway(page)
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
     // The app has noticed once the Mac-away line shows (the same signal reach.spec waits for).

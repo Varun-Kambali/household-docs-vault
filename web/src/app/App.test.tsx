@@ -741,6 +741,20 @@ describe('the window', () => {
     sheet.remove()
   })
 
+  test('on a wide screen tab routes keep the toolbar and have no heading-row theme switch', async () => {
+    stubApi(() => ({ body: [] }))
+    for (const path of ['/', '/search', '/add', '/coming-up']) {
+      open(path)
+      const view = render(<App />)
+      const banner = screen.getByRole('banner')
+      expect(
+        within(banner).getByRole('button', { name: /Switch to (dark|light) mode/ }),
+      ).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: /Switch to (dark|light) mode/ })).toHaveLength(1)
+      view.unmount()
+    }
+  })
+
   test('the toolbar names the screen once its title has scrolled away', () => {
     stubApi((call) =>
       call.path.startsWith('/v1/activity/days')
@@ -912,20 +926,83 @@ describe('on a phone', () => {
     )
   })
 
-  test('Back is on every view but Home, and walks back in the app', async () => {
+  test('tab routes have no toolbar and no Back, and put the theme switch in the heading row', async () => {
+    stubApi((call) =>
+      call.path === '/v1/people' ? { body: PEOPLE } : (homeReply(call) ?? { body: [] }),
+    )
+    for (const [path, headingName] of [
+      ['/', /^(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)$/],
+      ['/search', 'Search'],
+      ['/add', 'Add'],
+      ['/coming-up', 'Coming up'],
+    ] as const) {
+      open(path)
+      const view = render(<App />)
+      expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+      const heading = await screen.findByRole('heading', { level: 1, name: headingName })
+      const headRow = heading.closest('.page-head')
+      expect(headRow).not.toBeNull()
+      expect(
+        within(headRow as HTMLElement).getByRole('button', { name: /Switch to (dark|light) mode/ }),
+      ).toBeInTheDocument()
+      view.unmount()
+    }
+  })
+
+  test('deeper routes render the in-flow Back and theme row with no scrolled title, and Back walks back', async () => {
+    stubApi((call) =>
+      call.path === '/v1/people'
+        ? { body: PEOPLE }
+        : call.path.startsWith('/v1/activity/days')
+          ? { body: { days: [], more: false } }
+          : (homeReply(call) ?? { body: [] }),
+    )
     open('/')
     const user = userEvent.setup()
     render(<App />)
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
     await screen.findByText('Nothing needs you today')
-    await user.click(screen.getByRole('link', { name: 'Coming up' }))
-    await user.click(await screen.findByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    await user.click(screen.getByRole('link', { name: 'Inbox' }))
+    const banner = await screen.findByRole('banner')
+    expect(banner.querySelector('.tool-title')).toBeNull()
+    expect(
+      within(banner).getByRole('button', { name: /Switch to (dark|light) mode/ }),
+    ).toBeInTheDocument()
+    await user.click(within(banner).getByRole('button', { name: 'Back' }))
     await vi.waitFor(() => expect(window.location.pathname).toBe('/'))
-    await vi.waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument(),
-    )
+    await vi.waitFor(() => expect(screen.queryByRole('banner')).not.toBeInTheDocument())
     expect(await screen.findByText('Nothing needs you today')).toBeInTheDocument()
   })
+
+  test.each(['/people/p1', '/area/insurance', '/doc/doc-pdf', '/inbox', '/devices', '/nowhere'])(
+    'deeper route %s renders the phone toolbar with Back and ThemeSwitch',
+    async (path) => {
+      stubApi((call) => {
+        if (call.path === '/v1/people') return { body: PEOPLE }
+        if (call.path === '/v1/search/list') return { body: listOut({ rows: [] }) }
+        if (call.path.startsWith('/v1/documents/'))
+          return { status: 404, body: { detail: 'That file is not available.' } }
+        if (/^\/v1\/people\/[^/]+\/what-we-have$/.test(call.path))
+          return {
+            body: summary({ person_id: 'p1', name: 'Ravi Kumar Rao', attention: [], groups: [] }),
+          }
+        if (call.path.startsWith('/v1/activity/days')) return { body: { days: [], more: false } }
+        return { body: [] }
+      })
+      open(path)
+      const { container } = render(<App />)
+      const banner = container.querySelector('header.toolbar') as HTMLElement
+      expect(banner).not.toBeNull()
+      expect(banner.querySelector('.tool-title')).toBeNull()
+      expect(within(banner).getByRole('button', { name: 'Back' })).toBeInTheDocument()
+      expect(
+        within(banner).getByRole('button', { name: /Switch to (dark|light) mode/ }),
+      ).toBeInTheDocument()
+      await screen.findAllByRole('heading', { level: 1 })
+    },
+  )
 
   test('Add marks itself current and shows the Add screen', async () => {
     open('/add')

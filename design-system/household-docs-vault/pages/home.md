@@ -4,7 +4,8 @@
 
 ## Kept from the existing Home
 
-- The photo band (`--band-height`, `--band-fade`, `--band-opacity`, `--band-filter`), the day name (`--text-hello`), the docked top bar on phones, and the frosted summary card (one of the three frosted surfaces).
+- The photo band (`--band-height`, `--band-fade`, `--band-opacity`, `--band-filter`), the day name (`--text-hello`), the heading-row theme switch on phones, and the frosted summary card (one of the three frosted surfaces).
+- On a phone the day name and the switch share the first row, and the people's faces always sit on the row under the date, whatever the number of people.
 - The status marks in the summary key are 10 px squares in `--radius-mark`. Round still means a person only.
 
 ## Groups
