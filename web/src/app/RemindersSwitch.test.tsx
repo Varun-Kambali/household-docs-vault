@@ -218,8 +218,11 @@ describe('RemindersSwitch', () => {
     await user.click(button)
 
     expect(env.requestPermission).toHaveBeenCalledTimes(1)
-    expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Turn off' })).toBeVisible()
+    const note = await screen.findByRole('status')
+    expect(note).toHaveTextContent('Reminders are on for this phone.')
+    const turnOffBtn = screen.getByRole('button', { name: 'Turn off' })
+    expect(turnOffBtn).toBeVisible()
+    expect(turnOffBtn).toHaveFocus()
     expect(env.subscribe).toHaveBeenCalledWith({
       userVisibleOnly: true,
       applicationServerKey: expect.any(Uint8Array),
@@ -228,6 +231,13 @@ describe('RemindersSwitch', () => {
       'GET /v1/push/key',
       'PUT /v1/push/subscription',
     ])
+
+    await user.click(turnOffBtn)
+    const turnOnBtn = await screen.findByRole('button', { name: 'Turn on reminders' })
+    expect(turnOnBtn).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'One note a day when something is due soon. It never says what.',
+    )
   })
 
   test('re-PUTs subscription on load when server key matches', async () => {
@@ -477,7 +487,7 @@ describe('RemindersSwitch', () => {
     expect(createdUnsub).toHaveBeenCalledTimes(1)
   })
 
-  test('Turn off shows failed sentence when DELETE rejects', async () => {
+  test('Turn off sets off without error when unsubscribe succeeds and DELETE fails', async () => {
     const unsubscribe = vi.fn<() => Promise<boolean>>().mockResolvedValue(true)
     const env = setupEnv({
       permission: 'granted',
@@ -507,7 +517,44 @@ describe('RemindersSwitch', () => {
 
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Turn off' }))
-    expect(await screen.findByText('Could not turn on reminders. Try again.')).toBeVisible()
+    const turnOn = await screen.findByRole('button', { name: 'Turn on reminders' })
+    expect(turnOn).toBeVisible()
+    expect(turnOn).toHaveFocus()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  test('Turn off stays on and shows off-failed error when unsubscribe fails', async () => {
+    const unsubscribe = vi.fn<() => Promise<boolean>>().mockRejectedValue(new Error('unsub failed'))
+    const env = setupEnv({
+      permission: 'granted',
+      subscription: {
+        endpoint: 'https://web.push.apple.com/Q/abc',
+        keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+        applicationServerKey: VAPID_KEY,
+        unsubscribe,
+      },
+    })
+    envCleanup = env.cleanup
+    stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') {
+        return { status: 204 }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch host={PHONE} />)
+    expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Turn off' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not turn off reminders. Try again.',
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Reminders are on for this phone.')
+    expect(screen.getByRole('button', { name: 'Turn off' })).toBeVisible()
   })
 
   test('on load, PUT failing while key matches still shows Reminders are on', async () => {

@@ -34,6 +34,8 @@ import { useCounts } from './useCounts.ts'
 import { useInboxCount } from './useInboxCount.ts'
 import { useScrolled } from './useScrolled.ts'
 import { MacAway } from './MacAway.tsx'
+import { isMacHost } from './macHost.ts'
+import { isInstalledAndSupported, syncPush } from './pushSync.ts'
 import { ReachContext, useReach } from './reach.ts'
 import { ServeWarning } from './ServeWarning.tsx'
 import { SignIn } from './SignIn.tsx'
@@ -98,6 +100,21 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
   useEffect(() => {
     sendAndRefresh()
   }, [sendAndRefresh])
+  const syncedPush = useRef(false)
+  useEffect(() => {
+    if (
+      syncedPush.current ||
+      onTheMac ||
+      isMacHost(window.location.hostname) ||
+      !isInstalledAndSupported() ||
+      typeof Notification === 'undefined' ||
+      Notification.permission !== 'granted'
+    ) {
+      return
+    }
+    syncedPush.current = true
+    void syncPush().catch(() => undefined)
+  }, [onTheMac])
   useEffect(() => {
     function onVisibility(): void {
       if (document.visibilityState === 'visible') sendAndRefresh()

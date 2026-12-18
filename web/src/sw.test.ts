@@ -72,5 +72,20 @@ describe('push notifications in the service worker', () => {
     }
     await openComingUp(noWindow, ORIGIN)
     expect(noWindow.openWindow).toHaveBeenCalledWith('/coming-up')
+
+    // Click when navigate rejects on an existing window: falls back to openWindow('/coming-up')
+    const rejectingOpen = vi.fn<(url: string) => Promise<unknown>>().mockResolvedValue(undefined)
+    const failingNavigate: PushClients = {
+      matchAll: vi.fn<PushClients['matchAll']>().mockResolvedValue([
+        {
+          url: `${ORIGIN}/`,
+          focus: vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined),
+          navigate: vi.fn<(url: string) => Promise<unknown>>().mockRejectedValue(new Error('gone')),
+        },
+      ]),
+      openWindow: rejectingOpen,
+    }
+    await openComingUp(failingNavigate, ORIGIN)
+    expect(rejectingOpen).toHaveBeenCalledWith('/coming-up')
   })
 })

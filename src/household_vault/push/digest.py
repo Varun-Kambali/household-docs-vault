@@ -39,6 +39,7 @@ def build_payload(count: int, ts_host: str | None, *, include_zero: bool = False
         "notification": {
             "title": "Arca",
             "body": body,
+            "tag": "arca-digest",
             "navigate": f"https://{host}/coming-up",
             "lang": "en",
             "dir": "ltr",

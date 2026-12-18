@@ -1,0 +1,215 @@
+import { afterEach, describe, expect, test, vi } from 'vitest'
+
+import { stubApi } from '../test/api.ts'
+import { isInstalledAndSupported, subscriptionBody, syncPush } from './pushSync.ts'
+
+const VAPID_KEY = 'B' + 'A'.repeat(86)
+const OTHER_VAPID_KEY = 'B' + 'C'.repeat(86)
+
+function keyBuffer(b64: string): ArrayBuffer {
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+  const raw = atob(padded.replace(/-/g, '+').replace(/_/g, '/'))
+  const bytes = new Uint8Array(new ArrayBuffer(raw.length))
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+  return bytes.buffer
+}
+
+function makeSub(opts: {
+  endpoint?: string
+  keys?: { p256dh?: string; auth?: string } | null
+  appKey?: string | null
+  unsubscribe?: ReturnType<typeof vi.fn<() => Promise<boolean>>>
+}) {
+  const endpoint = opts.endpoint ?? 'https://web.push.apple.com/Q/abc'
+  const appKey = opts.appKey === null ? null : keyBuffer(opts.appKey ?? VAPID_KEY)
+  const unsubscribe = opts.unsubscribe ?? vi.fn<() => Promise<boolean>>().mockResolvedValue(true)
+  return {
+    endpoint,
+    options: { applicationServerKey: appKey },
+    unsubscribe,
+    toJSON: () =>
+      opts.keys === null
+        ? { endpoint }
+        : {
+            endpoint,
+            keys: opts.keys ?? { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+          },
+  }
+}
+
+function setupPushEnv(opts: {
+  installed?: boolean
+  iosStandalone?: boolean
+  supported?: boolean
+  permission?: NotificationPermission
+  subscription?: ReturnType<typeof makeSub> | null
+  swReadyError?: Error
+}) {
+  const {
+    installed = true,
+    iosStandalone = false,
+    supported = true,
+    permission = 'granted',
+    subscription = null,
+    swReadyError,
+  } = opts
+
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn<(query: string) => { matches: boolean }>((query: string) => ({
+      matches: query === '(display-mode: standalone)' ? installed : false,
+    })),
+  )
+
+  const originalStandalone = Object.getOwnPropertyDescriptor(navigator, 'standalone')
+  const originalSw = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')
+
+  Object.defineProperty(navigator, 'standalone', { configurable: true, value: iosStandalone })
+
+  if (supported) {
+    vi.stubGlobal('PushManager', function PushManager() {})
+    const ready = swReadyError
+      ? Promise.reject(swReadyError)
+      : Promise.resolve({
+          pushManager: {
+            getSubscription: vi
+              .fn<() => Promise<ReturnType<typeof makeSub> | null>>()
+              .mockResolvedValue(subscription),
+          },
+        })
+    if (swReadyError) ready.catch(() => undefined)
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready } })
+  } else {
+    vi.stubGlobal('PushManager', undefined)
+    delete (window as unknown as Record<string, unknown>).PushManager
+  }
+
+  const requestPermission = vi.fn<() => Promise<NotificationPermission>>()
+  vi.stubGlobal('Notification', { permission, requestPermission })
+
+  return {
+    requestPermission,
+    cleanup: () => {
+      if (originalStandalone) Object.defineProperty(navigator, 'standalone', originalStandalone)
+      else delete (navigator as unknown as Record<string, unknown>).standalone
+      if (originalSw) Object.defineProperty(navigator, 'serviceWorker', originalSw)
+      else if (Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')) {
+        delete (navigator as unknown as Record<string, unknown>).serviceWorker
+      }
+    },
+  }
+}
+
+let envCleanup: (() => void) | undefined
+
+afterEach(() => {
+  envCleanup?.()
+  envCleanup = undefined
+  vi.unstubAllGlobals()
+})
+
+describe('pushSync', () => {
+  test('isInstalledAndSupported checks standalone mode and PushManager', () => {
+    const off = setupPushEnv({ installed: false })
+    envCleanup = off.cleanup
+    expect(isInstalledAndSupported()).toBe(false)
+    off.cleanup()
+
+    const ios = setupPushEnv({ installed: false, iosStandalone: true })
+    envCleanup = ios.cleanup
+    expect(isInstalledAndSupported()).toBe(true)
+    ios.cleanup()
+
+    const noPush = setupPushEnv({ installed: true, supported: false })
+    envCleanup = noPush.cleanup
+    expect(isInstalledAndSupported()).toBe(false)
+  })
+
+  test('returns denied immediately when permission is denied', async () => {
+    const env = setupPushEnv({ permission: 'denied' })
+    envCleanup = env.cleanup
+    expect(await syncPush()).toBe('denied')
+    expect(env.requestPermission).not.toHaveBeenCalled()
+  })
+
+  test('returns off when no subscription exists or permission is default', async () => {
+    const env = setupPushEnv({ permission: 'granted', subscription: null })
+    envCleanup = env.cleanup
+    expect(await syncPush()).toBe('off')
+    env.cleanup()
+
+    const def = setupPushEnv({ permission: 'default', subscription: makeSub({}) })
+    envCleanup = def.cleanup
+    expect(await syncPush()).toBe('off')
+    expect(def.requestPermission).not.toHaveBeenCalled()
+  })
+
+  test('returns on when GET /v1/push/key fails', async () => {
+    const sub = makeSub({})
+    const env = setupPushEnv({ permission: 'granted', subscription: sub })
+    envCleanup = env.cleanup
+    stubApi(() => ({ status: 503, body: { detail: 'Mac away' } }))
+
+    expect(await syncPush()).toBe('on')
+    expect(sub.unsubscribe).not.toHaveBeenCalled()
+  })
+
+  test('re-PUTs subscription and returns on when server key matches (including PUT failure)', async () => {
+    const sub = makeSub({ appKey: VAPID_KEY })
+    const env = setupPushEnv({ permission: 'granted', subscription: sub })
+    envCleanup = env.cleanup
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/push/key') return { body: { key: VAPID_KEY } }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') return { status: 204 }
+      return undefined
+    })
+
+    expect(await syncPush()).toBe('on')
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'GET /v1/push/key',
+      'PUT /v1/push/subscription',
+    ])
+
+    stubApi((call) => {
+      if (call.path === '/v1/push/key') return { body: { key: VAPID_KEY } }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') {
+        return { status: 503, body: { detail: 'Mac away' } }
+      }
+      return undefined
+    })
+    expect(await syncPush()).toBe('on')
+  })
+
+  test('unsubscribes and returns off when server key differs or local key is missing', async () => {
+    const subDiff = makeSub({ appKey: OTHER_VAPID_KEY })
+    const env1 = setupPushEnv({ permission: 'granted', subscription: subDiff })
+    envCleanup = env1.cleanup
+    stubApi(() => ({ body: { key: VAPID_KEY } }))
+
+    expect(await syncPush()).toBe('off')
+    expect(subDiff.unsubscribe).toHaveBeenCalledTimes(1)
+    env1.cleanup()
+
+    const subNull = makeSub({ appKey: null })
+    const env2 = setupPushEnv({ permission: 'granted', subscription: subNull })
+    envCleanup = env2.cleanup
+    expect(await syncPush()).toBe('off')
+    expect(subNull.unsubscribe).toHaveBeenCalledTimes(1)
+  })
+
+  test('returns off when serviceWorker.ready rejects or toJSON lacks endpoint/keys', async () => {
+    const env1 = setupPushEnv({ permission: 'granted', swReadyError: new Error('no sw') })
+    envCleanup = env1.cleanup
+    expect(await syncPush()).toBe('off')
+    env1.cleanup()
+
+    const subBad = makeSub({ keys: null })
+    const env2 = setupPushEnv({ permission: 'granted', subscription: subBad })
+    envCleanup = env2.cleanup
+    stubApi(() => ({ body: { key: VAPID_KEY } }))
+    expect(await syncPush()).toBe('off')
+    expect(() => subscriptionBody(subBad as unknown as PushSubscription)).toThrow(
+      'Push subscription is missing endpoint or keys.',
+    )
+  })
+})

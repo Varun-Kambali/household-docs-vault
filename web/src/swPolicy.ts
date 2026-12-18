@@ -97,9 +97,13 @@ export async function openComingUp(clients: PushClients, origin: string): Promis
     }
   })
   if (ours !== undefined) {
-    await ours.focus()
-    await ours.navigate(target)
-    return
+    try {
+      await ours.focus()
+      await ours.navigate(target)
+      return
+    } catch {
+      // Window vanished or refused navigate; fall back to opening a new window.
+    }
   }
   await clients.openWindow('/coming-up')
 }

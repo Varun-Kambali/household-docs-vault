@@ -42,6 +42,7 @@ def test_digest_names_counts_never_what(store):
     assert parsed["web_push"] == 8030
     assert parsed["notification"]["title"] == "Arca"
     assert parsed["notification"]["body"] == "3 things are due soon."
+    assert parsed["notification"]["tag"] == "arca-digest"
     assert parsed["notification"]["navigate"] == "https://mac.tail.ts.net/coming-up"
     assert parsed["notification"]["lang"] == "en"
     assert parsed["notification"]["dir"] == "ltr"

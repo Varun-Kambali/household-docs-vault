@@ -268,7 +268,7 @@ def _push_test(app: bool) -> None:
 
         store = Store(conn, _now)
         sender = PushSender(store, settings.push_key_path, settings.push_subject, clock=_now)
-        results = send_test(store, sender, local_today(_now), ts_host=ts_host)
+        results = send_test(store, sender, local_today(_now), ts_host=ts_host, now=_now())
     finally:
         conn.close()
     if not results:

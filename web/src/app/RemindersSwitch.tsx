@@ -1,50 +1,18 @@
 // Opt-in switch for daily Web Push reminders on an installed phone (Task 80).
 // Rendered only on a phone (the Mac's own address is refused by the server with 409), when the app
 // runs installed and PushManager and a service worker are available.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../api/client.ts'
 import { isMacHost } from './macHost.ts'
+import {
+  isInstalledAndSupported,
+  subscriptionBody,
+  syncPush,
+  urlBase64ToBytes,
+} from './pushSync.ts'
 
-type Phase = 'loading' | 'off' | 'on' | 'denied' | 'failed'
-
-function isInstalledAndSupported(): boolean {
-  if (typeof window === 'undefined') return false
-  const standalone =
-    (window.matchMedia?.('(display-mode: standalone)')?.matches ?? false) ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  return standalone && 'serviceWorker' in navigator && 'PushManager' in window
-}
-
-function urlBase64ToBytes(value: string): Uint8Array<ArrayBuffer> {
-  const padded = value + '='.repeat((4 - (value.length % 4)) % 4)
-  const raw = atob(padded.replace(/-/g, '+').replace(/_/g, '/'))
-  const bytes = new Uint8Array(new ArrayBuffer(raw.length))
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
-  return bytes
-}
-
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false
-  }
-  return true
-}
-
-function subscriptionBody(sub: PushSubscription): {
-  endpoint: string
-  keys: { p256dh: string; auth: string }
-} {
-  const json = sub.toJSON()
-  const endpoint = json.endpoint
-  const p256dh = json.keys?.p256dh
-  const auth = json.keys?.auth
-  if (!endpoint || !p256dh || !auth) {
-    throw new Error('Push subscription is missing endpoint or keys.')
-  }
-  return { endpoint, keys: { p256dh, auth } }
-}
+type Phase = 'loading' | 'off' | 'on' | 'denied' | 'failed' | 'off-failed'
 
 function initialPhase(): Phase {
   if (!isInstalledAndSupported()) return 'off'
@@ -56,62 +24,30 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
   const supported = !isMacHost(host) && isInstalledAndSupported()
   const [phase, setPhase] = useState<Phase>(initialPhase)
   const [busy, setBusy] = useState(false)
+  const turnOnRef = useRef<HTMLButtonElement>(null)
+  const turnOffRef = useRef<HTMLButtonElement>(null)
+  const deniedNoteRef = useRef<HTMLOutputElement>(null)
+  const focusAfterAction = useRef(false)
 
   useEffect(() => {
     if (!supported) return
     if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return
     let cancelled = false
-    async function sync(): Promise<void> {
-      try {
-        const reg = await navigator.serviceWorker.ready
-        const sub = await reg.pushManager.getSubscription()
-        if (cancelled) return
-        const latest = typeof Notification !== 'undefined' ? Notification.permission : 'default'
-        if (latest === 'denied') {
-          setPhase('denied')
-          return
-        }
-        if (sub === null || latest !== 'granted') {
-          setPhase('off')
-          return
-        }
-        let serverKey: string
-        try {
-          const res = await api<{ key: string }>('/v1/push/key')
-          serverKey = res.key
-        } catch {
-          if (!cancelled) setPhase('on')
-          return
-        }
-        if (cancelled) return
-        const localKey = sub.options?.applicationServerKey
-        if (
-          localKey instanceof ArrayBuffer &&
-          bytesEqual(urlBase64ToBytes(serverKey), new Uint8Array(localKey))
-        ) {
-          const body = subscriptionBody(sub)
-          try {
-            await api<void>('/v1/push/subscription', {
-              method: 'PUT',
-              body: JSON.stringify(body),
-            })
-          } catch {
-            // Ignore PUT errors on load: the Mac may be away.
-          }
-          if (!cancelled) setPhase('on')
-        } else {
-          await sub.unsubscribe().catch(() => undefined)
-          if (!cancelled) setPhase('off')
-        }
-      } catch {
-        if (!cancelled) setPhase('off')
-      }
-    }
-    void sync()
+    void syncPush().then((result) => {
+      if (!cancelled) setPhase(result)
+    })
     return () => {
       cancelled = true
     }
   }, [supported])
+
+  useEffect(() => {
+    if (!focusAfterAction.current) return
+    focusAfterAction.current = false
+    if (phase === 'on' || phase === 'off-failed') turnOffRef.current?.focus()
+    else if (phase === 'off' || phase === 'failed') turnOnRef.current?.focus()
+    else if (phase === 'denied') deniedNoteRef.current?.focus()
+  }, [phase])
 
   if (!supported || phase === 'loading') return null
 
@@ -122,10 +58,12 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
     try {
       const permission = await Notification.requestPermission()
       if (permission === 'denied') {
+        focusAfterAction.current = true
         setPhase('denied')
         return
       }
       if (permission !== 'granted') {
+        focusAfterAction.current = true
         setPhase('off')
         return
       }
@@ -141,9 +79,11 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
         method: 'PUT',
         body: JSON.stringify(subscriptionBody(created)),
       })
+      focusAfterAction.current = true
       setPhase('on')
     } catch {
       if (created !== null) await created.unsubscribe().catch(() => undefined)
+      focusAfterAction.current = true
       setPhase('failed')
     } finally {
       setBusy(false)
@@ -154,13 +94,22 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
     if (busy) return
     setBusy(true)
     try {
-      const reg = await navigator.serviceWorker.ready
-      const sub = await reg.pushManager.getSubscription()
-      if (sub !== null) await sub.unsubscribe()
-      await api<void>('/v1/push/subscription', { method: 'DELETE' })
+      try {
+        const reg = await navigator.serviceWorker.ready
+        const sub = await reg.pushManager.getSubscription()
+        if (sub !== null) await sub.unsubscribe()
+      } catch {
+        focusAfterAction.current = true
+        setPhase('off-failed')
+        return
+      }
+      try {
+        await api<void>('/v1/push/subscription', { method: 'DELETE' })
+      } catch {
+        // Unsubscribe already succeeded; the server's next send gets 404/410 and cleans up.
+      }
+      focusAfterAction.current = true
       setPhase('off')
-    } catch {
-      setPhase('failed')
     } finally {
       setBusy(false)
     }
@@ -168,10 +117,11 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
 
   return (
     <div className="reminders-switch">
-      {phase === 'on' && (
+      {(phase === 'on' || phase === 'off-failed') && (
         <>
-          <p className="reminders-switch-note">Reminders are on for this phone.</p>
+          <output className="reminders-switch-note">Reminders are on for this phone.</output>
           <button
+            ref={turnOffRef}
             type="button"
             className="link-button"
             disabled={busy}
@@ -179,22 +129,33 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
           >
             Turn off
           </button>
+          {phase === 'off-failed' && (
+            <p className="region-error reminders-switch-error" role="alert">
+              Could not turn off reminders. Try again.
+            </p>
+          )}
         </>
       )}
       {phase === 'denied' && (
-        <p className="reminders-switch-note">
+        <output ref={deniedNoteRef} tabIndex={-1} className="reminders-switch-note">
           Reminders are blocked for Arca in this phone's settings.
-        </p>
+        </output>
       )}
       {(phase === 'off' || phase === 'failed') && (
         <>
-          <button type="button" className="b s" disabled={busy} onClick={() => void turnOn()}>
+          <button
+            ref={turnOnRef}
+            type="button"
+            className="b s"
+            disabled={busy}
+            onClick={() => void turnOn()}
+          >
             Turn on reminders
           </button>
           {phase === 'off' ? (
-            <p className="reminders-switch-note">
+            <output className="reminders-switch-note">
               One note a day when something is due soon. It never says what.
-            </p>
+            </output>
           ) : (
             <p className="region-error reminders-switch-error" role="alert">
               Could not turn on reminders. Try again.

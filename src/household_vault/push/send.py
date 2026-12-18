@@ -12,8 +12,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Literal
-from urllib.parse import urlsplit
+from typing import Any, Literal, cast
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -43,7 +43,6 @@ class PushSubscription:
     device_id: str
     endpoint: str
     keys: dict[str, str]
-    created_at: datetime
 
 
 def _decode_b64url(value: str) -> bytes | None:
@@ -103,7 +102,8 @@ def validate_subscription(endpoint: str, p256dh: str, auth: str) -> tuple[str, d
         raise ValueError(INVALID_SUBSCRIPTION) from None
     if raw_auth is None or len(raw_auth) != 16:
         raise ValueError(INVALID_SUBSCRIPTION)
-    return endpoint, {"p256dh": p256dh, "auth": auth}
+    normalized = urlunsplit(("https", host, parsed.path, parsed.query, parsed.fragment))
+    return normalized, {"p256dh": p256dh, "auth": auth}
 
 
 def save_subscription(
@@ -120,6 +120,10 @@ def save_subscription(
         if live is None:
             raise LookupError(device_id)
         store.conn.execute(
+            "delete from push_subscriptions where endpoint = ? and device_id != ?",
+            (endpoint, device_id),
+        )
+        store.conn.execute(
             "insert into push_subscriptions (device_id, endpoint, keys, created_at)"
             " values (?, ?, ?, ?)"
             " on conflict (device_id) do update set endpoint = excluded.endpoint,"
@@ -128,10 +132,16 @@ def save_subscription(
         )
 
 
-def delete_subscription(store: Store, device_id: str) -> None:
-    """Remove `device_id`'s push subscription if present."""
+def delete_subscription(store: Store, device_id: str, endpoint: str | None = None) -> None:
+    """Remove `device_id`'s push subscription (optionally only when `endpoint` matches)."""
     with store.transaction():
-        store.conn.execute("delete from push_subscriptions where device_id = ?", (device_id,))
+        if endpoint is None:
+            store.conn.execute("delete from push_subscriptions where device_id = ?", (device_id,))
+        else:
+            store.conn.execute(
+                "delete from push_subscriptions where device_id = ? and endpoint = ?",
+                (device_id, endpoint),
+            )
 
 
 def _subscription(row: Any) -> PushSubscription:
@@ -140,30 +150,66 @@ def _subscription(row: Any) -> PushSubscription:
         device_id=row["device_id"],
         endpoint=row["endpoint"],
         keys={"p256dh": str(raw_keys["p256dh"]), "auth": str(raw_keys["auth"])},
-        created_at=datetime.fromisoformat(row["created_at"]),
     )
 
 
-def list_subscriptions(store: Store) -> list[PushSubscription]:
-    """Every stored push subscription in creation order."""
+def list_subscriptions(
+    store: Store, *, live_only: bool = False, now: datetime | None = None
+) -> list[PushSubscription]:
+    """Stored push subscriptions in creation order; optionally only with a live session."""
     with store.lock:
-        rows = store.conn.execute(
-            "select device_id, endpoint, keys, created_at from push_subscriptions"
-            " order by created_at, device_id"
-        ).fetchall()
+        if live_only:
+            cutoff = (now or datetime.now().astimezone()).astimezone(UTC).isoformat()
+            rows = store.conn.execute(
+                "select p.device_id, p.endpoint, p.keys from push_subscriptions p"
+                " where exists ("
+                "     select 1 from sessions s"
+                "     where s.device_id = p.device_id and s.expires_at > ?"
+                " )"
+                " order by p.created_at, p.device_id",
+                (cutoff,),
+            ).fetchall()
+        else:
+            rows = store.conn.execute(
+                "select device_id, endpoint, keys from push_subscriptions"
+                " order by created_at, device_id"
+            ).fetchall()
     return [_subscription(row) for row in rows]
 
 
-def list_subscriptions_with_names(store: Store) -> list[tuple[str, PushSubscription]]:
+def list_subscriptions_with_names(
+    store: Store, *, live_only: bool = False, now: datetime | None = None
+) -> list[tuple[str, PushSubscription]]:
     """Every stored push subscription paired with its device name."""
     with store.lock:
-        rows = store.conn.execute(
-            "select p.device_id, p.endpoint, p.keys, p.created_at,"
-            " coalesce(d.name, 'Unknown device') as device_name"
-            " from push_subscriptions p left join devices d on d.id = p.device_id"
-            " order by p.created_at, p.device_id"
-        ).fetchall()
+        if live_only:
+            cutoff = (now or datetime.now().astimezone()).astimezone(UTC).isoformat()
+            rows = store.conn.execute(
+                "select p.device_id, p.endpoint, p.keys,"
+                " coalesce(d.name, 'Unknown device') as device_name"
+                " from push_subscriptions p left join devices d on d.id = p.device_id"
+                " where exists ("
+                "     select 1 from sessions s"
+                "     where s.device_id = p.device_id and s.expires_at > ?"
+                " )"
+                " order by p.created_at, p.device_id",
+                (cutoff,),
+            ).fetchall()
+        else:
+            rows = store.conn.execute(
+                "select p.device_id, p.endpoint, p.keys,"
+                " coalesce(d.name, 'Unknown device') as device_name"
+                " from push_subscriptions p left join devices d on d.id = p.device_id"
+                " order by p.created_at, p.device_id"
+            ).fetchall()
     return [(str(row["device_name"]), _subscription(row)) for row in rows]
+
+
+def _default_session() -> requests.Session:
+    session = requests.Session()
+    session.max_redirects = 0
+    session.trust_env = False
+    return session
 
 
 class PushSender:
@@ -182,7 +228,7 @@ class PushSender:
         self._key_path = key_path
         self._subject = subject
         self._clock = clock
-        self._session = session if session is not None else requests.Session()
+        self._session = session if session is not None else _default_session()
         self._lock = threading.Lock()
         self._vapid: Vapid | None = None
         self._cache: dict[str, tuple[float, dict[str, str]]] = {}
@@ -221,26 +267,26 @@ class PushSender:
                 {"endpoint": sub.endpoint, "keys": dict(sub.keys)},
                 requests_session=self._session,
             )
-            resp = pusher.send(
-                data,
-                headers=headers,
-                ttl=PUSH_TTL_SECONDS,
-                content_encoding="aes128gcm",
-                timeout=10,
+            resp = cast(
+                requests.Response,
+                pusher.send(
+                    data,
+                    headers=headers,
+                    ttl=PUSH_TTL_SECONDS,
+                    content_encoding="aes128gcm",
+                    timeout=10,
+                ),
             )
         except Exception as exc:
             log.warning("push failed: %s", type(exc).__name__)
             return "failed"
 
-        if isinstance(resp, str):
-            log.warning("push failed: unexpected response type")
-            return "failed"
         status = int(resp.status_code)
         if status in (200, 201, 202):
             log.info("push sent: status %d", status)
             return "sent"
         if status in (404, 410):
-            delete_subscription(self._store, sub.device_id)
+            delete_subscription(self._store, sub.device_id, sub.endpoint)
             log.info("push gone: status %d", status)
             return "gone"
         log.warning("push failed: status %d", status)
@@ -275,11 +321,15 @@ def tick(
     """Send today's digest once when due, skipping 0 due items, storing `push_last` first."""
     if not due(store, now, hour=hour, minute=minute):
         return False
+    host = (ts_host or "").strip().rstrip(".").lower()
+    if not host:
+        log.info("Push skipped: the tailnet name is not known.")
+        return False
     today = now.astimezone().date()
     store.set_setting("push_last", today.isoformat())
-    payload = build_payload(due_soon_count(store, today), ts_host, include_zero=False)
+    payload = build_payload(due_soon_count(store, today), host, include_zero=False)
     if payload is not None:
-        for sub in list_subscriptions(store):
+        for sub in list_subscriptions(store, live_only=True, now=now):
             try:
                 sender.send(sub, payload)
             except Exception as exc:
@@ -288,12 +338,18 @@ def tick(
 
 
 def send_test(
-    store: Store, sender: PushSender, today: date, *, ts_host: str | None = None
+    store: Store,
+    sender: PushSender,
+    today: date,
+    *,
+    ts_host: str | None = None,
+    now: datetime | None = None,
 ) -> list[tuple[str, Outcome]]:
-    """Send the current digest immediately to every subscription for `vault push test`."""
+    """Send the current digest immediately to every live subscription for `vault push test`."""
     payload = build_payload(due_soon_count(store, today), ts_host, include_zero=True)
-    assert payload is not None
+    if payload is None:
+        raise RuntimeError("expected a non-empty test push payload")
     results: list[tuple[str, Outcome]] = []
-    for name, sub in list_subscriptions_with_names(store):
+    for name, sub in list_subscriptions_with_names(store, live_only=True, now=now):
         results.append((name, sender.send(sub, payload)))
     return results

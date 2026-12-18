@@ -1464,4 +1464,123 @@ describe('held papers, reach and sign-in', () => {
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
+
+  test('Shell re-registers push subscription on mount for granted installed phone, skips on Mac and default permission', async () => {
+    const keyB64 = 'B' + 'A'.repeat(86)
+    const padded = keyB64 + '='.repeat((4 - (keyB64.length % 4)) % 4)
+    const raw = atob(padded.replace(/-/g, '+').replace(/_/g, '/'))
+    const keyBytes = new Uint8Array(new ArrayBuffer(raw.length))
+    for (let i = 0; i < raw.length; i++) keyBytes[i] = raw.charCodeAt(i)
+
+    const originalSw = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')
+    vi.stubGlobal('PushManager', function PushManager() {})
+    const sub = {
+      endpoint: 'https://web.push.apple.com/Q/abc',
+      options: { applicationServerKey: keyBytes.buffer },
+      unsubscribe: vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
+      toJSON: () => ({
+        endpoint: 'https://web.push.apple.com/Q/abc',
+        keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+      }),
+    }
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        ready: Promise.resolve({
+          pushManager: {
+            getSubscription: vi.fn<() => Promise<typeof sub | null>>().mockResolvedValue(sub),
+          },
+        }),
+      },
+    })
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => { matches: boolean }>((query: string) => ({
+        matches: query === '(display-mode: standalone)',
+      })),
+    )
+
+    let perm: NotificationPermission = 'granted'
+    const requestPermission = vi.fn<() => Promise<NotificationPermission>>()
+    vi.stubGlobal('Notification', {
+      get permission() {
+        return perm
+      },
+      requestPermission,
+    })
+
+    const stubFor = (kind: 'tailnet' | 'mac') =>
+      stubApi((call) => {
+        if (call.path === '/v1/session') {
+          return {
+            body: {
+              kind,
+              device:
+                kind === 'mac'
+                  ? null
+                  : {
+                      id: 'd-1',
+                      name: 'Phone',
+                      platform: 'android',
+                      last_used: '2026-12-09T09:00:00Z',
+                      this_device: true,
+                    },
+            },
+          }
+        }
+        if (call.path === '/v1/push/key') return { body: { key: keyB64 } }
+        if (call.path === '/v1/push/subscription' && call.method === 'PUT') return { status: 204 }
+        if (call.path === '/v1/search/list') return { body: listOut({ rows: [] }) }
+        return homeReply(call) ?? { body: [] }
+      })
+
+    try {
+      // 1. Installed phone with granted permission -> calls GET /v1/push/key and PUT /v1/push/subscription
+      vi.stubGlobal('location', new URL('http://phone.localhost:4173/'))
+      const phoneApi = stubFor('tailnet')
+      const view1 = render(<App />)
+      await vi.waitFor(() =>
+        expect(
+          phoneApi.calls.some((c) => c.method === 'PUT' && c.path === '/v1/push/subscription'),
+        ).toBe(true),
+      )
+      expect(requestPermission).not.toHaveBeenCalled()
+      view1.unmount()
+
+      // 2. On the Mac (loopback / onTheMac true) -> does not call push endpoints
+      resetSession()
+      vi.stubGlobal('location', new URL('http://127.0.0.1:8710/'))
+      const macApi = stubFor('mac')
+      const { ask } = await import('./useSession.ts')
+      ask()
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      const view2 = render(<App />)
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(macApi.calls.some((c) => c.path.startsWith('/v1/push/'))).toBe(false)
+      view2.unmount()
+
+      // 3. Phone with permission === 'default' -> does not call push endpoints or requestPermission
+      resetSession()
+      perm = 'default'
+      vi.stubGlobal('location', new URL('http://phone.localhost:4173/'))
+      const defApi = stubFor('tailnet')
+      const view3 = render(<App />)
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(defApi.calls.some((c) => c.path.startsWith('/v1/push/'))).toBe(false)
+      expect(requestPermission).not.toHaveBeenCalled()
+      view3.unmount()
+    } finally {
+      if (originalSw) Object.defineProperty(navigator, 'serviceWorker', originalSw)
+      else if (Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')) {
+        delete (navigator as unknown as Record<string, unknown>).serviceWorker
+      }
+      vi.unstubAllGlobals()
+    }
+  })
 })

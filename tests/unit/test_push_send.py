@@ -2,8 +2,9 @@
 
 import base64
 import logging
+import os
 import stat
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import requests
@@ -61,8 +62,8 @@ class FakeSession:
 
 
 def _insert_session(store, clock, device_id: str = "dev-1") -> None:
-    now = clock().isoformat()
-    exp = (clock() + timedelta(days=30)).isoformat()
+    now = clock().astimezone(UTC).isoformat()
+    exp = (clock() + timedelta(days=30)).astimezone(UTC).isoformat()
     store.conn.execute(
         "insert into devices (id, name, platform, created_at, last_used_at)"
         " values (?, 'Phone', 'iphone', ?, ?)",
@@ -380,3 +381,191 @@ def test_tick_never_resends_same_day_even_when_send_crashes(store, tmp_path, clo
     later_same_day = datetime(2026, 12, 19, 9, 5).astimezone()
     assert tick(store, sender, later_same_day, ts_host="mac.tail.ts.net") is False
     assert sent_to == ["dev-1"]
+
+
+def test_tick_stores_push_last_before_first_send(store, tmp_path, clock):
+    _insert_session(store, clock, "dev-1")
+    save_subscription(
+        store, "dev-1", "https://fcm.googleapis.com/fcm/send/1", _valid_keys(), clock()
+    )
+    iid = item_id(store)
+    store.add_document(
+        row(
+            "d1",
+            item_id=iid,
+            doc_type=DocType.health_policy,
+            fields={"end_date": "2026-12-22"},
+        ),
+        [("p1", "owner")],
+        [],
+    )
+    seen_last: list[str | None] = []
+
+    class OrderCheckingSender(PushSender):
+        def send(self, sub, data):  # type: ignore[override]
+            seen_last.append(store.setting("push_last"))
+            return "sent"
+
+    sender = OrderCheckingSender(
+        store,
+        tmp_path / "vapid.pem",
+        "mailto:push@arca.invalid",
+        clock=clock,
+        session=FakeSession(),
+    )
+    now = datetime(2026, 12, 19, 9, 0).astimezone()
+    assert tick(store, sender, now, ts_host="mac.tail.ts.net") is True
+    assert seen_last == ["2026-12-19"]
+
+
+def test_expired_sessions_get_no_digest_and_gone_deletes_only_that_endpoint(store, tmp_path, clock):
+    _insert_session(store, clock, "dev-live")
+    _insert_session(store, clock, "dev-exp")
+    store.conn.execute(
+        "update sessions set expires_at = ? where device_id = 'dev-exp'",
+        ((clock() - timedelta(seconds=1)).astimezone(UTC).isoformat(),),
+    )
+    k = _valid_keys()
+    ep_live = "https://fcm.googleapis.com/fcm/send/live"
+    ep_exp = "https://fcm.googleapis.com/fcm/send/expired"
+    save_subscription(store, "dev-live", ep_live, k, clock())
+    # Insert expired subscription directly (since save_subscription requires a live session)
+    store.conn.execute(
+        "insert into push_subscriptions (device_id, endpoint, keys, created_at)"
+        " values ('dev-exp', ?, ?, ?)",
+        (ep_exp, '{"p256dh":"x","auth":"y"}', clock().astimezone(UTC).isoformat()),
+    )
+    iid = item_id(store)
+    store.add_document(
+        row(
+            "d1",
+            item_id=iid,
+            doc_type=DocType.health_policy,
+            fields={"end_date": "2026-12-22"},
+        ),
+        [("p1", "owner")],
+        [],
+    )
+    fake = FakeSession(201)
+    sender = PushSender(
+        store, tmp_path / "vapid.pem", "mailto:push@arca.invalid", clock=clock, session=fake
+    )
+    assert tick(store, sender, datetime(2026, 12, 19, 9, 0).astimezone(), ts_host="mac.tail.ts.net")
+    assert [c["url"] for c in fake.calls] == [ep_live]
+
+    # Gone 410 deletes only matching (device_id, endpoint), leaving a newer endpoint intact.
+    ep_new = "https://fcm.googleapis.com/fcm/send/newer"
+    old_sub = next(s for s in list_subscriptions(store) if s.device_id == "dev-live")
+    save_subscription(store, "dev-live", ep_new, k, clock())
+    gone_sender = PushSender(
+        store,
+        tmp_path / "vapid.pem",
+        "mailto:push@arca.invalid",
+        clock=clock,
+        session=FakeSession(410),
+    )
+    assert gone_sender.send(old_sub, b"hi") == "gone"
+    assert [s.endpoint for s in list_subscriptions(store, live_only=True, now=clock())] == [ep_new]
+    assert {s.endpoint for s in list_subscriptions(store)} == {ep_new, ep_exp}
+
+
+def test_one_endpoint_one_row_in_save_subscription(store, clock):
+    _insert_session(store, clock, "dev-1")
+    _insert_session(store, clock, "dev-2")
+    k = _valid_keys()
+    shared_ep = "https://fcm.googleapis.com/fcm/send/shared"
+    save_subscription(store, "dev-1", shared_ep, k, clock())
+    save_subscription(store, "dev-2", shared_ep, k, clock())
+    subs = list_subscriptions(store)
+    assert [(s.device_id, s.endpoint) for s in subs] == [("dev-2", shared_ep)]
+
+
+def test_vapid_key_tightens_loose_permissions_and_refuses_corrupt(tmp_path, caplog):
+    caplog.set_level(logging.WARNING)
+    pem = tmp_path / "vapid.pem"
+    pub1 = keys.public_key_b64(pem)
+    os.chmod(pem, 0o644)
+    pub2 = keys.public_key_b64(pem)
+    assert pub2 == pub1
+    assert stat.S_IMODE(pem.stat().st_mode) == 0o600
+    assert any("Tightened the push key's permissions." in r.getMessage() for r in caplog.records)
+
+    # Corrupt key is not auto-recreated.
+    corrupt = tmp_path / "corrupt.pem"
+    corrupt.write_text("not a pem key", encoding="utf-8")
+    from py_vapid import VapidException
+
+    with pytest.raises(VapidException):
+        keys.load_vapid(corrupt)
+    assert corrupt.read_text(encoding="utf-8") == "not a pem key"
+
+
+def test_validate_subscription_lowercases_host_and_session_refuses_redirects(
+    store, tmp_path, clock
+):
+    k = _valid_keys()
+    ep, _ = validate_subscription(
+        "HTTPS://FCM.GOOGLEAPIS.COM/fcm/send/MixedCasePath", k["p256dh"], k["auth"]
+    )
+    assert ep == "https://fcm.googleapis.com/fcm/send/MixedCasePath"
+
+    _insert_session(store, clock, "dev-1")
+    save_subscription(store, "dev-1", ep, k, clock())
+    (sub,) = list_subscriptions(store)
+
+    # Production session settings: max_redirects=0 and trust_env=False; 307 fails and keeps sub.
+    sender = PushSender(store, tmp_path / "vapid.pem", "mailto:push@arca.invalid", clock=clock)
+    assert sender._session.max_redirects == 0
+    assert sender._session.trust_env is False
+
+    from requests.adapters import BaseAdapter
+
+    class RedirectAdapter(BaseAdapter):
+        def send(self, request, **kwargs):
+            resp = requests.Response()
+            resp.status_code = 307
+            resp.headers["Location"] = "https://evil.example/steal"
+            resp.url = request.url or ""
+            resp.request = request
+            return resp
+
+        def close(self) -> None:
+            pass
+
+    sender._session.mount("https://", RedirectAdapter())
+    assert sender.send(sub, b"hello") == "failed"
+    assert len(list_subscriptions(store)) == 1
+
+
+def test_tick_skips_and_leaves_push_last_unset_when_ts_host_unknown(store, tmp_path, clock, caplog):
+    caplog.set_level(logging.INFO)
+    _insert_session(store, clock, "dev-1")
+    save_subscription(
+        store, "dev-1", "https://fcm.googleapis.com/fcm/send/1", _valid_keys(), clock()
+    )
+    iid = item_id(store)
+    store.add_document(
+        row(
+            "d1",
+            item_id=iid,
+            doc_type=DocType.health_policy,
+            fields={"end_date": "2026-12-22"},
+        ),
+        [("p1", "owner")],
+        [],
+    )
+    fake = FakeSession(201)
+    sender = PushSender(
+        store, tmp_path / "vapid.pem", "mailto:push@arca.invalid", clock=clock, session=fake
+    )
+    now = datetime(2026, 12, 19, 9, 0).astimezone()
+    assert tick(store, sender, now, ts_host=None) is False
+    assert fake.calls == []
+    assert store.setting("push_last") is None
+    assert any(
+        "Push skipped: the tailnet name is not known." in r.getMessage() for r in caplog.records
+    )
+
+    assert tick(store, sender, now, ts_host="mac.tail.ts.net") is True
+    assert len(fake.calls) == 1
+    assert store.setting("push_last") == "2026-12-19"

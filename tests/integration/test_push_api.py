@@ -229,3 +229,19 @@ def test_cli_push_test_prints_device_name_and_outcome_never_endpoint(
     assert "sent" in out
     assert secret_ep not in out
     assert "web.push.apple.com" not in out
+
+
+def test_delete_session_removes_only_that_devices_push_subscription(app, state):
+    a = phone(app, "a@x")
+    b = phone(app, "b@x")
+    sign_in(a)
+    sign_in(b)
+    k = _valid_keys()
+    ep_a = "https://fcm.googleapis.com/fcm/send/device-a"
+    ep_b = "https://fcm.googleapis.com/fcm/send/device-b"
+    assert a.put("/v1/push/subscription", json={"endpoint": ep_a, "keys": k}).status_code == 204
+    assert b.put("/v1/push/subscription", json={"endpoint": ep_b, "keys": k}).status_code == 204
+    assert len(list_subscriptions(state.store)) == 2
+
+    assert a.delete("/v1/session").status_code == 204
+    assert [s.endpoint for s in list_subscriptions(state.store)] == [ep_b]
