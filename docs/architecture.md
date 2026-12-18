@@ -50,7 +50,7 @@ flowchart LR
   EV -. real worker and filer .-> F
 ```
 
-Not built yet, and drawn in the plan only: the phone app, push, tracing and the transcriber (M4b and M5).
+Not built yet, and drawn in the plan only: the phone app, tracing and the transcriber (M4b and M5).
 
 ## Components
 
@@ -85,6 +85,10 @@ Built in M4a:
 - **Nightly run.** After 02:00 each day (or at the first tick after the Mac wakes), the database is copied through SQLite's backup API into `_system/backup/`, 14 kept, and every page is written again.
 - **Launch agent and lock.** `vault agent install`, `status` and `uninstall` manage a launchd plist. A lock file beside the database allows one app process at a time ([ADR 0025](decisions/0025-the-nightly-run-and-one-app-at-a-time.md)).
 - **Screens.** Home (a board of what needs me, then the recently filed papers), the person page (an editable checklist, notes beside each document, the PDF), an area page, Coming up (groups, done, snooze, calendar link, lead settings), and Remind me on list results. The design is in [ADR 0027](decisions/0027-arca-home-board-and-person-colours.md) and [ADR 0028](decisions/0028-glass-surfaces-geist-and-two-morphs.md).
+
+Built in M4b:
+
+- **Push.** Once a day at or after 08:30 local time (catching up when the Mac wakes later, never twice a day), the worker sends one Web Push notification (padded to 1,024 bytes, signed with a P-256 VAPID key stored with mode 0600) to each signed-in phone that turned reminders on, saying only how many listed reminders are due within 7 days (overdue included), and nothing when 0 are due; tapping it opens Coming up. The Mac sends only over HTTPS to `.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com` and `.notify.windows.com`, and removes subscriptions on sign-out or 404/410. Document titles, IDs, dates and secrets are never in the payload, and endpoints, keys and hosts are never written to logs.
 
 Planned, from M4b:
 

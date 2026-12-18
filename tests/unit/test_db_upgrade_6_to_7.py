@@ -30,10 +30,11 @@ def test_upgrade_from_6_adds_calendar_links(store):
         "insert into reveal_log (document_id, device_id, at) values (?, ?, ?)",
         ("d1", "dev1", "2026-12-01T00:00:00+00:00"),
     )
+    store.conn.execute("drop table push_subscriptions")
     store.conn.execute("drop table calendar_links")
     store.conn.execute("update meta set value = '6' where key = 'schema_version'")
 
-    assert migrate(store.conn) == SCHEMA_VERSION == 7
+    assert migrate(store.conn) == SCHEMA_VERSION == 8
     assert "calendar_links" in _tables(store.conn)
     assert _columns(store.conn, "calendar_links") == [
         ("token_hash", "text", 0, 1),
@@ -47,10 +48,11 @@ def test_upgrade_from_6_adds_calendar_links(store):
     assert store.conn.execute("select id from documents").fetchone()[0] == "d1"
     assert store.setting("keep") == "me"
     assert store.conn.execute("select document_id from reveal_log").fetchone()[0] == "d1"
-    assert migrate(store.conn) == 7
+    assert migrate(store.conn) == 8
 
 
 def test_a_failed_upgrade_leaves_the_schema_6_database_as_it_was(store, monkeypatch):
+    store.conn.execute("drop table push_subscriptions")
     store.conn.execute("drop table calendar_links")
     store.conn.execute("update meta set value = '6' where key = 'schema_version'")
     monkeypatch.setattr(db, "_SCHEMA_7", db._SCHEMA_7 + "\ncreate table broken (;")
@@ -65,7 +67,7 @@ def test_a_failed_upgrade_leaves_the_schema_6_database_as_it_was(store, monkeypa
 
 def test_a_new_database_is_at_version_7_and_has_calendar_links(tmp_path):
     conn = connect(tmp_path / "n" / "v.db", tmp_path / "vault")
-    assert migrate(conn) == 7
+    assert migrate(conn) == SCHEMA_VERSION
     assert "calendar_links" in _tables(conn)
     assert [c[0] for c in _columns(conn, "calendar_links")] == [
         "token_hash",

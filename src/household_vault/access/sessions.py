@@ -155,6 +155,10 @@ class SessionStore:
                         " where device_id = ? and revoked_at is null",
                         (_text(now), r["device_id"]),
                     )
+                    s.conn.execute(
+                        "delete from push_subscriptions where device_id = ?",
+                        (r["device_id"],),
+                    )
 
     def end_device(self, device_id: str) -> None:
         s = self._store
@@ -167,6 +171,7 @@ class SessionStore:
                 " where device_id = ? and revoked_at is null",
                 (_text(now), device_id),
             )
+            s.conn.execute("delete from push_subscriptions where device_id = ?", (device_id,))
 
     def end_all(self) -> None:
         s = self._store
@@ -178,6 +183,7 @@ class SessionStore:
                 "update calendar_links set revoked_at = ? where revoked_at is null",
                 (_text(now),),
             )
+            s.conn.execute("delete from push_subscriptions")
 
     def devices(self) -> list[Device]:
         """The devices with a live session, most recently used first."""
@@ -208,6 +214,11 @@ class SessionStore:
     def _purge(self, now: datetime) -> None:
         c = self._store.conn
         c.execute("delete from sessions where expires_at <= ?", (_text(now),))
+        c.execute(
+            "delete from push_subscriptions where device_id in ("
+            " select id from devices where not exists"
+            " (select 1 from sessions where device_id = devices.id))"
+        )
         c.execute(
             "delete from devices where not exists"
             " (select 1 from sessions where device_id = devices.id)"

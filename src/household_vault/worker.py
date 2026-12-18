@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
-from household_vault import nightly
+from household_vault import nightly, push
 from household_vault.access.tailnet import ServeWatch
 from household_vault.activity import Activity, Step
 from household_vault.config import Settings
@@ -41,6 +41,7 @@ from household_vault.intake.sniff import EXTENSION, FileKind
 from household_vault.intake.staging import Staging
 from household_vault.intake.watcher import Settler, inbox_listing
 from household_vault.periods import local_today
+from household_vault.push.send import PushSender
 from household_vault.reading.engines import Engines
 from household_vault.reading.ollama import ModelUnavailable
 from household_vault.reading.pipeline import Reading, read_document
@@ -172,9 +173,13 @@ class Worker:
         vectors: VectorIndex | None = None,
         serve_watch: ServeWatch | None = None,
         staging: Staging | None = None,
+        push_sender: PushSender | None = None,
+        ts_host: str | None = None,
     ) -> None:
         self.settings = settings
         self.serve_watch = serve_watch
+        self.push_sender = push_sender
+        self.ts_host = ts_host
         self.vectors = vectors
         self.staging = staging if staging is not None else Staging.from_settings(settings)
         self.vault = vault
@@ -465,6 +470,22 @@ class Worker:
         except Exception as exc:  # the loop stays alive; the type is all that is logged
             log.warning("the nightly run failed: %s", type(exc).__name__)
 
+    def tick_push(self) -> None:
+        """Send today's due-soon digest once a day, when due (see `push`)."""
+        if self.push_sender is None:
+            return
+        try:
+            push.tick(
+                self.store,
+                self.push_sender,
+                self.clock(),
+                ts_host=self.ts_host,
+                hour=self.settings.push_hour,
+                minute=self.settings.push_minute,
+            )
+        except Exception as exc:  # the loop stays alive; the type is all that is logged
+            log.warning("the push digest failed: %s", type(exc).__name__)
+
     def run_forever(self, stop: threading.Event) -> None:
         try:
             self.start_up()
@@ -478,6 +499,7 @@ class Worker:
             except Exception as exc:  # keep the loop alive; the type is all that is logged
                 log.warning("the worker pass failed: %s", type(exc).__name__)
             self.tick_nightly()
+            self.tick_push()
             stop.wait(self.settings.poll_seconds)
 
     # -- progress ------------------------------------------------------------------------------

@@ -14,7 +14,7 @@ from typing import Any, Literal
 from urllib.parse import urlparse
 
 from dotenv import dotenv_values
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 from household_vault.safety import assert_safe_path
@@ -41,6 +41,10 @@ _ENV_NAMES = {
     "drive_prefix": "VAULT_DRIVE_PREFIX",
     "ts_host": "VAULT_TS_HOST",
     "tailscale_cli": "VAULT_TAILSCALE_CLI",
+    "push_key_path": "VAULT_PUSH_KEY",
+    "push_subject": "VAULT_PUSH_SUBJECT",
+    "push_hour": "VAULT_PUSH_HOUR",
+    "push_minute": "VAULT_PUSH_MINUTE",
 }
 _PATH_FIELDS = (
     "vault_root",
@@ -49,6 +53,7 @@ _PATH_FIELDS = (
     "log_dir",
     "staging_dir",
     "recordings_dir",
+    "push_key_path",
 )
 # In app mode these come from the app's own folder, never from the environment.
 _APP_IGNORED = (
@@ -59,6 +64,7 @@ _APP_IGNORED = (
     "staging_dir",
     "reader",
     "tailscale_cli",
+    "push_key_path",
 )
 
 
@@ -94,6 +100,10 @@ class Settings(BaseSettings):
     tailscale_cli: Path | None = None
     poll_seconds: float = 5.0
     settle_seconds: float = 10.0
+    push_key_path: Path = Path("./var/vapid.pem")
+    push_subject: str = "mailto:push@arca.invalid"
+    push_hour: int = Field(default=8, ge=0, le=23)
+    push_minute: int = Field(default=30, ge=0, le=59)
 
     @classmethod
     def settings_customise_sources(
@@ -174,6 +184,9 @@ def load_settings(
             "drive_prefix",
             "ts_host",
             "tailscale_cli",
+            "push_subject",
+            "push_hour",
+            "push_minute",
         ):
             if key in data:
                 values[key] = data[key]
@@ -182,6 +195,7 @@ def load_settings(
             household_path=folder / "household.json",
             log_dir=folder / "logs",
             staging_dir=folder / "staging",
+            push_key_path=folder / "vapid.pem",
             reader="mac",
         )
 

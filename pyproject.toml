@@ -115,7 +115,7 @@ files = ["src", "synth", "evals"]
 [[tool.mypy.overrides]]
 module = [
     "reportlab", "reportlab.*", "pypdfium2", "pypdfium2.*", "ocrmac", "ocrmac.*",
-    "pykeepass", "pykeepass.*",
+    "pykeepass", "pykeepass.*", "pywebpush", "pywebpush.*", "py_vapid", "py_vapid.*",
 ]
 ignore_missing_imports = true
 

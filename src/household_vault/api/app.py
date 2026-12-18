@@ -62,6 +62,7 @@ from household_vault.api.models import (
 )
 from household_vault.api.pages import add_page_routes
 from household_vault.api.papers import add_paper_routes
+from household_vault.api.push import add_push_routes
 from household_vault.api.reminders import add_reminder_routes
 from household_vault.api.search import add_search_routes, drive_path
 from household_vault.api.summary import add_summary_routes
@@ -558,6 +559,7 @@ def create_app(
     # Registered on the app itself, so every route shows in `app.routes` for the card-photo check.
     add_access_routes(app, state)
     add_calendar_routes(app, state)
+    add_push_routes(app, state)
     add_paper_routes(app, state)
     add_search_routes(app, state)
     add_reminder_routes(app, state)
