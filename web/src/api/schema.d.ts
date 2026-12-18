@@ -600,6 +600,41 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/push/key': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Push Key */
+    get: operations['push_key_v1_push_key_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/push/subscription': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Put Push Subscription */
+    put: operations['put_push_subscription_v1_push_subscription_put']
+    post?: never
+    /** Delete Push Subscription */
+    delete: operations['delete_push_subscription_v1_push_subscription_delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/reminders': {
     parameters: {
       query?: never
@@ -1433,6 +1468,24 @@ export interface components {
       total_in_batch: number
       /** Waiting */
       waiting: number
+    }
+    /** PushKeyOut */
+    PushKeyOut: {
+      /** Key */
+      key: string
+    }
+    /** PushKeysIn */
+    PushKeysIn: {
+      /** Auth */
+      auth: string
+      /** P256Dh */
+      p256dh: string
+    }
+    /** PushSubscriptionIn */
+    PushSubscriptionIn: {
+      /** Endpoint */
+      endpoint: string
+      keys: components['schemas']['PushKeysIn']
     }
     /**
      * Query
@@ -3001,6 +3054,75 @@ export interface operations {
         content: {
           'application/json': components['schemas']['HTTPValidationError']
         }
+      }
+    }
+  }
+  push_key_v1_push_key_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PushKeyOut']
+        }
+      }
+    }
+  }
+  put_push_subscription_v1_push_subscription_put: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PushSubscriptionIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  delete_push_subscription_v1_push_subscription_delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
     }
   }
