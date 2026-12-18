@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 
@@ -16,12 +17,14 @@ ALARM_TEST_EVENT_LENGTH = timedelta(minutes=15)
 ALARM_TEST_ALARM_LEAD = timedelta(minutes=15)
 ALARM_TEST_RING_AFTER = ALARM_TEST_EVENT_LEAD - ALARM_TEST_ALARM_LEAD
 _MAX_OCTETS = 75
+_CONTROL_CHARS = re.compile(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]")
 
 
 def escape_text(value: str) -> str:
-    """Escape TEXT property values per RFC 5545 section 3.3.11."""
+    """Escape TEXT property values per RFC 5545 section 3.3.11 and drop disallowed controls."""
+    cleaned = _CONTROL_CHARS.sub("", value)
     return (
-        value.replace("\\", "\\\\")
+        cleaned.replace("\\", "\\\\")
         .replace("\r\n", "\\n")
         .replace("\r", "\\n")
         .replace("\n", "\\n")
@@ -82,14 +85,13 @@ def _alarm_days(reminder: Reminder, today: date, settings: ReminderSettings | No
 
 
 def _alarm_trigger(due: date, alarm_day: date) -> str:
-    """Duration relative to due midnight: 09:00 local on `alarm_day`."""
-    delta_days = (alarm_day - due).days
-    if delta_days < 0:
-        days = -delta_days - 1
-        return f"-P{days}DT15H" if days > 0 else "-PT15H"
+    """Duration relative to due midnight: 09:00 local on `alarm_day` (`alarm_day <= due`)."""
+    assert alarm_day <= due
+    delta_days = (due - alarm_day).days
     if delta_days == 0:
         return "PT9H"
-    return f"P{delta_days}DT9H"
+    days = delta_days - 1
+    return f"-P{days}DT15H" if days > 0 else "-PT15H"
 
 
 def feed_ics(
@@ -101,7 +103,12 @@ def feed_ics(
     alarm: bool = True,
     settings: ReminderSettings | None = None,
 ) -> str:
-    """Render an iCalendar feed of non-overdue calendar reminders within `window_days`."""
+    """Render an iCalendar feed of non-overdue calendar reminders within `window_days`.
+
+    With `alarm=True` and `settings=None`, every event gets one alarm at 09:00 on the due day.
+    With `settings`, each event gets an alarm at 09:00 on every distinct lead day from `today`
+    through `due`, or on the due day when none remains.
+    """
     stamp = _utc_stamp(now)
     end_day = today + timedelta(days=window_days)
     lines = [

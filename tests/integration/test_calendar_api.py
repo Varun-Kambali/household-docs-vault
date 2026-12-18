@@ -1,8 +1,9 @@
 """Calendar subscription links: per-device creation, cancellation, and /cal/{token}.ics."""
 
 import hashlib
+import json
 import logging
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -15,6 +16,7 @@ from household_vault.api.access import NO_LINK_ON_MAC
 from household_vault.api.app import create_app
 from household_vault.app_state import build_app_state
 from household_vault.reading.engines import Engines
+from household_vault.reminders.compute import HORIZON_KEY, LEADS_KEY
 from household_vault.reminders.feed import ALARM_TEST_RING_AFTER
 from tests.conftest import HOUSEHOLD_PASSWORD, add_doc
 from tests.fakes import TruthModels, TruthPages
@@ -367,3 +369,28 @@ def test_feed_serves_events_from_store_and_keeps_404_and_head_contract(app, stat
     assert client.delete(f"/v1/calendar-links/{made['link']['token_hash']}").status_code == 204
     cancelled = bare_tailnet_client(app, "a@x").get(f"/cal/{token}.ics")
     _assert_uniform_404(cancelled, unknown)
+
+
+def test_feed_uses_365_day_horizon_and_saved_leads(app, state):
+    # Clock in conftest is 2026-11-20; 300 days ahead is well beyond both 7d and default 60d.
+    due = date(2026, 11, 20) + timedelta(days=300)
+    add_doc(
+        state.store,
+        "pol-300",
+        "vehicle_policy",
+        {"insurer": "Bajaj", "end_date": due.isoformat()},
+        ["x"],
+    )
+    state.store.set_setting(HORIZON_KEY, "7")
+    state.store.set_setting(LEADS_KEY, json.dumps({"policy_renewal": ["14d"]}))
+
+    client = phone(app, "a@x")
+    sign_in(client)
+    token = _token_from_url(client.post("/v1/calendar-links", json={"kind": "feed"}).json()["url"])
+
+    cal = bare_tailnet_client(app, "a@x").get(f"/cal/{token}.ics")
+    assert cal.status_code == 200
+    unfolded = cal.text.replace("\r\n ", "").splitlines()
+    assert unfolded.count("BEGIN:VEVENT") == 1
+    assert r"SUMMARY:Renew vehicle insurance policy\, Bajaj" in unfolded
+    assert [line for line in unfolded if line.startswith("TRIGGER:")] == ["TRIGGER:-P13DT15H"]

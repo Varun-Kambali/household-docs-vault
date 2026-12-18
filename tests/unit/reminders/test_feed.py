@@ -14,7 +14,8 @@ from household_vault.reminders.compute import (
     load_settings,
     reminders,
 )
-from household_vault.reminders.feed import feed_ics, reminder_uid
+from household_vault.reminders.feed import escape_text, feed_ics, reminder_uid
+from household_vault.reminders.rules import Days, Months
 from tests.conftest import add_doc
 
 
@@ -252,10 +253,29 @@ def test_alarms_use_remaining_leads_or_due_day(store):
     assert triggers_for(due_90, None) == ["TRIGGER:PT9H"]
 
     # Duplicate leads and 1-day leads produce distinct sorted triggers; out-of-range leads skip.
-    from household_vault.reminders.rules import Days, Months
-
     dedup = ReminderSettings(leads={"policy_renewal": (Days(1), Days(1), Months(9999))})
     assert triggers_for(due_45, dedup) == ["TRIGGER:-PT15H"]
+
+    # Boundary: lead whose fire day equals today is kept.
+    due_30 = _reminder("k-30", due=today + timedelta(days=30), fire=today)
+    on_today = ReminderSettings(leads={"policy_renewal": (Days(30),)})
+    assert triggers_for(due_30, on_today) == ["TRIGGER:-P29DT15H"]
+
+    # Boundary: 0-day lead fires once at 09:00 on the due day (whether due is future or today).
+    zero_lead = ReminderSettings(leads={"policy_renewal": (Days(0), Days(0))})
+    assert triggers_for(due_30, zero_lead) == ["TRIGGER:PT9H"]
+    due_today = _reminder("k-today", due=today, fire=today)
+    assert triggers_for(due_today, zero_lead) == ["TRIGGER:PT9H"]
+
+
+def test_escape_text_and_feed_drop_disallowed_control_chars():
+    assert escape_text("a\x00b\x07c\x1fd\x7fe\nf") == r"abcde\nf"
+    today = date(2027, 1, 1)
+    now = datetime(2027, 1, 1, 9, 0, tzinfo=UTC)
+    rem = _reminder("k-ctrl", title="Renew\x00 policy\x07, Tata AIG")
+    lines = _unfold(feed_ics([rem], today, now))
+    assert r"SUMMARY:Renew policy\, Tata AIG" in lines
+    assert r"DESCRIPTION:Renew policy\, Tata AIG" in lines
 
 
 def test_no_alarm_when_alarm_false():

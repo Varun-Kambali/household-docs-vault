@@ -17,9 +17,10 @@ if TYPE_CHECKING:
 
 CALENDAR_URL = "https://calendar.google.com/calendar/render"
 MAX_TITLE = 60
-# Four or more digits, with a single space, dot, slash or hyphen allowed between them (a serial
-# like 356-938-035). `\d` is any script, so Devanagari or Kannada digits go too.
-_DIGITS = re.compile(r"\d(?:[\s./-]?\d){3,}")
+# Four or more digits, with a single space, dot, comma, slash or hyphen allowed between them (a
+# serial like 356-938-035 or an amount like 1,25,000). `\d` is any script, so Devanagari or
+# Kannada digits go too.
+_DIGITS = re.compile(r"\d(?:[\s.,/-]?\d){3,}")
 _PRIVATE_KINDS = frozenset({"identifier", "aadhaar", "gstin", "amount", "date"})
 
 
@@ -39,8 +40,11 @@ def _place(doc: DocumentRow) -> str | None:
 
 
 def _tidy(text: str) -> str:
-    text = _DIGITS.sub("", text)
-    text = re.sub(r"\s+", " ", text)
+    while True:
+        cleaned = re.sub(r"\s+", " ", _DIGITS.sub("", text))
+        if cleaned == text:
+            break
+        text = cleaned
     text = re.sub(r"(\s*,)+", ",", text)
     text = re.sub(r",(?=\S)", ", ", text)
     return text.strip(" ,")

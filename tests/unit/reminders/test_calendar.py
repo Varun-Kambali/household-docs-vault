@@ -175,6 +175,10 @@ def test_title_never_repeats_its_paper(store):
 
 def test_calendar_title_tidies_and_clips():
     assert calendar_title("Check policy 12345678, Tata AIG") == "Check policy, Tata AIG"
+    assert calendar_title("Premium Rs 1,25,000 due") == "Premium Rs due"
+    assert calendar_title("Rs 45,000") == "Rs"
+    assert calendar_title("Unit 12, 34 Road") == "Unit 12, 34 Road"
+    assert calendar_title("Ref 12  3456  78 due") == "Ref due"
     long_text = (
         "Renew vehicle insurance policy, The Oriental Insurance Company of Greater Bengaluru"
     )
