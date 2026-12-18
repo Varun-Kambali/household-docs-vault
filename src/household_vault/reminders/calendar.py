@@ -17,9 +17,10 @@ if TYPE_CHECKING:
 
 CALENDAR_URL = "https://calendar.google.com/calendar/render"
 MAX_TITLE = 60
-# Four or more digits, with a single space, dot, slash or hyphen allowed between them (a serial
-# like 356-938-035). `\d` is any script, so Devanagari or Kannada digits go too.
-_DIGITS = re.compile(r"\d(?:[\s./-]?\d){3,}")
+# Four or more digits, with a single space, dot, comma, slash or hyphen allowed between them (a
+# serial like 356-938-035 or an amount like 1,25,000). `\d` is any script, so Devanagari or
+# Kannada digits go too.
+_DIGITS = re.compile(r"\d(?:[\s.,/-]?\d){3,}")
 _PRIVATE_KINDS = frozenset({"identifier", "aadhaar", "gstin", "amount", "date"})
 
 
@@ -39,8 +40,11 @@ def _place(doc: DocumentRow) -> str | None:
 
 
 def _tidy(text: str) -> str:
-    text = _DIGITS.sub("", text)
-    text = re.sub(r"\s+", " ", text)
+    while True:
+        cleaned = re.sub(r"\s+", " ", _DIGITS.sub("", text))
+        if cleaned == text:
+            break
+        text = cleaned
     text = re.sub(r"(\s*,)+", ",", text)
     text = re.sub(r",(?=\S)", ", ", text)
     return text.strip(" ,")
@@ -55,6 +59,11 @@ def _clip(text: str) -> str:
     return cut.rstrip(" ,")
 
 
+def calendar_title(text: str) -> str:
+    """Apply the M4a calendar title rule: drop four-digit runs, tidy, and clip to 60 chars."""
+    return _clip(_tidy(text))
+
+
 def title_of(rule: Rule, doc: DocumentRow, part: str | None) -> str:
     label = TYPE_LABELS[doc.doc_type]
     head = rule.verb.rstrip(":") if label.lower() in rule.verb.lower() else f"{rule.verb} {label}"
@@ -64,7 +73,7 @@ def title_of(rule: Rule, doc: DocumentRow, part: str | None) -> str:
     place = _place(doc)
     if place:
         pieces.append(place)
-    return _clip(_tidy(", ".join(pieces)))
+    return calendar_title(", ".join(pieces))
 
 
 def calendar_link(reminder: "Reminder") -> str | None:

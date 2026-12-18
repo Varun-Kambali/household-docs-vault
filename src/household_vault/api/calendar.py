@@ -12,7 +12,14 @@ import json
 from fastapi import FastAPI, Request, Response
 
 from household_vault.app_state import AppState
-from household_vault.reminders.feed import alarm_test_ics, empty_feed_ics
+from household_vault.periods import local_today
+from household_vault.reminders.compute import (
+    MAX_HORIZON,
+    ReminderSettings,
+    load_settings,
+    reminders,
+)
+from household_vault.reminders.feed import alarm_test_ics, feed_ics
 
 _NOT_FOUND_BODY = json.dumps({"detail": "Not found."}).encode()
 
@@ -40,11 +47,16 @@ def add_calendar_routes(app: FastAPI, state: AppState) -> None:
         link = state.links.find(token, caller_login)
         if link is None:
             return _not_found(head)
-        body = (
-            alarm_test_ics(link.created_at, token_hash=link.token_hash)
-            if link.kind == "alarm-test"
-            else empty_feed_ics()
-        )
+        if link.kind == "alarm-test":
+            body = alarm_test_ics(link.created_at, token_hash=link.token_hash)
+        else:
+            now = state.worker.clock()
+            today = local_today(now)
+            settings = load_settings(state.store)
+            found = reminders(state.store, today, ReminderSettings(settings.leads, MAX_HORIZON))
+            body = feed_ics(
+                found, today, now, window_days=MAX_HORIZON, alarm=True, settings=settings
+            )
         encoded = body.encode("utf-8")
         return Response(
             content=b"" if head else encoded,
