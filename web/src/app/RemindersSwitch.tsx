@@ -30,23 +30,18 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return true
 }
 
-function bytesToUrlBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer)
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
 function subscriptionBody(sub: PushSubscription): {
   endpoint: string
   keys: { p256dh: string; auth: string }
 } {
   const json = sub.toJSON()
-  const p256dhBuf = json.keys?.p256dh ? null : sub.getKey('p256dh')
-  const authBuf = json.keys?.auth ? null : sub.getKey('auth')
-  const p256dh = json.keys?.p256dh ?? (p256dhBuf ? bytesToUrlBase64(p256dhBuf) : '')
-  const auth = json.keys?.auth ?? (authBuf ? bytesToUrlBase64(authBuf) : '')
-  return { endpoint: json.endpoint ?? sub.endpoint, keys: { p256dh, auth } }
+  const endpoint = json.endpoint
+  const p256dh = json.keys?.p256dh
+  const auth = json.keys?.auth
+  if (!endpoint || !p256dh || !auth) {
+    throw new Error('Push subscription is missing endpoint or keys.')
+  }
+  return { endpoint, keys: { p256dh, auth } }
 }
 
 function initialPhase(): Phase {
@@ -92,10 +87,11 @@ export function RemindersSwitch() {
           localKey instanceof ArrayBuffer &&
           bytesEqual(urlBase64ToBytes(serverKey), new Uint8Array(localKey))
         ) {
+          const body = subscriptionBody(sub)
           try {
             await api<void>('/v1/push/subscription', {
               method: 'PUT',
-              body: JSON.stringify(subscriptionBody(sub)),
+              body: JSON.stringify(body),
             })
           } catch {
             // Ignore PUT errors on load: the Mac may be away.

@@ -18,7 +18,7 @@ function keyBuffer(b64: string): ArrayBuffer {
 
 type MockSubInput = {
   endpoint: string
-  keys: { p256dh: string; auth: string }
+  keys: { p256dh: string; auth: string } | null
   applicationServerKey?: string | null
   unsubscribe?: ReturnType<typeof vi.fn<() => Promise<boolean>>>
 }
@@ -27,8 +27,7 @@ type MockPushSub = {
   endpoint: string
   options: { applicationServerKey: ArrayBuffer | null }
   unsubscribe: ReturnType<typeof vi.fn<() => Promise<boolean>>>
-  toJSON: () => { endpoint: string; keys: { p256dh: string; auth: string } }
-  getKey: () => ArrayBuffer | null
+  toJSON: () => { endpoint?: string; keys?: { p256dh?: string; auth?: string } }
 }
 
 type SetupOpts = {
@@ -40,6 +39,7 @@ type SetupOpts = {
   subscription?: MockSubInput | null
   subscribeResult?: MockSubInput
   subscribeError?: Error
+  swReadyError?: Error
 }
 
 function makeSub(data: MockSubInput): MockPushSub {
@@ -49,8 +49,10 @@ function makeSub(data: MockSubInput): MockPushSub {
     endpoint: data.endpoint,
     options: { applicationServerKey: appKey },
     unsubscribe: data.unsubscribe ?? vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
-    toJSON: () => ({ endpoint: data.endpoint, keys: data.keys }),
-    getKey: () => null,
+    toJSON: () =>
+      data.keys === null
+        ? { endpoint: data.endpoint }
+        : { endpoint: data.endpoint, keys: data.keys },
   }
 }
 
@@ -67,6 +69,7 @@ function setupEnv(opts: SetupOpts = {}) {
       keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
     },
     subscribeError,
+    swReadyError,
   } = opts
 
   vi.stubGlobal(
@@ -107,13 +110,15 @@ function setupEnv(opts: SetupOpts = {}) {
 
   if (supported) {
     vi.stubGlobal('PushManager', function PushManager() {})
+    const ready = swReadyError
+      ? Promise.reject(swReadyError)
+      : Promise.resolve({
+          pushManager: { getSubscription, subscribe },
+        })
+    if (swReadyError) ready.catch(() => undefined)
     Object.defineProperty(navigator, 'serviceWorker', {
       configurable: true,
-      value: {
-        ready: Promise.resolve({
-          pushManager: { getSubscription, subscribe },
-        }),
-      },
+      value: { ready },
     })
   } else {
     vi.stubGlobal('PushManager', undefined)
@@ -392,5 +397,183 @@ describe('RemindersSwitch', () => {
       'PUT /v1/push/subscription',
       'DELETE /v1/push/subscription',
     ])
+  })
+
+  test('Turn on when requestPermission answers denied shows blocked sentence without subscribing', async () => {
+    const env = setupEnv({ permission: 'default', requestResult: 'denied' })
+    envCleanup = env.cleanup
+    stubApi(() => undefined)
+
+    render(<RemindersSwitch />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
+
+    expect(
+      await screen.findByText("Reminders are blocked for Arca in this phone's settings."),
+    ).toBeVisible()
+    expect(env.subscribe).not.toHaveBeenCalled()
+  })
+
+  test('Turn on when requestPermission answers default stays off without subscribing', async () => {
+    const env = setupEnv({ permission: 'default', requestResult: 'default' })
+    envCleanup = env.cleanup
+    stubApi(() => undefined)
+
+    render(<RemindersSwitch />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
+
+    expect(await screen.findByRole('button', { name: 'Turn on reminders' })).toBeVisible()
+    expect(env.subscribe).not.toHaveBeenCalled()
+  })
+
+  test('Turn on unsubscribes new subscription and shows failed sentence when PUT fails', async () => {
+    const createdUnsub = vi.fn<() => Promise<boolean>>().mockResolvedValue(true)
+    const env = setupEnv({
+      permission: 'default',
+      requestResult: 'granted',
+      subscribeResult: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/tok',
+        keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+        unsubscribe: createdUnsub,
+      },
+    })
+    envCleanup = env.cleanup
+    stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') {
+        return { status: 500, body: { detail: 'Server error' } }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
+
+    expect(await screen.findByText('Could not turn on reminders. Try again.')).toBeVisible()
+    expect(createdUnsub).toHaveBeenCalledTimes(1)
+  })
+
+  test('Turn off shows failed sentence when DELETE rejects', async () => {
+    const unsubscribe = vi.fn<() => Promise<boolean>>().mockResolvedValue(true)
+    const env = setupEnv({
+      permission: 'granted',
+      subscription: {
+        endpoint: 'https://web.push.apple.com/Q/abc',
+        keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+        applicationServerKey: VAPID_KEY,
+        unsubscribe,
+      },
+    })
+    envCleanup = env.cleanup
+    stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') {
+        return { status: 204 }
+      }
+      if (call.path === '/v1/push/subscription' && call.method === 'DELETE') {
+        return { status: 500, body: { detail: 'Server error' } }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch />)
+    expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Turn off' }))
+    expect(await screen.findByText('Could not turn on reminders. Try again.')).toBeVisible()
+  })
+
+  test('on load, PUT failing while key matches still shows Reminders are on', async () => {
+    const env = setupEnv({
+      permission: 'granted',
+      subscription: {
+        endpoint: 'https://web.push.apple.com/Q/abc',
+        keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+        applicationServerKey: VAPID_KEY,
+      },
+    })
+    envCleanup = env.cleanup
+    stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') {
+        return { status: 503, body: { detail: 'Mac away' } }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch />)
+    expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
+  })
+
+  test('on load, serviceWorker.ready rejecting shows Turn on reminders', async () => {
+    const env = setupEnv({
+      permission: 'granted',
+      swReadyError: new Error('worker failed'),
+    })
+    envCleanup = env.cleanup
+    stubApi(() => undefined)
+
+    render(<RemindersSwitch />)
+    expect(await screen.findByRole('button', { name: 'Turn on reminders' })).toBeVisible()
+  })
+
+  test('Turn on shows failed sentence when subscription toJSON has no keys', async () => {
+    const createdUnsub = vi.fn<() => Promise<boolean>>().mockResolvedValue(true)
+    const env = setupEnv({
+      permission: 'default',
+      requestResult: 'granted',
+      subscribeResult: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/tok',
+        keys: null,
+        unsubscribe: createdUnsub,
+      },
+    })
+    envCleanup = env.cleanup
+    stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') {
+        return { status: 204 }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
+
+    expect(await screen.findByText('Could not turn on reminders. Try again.')).toBeVisible()
+    expect(createdUnsub).toHaveBeenCalledTimes(1)
+  })
+
+  test('on load, subscription whose toJSON has no keys shows Turn on reminders', async () => {
+    const env = setupEnv({
+      permission: 'granted',
+      subscription: {
+        endpoint: 'https://web.push.apple.com/Q/abc',
+        keys: null,
+        applicationServerKey: VAPID_KEY,
+      },
+    })
+    envCleanup = env.cleanup
+    stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch />)
+    expect(await screen.findByRole('button', { name: 'Turn on reminders' })).toBeVisible()
   })
 })
