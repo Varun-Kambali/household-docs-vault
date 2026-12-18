@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+
+from household_vault.reminders.calendar import calendar_title
+from household_vault.reminders.compute import Reminder, ReminderSettings
+from household_vault.reminders.rules import RULES_BY_NAME, fire_date
 
 PRODID = "-//Arca//Household Vault//EN"
 ALARM_TEST_EVENT_LEAD = timedelta(minutes=30)
@@ -55,6 +59,90 @@ def alarm_test_uid(token_hash: str) -> str:
     """Derive a stable VEVENT UID from `token_hash` without putting the DB key in the feed."""
     digest = hashlib.sha256(f"uid:{token_hash}".encode()).hexdigest()[:16]
     return f"arca-alarm-test-{digest}@arca"
+
+
+def reminder_uid(key: str) -> str:
+    """Derive a stable VEVENT UID from `key` without putting the document id in the feed."""
+    digest = hashlib.sha256(f"reminder:{key}".encode()).hexdigest()[:16]
+    return f"arca-reminder-{digest}@arca"
+
+
+def _alarm_days(reminder: Reminder, today: date, settings: ReminderSettings | None) -> list[date]:
+    """Sorted distinct alarm days in `today..due`, else `[due]`."""
+    days: set[date] = set()
+    if settings is not None and not reminder.custom and reminder.rule in RULES_BY_NAME:
+        for lead in settings.leads_for(reminder.rule):
+            try:
+                day = fire_date(reminder.due, lead)
+            except (ValueError, OverflowError):
+                continue
+            if today <= day <= reminder.due:
+                days.add(day)
+    return sorted(days) if days else [reminder.due]
+
+
+def _alarm_trigger(due: date, alarm_day: date) -> str:
+    """Duration relative to due midnight: 09:00 local on `alarm_day`."""
+    delta_days = (alarm_day - due).days
+    if delta_days < 0:
+        days = -delta_days - 1
+        return f"-P{days}DT15H" if days > 0 else "-PT15H"
+    if delta_days == 0:
+        return "PT9H"
+    return f"P{delta_days}DT9H"
+
+
+def feed_ics(
+    reminders: Sequence[Reminder],
+    today: date,
+    now: datetime,
+    *,
+    window_days: int = 365,
+    alarm: bool = True,
+    settings: ReminderSettings | None = None,
+) -> str:
+    """Render an iCalendar feed of non-overdue calendar reminders within `window_days`."""
+    stamp = _utc_stamp(now)
+    end_day = today + timedelta(days=window_days)
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        f"PRODID:{PRODID}",
+        "CALSCALE:GREGORIAN",
+        "X-WR-CALNAME:Arca",
+        "REFRESH-INTERVAL;VALUE=DURATION:PT12H",
+        "X-PUBLISHED-TTL:PT12H",
+    ]
+    for reminder in reminders:
+        if not reminder.calendar or not (today <= reminder.due <= end_day):
+            continue
+        summary = escape_text(calendar_title(reminder.title))
+        next_day = reminder.due + timedelta(days=1)
+        lines.extend(
+            [
+                "BEGIN:VEVENT",
+                f"UID:{reminder_uid(reminder.key)}",
+                f"DTSTAMP:{stamp}",
+                f"DTSTART;VALUE=DATE:{reminder.due:%Y%m%d}",
+                f"DTEND;VALUE=DATE:{next_day:%Y%m%d}",
+                f"SUMMARY:{summary}",
+                "TRANSP:TRANSPARENT",
+            ]
+        )
+        if alarm:
+            for alarm_day in _alarm_days(reminder, today, settings):
+                lines.extend(
+                    [
+                        "BEGIN:VALARM",
+                        "ACTION:DISPLAY",
+                        f"TRIGGER:{_alarm_trigger(reminder.due, alarm_day)}",
+                        f"DESCRIPTION:{summary}",
+                        "END:VALARM",
+                    ]
+                )
+        lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+    return _render_calendar(lines)
 
 
 def empty_feed_ics() -> str:

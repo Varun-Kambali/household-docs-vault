@@ -16,7 +16,7 @@ from household_vault.api.app import create_app
 from household_vault.app_state import build_app_state
 from household_vault.reading.engines import Engines
 from household_vault.reminders.feed import ALARM_TEST_RING_AFTER
-from tests.conftest import HOUSEHOLD_PASSWORD
+from tests.conftest import HOUSEHOLD_PASSWORD, add_doc
 from tests.fakes import TruthModels, TruthPages
 
 TS = "arca.example.ts.net"
@@ -297,3 +297,73 @@ def test_nothing_secret_in_logs_for_calendar_links(app, state, caplog):
     blob = "\n".join(texts)
     assert token not in blob
     assert "a@x" not in blob
+
+
+def test_feed_serves_events_from_store_and_keeps_404_and_head_contract(app, state):
+    # Clock in conftest is 2026-11-20; add a renewal in the coming year, an overdue one, and a
+    # non-calendar bill reminder.
+    add_doc(
+        state.store,
+        "pol-upcoming",
+        "vehicle_policy",
+        {"insurer": "Tata AIG", "policy_number": "POL12345678", "end_date": "2027-03-14"},
+        ["x"],
+    )
+    add_doc(
+        state.store,
+        "pol-overdue",
+        "vehicle_policy",
+        {"insurer": "Old Insurer", "end_date": "2026-11-10"},
+        ["x"],
+    )
+    add_doc(
+        state.store,
+        "bill-due",
+        "card_statement",
+        {"bank": "HDFC", "payment_due_date": "2026-11-25"},
+        ["x"],
+    )
+
+    client = phone(app, "a@x")
+    sign_in(client)
+    made = client.post("/v1/calendar-links", json={"kind": "feed"}).json()
+    token = _token_from_url(made["url"])
+
+    cal = bare_tailnet_client(app, "a@x").get(f"/cal/{token}.ics")
+    assert cal.status_code == 200
+    assert cal.headers["content-type"] == "text/calendar; charset=utf-8"
+    assert cal.headers["cache-control"] == "no-store"
+
+    unfolded = cal.text.replace("\r\n ", "").splitlines()
+    assert "X-WR-CALNAME:Arca" in unfolded
+    assert "REFRESH-INTERVAL;VALUE=DURATION:PT12H" in unfolded
+    assert "X-PUBLISHED-TTL:PT12H" in unfolded
+    assert unfolded.count("BEGIN:VEVENT") == 1
+    assert r"SUMMARY:Renew vehicle insurance policy\, Tata AIG" in unfolded
+    assert "DTSTART;VALUE=DATE:20270314" in unfolded
+    assert "DTEND;VALUE=DATE:20270315" in unfolded
+    assert "TRANSP:TRANSPARENT" in unfolded
+    assert "BEGIN:VALARM" in unfolded
+    assert [line for line in unfolded if line.startswith("TRIGGER:")] == [
+        "TRIGGER:-P59DT15H",
+        "TRIGGER:-P29DT15H",
+        "TRIGGER:-P6DT15H",
+    ]
+    assert "pol-upcoming" not in cal.text
+    assert "POL12345678" not in cal.text
+    assert "Old Insurer" not in cal.text
+    assert "HDFC" not in cal.text
+
+    # HEAD answers with the same headers and Content-Length as GET and an empty body.
+    head = bare_tailnet_client(app, "a@x").head(f"/cal/{token}.ics")
+    assert head.status_code == 200
+    assert head.content == b""
+    assert head.headers["content-type"] == cal.headers["content-type"]
+    assert head.headers["cache-control"] == cal.headers["cache-control"]
+    assert head.headers["content-length"] == cal.headers["content-length"]
+
+    # Cancelling the feed link still returns the uniform 404.
+    unknown = bare_tailnet_client(app, "a@x").get("/cal/does-not-exist.ics")
+    assert client.delete(f"/v1/calendar-links/{made['link']['token_hash']}").status_code == 204
+    cancelled = bare_tailnet_client(app, "a@x").get(f"/cal/{token}.ics")
+    _assert_uniform_404(cancelled, unknown)

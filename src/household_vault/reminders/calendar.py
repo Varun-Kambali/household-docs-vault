@@ -55,6 +55,11 @@ def _clip(text: str) -> str:
     return cut.rstrip(" ,")
 
 
+def calendar_title(text: str) -> str:
+    """Apply the M4a calendar title rule: drop four-digit runs, tidy, and clip to 60 chars."""
+    return _clip(_tidy(text))
+
+
 def title_of(rule: Rule, doc: DocumentRow, part: str | None) -> str:
     label = TYPE_LABELS[doc.doc_type]
     head = rule.verb.rstrip(":") if label.lower() in rule.verb.lower() else f"{rule.verb} {label}"
@@ -64,7 +69,7 @@ def title_of(rule: Rule, doc: DocumentRow, part: str | None) -> str:
     place = _place(doc)
     if place:
         pieces.append(place)
-    return _clip(_tidy(", ".join(pieces)))
+    return calendar_title(", ".join(pieces))
 
 
 def calendar_link(reminder: "Reminder") -> str | None:

@@ -6,7 +6,7 @@ from household_vault.api.reminders import CUSTOM_RULE
 from household_vault.db import DocumentRow
 from household_vault.doctypes import DocType
 from household_vault.reminders import calendar
-from household_vault.reminders.calendar import calendar_link, title_of
+from household_vault.reminders.calendar import calendar_link, calendar_title, title_of
 from household_vault.reminders.compute import ReminderSettings, reminders
 from household_vault.reminders.rules import RULES_BY_NAME
 from tests.conftest import add_doc
@@ -171,3 +171,12 @@ def test_title_never_repeats_its_paper(store):
         got = title_of(RULES_BY_NAME[rule_name], doc_of(store, f"doc-{rule_name}"), part)
         assert got == expected[rule_name], rule_name
     assert title_of(CUSTOM_RULE, doc_of(store, "doc-rent_end"), None) == "Check rent agreement"
+
+
+def test_calendar_title_tidies_and_clips():
+    assert calendar_title("Check policy 12345678, Tata AIG") == "Check policy, Tata AIG"
+    long_text = (
+        "Renew vehicle insurance policy, The Oriental Insurance Company of Greater Bengaluru"
+    )
+    clipped = calendar_title(long_text)
+    assert len(clipped) <= 60 and not clipped.endswith((" ", ","))
