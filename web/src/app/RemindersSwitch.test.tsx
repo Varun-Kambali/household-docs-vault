@@ -1,10 +1,12 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { stubApi } from '../test/api.ts'
 import { RemindersSwitch } from './RemindersSwitch.tsx'
 
+// The e2e suite's phone name: anything but a loopback name is a phone (macHost.ts).
+const PHONE = 'phone.localhost'
 const VAPID_KEY = 'B' + 'A'.repeat(86)
 const OTHER_VAPID_KEY = 'B' + 'C'.repeat(86)
 
@@ -161,7 +163,7 @@ describe('RemindersSwitch', () => {
   test('hidden when not installed or when push is not supported', () => {
     const env = setupEnv({ installed: false })
     envCleanup = env.cleanup
-    const { container, unmount } = render(<RemindersSwitch />)
+    const { container, unmount } = render(<RemindersSwitch host={PHONE} />)
     expect(container).toBeEmptyDOMElement()
     expect(env.requestPermission).not.toHaveBeenCalled()
     unmount()
@@ -169,8 +171,26 @@ describe('RemindersSwitch', () => {
 
     const unsupported = setupEnv({ installed: true, supported: false })
     envCleanup = unsupported.cleanup
-    const res = render(<RemindersSwitch />)
+    const res = render(<RemindersSwitch host={PHONE} />)
     expect(res.container).toBeEmptyDOMElement()
+  })
+
+  test('hidden on the Mac, whose own address the server refuses', async () => {
+    const env = setupEnv({ permission: 'default' })
+    envCleanup = env.cleanup
+    const { calls } = stubApi(() => undefined)
+    for (const host of ['127.0.0.1', 'localhost']) {
+      const { container, unmount } = render(<RemindersSwitch host={host} />)
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(container).toBeEmptyDOMElement()
+      unmount()
+    }
+    expect(env.requestPermission).not.toHaveBeenCalled()
+    expect(calls).toHaveLength(0)
+    render(<RemindersSwitch host={PHONE} />)
+    expect(await screen.findByRole('button', { name: 'Turn on reminders' })).toBeInTheDocument()
   })
 
   test('permission is asked only from the button click', async () => {
@@ -186,7 +206,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     const button = await screen.findByRole('button', { name: 'Turn on reminders' })
     expect(
       screen.getByText('One note a day when something is due soon. It never says what.'),
@@ -230,7 +250,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
     expect(env.requestPermission).not.toHaveBeenCalled()
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
@@ -258,7 +278,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     expect(await screen.findByRole('button', { name: 'Turn on reminders' })).toBeVisible()
     expect(unsubscribe).toHaveBeenCalledTimes(1)
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /v1/push/key'])
@@ -283,7 +303,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
     expect(unsubscribe).not.toHaveBeenCalled()
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /v1/push/key'])
@@ -311,7 +331,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     const button = await screen.findByRole('button', { name: 'Turn on reminders' })
     const user = userEvent.setup()
     await user.click(button)
@@ -328,7 +348,7 @@ describe('RemindersSwitch', () => {
     envCleanup = env.cleanup
     stubApi(() => undefined)
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     expect(
       await screen.findByText("Reminders are blocked for Arca in this phone's settings."),
     ).toBeVisible()
@@ -349,7 +369,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
     expect(await screen.findByText('Could not turn on reminders. Try again.')).toBeVisible()
@@ -382,7 +402,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
 
     const user = userEvent.setup()
@@ -404,7 +424,7 @@ describe('RemindersSwitch', () => {
     envCleanup = env.cleanup
     stubApi(() => undefined)
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
 
@@ -419,7 +439,7 @@ describe('RemindersSwitch', () => {
     envCleanup = env.cleanup
     stubApi(() => undefined)
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
 
@@ -449,7 +469,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
 
@@ -482,7 +502,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
 
     const user = userEvent.setup()
@@ -510,7 +530,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
   })
 
@@ -522,7 +542,7 @@ describe('RemindersSwitch', () => {
     envCleanup = env.cleanup
     stubApi(() => undefined)
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     expect(await screen.findByRole('button', { name: 'Turn on reminders' })).toBeVisible()
   })
 
@@ -548,7 +568,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
 
@@ -573,7 +593,7 @@ describe('RemindersSwitch', () => {
       return undefined
     })
 
-    render(<RemindersSwitch />)
+    render(<RemindersSwitch host={PHONE} />)
     expect(await screen.findByRole('button', { name: 'Turn on reminders' })).toBeVisible()
   })
 })

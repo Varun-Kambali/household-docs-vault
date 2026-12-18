@@ -276,7 +276,6 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
         </h1>
         <PhoneThemeSwitch />
       </div>
-      <RemindersSwitch />
       {(read !== null || error !== null) && (
         <div className="coming-lead">
           {read !== null && (
@@ -295,6 +294,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
           </button>
         </div>
       )}
+      <RemindersSwitch />
       <div className="coming-slot" ref={slot}>
         <output className="coming-note">
           {refusal === null && last !== undefined && (

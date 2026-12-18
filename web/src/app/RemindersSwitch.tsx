@@ -1,8 +1,10 @@
 // Opt-in switch for daily Web Push reminders on an installed phone (Task 80).
-// Rendered only when installed (standalone) and PushManager + serviceWorker are available.
+// Rendered only on a phone (the Mac's own address is refused by the server with 409), when the app
+// runs installed and PushManager and a service worker are available.
 import { useEffect, useState } from 'react'
 
 import { api } from '../api/client.ts'
+import { isMacHost } from './macHost.ts'
 
 type Phase = 'loading' | 'off' | 'on' | 'denied' | 'failed'
 
@@ -50,8 +52,8 @@ function initialPhase(): Phase {
   return 'loading'
 }
 
-export function RemindersSwitch() {
-  const supported = isInstalledAndSupported()
+export function RemindersSwitch({ host = window.location.hostname }: { host?: string } = {}) {
+  const supported = !isMacHost(host) && isInstalledAndSupported()
   const [phase, setPhase] = useState<Phase>(initialPhase)
   const [busy, setBusy] = useState(false)
 
