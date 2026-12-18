@@ -6,6 +6,30 @@ import { stubApi } from '../test/api.ts'
 import { RemindersSwitch } from './RemindersSwitch.tsx'
 
 const VAPID_KEY = 'B' + 'A'.repeat(86)
+const OTHER_VAPID_KEY = 'B' + 'C'.repeat(86)
+
+function keyBuffer(b64: string): ArrayBuffer {
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+  const raw = atob(padded.replace(/-/g, '+').replace(/_/g, '/'))
+  const bytes = new Uint8Array(new ArrayBuffer(raw.length))
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+  return bytes.buffer
+}
+
+type MockSubInput = {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+  applicationServerKey?: string | null
+  unsubscribe?: ReturnType<typeof vi.fn<() => Promise<boolean>>>
+}
+
+type MockPushSub = {
+  endpoint: string
+  options: { applicationServerKey: ArrayBuffer | null }
+  unsubscribe: ReturnType<typeof vi.fn<() => Promise<boolean>>>
+  toJSON: () => { endpoint: string; keys: { p256dh: string; auth: string } }
+  getKey: () => ArrayBuffer | null
+}
 
 type SetupOpts = {
   installed?: boolean
@@ -13,27 +37,18 @@ type SetupOpts = {
   supported?: boolean
   permission?: NotificationPermission
   requestResult?: NotificationPermission
-  subscription?: {
-    endpoint: string
-    keys: { p256dh: string; auth: string }
-    unsubscribe?: ReturnType<typeof vi.fn>
-  } | null
-  subscribeResult?: {
-    endpoint: string
-    keys: { p256dh: string; auth: string }
-    unsubscribe?: ReturnType<typeof vi.fn>
-  }
+  subscription?: MockSubInput | null
+  subscribeResult?: MockSubInput
   subscribeError?: Error
 }
 
-function makeSub(data: {
-  endpoint: string
-  keys: { p256dh: string; auth: string }
-  unsubscribe?: ReturnType<typeof vi.fn>
-}) {
+function makeSub(data: MockSubInput): MockPushSub {
+  const appKey =
+    data.applicationServerKey === null ? null : keyBuffer(data.applicationServerKey ?? VAPID_KEY)
   return {
     endpoint: data.endpoint,
-    unsubscribe: data.unsubscribe ?? vi.fn().mockResolvedValue(true),
+    options: { applicationServerKey: appKey },
+    unsubscribe: data.unsubscribe ?? vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
     toJSON: () => ({ endpoint: data.endpoint, keys: data.keys }),
     getKey: () => null,
   }
@@ -56,15 +71,21 @@ function setupEnv(opts: SetupOpts = {}) {
 
   vi.stubGlobal(
     'matchMedia',
-    vi.fn((query: string) => ({
+    vi.fn<
+      (query: string) => {
+        matches: boolean
+        media: string
+        addEventListener: ReturnType<typeof vi.fn<() => void>>
+        removeEventListener: ReturnType<typeof vi.fn<() => void>>
+      }
+    >((query: string) => ({
       matches: query === '(display-mode: standalone)' ? installed : false,
       media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
+      addEventListener: vi.fn<() => void>(),
+      removeEventListener: vi.fn<() => void>(),
     })),
   )
 
-  const navProto = Object.getPrototypeOf(navigator) as object
   const originalStandalone = Object.getOwnPropertyDescriptor(navigator, 'standalone')
   const originalSw = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')
 
@@ -73,10 +94,16 @@ function setupEnv(opts: SetupOpts = {}) {
     value: iosStandalone,
   })
 
-  const getSubscription = vi.fn().mockResolvedValue(subscription ? makeSub(subscription) : null)
+  let currentSub: MockPushSub | null = subscription ? makeSub(subscription) : null
+  const getSubscription = vi.fn<() => Promise<MockPushSub | null>>(async () => currentSub)
   const subscribe = subscribeError
-    ? vi.fn().mockRejectedValue(subscribeError)
-    : vi.fn().mockResolvedValue(makeSub(subscribeResult))
+    ? vi
+        .fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>()
+        .mockRejectedValue(subscribeError)
+    : vi.fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>(async () => {
+        currentSub = makeSub(subscribeResult)
+        return currentSub
+      })
 
   if (supported) {
     vi.stubGlobal('PushManager', function PushManager() {})
@@ -89,14 +116,12 @@ function setupEnv(opts: SetupOpts = {}) {
       },
     })
   } else {
-    // Ensure PushManager is absent when testing unsupported browsers.
     vi.stubGlobal('PushManager', undefined)
-    // Also remove from window so `'PushManager' in window` is false.
     delete (window as unknown as Record<string, unknown>).PushManager
   }
 
   let currentPermission: NotificationPermission = permission
-  const requestPermission = vi.fn(async () => {
+  const requestPermission = vi.fn<() => Promise<NotificationPermission>>(async () => {
     currentPermission = requestResult
     return requestResult
   })
@@ -114,7 +139,6 @@ function setupEnv(opts: SetupOpts = {}) {
     else if (Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')) {
       delete (navigator as unknown as Record<string, unknown>).serviceWorker
     }
-    void navProto
   }
 
   return { requestPermission, getSubscription, subscribe, cleanup }
@@ -181,6 +205,119 @@ describe('RemindersSwitch', () => {
     ])
   })
 
+  test('re-PUTs subscription on load when server key matches', async () => {
+    const env = setupEnv({
+      permission: 'granted',
+      subscription: {
+        endpoint: 'https://web.push.apple.com/Q/abc',
+        keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+        applicationServerKey: VAPID_KEY,
+      },
+    })
+    envCleanup = env.cleanup
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') {
+        return { status: 204 }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch />)
+    expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
+    expect(env.requestPermission).not.toHaveBeenCalled()
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'GET /v1/push/key',
+      'PUT /v1/push/subscription',
+    ])
+  })
+
+  test('unsubscribes and shows Turn on reminders when server key differs on load', async () => {
+    const unsubscribe = vi.fn<() => Promise<boolean>>().mockResolvedValue(true)
+    const env = setupEnv({
+      permission: 'granted',
+      subscription: {
+        endpoint: 'https://web.push.apple.com/Q/abc',
+        keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+        applicationServerKey: OTHER_VAPID_KEY,
+        unsubscribe,
+      },
+    })
+    envCleanup = env.cleanup
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch />)
+    expect(await screen.findByRole('button', { name: 'Turn on reminders' })).toBeVisible()
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /v1/push/key'])
+  })
+
+  test('shows Reminders are on when key fetch fails on load', async () => {
+    const unsubscribe = vi.fn<() => Promise<boolean>>().mockResolvedValue(true)
+    const env = setupEnv({
+      permission: 'granted',
+      subscription: {
+        endpoint: 'https://web.push.apple.com/Q/abc',
+        keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+        applicationServerKey: VAPID_KEY,
+        unsubscribe,
+      },
+    })
+    envCleanup = env.cleanup
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { status: 503, body: { detail: 'Mac away' } }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch />)
+    expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
+    expect(unsubscribe).not.toHaveBeenCalled()
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /v1/push/key'])
+  })
+
+  test('Turn on unsubscribes stale subscription found at click time before subscribe', async () => {
+    const staleUnsub = vi.fn<() => Promise<boolean>>().mockResolvedValue(true)
+    const env = setupEnv({ permission: 'default', requestResult: 'granted' })
+    envCleanup = env.cleanup
+    // First call on load: null; second call inside turnOn: stale subscription exists.
+    env.getSubscription.mockResolvedValueOnce(null).mockResolvedValueOnce(
+      makeSub({
+        endpoint: 'https://web.push.apple.com/Q/old',
+        keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+        unsubscribe: staleUnsub,
+      }),
+    )
+    stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') {
+        return { status: 204 }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch />)
+    const button = await screen.findByRole('button', { name: 'Turn on reminders' })
+    const user = userEvent.setup()
+    await user.click(button)
+
+    expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
+    expect(staleUnsub).toHaveBeenCalledTimes(1)
+    expect(staleUnsub.mock.invocationCallOrder[0]!).toBeLessThan(
+      env.subscribe.mock.invocationCallOrder[0]!,
+    )
+  })
+
   test('shows denied sentence when permission is blocked', async () => {
     const env = setupEnv({ permission: 'denied' })
     envCleanup = env.cleanup
@@ -214,7 +351,7 @@ describe('RemindersSwitch', () => {
   })
 
   test('Turn off unsubscribes and deletes the subscription', async () => {
-    const unsubscribe = vi.fn().mockResolvedValue(true)
+    const unsubscribe = vi.fn<() => Promise<boolean>>().mockResolvedValue(true)
     const env = setupEnv({
       iosStandalone: true,
       installed: false,
@@ -222,11 +359,18 @@ describe('RemindersSwitch', () => {
       subscription: {
         endpoint: 'https://web.push.apple.com/Q/abc',
         keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+        applicationServerKey: VAPID_KEY,
         unsubscribe,
       },
     })
     envCleanup = env.cleanup
     const { calls } = stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') {
+        return { status: 204 }
+      }
       if (call.path === '/v1/push/subscription' && call.method === 'DELETE') {
         return { status: 204 }
       }
@@ -243,6 +387,10 @@ describe('RemindersSwitch', () => {
       expect(screen.getByRole('button', { name: 'Turn on reminders' })).toBeVisible(),
     )
     expect(unsubscribe).toHaveBeenCalledTimes(1)
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['DELETE /v1/push/subscription'])
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'GET /v1/push/key',
+      'PUT /v1/push/subscription',
+      'DELETE /v1/push/subscription',
+    ])
   })
 })

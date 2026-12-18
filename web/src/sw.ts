@@ -2,7 +2,13 @@
 // phone when the Mac is asleep, and the app then says so. It never touches the API: swPolicy.ts
 // decides, and the API and the health check are always the real network. A new build installs and waits;
 // the page shows "Update ready" and sends SKIP_WAITING when the person taps it (updates.ts).
-import { openComingUp, pageAnswer, planFor, pushNotification } from './swPolicy.ts'
+import {
+  notificationOptions,
+  openComingUp,
+  pageAnswer,
+  planFor,
+  pushNotification,
+} from './swPolicy.ts'
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: { url: string; revision: string | null }[]
@@ -92,7 +98,7 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   const { title, body } = pushNotification(event.data?.text())
-  event.waitUntil(self.registration.showNotification(title, { body }))
+  event.waitUntil(self.registration.showNotification(title, notificationOptions(body)))
 })
 
 self.addEventListener('notificationclick', (event) => {

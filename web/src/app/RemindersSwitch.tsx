@@ -22,6 +22,14 @@ function urlBase64ToBytes(value: string): Uint8Array<ArrayBuffer> {
   return bytes
 }
 
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
 function bytesToUrlBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer)
   let binary = ''
@@ -41,30 +49,67 @@ function subscriptionBody(sub: PushSubscription): {
   return { endpoint: json.endpoint ?? sub.endpoint, keys: { p256dh, auth } }
 }
 
+function initialPhase(): Phase {
+  if (!isInstalledAndSupported()) return 'off'
+  if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return 'denied'
+  return 'loading'
+}
+
 export function RemindersSwitch() {
   const supported = isInstalledAndSupported()
-  const [phase, setPhase] = useState<Phase>('loading')
+  const [phase, setPhase] = useState<Phase>(initialPhase)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (!supported) return
-    const permission = typeof Notification !== 'undefined' ? Notification.permission : 'default'
-    if (permission === 'denied') {
-      setPhase('denied')
-      return
-    }
+    if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return
     let cancelled = false
-    void navigator.serviceWorker.ready
-      .then((reg) => reg.pushManager.getSubscription())
-      .then((sub) => {
+    async function sync(): Promise<void> {
+      try {
+        const reg = await navigator.serviceWorker.ready
+        const sub = await reg.pushManager.getSubscription()
         if (cancelled) return
         const latest = typeof Notification !== 'undefined' ? Notification.permission : 'default'
-        if (latest === 'denied') setPhase('denied')
-        else setPhase(sub !== null && latest === 'granted' ? 'on' : 'off')
-      })
-      .catch(() => {
+        if (latest === 'denied') {
+          setPhase('denied')
+          return
+        }
+        if (sub === null || latest !== 'granted') {
+          setPhase('off')
+          return
+        }
+        let serverKey: string
+        try {
+          const res = await api<{ key: string }>('/v1/push/key')
+          serverKey = res.key
+        } catch {
+          if (!cancelled) setPhase('on')
+          return
+        }
+        if (cancelled) return
+        const localKey = sub.options?.applicationServerKey
+        if (
+          localKey instanceof ArrayBuffer &&
+          bytesEqual(urlBase64ToBytes(serverKey), new Uint8Array(localKey))
+        ) {
+          try {
+            await api<void>('/v1/push/subscription', {
+              method: 'PUT',
+              body: JSON.stringify(subscriptionBody(sub)),
+            })
+          } catch {
+            // Ignore PUT errors on load: the Mac may be away.
+          }
+          if (!cancelled) setPhase('on')
+        } else {
+          await sub.unsubscribe().catch(() => undefined)
+          if (!cancelled) setPhase('off')
+        }
+      } catch {
         if (!cancelled) setPhase('off')
-      })
+      }
+    }
+    void sync()
     return () => {
       cancelled = true
     }
@@ -88,6 +133,8 @@ export function RemindersSwitch() {
       }
       const { key } = await api<{ key: string }>('/v1/push/key')
       const reg = await navigator.serviceWorker.ready
+      const existing = await reg.pushManager.getSubscription()
+      if (existing !== null) await existing.unsubscribe()
       created = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToBytes(key),

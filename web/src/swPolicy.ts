@@ -67,6 +67,14 @@ export function pushNotification(rawText: string | null | undefined): {
   }
 }
 
+export function notificationOptions(body: string): {
+  body: string
+  tag: string
+  icon: string
+} {
+  return { body, tag: 'arca-digest', icon: '/icons/icon-192.png' }
+}
+
 export type PushClients = {
   matchAll(options: { type: 'window'; includeUncontrolled: boolean }): Promise<
     readonly {

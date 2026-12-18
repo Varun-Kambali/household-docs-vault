@@ -121,13 +121,15 @@ def test_validate_subscription_allows_only_known_hosts_and_valid_keys():
         with pytest.raises(ValueError, match=INVALID_SUBSCRIPTION):
             validate_subscription(bad, good["p256dh"], good["auth"])
 
-    # Bad p256dh (wrong prefix, wrong length, bad base64) and bad auth (wrong length)
+    # Bad p256dh (wrong prefix, wrong length, bad base64, off-curve) and bad auth (wrong length)
     bad_p256dh_prefix = _b64u(b"\x02" + b"a" * 64)
     bad_p256dh_len = _b64u(b"\x04" + b"a" * 30)
+    bad_p256dh_off_curve = _b64u(b"\x04" + b"\x01" * 64)
     bad_auth_len = _b64u(b"short")
     for p256dh, auth in (
         (bad_p256dh_prefix, good["auth"]),
         (bad_p256dh_len, good["auth"]),
+        (bad_p256dh_off_curve, good["auth"]),
         ("not+valid/b64!", good["auth"]),
         (good["p256dh"], bad_auth_len),
         (good["p256dh"], "not+valid!"),
@@ -294,3 +296,87 @@ def test_tick_sends_once_a_day_catches_up_after_0830_and_skips_zero(store, tmp_p
     later = datetime(2026, 12, 19, 14, 0).astimezone()
     assert not tick(store, sender, later, ts_host="mac.tail.ts.net")
     assert len(fake.calls) == 1
+
+
+def test_send_catches_unexpected_exceptions_and_returns_failed(store, tmp_path, clock, caplog):
+    caplog.set_level(logging.WARNING)
+    _insert_session(store, clock, "dev-1")
+    secret_ep = "https://web.push.apple.com/Q/never-log-this-endpoint"
+    bad_keys = {"p256dh": _b64u(b"\x04" + b"\x01" * 64), "auth": _b64u(b"0123456789abcdef")}
+    save_subscription(store, "dev-1", secret_ep, bad_keys, clock())
+    (sub_bad,) = list_subscriptions(store)
+
+    # ValueError from encryption (off-curve p256dh) returns "failed" and logs only type name.
+    sender = PushSender(
+        store,
+        tmp_path / "vapid.pem",
+        "mailto:push@arca.invalid",
+        clock=clock,
+        session=FakeSession(201),
+    )
+    assert sender.send(sub_bad, b"hello") == "failed"
+
+    # RuntimeError from transport returns "failed" and logs only type name.
+    _insert_session(store, clock, "dev-2")
+    save_subscription(store, "dev-2", secret_ep + "-2", _valid_keys(), clock())
+    sub_good = next(s for s in list_subscriptions(store) if s.device_id == "dev-2")
+    err_sender = PushSender(
+        store,
+        tmp_path / "vapid.pem",
+        "mailto:push@arca.invalid",
+        clock=clock,
+        session=FakeSession(RuntimeError(f"boom {secret_ep}")),
+    )
+    assert err_sender.send(sub_good, b"hello") == "failed"
+    blob = "\n".join(r.getMessage() for r in caplog.records)
+    assert "ValueError" in blob
+    assert "RuntimeError" in blob
+    assert secret_ep not in blob
+
+
+def test_tick_never_resends_same_day_even_when_send_crashes(store, tmp_path, clock):
+    _insert_session(store, clock, "dev-1")
+    _insert_session(store, clock, "dev-2")
+    save_subscription(
+        store, "dev-1", "https://fcm.googleapis.com/fcm/send/1", _valid_keys(), clock()
+    )
+    save_subscription(
+        store, "dev-2", "https://fcm.googleapis.com/fcm/send/2", _valid_keys(), clock()
+    )
+    iid = item_id(store)
+    store.add_document(
+        row(
+            "d1",
+            item_id=iid,
+            doc_type=DocType.health_policy,
+            fields={"end_date": "2026-12-22"},
+        ),
+        [("p1", "owner")],
+        [],
+    )
+
+    sent_to: list[str] = []
+
+    class CrashingSender(PushSender):
+        def send(self, sub, data):  # type: ignore[override]
+            if len(sent_to) == 1:
+                raise ValueError("bad point on second subscription")
+            sent_to.append(sub.device_id)
+            return "sent"
+
+    sender = CrashingSender(
+        store,
+        tmp_path / "vapid.pem",
+        "mailto:push@arca.invalid",
+        clock=clock,
+        session=FakeSession(),
+    )
+    now = datetime(2026, 12, 19, 9, 0).astimezone()
+    assert tick(store, sender, now, ts_host="mac.tail.ts.net") is True
+    assert sent_to == ["dev-1"]
+    assert store.setting("push_last") == "2026-12-19"
+
+    # Second tick same day sends nothing.
+    later_same_day = datetime(2026, 12, 19, 9, 5).astimezone()
+    assert tick(store, sender, later_same_day, ts_host="mac.tail.ts.net") is False
+    assert sent_to == ["dev-1"]

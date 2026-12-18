@@ -1,6 +1,11 @@
 import { describe, expect, test, vi } from 'vitest'
 
-import { openComingUp, pushNotification, type PushClients } from './swPolicy.ts'
+import {
+  notificationOptions,
+  openComingUp,
+  pushNotification,
+  type PushClients,
+} from './swPolicy.ts'
 
 const ORIGIN = 'https://mac.example.ts.net'
 
@@ -15,26 +20,42 @@ describe('push notifications in the service worker', () => {
         navigate: 'https://evil.example/elsewhere',
       },
     })
-    expect(pushNotification(valid)).toEqual({
+    const note = pushNotification(valid)
+    expect(note).toEqual({
       title: 'Arca',
       body: '3 things are due soon.',
+    })
+    expect(notificationOptions(note.body)).toEqual({
+      body: '3 things are due soon.',
+      tag: 'arca-digest',
+      icon: '/icons/icon-192.png',
     })
 
     // Missing or malformed data still produces a notification (never a silent push)
     for (const bad of [null, undefined, '', 'not json', '{}', '{"notification": 42}']) {
-      expect(pushNotification(bad)).toEqual({
+      const fallback = pushNotification(bad)
+      expect(fallback).toEqual({
         title: 'Arca',
         body: 'Something is due soon.',
+      })
+      expect(notificationOptions(fallback.body)).toEqual({
+        body: 'Something is due soon.',
+        tag: 'arca-digest',
+        icon: '/icons/icon-192.png',
       })
     }
 
     // Click when an Arca window is open: focuses it and navigates to /coming-up on own origin
-    const focus = vi.fn().mockResolvedValue(undefined)
-    const navigate = vi.fn().mockResolvedValue(undefined)
-    const openWindow = vi.fn().mockResolvedValue(undefined)
+    const focus = vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined)
+    const navigate = vi.fn<(url: string) => Promise<unknown>>().mockResolvedValue(undefined)
+    const openWindow = vi.fn<(url: string) => Promise<unknown>>().mockResolvedValue(undefined)
     const withWindow: PushClients = {
-      matchAll: vi.fn().mockResolvedValue([
-        { url: 'https://other.example/', focus: vi.fn(), navigate: vi.fn() },
+      matchAll: vi.fn<PushClients['matchAll']>().mockResolvedValue([
+        {
+          url: 'https://other.example/',
+          focus: vi.fn<() => Promise<unknown>>(),
+          navigate: vi.fn<(url: string) => Promise<unknown>>(),
+        },
         { url: `${ORIGIN}/`, focus, navigate },
       ]),
       openWindow,
@@ -46,8 +67,8 @@ describe('push notifications in the service worker', () => {
 
     // Click when no Arca window is open: opens /coming-up on own origin
     const noWindow: PushClients = {
-      matchAll: vi.fn().mockResolvedValue([]),
-      openWindow: vi.fn().mockResolvedValue(undefined),
+      matchAll: vi.fn<PushClients['matchAll']>().mockResolvedValue([]),
+      openWindow: vi.fn<(url: string) => Promise<unknown>>().mockResolvedValue(undefined),
     }
     await openComingUp(noWindow, ORIGIN)
     expect(noWindow.openWindow).toHaveBeenCalledWith('/coming-up')

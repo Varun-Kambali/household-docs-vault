@@ -16,8 +16,9 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import requests
-from py_vapid import Vapid, VapidException
-from pywebpush import WebPusher, WebPushException
+from cryptography.hazmat.primitives.asymmetric import ec
+from py_vapid import Vapid
+from pywebpush import WebPusher
 
 from household_vault.db import Store
 from household_vault.push.digest import build_payload, due_soon_count
@@ -96,6 +97,10 @@ def validate_subscription(endpoint: str, p256dh: str, auth: str) -> tuple[str, d
     raw_auth = _decode_b64url(auth)
     if raw_p256dh is None or len(raw_p256dh) != 65 or raw_p256dh[0] != 0x04:
         raise ValueError(INVALID_SUBSCRIPTION)
+    try:
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), raw_p256dh)
+    except ValueError:
+        raise ValueError(INVALID_SUBSCRIPTION) from None
     if raw_auth is None or len(raw_auth) != 16:
         raise ValueError(INVALID_SUBSCRIPTION)
     return endpoint, {"p256dh": p256dh, "auth": auth}
@@ -223,7 +228,7 @@ class PushSender:
                 content_encoding="aes128gcm",
                 timeout=10,
             )
-        except (requests.exceptions.RequestException, WebPushException, VapidException) as exc:
+        except Exception as exc:
             log.warning("push failed: %s", type(exc).__name__)
             return "failed"
 
@@ -267,15 +272,18 @@ def tick(
     hour: int = 8,
     minute: int = 30,
 ) -> bool:
-    """Send today's digest once when due, skipping 0 due items, then record `push_last`."""
+    """Send today's digest once when due, skipping 0 due items, storing `push_last` first."""
     if not due(store, now, hour=hour, minute=minute):
         return False
     today = now.astimezone().date()
+    store.set_setting("push_last", today.isoformat())
     payload = build_payload(due_soon_count(store, today), ts_host, include_zero=False)
     if payload is not None:
         for sub in list_subscriptions(store):
-            sender.send(sub, payload)
-    store.set_setting("push_last", today.isoformat())
+            try:
+                sender.send(sub, payload)
+            except Exception as exc:
+                log.warning("push failed: %s", type(exc).__name__)
     return True
 
 

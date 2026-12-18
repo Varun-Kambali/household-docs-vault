@@ -139,6 +139,14 @@ def test_push_key_put_replace_and_delete_subscription(app, state, caplog):
     assert bad_key.status_code == 422
     assert bad_key.json() == {"detail": INVALID_SUBSCRIPTION}
 
+    off_curve = base64.urlsafe_b64encode(b"\x04" + b"\x01" * 64).rstrip(b"=").decode("ascii")
+    bad_curve = client.put(
+        "/v1/push/subscription",
+        json={"endpoint": ep2, "keys": {"p256dh": off_curve, "auth": keys2["auth"]}},
+    )
+    assert bad_curve.status_code == 422
+    assert bad_curve.json() == {"detail": INVALID_SUBSCRIPTION}
+
     blob = "\n".join(r.getMessage() for r in caplog.records)
     for secret in (ep1, ep2, keys1["p256dh"], keys1["auth"], keys2["p256dh"], keys2["auth"]):
         assert secret not in blob
