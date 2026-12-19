@@ -24,6 +24,7 @@ from household_vault.intake.papers import PaperIntake
 from household_vault.intake.staging import Staging
 from household_vault.leakscan import install_log_redaction
 from household_vault.people import Household, load_household
+from household_vault.push.send import PushSender
 from household_vault.reading import heic
 from household_vault.reading.engines import Engines, make_engines
 from household_vault.reading.ollama import OllamaClient
@@ -78,6 +79,8 @@ class AppState:
     serve: tailnet.ServeWatch  # the latest `tailscale serve` check; the worker refreshes it
     staging: Staging
     papers: PaperIntake
+    clock: Callable[[], datetime]
+    push_sender: PushSender
 
 
 def build_app_state(
@@ -130,15 +133,28 @@ def build_app_state(
     watch = serve if watching else None
     staging = Staging.from_settings(settings)
     heic.set_workdir(staging.root)
-    worker = Worker(
-        settings, vault, store, activity, chosen, filer, cards, now, vectors, watch, staging
-    )
-    actions = Actions(worker, filer, store, activity, household, gate)
-    activity.backfill_csv()  # rows a failed CSV write left behind reach the vault log
     ts_host = settings.ts_host.strip().rstrip(".").lower() if settings.ts_host else None
     if ts_host is None and (tailscale_runner is not None or settings.reader == "mac"):
         # Looked up once, now. The real command runs only for the real reader or a given runner.
         ts_host = tailnet.tailnet_host(tailscale_runner or tailnet.run_tailscale, ts_cli)
+    push_sender = PushSender(store, settings.push_key_path, settings.push_subject, clock=now)
+    worker = Worker(
+        settings,
+        vault,
+        store,
+        activity,
+        chosen,
+        filer,
+        cards,
+        now,
+        vectors,
+        watch,
+        staging,
+        push_sender=push_sender,
+        ts_host=ts_host,
+    )
+    actions = Actions(worker, filer, store, activity, household, gate)
+    activity.backfill_csv()  # rows a failed CSV write left behind reach the vault log
     papers = PaperIntake(store, staging, now)
     return AppState(
         settings,
@@ -163,4 +179,6 @@ def build_app_state(
         serve,
         staging,
         papers,
+        now,
+        push_sender,
     )

@@ -10,6 +10,7 @@ import type { ReminderOut } from '../api/types.ts'
 import { Icon } from '../app/icons.tsx'
 import { PhoneThemeSwitch } from '../app/PhoneThemeSwitch.tsx'
 import { Region } from '../app/Region.tsx'
+import { RemindersSwitch } from '../app/RemindersSwitch.tsx'
 import { formatDate } from '../common/format.ts'
 import { StatusIcon } from '../common/StatusIcon.tsx'
 import { usePhone } from '../common/usePhone.ts'
@@ -293,6 +294,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
           </button>
         </div>
       )}
+      <RemindersSwitch />
       <div className="coming-slot" ref={slot}>
         <output className="coming-note">
           {refusal === null && last !== undefined && (

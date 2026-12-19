@@ -37,3 +37,73 @@ export const STOPPED_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])
 export function pageAnswer(status: number, hasKept: boolean): 'kept' | 'network' {
   return hasKept && STOPPED_STATUSES.has(status) ? 'kept' : 'network'
 }
+
+const DEFAULT_TITLE = 'Arca'
+const DEFAULT_BODY = 'Something is due soon.'
+
+export function pushNotification(rawText: string | null | undefined): {
+  title: string
+  body: string
+} {
+  if (typeof rawText !== 'string' || rawText.trim() === '') {
+    return { title: DEFAULT_TITLE, body: DEFAULT_BODY }
+  }
+  try {
+    const parsed: unknown = JSON.parse(rawText)
+    if (typeof parsed !== 'object' || parsed === null) {
+      return { title: DEFAULT_TITLE, body: DEFAULT_BODY }
+    }
+    const note = (parsed as { notification?: unknown }).notification
+    if (typeof note !== 'object' || note === null) {
+      return { title: DEFAULT_TITLE, body: DEFAULT_BODY }
+    }
+    const rawTitle = (note as { title?: unknown }).title
+    const rawBody = (note as { body?: unknown }).body
+    const title = typeof rawTitle === 'string' && rawTitle.trim() !== '' ? rawTitle : DEFAULT_TITLE
+    const body = typeof rawBody === 'string' && rawBody.trim() !== '' ? rawBody : DEFAULT_BODY
+    return { title, body }
+  } catch {
+    return { title: DEFAULT_TITLE, body: DEFAULT_BODY }
+  }
+}
+
+export function notificationOptions(body: string): {
+  body: string
+  tag: string
+  icon: string
+} {
+  return { body, tag: 'arca-digest', icon: '/icons/icon-192.png' }
+}
+
+export type PushClients = {
+  matchAll(options: { type: 'window'; includeUncontrolled: boolean }): Promise<
+    readonly {
+      url: string
+      focus(): Promise<unknown>
+      navigate(url: string): Promise<unknown>
+    }[]
+  >
+  openWindow(url: string): Promise<unknown>
+}
+
+export async function openComingUp(clients: PushClients, origin: string): Promise<void> {
+  const target = new URL('/coming-up', origin).href
+  const list = await clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const ours = list.find((client) => {
+    try {
+      return new URL(client.url).origin === origin
+    } catch {
+      return false
+    }
+  })
+  if (ours !== undefined) {
+    try {
+      await ours.focus()
+      await ours.navigate(target)
+      return
+    } catch {
+      // Window vanished or refused navigate; fall back to opening a new window.
+    }
+  }
+  await clients.openWindow('/coming-up')
+}

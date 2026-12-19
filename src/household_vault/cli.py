@@ -58,6 +58,13 @@ def _parser() -> argparse.ArgumentParser:
     agent = sub.add_parser("agent", help="the launch agent that runs the app at login")
     agent.add_argument("action", choices=["install", "uninstall", "status", "restart"])
 
+    push_cmd = sub.add_parser("push", help="manage push notifications")
+    push_sub = push_cmd.add_subparsers(dest="push_action", required=True)
+    push_test = push_sub.add_parser("test", help="send the current digest now")
+    push_test.add_argument(
+        "--app", action="store_true", help="use the real vault from the app config"
+    )
+
     sub.add_parser("openapi", help="print the API description as JSON")
 
     dev = sub.add_parser("dev-vault", help="fill the synthetic Inbox from a dataset")
@@ -111,6 +118,9 @@ def main(argv: list[str] | None = None) -> None:
         _password(args.app)
     elif args.command == "agent":
         _agent(args.action)
+    elif args.command == "push":
+        if args.push_action == "test":
+            _push_test(args.app)
     elif args.command == "openapi":
         _openapi()
     elif args.command == "dev-vault":
@@ -236,6 +246,36 @@ def _agent(action: str) -> None:
             print(agent.status(home))
     except agent.AgentError as exc:
         raise _fail(str(exc)) from None
+
+
+def _push_test(app: bool) -> None:
+    from household_vault.access import tailnet
+    from household_vault.db import Store, connect, migrate
+    from household_vault.periods import local_today
+    from household_vault.push.send import PushSender, send_test
+
+    settings = _settings(app)
+    ts_host = settings.ts_host.strip().rstrip(".").lower() if settings.ts_host else None
+    if ts_host is None and settings.reader == "mac":
+        ts_cli = tailnet.find_tailscale(settings.tailscale_cli)
+        ts_host = tailnet.tailnet_host(tailnet.run_tailscale, ts_cli)
+    conn = connect(settings.db_path, settings.vault_root)
+    try:
+        migrate(conn)
+
+        def _now() -> datetime:
+            return datetime.now().astimezone()
+
+        store = Store(conn, _now)
+        sender = PushSender(store, settings.push_key_path, settings.push_subject, clock=_now)
+        results = send_test(store, sender, local_today(_now), ts_host=ts_host, now=_now())
+    finally:
+        conn.close()
+    if not results:
+        print("No devices have reminders turned on.")
+        return
+    for name, outcome in results:
+        print(f"{name}: {outcome}")
 
 
 def _openapi() -> None:

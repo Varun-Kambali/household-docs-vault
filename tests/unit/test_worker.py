@@ -507,3 +507,61 @@ def test_an_upload_made_after_the_start_is_not_asked_again(world):  # re-review 
     world.worker.clock = lambda: started  # the worker started before the upload came in
     world.worker.start_up()
     assert world.store.item(item.id).state == "reading"
+
+
+def test_worker_tick_push_uses_schedule_and_ts_host(world):
+    import json
+    from datetime import datetime, timedelta
+
+    from household_vault.push.send import save_subscription
+    from tests.conftest import item_id, row
+    from tests.unit.test_push_send import _valid_keys
+
+    now = datetime(2026, 12, 19, 9, 59).astimezone()
+    world.clock.set(now)
+    world.store.conn.execute(
+        "insert into devices (id, name, platform, created_at, last_used_at)"
+        " values ('d1', 'Phone', 'iphone', ?, ?)",
+        (now.isoformat(), now.isoformat()),
+    )
+    world.store.conn.execute(
+        "insert into sessions (id_hash, device_id, login, created_at, expires_at)"
+        " values ('h1', 'd1', 'a@x', ?, ?)",
+        (now.isoformat(), (now + timedelta(days=30)).isoformat()),
+    )
+    save_subscription(world.store, "d1", "https://web.push.apple.com/Q/tok", _valid_keys(), now)
+    iid = item_id(world.store)
+    world.store.add_document(
+        row(
+            "doc-due",
+            item_id=iid,
+            doc_type=DocType.health_policy,
+            fields={"end_date": "2026-12-21"},
+        ),
+        [("p1", "owner")],
+        [],
+    )
+
+    sent: list[bytes] = []
+
+    class FakeSender:
+        def send(self, sub, data: bytes) -> str:
+            sent.append(data)
+            return "sent"
+
+    world.worker.settings = world.worker.settings.model_copy(
+        update={"push_hour": 10, "push_minute": 0}
+    )
+    world.worker.push_sender = FakeSender()  # type: ignore[assignment]
+    world.worker.ts_host = "mac.tail.ts.net"
+
+    # Before 10:00: no send
+    world.worker.tick_push()
+    assert sent == []
+
+    # At 10:00: one send carrying the worker's ts_host in navigate
+    world.clock.set(datetime(2026, 12, 19, 10, 0).astimezone())
+    world.worker.tick_push()
+    assert len(sent) == 1
+    parsed = json.loads(sent[0].decode("utf-8"))
+    assert parsed["notification"]["navigate"] == "https://mac.tail.ts.net/coming-up"

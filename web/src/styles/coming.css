@@ -13,6 +13,30 @@
   line-height: var(--text-caption-line);
 }
 
+.coming-page .reminders-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-block-end: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  text-align: start;
+}
+
+.coming-page .reminders-switch .reminders-switch-note,
+.coming-page .reminders-switch .reminders-switch-error {
+  margin: 0;
+}
+
+.coming-page .reminders-switch .link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  margin-inline-start: 0;
+}
+
 .coming-page .coming-empty .region-empty {
   padding-inline: var(--space-4);
 }
@@ -367,6 +391,8 @@
 @media (max-width: 60rem) {
   .coming-page .reminder-actions .b,
   .coming-page .reminder-actions .link-button,
+  .coming-page .reminders-switch .b,
+  .coming-page .reminders-switch .link-button,
   .coming-page .coming-note .link-button,
   .coming-page .lead-rule .link-button,
   .coming-page .reminder-title {

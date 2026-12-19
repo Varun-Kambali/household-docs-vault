@@ -24,7 +24,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 ItemState = Literal[
     "queued",
@@ -230,6 +230,16 @@ create table calendar_links (
 create index calendar_links_by_device on calendar_links (device_id, created_at);
 """
 
+# Schema 8: Web Push subscriptions per signed-in device.
+_SCHEMA_8 = """
+create table push_subscriptions (
+    device_id text primary key,
+    endpoint text not null,
+    keys text not null,
+    created_at text not null
+);
+"""
+
 log = logging.getLogger(__name__)
 
 
@@ -263,6 +273,7 @@ def migrate(conn: sqlite3.Connection) -> int:
                 + _SCHEMA_5
                 + _SCHEMA_6
                 + _SCHEMA_7
+                + _SCHEMA_8
                 + version_row
                 + "commit;"
             )
@@ -291,6 +302,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 6:
         _upgrade_6_to_7(conn)
         version = 7
+    if version == 7:
+        _upgrade_7_to_8(conn)
+        version = 8
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     return version
@@ -357,6 +371,16 @@ def _upgrade_6_to_7(conn: sqlite3.Connection) -> None:
             if statement.strip():
                 conn.execute(statement)
         conn.execute("update meta set value = '7' where key = 'schema_version'")
+
+
+def _upgrade_7_to_8(conn: sqlite3.Connection) -> None:
+    """Add the push_subscriptions table, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_8.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '8' where key = 'schema_version'")
 
 
 class StateChanged(Exception):

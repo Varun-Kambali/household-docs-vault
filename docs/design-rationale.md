@@ -558,6 +558,15 @@ After using Arca on my phone, two things stood out: the docked top bar was takin
   - **Camera first:** a full-width tall tile for "Take a photo" above two side-by-side tiles for Photos and Files. It favoured the camera, but kept the cramped split-tile rhythm under it.
   - **Thumb zone:** the segmented control and three picker tiles docked just above the bottom bar, with Recent scrolling above. It kept controls near the thumb, at the cost of splitting the screen between top and bottom and crowding the tray above the bar.
 
+### The reminders switch on Coming up (M4b)
+
+- **What it is:** one quiet line on Coming up that turns the daily reminder note on or off for this phone. It shows only in the installed app on a phone. The Mac never shows it, because the Mac is where the notes come from, not where they arrive.
+- **Why it sits under the summary, not under the title:** my first placement put it straight under "Coming up". It pushed the page's own summary ("6 in the next 60 days, 5 need you now") down and read as the page's main point. The summary belongs right under the title, and the switch is a setting about being told, so it follows the summary and Change and stays above the list.
+- **Why these words:** the hint "One note a day when something is due soon. It never says what." answers the two questions a person has before allowing notifications: how often, and whether a lock screen will show their papers. It never will; the note carries only a count.
+- **Why a secondary button, then a plain link:** turning reminders on is optional, so it uses the existing secondary button, not the primary one. Once on, the state is a sentence with a plain "Turn off" link, so a switch that is on does not compete with the list below it. A failed turn-off keeps the "on" sentence and says what failed, because the phone may still get the note.
+- **How I checked it:** the vibe-check scan passed. I walked every state (off, on, blocked in settings, a failed turn-on, a failed turn-off, not installed) at a Galaxy S24 and an iPhone 15 size and on the Mac at 1440 px, light and dark, with reduced motion. The buttons are 44 px tall on phones and show the 2 px focus ring. After Turn on or Turn off, focus moves to the button that replaced the one tapped, so a keyboard or screen reader user keeps their place. Nothing is wider than the screen.
+- **Contrast** (measured from the tokens, since the automated accessibility run does not open the installed app, so it never sees the switch): the hint 5.76:1 in light and 8.27:1 in dark; the error line 7.54:1 and 9.83:1; Turn off 6.15:1 and 10.94:1.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**

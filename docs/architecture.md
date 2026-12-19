@@ -50,7 +50,7 @@ flowchart LR
   EV -. real worker and filer .-> F
 ```
 
-Not built yet, and drawn in the plan only: the phone app, push, tracing and the transcriber (M4b and M5).
+Not built yet, and drawn in the plan only: the phone app, tracing and the transcriber (M4b and M5).
 
 ## Components
 
@@ -89,6 +89,7 @@ Built in M4a:
 Built in M4b:
 
 - **Calendar feed.** Each signed-in device can subscribe over Tailscale to `/cal/{token}.ics` (bound to its Tailscale login and stored only as a token hash), which renders an all-day transparent `VEVENT` for every non-overdue calendar reminder due in the next 365 days (done and snoozed reminders stay out). Each event holds a stable SHA-256 `UID` derived from the reminder key, `DTSTAMP`, `DTSTART`/`DTEND` (`VALUE=DATE`), `SUMMARY` passed through `calendar_title`, which removes runs of four or more digits (including ones with spaces, dots, slashes, hyphens or commas between the digits) and clips the title, and detects identifiers or amounts no other way; and a `DISPLAY` `VALARM` at 09:00 on each reminder lead still ahead, or on the due day when none is. An event carries no `DESCRIPTION`, `LOCATION`, `URL` or `ATTENDEE` and never a document id; each alarm's own `DESCRIPTION` repeats the tidied title.
+- **Push.** Once a day at or after 08:30 local time (catching up when the Mac wakes later, never twice a day), the worker sends one Web Push notification (padded to 1,024 bytes, signed with a P-256 VAPID key stored with mode 0600) to each signed-in phone that turned reminders on, saying only how many listed reminders are due within 7 days (overdue included), and nothing when 0 are due; tapping it opens Coming up. The Mac sends only over HTTPS to `.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com` and `.notify.windows.com`, and removes subscriptions on sign-out or 404/410. Document titles, IDs, dates and secrets are never in the payload, and endpoints, keys and hosts are never written to logs.
 
 Planned, from M4b:
 

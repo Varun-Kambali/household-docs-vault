@@ -141,3 +141,20 @@ def test_rename(store, clock):
     assert s.devices()[0].name == "Asha's phone"
     with pytest.raises(KeyError):
         s.rename("nope", "x")
+
+
+def test_purge_on_create_removes_expired_devices_push_subscription(store, clock):
+    from household_vault.push.send import list_subscriptions, save_subscription
+    from tests.unit.test_push_send import _valid_keys
+
+    s = make(store, clock)
+    _, expired = s.create("a@x", ANDROID)
+    save_subscription(
+        store, expired.device_id, "https://fcm.googleapis.com/fcm/send/exp", _valid_keys(), clock()
+    )
+    assert len(list_subscriptions(store)) == 1
+
+    clock.advance(SESSION_DAYS * 86400 + 1)
+    _, fresh = s.create("b@x", IPHONE)
+    assert list_subscriptions(store) == []
+    assert fresh.device_id != expired.device_id
