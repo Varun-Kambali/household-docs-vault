@@ -13,6 +13,7 @@ import type {
 } from '../api/types.ts'
 import { Dialog } from '../common/Dialog.tsx'
 import { formatDate } from '../common/format.ts'
+import { isApple } from '../common/platform.ts'
 import { formatClock, formatWhen } from '../inbox/steps.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { Region } from './Region.tsx'
@@ -49,6 +50,13 @@ function subscribeWindowMinutes(
   if (Number.isNaN(created) || Number.isNaN(rings)) return null
   const minutes = Math.round((rings - created) / 60_000)
   return minutes > 0 ? minutes : null
+}
+
+// The address as a subscribe link. iPhone Calendar opens webcal: links with the address filled
+// in; ICSx5 on Android reads webcal: as plain http, which the tailnet port does not answer, so it
+// gets webcals:, which it reads as https.
+function subscribeHref(url: string): string {
+  return url.replace(/^https:/, isApple() ? 'webcal:' : 'webcals:')
 }
 
 function cancelButtonLabel(link: Pick<CalendarLinkOut, 'kind' | 'created_at'>): string {
@@ -178,7 +186,7 @@ export function Devices() {
         ),
       )
       setCopiedShown(false)
-      setStatusNote('Calendar link made.')
+      setStatusNote(kind === 'alarm-test' ? 'Alarm test link made.' : 'Calendar link made.')
     } catch (error) {
       setProblem((error as Error).message)
     } finally {
@@ -236,6 +244,14 @@ export function Devices() {
   }
 
   const createdRingIso = created?.link.rings_at ?? null
+  // The ring time of an alarm test address once it has passed: subscribing then is too late.
+  const [passedRing, setPassedRing] = useState<string | null>(null)
+  useEffect(() => {
+    if (createdRingIso === null) return
+    const wait = Math.max(0, Date.parse(createdRingIso) - Date.now())
+    const timer = setTimeout(() => setPassedRing(createdRingIso), wait)
+    return () => clearTimeout(timer)
+  }, [createdRingIso])
   const createdWindowMinutes = created !== null ? subscribeWindowMinutes(created.link) : null
 
   return (
@@ -385,6 +401,9 @@ export function Devices() {
                             >
                               <div className="device-link-address-row">
                                 <code className="device-link-url">{created.url}</code>
+                                <a className="button" href={subscribeHref(created.url)}>
+                                  {isApple() ? 'Add to Calendar' : 'Add to ICSx⁵'}
+                                </a>
                                 <button
                                   type="button"
                                   className="button"
@@ -403,7 +422,12 @@ export function Devices() {
                                   {copyError}
                                 </p>
                               )}
-                              {createdRingIso !== null && (
+                              {createdRingIso !== null && passedRing === createdRingIso && (
+                                <p className="device-link-ring">
+                                  That time has passed. Make a new alarm test link to try again.
+                                </p>
+                              )}
+                              {createdRingIso !== null && passedRing !== createdRingIso && (
                                 <p className="device-link-ring">
                                   Rings at{' '}
                                   <time dateTime={createdRingIso}>
