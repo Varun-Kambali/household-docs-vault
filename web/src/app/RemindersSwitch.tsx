@@ -10,6 +10,7 @@ import {
   subscriptionBody,
   syncPush,
   urlBase64ToBytes,
+  withinTime,
 } from './pushSync.ts'
 
 type Phase = 'loading' | 'off' | 'on' | 'denied' | 'failed' | 'off-failed'
@@ -68,13 +69,15 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
         return
       }
       const { key } = await api<{ key: string }>('/v1/push/key')
-      const reg = await navigator.serviceWorker.ready
-      const existing = await reg.pushManager.getSubscription()
-      if (existing !== null) await existing.unsubscribe()
-      created = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToBytes(key),
-      })
+      const reg = await withinTime(navigator.serviceWorker.ready)
+      const existing = await withinTime(reg.pushManager.getSubscription())
+      if (existing !== null) await withinTime(existing.unsubscribe())
+      created = await withinTime(
+        reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToBytes(key),
+        }),
+      )
       await api<void>('/v1/push/subscription', {
         method: 'PUT',
         body: JSON.stringify(subscriptionBody(created)),
@@ -82,7 +85,7 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
       focusAfterAction.current = true
       setPhase('on')
     } catch {
-      if (created !== null) await created.unsubscribe().catch(() => undefined)
+      if (created !== null) await withinTime(created.unsubscribe()).catch(() => undefined)
       focusAfterAction.current = true
       setPhase('failed')
     } finally {
@@ -95,9 +98,9 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
     setBusy(true)
     try {
       try {
-        const reg = await navigator.serviceWorker.ready
-        const sub = await reg.pushManager.getSubscription()
-        if (sub !== null) await sub.unsubscribe()
+        const reg = await withinTime(navigator.serviceWorker.ready)
+        const sub = await withinTime(reg.pushManager.getSubscription())
+        if (sub !== null) await withinTime(sub.unsubscribe())
       } catch {
         focusAfterAction.current = true
         setPhase('off-failed')
