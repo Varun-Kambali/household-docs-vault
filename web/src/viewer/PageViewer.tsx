@@ -251,13 +251,18 @@ export function PageViewer({
   }, [zoomKey])
 
   // On opening, and on a move to another page, the page (or the first cited line) comes into view.
+  // A paper opened at its first page with nothing cited is already in view at the top of the
+  // screen: centring that page would slide a phone screen down under its status bar.
+  // The viewer stays mounted from one paper to the next, so "opening" is per paper.
+  const openedFor = useRef<string | null>(null)
   useEffect(() => {
     if (loaded.state !== 'full') return
-    bringIntoView(
-      root.current?.querySelector('.outline') ??
-        root.current?.querySelector(`[data-testid="page-${current}"]`),
-    )
-  }, [loaded.state, current])
+    const outline = root.current?.querySelector('.outline')
+    const opening = openedFor.current !== id
+    openedFor.current = id
+    if (opening && outline == null && current === 1) return
+    bringIntoView(outline ?? root.current?.querySelector(`[data-testid="page-${current}"]`))
+  }, [loaded.state, current, id])
 
   useEffect(() => {
     function go(next: number): void {

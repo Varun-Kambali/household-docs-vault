@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
+import type { PaperOut } from '../api/types.ts'
 import { heldPapers, holdPaper } from './heldStore.ts'
 import { PaperList } from './PaperList.tsx'
 
@@ -206,5 +207,61 @@ describe('PaperList', () => {
 
     expect(within(rows[3]!).getAllByText(/\bWaiting\b/i)).toHaveLength(1)
     expect(rows[3]).toHaveTextContent('Reading page 2 of 4.')
+  })
+})
+
+describe('a Recent list the Mac cannot refresh', () => {
+  const filed: PaperOut = {
+    client_id: 'c-filed',
+    item_id: 7,
+    state: 'filed',
+    title: 'Utility bill, Kaveri Power Supply Co',
+    document_id: 'doc-7',
+    where: 'Home / Utilities',
+    reason: null,
+  }
+
+  test('with the Mac away, the last list stays with a quiet note, not a red failure', () => {
+    render(
+      <PaperList
+        recent={[filed]}
+        state="error"
+        error="This could not be read."
+        macAway
+        onUnlock={() => undefined}
+      />,
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('This could not be read.')).toBeNull()
+    expect(
+      screen.getByText('This list is from earlier. It updates when the Mac answers again.'),
+    ).toBeVisible()
+    expect(screen.getByText('Utility bill, Kaveri Power Supply Co')).toBeVisible()
+  })
+
+  test('with the Mac away and nothing to show, it says when the list comes', () => {
+    render(
+      <PaperList
+        recent={[]}
+        state="error"
+        error="This could not be read."
+        macAway
+        onUnlock={() => undefined}
+      />,
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Papers you add show here once the Mac answers.')).toBeVisible()
+  })
+
+  test('with the Mac answering, a failed read is still shown as one', () => {
+    render(
+      <PaperList
+        recent={[filed]}
+        state="error"
+        error="This could not be read."
+        onUnlock={() => undefined}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('This could not be read.')
   })
 })

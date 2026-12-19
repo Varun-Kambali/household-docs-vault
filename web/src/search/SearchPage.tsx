@@ -10,6 +10,7 @@ import { Region } from '../app/Region.tsx'
 import { maskCards } from '../common/maskCards.ts'
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { usePersonMarks } from '../common/personColour.ts'
+import { usePhone } from '../common/usePhone.ts'
 import { useReveal } from '../common/useReveal.ts'
 import { AnswerPanel } from './AnswerPanel.tsx'
 import { Finder } from './Finder.tsx'
@@ -32,6 +33,7 @@ export const MODEL_OFF =
 
 export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
   const box = useRef<HTMLInputElement>(null)
+  const phone = usePhone()
   const people = usePersonMarks()
   // A list in the address wins over a prompt beside it: the prompt stays in the box and the
   // address, but is not searched.
@@ -116,7 +118,11 @@ export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
         const target = row ?? rows[0]
         if (target !== undefined) reveal(target.document_id, target.drive_path)
       } else if (row !== undefined) open(row)
-      else if (prompt !== '' && list === undefined) runFull()
+      else if (prompt !== '' && list === undefined) {
+        runFull()
+        // On a phone the keyboard would cover the answer; on the Mac the field keeps the focus.
+        if (phone) box.current?.blur()
+      }
     }
   }
 
@@ -142,6 +148,7 @@ export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
         ref={box}
         className="prompt"
         type="search"
+        enterKeyHint="search"
         name="q"
         autoComplete="off"
         role="combobox"

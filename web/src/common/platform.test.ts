@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { isApple, modKey } from './platform.ts'
+import { isAndroid, isApple, modKey } from './platform.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -52,5 +52,19 @@ describe('platform helpers', () => {
     stubNav({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })
     expect(isApple()).toBe(false)
     expect(modKey()).toBe('Ctrl')
+  })
+
+  test('isAndroid reads userAgentData.platform, then the user agent', () => {
+    stubNav({ userAgentData: { platform: 'Android' }, platform: 'Linux armv81' })
+    expect(isAndroid()).toBe(true)
+    stubNav({ userAgent: 'Mozilla/5.0 (Linux; Android 16; SM-S928B) AppleWebKit/537.36' })
+    expect(isAndroid()).toBe(true)
+    stubNav({ userAgentData: { platform: 'Windows' }, userAgent: 'Mozilla/5.0 (Windows NT 10.0)' })
+    expect(isAndroid()).toBe(false)
+    stubNav({
+      platform: 'iPhone',
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X)',
+    })
+    expect(isAndroid()).toBe(false)
   })
 })

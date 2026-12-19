@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { App } from '../app/App.tsx'
@@ -348,6 +349,102 @@ describe('the page viewer', () => {
       const box = screen.getByRole('button', { name: 'Line 5: P/21/2138/5675525' })
       expect(scrolled.at(-1)?.element).toBe(box)
       expect(scrolled.at(-1)?.options).toEqual({ block: 'center', behavior: 'auto' })
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
+  test('a paper opened at its first page with nothing cited stays at its top', async () => {
+    open('/doc/doc-a?page=1')
+    api()
+    const frames: Element[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.classList.contains('page-frame')) frames.push(this)
+    }
+    try {
+      render(<App />)
+      await flush()
+      expect(screen.getByTestId('page-1')).toBeInTheDocument()
+      // Centring the first page slid a phone screen down under its status bar.
+      expect(frames).toEqual([])
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
+  test('under StrictMode a paper opened at its first page still stays at its top', async () => {
+    open('/doc/doc-a?page=1')
+    api()
+    const frames: Element[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.classList.contains('page-frame')) frames.push(this)
+    }
+    try {
+      // StrictMode runs each effect twice in development, with the refs kept.
+      render(
+        <StrictMode>
+          <App />
+        </StrictMode>,
+      )
+      await flush()
+      expect(screen.getByTestId('page-1')).toBeInTheDocument()
+      expect(frames).toEqual([])
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
+  test('a paper opened at a later page, or a move back to the first, brings that page into view', async () => {
+    open('/doc/doc-a?page=2')
+    api()
+    const frames: (string | null)[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.classList.contains('page-frame')) frames.push(this.getAttribute('data-testid'))
+    }
+    try {
+      render(<App />)
+      await flush()
+      expect(frames.at(-1)).toBe('page-2')
+      fireEvent.keyDown(pageBody(), { key: 'ArrowLeft' })
+      await flush()
+      expect(frames.at(-1)).toBe('page-1')
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
+  test('another paper opened at its first page from inside the viewer also stays at its top', async () => {
+    open('/doc/doc-a?page=2')
+    stubApi((call: Call): Reply | undefined => {
+      if (call.path === '/v1/needs-a-look') return { body: [] }
+      if (call.path === '/v1/people') return { body: PEOPLE }
+      if (call.path.endsWith('/lines')) return { body: LINES }
+      if (call.path.endsWith('/notes')) return { body: { paper: '', login: '' } }
+      if (call.path === '/v1/documents/doc-a') return { body: document() }
+      if (call.path === '/v1/documents/doc-b') return { body: document({ id: 'doc-b' }) }
+      return undefined
+    })
+    const frames: (string | null)[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.classList.contains('page-frame')) frames.push(this.getAttribute('data-testid'))
+    }
+    try {
+      render(<App />)
+      await flush()
+      expect(frames).toEqual(['page-2'])
+      // The same viewer stays mounted from one paper to the next.
+      act(() => {
+        // replaceState, not pushState: a longer history changes Escape for the tests after this one.
+        window.history.replaceState(null, '', '/doc/doc-b?page=1')
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      })
+      await flush()
+      expect(screen.getByTestId('page-1')).toBeInTheDocument()
+      expect(frames).toEqual(['page-2'])
     } finally {
       Element.prototype.scrollIntoView = original
     }

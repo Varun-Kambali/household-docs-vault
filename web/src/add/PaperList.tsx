@@ -68,6 +68,7 @@ export function PaperList({
   recent,
   state,
   error,
+  macAway = false,
   onUnlock,
 }: {
   held?: HeldPaper[]
@@ -75,6 +76,9 @@ export function PaperList({
   recent: PaperOut[]
   state: PapersState
   error: string | null
+  // The Mac is not answering (the page's banner says why), so a failed read is expected and is
+  // not shown as a failure: a red line under a held paper read as if that paper had failed.
+  macAway?: boolean
   onUnlock: () => void
 }) {
   const [discarding, setDiscarding] = useState<HeldPaper | null>(null)
@@ -88,7 +92,7 @@ export function PaperList({
       ? 'full'
       : state === 'loading'
         ? 'loading'
-        : state === 'error' && macRecent.length === 0
+        : state === 'error' && macRecent.length === 0 && !macAway
           ? 'error'
           : macRecent.length === 0
             ? 'empty'
@@ -111,15 +115,24 @@ export function PaperList({
   return (
     <section aria-labelledby="add-recent-title" className="add-recent">
       <h2 id="add-recent-title">Recent</h2>
-      {error !== null && macRecent.length > 0 && (
+      {error !== null && macRecent.length > 0 && !macAway && (
         <p className="region-error add-recent-error" role="alert">
           {error}
+        </p>
+      )}
+      {error !== null && macRecent.length > 0 && macAway && (
+        <p className="add-recent-note">
+          This list is from earlier. It updates when the Mac answers again.
         </p>
       )}
       <Region
         state={regionState}
         what="recent papers"
-        empty="Papers you add show here."
+        empty={
+          macAway && error !== null
+            ? 'Papers you add show here once the Mac answers.'
+            : 'Papers you add show here.'
+        }
         error={error ?? undefined}
       >
         <ul className="paper-list">
