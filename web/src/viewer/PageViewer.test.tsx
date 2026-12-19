@@ -392,6 +392,40 @@ describe('the page viewer', () => {
     }
   })
 
+  test('another paper opened at its first page from inside the viewer also stays at its top', async () => {
+    open('/doc/doc-a?page=2')
+    stubApi((call: Call): Reply | undefined => {
+      if (call.path === '/v1/needs-a-look') return { body: [] }
+      if (call.path === '/v1/people') return { body: PEOPLE }
+      if (call.path.endsWith('/lines')) return { body: LINES }
+      if (call.path.endsWith('/notes')) return { body: { paper: '', login: '' } }
+      if (call.path === '/v1/documents/doc-a') return { body: document() }
+      if (call.path === '/v1/documents/doc-b') return { body: document({ id: 'doc-b' }) }
+      return undefined
+    })
+    const frames: (string | null)[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.classList.contains('page-frame')) frames.push(this.getAttribute('data-testid'))
+    }
+    try {
+      render(<App />)
+      await flush()
+      expect(frames).toEqual(['page-2'])
+      // The same viewer stays mounted from one paper to the next.
+      act(() => {
+        // replaceState, not pushState: a longer history changes Escape for the tests after this one.
+        window.history.replaceState(null, '', '/doc/doc-b?page=1')
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      })
+      await flush()
+      expect(screen.getByTestId('page-1')).toBeInTheDocument()
+      expect(frames).toEqual(['page-2'])
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
   test('at 100% the pages still load only as they come into view', async () => {
     open('/doc/doc-a?page=1')
     api()
