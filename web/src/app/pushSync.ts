@@ -9,6 +9,29 @@ export function isInstalledAndSupported(): boolean {
   return standalone && 'serviceWorker' in navigator && 'PushManager' in window
 }
 
+// How long a call to the phone's push service may take. One that never answers (the iOS
+// Simulator's push service never does; a phone cut off from Apple's or Google's push service
+// might not either) must not leave the switch hidden or its button busy for ever.
+export const PUSH_CALL_TIMEOUT_MS = 10_000
+
+export function withinTime<T>(call: Promise<T>, ms: number = PUSH_CALL_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('The push call did not answer in time.'))
+    }, ms)
+    call.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      },
+    )
+  })
+}
+
 export function urlBase64ToBytes(value: string): Uint8Array<ArrayBuffer> {
   const padded = value + '='.repeat((4 - (value.length % 4)) % 4)
   const raw = atob(padded.replace(/-/g, '+').replace(/_/g, '/'))
@@ -43,8 +66,8 @@ export async function syncPush(): Promise<'on' | 'off' | 'denied'> {
   const permission = typeof Notification !== 'undefined' ? Notification.permission : 'default'
   if (permission === 'denied') return 'denied'
   try {
-    const reg = await navigator.serviceWorker.ready
-    const sub = await reg.pushManager.getSubscription()
+    const reg = await withinTime(navigator.serviceWorker.ready)
+    const sub = await withinTime(reg.pushManager.getSubscription())
     const latest = typeof Notification !== 'undefined' ? Notification.permission : 'default'
     if (latest === 'denied') return 'denied'
     if (sub === null || latest !== 'granted') return 'off'
@@ -73,7 +96,7 @@ export async function syncPush(): Promise<'on' | 'off' | 'denied'> {
       }
       return 'on'
     }
-    await sub.unsubscribe().catch(() => undefined)
+    await withinTime(sub.unsubscribe()).catch(() => undefined)
     return 'off'
   } catch {
     return 'off'

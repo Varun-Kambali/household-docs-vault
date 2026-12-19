@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { stubApi } from '../test/api.ts'
-import { isInstalledAndSupported, subscriptionBody, syncPush } from './pushSync.ts'
+import {
+  PUSH_CALL_TIMEOUT_MS,
+  isInstalledAndSupported,
+  subscriptionBody,
+  syncPush,
+  withinTime,
+} from './pushSync.ts'
 
 const VAPID_KEY = 'B' + 'A'.repeat(86)
 const OTHER_VAPID_KEY = 'B' + 'C'.repeat(86)
@@ -44,6 +50,8 @@ function setupPushEnv(opts: {
   permission?: NotificationPermission
   subscription?: ReturnType<typeof makeSub> | null
   swReadyError?: Error
+  swReadyHangs?: boolean
+  getSubscriptionHangs?: boolean
 }) {
   const {
     installed = true,
@@ -52,6 +60,8 @@ function setupPushEnv(opts: {
     permission = 'granted',
     subscription = null,
     swReadyError,
+    swReadyHangs = false,
+    getSubscriptionHangs = false,
   } = opts
 
   vi.stubGlobal(
@@ -68,15 +78,20 @@ function setupPushEnv(opts: {
 
   if (supported) {
     vi.stubGlobal('PushManager', function PushManager() {})
-    const ready = swReadyError
-      ? Promise.reject(swReadyError)
-      : Promise.resolve({
-          pushManager: {
-            getSubscription: vi
-              .fn<() => Promise<ReturnType<typeof makeSub> | null>>()
-              .mockResolvedValue(subscription),
-          },
-        })
+    const never = new Promise<never>(() => undefined)
+    const ready = swReadyHangs
+      ? never
+      : swReadyError
+        ? Promise.reject(swReadyError)
+        : Promise.resolve({
+            pushManager: {
+              getSubscription: getSubscriptionHangs
+                ? vi.fn<() => Promise<ReturnType<typeof makeSub> | null>>(() => never)
+                : vi
+                    .fn<() => Promise<ReturnType<typeof makeSub> | null>>()
+                    .mockResolvedValue(subscription),
+            },
+          })
     if (swReadyError) ready.catch(() => undefined)
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready } })
   } else {
@@ -106,6 +121,7 @@ afterEach(() => {
   envCleanup?.()
   envCleanup = undefined
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('pushSync', () => {
@@ -211,5 +227,49 @@ describe('pushSync', () => {
     expect(() => subscriptionBody(subBad as unknown as PushSubscription)).toThrow(
       'Push subscription is missing endpoint or keys.',
     )
+  })
+
+  // The iOS Simulator's push service never answers getSubscription or subscribe (checked
+  // 2026-12-19 on iOS 27.3); a phone that cannot reach Apple's push service could do the same.
+  test('returns off when getSubscription never answers', async () => {
+    vi.useFakeTimers()
+    const env = setupPushEnv({ permission: 'granted', getSubscriptionHangs: true })
+    envCleanup = env.cleanup
+    stubApi(() => undefined)
+
+    const result = syncPush()
+    await vi.advanceTimersByTimeAsync(PUSH_CALL_TIMEOUT_MS)
+    expect(await result).toBe('off')
+  })
+
+  test('returns off when the service worker never becomes ready', async () => {
+    vi.useFakeTimers()
+    const env = setupPushEnv({ permission: 'granted', swReadyHangs: true })
+    envCleanup = env.cleanup
+
+    const result = syncPush()
+    await vi.advanceTimersByTimeAsync(PUSH_CALL_TIMEOUT_MS)
+    expect(await result).toBe('off')
+  })
+})
+
+describe('withinTime', () => {
+  test('passes a value or an error through and stops its timer', async () => {
+    vi.useFakeTimers()
+    await expect(withinTime(Promise.resolve(7))).resolves.toBe(7)
+    await expect(withinTime(Promise.reject(new Error('no')))).rejects.toThrow('no')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test('rejects when the call does not answer in time', async () => {
+    vi.useFakeTimers()
+    let error: unknown
+    withinTime(new Promise<number>(() => undefined), 50).catch((e: unknown) => {
+      error = e
+    })
+    await vi.advanceTimersByTimeAsync(49)
+    expect(error).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(error).toEqual(new Error('The push call did not answer in time.'))
   })
 })

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { stubApi } from '../test/api.ts'
+import { PUSH_CALL_TIMEOUT_MS } from './pushSync.ts'
 import { RemindersSwitch } from './RemindersSwitch.tsx'
 
 // The e2e suite's phone name: anything but a loopback name is a phone (macHost.ts).
@@ -42,6 +43,8 @@ type SetupOpts = {
   subscribeResult?: MockSubInput
   subscribeError?: Error
   swReadyError?: Error
+  getSubscriptionHangs?: boolean
+  subscribeHangs?: boolean
 }
 
 function makeSub(data: MockSubInput): MockPushSub {
@@ -72,7 +75,10 @@ function setupEnv(opts: SetupOpts = {}) {
     },
     subscribeError,
     swReadyError,
+    getSubscriptionHangs = false,
+    subscribeHangs = false,
   } = opts
+  const never = new Promise<never>(() => undefined)
 
   vi.stubGlobal(
     'matchMedia',
@@ -100,15 +106,19 @@ function setupEnv(opts: SetupOpts = {}) {
   })
 
   let currentSub: MockPushSub | null = subscription ? makeSub(subscription) : null
-  const getSubscription = vi.fn<() => Promise<MockPushSub | null>>(async () => currentSub)
-  const subscribe = subscribeError
-    ? vi
-        .fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>()
-        .mockRejectedValue(subscribeError)
-    : vi.fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>(async () => {
-        currentSub = makeSub(subscribeResult)
-        return currentSub
-      })
+  const getSubscription = vi.fn<() => Promise<MockPushSub | null>>(() =>
+    getSubscriptionHangs ? never : Promise.resolve(currentSub),
+  )
+  const subscribe = subscribeHangs
+    ? vi.fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>(() => never)
+    : subscribeError
+      ? vi
+          .fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>()
+          .mockRejectedValue(subscribeError)
+      : vi.fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>(async () => {
+          currentSub = makeSub(subscribeResult)
+          return currentSub
+        })
 
   if (supported) {
     vi.stubGlobal('PushManager', function PushManager() {})
@@ -157,6 +167,7 @@ afterEach(() => {
   envCleanup?.()
   envCleanup = undefined
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('RemindersSwitch', () => {
@@ -642,5 +653,47 @@ describe('RemindersSwitch', () => {
 
     render(<RemindersSwitch host={PHONE} />)
     expect(await screen.findByRole('button', { name: 'Turn on reminders' })).toBeVisible()
+  })
+
+  // The iOS Simulator's push service never answers (checked 2026-12-19 on iOS 27.3).
+  test('on load, a getSubscription that never answers shows Turn on reminders after the limit', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const env = setupEnv({ permission: 'default', getSubscriptionHangs: true })
+    envCleanup = env.cleanup
+    stubApi(() => undefined)
+
+    render(<RemindersSwitch host={PHONE} />)
+    expect(screen.queryByRole('button', { name: 'Turn on reminders' })).toBeNull()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PUSH_CALL_TIMEOUT_MS)
+    })
+    expect(await screen.findByRole('button', { name: 'Turn on reminders' })).toBeEnabled()
+  })
+
+  test('Turn on whose subscribe never answers says it failed and frees the button', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const env = setupEnv({ permission: 'default', requestResult: 'granted', subscribeHangs: true })
+    envCleanup = env.cleanup
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch host={PHONE} />)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
+    await waitFor(() => expect(env.subscribe).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('button', { name: 'Turn on reminders' })).toBeDisabled()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PUSH_CALL_TIMEOUT_MS)
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not turn on reminders. Try again.',
+    )
+    expect(screen.getByRole('button', { name: 'Turn on reminders' })).toBeEnabled()
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false)
   })
 })
