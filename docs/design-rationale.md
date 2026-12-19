@@ -567,6 +567,16 @@ After using Arca on my phone, two things stood out: the docked top bar was takin
 - **How I checked it:** the vibe-check scan passed. I walked every state (off, on, blocked in settings, a failed turn-on, a failed turn-off, not installed) at a Galaxy S24 and an iPhone 15 size and on the Mac at 1440 px, light and dark, with reduced motion. The buttons are 44 px tall on phones and show the 2 px focus ring. After Turn on or Turn off, focus moves to the button that replaced the one tapped, so a keyboard or screen reader user keeps their place. Nothing is wider than the screen.
 - **Contrast** (measured from the tokens, since the automated accessibility run does not open the installed app, so it never sees the switch): the hint 5.76:1 in light and 8.27:1 in dark; the error line 7.54:1 and 9.83:1; Turn off 6.15:1 and 10.94:1.
 
+### Fixes from the iPhone walk (M4b)
+
+I walked the app on an iPhone simulator against the sample vault and changed what a person on that phone would trip over.
+
+- **Add to Calendar beside Copy.** Copying a long address and pasting it into a settings screen is the hardest step in the whole setup, so the box now has a button that opens the phone's own calendar app with the address filled in: Calendar on an iPhone, ICSx⁵ on Android. It sits before Copy because it is the step most people want, but it uses the same secondary button as Copy: neither is the screen's main action. A browser with no calendar app that opens such links (a laptop) gets only Copy, because a button that does nothing is worse than no button.
+- **One line about Remove Alerts on an iPhone.** iOS subscribes with Remove Alerts on, hidden under Subscription Details, and then the reminders never ring. I put the fix in the box, in the muted note style, since without it the iPhone half of the feature fails silently. Android does not see the line.
+- **A quiet note instead of a red error when the Mac is away.** With papers waiting on the phone, a red "This could not be read." under them read as if those papers had failed. The page's banner already says the Mac is away, so the Recent list keeps its rows under one muted caption, and an empty list says when papers will show. Red stays for failures the person can act on.
+- **The viewer opens at the top of the paper, and the Search key drops the keyboard.** Both are about the first second on a small screen: the title and the theme button stay in view, and the answer is not hidden under the keyboard.
+- **How I checked it:** vibe-check scan PASS (the six glass lines are the ones justified above). A walk on Galaxy S24 (Chromium) and iPhone 15 (WebKit), light and dark, reduced motion: no sideways scroll, the new buttons 44 px tall, focus on the paper's title after opening it, the highlight in the Menu sheet unmoved by a touch and moved by a mouse. The new text uses the muted text token: 5.76:1 (light) and 8.27:1 (dark) on the page for the Recent note, 5.34:1 and 7.92:1 on the well behind the calendar address for the Remove Alerts line.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
