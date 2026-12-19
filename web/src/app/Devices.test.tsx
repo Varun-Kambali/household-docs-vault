@@ -699,15 +699,23 @@ describe('subscribing from the new address', () => {
       'webcals://arca.example.ts.net/cal/synthetic-alarm-2.ics',
     )
     expect(screen.getByRole('status')).toHaveTextContent('Alarm test link made.')
+    expect(block).not.toHaveTextContent('Remove Alerts')
   })
 
   test('an iPhone gets a link that opens Calendar with the address filled in', async () => {
-    vi.stubGlobal('navigator', { platform: 'iPhone', clipboard: { writeText: vi.fn() } })
+    vi.stubGlobal('navigator', {
+      platform: 'iPhone',
+      clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
+    })
     serveAlarm()
     const block = await makeAlarm(userEvent.setup())
     expect(within(block).getByRole('link', { name: 'Add to Calendar' })).toHaveAttribute(
       'href',
       'webcal://arca.example.ts.net/cal/synthetic-alarm-2.ics',
+    )
+    // iOS strips a feed's alerts unless this one switch is off, so the reminders would never ring.
+    expect(block).toHaveTextContent(
+      'In Calendar, tap Subscription Details and turn off Remove Alerts, or the reminders will not ring.',
     )
   })
 

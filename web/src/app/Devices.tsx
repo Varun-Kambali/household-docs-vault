@@ -438,6 +438,12 @@ export function Devices() {
                                     ` Subscribe within ${createdWindowMinutes} ${createdWindowMinutes === 1 ? 'minute' : 'minutes'}, or make a new link.`}
                                 </p>
                               )}
+                              {isApple() && (
+                                <p className="device-link-note">
+                                  In Calendar, tap Subscription Details and turn off Remove Alerts,
+                                  or the reminders will not ring.
+                                </p>
+                              )}
                               <p className="device-link-note">
                                 Shown once. Anyone who has this address and your Tailscale login can
                                 read your reminders.
