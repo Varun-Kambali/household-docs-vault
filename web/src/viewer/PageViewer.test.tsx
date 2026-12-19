@@ -353,6 +353,45 @@ describe('the page viewer', () => {
     }
   })
 
+  test('a paper opened at its first page with nothing cited stays at its top', async () => {
+    open('/doc/doc-a?page=1')
+    api()
+    const frames: Element[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.classList.contains('page-frame')) frames.push(this)
+    }
+    try {
+      render(<App />)
+      await flush()
+      expect(screen.getByTestId('page-1')).toBeInTheDocument()
+      // Centring the first page slid a phone screen down under its status bar.
+      expect(frames).toEqual([])
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
+  test('a paper opened at a later page, or a move back to the first, brings that page into view', async () => {
+    open('/doc/doc-a?page=2')
+    api()
+    const frames: (string | null)[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.classList.contains('page-frame')) frames.push(this.getAttribute('data-testid'))
+    }
+    try {
+      render(<App />)
+      await flush()
+      expect(frames.at(-1)).toBe('page-2')
+      fireEvent.keyDown(pageBody(), { key: 'ArrowLeft' })
+      await flush()
+      expect(frames.at(-1)).toBe('page-1')
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
   test('at 100% the pages still load only as they come into view', async () => {
     open('/doc/doc-a?page=1')
     api()

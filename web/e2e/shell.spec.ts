@@ -132,6 +132,25 @@ test('Close closes the sheet, and a place chosen in it closes it and moves on', 
   await expect(page.locator('#main h1')).toBeFocused()
 })
 
+test('a paper opened from Coming up starts at its top, with the focus on its title', async ({
+  page,
+}) => {
+  // Reduced motion makes any scroll instant, so a scroll the viewer starts has landed two frames
+  // after the first page shows.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/coming-up')
+  await expect(page.locator('#main h1')).toBeVisible()
+  await page.locator('#main a[href^="/doc/"]').first().click()
+  await expect(page).toHaveURL(/\/doc\//)
+  await expect(page.getByTestId('page-1')).toBeVisible()
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
+  await expect(page.locator('#main h1')).toBeFocused()
+  // Centring the first page slid the screen down and hid the theme button under the status bar.
+  expect(await page.evaluate(() => document.querySelector('.window-main')!.scrollTop)).toBe(0)
+})
+
 test('Escape closes a sheet first, and the Back control then walks back a view', async ({
   page,
 }) => {
