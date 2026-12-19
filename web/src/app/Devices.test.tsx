@@ -691,6 +691,11 @@ describe('subscribing from the new address', () => {
   }
 
   test('an Android phone gets an ICSx5 link over https, and the status names the alarm test', async () => {
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Linux; Android 16; SM-S928B) AppleWebKit/537.36',
+      platform: 'Linux armv81',
+      clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
+    })
     serveAlarm()
     const block = await makeAlarm(userEvent.setup())
     // ICSx5 reads webcal: as plain http, which the tailnet port does not answer.
@@ -719,6 +724,18 @@ describe('subscribing from the new address', () => {
     )
   })
 
+  test('a browser that is neither an iPhone nor Android gets only Copy', async () => {
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+      platform: 'Win32',
+      clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
+    })
+    serveAlarm()
+    const block = await makeAlarm(userEvent.setup())
+    expect(within(block).queryByRole('link')).toBeNull()
+    expect(within(block).getByRole('button', { name: 'Copy' })).toBeVisible()
+  })
+
   test('once the ring time passes, the address says so instead of asking for a subscribe', async () => {
     vi.useFakeTimers({
       toFake: ['Date', 'setTimeout', 'clearTimeout'],
@@ -735,5 +752,28 @@ describe('subscribing from the new address', () => {
       'That time has passed. Make a new alarm test link to try again.',
     )
     expect(block).not.toHaveTextContent('Subscribe within')
+    // Said once in the polite status line too, for someone waiting on the page with a reader.
+    expect(screen.getByRole('status')).toHaveTextContent('The alarm test time has passed.')
+  })
+
+  test('a ring time it cannot read never shows as passed', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      now: NOW,
+      shouldAdvanceTime: true,
+    })
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices') return { body: [THIS, OTHER] }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier') return { body: [] }
+      if (call.method === 'POST' && call.path === '/v1/calendar-links') {
+        return { body: { url: alarmUrl, link: { ...alarmLink, rings_at: 'not a time' } } }
+      }
+      return undefined
+    })
+    const block = await makeAlarm(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }))
+    await act(async () => {
+      vi.advanceTimersByTime(60 * 60_000)
+    })
+    expect(block).not.toHaveTextContent('That time has passed')
   })
 })

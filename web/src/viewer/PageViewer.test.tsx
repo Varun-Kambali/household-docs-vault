@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { App } from '../app/App.tsx'
@@ -366,6 +367,29 @@ describe('the page viewer', () => {
       await flush()
       expect(screen.getByTestId('page-1')).toBeInTheDocument()
       // Centring the first page slid a phone screen down under its status bar.
+      expect(frames).toEqual([])
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
+  test('under StrictMode a paper opened at its first page still stays at its top', async () => {
+    open('/doc/doc-a?page=1')
+    api()
+    const frames: Element[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.classList.contains('page-frame')) frames.push(this)
+    }
+    try {
+      // StrictMode runs each effect twice in development, with the refs kept.
+      render(
+        <StrictMode>
+          <App />
+        </StrictMode>,
+      )
+      await flush()
+      expect(screen.getByTestId('page-1')).toBeInTheDocument()
       expect(frames).toEqual([])
     } finally {
       Element.prototype.scrollIntoView = original

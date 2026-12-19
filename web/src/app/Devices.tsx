@@ -13,7 +13,7 @@ import type {
 } from '../api/types.ts'
 import { Dialog } from '../common/Dialog.tsx'
 import { formatDate } from '../common/format.ts'
-import { isApple } from '../common/platform.ts'
+import { isAndroid, isApple } from '../common/platform.ts'
 import { formatClock, formatWhen } from '../inbox/steps.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { Region } from './Region.tsx'
@@ -52,12 +52,18 @@ function subscribeWindowMinutes(
   return minutes > 0 ? minutes : null
 }
 
-// The address as a subscribe link. iPhone Calendar opens webcal: links with the address filled
-// in; ICSx5 on Android reads webcal: as plain http, which the tailnet port does not answer, so it
-// gets webcals:, which it reads as https.
-function subscribeHref(url: string): string {
-  return url.replace(/^https:/, isApple() ? 'webcal:' : 'webcals:')
+// The address as a subscribe link, where one opens a calendar app. iPhone Calendar opens webcal:
+// links with the address filled in; ICSx5 on Android reads webcal: as plain http, which the tailnet
+// port does not answer, so it gets webcals:, which it reads as https. Elsewhere there is only Copy.
+function subscribeLink(url: string): { href: string; label: string } | null {
+  if (!url.startsWith('https:')) return null
+  if (isApple()) return { href: url.replace(/^https:/, 'webcal:'), label: 'Add to Calendar' }
+  if (isAndroid()) return { href: url.replace(/^https:/, 'webcals:'), label: 'Add to ICSx⁵' }
+  return null
 }
+
+// The longest delay setTimeout keeps; a longer one would fire at once.
+const LONGEST_WAIT_MS = 2_147_483_647
 
 function cancelButtonLabel(link: Pick<CalendarLinkOut, 'kind' | 'created_at'>): string {
   const when = formatWhen(link.created_at)
@@ -244,12 +250,24 @@ export function Devices() {
   }
 
   const createdRingIso = created?.link.rings_at ?? null
+  const createdLink = created !== null ? subscribeLink(created.url) : null
   // The ring time of an alarm test address once it has passed: subscribing then is too late.
   const [passedRing, setPassedRing] = useState<string | null>(null)
   useEffect(() => {
     if (createdRingIso === null) return
-    const wait = Math.max(0, Date.parse(createdRingIso) - Date.now())
-    const timer = setTimeout(() => setPassedRing(createdRingIso), wait)
+    const ringsAt = Date.parse(createdRingIso)
+    if (!Number.isFinite(ringsAt)) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const check = (): void => {
+      const left = ringsAt - Date.now()
+      if (left > 0) {
+        timer = setTimeout(check, Math.min(left, LONGEST_WAIT_MS))
+        return
+      }
+      setPassedRing(createdRingIso)
+      setStatusNote('The alarm test time has passed.')
+    }
+    check()
     return () => clearTimeout(timer)
   }, [createdRingIso])
   const createdWindowMinutes = created !== null ? subscribeWindowMinutes(created.link) : null
@@ -401,9 +419,11 @@ export function Devices() {
                             >
                               <div className="device-link-address-row">
                                 <code className="device-link-url">{created.url}</code>
-                                <a className="button" href={subscribeHref(created.url)}>
-                                  {isApple() ? 'Add to Calendar' : 'Add to ICSx⁵'}
-                                </a>
+                                {createdLink !== null && (
+                                  <a className="button" href={createdLink.href}>
+                                    {createdLink.label}
+                                  </a>
+                                )}
                                 <button
                                   type="button"
                                   className="button"

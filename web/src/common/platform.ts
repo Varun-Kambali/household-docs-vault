@@ -13,6 +13,12 @@ export function isApple(): boolean {
   return APPLE_PLATFORM.test(raw)
 }
 
+// Android, for the one link only its calendar app (ICSx5) opens.
+export function isAndroid(): boolean {
+  const nav = navigator as NavigatorWithUAData
+  return /Android/i.test(nav.userAgentData?.platform || nav.userAgent)
+}
+
 export function modKey(): '⌘' | 'Ctrl' {
   return isApple() ? '⌘' : 'Ctrl'
 }
