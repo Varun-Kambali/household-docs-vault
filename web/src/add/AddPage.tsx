@@ -305,6 +305,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
         recent={recent}
         state={state}
         error={error}
+        macAway={reach !== 'ok'}
         onUnlock={() => setUnlockOpen(true)}
       />
 
