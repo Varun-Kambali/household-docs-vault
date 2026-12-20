@@ -577,6 +577,16 @@ I walked the app on an iPhone simulator against the sample vault and changed wha
 - **The viewer opens at the top of the paper, and the Search key drops the keyboard.** Both are about the first second on a small screen: the title and the theme button stay in view, and the answer is not hidden under the keyboard.
 - **How I checked it:** vibe-check scan PASS (the six glass lines are the ones justified above). A walk on Galaxy S24 (Chromium) and iPhone 15 (WebKit), light and dark, reduced motion: no sideways scroll, the new buttons 44 px tall, focus on the paper's title after opening it, the highlight in the Menu sheet unmoved by a touch and moved by a mouse. The new text uses the muted text token: 5.76:1 (light) and 8.27:1 (dark) on the page for the Recent note, 5.34:1 and 7.92:1 on the well behind the calendar address for the Remove Alerts line.
 
+### The Home Screen icon is the mark (M4b)
+
+The installed app's icons were early placeholders: a green square with a cream disc. On the phone's Home Screen that read as a generic blob, while the sign-in screen showed the real mark. The icon is the first thing a person taps every day, so it now is the mark.
+
+- **The "any" icons (192 and 512) are the mark exactly:** the door gradient, the paper dial with its hub and red pointer, one pip per household colour and the folded corner, on transparent corners. Browsers and Android launchers that place an icon as it is show the same shape as the sign-in screen.
+- **The iPhone and maskable icons fill the square with the door and leave out the fold.** iOS rounds the corners itself and fills transparency with black, and Android cuts its own shape from a maskable icon, so both have to be full-bleed. A fold drawn in a corner the phone then cuts away would be clipped to a sliver, so those two keep the dial, pointer and pips, scaled from the mark's 112-unit door to the full square. The pips reach 35.75 of 50 from the centre, inside the maskable safe zone of 40.
+- **Light values only.** The app ships one set of icons whatever the phone's theme, and the mark's own square is dark in both themes, so the light token values are the right ones on any Home Screen. A test reads `tokens.css` and fails if an icon source's colours drift from the tokens.
+- **The favicon stays simple.** At 16 px the pips and fold turn into noise, so the browser tab keeps the door and dial only.
+- **How I checked it:** vibe-check scan PASS (no blockers, no tells; the glass lines are the ones justified above). No screen changed, so the look step was the icons themselves: all four on a light and a dark background next to the sign-in mark, and the iPhone icon under an iOS-like rounded square and the maskable icon under a circle, a rounded square and a teardrop. No pip or pointer is clipped under any of them.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
