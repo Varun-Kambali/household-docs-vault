@@ -171,6 +171,40 @@ describe('the search screen', () => {
     )
   })
 
+  test('the field asks a phone keyboard for its Search key', () => {
+    api()
+    start()
+    expect(box()).toHaveAttribute('enterkeyhint', 'search')
+  })
+
+  test('on a phone, Enter runs the full search and lowers the keyboard off the answer', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width: 47.5rem'),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    const { calls } = api()
+    start()
+    box().focus()
+    setPrompt('policy number')
+    press('Enter')
+    await wait(0)
+    expect(searches(calls, true)).toHaveLength(1)
+    expect(box()).not.toHaveFocus()
+  })
+
+  test('on the Mac, Enter leaves the focus in the field for the next prompt', async () => {
+    const { calls } = api()
+    start()
+    box().focus()
+    setPrompt('policy number')
+    press('Enter')
+    await wait(0)
+    expect(searches(calls, true)).toHaveLength(1)
+    expect(box()).toHaveFocus()
+  })
+
   test('the full search also runs 600 ms after the last key, and the answer waits for it', async () => {
     const { calls } = api()
     start()

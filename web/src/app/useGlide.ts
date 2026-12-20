@@ -24,7 +24,12 @@ export function useGlide() {
     const hide = () => {
       if (glide !== null) glide.style.opacity = '0'
     }
-    const over = (event: Event) => moveTo(event.target)
+    // A finger has no hover: iOS sends no pointerleave after a touch that scrolled, so a
+    // highlight it brought would stay on the row under the finger.
+    const over = (event: Event) => {
+      if ((event as PointerEvent).pointerType === 'touch') return
+      moveTo(event.target)
+    }
     const out = (event: FocusEvent) => {
       if (!(event.relatedTarget instanceof Node) || !list.contains(event.relatedTarget)) hide()
     }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -659,5 +659,121 @@ describe('the signed-in devices list', () => {
     render(<Devices />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Earlier links could not be read.')
     expect(screen.getByText('Android phone')).toBeVisible()
+  })
+})
+
+describe('subscribing from the new address', () => {
+  const alarmUrl = 'https://arca.example.ts.net/cal/synthetic-alarm-2.ics'
+  const alarmLink = {
+    token_hash: 'c'.repeat(64),
+    kind: 'alarm-test' as const,
+    created_at: '2026-12-07T12:00:00Z',
+    expires_at: '2026-12-07T14:00:00Z',
+    rings_at: '2026-12-07T12:15:00Z',
+  }
+
+  function serveAlarm(): void {
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices') return { body: [THIS, OTHER] }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier') return { body: [] }
+      if (call.method === 'POST' && call.path === '/v1/calendar-links') {
+        return { body: { url: alarmUrl, link: alarmLink } }
+      }
+      return undefined
+    })
+  }
+
+  async function makeAlarm(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+    render(<Devices />)
+    const thisRow = (await screen.findByText('Android phone')).closest('li') as HTMLElement
+    await user.click(within(thisRow).getByRole('button', { name: 'Make an alarm test link' }))
+    return within(thisRow).findByRole('group', { name: 'New calendar address' })
+  }
+
+  test('an Android phone gets an ICSx5 link over https, and the status names the alarm test', async () => {
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Linux; Android 16; SM-S928B) AppleWebKit/537.36',
+      platform: 'Linux armv81',
+      clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
+    })
+    serveAlarm()
+    const block = await makeAlarm(userEvent.setup())
+    // ICSx5 reads webcal: as plain http, which the tailnet port does not answer.
+    expect(within(block).getByRole('link', { name: 'Add to ICSx⁵' })).toHaveAttribute(
+      'href',
+      'webcals://arca.example.ts.net/cal/synthetic-alarm-2.ics',
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Alarm test link made.')
+    expect(block).not.toHaveTextContent('Remove Alerts')
+  })
+
+  test('an iPhone gets a link that opens Calendar with the address filled in', async () => {
+    vi.stubGlobal('navigator', {
+      platform: 'iPhone',
+      clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
+    })
+    serveAlarm()
+    const block = await makeAlarm(userEvent.setup())
+    expect(within(block).getByRole('link', { name: 'Add to Calendar' })).toHaveAttribute(
+      'href',
+      'webcal://arca.example.ts.net/cal/synthetic-alarm-2.ics',
+    )
+    // iOS strips a feed's alerts unless this one switch is off, so the reminders would never ring.
+    expect(block).toHaveTextContent(
+      'In Calendar, tap Subscription Details and turn off Remove Alerts, or the reminders will not ring.',
+    )
+  })
+
+  test('a browser that is neither an iPhone nor Android gets only Copy', async () => {
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+      platform: 'Win32',
+      clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
+    })
+    serveAlarm()
+    const block = await makeAlarm(userEvent.setup())
+    expect(within(block).queryByRole('link')).toBeNull()
+    expect(within(block).getByRole('button', { name: 'Copy' })).toBeVisible()
+  })
+
+  test('once the ring time passes, the address says so instead of asking for a subscribe', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      now: NOW,
+      shouldAdvanceTime: true,
+    })
+    serveAlarm()
+    const block = await makeAlarm(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }))
+    expect(block).toHaveTextContent('Subscribe within 15 minutes')
+    await act(async () => {
+      vi.advanceTimersByTime(15 * 60_000)
+    })
+    expect(block).toHaveTextContent(
+      'That time has passed. Make a new alarm test link to try again.',
+    )
+    expect(block).not.toHaveTextContent('Subscribe within')
+    // Said once in the polite status line too, for someone waiting on the page with a reader.
+    expect(screen.getByRole('status')).toHaveTextContent('The alarm test time has passed.')
+  })
+
+  test('a ring time it cannot read never shows as passed', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      now: NOW,
+      shouldAdvanceTime: true,
+    })
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices') return { body: [THIS, OTHER] }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier') return { body: [] }
+      if (call.method === 'POST' && call.path === '/v1/calendar-links') {
+        return { body: { url: alarmUrl, link: { ...alarmLink, rings_at: 'not a time' } } }
+      }
+      return undefined
+    })
+    const block = await makeAlarm(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }))
+    await act(async () => {
+      vi.advanceTimersByTime(60 * 60_000)
+    })
+    expect(block).not.toHaveTextContent('That time has passed')
   })
 })

@@ -330,6 +330,12 @@
   margin-block-end: var(--space-4);
 }
 
+.add-page .add-recent-note {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+
 .add-page .paper-list {
   background: var(--color-raised);
   border: 1px solid var(--color-border);
