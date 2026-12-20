@@ -309,3 +309,12 @@ def test_without_metadata_reads_past_fill_bytes_and_a_marker_without_length() ->
 
     with_tem = photo[:2] + b"\xff\x01" + photo[2:]  # TEM has no length and is kept as is
     assert without_metadata(with_tem) == _SOI_TEM + expected[2:]
+
+
+def test_without_metadata_drops_an_unknown_app_segment_whatever_it_starts_with() -> None:
+    photo = _photo_with_location()
+    odd = photo[:2] + _segment(0xE5, b"\xff\x00home address") + photo[2:]
+
+    clean = without_metadata(odd)
+    assert b"home address" not in clean
+    assert 0xE5 not in _markers(clean)

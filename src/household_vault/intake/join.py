@@ -70,9 +70,9 @@ def without_metadata(data: bytes) -> bytes:
         payload = data[pos + 2 : pos + length]
         segment = data[pos - 2 : pos + length]
         pos += length
-        if marker == _COM or (
-            0xE0 <= marker <= 0xEF and not payload.startswith(_KEEP_APP.get(marker, b"\xff"))
-        ):
+        is_app = 0xE0 <= marker <= 0xEF
+        kept_app = marker in _KEEP_APP and payload.startswith(_KEEP_APP[marker])
+        if marker == _COM or (is_app and not kept_app):
             continue
         out += segment
         if marker == _SOS:

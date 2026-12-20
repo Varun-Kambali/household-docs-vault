@@ -26,6 +26,7 @@ from household_vault.app_state import AppState, build_app_state
 from household_vault.doctypes import DocType
 from household_vault.filing.filer import UndoError
 from household_vault.filing.records import read_record
+from household_vault.intake.join import without_metadata
 from household_vault.intake.sniff import FileKind
 from household_vault.leakscan import scan_outputs
 from household_vault.reading import engines as reading_engines
@@ -338,7 +339,8 @@ def test_joined_pdf_keeps_page_order_and_orientation(
 
     pdf_bytes = s.vault.read_bytes(doc.rel_path)
     for jpeg in jpegs:
-        assert jpeg in pdf_bytes
+        assert without_metadata(jpeg) in pdf_bytes  # pixels as sent, metadata gone
+    assert b"Exif\x00\x00" not in pdf_bytes
 
     pdf = pdfium.PdfDocument(pdf_bytes)
     try:
