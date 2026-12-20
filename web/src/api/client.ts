@@ -1,4 +1,5 @@
 import { isMacHost } from '../app/macHost.ts'
+import { STOPPED_STATUSES } from '../swPolicy.ts'
 
 // One way to call the API. Every request goes to this page's own origin (the dev server proxies
 // /v1 to the API), and a refusal comes back as an ApiError whose message is the sentence the API
@@ -11,6 +12,15 @@ const READ_FALLBACK = 'This could not be read.'
 // POSTs that only read (the query travels in the body); the backend keeps the same list.
 const READ_POSTS = new Set(['/v1/search', '/v1/search/list'])
 const UNREACHABLE = 'The vault is not answering. Check that it is running.'
+// A phone cannot check whether the app is running; the line at the top says why the Mac is not
+// answering, so a box on the screen only says what did not happen.
+const PHONE_UNREACHABLE_READ = 'The Mac did not answer, so this could not be read.'
+const PHONE_UNREACHABLE_WRITE = 'The Mac did not answer. Nothing was changed.'
+
+function unreachable(read: boolean): string {
+  if (isMacHost(window.location.hostname)) return UNREACHABLE
+  return read ? PHONE_UNREACHABLE_READ : PHONE_UNREACHABLE_WRITE
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -45,6 +55,21 @@ export class SignInNeeded extends ApiError {
 }
 
 const signInListeners = new Set<() => void>()
+const noAnswerListeners = new Set<() => void>()
+
+// Told whenever a request gets no answer, or the answer serve gives for a stopped app (502 to
+// 504), so the reach check looks again at once instead of waiting for its timer: a Mac that goes
+// to sleep while the app is open shows the Mac-away line on the next failed request.
+export function onNoAnswer(listener: () => void): () => void {
+  noAnswerListeners.add(listener)
+  return () => {
+    noAnswerListeners.delete(listener)
+  }
+}
+
+function tellNoAnswer(): void {
+  for (const listener of [...noAnswerListeners]) listener()
+}
 
 // Told whenever any request is refused with the sign-in sentence, so the shell can ask for the
 // password wherever in the app the session ended. Returns the way to stop listening.
@@ -128,20 +153,21 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     for (const listener of [...signInListeners]) listener()
     throw new SignInNeeded(SIGN_IN)
   }
+  const read = (init.method ?? 'GET').toUpperCase() === 'GET' || READ_POSTS.has(path.split('?')[0]!)
   let response: Response
   try {
     response = await fetch(path, init)
   } catch (error) {
     // A request that was aborted on purpose is not a failure to show.
     if (isAbort(error)) throw error
-    throw new ApiError(UNREACHABLE, 0)
+    tellNoAnswer()
+    throw new ApiError(unreachable(read), 0)
   }
   if (!response.ok) {
+    if (STOPPED_STATUSES.has(response.status)) tellNoAnswer()
     const body = (await response.json().catch(() => null)) as
       ({ detail?: Detail } & Record<string, unknown>) | null
     const { detail, ...rest } = body ?? {}
-    const read =
-      (init.method ?? 'GET').toUpperCase() === 'GET' || READ_POSTS.has(path.split('?')[0]!)
     const message = sentence(detail, read)
     if (response.status === 401 && detail === SIGN_IN) {
       for (const listener of [...signInListeners]) listener()

@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { ReachContext, useReach, useReachState } from './reach.ts'
+import { api } from '../api/client.ts'
+import { ReachContext, onMacBack, useReach, useReachState } from './reach.ts'
 
 let health: () => Promise<Response>
 let onLine = true
@@ -105,7 +106,7 @@ describe('useReach', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  test('re-probes every 30 s while away and visible, stops when ok, does not probe while hidden, clears on unmount', async () => {
+  test('re-probes every 10 s while away and visible, stops when ok, does not probe while hidden, clears on unmount', async () => {
     vi.useFakeTimers()
     try {
       let visibility: DocumentVisibilityState = 'visible'
@@ -125,7 +126,7 @@ describe('useReach', () => {
       result.current.onGood(good)
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(29_999)
+        await vi.advanceTimersByTimeAsync(9_999)
       })
       expect(fetch).toHaveBeenCalledTimes(1)
 
@@ -142,17 +143,17 @@ describe('useReach', () => {
       })
       expect(fetch).toHaveBeenCalledTimes(2)
 
-      // Returning visible resumes probing immediately + on a 30 s interval.
+      // Returning visible resumes probing immediately + on a 10 s interval.
       visibility = 'visible'
       await act(async () => {
         document.dispatchEvent(new Event('visibilitychange'))
       })
       expect(fetch).toHaveBeenCalledTimes(3)
 
-      // Mac comes back on the next 30 s tick -> fires onGood and stops the interval.
+      // Mac comes back on the next 10 s tick -> fires onGood and stops the interval.
       health = async () => new Response('{}')
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(30_000)
+        await vi.advanceTimersByTimeAsync(10_000)
       })
       expect(fetch).toHaveBeenCalledTimes(4)
       expect(result.current.reach).toBe('ok')
@@ -198,5 +199,90 @@ describe('useReach', () => {
       ),
     })
     expect(provided.current).toBe(value)
+  })
+})
+
+describe('a request that gets no answer (tester findings ctx-2, ctx-3, ctx-9)', () => {
+  const probes = () =>
+    (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(
+      ([url]) => url === '/healthz',
+    ).length
+
+  test('asks the reach check at once, so the Mac-away line shows without waiting', async () => {
+    const { result } = renderHook(() => useReach())
+    await settle()
+    expect(result.current.reach).toBe('ok')
+    health = async () => {
+      throw new TypeError('Failed to fetch')
+    }
+    await act(async () => {
+      await api('/v1/board').catch(() => undefined)
+    })
+    await settle()
+    expect(result.current.reach).toBe('mac-away')
+  })
+
+  test("a stopped app's 502 on a request shows the stopped line, not the asleep one", async () => {
+    const { result } = renderHook(() => useReach())
+    await settle()
+    health = async () => new Response('Bad Gateway', { status: 502 })
+    await act(async () => {
+      await api('/v1/board').catch(() => undefined)
+    })
+    await settle()
+    expect(result.current.reach).toBe('app-stopped')
+  })
+
+  test('a burst of failed requests asks once while a check is out', async () => {
+    const { result } = renderHook(() => useReach())
+    await settle()
+    let answer: (r: Response) => void = () => undefined
+    const calls = vi.fn<(url: string) => Promise<Response>>((url: string) =>
+      url === '/healthz'
+        ? new Promise<Response>((resolve) => {
+            answer = resolve
+          })
+        : Promise.reject(new TypeError('Failed to fetch')),
+    )
+    vi.stubGlobal('fetch', calls)
+    await act(async () => {
+      await Promise.all(
+        ['/v1/board', '/v1/recent', '/v1/coming-up'].map((path) =>
+          api(path).catch(() => undefined),
+        ),
+      )
+    })
+    // Three requests failed; the first started one check, and the others found it out.
+    expect(calls.mock.calls.filter(([url]) => url === '/healthz')).toHaveLength(1)
+    await act(async () => answer(new Response('Bad Gateway', { status: 502 })))
+    expect(result.current.reach).toBe('app-stopped')
+  })
+
+  test('while away, it looks again every 10 s, and tells the screens when the Mac is back', async () => {
+    vi.useFakeTimers()
+    try {
+      const back = vi.fn<() => void>()
+      const stop = onMacBack(back)
+      health = async () => {
+        throw new TypeError('x')
+      }
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+      const { result } = renderHook(() => useReach())
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(result.current.reach).toBe('mac-away')
+      const before = probes()
+      health = async () => new Response('{}')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000)
+      })
+      expect(probes() - before).toBe(1)
+      expect(result.current.reach).toBe('ok')
+      expect(back).toHaveBeenCalledTimes(1)
+      stop()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

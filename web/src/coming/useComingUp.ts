@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
+import { useReadAgainWhenBack } from '../app/reach.ts'
 import type { ComingUpOut, ReminderSettingsOut } from '../api/types.ts'
 
 export type Read = { list: ComingUpOut; horizon: number }
@@ -36,5 +37,6 @@ export function useComingUp(): {
     // `version` only asks for another read.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [version])
+  useReadAgainWhenBack(error, reload)
   return { read, error, reload, version }
 }
