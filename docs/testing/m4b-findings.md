@@ -36,3 +36,23 @@ Full report and recordings stay in the local SDD folder (`explore/report-ctx.md`
 | ctx-15 | felt wrong | Refusal lines run the file name into the message | Under check | |
 | ctx-16 | felt wrong | Reminder times dialog: number boxes without a visible label; Remove is a small link | Under check | |
 | ctx-17 | felt wrong | "Needs your answer" uses a clock icon like "Reading" | Under check | |
+
+## Claude, blind (13 findings)
+
+Report and recordings: `explore/report-blind.md`, `explore/out/blind-*` (local). This tester knew only why Arca was built.
+
+| Id | Kind | Finding | Cause | Action |
+|---|---|---|---|---|
+| blind-1 | confusing | Three different photos picked together became one paper of three pages, with nothing asked | By design, photos picked together are the pages of one paper; nothing on the picker says so before picking, and the tray hides all but the first page (ctx-10) | Fix: the picker row says it adds the pages of one paper, and every page in the tray shows with its remove button. Splitting one pick into several papers is new scope: kept |
+| blind-2 | confusing | Search says "No direct answer" above the right paper; the answer for "passport" does not say whose; a date on a card has no label | Search answers come from M2 and M3, not this milestone | Under check: which of these are cheap and safe to fix now |
+| blind-3 | confusing | Home and Menu count 13 questions, the Inbox says "Read 1 of 1. 1 needs a look"; Skip gives no sign; an old "Filed in" line stays | Same root as ctx-8: the Inbox line counts today's reading, the badges count every open question | Fix: the Inbox says how many questions are open; Skip says it skipped; the old line clears |
+| blind-4 | confusing | Papers stayed on "Reading" for 25 s; a new browser showed an empty Recent | Reading a photo on the Mac's own model takes that long. Recent lists what this phone added, and each test browser is a new phone | Under check: a line on how long reading takes |
+| blind-5 | felt wrong | Search kept two identical "vault is not answering" boxes after the Mac came back | Same cause as ctx-2: nothing refetches when the reach check turns good | Fix with ctx-2 |
+| blind-6 | felt wrong | Warranty parts shows raw JSON | A list field drawn as text | Fix |
+| blind-7 | felt wrong | The tray cuts off the second thumbnail | Same as ctx-10 | Fix with ctx-10 |
+| blind-8 | confusing | Card sheet: an old error stays after choosing photos; "There is no secrets file yet" says nothing about where to make one | | Fix: the error clears on a new choice; the message says where the secrets file is set up |
+| blind-9 | felt wrong | Coming up on the Galaxy S24: an empty band under Change | Under check | |
+| blind-10 | felt wrong | Home rows cut off; the person circles have no names and two read "K" | Same as ctx-11 | Under check |
+| blind-11 | confusing | On a paper, the pin icons and the two note boxes give no hint of what they do or whether they save | Under check | |
+| blind-12 | felt wrong | In an answer, "I found the file but not that detail on it." runs into "Showing" | Missing gap | Fix |
+| blind-13 | felt wrong | Refusal lines run the file name into the message; a second refusal replaces the first | Same as ctx-15 | Fix |
