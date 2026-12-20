@@ -1,8 +1,11 @@
 """Join staged photos (JPEG, PNG, HEIC) into a single upright PDF.
 
-JPEGs are embedded verbatim as DCTDecode streams without re-encoding, with EXIF orientation
-applied via the PDF page transformation matrix so the upright page size and image pixels match.
-PNGs are embedded losslessly (FlateDecode), and HEICs are converted first via `reading/heic.py`.
+JPEGs are embedded as DCTDecode streams without re-encoding, with EXIF orientation applied via
+the PDF page transformation matrix so the upright page size and image pixels match. Their
+metadata is removed first (`without_metadata`): a phone photo carries where and when it was
+taken and on which phone, and none of that belongs in the filed paper.
+PNGs are embedded losslessly (FlateDecode), and HEICs are converted first via `reading/heic.py`;
+both are redrawn from their pixels, so their metadata never reaches the PDF.
 """
 
 from __future__ import annotations
@@ -23,6 +26,82 @@ from household_vault.reading.render import DamagedFileError
 _ORIENTATION = 0x0112
 _SWAPS_AXES = frozenset({5, 6, 7, 8})
 _RL_LOCK = threading.Lock()
+
+_SOI, _EOI = b"\xff\xd8", b"\xff\xd9"
+_SOS, _COM = 0xDA, 0xFE
+_NO_LENGTH = frozenset({0x01, *range(0xD0, 0xD8)})  # TEM and the restart markers
+# The APPn segments a decoder or a colour-managed viewer uses; every other APPn (EXIF, XMP,
+# IPTC, the multi-picture index) and every comment is metadata and is dropped.
+_KEEP_APP = {0xE0: b"JFIF\x00", 0xE2: b"ICC_PROFILE\x00", 0xEE: b"Adobe"}
+
+
+def without_metadata(data: bytes) -> bytes:
+    """The JPEG with its metadata segments and anything after its end removed.
+
+    Walks the header segments up to each scan and copies the compressed data untouched, so the
+    pixels are byte for byte the same. Kept: the tables, frame and scans a decoder needs, JFIF,
+    the ICC colour profile and Adobe's segment (it says how a CMYK photo's colours are stored).
+    A photo cut off mid scan is closed with an end marker, as a decoder would read it.
+    """
+    if not data.startswith(_SOI):
+        raise DamagedFileError("the photo could not be read")
+    out = bytearray(_SOI)
+    pos, end, scanned = 2, len(data), False
+    while pos < end:
+        if data[pos] != 0xFF:
+            raise DamagedFileError("the photo could not be read")
+        while pos < end and data[pos] == 0xFF:  # fill bytes may pad a marker
+            pos += 1
+        if pos >= end:
+            break
+        marker = data[pos]
+        pos += 1
+        if marker == 0xD9:
+            out += _EOI
+            return bytes(out)
+        if marker in _NO_LENGTH:
+            out += bytes((0xFF, marker))
+            continue
+        if pos + 2 > end:
+            raise DamagedFileError("the photo could not be read")
+        length = int.from_bytes(data[pos : pos + 2], "big")
+        if length < 2 or pos + length > end:
+            raise DamagedFileError("the photo could not be read")
+        payload = data[pos + 2 : pos + length]
+        segment = data[pos - 2 : pos + length]
+        pos += length
+        is_app = 0xE0 <= marker <= 0xEF
+        kept_app = marker in _KEEP_APP and payload.startswith(_KEEP_APP[marker])
+        if marker == _COM or (is_app and not kept_app):
+            continue
+        out += segment
+        if marker == _SOS:
+            scanned = True
+            pos = _copy_scan(data, pos, out)
+    if not scanned:
+        raise DamagedFileError("the photo could not be read")
+    out += _EOI
+    return bytes(out)
+
+
+def _copy_scan(data: bytes, pos: int, out: bytearray) -> int:
+    """Copy compressed scan data from `pos` up to the next marker; return where it starts.
+
+    Inside a scan a 0xFF data byte is always followed by 0x00, and restart markers belong to the
+    scan, so the first 0xFF followed by anything else starts the next segment.
+    """
+    start = pos
+    while True:
+        i = data.find(b"\xff", pos)
+        if i < 0 or i + 1 >= len(data):  # cut off mid scan: keep what there is
+            out += data[start : len(data) if i < 0 else i]
+            return len(data)
+        follower = data[i + 1]
+        if follower == 0x00 or 0xD0 <= follower <= 0xD7:
+            pos = i + 2
+            continue
+        out += data[start:i]
+        return i
 
 
 def _orientation_matrix(
@@ -52,11 +131,12 @@ def _draw_jpeg(pdf: canvas.Canvas, data: bytes) -> None:
 
     if orientation not in range(1, 9):
         orientation = 1
+    clean = without_metadata(data)  # after reading the orientation, which lives in the EXIF
     page_w, page_h = (height, width) if orientation in _SWAPS_AXES else (width, height)
     pdf.setPageSize((page_w, page_h))
     pdf.saveState()
     pdf.transform(*_orientation_matrix(orientation, width, height))
-    pdf.drawImage(ImageReader(io.BytesIO(data)), 0, 0, width=width, height=height)
+    pdf.drawImage(ImageReader(io.BytesIO(clean)), 0, 0, width=width, height=height)
     pdf.restoreState()
 
 

@@ -7,12 +7,68 @@ import pypdfium2 as pdfium
 import pytest
 from PIL import Image
 
-from household_vault.intake.join import join_photos
+from household_vault.intake.join import join_photos, without_metadata
 from household_vault.intake.sniff import FileKind
 from household_vault.reading import heic
 from household_vault.reading.render import DamagedFileError
 
 ORIENTATION = 0x0112
+MAKE = 0x010F
+MODEL = 0x0110
+GPS_IFD = 0x8825
+XMP = (
+    b"http://ns.adobe.com/xap/1.0/\x00"
+    b"<x:xmpmeta><exif:GPSLatitude>12,58.5N</exif:GPSLatitude></x:xmpmeta>"
+)
+_SOI_TEM = b"\xff\xd8\xff\x01"
+ICC = b"ICC_PROFILE\x00\x01\x01" + b"\x00" * 32
+
+
+def _segment(marker: int, payload: bytes) -> bytes:
+    return bytes((0xFF, marker)) + (len(payload) + 2).to_bytes(2, "big") + payload
+
+
+def _markers(data: bytes) -> list[int]:
+    """The markers of a JPEG's header segments, in order, up to and including the first scan."""
+    found, pos = [], 2
+    while True:
+        marker = data[pos + 1]
+        found.append(marker)
+        if marker == 0xDA:
+            return found
+        pos += 2 + int.from_bytes(data[pos + 2 : pos + 4], "big")
+
+
+def _scan(data: bytes) -> bytes:
+    """Everything from the first scan marker on: the compressed pixels."""
+    pos = 2
+    while data[pos + 1] != 0xDA:
+        pos += 2 + int.from_bytes(data[pos + 2 : pos + 4], "big")
+    return data[pos:]
+
+
+def _photo_with_location(**save: object) -> bytes:
+    """A phone-like JPEG: EXIF with camera and GPS, an XMP block with GPS, a comment, an ICC
+    profile segment and a second picture after the end (as phones append a depth or HDR map)."""
+    exif = Image.Exif()
+    exif[ORIENTATION] = 1
+    exif[MAKE] = "PhoneMaker"
+    exif[MODEL] = "Phone 15"
+    gps = exif.get_ifd(GPS_IFD)
+    gps[1], gps[2], gps[3], gps[4] = "N", (12.0, 58.0, 30.0), "E", (77.0, 35.0, 40.0)
+    buf = io.BytesIO()
+    _asymmetric_upright().save(
+        buf, format="JPEG", quality=95, exif=exif, comment=b"taken at home", **save
+    )
+    data = buf.getvalue()
+    assert Image.open(io.BytesIO(data)).getexif().get_ifd(GPS_IFD)  # the test photo has GPS
+
+    extra = Image.Exif()
+    extra[MAKE] = "SecondPicture"
+    second = io.BytesIO()
+    Image.new("L", (8, 8), 7).save(second, format="JPEG", exif=extra)
+    return data[:2] + _segment(0xE1, XMP) + _segment(0xE2, ICC) + data[2:] + second.getvalue()
+
 
 _TO_STORED = {
     1: lambda im: im,
@@ -49,7 +105,7 @@ def test_joined_pdf_keeps_page_order_and_orientation(orientation: int) -> None:
     jpeg_bytes = _oriented_photo(orientation, "JPEG")
     pdf_bytes = join_photos([(FileKind.jpeg, jpeg_bytes)])
 
-    assert jpeg_bytes in pdf_bytes
+    assert _scan(jpeg_bytes) in pdf_bytes  # the compressed pixels go in unchanged
 
     doc = pdfium.PdfDocument(pdf_bytes)
     try:
@@ -160,3 +216,105 @@ def test_a_heic_page_is_joined(photo: bytes, tmp_path: Path) -> None:
         assert w > 0 and h > 0
     finally:
         doc.close()
+
+
+def test_a_phone_photo_is_filed_without_its_location_or_camera_data() -> None:
+    photo = _photo_with_location()
+    pdf_bytes = join_photos([(FileKind.jpeg, photo)])
+
+    for leak in (b"Exif\x00\x00", b"PhoneMaker", b"Phone 15", b"ns.adobe.com/xap", b"GPSLatitude"):
+        assert leak not in pdf_bytes
+    assert b"taken at home" not in pdf_bytes
+    assert b"SecondPicture" not in pdf_bytes
+    assert _scan(without_metadata(photo)) in pdf_bytes  # the pixels themselves are not re-encoded
+
+
+@pytest.mark.parametrize(
+    "save",
+    [{}, {"progressive": True}, {"restart_marker_blocks": 1}],
+    ids=["baseline", "progressive", "restart-markers"],
+)
+def test_without_metadata_keeps_every_pixel_and_drops_every_metadata_segment(
+    save: dict[str, object],
+) -> None:
+    photo = _photo_with_location(**save)
+    clean = without_metadata(photo)
+
+    markers = _markers(clean)
+    assert 0xE1 not in markers  # EXIF and XMP
+    assert 0xFE not in markers  # comment
+    assert 0xE2 in markers  # the colour profile stays
+    assert clean.endswith(b"\xff\xd9")
+    assert b"SecondPicture" not in clean
+    original = Image.open(io.BytesIO(photo))
+    stripped = Image.open(io.BytesIO(clean))
+    assert stripped.tobytes() == original.tobytes()
+    assert not stripped.getexif()
+
+
+def test_without_metadata_keeps_the_adobe_segment_a_cmyk_photo_needs() -> None:
+    buf = io.BytesIO()
+    Image.new("CMYK", (16, 16), (10, 20, 30, 40)).save(buf, format="JPEG", comment=b"note")
+    photo = buf.getvalue()
+    clean = without_metadata(photo)
+
+    assert 0xEE in _markers(clean)
+    assert Image.open(io.BytesIO(clean)).tobytes() == Image.open(io.BytesIO(photo)).tobytes()
+
+
+def test_without_metadata_closes_a_photo_cut_off_mid_scan() -> None:
+    photo = _photo_with_location()
+    first_end = photo.index(b"\xff\xd9") + 2
+    cut = photo[: first_end - 40]
+
+    clean = without_metadata(cut)
+    assert clean.endswith(b"\xff\xd9")
+    assert b"PhoneMaker" not in clean
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        b"",
+        b"not-a-jpeg",
+        b"\xff\xd8",
+        b"\xff\xd8\xff\xe1\x00",
+        b"\xff\xd8\xff\xe1\x00\x01",
+        b"\xff\xd8\x00\x00",
+        b"\xff\xd8\xff\xff",
+    ],
+    ids=[
+        "empty",
+        "not-jpeg",
+        "soi-only",
+        "short-length",
+        "length-under-two",
+        "no-marker",
+        "fill-only",
+    ],
+)
+def test_without_metadata_refuses_a_broken_header(broken: bytes) -> None:
+    with pytest.raises(DamagedFileError):
+        without_metadata(broken)
+
+
+def test_without_metadata_reads_past_fill_bytes_and_a_marker_without_length() -> None:
+    photo = _photo_with_location()
+    expected = without_metadata(photo)
+
+    padded = photo[:2] + b"\xff" + photo[2:]  # a fill byte before the first segment
+    clean = without_metadata(padded)
+    assert clean == expected
+    assert Image.open(io.BytesIO(clean)).tobytes() == Image.open(io.BytesIO(photo)).tobytes()
+
+    with_tem = photo[:2] + b"\xff\x01" + photo[2:]  # TEM has no length and is kept as is
+    assert without_metadata(with_tem) == _SOI_TEM + expected[2:]
+
+
+def test_without_metadata_drops_an_unknown_app_segment_whatever_it_starts_with() -> None:
+    photo = _photo_with_location()
+    odd = photo[:2] + _segment(0xE5, b"\xff\x00home address") + photo[2:]
+
+    clean = without_metadata(odd)
+    assert b"home address" not in clean
+    assert 0xE5 not in _markers(clean)
