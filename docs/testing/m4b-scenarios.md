@@ -69,7 +69,7 @@ Because serve marks every proxied request with `X-Forwarded-*`, a follow-up chan
 
 | Suite | Result |
 |---|---|
-| `make lint` and `make test` (Python: unit, integration, coverage gate) | {{PYTEST}} |
+| `make lint` and `make test` (Python: unit, integration, coverage gate) | lint clean; 2298 passed, 1 expected failure, coverage 97% |
 | `make web-test` (lint, Prettier, type checks, Vitest with the per-file coverage gate) | 1457 passed, gate exit 0 |
 | `make web-e2e` (Playwright: Galaxy S24 on Chromium, iPhone 15 on WebKit) | 218 passed |
 | pa11y (axe and HTML_CodeSniffer, WCAG 2.2 AA, every scenario address) | 138 of 138 addresses, 0 errors |
