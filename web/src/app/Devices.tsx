@@ -15,6 +15,7 @@ import { Dialog } from '../common/Dialog.tsx'
 import { formatDate } from '../common/format.ts'
 import { isAndroid, isApple } from '../common/platform.ts'
 import { formatClock, formatWhen } from '../inbox/steps.ts'
+import { GoogleCalendarLine } from './GoogleCalendarLine.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { useReadAgainWhenBack } from './reach.ts'
 import { Region } from './Region.tsx'
@@ -315,6 +316,7 @@ export function Devices() {
       <output className="devices-status" aria-live="polite">
         {statusNote}
       </output>
+      <GoogleCalendarLine />
       <Region
         state={phase.name === 'ready' ? (devices.length === 0 ? 'empty' : 'full') : phase.name}
         empty="No phone is signed in."

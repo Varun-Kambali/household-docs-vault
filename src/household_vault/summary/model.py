@@ -137,14 +137,22 @@ def _is_identifier(doc: DocumentRow, name: str) -> bool:
     )
 
 
+def own_numbers(doc: DocumentRow) -> list[str]:
+    """This document's own identifier values, as read."""
+    return [
+        value.strip()
+        for name, value in doc.fields.items()
+        if _is_identifier(doc, name) and isinstance(value, str) and len(value.strip()) > 4
+    ]
+
+
 def mask_text(text: str, doc: DocumentRow) -> str:
     """A note as typed, except that this document's own identifier values become their
     last-four form, any card-shaped run keeps only its last four digits (run first, so a CVV
     after the number goes with it), and any other identifier shape (GSTIN, PAN, nine or more
     digits in a row) shows its last four. The web page and the PDF both show this string."""
-    for name, value in doc.fields.items():
-        if _is_identifier(doc, name) and isinstance(value, str) and len(value.strip()) > 4:
-            text = text.replace(value.strip(), last_four(value))
+    for value in own_numbers(doc):
+        text = text.replace(value, last_four(value))
     text = mask_card_shapes(text)
     for shape in _NOTE_SHAPES:
         text = shape.sub(lambda m: last_four(m.group()), text)

@@ -344,6 +344,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/google-calendar': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Google Calendar */
+    get: operations['google_calendar_v1_google_calendar_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/inbox/progress': {
     parameters: {
       query?: never
@@ -1272,6 +1289,21 @@ export interface components {
       lines: number[]
       /** Page */
       page: number
+    }
+    /**
+     * GoogleCalendarOut
+     * @description Never the script's address or its secret, and `problem` is one of a fixed set of words.
+     */
+    GoogleCalendarOut: {
+      /** Last Ok */
+      last_ok: string | null
+      /** Problem */
+      problem: string | null
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'off' | 'waiting' | 'ok' | 'failed'
     }
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -2598,6 +2630,26 @@ export interface operations {
         }
         content: {
           'application/json': unknown
+        }
+      }
+    }
+  }
+  google_calendar_v1_google_calendar_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoogleCalendarOut']
         }
       }
     }

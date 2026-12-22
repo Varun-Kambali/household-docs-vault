@@ -24,7 +24,7 @@ _DIGITS = re.compile(r"\d(?:[\s.,/-]?\d){3,}")
 _PRIVATE_KINDS = frozenset({"identifier", "aadhaar", "gstin", "amount", "date"})
 
 
-def _place(doc: DocumentRow) -> str | None:
+def place_of(doc: DocumentRow) -> str | None:
     schema = SCHEMAS.get(doc.doc_type)  # a few types (visit_recording) have no schema
     for name in PLACE_FIELDS.get(doc.doc_type, ()):
         value = doc.fields.get(name)
@@ -70,7 +70,7 @@ def title_of(rule: Rule, doc: DocumentRow, part: str | None) -> str:
     pieces = [head]
     if part:
         pieces.append(part)
-    place = _place(doc)
+    place = place_of(doc)
     if place:
         pieces.append(place)
     return calendar_title(", ".join(pieces))

@@ -404,3 +404,42 @@ def test_feed_uses_365_day_horizon_and_saved_leads(app, state):
     assert unfolded.count("BEGIN:VEVENT") == 1
     assert r"SUMMARY:Renew vehicle insurance policy\, Bajaj" in unfolded
     assert [line for line in unfolded if line.startswith("TRIGGER:")] == ["TRIGGER:-P13DT15H"]
+
+
+def test_google_calendar_status_for_a_signed_in_phone_and_the_mac(app, state):
+    from household_vault.gcal.config import GcalConfig, save
+
+    path = "/v1/google-calendar"
+    assert phone(app).get(path).status_code == 401
+    assert mac(app).get(path).json() == {"state": "off", "last_ok": None, "problem": None}
+
+    url = "https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTEST_-0123/exec"
+    save(state.settings.gcal_path, GcalConfig(url, "ab" * 32))
+    assert mac(app).get(path).json()["state"] == "waiting"
+
+    now = state.clock()
+    state.store.set_setting("gcal_ok_at", now.isoformat())
+    signed_in = phone(app)
+    assert signed_in.post("/v1/session", json={"password": PASSWORD}).status_code == 200
+    body = signed_in.get(path)
+    assert body.json()["state"] == "ok"
+    assert datetime.fromisoformat(body.json()["last_ok"]) == now
+
+    state.store.set_setting("gcal_fails", "4")
+    state.store.set_setting("gcal_failed_at", (now + timedelta(hours=1)).isoformat())
+    state.store.set_setting("gcal_problem", "calendar missing")
+    failed = signed_in.get(path)
+    assert failed.json()["state"] == "failed" and failed.json()["problem"] == "calendar missing"
+    assert url not in failed.text and "ab" * 32 not in failed.text
+
+
+@pytest.mark.parametrize(("reader", "sends"), [("mac", True), ("stand-in", False)])
+def test_sample_papers_never_leave_the_mac(settings, tmp_path, clock, reader, sends):
+    ready = settings.model_copy(update={"reader": reader, "ts_host": TS})
+    s = build_app_state(ready, engines=Engines(TruthPages(), TruthModels()), clock=clock)
+    try:
+        assert (s.worker.gcal is s.gcal) is sends
+        assert (s.worker.gcal is None) is not sends
+    finally:
+        s.gate.lock()
+        s.store.conn.close()

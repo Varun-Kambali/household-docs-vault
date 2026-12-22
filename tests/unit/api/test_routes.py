@@ -1054,6 +1054,7 @@ _ROUTES_WITHOUT_BYTES = {
     ("POST", "/v1/session"), ("GET", "/v1/session"), ("DELETE", "/v1/session"),
     ("GET", "/v1/devices"), ("PATCH", "/v1/devices/{device_id}"),
     ("DELETE", "/v1/devices/{device_id}"), ("GET", "/v1/serve-check"),
+    ("GET", "/v1/google-calendar"),
     ("POST", "/v1/papers"), ("GET", "/v1/papers"), ("GET", "/v1/papers/recent"),
     ("POST", "/v1/calendar-links"), ("GET", "/v1/calendar-links/earlier"),
     ("DELETE", "/v1/calendar-links/{token_hash}"), ("GET", "/cal/{token}.ics"),

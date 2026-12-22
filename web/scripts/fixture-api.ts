@@ -115,6 +115,8 @@ type Scenario =
   | 'addheld'
   | 'addsending'
   | 'deviceslinks'
+  | 'gcalok'
+  | 'gcalfailed'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -145,6 +147,8 @@ const SCENARIOS: Scenario[] = [
   'addheld',
   'addsending',
   'deviceslinks',
+  'gcalok',
+  'gcalfailed',
 ]
 // Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
 type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
@@ -153,6 +157,8 @@ const SESSION_OF: Partial<Record<Scenario, Session>> = {
   limited: 'limited',
   tailnet: 'tailnet',
   deviceslinks: 'tailnet',
+  gcalok: 'tailnet',
+  gcalfailed: 'tailnet',
   mac: 'mac',
   macempty: 'mac',
 }
@@ -439,6 +445,15 @@ const STUBS: Record<string, string> = {
 })()`,
 }
 
+const googleCalendarFor = (
+  picked: Scenario,
+): { state: string; last_ok: string | null; problem: string | null } => {
+  if (picked === 'gcalok') return { state: 'ok', last_ok: NOW_ISO(), problem: null }
+  if (picked === 'gcalfailed')
+    return { state: 'failed', last_ok: '2026-10-21T03:42:00+05:30', problem: 'wrong secret' }
+  return { state: 'off', last_ok: null, problem: null }
+}
+
 export async function serve(options: { port?: number; dist?: string } = {}): Promise<Server> {
   const DIST = options.dist ?? BUILT
   const one = await readFile(path.join(FIXTURES, 'needs-a-look-one.json'), 'utf8')
@@ -478,6 +493,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
   ]
   let phones = freshPhones()
   let calendarLinks: StoredCalendarLink[] = []
+  let googleCalendar = googleCalendarFor('waiting')
   let nextLinkSeq = 0
   type PaperRecord = {
     client_id: string
@@ -831,6 +847,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       session = SESSION_OF[picked] ?? 'none'
       phones = picked === 'macempty' ? [] : freshPhones()
       calendarLinks = []
+      googleCalendar = googleCalendarFor(picked)
       if (picked === 'deviceslinks') {
         const feedHash = createHash('sha256').update('synthetic-seed-feed').digest('hex')
         const alarmHash = createHash('sha256').update('synthetic-seed-alarm').digest('hex')
@@ -1011,6 +1028,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     }
     if (pathname === '/v1/serve-check')
       return json(response, 200, { state: scenario === 'noserve' ? 'missing' : 'ok' })
+    if (pathname === '/v1/google-calendar') return json(response, 200, googleCalendar)
     if (pathname === '/v1/needs-a-look') {
       if (scenario === 'down') return send(response, 500, TYPES['.json']!, refusal)
       return send(response, 200, TYPES['.json']!, lists[scenario] ?? lists.waiting!)

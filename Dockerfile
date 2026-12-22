@@ -30,7 +30,8 @@ ENV VAULT_WEB_DIST=/app/web/dist \
     VAULT_HOUSEHOLD=/data/household.json \
     VAULT_LOG_DIR=/data/logs \
     VAULT_STAGING_DIR=/data/staging \
-    VAULT_PUSH_KEY=/data/vapid.pem
+    VAULT_PUSH_KEY=/data/vapid.pem \
+    VAULT_GCAL=/data/gcal.json
 RUN mkdir /data && chown app:app /data
 USER app
 EXPOSE 8710

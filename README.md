@@ -195,7 +195,7 @@ Optional keys: `vision_model`, `fallback_model`, `embed_model`, `query_model`, `
 }
 ```
 
-The vault folder needs an `Inbox` folder inside it. The worker files whatever is in `Inbox` using the local models, so Ollama must be running with the models in `.env.example` (`ollama pull` each one). Your real documents stay on the Mac: nothing is sent to a web service.
+The vault folder needs an `Inbox` folder inside it. The worker files whatever is in `Inbox` using the local models, so Ollama must be running with the models in `.env.example` (`ollama pull` each one). Your real documents stay on the Mac: nothing is sent to a web service, unless you connect a Google calendar for reminders (see [Reminders on an Android phone](#reminders-on-an-android-phone)).
 
 For a first check, keep `Inbox` empty, run `uv run vault agent install`, log out and in, run `uv run vault agent status` (it must say `running`), and open http://127.0.0.1:8710. Then drop one document into `Inbox`.
 
@@ -212,7 +212,11 @@ tailscale serve status                         # the address to open on the phon
 
 Open the address on the phone, add it to the Home Screen, open it from there and sign in. A phone stays signed in for 30 days. Photos and files sent from Add go to the Mac; while the Mac is asleep they wait on the phone and send themselves when it is back.
 
-For reminders, open Menu, then Signed-in devices, and make a calendar link. On an iPhone, turn **Remove Alerts** off under Subscription Details while subscribing, or nothing rings. Android has no calendar that follows a private link by itself, so it needs one more app, [ICSx⁵](https://f-droid.org/packages/at.bitfire.icsdroid/) (free on F-Droid).
+For reminders, open Menu, then Signed-in devices, and make a calendar link. On an iPhone, turn **Remove Alerts** off under Subscription Details while subscribing, or nothing rings. Android has no calendar that follows a private link by itself, so it needs one more app, [ICSx⁵](https://f-droid.org/packages/at.bitfire.icsdroid/) (free on F-Droid), or the Google calendar below.
+
+### Reminders on an Android phone
+
+The Mac can keep a separate calendar called Arca in your Google account, and the phone's own calendar then notifies at 09:00 on each reminder day, with the Mac on or off. Each event says whose paper it is, what to do and where the original is kept. ID, policy and card numbers, amounts and dates of birth are taken out before anything is sent, also from the note on where a paper is kept. The rest of that note goes as typed, so keep passwords out of it. A health check-up says only that it is due. It is off until you connect it: set up the script as in [its README](integrations/google-calendar/README.md), then run `uv run vault calendar connect --app`. `vault calendar disconnect --app` empties the calendar again.
 
 **A lost phone:** on the Mac or another phone, open Signed-in devices and sign the lost one out. That ends its session, its calendar links and its reminders. Then remove the phone in the Tailscale admin console, so it cannot reach the Mac at all.
 
@@ -298,6 +302,9 @@ docs/                  requirements, architecture, case study, decisions
 - [0031](docs/decisions/0031-phone-shell.md) The phone shell: one app, a bottom bar, and a sheet that works on both phones.
 - [0032](docs/decisions/0032-add-and-held-papers.md) Add and held papers: one-stop Add, staging on the Mac, idempotent by client id.
 - [0033](docs/decisions/0033-viewer-zoom.md) Viewer zoom on a phone: Panzoom layer, touch-action switch, and outline hit boxes.
+- [0034](docs/decisions/0034-calendar-feed.md) Calendar feed: a private link per device, with the alarms in the feed.
+- [0035](docs/decisions/0035-push-reminders.md) Push reminders: one count a day, never a paper's name.
+- [0036](docs/decisions/0036-reminders-in-a-google-calendar.md) Reminders in a separate Google calendar, kept by a small script.
 
 ## Limitations and next steps
 
@@ -311,7 +318,7 @@ docs/                  requirements, architecture, case study, decisions
 - Search scores are on synthetic documents and template-made questions.
 - Everyday views (M4a) limits: the What we have PDF uses Helvetica, which holds Latin-1 only, so a name or note in another script prints as "?". Undoing a filing drops that document's notes and reminders. The M4a screens have no scores of their own.
 - Arca (the redesign) limits: pins are stored per browser, so each phone and the Mac keep their own. A seventh person reuses the first person's colour, and choosing a colour waits for household editing in M4c. The screens have no scores of their own; they are checked with an accessibility run on every screen, a keyboard walk and a measured contrast table ([design rationale](docs/design-rationale.md)).
-- The phone app (M4b) limits: a card photo needs the Mac awake, and photos picked together become one paper. A cancelled calendar link stops at the phone's next refresh. What four automated testers found, and what was done about each point, is in [m4b-findings.md](docs/testing/m4b-findings.md).
+- The phone app (M4b) limits: a card photo needs the Mac awake, and photos picked together become one paper. A cancelled calendar link stops at the phone's next refresh. The Google calendar gets new reminders only while the Mac is on. What four automated testers found, and what was done about each point, is in [m4b-findings.md](docs/testing/m4b-findings.md).
 - Medical notes and the fine-tune are not built yet.
 
 ## What I learned

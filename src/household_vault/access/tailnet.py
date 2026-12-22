@@ -16,6 +16,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from household_vault.agent import Result, Runner
+from household_vault.config import Settings
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +81,15 @@ def tailnet_host(run: Runner, cli: str = "tailscale") -> str | None:
     if not isinstance(name, str):
         return None
     return name.strip().rstrip(".").lower() or None
+
+
+def configured_host(settings: Settings) -> str | None:
+    """The tailnet name from the settings, else looked up when the real reader is on (commands)."""
+    if settings.ts_host:
+        return settings.ts_host.strip().rstrip(".").lower()
+    if settings.reader != "mac":
+        return None
+    return tailnet_host(run_tailscale, find_tailscale(settings.tailscale_cli))
 
 
 def _proxies_to(target: object, port: int) -> bool:

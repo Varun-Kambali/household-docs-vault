@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -128,3 +129,15 @@ def test_the_drive_path_prefix_has_a_default_and_an_override() -> None:
     assert load_settings(env={"VAULT_DRIVE_PREFIX": "My Drive/Vault"}).drive_prefix == (
         "My Drive/Vault"
     )
+
+
+def test_the_image_names_a_place_for_every_file_the_app_keeps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Outside a checkout a relative default stops the app at once, so the image has to set each.
+    dockerfile = (Path(__file__).parents[2] / "Dockerfile").read_text()
+    env = dict(re.findall(r"(VAULT_\w+)=(\S+)", dockerfile))
+    monkeypatch.setattr(config, "source_root", lambda: None)
+    settings = load_settings(env=env)
+    for path in (settings.db_path, settings.push_key_path, settings.gcal_path):
+        assert path.is_absolute()

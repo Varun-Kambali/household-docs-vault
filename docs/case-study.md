@@ -181,6 +181,7 @@ Everyday views (M4a), what I built and why:
 - **Two locks.** Tailscale decides which devices can reach the Mac, and a household password decides who gets in. I did not trust Tailscale alone, because a lost, unlocked phone would then show everything. The password check takes about half a second by design, and a session ends 30 days after sign-in ([ADR 0029](decisions/0029-sign-in-and-sessions.md)).
 - **Adding a paper while the Mac sleeps.** Send writes the paper to the phone first and uploads it second. If the Mac is away the paper waits, and it goes by itself when the app is open and the Mac is back. Each paper carries its own id, so a retry is never filed twice ([ADR 0032](decisions/0032-add-and-held-papers.md)).
 - **Reminders that need no Mac.** Each phone can have a private calendar link, and the alarms sit in the phone's own calendar. A push note, once a day, gives a count and never a paper's name.
+- **A Google calendar for Android.** My own phone cannot follow a private link without one more app, so the Mac keeps a separate calendar in my Google account equal to my reminders. A small script there may touch only the calendar it made. Names, companies and dates go to Google; ID, policy and card numbers, amounts and birth dates are taken out first, also from the notes I type ([ADR 0036](decisions/0036-reminders-in-a-google-calendar.md)).
 
 **What went wrong first, and what I changed.**
 - The app kept trying to load papers from a sleeping Mac and filled Home with error boxes. A request that gets no answer now asks one question, "can I reach the Mac?", and one line says so. What failed loads again by itself when the Mac is back.
@@ -195,6 +196,7 @@ Then the code itself was reviewed. Of 35 findings, 30 led to a fix and 5 did not
 - Search and papers on the phone need the Mac awake. A card photo does too, because a card is never kept on the phone.
 - Photos picked together become one paper.
 - A cancelled calendar link stops at the phone's next refresh, up to 12 hours later.
+- The Google calendar gets new or changed reminders only while the Mac is on, and ticking one off there does nothing in the app.
 - Push on a real iPhone is not checked yet.
 
 Documents are read in English only. Files in Drive are not encrypted, so someone who gets into my Google account can read them; only the secrets file is protected. The local models have to fit a 16 GB Mac, which caps how large a model the reader can use. Filing a photo takes a median of 51.1 s on my Mac and up to 112 s, because the vision model is slow on a full page. That is fine in the background but means a batch of papers takes minutes. Visits and medicine names (M5) are still measured on five synthetic recordings that are cleaner than a real clinic. A larger model or more real layouts would help, and the model can be swapped without touching the rest.

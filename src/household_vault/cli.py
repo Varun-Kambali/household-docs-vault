@@ -6,6 +6,7 @@ vault process                  run the worker once over what is in Inbox and pri
 vault emergency-sheet --out P  write the printable emergency sheet
 vault index --rebuild          index every filed document again for search
 vault password [--app]         set or replace the household password (signs every phone out)
+vault calendar connect|send|status|disconnect --app  reminders in a Google calendar
 vault agent install|uninstall|status|restart  the launch agent that runs the app at login
 vault dev-vault --from DIR     fill the synthetic Inbox from a dataset (development only)
 vault openapi                  print the API description (the web app's types come from it)
@@ -65,6 +66,13 @@ def _parser() -> argparse.ArgumentParser:
         "--app", action="store_true", help="use the real vault from the app config"
     )
 
+    cal = sub.add_parser("calendar", help="reminders in a separate Google calendar")
+    cal.add_argument("action", choices=["connect", "send", "status", "disconnect"])
+    # Required: the sample vault must never reach a real Google account.
+    cal.add_argument(
+        "--app", action="store_true", required=True, help="use the real vault from the app config"
+    )
+
     sub.add_parser("openapi", help="print the API description as JSON")
 
     dev = sub.add_parser("dev-vault", help="fill the synthetic Inbox from a dataset")
@@ -121,6 +129,8 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "push":
         if args.push_action == "test":
             _push_test(args.app)
+    elif args.command == "calendar":
+        _calendar(args.action)
     elif args.command == "openapi":
         _openapi()
     elif args.command == "dev-vault":
@@ -255,10 +265,7 @@ def _push_test(app: bool) -> None:
     from household_vault.push.send import PushSender, send_test
 
     settings = _settings(app)
-    ts_host = settings.ts_host.strip().rstrip(".").lower() if settings.ts_host else None
-    if ts_host is None and settings.reader == "mac":
-        ts_cli = tailnet.find_tailscale(settings.tailscale_cli)
-        ts_host = tailnet.tailnet_host(tailnet.run_tailscale, ts_cli)
+    ts_host = tailnet.configured_host(settings)
     conn = connect(settings.db_path, settings.vault_root)
     try:
         migrate(conn)
@@ -276,6 +283,15 @@ def _push_test(app: bool) -> None:
         return
     for name, outcome in results:
         print(f"{name}: {outcome}")
+
+
+def _calendar(action: str) -> None:
+    from household_vault.gcal import command
+
+    try:
+        print(command.run(action, _settings(app=True)))
+    except command.CommandError as exc:
+        raise _fail(str(exc)) from None
 
 
 def _openapi() -> None:

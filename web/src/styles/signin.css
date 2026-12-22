@@ -98,6 +98,12 @@
   color: var(--color-text-muted);
 }
 
+.devices .devices-google {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 .devices .devices-status {
   display: block;
   min-height: var(--space-5);

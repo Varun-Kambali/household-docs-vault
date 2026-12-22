@@ -1,4 +1,5 @@
-"""Private calendar subscription route outside `/v1` and the session gate.
+"""Private calendar subscription route outside `/v1` and the session gate, and the state of the
+Google calendar under `/v1`.
 
 Phone calendar apps cannot carry the browser session cookie, so `/cal/{token}.ics` sits outside
 `/v1` and checks the token's hash against the Tailscale login (or Mac loopback classification)
@@ -8,8 +9,11 @@ set by `SignInGate`. Every failure answers 404 with one fixed body.
 from __future__ import annotations
 
 import json
+from datetime import datetime
+from typing import Literal
 
 from fastapi import FastAPI, Request, Response
+from pydantic import BaseModel
 
 from household_vault.app_state import AppState
 from household_vault.periods import local_today
@@ -22,6 +26,14 @@ from household_vault.reminders.compute import (
 from household_vault.reminders.feed import alarm_test_ics, feed_ics
 
 _NOT_FOUND_BODY = json.dumps({"detail": "Not found."}).encode()
+
+
+class GoogleCalendarOut(BaseModel):
+    """Never the script's address or its secret, and `problem` is one of a fixed set of words."""
+
+    state: Literal["off", "waiting", "ok", "failed"]
+    last_ok: datetime | None
+    problem: str | None
 
 
 def _not_found(head: bool) -> Response:
@@ -71,3 +83,8 @@ def add_calendar_routes(app: FastAPI, state: AppState) -> None:
     @app.head("/cal/{token}.ics")
     def calendar_feed_head(token: str, request: Request) -> Response:
         return serve(token, request)
+
+    @app.get("/v1/google-calendar")
+    def google_calendar() -> GoogleCalendarOut:
+        found = state.gcal.status()
+        return GoogleCalendarOut(state=found.state, last_ok=found.last_ok, problem=found.problem)

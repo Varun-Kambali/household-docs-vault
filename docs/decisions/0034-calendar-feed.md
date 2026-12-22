@@ -27,4 +27,4 @@ M4a gave each reminder an "Add to Google Calendar" button (D-035), which needs a
 - On an iPhone the reminders ring only if Remove Alerts is off; the app says so in the address box, and the setup notes give the taps.
 - Anyone with both the address and that Tailscale login can read the reminders' short titles and dates. The box says so, and the link can be cancelled from any signed-in device.
 - A cancelled link stops at the phone's next refresh (up to 12 hours), and the calendar keeps showing the last events until then.
-- On Android the feed needs one more app. I decided against adding it, so on Android the reminders come from the daily note ([ADR 0035](0035-push-reminders.md)) and the "Add to Google Calendar" button. A separate Google calendar that the Mac keeps up to date is planned and not built yet.
+- On Android the feed needs one more app. I decided against adding it, so on Android the reminders come from the daily note ([ADR 0035](0035-push-reminders.md)) and the "Add to Google Calendar" button. Since then the Mac can also keep a separate Google calendar up to date, which needs no extra app ([ADR 0036](0036-reminders-in-a-google-calendar.md)).

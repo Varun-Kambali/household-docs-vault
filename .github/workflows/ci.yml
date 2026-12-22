@@ -125,6 +125,9 @@ jobs:
       # Vitest with coverage: each file of the app's logic needs 80% (vite.config.ts).
       - run: npm run test:coverage
       - run: npm run build
+      # The Google Calendar script, against stand-ins for Google's services.
+      - run: make script-test
+        working-directory: .
   # pa11y-ci with axe over the built app: every screen in web/pa11y.json, at 1440 and 375 px, in
   # the light theme and then the dark one (scripts/a11y.ts). The API is a stand-in that answers
   # with replies recorded from the synthetic vault, so no model is called.
