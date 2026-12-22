@@ -1,17 +1,24 @@
 // Opt-in switch for daily Web Push reminders on an installed phone (Task 80).
-// Rendered only on a phone (the Mac's own address is refused by the server with 409), when the app
-// runs installed and PushManager and a service worker are available.
+// Hidden on the Mac's own address (the server refuses it with 409). On a phone browser that is not
+// installed, or an installed browser without push support, it shows a short note with no button.
 import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../api/client.ts'
+import { isAndroid, isBraveOnAndroid, isIOS } from '../common/platform.ts'
 import { isMacHost } from './macHost.ts'
 import {
+  PUSH_SUBSCRIBE_TIMEOUT_MS,
+  isInstalled,
   isInstalledAndSupported,
+  isPushSupported,
   subscriptionBody,
   syncPush,
   urlBase64ToBytes,
   withinTime,
 } from './pushSync.ts'
+
+const INSTALL_FROM_CHROME =
+  'Remove this icon, open Arca in Chrome, tap the menu, then Add to Home screen, then Install.'
 
 type Phase = 'loading' | 'off' | 'on' | 'denied' | 'failed' | 'off-failed'
 
@@ -50,7 +57,28 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
     else if (phase === 'denied') deniedNoteRef.current?.focus()
   }, [phase])
 
-  if (!supported || phase === 'loading') return null
+  if (isMacHost(host)) return null
+  if (!isInstalled()) {
+    const hint = isAndroid()
+      ? 'To get reminders on this phone, open Arca in Chrome, tap the menu, then Add to Home screen, then Install.'
+      : isIOS()
+        ? 'To get reminders on this phone, tap Share in Safari, then Add to Home Screen.'
+        : null
+    if (hint === null) return null
+    return (
+      <div className="reminders-switch">
+        <p className="reminders-switch-note">{hint}</p>
+      </div>
+    )
+  }
+  if (!isPushSupported()) {
+    return (
+      <div className="reminders-switch">
+        <p className="reminders-switch-note">This browser cannot receive reminders.</p>
+      </div>
+    )
+  }
+  if (phase === 'loading') return null
 
   async function turnOn(): Promise<void> {
     if (busy || typeof Notification === 'undefined') return
@@ -77,6 +105,7 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToBytes(key),
         }),
+        PUSH_SUBSCRIBE_TIMEOUT_MS,
       )
       await api<void>('/v1/push/subscription', {
         method: 'PUT',
@@ -141,7 +170,16 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
       )}
       {phase === 'denied' && (
         <output ref={deniedNoteRef} tabIndex={-1} className="reminders-switch-note">
-          Reminders are blocked for Arca in this phone's settings.
+          {isBraveOnAndroid() ? (
+            `Reminders are blocked for Arca in Brave. ${INSTALL_FROM_CHROME}`
+          ) : (
+            <>
+              Reminders are blocked for Arca in this phone's settings.
+              {isAndroid() &&
+                ' To allow them, open Arca in Chrome, tap the menu, then Site controls, Permissions, Notifications.'}
+              {isIOS() && ' To allow them, open Settings, then Notifications, then Arca.'}
+            </>
+          )}
         </output>
       )}
       {(phase === 'off' || phase === 'failed') && (
@@ -155,13 +193,20 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
           >
             Turn on reminders
           </button>
-          {phase === 'off' ? (
+          {busy ? (
+            <output className="reminders-switch-note">
+              If your phone asks, tap Allow. It may be waiting in the notification panel. The first
+              time can take up to a minute.
+            </output>
+          ) : phase === 'off' ? (
             <output className="reminders-switch-note">
               One note a day when something is due soon. It never says what.
             </output>
           ) : (
             <p className="region-error reminders-switch-error" role="alert">
-              Could not turn on reminders. Try again.
+              {isBraveOnAndroid()
+                ? `Could not turn on reminders in Brave. ${INSTALL_FROM_CHROME}`
+                : 'Could not turn on reminders. Try again.'}
             </p>
           )}
         </>

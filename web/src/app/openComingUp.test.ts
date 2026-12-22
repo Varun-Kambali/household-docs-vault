@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 
-import { OPEN_COMING_UP } from '../swPolicy.ts'
-import { listenForComingUp } from './openComingUp.ts'
+import { APP_WINDOW, OPEN_COMING_UP } from '../swPolicy.ts'
+import { listenForComingUp, tellWorkerThisIsTheApp } from './openComingUp.ts'
 
 describe('listenForComingUp', () => {
   test('navigates to /coming-up and answers on the MessageChannel port, then cleans up', async () => {
@@ -44,5 +44,31 @@ describe('listenForComingUp', () => {
     stop()
     expect(handlers.size).toBe(0)
     channel.port1.close()
+  })
+})
+
+describe('tellWorkerThisIsTheApp', () => {
+  function workerThatListens() {
+    const postMessage = vi.fn<(message: unknown) => void>()
+    return { postMessage, container: { ready: Promise.resolve({ active: { postMessage } }) } }
+  }
+
+  test('the installed app tells the worker', async () => {
+    const { postMessage, container } = workerThatListens()
+    await tellWorkerThisIsTheApp(container, true)
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: APP_WINDOW })
+  })
+
+  test('a browser tab says nothing', async () => {
+    const { postMessage, container } = workerThatListens()
+    await tellWorkerThisIsTheApp(container, false)
+    expect(postMessage).not.toHaveBeenCalled()
+  })
+
+  test('no worker, or one that is not ready to listen, is not an error', async () => {
+    await expect(tellWorkerThisIsTheApp(undefined, true)).resolves.toBeUndefined()
+    await expect(
+      tellWorkerThisIsTheApp({ ready: Promise.resolve({ active: null }) }, true),
+    ).resolves.toBeUndefined()
   })
 })

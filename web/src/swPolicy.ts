@@ -76,9 +76,13 @@ export function notificationOptions(body: string): {
 }
 
 export const OPEN_COMING_UP = 'open-coming-up'
+// What the installed app sends the worker on every start. A worker cannot tell an app window from
+// a browser tab by itself.
+export const APP_WINDOW = 'app-window'
 const ACK_TIMEOUT_MS = 1000
 
 export type PushClient = {
+  id: string
   url: string
   focus(): Promise<unknown>
   navigate(url: string): Promise<unknown>
@@ -119,16 +123,21 @@ function askWindowToOpen(client: PushClient, timeoutMs: number): Promise<boolean
   })
 }
 
+// Only the installed app's own window is brought back. A browser tab left open on Arca is passed
+// over: with no app window, openWindow starts the installed app on Android (Chrome does so for an
+// app used in the last 10 days, and opens a tab after that).
 export async function openComingUp(
   clients: PushClients,
   origin: string,
+  isAppWindow: (id: string) => Promise<boolean>,
   timeoutMs = ACK_TIMEOUT_MS,
 ): Promise<void> {
   const target = new URL('/coming-up', origin).href
   const list = await clients.matchAll({ type: 'window', includeUncontrolled: true })
-  const ours = list.find((client) => {
+  const appWindows = await Promise.all(list.map((client) => isAppWindow(client.id)))
+  const ours = list.find((client, i) => {
     try {
-      return new URL(client.url).origin === origin
+      return appWindows[i] === true && new URL(client.url).origin === origin
     } catch {
       return false
     }

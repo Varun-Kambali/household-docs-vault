@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { stubApi } from '../test/api.ts'
-import { PUSH_CALL_TIMEOUT_MS } from './pushSync.ts'
+import { PUSH_CALL_TIMEOUT_MS, PUSH_SUBSCRIBE_TIMEOUT_MS } from './pushSync.ts'
 import { RemindersSwitch } from './RemindersSwitch.tsx'
 
 // The e2e suite's phone name: anything but a loopback name is a phone (macHost.ts).
@@ -37,11 +37,13 @@ type SetupOpts = {
   installed?: boolean
   iosStandalone?: boolean
   supported?: boolean
+  serviceWorker?: boolean
   permission?: NotificationPermission
   requestResult?: NotificationPermission
   subscription?: MockSubInput | null
   subscribeResult?: MockSubInput
   subscribeError?: Error
+  subscribeFn?: (options: PushSubscriptionOptionsInit) => Promise<MockPushSub>
   swReadyError?: Error
   getSubscriptionHangs?: boolean
   subscribeHangs?: boolean
@@ -66,6 +68,7 @@ function setupEnv(opts: SetupOpts = {}) {
     installed = true,
     iosStandalone = false,
     supported = true,
+    serviceWorker = supported,
     permission = 'default',
     requestResult = 'granted',
     subscription = null,
@@ -74,6 +77,7 @@ function setupEnv(opts: SetupOpts = {}) {
       keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
     },
     subscribeError,
+    subscribeFn,
     swReadyError,
     getSubscriptionHangs = false,
     subscribeHangs = false,
@@ -109,19 +113,27 @@ function setupEnv(opts: SetupOpts = {}) {
   const getSubscription = vi.fn<() => Promise<MockPushSub | null>>(() =>
     getSubscriptionHangs ? never : Promise.resolve(currentSub),
   )
-  const subscribe = subscribeHangs
-    ? vi.fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>(() => never)
-    : subscribeError
-      ? vi
-          .fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>()
-          .mockRejectedValue(subscribeError)
-      : vi.fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>(async () => {
-          currentSub = makeSub(subscribeResult)
-          return currentSub
-        })
+  const subscribe = subscribeFn
+    ? vi.fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>(subscribeFn)
+    : subscribeHangs
+      ? vi.fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>(() => never)
+      : subscribeError
+        ? vi
+            .fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>()
+            .mockRejectedValue(subscribeError)
+        : vi.fn<(options: PushSubscriptionOptionsInit) => Promise<MockPushSub>>(async () => {
+            currentSub = makeSub(subscribeResult)
+            return currentSub
+          })
 
   if (supported) {
     vi.stubGlobal('PushManager', function PushManager() {})
+  } else {
+    vi.stubGlobal('PushManager', undefined)
+    delete (window as unknown as Record<string, unknown>).PushManager
+  }
+
+  if (serviceWorker) {
     const ready = swReadyError
       ? Promise.reject(swReadyError)
       : Promise.resolve({
@@ -132,9 +144,8 @@ function setupEnv(opts: SetupOpts = {}) {
       configurable: true,
       value: { ready },
     })
-  } else {
-    vi.stubGlobal('PushManager', undefined)
-    delete (window as unknown as Record<string, unknown>).PushManager
+  } else if (Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')) {
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker
   }
 
   let currentPermission: NotificationPermission = permission
@@ -171,19 +182,161 @@ afterEach(() => {
 })
 
 describe('RemindersSwitch', () => {
-  test('hidden when not installed or when push is not supported', () => {
+  function stubPlatform(values: {
+    userAgentData?: { platform?: string }
+    platform?: string
+    userAgent?: string
+    maxTouchPoints?: number
+  }) {
+    const saved = {
+      userAgentData: Object.getOwnPropertyDescriptor(navigator, 'userAgentData'),
+      platform: Object.getOwnPropertyDescriptor(navigator, 'platform'),
+      userAgent: Object.getOwnPropertyDescriptor(navigator, 'userAgent'),
+      maxTouchPoints: Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints'),
+    }
+    Object.defineProperty(navigator, 'userAgentData', {
+      configurable: true,
+      value: values.userAgentData,
+    })
+    Object.defineProperty(navigator, 'platform', {
+      configurable: true,
+      value: values.platform ?? '',
+    })
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: values.userAgent ?? '',
+    })
+    Object.defineProperty(navigator, 'maxTouchPoints', {
+      configurable: true,
+      value: values.maxTouchPoints ?? 0,
+    })
+    return () => {
+      for (const [key, desc] of Object.entries(saved)) {
+        if (desc) Object.defineProperty(navigator, key, desc)
+        else delete (navigator as unknown as Record<string, unknown>)[key]
+      }
+    }
+  }
+
+  test('hidden when not installed on another browser, shows unsupported note when installed without push', () => {
+    const restorePlatform = stubPlatform({
+      userAgentData: { platform: 'Windows' },
+      platform: 'Win32',
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+    })
     const env = setupEnv({ installed: false })
-    envCleanup = env.cleanup
+    envCleanup = () => {
+      env.cleanup()
+      restorePlatform()
+    }
     const { container, unmount } = render(<RemindersSwitch host={PHONE} />)
     expect(container).toBeEmptyDOMElement()
     expect(env.requestPermission).not.toHaveBeenCalled()
     unmount()
     env.cleanup()
 
-    const unsupported = setupEnv({ installed: true, supported: false })
-    envCleanup = unsupported.cleanup
+    const noPush = setupEnv({ installed: true, supported: false, serviceWorker: true })
+    envCleanup = () => {
+      noPush.cleanup()
+      restorePlatform()
+    }
     const res = render(<RemindersSwitch host={PHONE} />)
-    expect(res.container).toBeEmptyDOMElement()
+    const note = screen.getByText('This browser cannot receive reminders.')
+    expect(note).toBeVisible()
+    expect(note).toHaveClass('reminders-switch-note')
+    expect(note.parentElement).toHaveClass('reminders-switch')
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    res.unmount()
+    noPush.cleanup()
+
+    const noSw = setupEnv({ installed: true, supported: true, serviceWorker: false })
+    envCleanup = () => {
+      noSw.cleanup()
+      restorePlatform()
+    }
+    render(<RemindersSwitch host={PHONE} />)
+    expect(screen.getByText('This browser cannot receive reminders.')).toBeVisible()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  test('shows install guidance when not installed on Android, iPhone or iPad, and nothing on Mac or Mac host', () => {
+    const androidText =
+      'To get reminders on this phone, open Arca in Chrome, tap the menu, then Add to Home screen, then Install.'
+    const iosText = 'To get reminders on this phone, tap Share in Safari, then Add to Home Screen.'
+
+    const android = stubPlatform({
+      userAgentData: { platform: 'Android' },
+      platform: 'Linux armv8l',
+      userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9)',
+    })
+    const envAndroid = setupEnv({ installed: false })
+    envCleanup = () => {
+      envAndroid.cleanup()
+      android()
+    }
+    const r1 = render(<RemindersSwitch host={PHONE} />)
+    const androidNote = screen.getByText(androidText)
+    expect(androidNote).toBeVisible()
+    expect(androidNote).toHaveClass('reminders-switch-note')
+    expect(androidNote.parentElement).toHaveClass('reminders-switch')
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(envAndroid.requestPermission).not.toHaveBeenCalled()
+    r1.unmount()
+
+    const rMacHost = render(<RemindersSwitch host="127.0.0.1" />)
+    expect(rMacHost.container).toBeEmptyDOMElement()
+    rMacHost.unmount()
+    envAndroid.cleanup()
+    android()
+
+    const iphone = stubPlatform({
+      platform: 'iPhone',
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
+    })
+    const envIphone = setupEnv({ installed: false })
+    envCleanup = () => {
+      envIphone.cleanup()
+      iphone()
+    }
+    const r2 = render(<RemindersSwitch host={PHONE} />)
+    const iosNote = screen.getByText(iosText)
+    expect(iosNote).toBeVisible()
+    expect(iosNote).toHaveClass('reminders-switch-note')
+    expect(iosNote.parentElement).toHaveClass('reminders-switch')
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    r2.unmount()
+    envIphone.cleanup()
+    iphone()
+
+    const ipad = stubPlatform({
+      platform: 'MacIntel',
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+      maxTouchPoints: 5,
+    })
+    const envIpad = setupEnv({ installed: false })
+    envCleanup = () => {
+      envIpad.cleanup()
+      ipad()
+    }
+    const r3 = render(<RemindersSwitch host={PHONE} />)
+    expect(screen.getByText(iosText)).toBeVisible()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    r3.unmount()
+    envIpad.cleanup()
+    ipad()
+
+    const mac = stubPlatform({
+      platform: 'MacIntel',
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)',
+      maxTouchPoints: 0,
+    })
+    const envMac = setupEnv({ installed: false })
+    envCleanup = () => {
+      envMac.cleanup()
+      mac()
+    }
+    const r4 = render(<RemindersSwitch host={PHONE} />)
+    expect(r4.container).toBeEmptyDOMElement()
   })
 
   test('hidden on the Mac, whose own address the server refuses', async () => {
@@ -440,6 +593,70 @@ describe('RemindersSwitch', () => {
     ])
   })
 
+  test('a blocked phone is told where to allow reminders, on Android and on an iPhone', () => {
+    const cases = [
+      {
+        platform: {
+          userAgentData: { platform: 'Android' },
+          userAgent: 'Mozilla/5.0 (Linux; Android 16)',
+        },
+        text: 'To allow them, open Arca in Chrome, tap the menu, then Site controls, Permissions, Notifications.',
+      },
+      {
+        platform: { platform: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)' },
+        text: 'To allow them, open Settings, then Notifications, then Arca.',
+      },
+    ]
+    for (const { platform, text } of cases) {
+      const restore = stubPlatform(platform)
+      const env = setupEnv({ permission: 'denied' })
+      envCleanup = () => {
+        env.cleanup()
+        restore()
+      }
+      const { unmount } = render(<RemindersSwitch host={PHONE} />)
+      expect(screen.getByRole('status')).toHaveTextContent(
+        `Reminders are blocked for Arca in this phone's settings. ${text}`,
+      )
+      unmount()
+      env.cleanup()
+      restore()
+    }
+  })
+
+  test('in Brave on Android, a blocked or failed switch says to install from Chrome', async () => {
+    const restore = stubPlatform({
+      userAgentData: { platform: 'Android' },
+      userAgent: 'Mozilla/5.0 (Linux; Android 16)',
+    })
+    Object.defineProperty(navigator, 'brave', { configurable: true, value: {} })
+    const clean = (cleanup: () => void) => () => {
+      cleanup()
+      restore()
+      delete (navigator as unknown as Record<string, unknown>).brave
+    }
+    const chrome =
+      'Remove this icon, open Arca in Chrome, tap the menu, then Add to Home screen, then Install.'
+
+    const blocked = setupEnv({ permission: 'denied' })
+    envCleanup = clean(blocked.cleanup)
+    const { unmount } = render(<RemindersSwitch host={PHONE} />)
+    expect(screen.getByRole('status')).toHaveTextContent(
+      `Reminders are blocked for Arca in Brave. ${chrome}`,
+    )
+    unmount()
+    blocked.cleanup()
+
+    const failed = setupEnv({ permission: 'default', subscribeError: new Error('push failed') })
+    envCleanup = clean(failed.cleanup)
+    stubApi((call) => (call.path === '/v1/push/key' ? { body: { key: VAPID_KEY } } : undefined))
+    render(<RemindersSwitch host={PHONE} />)
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Turn on reminders' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      `Could not turn on reminders in Brave. ${chrome}`,
+    )
+  })
+
   test('Turn on when requestPermission answers denied shows blocked sentence without subscribing', async () => {
     const env = setupEnv({ permission: 'default', requestResult: 'denied' })
     envCleanup = env.cleanup
@@ -670,7 +887,7 @@ describe('RemindersSwitch', () => {
     expect(await screen.findByRole('button', { name: 'Turn on reminders' })).toBeEnabled()
   })
 
-  test('Turn on whose subscribe never answers says it failed and frees the button', async () => {
+  test('Turn on waits up to 60 seconds for subscribe, shows progress note, and frees the button on timeout', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const env = setupEnv({ permission: 'default', requestResult: 'granted', subscribeHangs: true })
     envCleanup = env.cleanup
@@ -686,14 +903,122 @@ describe('RemindersSwitch', () => {
     await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
     await waitFor(() => expect(env.subscribe).toHaveBeenCalledTimes(1))
     expect(screen.getByRole('button', { name: 'Turn on reminders' })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'If your phone asks, tap Allow. It may be waiting in the notification panel. The first time can take up to a minute.',
+    )
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(PUSH_CALL_TIMEOUT_MS)
+    })
+    expect(screen.getByRole('button', { name: 'Turn on reminders' })).toBeDisabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PUSH_SUBSCRIBE_TIMEOUT_MS - PUSH_CALL_TIMEOUT_MS - 1_000)
+    })
+    expect(screen.getByRole('button', { name: 'Turn on reminders' })).toBeDisabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
     })
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not turn on reminders. Try again.',
     )
     expect(screen.getByRole('button', { name: 'Turn on reminders' })).toBeEnabled()
     expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  })
+
+  test('Turn on succeeds when subscribe takes 31 seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let resolveSub!: (sub: MockPushSub) => void
+    const env = setupEnv({
+      permission: 'default',
+      requestResult: 'granted',
+      subscribeFn: () =>
+        new Promise<MockPushSub>((resolve) => {
+          resolveSub = resolve
+        }),
+    })
+    envCleanup = env.cleanup
+    stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') {
+        return { status: 204 }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch host={PHONE} />)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
+    await waitFor(() => expect(env.subscribe).toHaveBeenCalledTimes(1))
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(31_000)
+    })
+    expect(screen.getByRole('button', { name: 'Turn on reminders' })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'If your phone asks, tap Allow. It may be waiting in the notification panel. The first time can take up to a minute.',
+    )
+
+    await act(async () => {
+      resolveSub(
+        makeSub({
+          endpoint: 'https://fcm.googleapis.com/fcm/send/tok',
+          keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+        }),
+      )
+    })
+    expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
+  })
+
+  test('retrying Turn on after failure replaces the error with the progress note while busy', async () => {
+    let resolveSub!: (sub: MockPushSub) => void
+    const env = setupEnv({
+      permission: 'default',
+      requestResult: 'granted',
+      subscribeFn: () =>
+        new Promise<MockPushSub>((resolve) => {
+          resolveSub = resolve
+        }),
+    })
+    envCleanup = env.cleanup
+    env.subscribe.mockRejectedValueOnce(new Error('first failed'))
+    stubApi((call) => {
+      if (call.path === '/v1/push/key' && call.method === 'GET') {
+        return { body: { key: VAPID_KEY } }
+      }
+      if (call.path === '/v1/push/subscription' && call.method === 'PUT') {
+        return { status: 204 }
+      }
+      return undefined
+    })
+
+    render(<RemindersSwitch host={PHONE} />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not turn on reminders. Try again.',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Turn on reminders' }))
+    await waitFor(() => expect(env.subscribe).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'If your phone asks, tap Allow. It may be waiting in the notification panel. The first time can take up to a minute.',
+    )
+
+    await act(async () => {
+      resolveSub(
+        makeSub({
+          endpoint: 'https://fcm.googleapis.com/fcm/send/tok',
+          keys: { p256dh: 'B' + 'B'.repeat(86), auth: 'A'.repeat(22) },
+        }),
+      )
+    })
+    expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
   })
 })
