@@ -239,7 +239,7 @@ export function PageViewer({
   const [size, setSize] = useState<Size>('fit')
   const [scale, setScale] = useState(1)
   const [chosen, setChosen] = useState(0)
-  const [revealOpen, setRevealOpen] = useState(false)
+  const [revealDocId, setRevealDocId] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const revealTrigger = useRef<HTMLButtonElement>(null)
   const zoomRefs = useRef(new Map<number, ZoomHandle>())
@@ -282,7 +282,15 @@ export function PageViewer({
       navigate(hrefFor({ name: 'doc', id, page: target, lines: null }), { replace: true })
     }
     function onKey(event: KeyboardEvent): void {
-      if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
+      if (
+        isTyping(event.target) ||
+        document.querySelector('dialog[open]') !== null ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      ) {
+        return
+      }
       if (event.key === 'ArrowRight' || event.key === 'j') go(current + 1)
       else if (event.key === 'ArrowLeft' || event.key === 'k') go(current - 1)
       else if (event.key === 'Escape') {
@@ -309,7 +317,7 @@ export function PageViewer({
             <div className="viewer-pages">
               {Array.from({ length: total }, (_, index) => (
                 <Page
-                  key={index}
+                  key={`${id}:${index}`}
                   id={id}
                   index={index}
                   total={total}
@@ -395,7 +403,7 @@ export function PageViewer({
                     ref={revealTrigger}
                     type="button"
                     className="button card-secret-trigger"
-                    onClick={() => setRevealOpen(true)}
+                    onClick={() => setRevealDocId(loaded.doc.id)}
                   >
                     {REVEAL_TEXT.trigger}
                   </button>
@@ -441,8 +449,8 @@ export function PageViewer({
               <RevealSheet
                 key={loaded.doc.id}
                 documentId={loaded.doc.id}
-                open={revealOpen}
-                onClose={() => setRevealOpen(false)}
+                open={revealDocId === loaded.doc.id}
+                onClose={() => setRevealDocId(null)}
                 opener={() => revealTrigger.current}
               />
             )}

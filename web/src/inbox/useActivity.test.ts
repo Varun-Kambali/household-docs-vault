@@ -79,4 +79,115 @@ describe('useActivity', () => {
     expect(result.current.hasMore).toBe(false)
     expect(calls.some((c) => c.path === '/v1/activity/days?before=2026-12-09&limit=30')).toBe(true)
   })
+
+  test('a late day answer for an older version never replaces a newer version', async () => {
+    const d1 = activityDay({ day: '2026-12-09' })
+    let resolveV0!: (reply: { body: unknown }) => void
+    let resolveV1!: (reply: { body: unknown }) => void
+    let dayCall = 0
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days')) return { body: activityDays([d1], false) }
+      if (call.path === '/v1/activity?day=2026-12-09') {
+        dayCall += 1
+        return new Promise((resolve) => {
+          if (dayCall === 1) resolveV0 = resolve
+          else resolveV1 = resolve
+        })
+      }
+      return undefined
+    })
+
+    const { result, rerender } = renderHook(({ v }) => useActivity(v), { initialProps: { v: 0 } })
+    await waitFor(() => expect(dayCall).toBe(1))
+
+    rerender({ v: 1 })
+    await waitFor(() => expect(dayCall).toBe(2))
+
+    await act(async () => {
+      resolveV1({ body: [activityEntry({ id: 2, detail: 'Fresh v1' })] })
+    })
+    expect(result.current.dayEntries.get('2026-12-09')?.entries?.[0]?.detail).toBe('Fresh v1')
+
+    // v0 resolves late (ignoring abort): must not overwrite v1.
+    await act(async () => {
+      resolveV0({ body: [activityEntry({ id: 1, detail: 'Stale v0' })] })
+    })
+    expect(result.current.dayEntries.get('2026-12-09')?.entries?.[0]?.detail).toBe('Fresh v1')
+  })
+
+  test('more() ignores a second call while running and drops its answer if version changed', async () => {
+    const d1 = activityDay({ day: '2026-12-09' })
+    const d2 = activityDay({ day: '2026-12-08' })
+    let moreCalls = 0
+    let resolveMore!: (reply: { body: unknown }) => void
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days?before=')) {
+        moreCalls += 1
+        return new Promise((resolve) => {
+          resolveMore = resolve
+        })
+      }
+      if (call.path.startsWith('/v1/activity/days')) return { body: activityDays([d1], true) }
+      if (call.path.startsWith('/v1/activity?day=')) return { body: [] }
+      return undefined
+    })
+
+    const { result, rerender } = renderHook(({ v }) => useActivity(v), { initialProps: { v: 0 } })
+    await waitFor(() => expect(result.current.days).toHaveLength(1))
+
+    act(() => {
+      result.current.more()
+      result.current.more()
+    })
+    expect(moreCalls).toBe(1)
+
+    rerender({ v: 1 })
+    await act(async () => {
+      resolveMore({ body: activityDays([d2], false) })
+    })
+    await waitFor(() => expect(result.current.days).toHaveLength(1))
+    expect(result.current.days?.[0]?.day).toBe('2026-12-09')
+    expect(result.current.hasMore).toBe(true)
+  })
+
+  test('refreshing after loading more than 90 days keeps the older days behind the newest 90', async () => {
+    const makeDay = (index: number) => {
+      const date = new Date(Date.UTC(2026, 11, 9 - index))
+      return activityDay({ day: date.toISOString().slice(0, 10) })
+    }
+    const allDays = Array.from({ length: 95 }, (_, i) => makeDay(i))
+    const first90 = allDays.slice(0, 90)
+    const last5 = allDays.slice(90, 95)
+
+    stubApi((call) => {
+      if (call.path === '/v1/activity/days?limit=30') {
+        return { body: activityDays(allDays.slice(0, 30), true) }
+      }
+      if (call.path.startsWith('/v1/activity/days?before=')) {
+        const before = new URL(call.path, 'http://localhost').searchParams.get('before')!
+        const start = allDays.findIndex((d) => d.day < before)
+        const slice = allDays.slice(start, start + 30)
+        return { body: activityDays(slice, start + 30 < allDays.length) }
+      }
+      if (call.path === '/v1/activity/days?limit=90') {
+        return { body: activityDays(first90, true) }
+      }
+      if (call.path.startsWith('/v1/activity?day=')) return { body: [] }
+      return undefined
+    })
+
+    const { result, rerender } = renderHook(({ v }) => useActivity(v), { initialProps: { v: 0 } })
+    await waitFor(() => expect(result.current.days).toHaveLength(30))
+    for (const expected of [60, 90, 95]) {
+      act(() => result.current.more())
+      await waitFor(() => expect(result.current.days).toHaveLength(expected))
+    }
+    expect(result.current.hasMore).toBe(false)
+
+    // Refresh (version 1): fetches newest 90, must keep the 5 older days after them.
+    rerender({ v: 1 })
+    await waitFor(() => expect(result.current.days).toHaveLength(95))
+    expect(result.current.days!.slice(90).map((d) => d.day)).toEqual(last5.map((d) => d.day))
+    expect(result.current.hasMore).toBe(false)
+  })
 })

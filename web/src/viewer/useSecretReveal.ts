@@ -96,11 +96,15 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
   useEffect(() => {
     gone.current = false
     const onHidden = () => {
+      const hadInFlight = abortRef.current !== undefined
+      abortRef.current?.abort()
+      abortRef.current = undefined
       flushSync(() => {
         onPageHideRef.current?.()
         const hadSecret = hasSecretRef.current
         clearSecret()
-        if (hadSecret) setStatusNote(REVEAL_TEXT.hiddenStatus)
+        setBusy(false)
+        if (hadSecret || hadInFlight) setStatusNote(REVEAL_TEXT.hiddenStatus)
       })
     }
     const onVisibility = () => {
@@ -134,7 +138,7 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
           body: JSON.stringify({ master_password: masterPassword }),
           signal: controller.signal,
         })
-        if (gone.current) return false
+        if (gone.current || abortRef.current !== controller) return false
         if (document.visibilityState === 'hidden') {
           // The answer came back while the page was put away: never show it behind the app
           // switcher. The person asks again when they come back.
@@ -175,7 +179,10 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
         }
         return false
       } finally {
-        if (!gone.current) setBusy(false)
+        if (!gone.current && abortRef.current === controller) {
+          abortRef.current = undefined
+          setBusy(false)
+        }
       }
     },
     [busy, waiting, docId, stopRevealTimers, clearSecret],

@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -137,5 +138,19 @@ describe('the sign-in screen', () => {
     await user.type(field(), `${PASSWORD}{Enter}`)
     await vi.waitFor(() => expect(calls).toHaveLength(1))
     expect(calls[0]?.body).toEqual({ password: PASSWORD })
+  })
+
+  test('shows the error and re-enables the button after a failed sign-in under StrictMode', async () => {
+    const user = userEvent.setup()
+    stubApi(() => ({ status: 403, body: { detail: WRONG } }))
+    render(
+      <StrictMode>
+        <SignIn onSignedIn={() => undefined} />
+      </StrictMode>,
+    )
+    await user.type(field(), 'wrong-pass')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(WRONG)
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
   })
 })

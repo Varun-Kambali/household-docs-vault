@@ -94,7 +94,7 @@ describe('the sheet', () => {
     expect(dialog()).toHaveAccessibleName('Menu')
   })
 
-  test('without closedby support a backdrop click closes it', async () => {
+  test('without closedby support a backdrop click closes it only when press and click both landed on the backdrop', async () => {
     // The backdrop is the dialog element itself: a click whose target is the dialog and not the
     // panel inside it landed outside the sheet.
     expect('closedBy' in HTMLDialogElement.prototype).toBe(false)
@@ -103,6 +103,14 @@ describe('the sheet', () => {
     await user.click(screen.getByRole('button', { name: 'Opener' }))
     fireEvent.click(screen.getByRole('link', { name: 'First link' }))
     expect(screen.getByRole('heading', { name: 'Menu' })).toBeInTheDocument()
+
+    // Drag starting inside the panel and releasing on the backdrop must not close the sheet.
+    fireEvent.pointerDown(screen.getByRole('link', { name: 'First link' }))
+    fireEvent.click(dialog())
+    expect(screen.getByRole('heading', { name: 'Menu' })).toBeInTheDocument()
+
+    // Press and click both on the backdrop close it.
+    fireEvent.pointerDown(dialog())
     fireEvent.click(dialog())
     expect(screen.queryByRole('heading', { name: 'Menu' })).not.toBeInTheDocument()
   })

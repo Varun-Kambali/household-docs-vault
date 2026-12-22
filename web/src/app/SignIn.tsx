@@ -35,13 +35,13 @@ export function SignIn({
   const problemId = useId()
   const gone = useRef(false)
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    gone.current = false
+    return () => {
       gone.current = true
       clearTimeout(wait.current)
-    },
-    [],
-  )
+    }
+  }, [])
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault()

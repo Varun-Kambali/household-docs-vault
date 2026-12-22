@@ -15,7 +15,8 @@ import { formatDate } from '../common/format.ts'
 import { StatusIcon } from '../common/StatusIcon.tsx'
 import { usePhone } from '../common/usePhone.ts'
 import { usePersonMarks } from '../common/personColour.ts'
-import { groupReminders, todayIso } from './dates.ts'
+import { useToday } from '../common/useToday.ts'
+import { groupReminders } from './dates.ts'
 import { LeadSettings } from './LeadSettings.tsx'
 import { ReminderRow, type Kind, type Note } from './ReminderRow.tsx'
 import { ReminderSheet } from './ReminderSheet.tsx'
@@ -53,7 +54,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
     setActionsState({ key, fromTap })
   }, [])
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
-  const today = todayIso()
+  const today = useToday()
   const phone = usePhone()
 
   // What the callbacks below need to see as it is now, not as it was when they were made.
@@ -181,6 +182,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
   // Looked up in the current list each render: a reminder that has left it has no sheet.
   const actionsFor =
     actionsState === null ? null : (shown.find((r) => r.key === actionsState.key) ?? null)
+  if (read !== null && actionsState !== null && actionsFor === null) setActionsState(null)
   const groups = groupReminders(shown, today)
   // Rows whose reminder time has come, counted from what is on screen so an action changes it.
   const needNow = shown.filter((r) => r.fire <= today).length

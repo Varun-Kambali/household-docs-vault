@@ -377,4 +377,55 @@ describe('Activity', () => {
     expect(screen.getByRole('button', { name: 'Undo' })).toHaveClass('b', 's')
     expect(screen.getByRole('button', { name: 'Answer' })).toHaveClass('b', 'p')
   })
+
+  test('Undo and Retry ignore a second tap while running and mark aria-disabled', async () => {
+    let undoPosts = 0
+    let retryPosts = 0
+    let releaseUndo!: (reply: { body: unknown }) => void
+    let releaseRetry!: (reply: { body: unknown }) => void
+    const entries = [
+      activityEntry({ id: 2, item_id: 7, step: 'filed', actions: ['undo'] }),
+      activityEntry({
+        id: 1,
+        item_id: 9,
+        step: 'error',
+        detail: 'Held after an error',
+        actions: ['retry'],
+        document_id: null,
+      }),
+    ]
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return { body: activityDays([activityDay({ day: '2026-12-09' })]) }
+      if (call.path === '/v1/activity?day=2026-12-09') return { body: entries }
+      if (call.method === 'POST' && call.path.endsWith('/undo')) {
+        undoPosts += 1
+        return new Promise((resolve) => {
+          releaseUndo = resolve
+        })
+      }
+      if (call.method === 'POST' && call.path.endsWith('/retry')) {
+        retryPosts += 1
+        return new Promise((resolve) => {
+          releaseRetry = resolve
+        })
+      }
+      return undefined
+    })
+
+    const user = userEvent.setup()
+    render(<Activity version={0} onChanged={vi.fn<() => void>()} onShow={vi.fn<() => void>()} />)
+    const undoBtn = await screen.findByRole('button', { name: 'Undo' })
+    const retryBtn = screen.getByRole('button', { name: 'Retry' })
+
+    await user.dblClick(undoBtn)
+    expect(undoBtn).toHaveAttribute('aria-disabled', 'true')
+    expect(undoPosts).toBe(1)
+    releaseUndo({ body: { id: 7, state: 'queued' } })
+
+    await user.dblClick(retryBtn)
+    expect(retryBtn).toHaveAttribute('aria-disabled', 'true')
+    expect(retryPosts).toBe(1)
+    releaseRetry({ body: { id: 9, state: 'queued' } })
+  })
 })

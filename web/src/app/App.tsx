@@ -35,6 +35,7 @@ import { useInboxCount } from './useInboxCount.ts'
 import { useScrolled } from './useScrolled.ts'
 import { MacAway } from './MacAway.tsx'
 import { isMacHost } from './macHost.ts'
+import { listenForComingUp } from './openComingUp.ts'
 import { isInstalledAndSupported, syncPush } from './pushSync.ts'
 import { ReachContext, useReach } from './reach.ts'
 import { ServeWarning } from './ServeWarning.tsx'
@@ -51,6 +52,10 @@ function isTyping(target: EventTarget | null): boolean {
 // as it was while the sign-in screen is up, so signing in brings the same screen back.
 export function App() {
   const session = useSession()
+  useEffect(
+    () => listenForComingUp(typeof navigator === 'undefined' ? undefined : navigator.serviceWorker),
+    [],
+  )
   if (session.needsSignIn) return <SignIn ended={session.ended} onSignedIn={() => undefined} />
   return <Shell showDevices={session.kind !== 'unknown'} onTheMac={session.kind === 'mac'} />
 }
@@ -128,9 +133,9 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
       onGood(() => {
         recheckSession()
         sendAndRefresh()
-        refresh()
+        homeChanged()
       }),
-    [onGood, sendAndRefresh, refresh],
+    [onGood, sendAndRefresh, homeChanged],
   )
   const counts = useCounts(countsRound)
   const [spot, setSpot] = useState<string | null>(null)

@@ -1583,4 +1583,79 @@ describe('held papers, reach and sign-in', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  test('reads the Coming up count again when the Mac comes back', async () => {
+    vi.stubGlobal('location', new URL('http://phone.localhost:4173/'))
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      })),
+    )
+    let macUp = false
+    let comingReads = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const path = new URL(String(input), 'http://localhost').pathname
+        if (path === '/healthz') {
+          return macUp
+            ? Promise.resolve(
+                new Response(JSON.stringify({ status: 'ok' }), {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' },
+                }),
+              )
+            : Promise.reject(new TypeError('offline'))
+        }
+        if (path === '/v1/coming-up') {
+          comingReads += 1
+          return Promise.resolve(
+            new Response(JSON.stringify({ reminders: [], count_due_now: macUp ? 4 : 0 }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (path === '/v1/search/list') {
+          return Promise.resolve(
+            new Response(JSON.stringify(listOut({ rows: [] })), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (path === '/v1/secrets/status') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ exists: true, unlocked: false }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }),
+    )
+
+    open('/')
+    render(<App />)
+    await screen.findByText(/The Mac is asleep or out of reach\./)
+    const before = comingReads
+
+    macUp = true
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    await vi.waitFor(() => expect(comingReads).toBeGreaterThan(before))
+    expect(await screen.findByRole('link', { name: 'Coming up 4 due now' })).toBeInTheDocument()
+  })
 })

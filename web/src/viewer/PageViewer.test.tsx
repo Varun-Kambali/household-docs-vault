@@ -883,4 +883,89 @@ describe('choosing a field moves the citation box to its line', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Number, show on page' }))
     expect(window.location.search).toBe('?page=1&lines=3&field=number')
   })
+
+  test('the open reveal sheet belongs to one card document id', async () => {
+    open('/doc/card-a?page=1')
+    stubApi((call: Call): Reply | undefined => {
+      if (call.path === '/v1/needs-a-look') return { body: [] }
+      if (call.path === '/v1/people') return { body: PEOPLE }
+      if (call.path.endsWith('/lines'))
+        return { body: { page: 0, width: 100, height: 100, lines: [] } }
+      if (call.path.endsWith('/notes')) return { body: { paper: '', login: '' } }
+      if (call.path === '/v1/documents/card-a') {
+        return {
+          body: document({ id: 'card-a', doc_type: 'card_front', has_secret: true, page_count: 1 }),
+        }
+      }
+      if (call.path === '/v1/documents/card-b') {
+        return {
+          body: document({ id: 'card-b', doc_type: 'card_front', has_secret: true, page_count: 1 }),
+        }
+      }
+      return undefined
+    })
+
+    const user = userEvent.setup()
+    render(<App />)
+    await flush()
+    await user.click(screen.getByRole('button', { name: 'Show card details' }))
+    expect(screen.getByRole('dialog', { name: 'Card details' })).toBeInTheDocument()
+
+    act(() => {
+      window.history.replaceState(null, '', '/doc/card-b?page=1')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await flush()
+    expect(screen.queryByRole('dialog', { name: 'Card details' })).not.toBeInTheDocument()
+  })
+
+  test('a page load error does not carry over to the next document', async () => {
+    const useDocumentMod = await import('./useDocument.ts')
+    const spy = vi.spyOn(useDocumentMod, 'useDocument').mockImplementation((docId: string) => ({
+      state: 'full',
+      doc: document({ id: docId, page_count: 1 }),
+    }))
+    stubApi((call: Call): Reply | undefined => {
+      if (call.path.endsWith('/lines')) return { body: LINES }
+      if (call.path.endsWith('/notes')) return { body: { paper: '', login: '' } }
+      return undefined
+    })
+    try {
+      const { PageViewer } = await import('./PageViewer.tsx')
+      const { rerender } = render(<PageViewer id="doc-a" page={1} lines={null} />)
+      fireEvent.error(screen.getByRole('img', { name: 'Page 1 of 1' }))
+      expect(screen.getByText('This page cannot be shown.')).toBeInTheDocument()
+
+      rerender(<PageViewer id="doc-b" page={1} lines={null} />)
+      expect(screen.queryByText('This page cannot be shown.')).not.toBeInTheDocument()
+      expect(screen.getByRole('img', { name: 'Page 1 of 1' })).toHaveAttribute(
+        'src',
+        expect.stringContaining('/v1/documents/doc-b/pages/0.png'),
+      )
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  test('arrow keys, j, k and Escape do nothing behind an open dialog', async () => {
+    open('/doc/doc-a?page=2')
+    api()
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined)
+    render(<App />)
+    await flush()
+
+    const dialog = page_document.createElement('dialog')
+    dialog.setAttribute('open', '')
+    page_document.body.append(dialog)
+    try {
+      for (const key of ['ArrowRight', 'ArrowLeft', 'j', 'k', 'Escape']) {
+        fireEvent.keyDown(dialog, { key })
+      }
+      expect(window.location.pathname).toBe('/doc/doc-a')
+      expect(window.location.search).toBe('?page=2')
+      expect(back).not.toHaveBeenCalled()
+    } finally {
+      dialog.remove()
+    }
+  })
 })
