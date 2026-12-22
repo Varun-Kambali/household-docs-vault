@@ -129,6 +129,11 @@
   color: var(--color-text-muted);
 }
 
+.search-page .answer-note {
+  margin-block-start: var(--space-1);
+  color: var(--color-text-muted);
+}
+
 .search-page .answer-file {
   display: flex;
   flex-wrap: wrap;

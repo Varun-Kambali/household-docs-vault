@@ -88,6 +88,7 @@ export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
     state.full?.sentence != null && state.full.query != null ? (
       <Sentence
         sentence={state.full.sentence}
+        newest={state.full.query.newest}
         query={fromQuery(state.full.query)}
         unread={state.full.query.unread}
         updating={state.changing}

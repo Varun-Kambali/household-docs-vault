@@ -263,6 +263,7 @@ class QueryIn(Strict):
     unread: list[Annotated[str, StringConstraints(max_length=MAX_PROMPT)]] = Field(
         default=[], max_length=20
     )
+    newest: bool = False
 
     def to_query(self) -> Query:
         return Query(**self.model_dump())
@@ -312,6 +313,7 @@ class AnswerOut(BaseModel):
     page: int
     lines: list[LineRefOut]
     masked: bool
+    note: str | None = None  # which paper it is, when "the last" needs saying
 
 
 class NoAnswerOut(BaseModel):

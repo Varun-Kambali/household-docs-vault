@@ -27,6 +27,23 @@ function draw(over: Partial<Parameters<typeof Sentence>[0]> = {}) {
 const menu = (name: string) => screen.getByRole('combobox', { name })
 
 describe('the adjustable sentence', () => {
+  test('the newest of a kind is said, with no menu for which date', () => {
+    const parts = sentence().parts.filter((part) => part.slot !== 'verb')
+    draw({ sentence: { ...sentence(), parts }, newest: true })
+    expect(document.querySelector('.sentence-line')?.textContent).toMatch(
+      /^Showing the newest of .* for .*, dated /,
+    )
+    expect(screen.queryByRole('combobox', { name: 'Which date' })).toBeNull()
+  })
+
+  test('the newest by another date keeps the menu for it', () => {
+    draw({ newest: true })
+    expect(document.querySelector('.sentence-line')?.textContent).toMatch(
+      /^Showing the newest of .* for .* that /,
+    )
+    expect(menu('Which date')).toBeInTheDocument()
+  })
+
   test('each part is a native select showing what the query says', () => {
     draw({ query: fromQuery(listQuery({ types: ['life_policy'], people: ['p2'] })) })
     expect(menu('Kind of document')).toHaveDisplayValue('Life policy')

@@ -253,6 +253,7 @@ describe('a list from the address', () => {
         place: 'Pune',
         words: '',
         unread: [],
+        newest: false,
       },
     })
     expect(screen.getByText('1 document')).toBeInTheDocument()
@@ -326,6 +327,7 @@ describe('an area page', () => {
         place: null,
         words: '',
         unread: [],
+        newest: false,
       },
     })
     expect(rowsShown()).toHaveLength(1)

@@ -354,3 +354,41 @@ def test_the_list_route_lifts_the_row_cap(search_client, search_state, filed_ids
     q = Query(intent="list").model_dump(mode="json")
     rows = search_client.post("/v1/search/list", json={"query": q}).json()["rows"]
     assert len(rows) == len(filed_ids)
+
+
+def test_the_last_of_a_kind_answers_with_its_date(search_client, spy_reader):  # scenario 26
+    prompt = "last Croma invoice"
+    spy_reader.answers[prompt] = json.dumps(
+        {
+            **FIND,
+            "types": ["tax_invoice"],
+            "date": {"role": "document", "phrase": "last"},
+            "words": "last",
+        }
+    )
+    out = post(search_client, prompt).json()
+    newest = max(r["date"] for r in out["rows"])
+    assert out["query"]["newest"] is True and out["query"]["unread"] == []
+    assert out["answer"]["value"] == newest and out["answer"]["field"] == "invoice_date"
+    assert out["answer"]["document_id"] == out["rows"][0]["document_id"]
+    assert out["sentence"]["text"].startswith("Showing the newest of purchase invoices for")
+    # a change on the sentence keeps it the newest
+    again = search_client.post(
+        "/v1/search",
+        json={
+            "prompt": prompt,
+            "full": True,
+            "query": out["query"],
+            "change": {"slot": "what", "value": "type:health_policy"},
+        },
+    ).json()
+    assert again["query"]["newest"] is True
+    assert {r["doc_type"] for r in again["rows"]} == {"health_policy"}
+
+
+def test_no_paper_to_call_the_last_shows_the_closest_files(search_client, spy_reader):
+    prompt = "when did I last see the dentist"
+    spy_reader.answers[prompt] = json.dumps({**FIND, "words": "dentist"})
+    out = post(search_client, prompt).json()
+    assert out["answer"] is None and out["no_answer"]["reason"] == "no_documents"
+    assert out["no_answer"]["closest"] == [r["rel_path"] for r in out["rows"][:3]]

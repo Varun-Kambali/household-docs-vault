@@ -58,6 +58,8 @@ export function AnswerPanel({
           </span>
           <Owners people={owners} />
         </p>
+        {/* Which paper "the last" is, when that needs saying. */}
+        {answer.note != null && <p className="answer-note">{answer.note}</p>}
         {row !== undefined && (
           <p className="answer-file">
             <span className="answer-path">{row.rel_path}</span>

@@ -1,4 +1,5 @@
 // The sentence over a list: "Showing [health policies] for [everyone] that [expire] [any time]".
+// "Last blood test" reads "Showing the newest of [lab reports] for [everyone], dated [any time]".
 // Each part is a native select, so the keyboard and a screen reader get it for free. Choosing
 // sends the slot and the value the API offered; the API builds the new query, so no part is
 // worked out here. A custom range is two date inputs. A part the server could not read is said
@@ -190,12 +191,15 @@ function DoubtIcon() {
 
 export function Sentence({
   sentence,
+  newest = false,
   query,
   unread,
   updating,
   onChange,
 }: {
   sentence: { parts: PartOut[] }
+  // The question asks for the last paper of a kind, not for all of them.
+  newest?: boolean
   query: ListQuery
   unread: string[]
   updating: boolean
@@ -224,7 +228,10 @@ export function Sentence({
   return (
     <div className="sentence">
       <p className="sentence-line">
-        Showing {menu('what')} for {menu('who')} that {menu('verb')} {menu('when')}
+        Showing {newest && 'the newest of '}
+        {menu('what')} for {menu('who')}
+        {part('verb') === undefined ? ', dated ' : <> that {menu('verb')} </>}
+        {menu('when')}
         {place !== undefined && (
           <>
             {' '}

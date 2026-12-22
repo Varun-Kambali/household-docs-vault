@@ -319,6 +319,7 @@ describe('the search screen', () => {
             place: null,
             words: '',
             unread: ['Anil'],
+            newest: false,
           },
           no_answer: noAnswer({ reason: 'unknown_person', closest: [] }),
         }),
@@ -361,6 +362,28 @@ describe('the search screen', () => {
       'The card number and CVV are kept in Secrets.kdbx and open with the master password.',
     )
     expect(calls.some((c) => c.path.includes('/file') || c.path.includes('secrets'))).toBe(false)
+  })
+
+  test('the last of a kind says which paper it is, and that it is the newest', async () => {
+    const note = '2 papers have this date. This one was filed last.'
+    const parts = sentence().parts.filter((part) => part.slot !== 'verb')
+    api({
+      full: {
+        body: search({
+          answer: answer({ field: 'date', text: '9 Oct 2026', value: '2026-10-09', note }),
+          query: { ...listQuery({ role: null }), intent: 'lookup', newest: true },
+          sentence: { ...sentence(), parts },
+        }),
+      },
+    })
+    start()
+    setPrompt('last blood test')
+    press('Enter')
+    await wait(0)
+    const said = within(screen.getByRole('region', { name: 'Answer' }))
+    expect(said.getByText('9 Oct 2026')).toBeInTheDocument()
+    expect(said.getByText(note)).toBeInTheDocument()
+    expect(said.getByText(/^Showing the newest of/)).toBeInTheDocument()
   })
 
   test('a card answer fetches no page, no lines and no file', async () => {

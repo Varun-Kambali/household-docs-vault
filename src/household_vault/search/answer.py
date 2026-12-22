@@ -8,7 +8,7 @@ depend on the Mac's locale.
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from difflib import SequenceMatcher
@@ -17,7 +17,7 @@ from typing import Any, Literal
 from pydantic import JsonValue
 
 from household_vault.db import DocumentRow, Store, StoredLine
-from household_vault.doctypes import DocType
+from household_vault.doctypes import DATE_FIELD, DocType
 from household_vault.fieldkinds import FieldKind
 from household_vault.people import normalise_name
 from household_vault.periods import part_end
@@ -69,6 +69,7 @@ class Answer:
     page: int
     lines: list[LineRef]
     masked: bool
+    note: str | None = None  # for the newest paper: which one it is, when that needs saying
 
 
 @dataclass(frozen=True)
@@ -433,6 +434,8 @@ def compose(
         return NoAnswer("unknown_person", closest)
     if not rows:
         return NoAnswer("no_documents", [])
+    if query.newest:
+        return _from_the_newest(query, rows, store, today)
     if weak_match(query, rows):
         return NoAnswer("weak_match", closest)
     if (query.people or query.types) and not any(_fits(query, r) for r in rows):
@@ -445,15 +448,22 @@ def compose(
     top = next((r for r in rows if _fits(query, r)), None)
     if top is None:
         return NoAnswer("no_documents", closest)
-    doc = store.document(top.document_id)
+    return _from_field(top, query.field, store, today, closest, query.status is not False)
+
+
+def _from_field(
+    row: Row, asked: str, store: Store, today: date, closest: list[str], status: bool
+) -> Answer | NoAnswer:
+    """The value one paper holds for a field, with the lines that print it."""
+    doc = store.document(row.document_id)
     schema = SCHEMAS.get(doc.doc_type) if doc is not None else None
     if doc is None or schema is None:
         return NoAnswer("no_documents", closest)
-    name = field_for(doc.doc_type, query.field, schema.model_fields)
+    name = field_for(doc.doc_type, asked, schema.model_fields)
     if name is None or doc.fields.get(name) in (None, "", []):
         return NoAnswer("no_field", closest)
     kind = field_kind(schema, name)
-    text = _text_of(doc, name, kind, today, query.status is not False)
+    text = _text_of(doc, name, kind, today, status)
     if text is None:
         return NoAnswer("no_field", closest)
     refs = _supporting(doc, name, kind, store.lines_of(doc.id))
@@ -468,3 +478,28 @@ def compose(
         lines=refs,
         masked=(doc.doc_type, name) in MASKED_FIELDS,
     )
+
+
+def _from_the_newest(
+    query: Query, rows: Sequence[Row], store: Store, today: date
+) -> Answer | NoAnswer:
+    """The answer from the first of `Searcher.newest`'s rows: the field asked for, or the paper's
+    own date. A paper with no date of its own is never the last one."""
+    closest = [r.rel_path for r in rows[:3]]
+    top = rows[0]
+    if top.date is None:
+        return NoAnswer("no_field", closest)
+    own = DATE_FIELD[top.doc_type]
+    if own is None:
+        return NoAnswer("no_field", closest)
+    asked = query.field or own
+    got = _from_field(top, asked, store, today, closest, status=False)
+    if isinstance(got, NoAnswer):
+        return got
+    said = []
+    if got.field != own:
+        said.append(f"From the paper dated {format_date(top.date)}.")
+    same = sum(r.date == top.date for r in rows)
+    if same > 1:
+        said.append(f"{same} papers have this date. This one was filed last.")
+    return replace(got, note=" ".join(said) or None)
