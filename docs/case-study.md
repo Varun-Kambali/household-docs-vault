@@ -216,6 +216,10 @@ Then the code itself was reviewed. Of 35 findings, 30 led to a fix and 5 did not
 - Two people added at the same moment, from two phones, got the same id. A change to the household is now one step from reading the list to saving it.
 - A person could never be removed once one of their papers had been edited in Drive, because that file is never moved. The paper now changes hands and its file stays where it is.
 - A rename that gave up on a paper could not be tried again. Saving the name again does it now, and so does every start.
+- Giving all of someone's papers away while a rename was still moving them left one paper behind, without a word. A finished move now settles only what it was asked to do.
+- The kind filter did nothing on the real server, though its tests passed. The list API reads a kind beside an area as "either", the page meant "both", and my stand-in for the server agreed with the page.
+- Two bills shared to Arca one after the other became two pages of one paper. Each share is its own paper now.
+- The last broadband bill could be an electricity bill that prints "pay by internet banking". A bill now counts as the kind it names first.
 
 **Limits that remain.**
 - A bank card cannot change its kind. It has to go through Undo.
@@ -233,4 +237,5 @@ Documents are read in English only. Files in Drive are not encrypted, so someone
 - **An eval has to read what the person sees.** The first search eval scored a find about an unknown person as declined while the screen showed other members' files. Each eval now reads what the route returns, not an internal flag.
 - **On a 16 GB Mac, memory sets the size of a fine-tune.** At full page size the LoRA run went past the RAM (a 17.6 GiB peak) and slowed to 129 s a step before it stopped. At about 768 image tokens it finished, still slowing as memory filled. Running the whole path at 20 steps first (train, merge, convert, load in Ollama, read a held-out page) showed this before any real training depended on it.
 - **Two phone engines are two products.** WebKit in a private context will not store a Blob in IndexedDB, so a paper held on an iPhone is kept as plain bytes. Only the WebKit runs of the phone tests showed it, so every phone check here runs on Chromium and WebKit.
+- **A stand-in that agrees with the page proves nothing.** The kind filter passed its unit tests and its browser test, because both ran against copies of the server that I had written with the same wrong idea. The rule now has a test on the real route, and the copies follow it.
 - **A review that imagines a year of use finds what unit tests miss.** In the first reminders each document stood alone, and the end-of-milestone review showed last year's policy Expired for ever and ten paid bills as ten Expired rows. A newer paper of the same kind now retires the older one.

@@ -29,9 +29,9 @@ Household and corrections, tested as they are used at home. The list was written
 | 23 | Remove someone named in an answer that is still waiting | `test_an_answer_that_names_a_removed_person_is_asked_again` |  | passed |
 | 24 | Remove the last person | `test_removing_everyone_leaves_home` | to do | passed |
 | 25 | A wrong household password on a rename, again and again | `test_a_wrong_password_changes_nothing_and_is_slowed_down` |  | passed |
-| 26 | "Last electricity bill": one, two of the same date, none, one with no date | `test_the_last_of_a_kind_answers_with_its_date`, `test_two_of_the_same_date_take_the_later_filed_and_say_so`, `test_no_paper_of_the_kind_gives_no_answer`, `test_a_paper_with_no_date_is_never_the_last` |  | passed |
+| 26 | "Last electricity bill": one, two of the same date, none, one with no date | `test_the_last_of_a_kind_answers_with_its_date`, `test_two_of_the_same_date_take_the_later_filed_and_say_so`, `test_no_paper_of_the_kind_gives_no_answer`, `test_a_paper_with_no_date_is_never_the_last`, `test_a_newest_paper_whose_date_was_misread_is_offered_and_not_called_missing` |  | passed |
 | 27 | "Bills from last month", "last year's payslips" | `test_last_month_is_still_a_range` |  | passed |
 | 28 | A list of past papers; a list of renewals | `test_a_list_of_past_papers_is_newest_first_and_renewals_soonest_first` |  | passed |
-| 29 | Share one photo, five photos, a PDF | `share.spec.ts` "a shared photo waits on Add...", "five photos and a PDF in one share..." | to do | passed |
+| 29 | Share one photo, five photos, a PDF, and two photos one after the other | `share.spec.ts` "a shared photo waits on Add...", "five photos and a PDF in one share...", "two photos shared one after the other are two papers" | to do | passed |
 | 30 | Share a file over 25 MB and a video | `share.spec.ts` "a file over the limit is refused by its name..." |  | passed for the large file; Android leaves a video out before Arca sees it (ADR 0039) |
 | 31 | Share while signed out, and with the Mac asleep | `share.spec.ts` "shared while signed out...", "shared with the network gone..." | to do | passed |

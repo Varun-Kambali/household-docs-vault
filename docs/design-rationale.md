@@ -648,7 +648,8 @@ When the Mac keeps a Google calendar, one line above the devices says so.
 - **The old name can be kept with one tap.** After a marriage, old papers still print the old name. The sheet offers "Add Kavita Rao to the other names" as soon as the name changes. As a full-width outlined button it looked like another text box, so it is only as wide as its words.
 - **Removing someone who has papers is not a dead end.** The sheet first asks who gets the papers, shows them going, and only then offers Remove in the danger colour.
 - **Buttons say what is happening.** Save becomes Saving, Remove becomes Removing. A greyed button alone looked broken on a slow connection.
-- **The kind filter appears only when an area has two or more kinds.** A menu with one choice is noise.
+- **The kind filter appears only when an area has two or more kinds.** A menu with one choice is noise. On a phone it scrolls inside one row, like When: wrapped, five kinds took five rows and pushed the first paper off the screen. A chosen kind is always scrolled into view, so a filter that is on is never hidden.
+- **"Not sure which is the newest" instead of "No direct answer".** When a bill is there and only its date could not be read, the person still wants that bill. The heading says what is unsure, and the bill stands first below.
 
 ## Tried and rejected
 
