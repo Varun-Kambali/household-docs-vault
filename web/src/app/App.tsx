@@ -51,7 +51,7 @@ function isTyping(target: EventTarget | null): boolean {
 // as it was while the sign-in screen is up, so signing in brings the same screen back.
 export function App() {
   const session = useSession()
-  if (session.needsSignIn) return <SignIn onSignedIn={() => undefined} />
+  if (session.needsSignIn) return <SignIn ended={session.ended} onSignedIn={() => undefined} />
   return <Shell showDevices={session.kind !== 'unknown'} onTheMac={session.kind === 'mac'} />
 }
 

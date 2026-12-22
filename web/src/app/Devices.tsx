@@ -68,8 +68,8 @@ const LONGEST_WAIT_MS = 2_147_483_647
 function cancelButtonLabel(link: Pick<CalendarLinkOut, 'kind' | 'created_at'>): string {
   const when = formatWhen(link.created_at)
   return link.kind === 'alarm-test'
-    ? `Cancel alarm test link made ${when}`
-    : `Cancel calendar link made ${when}`
+    ? `Cancel link: alarm test, made ${when}`
+    : `Cancel link: calendar, made ${when}`
 }
 
 type Phase = { name: 'loading' } | { name: 'error'; text: string } | { name: 'ready' }
@@ -90,6 +90,8 @@ export function Devices() {
   const [leaving, setLeaving] = useState<DeviceOut | null>(null)
   const [cancellingTarget, setCancellingTarget] = useState<CancelTarget | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  // This device's own sign-out has no dialog to say it failed in, so its row does.
+  const [stillIn, setStillIn] = useState<string | null>(null)
   const [making, setMaking] = useState<'feed' | 'alarm-test' | null>(null)
   const [cancelling, setCancelling] = useState<string | null>(null)
   const [created, setCreated] = useState<CreatedLink | null>(null)
@@ -160,11 +162,16 @@ export function Devices() {
 
   async function endIt(device: DeviceOut): Promise<void> {
     setProblem(null)
-    try {
-      if (device.this_device) {
+    setStillIn(null)
+    if (device.this_device) {
+      try {
         await signOut()
-        return
+      } catch (error) {
+        setStillIn(`Still signed in. ${(error as Error).message}`)
       }
+      return
+    }
+    try {
       await api<void>(`/v1/devices/${encodeURIComponent(device.id)}`, { method: 'DELETE' })
       setDevices((list) => list.filter((d) => d.id !== device.id))
       setLeaving(null)
@@ -397,7 +404,7 @@ export function Devices() {
                                         }
                                       }}
                                     >
-                                      Cancel
+                                      Cancel link
                                     </button>
                                   </li>
                                 )
@@ -458,6 +465,11 @@ export function Devices() {
                                     ` Subscribe within ${createdWindowMinutes} ${createdWindowMinutes === 1 ? 'minute' : 'minutes'}, or make a new link.`}
                                 </p>
                               )}
+                              {isAndroid() && (
+                                <p className="device-link-note">
+                                  ICSx⁵ is the Android app that keeps this calendar up to date.
+                                </p>
+                              )}
                               {isApple() && (
                                 <p className="device-link-note">
                                   In Calendar, tap Subscription Details and turn off Remove Alerts,
@@ -489,6 +501,11 @@ export function Devices() {
                               Make an alarm test link
                             </button>
                           </div>
+                          <p className="device-link-note">
+                            A calendar link puts your reminders in this device&apos;s calendar app.
+                            An alarm test link rings once, soon after you make it, to check that the
+                            alarms work.
+                          </p>
                         </div>
                       )}
                     </div>
@@ -520,6 +537,11 @@ export function Devices() {
                         </button>
                       )}
                     </div>
+                    {device.this_device && stillIn !== null && (
+                      <p className="device-problem" role="alert">
+                        {stillIn}
+                      </p>
+                    )}
                   </>
                 )}
               </li>
@@ -578,7 +600,7 @@ export function Devices() {
                       })
                     }}
                   >
-                    Cancel
+                    Cancel link
                   </button>
                 </li>
               )

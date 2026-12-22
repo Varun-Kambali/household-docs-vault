@@ -61,7 +61,7 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
 - **Choice of two ("What to add"):** one segmented radio group (`--hit-target` tall, `--radius-control` container on `--color-well`, 1 px `--color-border`) for "A paper" and "A card". The chosen half uses `--color-brand-soft`, `--color-brand` text, `--weight-strong` and a check icon. Keyboard focus on the hidden radio draws the focus ring on its label.
 - **Under "A paper":** one `--color-raised` panel (1 px `--color-border`, `--radius-panel`, `--shadow`, rows divided edge to edge by 1 px `--color-border` lines, never a card inside a card) with three row buttons, each at least `calc(var(--hit-target) * 1.5)` tall: a 2.5rem (`--control-height`) square icon well (`--color-brand-soft`, `--radius-control`, icon in `--color-brand`), the title in `--weight-strong`, a muted description (`aria-describedby`), and a chevron at the right.
   - "Take a photo" / "Photograph each page"
-  - "Choose from Photos" / "Pictures you already took"
+  - "Choose from Photos" / "Every page of one paper"
   - "Choose a file" / "PDFs and scans from Files or Drive"
 - **Under "A card":**
   - With the Mac reachable: the same panel with one row: the card icon well, "Upload a card", the muted line "Read on the Mac. Its number and security code are never shown here.", and a chevron; it opens the card upload dialog (`aria-haspopup="dialog"`).

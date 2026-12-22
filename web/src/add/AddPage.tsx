@@ -37,7 +37,14 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
   const [prevReach, setPrevReach] = useState(reach)
   const [holding, setHolding] = useState(false)
   const [unlockOpen, setUnlockOpen] = useState(false)
+  const [sends, setSends] = useState(0)
   const groupName = useId()
+
+  // The paper just sent is the answer to Send. On a short phone, with the Mac away, the reach line
+  // pushes it under the bottom bar, so it is brought into view.
+  useEffect(() => {
+    if (sends > 0) document.querySelector('.paper-row')?.scrollIntoView?.({ block: 'nearest' })
+  }, [sends])
 
   useEffect(() => {
     if (prevReach !== 'ok' && reach === 'ok') {
@@ -100,6 +107,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
     } finally {
       setHolding(false)
       if (heldAny) {
+        setSends((n) => n + 1)
         void sendHeld()
           .then((result) => {
             if (result.sent > 0) {
@@ -153,7 +161,8 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
         <div className="add-card-panel">
           {reach !== 'ok' ? (
             <p className="add-card-away" role="alert">
-              A card needs the Mac. Try again when it is back.
+              <Icon name="clock" />
+              <span>A card needs the Mac. Try again when it is back.</span>
             </p>
           ) : (
             <div className="add-ways">
@@ -227,7 +236,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
                   Choose from Photos
                 </span>
                 <span id={`${groupName}-photos-sub`} className="add-way-sub">
-                  Pictures you already took
+                  Every page of one paper
                 </span>
               </span>
               <span className="add-way-chev" aria-hidden="true">

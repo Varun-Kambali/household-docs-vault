@@ -5,6 +5,7 @@ import { useId, useState, type FormEvent } from 'react'
 
 import { api } from '../api/client.ts'
 import type { CardOut } from '../api/types.ts'
+import { isMacHost } from '../app/macHost.ts'
 import { Dialog } from '../common/Dialog.tsx'
 import { PasswordField } from './PasswordField.tsx'
 
@@ -12,14 +13,16 @@ export function CardUpload({
   open,
   onClose,
   onDone,
+  host = window.location.hostname,
 }: {
   open: boolean
   onClose: () => void
   onDone: () => void
+  host?: string
 }) {
   return (
     <Dialog open={open} title="Upload a card" onClose={onClose}>
-      <CardForm onClose={onClose} onDone={onDone} />
+      <CardForm onClose={onClose} onDone={onDone} onMac={isMacHost(host)} />
     </Dialog>
   )
 }
@@ -57,7 +60,15 @@ function CardFileRow({
   )
 }
 
-function CardForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function CardForm({
+  onClose,
+  onDone,
+  onMac,
+}: {
+  onClose: () => void
+  onDone: () => void
+  onMac: boolean
+}) {
   const [front, setFront] = useState<File | null>(null)
   const [back, setBack] = useState<File | null>(null)
   const [master, setMaster] = useState('')
@@ -68,6 +79,14 @@ function CardForm({ onClose, onDone }: { onClose: () => void; onDone: () => void
   const [round, setRound] = useState(0)
   const frontId = useId()
   const backId = useId()
+
+  // A new choice answers the last complaint, so it does not stay under the new photo.
+  function pick(set: (file: File | null) => void): (file: File | null) => void {
+    return (file) => {
+      set(file)
+      setProblem(null)
+    }
+  }
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault()
@@ -100,20 +119,23 @@ function CardForm({ onClose, onDone }: { onClose: () => void; onDone: () => void
 
   return (
     <form onSubmit={(event) => void submit(event)} className="dialog-form">
-      <p>The photos are read on this Mac. The number and the security code are never shown here.</p>
+      <p>
+        The photos are read on {onMac ? 'this' : 'the'} Mac. The master password opens the secrets
+        file, where the card number and security code are kept. They are never shown here.
+      </p>
       <CardFileRow
         key={`front-${round}`}
         id={frontId}
         label="Front of the card"
         file={front}
-        onPick={setFront}
+        onPick={pick(setFront)}
       />
       <CardFileRow
         key={`back-${round}`}
         id={backId}
         label="Back of the card (optional)"
         file={back}
-        onPick={setBack}
+        onPick={pick(setBack)}
       />
       <PasswordField label="Master password" value={master} onChange={setMaster} />
       {problem !== null && (

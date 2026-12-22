@@ -26,6 +26,7 @@ from household_vault.vaultroot import SECRETS_FILE, VaultGone, VaultPathError, V
 
 Group = Literal["Cards", "Documents"]
 GROUPS: tuple[Group, ...] = ("Cards", "Documents")
+NO_SECRETS_FILE = "There is no secrets file yet. Make it in the Inbox, under Secrets file."
 _OPEN_FAILED = "The secrets file could not be opened. Check the master password."
 
 
@@ -87,7 +88,7 @@ class SecretsStore:
             try:
                 data = vault.read_bytes(SECRETS_FILE)
             except VaultPathError:  # missing, a link, a folder
-                raise SecretsLocked("There is no secrets file yet.") from None
+                raise SecretsLocked(NO_SECRETS_FILE) from None
             return cls(vault, _parse(data, master_password), data)
 
     def master_password(self) -> str:

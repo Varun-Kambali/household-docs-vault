@@ -106,7 +106,7 @@ export function PageStrip({
           <ul>
             {refused.map((item, idx) => (
               <li key={`${item.name}-${idx}`} className="add-refusal">
-                <span className="add-refusal-name">{item.name}</span> {item.reason}
+                <span className="add-refusal-name">{item.name}:</span> {item.reason}
               </li>
             ))}
           </ul>

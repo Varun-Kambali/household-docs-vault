@@ -98,7 +98,7 @@ from household_vault.schemas._coerce import field_kind
 from household_vault.secrets.cards import CardUploadError
 from household_vault.secrets.mask import MaskError
 from household_vault.secrets.reveal import WRONG_MASTER_PASSWORD, read_card_secret
-from household_vault.secrets.store import SecretsLocked
+from household_vault.secrets.store import NO_SECRETS_FILE, SecretsLocked
 from household_vault.vaultroot import SECRETS_FILE, VaultGone, VaultPathError, VaultRoot
 
 log = logging.getLogger(__name__)
@@ -780,7 +780,7 @@ def create_app(
     @app.post("/v1/secrets/unlock", response_model=None)
     def secrets_unlock(body: MasterPasswordIn, request: Request) -> Response | dict[str, str]:
         if not state.vault.exists(SECRETS_FILE):
-            raise SecretsLocked("There is no secrets file yet.")
+            raise SecretsLocked(NO_SECRETS_FILE)
         key = _master_key(request)
         wait = state.throttle.reserve(key)
         if wait > 0:
@@ -797,7 +797,7 @@ def create_app(
         if doc.doc_type is not DocType.card_front or not doc.secret_ref:
             raise HTTPException(404, "That document is not in the vault.")
         if not state.vault.exists(SECRETS_FILE):
-            raise SecretsLocked("There is no secrets file yet.")
+            raise SecretsLocked(NO_SECRETS_FILE)
         device_id = request.state.device_id
         key = _master_key(request)
         wait = state.throttle.reserve(key)
