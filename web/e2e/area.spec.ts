@@ -52,6 +52,8 @@ async function checkFilters(page: Page): Promise<void> {
   await expect(kind).toHaveAttribute('aria-pressed', 'true')
   await expect(page).toHaveURL(/types=/)
   await expect.poll(() => documents.count()).toBeLessThan(before)
+  const chosen = (await kind.textContent())!
+  for (const paper of await documents.all()) await expect(paper).toContainText(chosen)
   await page.goBack()
   await expect(kind).toHaveAttribute('aria-pressed', 'false')
   await expect.poll(() => documents.count()).toBe(before)

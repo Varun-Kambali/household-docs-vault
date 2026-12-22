@@ -69,7 +69,8 @@ const inRange = (r: RowOut, range: QueryIn['range']): boolean =>
     (range.start == null || r.date >= range.start) &&
     (range.end == null || r.date <= range.end))
 
-// The list API as far as the page needs it: the people and the range narrow the rows.
+// The list API as far as the page needs it. As on the server, a kind or an area lets a paper in,
+// so a kind sent beside its area narrows nothing; the people and the range narrow the rows.
 function lists(rows: RowOut[]) {
   return (call: Call): Reply | undefined => {
     if (call.path !== '/v1/search/list') return undefined
@@ -77,7 +78,9 @@ function lists(rows: RowOut[]) {
     const kept = rows.filter(
       (r) =>
         (query.people.length === 0 || query.people.some((id) => r.people.includes(id))) &&
-        (query.types.length === 0 || query.types.includes(r.doc_type as never)) &&
+        ((query.types.length === 0 && query.areas.length === 0) ||
+          query.types.includes(r.doc_type as never) ||
+          query.areas.includes(r.area as never)) &&
         inRange(r, query.range),
     )
     return { body: listOut({ rows: kept, query: listQuery({ areas: query.areas, role: null }) }) }
@@ -812,14 +815,23 @@ describe('the kind of paper', () => {
     expect(screen.queryByText(/^Only:/)).toBeNull()
   })
 
-  test('a kind this area does not hold is said, and Show all clears only that', async () => {
+  test('a kind this area has no paper of is said, and Show all clears only that', async () => {
     const user = userEvent.setup()
-    show('/area/insurance?areas=insurance&types=life_policy,pan')
+    show('/area/insurance?areas=insurance&types=life_policy,home_policy')
     await screen.findByRole('group', { name: 'Kind' })
-    expect(await screen.findByText(/^Only: PAN card\./)).toBeInTheDocument()
+    expect(await screen.findByText(/^Only: Home policy\./)).toBeInTheDocument()
+    expect(names()).toEqual(['Life policy, Acme Life'])
     await user.click(screen.getByRole('link', { name: 'Show all' }))
     await waitFor(() => expect(screen.queryByText(/^Only:/)).toBeNull())
     expect(window.location.search).toBe('?types=life_policy&areas=insurance')
+  })
+
+  test('a kind of another area in the address brings no paper of that area here', async () => {
+    const PAN = row({ document_id: 'doc-p', doc_type: 'pan', area: 'identity', key_fields: {} })
+    const { calls } = show('/area/insurance?areas=insurance&types=pan', { rows: [...ALL, PAN] })
+    await waitFor(() => expect(names()).toHaveLength(3))
+    expect(listCalls(calls)).toHaveLength(1)
+    expect(screen.queryByText(/^Only:/)).toBeNull()
   })
 
   test('without the whole list the kind in the address is said in words', async () => {

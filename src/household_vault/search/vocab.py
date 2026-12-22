@@ -456,8 +456,10 @@ UTILITY_KINDS: dict[str, tuple[str, ...]] = {
     "electricity": ("electricity", "bescom"),
     "water": ("water", "bwssb"),
     "gas": ("gas", "lpg"),
-    "broadband": ("broadband", "internet", "fibre"),
+    "broadband": ("broadband", "internet", "fibre", "fiber"),
 }
+# Of those words, the ones that name who sends the bill: "last BESCOM bill" is not any power bill.
+UTILITY_SENDERS = frozenset({"bescom", "bwssb"})
 
 # Two or three fields a finder row shows under the file name.
 KEY_FIELDS: dict[DocType, tuple[str, ...]] = {

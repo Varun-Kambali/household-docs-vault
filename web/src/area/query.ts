@@ -5,7 +5,7 @@ import type { RowOut } from '../api/types.ts'
 import type { AreaSort } from '../app/route.ts'
 import { typeLabel } from '../common/labels.ts'
 import { maskCards } from '../common/maskCards.ts'
-import { TYPES_BY_AREA } from '../common/typeAreas.ts'
+import { areaOf, TYPES_BY_AREA } from '../common/typeAreas.ts'
 import { EMPTY_LIST, type ListQuery, ROLE_WORDS } from '../search/listQuery.ts'
 import { keyParts } from '../search/rowText.ts'
 
@@ -104,6 +104,21 @@ export function alsoNarrowing(list: ListQuery): string | null {
     ...(role === null ? [] : [`Dates are ${role}`]),
   ]
   return parts.length === 0 ? null : parts.join('. ')
+}
+
+// Whatever the address says, the page lists its own area: a kind of another one is left out.
+export function ofThisArea(list: ListQuery, area: string): ListQuery {
+  return {
+    ...list,
+    areas: [area],
+    types: list.types.filter((type) => (areaOf(type) ?? area) === area),
+  }
+}
+
+// What the page asks the API for. There a kind or an area lets a paper in, so the area beside a
+// chosen kind would let every paper of the area in: the kinds go alone.
+export function toAsk(list: ListQuery): ListQuery {
+  return list.types.length > 0 ? { ...list, areas: [] } : list
 }
 
 // The same list with only Who, When, the area and the kinds the page has a control for left.

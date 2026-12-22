@@ -398,6 +398,12 @@ describe('the fixture API', () => {
       expect(list.rows.every((r) => r.area === area)).toBe(true)
     }
     expect((await ask({ areas: ['vehicle'] })).rows).toHaveLength(0)
+    // An area or a kind lets a paper in, as on the server (test_a_kind_beside_an_area_...).
+    const lives = await ask({ types: ['life_policy'] })
+    expect(lives.rows.map((r) => r.area)).toEqual(['insurance'])
+    expect(lives.sentence.text).toContain('life insurance policy')
+    const both = await ask({ areas: ['insurance'], types: ['life_policy'] })
+    expect(both.rows).toHaveLength(every.rows.filter((r) => r.area === 'insurance').length)
     const mine = await ask({ areas: ['insurance'], people: ['p4'] })
     expect(mine.rows.map((r) => r.owner)).toEqual(['p4'])
     expect(mine.sentence.text).toBe(

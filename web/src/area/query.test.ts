@@ -6,9 +6,11 @@ import { EMPTY_LIST } from '../search/listQuery.ts'
 import {
   alsoNarrowing,
   kindsOf,
+  ofThisArea,
   rangeOf,
   rowTitle,
   sortRows,
+  toAsk,
   whenOf,
   withoutOthers,
 } from './query.ts'
@@ -81,6 +83,25 @@ test('the kinds of an area come once each, in the vault order, and an unknown on
     'mystery',
   ])
   expect(kindsOf([], 'insurance')).toEqual([])
+})
+
+test('the page lists its own area, whatever the address says', () => {
+  const list = { ...EMPTY_LIST, areas: ['rent'], types: ['pan', 'health_policy', 'new_kind'] }
+  expect(ofThisArea(list, 'insurance')).toEqual({
+    ...EMPTY_LIST,
+    areas: ['insurance'],
+    types: ['health_policy', 'new_kind'], // one this app does not know yet is not another area's
+  })
+})
+
+test('a chosen kind is asked for without its area, which would let every other kind in', () => {
+  const area = { ...EMPTY_LIST, areas: ['insurance'], people: ['p1'] }
+  expect(toAsk(area)).toEqual(area)
+  expect(toAsk({ ...area, types: ['health_policy'] })).toEqual({
+    ...area,
+    areas: [],
+    types: ['health_policy'],
+  })
 })
 
 test('taking the rest off keeps Who, When, the area and the kinds the page shows', () => {

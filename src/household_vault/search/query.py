@@ -37,6 +37,7 @@ from household_vault.search.vocab import (
     ROLE_NOUNS,
     TYPE_WORDS,
     UTILITY_KINDS,
+    UTILITY_SENDERS,
     DateRole,
 )
 
@@ -789,10 +790,27 @@ def _not_newest_after(word: str) -> bool:
     )
 
 
+# "Will it last another year" asks how long something holds. These words, or nothing, follow the
+# verb; a paper's own word follows the other "last" ("does my last bill show the units").
+_AFTER_TO_LAST = frozenset({"", "another", "beyond", "past", "till", "until", "through", "for"}) | {
+    "a", "the", "more", "longer", "long", "me", "us", "at", "up", "after", "into"
+}  # fmt: skip
+_OF_A_THING = frozenset({"will", "does", "do", "can", "would", "could", "should"})
+
+
+def _is_to_last(words: list[str], at: int) -> bool:
+    """Whether "last" at this place is the verb. "Can I", "do we" and "will you" ask for a paper."""
+    after = words[at + 1] if at + 1 < len(words) else ""
+    return after in _AFTER_TO_LAST and any(
+        w in _OF_A_THING and words[i + 1] not in ("i", "we", "you")
+        for i, w in enumerate(words[:at])
+    )
+
+
 def _asks_newest(words: list[str], skip: set[int]) -> bool:
     """Whether the prompt asks for the last paper of a kind: "last blood test", "latest", "most
     recent", "when did I last see the dentist". Words in `skip` (inside a place) do not count,
-    and neither does the verb ("how long does the warranty last")."""
+    and neither does the verb ("how long does the warranty last", "will it last till May")."""
     if any(words[i : i + 2] == ["how", "long"] for i in range(len(words))):
         return False
     for i, word in enumerate(words):
@@ -801,6 +819,8 @@ def _asks_newest(words: list[str], skip: set[int]) -> bool:
         before = words[i - 1] if i else ""
         after = words[i + 1] if i + 1 < len(words) else ""
         named = word in ("last", "latest", "newest") and before not in ("second", "third")
+        if word == "last" and _is_to_last(words, i):
+            continue
         if (named and not _not_newest_after(after)) or (
             word in ("recent", "recently") and before == "most"
         ):
@@ -838,11 +858,17 @@ def _left_over(prompt: str, household: Household, skip: set[int]) -> str:
 
 def _newest_words(words: str, types: Sequence[DocType], prompt_words: list[str]) -> str:
     """What the newest paper has to hold: the words left once the types' own words are gone, and
-    for a utility bill the kind the prompt names (each is the same type)."""
+    for a utility bill the kind the prompt names (each is the same type), or its sender. What
+    the person calls it need not be what is printed ("internet bill" on a broadband bill)."""
     left = _without_type_words(words)[0] if types else words
     if DocType.utility_bill in types:
-        named = [k for k, said in UTILITY_KINDS.items() if set(said) & set(prompt_words)]
-        left = " ".join([left, *(k for k in named if k not in left.lower().split())]).strip()
+        said = set(prompt_words)
+        named = sorted(said & UTILITY_SENDERS) or [
+            kind for kind, words in UTILITY_KINDS.items() if said & set(words)
+        ]
+        kind_words = {w for words in UTILITY_KINDS.values() for w in words}
+        if named:
+            left = " ".join([*(w for w in left.split() if w.lower() not in kind_words), *named])
     return left
 
 

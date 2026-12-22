@@ -465,24 +465,29 @@ class Worker:
         self.store.defer(job.id, self.clock() + timedelta(seconds=wait))
 
     def _move_paper(self, job: Job) -> bool:
-        """True when it was put off: the vault folder is away or the paper is busy."""
+        """True when it was put off: the vault folder is away or the paper is busy. The lock is
+        held to the end, so a name or a person asked for meanwhile comes after this move and is
+        not taken for the one that was just done or given up."""
+        with self.filer.lock:
+            return self._move_paper_now(job)
+
+    def _move_paper_now(self, job: Job) -> bool:
         item = self.store.item(job.item_id)
-        with self.filer.lock:  # no name changes while it is found out whether it has to move
-            doc = self.store.document(item.document_id) if item.document_id else None
-            waiting = self.store.move_of(doc.id) if doc is not None else None
-            if doc is None or waiting is None:
-                return False
-            to = waiting[0]
-            try:
-                decision = decision_as_filed(doc, to or doc.owner, self.filer.household)
-            except KeyError:  # removed by an edit of the household file by hand
-                self.store.drop_move(doc.id)
-                return False
-            assert decision.folder is not None
-            here = doc.rel_path.rpartition("/")[0]
-            if decision.owner == doc.owner and folder_key(here) == folder_key(decision.folder):
-                self.store.drop_move(doc.id)
-                return False
+        doc = self.store.document(item.document_id) if item.document_id else None
+        waiting = self.store.move_of(doc.id) if doc is not None else None
+        if doc is None or waiting is None:
+            return False
+        to = waiting[0]
+        try:
+            decision = decision_as_filed(doc, to or doc.owner, self.filer.household)
+        except KeyError:  # removed by an edit of the household file by hand
+            self.store.drop_move(doc.id)
+            return False
+        assert decision.folder is not None
+        here = doc.rel_path.rpartition("/")[0]
+        if decision.owner == doc.owner and folder_key(here) == folder_key(decision.folder):
+            self.store.drop_move(doc.id)
+            return False
         self._current = item.original_name
         self._step = "moving"
         again = "Move their papers again" if to else "Save their name again"

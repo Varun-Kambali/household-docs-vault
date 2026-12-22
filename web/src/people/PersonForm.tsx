@@ -18,6 +18,9 @@ type Done = {
 }
 
 const tidy = (text: string): string => text.trim().split(/\s+/).join(' ')
+// The Mac reads "R K RAO" and "R. K. Rao" as one name.
+const read = (name: string): string =>
+  tidy(name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' '))
 
 export function PersonForm({ person, onDone, onLate }: { person: PersonOut | null } & Done) {
   const edit = usePeopleEdit(person?.id ?? null, onLate)
@@ -39,7 +42,8 @@ export function PersonForm({ person, onDone, onLate }: { person: PersonOut | nul
     .map(tidy)
     .filter((line) => line !== '')
   // Papers already printed with the old name would be asked about, unless it stays a name of theirs.
-  const old = renamed && !aliases.includes(person.name) ? person.name : null
+  const known = [name, ...aliases].map(read)
+  const old = renamed && !known.includes(read(person.name)) ? person.name : null
 
   function keep(oldName: string): void {
     setOthers([...aliases, oldName].join('\n'))
