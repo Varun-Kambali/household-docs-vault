@@ -42,6 +42,7 @@ _ENV_NAMES = {
     "ts_host": "VAULT_TS_HOST",
     "tailscale_cli": "VAULT_TAILSCALE_CLI",
     "push_key_path": "VAULT_PUSH_KEY",
+    "gcal_path": "VAULT_GCAL",
     "push_subject": "VAULT_PUSH_SUBJECT",
     "push_hour": "VAULT_PUSH_HOUR",
     "push_minute": "VAULT_PUSH_MINUTE",
@@ -54,6 +55,7 @@ _PATH_FIELDS = (
     "staging_dir",
     "recordings_dir",
     "push_key_path",
+    "gcal_path",
 )
 # In app mode these come from the app's own folder, never from the environment.
 _APP_IGNORED = (
@@ -65,6 +67,7 @@ _APP_IGNORED = (
     "reader",
     "tailscale_cli",
     "push_key_path",
+    "gcal_path",
 )
 
 
@@ -104,6 +107,8 @@ class Settings(BaseSettings):
     push_subject: str = "mailto:push@arca.invalid"
     push_hour: int = Field(default=8, ge=0, le=23)
     push_minute: int = Field(default=30, ge=0, le=59)
+    # The Google Calendar script's address and secret, written by `vault calendar connect`.
+    gcal_path: Path = Path("./var/gcal.json")
 
     @classmethod
     def settings_customise_sources(
@@ -196,6 +201,7 @@ def load_settings(
             log_dir=folder / "logs",
             staging_dir=folder / "staging",
             push_key_path=folder / "vapid.pem",
+            gcal_path=folder / "gcal.json",
             reader="mac",
         )
 

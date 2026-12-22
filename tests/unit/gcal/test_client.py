@@ -7,7 +7,7 @@ from datetime import date
 import httpx
 import pytest
 
-from household_vault.gcal.client import GcalClient, SendResult
+from household_vault.gcal.client import GcalClient, SendResult, new_http
 from household_vault.gcal.config import GcalConfig
 from household_vault.gcal.events import GcalEvent
 
@@ -35,7 +35,9 @@ class Script:
 
 
 def send(handler: object, events: list[GcalEvent] | None = None) -> SendResult:
-    http = httpx.Client(transport=httpx.MockTransport(handler))  # type: ignore[arg-type]
+    def http() -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(handler))  # type: ignore[arg-type]
+
     return GcalClient(GcalConfig(URL, SECRET), http).send(EVENTS if events is None else events)
 
 
@@ -178,6 +180,6 @@ def test_other_addresses_are_still_logged(caplog):
 
 def test_the_macs_own_client_ignores_proxies_and_follows_nothing(monkeypatch):
     monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:1")
-    http = GcalClient(GcalConfig(URL, SECRET))._http
+    http = new_http()
     assert http.trust_env is False and http.follow_redirects is False
     assert http.timeout.read is not None and http.timeout.read >= 300

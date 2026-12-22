@@ -35,6 +35,7 @@ from household_vault.filing.questions import (
     upload_again_question,
 )
 from household_vault.filing.records import stored_reading
+from household_vault.gcal.sync import GcalSync
 from household_vault.intake.checks import CheckResult, check_file, check_staged
 from household_vault.intake.join import join_photos
 from household_vault.intake.sniff import EXTENSION, FileKind
@@ -175,11 +176,13 @@ class Worker:
         staging: Staging | None = None,
         push_sender: PushSender | None = None,
         ts_host: str | None = None,
+        gcal: GcalSync | None = None,
     ) -> None:
         self.settings = settings
         self.serve_watch = serve_watch
         self.push_sender = push_sender
         self.ts_host = ts_host
+        self.gcal = gcal
         self.vectors = vectors
         self.staging = staging if staging is not None else Staging.from_settings(settings)
         self.vault = vault
@@ -486,6 +489,15 @@ class Worker:
         except Exception as exc:  # the loop stays alive; the type is all that is logged
             log.warning("the push digest failed: %s", type(exc).__name__)
 
+    def tick_gcal(self) -> None:
+        """Keep the Google calendar equal to the reminders, when it is connected (see `gcal`)."""
+        if self.gcal is None:
+            return
+        try:
+            self.gcal.tick()
+        except Exception as exc:  # the loop stays alive; the type is all that is logged
+            log.warning("the Google Calendar check failed: %s", type(exc).__name__)
+
     def run_forever(self, stop: threading.Event) -> None:
         try:
             self.start_up()
@@ -500,6 +512,7 @@ class Worker:
                 log.warning("the worker pass failed: %s", type(exc).__name__)
             self.tick_nightly()
             self.tick_push()
+            self.tick_gcal()
             stop.wait(self.settings.poll_seconds)
 
     # -- progress ------------------------------------------------------------------------------

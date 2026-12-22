@@ -6,7 +6,7 @@ hand and nothing else is.
 """
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 from urllib.parse import urlsplit
@@ -55,12 +55,16 @@ def _hide_script_calls(record: logging.LogRecord) -> bool:
 logging.getLogger("httpx").addFilter(_hide_script_calls)
 
 
+def new_http() -> httpx.Client:
+    return httpx.Client(timeout=_TIMEOUT, trust_env=False, follow_redirects=False)
+
+
 class GcalClient:
-    def __init__(self, config: GcalConfig, client: httpx.Client | None = None) -> None:
+    def __init__(
+        self, config: GcalConfig, make_http: Callable[[], httpx.Client] = new_http
+    ) -> None:
         self._config = config
-        self._http = client or httpx.Client(
-            timeout=_TIMEOUT, trust_env=False, follow_redirects=False
-        )
+        self._make_http = make_http
 
     def send(self, events: Sequence[GcalEvent]) -> SendResult:
         """Make the calendar equal to `events`. "ok" only for a reply whose counts add up."""
@@ -70,7 +74,8 @@ class GcalClient:
             "events": [asdict(e) | {"day": e.day.isoformat()} for e in events],
         }
         try:
-            result = self._exchange(body, len(events))
+            with self._make_http() as http:
+                result = self._exchange(http, body, len(events))
         except (httpx.NetworkError, httpx.TimeoutException):
             result = _problem("no connection")
         except (httpx.HTTPError, httpx.InvalidURL):  # a reply that cannot be read or followed
@@ -87,8 +92,8 @@ class GcalClient:
             log.warning("Google Calendar was not updated: %s", result.problem)
         return result
 
-    def _exchange(self, body: dict[str, Any], sent: int) -> SendResult:
-        first = self._http.post(self._config.url, json=body, follow_redirects=False)
+    def _exchange(self, http: httpx.Client, body: dict[str, Any], sent: int) -> SendResult:
+        first = http.post(self._config.url, json=body, follow_redirects=False)
         if first.status_code not in (302, 303):
             return _problem("unknown")
         location = first.headers.get("location", "")
@@ -97,7 +102,7 @@ class GcalClient:
             return _problem("sign in")
         if host != _REPLY_HOST:
             return _problem("unknown")
-        reply = self._http.get(location, follow_redirects=False)
+        reply = http.get(location, follow_redirects=False)
         if reply.status_code != 200:
             return _problem("unknown")
         try:

@@ -20,6 +20,7 @@ from household_vault.agent import Runner
 from household_vault.config import Settings
 from household_vault.db import Store, connect, migrate
 from household_vault.filing.filer import Filer
+from household_vault.gcal.sync import GcalSync
 from household_vault.intake.papers import PaperIntake
 from household_vault.intake.staging import Staging
 from household_vault.leakscan import install_log_redaction
@@ -81,6 +82,7 @@ class AppState:
     papers: PaperIntake
     clock: Callable[[], datetime]
     push_sender: PushSender
+    gcal: GcalSync
 
 
 def build_app_state(
@@ -138,6 +140,7 @@ def build_app_state(
         # Looked up once, now. The real command runs only for the real reader or a given runner.
         ts_host = tailnet.tailnet_host(tailscale_runner or tailnet.run_tailscale, ts_cli)
     push_sender = PushSender(store, settings.push_key_path, settings.push_subject, clock=now)
+    gcal = GcalSync(store, household, settings.gcal_path, clock=now, link_host=ts_host)
     worker = Worker(
         settings,
         vault,
@@ -152,6 +155,7 @@ def build_app_state(
         staging,
         push_sender=push_sender,
         ts_host=ts_host,
+        gcal=gcal if settings.reader == "mac" else None,  # sample papers never leave the Mac
     )
     actions = Actions(worker, filer, store, activity, household, gate)
     activity.backfill_csv()  # rows a failed CSV write left behind reach the vault log
@@ -181,4 +185,5 @@ def build_app_state(
         papers,
         now,
         push_sender,
+        gcal,
     )
