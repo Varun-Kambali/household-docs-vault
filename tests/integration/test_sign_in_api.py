@@ -124,7 +124,17 @@ def test_a_signed_in_phone_reaches_v1(app):
 
 
 def test_the_mac_session_answer(app):
-    assert mac(app).get("/v1/session").json() == {"kind": "mac", "device": None}
+    assert mac(app).get("/v1/session").json() == {
+        "kind": "mac",
+        "device": None,
+        "password_set": True,
+    }
+
+
+def test_whether_a_password_is_set_is_not_told_before_sign_in(app):
+    r = phone(app).get("/v1/session")
+    assert r.status_code == 401
+    assert "password_set" not in r.json()
 
 
 def test_wrong_password_and_slowed_retries(app, clock):

@@ -162,7 +162,8 @@ test('on the real app: added, renamed and removed', async ({ page }, info) => {
     if (name !== undefined) await sheet.getByLabel('Name', { exact: true }).fill(name)
     await sheet.getByLabel('Household password').fill(HOUSEHOLD_PASSWORD)
     await sheet.getByRole('button', { name: button, exact: true }).click()
-    await expect(sheet).toBeHidden()
+    // The password check is slow on purpose, and slower still while other tests use the machine.
+    await expect(sheet).toBeHidden({ timeout: 15_000 })
   }
   await page.getByRole('button', { name: 'Add someone' }).click()
   await send('Add someone', 'Add', `${first} Rao`)
