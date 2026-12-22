@@ -29,8 +29,9 @@ export function waitForTx(
       settled = true
       resolve()
     }
+    // A request that fails aborts the transaction, and only then does tx.error say why. The error
+    // event comes first, while it is still null: a full phone would not be known as one.
     tx.onabort = () => fail(tx.error)
-    tx.onerror = () => fail(tx.error)
     if (setup !== undefined) {
       try {
         setup(abortAndFail)
