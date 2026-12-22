@@ -765,7 +765,7 @@
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .activity-paper to be visible",
-        "click element .activity-paper .activity-actions button:last-child",
+        "click element .activity-paper:has(.activity-status[data-status=missing]) .activity-actions button:last-child",
         "wait for element .activity-paper .confirm to be visible"
       ]
     },
@@ -773,7 +773,7 @@
       "url": "http://127.0.0.1:4173/__scenario/one?to=%2Finbox&view=phone&screen=inbox-discard",
       "viewport": {
         "width": 375,
-        "height": 812
+        "height": 1600
       },
       "actions": [
         "wait for element #main h1 to be visible",
@@ -786,12 +786,12 @@
       "url": "http://127.0.0.1:4173/__scenario/undone?to=%2Finbox&view=phone&screen=inbox-undone",
       "viewport": {
         "width": 375,
-        "height": 812
+        "height": 1600
       },
       "actions": [
         "wait for element #main h1 to be visible",
         "wait for element .activity-paper to be visible",
-        "click element .activity-paper .activity-actions button:last-child",
+        "click element .activity-paper:has(.activity-status[data-status=missing]) .activity-actions button:last-child",
         "wait for element .activity-paper .confirm to be visible"
       ]
     },
