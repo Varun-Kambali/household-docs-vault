@@ -318,6 +318,7 @@ _ADDED = {
     7: ("calendar_links",),
     8: ("push_subscriptions",),
     9: ("kept_typing",),
+    10: ("retypes", "type_corrections"),
 }
 
 

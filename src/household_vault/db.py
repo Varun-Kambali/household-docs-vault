@@ -24,7 +24,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 ItemState = Literal[
     "queued",
@@ -40,7 +40,10 @@ ItemState = Literal[
     "gone",
     "discarded",
 ]
-JobKind = Literal["process", "refile", "embed", "summary"]
+JobKind = Literal["process", "refile", "embed", "summary", "retype"]
+RetypeState = Literal["reading", "ready", "locked", "failed"]
+# Jobs that are not a paper on its way in: they are left out of the Inbox progress.
+QUIET_JOBS = "('embed', 'summary', 'retype')"
 Origin = Literal["inbox", "upload"]
 
 CARD_MARK = "was_card"  # in an item's overrides: it has been read as a card front
@@ -251,6 +254,26 @@ create table kept_typing (
     primary key (sha256, from_doc)
 );
 """
+# Schema 10: a filed paper read again as another type, waiting to be confirmed, and the types
+# that were corrected.
+_SCHEMA_10 = """
+create table retypes (
+    document_id text primary key references documents(id) on delete cascade,
+    sha256 text not null,
+    doc_type text not null,
+    state text not null,
+    reading text,
+    problem text,
+    asked_at text not null
+);
+create table type_corrections (
+    id integer primary key autoincrement,
+    item_id integer not null references items (id),
+    was text not null,
+    now text not null,
+    at text not null
+);
+"""
 log = logging.getLogger(__name__)
 
 
@@ -286,6 +309,7 @@ def migrate(conn: sqlite3.Connection) -> int:
                 + _SCHEMA_7
                 + _SCHEMA_8
                 + _SCHEMA_9
+                + _SCHEMA_10
                 + version_row
                 + "commit;"
             )
@@ -320,6 +344,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 8:
         _upgrade_8_to_9(conn)
         version = 9
+    if version == 9:
+        _upgrade_9_to_10(conn)
+        version = 10
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     return version
@@ -408,6 +435,16 @@ def _upgrade_8_to_9(conn: sqlite3.Connection) -> None:
         conn.execute("update meta set value = '9' where key = 'schema_version'")
 
 
+def _upgrade_9_to_10(conn: sqlite3.Connection) -> None:
+    """Add the retypes and type_corrections tables, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_10.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '10' where key = 'schema_version'")
+
+
 class StateChanged(Exception):
     """An item was not in any of the states the caller expected, so nothing was changed."""
 
@@ -486,6 +523,19 @@ class CustomReminder:
     due: date
     title: str
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class Retype:
+    """A filed paper that is being read again as another type, or was and waits to be confirmed."""
+
+    document_id: str
+    sha256: str
+    doc_type: DocType
+    state: RetypeState
+    reading: dict[str, Any] | None
+    problem: str | None
+    asked_at: datetime
 
 
 @dataclass(frozen=True)
@@ -960,6 +1010,78 @@ class Store:
                 (len(doc_id) + 1, f"{doc_id}:"),
             )
         self.vectors_epoch += 1
+
+    # -- changing the type of a filed paper ----------------------------------------------------
+
+    @_locked
+    def retype(self, doc_id: str) -> Retype | None:
+        r = self.conn.execute("select * from retypes where document_id = ?", (doc_id,)).fetchone()
+        if r is None:
+            return None
+        return Retype(
+            r["document_id"],
+            r["sha256"],
+            DocType(r["doc_type"]),
+            r["state"],
+            None if r["reading"] is None else json.loads(r["reading"]),
+            r["problem"],
+            datetime.fromisoformat(r["asked_at"]),
+        )
+
+    @_locked
+    def start_retype(self, doc: DocumentRow, doc_type: DocType, state: RetypeState) -> None:
+        """Begin again, whatever an earlier choice left. The worker reads one that is `reading`."""
+        with self.transaction():
+            self.conn.execute(
+                "insert or replace into retypes values (?, ?, ?, ?, null, null, ?)",
+                (doc.id, doc.sha256, doc_type.value, state, self._clock().isoformat()),
+            )
+            if state == "reading":
+                self.enqueue(doc.item_id, "retype")
+
+    @_locked
+    def end_retype(
+        self,
+        asked: Retype,
+        state: RetypeState,
+        reading: dict[str, Any] | None = None,
+        problem: str | None = None,
+    ) -> None:
+        """What came of a reading; nothing when another type was chosen since."""
+        self.conn.execute(
+            "update retypes set state = ?, reading = ?, problem = ?"
+            " where document_id = ? and doc_type = ? and sha256 = ? and state = 'reading'",
+            (
+                state,
+                None if reading is None else _dump(reading),
+                problem,
+                asked.document_id,
+                asked.doc_type.value,
+                asked.sha256,
+            ),
+        )
+
+    @_locked
+    def drop_retype(self, doc_id: str) -> None:
+        self.conn.execute("delete from retypes where document_id = ?", (doc_id,))
+
+    @_locked
+    def jobs_ahead(self, item_id: int, kind: JobKind) -> int:
+        """How many readings are queued or running before this item's latest job of a kind."""
+        row = self.conn.execute(
+            "select count(*) from jobs where state in ('queued', 'running')"
+            " and kind not in ('embed', 'summary') and item_id != ? and id <"
+            " (select max(id) from jobs where item_id = ? and kind = ?)",
+            (item_id, item_id, kind),
+        ).fetchone()
+        return int(row[0])
+
+    @_locked
+    def add_type_correction(self, item_id: int, was: DocType, now: DocType) -> None:
+        self.conn.execute(
+            "insert into type_corrections (item_id, was, now, at) values (?, ?, ?, ?)",
+            (item_id, was.value, now.value, self._clock().isoformat()),
+        )
 
     # -- notes, reminders and settings ---------------------------------------------------------
 

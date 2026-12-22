@@ -569,6 +569,10 @@ class Filer:
         records.write_record(self.vault, record)
         row, people, pages = record_rows(record)
         with self.store.transaction():
+            before = self.store.document(record.id)
+            if before is not None and before.doc_type is not record.doc_type:
+                self.store.add_type_correction(item.id, before.doc_type, record.doc_type)
+                self.store.drop_retype(record.id)
             KeywordIndex(self.store).remove(record.id)
             self.store.replace_document(row, people, pages if pending["new_pages"] else None)
             KeywordIndex(self.store).add(record.id)

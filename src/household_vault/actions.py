@@ -8,7 +8,6 @@ back to the queue through `Store.requeue`; the worker's job files it or asks the
 from __future__ import annotations
 
 import logging
-import re
 import threading
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -23,14 +22,11 @@ from household_vault.filing.cardness import shares_card_photo
 from household_vault.filing.filer import BUSY, Filer, UndoError
 from household_vault.filing.names import DEFAULT_NAME, scrub_identifiers
 from household_vault.filing.questions import AnswerKind
+from household_vault.filing.typed_value import ValueRefused, typed_value
 from household_vault.intake.checks import staged_label
 from household_vault.people import Household
-from household_vault.reading.pipeline import CARD_FIELD_TYPES, scrub_card_fields
 from household_vault.reading.render import DamagedFileError, LockedPdfError, page_count
 from household_vault.reasons import Reason
-from household_vault.schemas import SCHEMAS
-from household_vault.schemas._coerce import field_kind, secret_fields
-from household_vault.schemas.parse import parse_fields
 from household_vault.secrets.gate import SecretsGate
 from household_vault.secrets.store import SecretsLocked
 from household_vault.vaultroot import VaultGone, VaultPathError
@@ -177,27 +173,12 @@ class Actions:
         return doc_type
 
     def _field(self, item: Item, field: str | None, value: str) -> tuple[str, JsonValue]:
-        doc_type = item_doc_type(item)
-        schema = SCHEMAS.get(doc_type) if doc_type else None
-        if schema is None or field is None or field not in schema.model_fields:
-            raise AnswerError("That is not a field of this document")
-        if field in secret_fields(schema):
-            raise AnswerError("Card numbers are added from a photo, not typed")
-        assert doc_type is not None  # a schema was found for it
-        card_area = doc_type in CARD_FIELD_TYPES
-        if card_area and field == "last4" and not re.fullmatch(r"\d{4}", value.strip()):
-            raise AnswerError("Type only the last four digits of the card")
-        raw: Any = value
-        if field_kind(schema, field) == "list":
-            raw = [part.strip() for part in value.split(",") if part.strip()]
-        parsed = parse_fields(schema, {field: raw}, mode=self.worker.settings.mode)
-        dumped = parsed.model.model_dump(mode="json")[field]
-        if card_area:  # a typed answer is scrubbed like a read one: no card number, anywhere
-            dumped = scrub_card_fields({field: dumped}, None, doc_type)[field]
-        if field in parsed.issues or dumped in (None, "", []):
-            label = field.replace("_", " ")
-            raise AnswerError(f"That is not something I can use for the {label}")
-        return field, dumped
+        try:
+            parsed = typed_value(item_doc_type(item), field, value, self.worker.settings.mode)
+        except ValueRefused as exc:
+            raise AnswerError(str(exc)) from None
+        assert field is not None  # refused above
+        return field, parsed
 
     def _requeue(
         self, item: Item, overrides: dict[str, Any], kind: Any, step: Step, what: str

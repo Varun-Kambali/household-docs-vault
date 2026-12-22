@@ -29,6 +29,7 @@ from household_vault.push.send import PushSender
 from household_vault.reading import heic
 from household_vault.reading.engines import Engines, make_engines
 from household_vault.reading.ollama import OllamaClient
+from household_vault.retype import Retypes
 from household_vault.reveal import MacRevealer, Revealer
 from household_vault.search.index import KeywordIndex
 from household_vault.search.query import OllamaPromptReader, PromptReader
@@ -83,6 +84,7 @@ class AppState:
     clock: Callable[[], datetime]
     push_sender: PushSender
     gcal: GcalSync
+    retypes: Retypes
 
 
 def build_app_state(
@@ -186,4 +188,5 @@ def build_app_state(
         now,
         push_sender,
         gcal,
+        Retypes(worker, filer, store, household),
     )
