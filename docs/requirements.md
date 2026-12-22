@@ -44,7 +44,7 @@ One household. I keep the papers for my family, and family members appear as peo
 - [x] Retrieval combines filters on extracted fields, keyword search over page text and vector search over page text.
 - [x] When the evidence is weak the app says "No direct answer" and shows the closest files.
 - [x] Secrets are never searched by content; a card's record can be found, and its secrets need the master password.
-- [x] ID numbers are shown masked (last 4 digits) until tapped.
+- [x] ID numbers are shown masked (last 4 characters) until tapped: Aadhaar, PAN, passport, voter ID, driving licence, and birth and marriage certificates.
 - [x] Search scores are committed: `evals/results/2026-11-28_search_test_93a99db.json`, from one run on the test split (ADR 0021).
 
 ### M4 Everyday views and phone

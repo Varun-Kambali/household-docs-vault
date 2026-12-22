@@ -500,9 +500,19 @@ KEY_FIELDS: dict[DocType, tuple[str, ...]] = {
     _D.other: ("patient", "doctor"),
 }
 
-# ID numbers a finder row shows as the last four digits until the owner taps them.
+# ID numbers a finder row shows as the last four characters until the owner taps them. The
+# numbers on birth and marriage certificates are hidden the same way.
 MASKED_FIELDS: frozenset[tuple[DocType, str]] = frozenset(
-    (t, "number") for t in (_D.aadhaar, _D.pan, _D.passport, _D.voter_id, _D.driving_licence)
+    (t, "number")
+    for t in (
+        _D.aadhaar,
+        _D.pan,
+        _D.passport,
+        _D.voter_id,
+        _D.driving_licence,
+        _D.birth_certificate,
+        _D.marriage_certificate,
+    )
 )
 
 
