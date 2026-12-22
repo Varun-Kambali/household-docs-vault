@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { isAndroid, isApple, modKey } from './platform.ts'
+import { isAndroid, isApple, isIOS, modKey } from './platform.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -8,11 +8,13 @@ function stubNav(values: {
   userAgentData?: { platform?: string }
   platform?: string
   userAgent?: string
+  maxTouchPoints?: number
 }) {
   vi.stubGlobal('navigator', {
     userAgentData: values.userAgentData,
     platform: values.platform ?? '',
     userAgent: values.userAgent ?? '',
+    maxTouchPoints: values.maxTouchPoints ?? 0,
   })
 }
 
@@ -66,5 +68,42 @@ describe('platform helpers', () => {
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X)',
     })
     expect(isAndroid()).toBe(false)
+  })
+
+  test('isIOS detects iPhone and iPad, including iPadOS MacIntel with touch points, but not Mac', () => {
+    stubNav({ platform: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)' })
+    expect(isIOS()).toBe(true)
+
+    stubNav({ platform: 'iPad', userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_0)' })
+    expect(isIOS()).toBe(true)
+
+    stubNav({
+      platform: 'MacIntel',
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+      maxTouchPoints: 5,
+    })
+    expect(isIOS()).toBe(true)
+
+    stubNav({
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
+    })
+    expect(isIOS()).toBe(true)
+
+    stubNav({
+      platform: 'MacIntel',
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)',
+      maxTouchPoints: 0,
+    })
+    expect(isIOS()).toBe(false)
+
+    stubNav({
+      userAgentData: { platform: 'Android' },
+      platform: 'Linux armv8l',
+      userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9)',
+    })
+    expect(isIOS()).toBe(false)
+
+    stubNav({ userAgentData: { platform: 'Windows' }, userAgent: 'Mozilla/5.0 (Windows NT 10.0)' })
+    expect(isIOS()).toBe(false)
   })
 })

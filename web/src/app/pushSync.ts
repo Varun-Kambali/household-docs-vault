@@ -1,18 +1,32 @@
 // Push subscription helpers and on-load sync (Task 80).
-import { api } from '../api/client.ts'
+import { ApiError, SignInNeeded, api } from '../api/client.ts'
+import { STOPPED_STATUSES } from '../swPolicy.ts'
 
-export function isInstalledAndSupported(): boolean {
+export function isInstalled(): boolean {
   if (typeof window === 'undefined') return false
-  const standalone =
+  return (
     (window.matchMedia?.('(display-mode: standalone)')?.matches ?? false) ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true
-  return standalone && 'serviceWorker' in navigator && 'PushManager' in window
+  )
+}
+
+export function isPushSupported(): boolean {
+  if (typeof window === 'undefined') return false
+  return 'serviceWorker' in navigator && 'PushManager' in window
+}
+
+export function isInstalledAndSupported(): boolean {
+  return isInstalled() && isPushSupported()
 }
 
 // How long a call to the phone's push service may take. One that never answers (the iOS
 // Simulator's push service never does; a phone cut off from Apple's or Google's push service
 // might not either) must not leave the switch hidden or its button busy for ever.
 export const PUSH_CALL_TIMEOUT_MS = 10_000
+
+// On a fresh Chrome, the first pushManager.subscribe() took 6 to 31 seconds while the browser
+// first registered with Google's push service.
+export const PUSH_SUBSCRIBE_TIMEOUT_MS = 60_000
 
 export function withinTime<T>(call: Promise<T>, ms: number = PUSH_CALL_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -91,8 +105,24 @@ export async function syncPush(): Promise<'on' | 'off' | 'denied'> {
           method: 'PUT',
           body: JSON.stringify(body),
         })
-      } catch {
-        // Ignore PUT errors on load: the Mac may be away.
+      } catch (error) {
+        if (error instanceof SignInNeeded) return 'off'
+        // Ignore only an unreachable or stopped Mac on load.
+        if (
+          error instanceof ApiError &&
+          (error.status === 0 || STOPPED_STATUSES.has(error.status))
+        ) {
+          return 'on'
+        }
+        // A refusal will not change, so start afresh. A failure of the moment (429, 500) keeps the
+        // subscription, and the next open sends it again.
+        const refused =
+          error instanceof ApiError &&
+          error.status >= 400 &&
+          error.status < 500 &&
+          error.status !== 429
+        if (refused) await withinTime(sub.unsubscribe()).catch(() => undefined)
+        return 'off'
       }
       return 'on'
     }

@@ -19,6 +19,15 @@ export function isAndroid(): boolean {
   return /Android/i.test(nav.userAgentData?.platform || nav.userAgent)
 }
 
+// iPhone or iPad, not a Mac. iPadOS 13+ reports MacIntel, so tell it apart by touch points.
+export function isIOS(): boolean {
+  const nav = navigator as NavigatorWithUAData
+  const platform = nav.userAgentData?.platform || nav.platform
+  if (/iPhone|iPad/i.test(platform)) return true
+  if (platform === 'MacIntel' && nav.maxTouchPoints > 1) return true
+  return /iPhone|iPad/i.test(nav.userAgent)
+}
+
 export function modKey(): '⌘' | 'Ctrl' {
   return isApple() ? '⌘' : 'Ctrl'
 }

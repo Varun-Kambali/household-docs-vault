@@ -1,12 +1,16 @@
 // Opt-in switch for daily Web Push reminders on an installed phone (Task 80).
-// Rendered only on a phone (the Mac's own address is refused by the server with 409), when the app
-// runs installed and PushManager and a service worker are available.
+// Hidden on the Mac's own address (the server refuses it with 409). On a phone browser that is not
+// installed, or an installed browser without push support, it shows a short note with no button.
 import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../api/client.ts'
+import { isAndroid, isIOS } from '../common/platform.ts'
 import { isMacHost } from './macHost.ts'
 import {
+  PUSH_SUBSCRIBE_TIMEOUT_MS,
+  isInstalled,
   isInstalledAndSupported,
+  isPushSupported,
   subscriptionBody,
   syncPush,
   urlBase64ToBytes,
@@ -50,7 +54,28 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
     else if (phase === 'denied') deniedNoteRef.current?.focus()
   }, [phase])
 
-  if (!supported || phase === 'loading') return null
+  if (isMacHost(host)) return null
+  if (!isInstalled()) {
+    const hint = isAndroid()
+      ? 'To get reminders on this phone, open Arca in Chrome, tap the menu, then Add to Home screen, then Install.'
+      : isIOS()
+        ? 'To get reminders on this phone, tap Share in Safari, then Add to Home Screen.'
+        : null
+    if (hint === null) return null
+    return (
+      <div className="reminders-switch">
+        <p className="reminders-switch-note">{hint}</p>
+      </div>
+    )
+  }
+  if (!isPushSupported()) {
+    return (
+      <div className="reminders-switch">
+        <p className="reminders-switch-note">This browser cannot receive reminders.</p>
+      </div>
+    )
+  }
+  if (phase === 'loading') return null
 
   async function turnOn(): Promise<void> {
     if (busy || typeof Notification === 'undefined') return
@@ -77,6 +102,7 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToBytes(key),
         }),
+        PUSH_SUBSCRIBE_TIMEOUT_MS,
       )
       await api<void>('/v1/push/subscription', {
         method: 'PUT',
@@ -155,7 +181,11 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
           >
             Turn on reminders
           </button>
-          {phase === 'off' ? (
+          {busy ? (
+            <output className="reminders-switch-note">
+              Turning on reminders. The first time can take up to a minute.
+            </output>
+          ) : phase === 'off' ? (
             <output className="reminders-switch-note">
               One note a day when something is due soon. It never says what.
             </output>
