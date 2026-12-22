@@ -176,7 +176,7 @@ export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
       {phase === 'idle' && (
         <p className="hint">Ask in a few words. Name a person, a kind of document or a date.</p>
       )}
-      {state.fullError !== null && (
+      {state.fullError !== null && state.fullError !== state.error && (
         <p className="region-error" role="alert">
           {state.fullError}
         </p>
@@ -187,6 +187,7 @@ export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
           key={`${answer.document_id}-${answer.field}-${answer.text}`}
           answer={answer}
           row={rowOf(answer.document_id)}
+          owners={(rowOf(answer.document_id)?.people ?? []).flatMap((id) => people.get(id) ?? [])}
           reading={reading}
           onReveal={(row) => reveal(row.document_id, row.drive_path)}
         />

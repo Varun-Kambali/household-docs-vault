@@ -56,10 +56,18 @@ export function PageStrip({
   onSend: () => void
 }) {
   const entries = papers.flatMap((paper) => paper.entries)
+  const trayRef = useRef<HTMLDivElement>(null)
+  const count = entries.length
+
+  // Each new page brings the tray, and Send at its foot, up from behind the bottom bar.
+  useEffect(() => {
+    if (count > 0) trayRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [count])
+
   return (
     <>
       {entries.length > 0 && (
-        <div className="add-tray">
+        <div className="add-tray" ref={trayRef}>
           <ul className="add-thumbs" aria-label="Chosen pages">
             {entries.map((entry) => {
               const isPdf = fileKindOf(entry.file) === 'pdf'
@@ -106,7 +114,7 @@ export function PageStrip({
           <ul>
             {refused.map((item, idx) => (
               <li key={`${item.name}-${idx}`} className="add-refusal">
-                <span className="add-refusal-name">{item.name}</span> {item.reason}
+                <span className="add-refusal-name">{item.name}:</span> {item.reason}
               </li>
             ))}
           </ul>

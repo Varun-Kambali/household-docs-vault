@@ -5,8 +5,9 @@ function words(progress: ProgressOut): string {
   const { total_in_batch: total, done_in_batch: done, current } = progress
   if (current !== null) return `Reading ${Math.min(done + 1, total)} of ${total}`
   const asked = progress.asked_in_batch
+  const papers = total === 1 ? 'paper' : 'papers'
   const needs = asked === 0 ? '' : `. ${asked} ${asked === 1 ? 'needs' : 'need'} a look.`
-  return `Read ${done} of ${total}${needs}`
+  return `Read ${done} of ${total} ${papers}${needs}`
 }
 
 export function Progress({ progress }: { progress: ProgressOut | null }) {

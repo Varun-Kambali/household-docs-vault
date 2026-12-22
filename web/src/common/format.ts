@@ -57,9 +57,22 @@ export function formatPercent(value: unknown): string {
   return `${match[1] ?? '0'}${fraction === '' ? '' : `.${fraction}`}%`
 }
 
+// One entry of a list field: a warranty part with its years, or any other entry's values in a row.
+function entryWords(entry: object): string {
+  const { part, years } = entry as { part?: unknown; years?: unknown }
+  if (typeof part === 'string' && years !== undefined) {
+    if (years === null) return part
+    return `${part}: ${String(years)} ${Number(years) === 1 ? 'year' : 'years'}`
+  }
+  return Object.values(entry)
+    .filter((value) => value !== null && value !== undefined)
+    .map(String)
+    .join(' ')
+}
+
 export function formatField(kind: string | undefined, value: unknown): string {
   if (Array.isArray(value)) return value.map((item) => formatField(kind, item)).join(', ')
-  if (value !== null && typeof value === 'object') return JSON.stringify(value)
+  if (value !== null && typeof value === 'object') return entryWords(value)
   if (kind === 'amount') return formatAmount(value)
   if (kind === 'percent') return formatPercent(value)
   if (kind === 'date') return formatDate(value)

@@ -182,6 +182,7 @@ function Editor({ documentId }: { documentId: string }) {
           </div>
         )
       })}
+      <p className="hint">Each box saves by itself when you leave it.</p>
       <output className="notes-saved">{flash ? 'Saved' : ''}</output>
     </fieldset>
   )

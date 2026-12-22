@@ -90,6 +90,35 @@ describe('CardUpload', () => {
     expect(calls).toHaveLength(0)
   })
 
+  test('choosing a photo clears the last complaint (tester finding blind-8)', async () => {
+    stubApi(() => undefined)
+    const user = userEvent.setup()
+    show()
+    await user.click(screen.getByRole('button', { name: 'Upload the card' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose the front of the card.')
+    await user.upload(screen.getByLabelText('Front of the card'), photo('front.jpg'))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('says what the master password is for, and names the Mac from where it is read (ctx-7)', () => {
+    stubApi(() => undefined)
+    const opens = /The master password opens the secrets file/
+    const { unmount } = render(
+      <CardUpload open onClose={vi.fn<() => void>()} onDone={vi.fn<() => void>()} />,
+    )
+    expect(screen.getByText(opens)).toHaveTextContent('The photos are read on this Mac.')
+    unmount()
+    render(
+      <CardUpload
+        open
+        onClose={vi.fn<() => void>()}
+        onDone={vi.fn<() => void>()}
+        host="arca.example.ts.net"
+      />,
+    )
+    expect(screen.getByText(opens)).toHaveTextContent('The photos are read on the Mac.')
+  })
+
   test('each file choice in the card dialog is a button that opens its input', async () => {
     const user = userEvent.setup()
     show()

@@ -587,6 +587,19 @@ The installed app's icons were early placeholders: a green square with a cream d
 - **The favicon stays simple.** At 16 px the pips and fold turn into noise, so the browser tab keeps the door and dial only.
 - **How I checked it:** vibe-check scan PASS (no blockers, no tells; the glass lines are the ones justified above). No screen changed, so the look step was the icons themselves: all four on a light and a dark background next to the sign-in mark, and the iPhone icon under an iOS-like rounded square and the maskable icon under a circle, a rounded square and a teardrop. No pip or pointer is clipped under any of them.
 
+### What the testers changed (M4b)
+
+Two testers used the app on both phones, one of them told only why it exists, and two more judged the recordings. All 68 points and what I did with each are in `docs/testing/m4b-findings.md`. The design choices behind the fixes:
+
+- **The answer and its paper stay together.** Four menus used to sit between "8 Sep 2035" and the page that proves it. The line under an answer now names the field, the paper and the person, then comes the page, and the sentence that adjusts the search goes last. The proof is worth more than the controls.
+- **The app says whose fault a silence is.** On a phone every failed read blamed the vault. Now one line at the top says the Mac is asleep, and what failed is read again when it is back.
+- **A row says what it asks.** At 360 px a ticket's question was cut before its title was. Both may now take a second line, because a cut question is a question nobody can answer.
+- **Who wraps, When and Sort scroll.** A date range cut at the edge invites a swipe. A person off the edge looks like a person who is not there.
+- **Two letters when two people share one.** Kavita and Kiran were both K, told apart by colour alone. They are now Ka and Ki, and everyone else keeps one letter.
+- **Actions look like buttons.** Undo, Remove and Add a reminder were underlined words. An underline now means a place to go.
+- **The tray shows every page.** Thumbnails wrap, each with its remove button, and the tray moves up so Send stays above the bottom bar.
+- **How I checked it:** vibe-check scan PASS, with no blockers and no tells (the glass lines are the ones justified above). I walked the changed screens on a Galaxy S24 and an iPhone 15 size, light and dark, and on the Mac at 1440 px with reduced motion: no sideways scroll anywhere. On the Mac, keyboard only, all 52 stops I tabbed through on the Inbox and in Reminder times show a focus ring, and Escape closes the dialog and returns to Change. Slow, empty and failed states are covered by the tests named in the findings list.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**

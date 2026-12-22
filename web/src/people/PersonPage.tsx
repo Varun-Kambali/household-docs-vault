@@ -9,6 +9,7 @@ import { AREAS } from '../app/areas.ts'
 import { Icon } from '../app/icons.tsx'
 import { Region } from '../app/Region.tsx'
 import { navigate } from '../app/location.ts'
+import { isMacHost } from '../app/macHost.ts'
 import { hrefFor } from '../app/route.ts'
 import { Face } from '../common/Person.tsx'
 import { HOME_ID, marksOf } from '../common/personColour.ts'
@@ -189,7 +190,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
               Checklist
             </button>
           )}
-          {summary?.pdf_exists === true && (
+          {summary?.pdf_exists === true && isMacHost(window.location.hostname) && (
             <button
               type="button"
               className="b s"

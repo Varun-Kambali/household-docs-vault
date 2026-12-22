@@ -94,7 +94,29 @@ describe('useSession', () => {
     await act(() => result.current.signOut())
     expect(calls.some((c) => c.method === 'DELETE' && c.path === '/v1/session')).toBe(true)
     expect(result.current.needsSignIn).toBe(true)
+    expect(result.current.ended).toBe(false)
     expect(result.current.device).toBeNull()
+  })
+
+  test('a session that ends by itself is told apart from signing out (agy-blind-4)', async () => {
+    let over = false
+    stubApi((call) => {
+      if (call.method === 'DELETE') return { status: 204 }
+      if (over) return SIGN_IN
+      return call.path === '/v1/session' ? { body: { kind: 'tailnet', device: PHONE } } : undefined
+    })
+    const { result } = renderHook(() => useSession())
+    await waitFor(() => expect(result.current.kind).toBe('tailnet'))
+    over = true
+    await act(() => api('/v1/people').catch(() => undefined))
+    expect(result.current).toMatchObject({ needsSignIn: true, ended: true })
+  })
+
+  test('a phone that was never signed in, or signed out itself, did not have its session end', async () => {
+    stubApi((call) => (call.path === '/v1/session' ? SIGN_IN : undefined))
+    const { result } = renderHook(() => useSession())
+    await waitFor(() => expect(result.current.needsSignIn).toBe(true))
+    expect(result.current.ended).toBe(false)
   })
 
   test('a registered check can stop a sign-out, and stops asking once it is removed', async () => {

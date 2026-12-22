@@ -130,7 +130,7 @@ test('Signed-in devices (/devices): no text under 12 px and no sideways scroll',
   await signedInWithTwoDevices(page)
   await page.goto('/devices')
   await expect(page.getByRole('heading', { level: 1, name: 'Signed-in devices' })).toBeVisible()
-  await expect(page.getByText('This device')).toBeVisible()
+  await expect(page.getByText('This device', { exact: true })).toBeVisible()
   await waitForPageReady(page)
   await expectHealthyScreen(page, '/devices')
 })

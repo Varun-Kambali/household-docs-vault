@@ -15,7 +15,14 @@ import { signIn } from './useSession.ts'
 // The value the password manager files the household password under.
 const HOUSEHOLD_NAME = 'Arca household'
 
-export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
+export function SignIn({
+  onSignedIn,
+  ended = false,
+}: {
+  onSignedIn: () => void
+  // The session stopped by itself, so the screen says why it is here.
+  ended?: boolean
+}) {
   usePageTitle('Sign in')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -66,6 +73,9 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
           <span className="wordmark">Arca</span>
         </div>
         <h1>Sign in</h1>
+        {ended && (
+          <p className="signin-ended">Your sign-in ended. Sign in to carry on where you were.</p>
+        )}
         {/* For the browser's password manager only: one fixed, non-secret name, so the shared
             household password is saved and filled. Out of the tab order and the accessibility
             tree, and never sent: only the password goes to the API. */}

@@ -377,7 +377,9 @@ def test_missing_secrets_file_and_missing_keepass_entry(app, state):
         "/v1/documents/card-ghost/secret", json={"master_password": MASTER_PASSWORD}
     )
     assert no_file.status_code == 423
-    assert no_file.json() == {"detail": "There is no secrets file yet."}
+    assert no_file.json() == {
+        "detail": "There is no secrets file yet. Make it in the Inbox, under Secrets file."
+    }
 
     # Once Secrets.kdbx exists, two wrong tries then a right password hitting a missing entry
     # returns 404 and clears the throttle count (M2 + M3).

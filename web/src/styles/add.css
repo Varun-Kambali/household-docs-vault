@@ -64,6 +64,9 @@
 }
 
 .add-page .add-card-away {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   margin: 0;
   padding: var(--space-3) var(--space-4);
   background: var(--color-answer-soft);
@@ -178,6 +181,24 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
+}
+
+/* Two pages or more: the pages take the width and wrap, so each one shows whole with its remove
+ * button, and the count and Send go under them. */
+@media (max-width: 47.5rem) {
+  .add-page .add-tray:has(.add-thumb + .add-thumb) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .add-page .add-tray:has(.add-thumb + .add-thumb) .add-thumbs {
+    flex-wrap: wrap;
+  }
+
+  .add-page .add-tray:has(.add-thumb + .add-thumb) .add-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
 }
 
 .add-page .add-thumbs {
@@ -388,4 +409,17 @@
 
 .add-page .paper-action {
   flex: none;
+}
+
+/* On a phone the status always takes its own line, so a short name and a long one line up. */
+@media (max-width: 47.5rem) {
+  .add-page .paper-info {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+
+  .add-page .paper-reason {
+    flex: none;
+  }
 }

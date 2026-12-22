@@ -18,9 +18,16 @@ import type { DeviceOut, SessionStatusOut } from '../api/types.ts'
 
 export type SessionKind = 'mac' | 'tailnet' | 'unknown'
 
-type State = { kind: SessionKind; device: DeviceOut | null; needsSignIn: boolean }
+// `ended` is a session that stopped by itself (it ran out, or another device ended it), which the
+// sign-in screen explains; signing out here is what the person just did and needs no reason.
+type State = {
+  kind: SessionKind
+  device: DeviceOut | null
+  needsSignIn: boolean
+  ended: boolean
+}
 
-const START: State = { kind: 'unknown', device: null, needsSignIn: false }
+const START: State = { kind: 'unknown', device: null, needsSignIn: false, ended: false }
 let state: State = START
 let asked = false
 const watchers = new Set<() => void>()
@@ -39,14 +46,14 @@ function subscribe(onChange: () => void): () => void {
 
 // Registered once, for the life of the page: the client reports every sign-in refusal here.
 onSignInNeeded(() => {
-  if (!state.needsSignIn) set({ device: null, needsSignIn: true })
+  if (!state.needsSignIn) set({ device: null, needsSignIn: true, ended: state.kind === 'tailnet' })
 })
 
 // What the status route answered, kept only if it has the shape of one.
 function readStatus(answer: unknown): void {
   const status = answer as Partial<SessionStatusOut> | null
   if (status?.kind === 'mac' || status?.kind === 'tailnet') {
-    set({ kind: status.kind, device: status.device ?? null, needsSignIn: false })
+    set({ kind: status.kind, device: status.device ?? null, needsSignIn: false, ended: false })
   }
 }
 
@@ -98,6 +105,7 @@ export async function signIn(password: string): Promise<void> {
     kind: out.device.platform === 'mac' ? 'mac' : 'tailnet',
     device: out.device,
     needsSignIn: false,
+    ended: false,
   })
 }
 
@@ -107,7 +115,7 @@ export async function signOut(): Promise<void> {
   }
   await api<void>('/v1/session', { method: 'DELETE' })
   resetTrayStore()
-  set({ device: null, needsSignIn: true })
+  set({ device: null, needsSignIn: true, ended: false })
 }
 
 // For a test: back to the start, so the next hook reads the status again.

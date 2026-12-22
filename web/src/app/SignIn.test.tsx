@@ -39,6 +39,14 @@ describe('the sign-in screen', () => {
     expect(screen.queryByText(/hint|remind|forgot|starts with|characters/i)).toBeNull()
   })
 
+  test('says why it is asking when a session ended by itself, and nothing otherwise', () => {
+    const why = 'Your sign-in ended. Sign in to carry on where you were.'
+    const { rerender } = render(<SignIn onSignedIn={() => undefined} />)
+    expect(screen.queryByText(why)).toBeNull()
+    rerender(<SignIn ended onSignedIn={() => undefined} />)
+    expect(screen.getByText(why)).toBeVisible()
+  })
+
   test('signs in with the typed password, then reports it', async () => {
     const user = userEvent.setup()
     const done = vi.fn<() => void>()

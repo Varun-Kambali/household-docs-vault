@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { isAbort } from '../api/client.ts'
+import { useReadAgainWhenBack } from '../app/reach.ts'
 
 export type Read<T> = {
   data: T | null
@@ -51,5 +52,6 @@ export function useRead<T>(
     // `round` and `key` only ask for another read.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [key, round, enabled])
+  useReadAgainWhenBack(error, reload)
   return { data, error, settled, loading: settled && answered !== round, reload }
 }

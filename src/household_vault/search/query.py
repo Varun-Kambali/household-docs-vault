@@ -15,7 +15,7 @@ from typing import Annotated, Literal, Protocol
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, WithJsonSchema
 
-from household_vault.doctypes import AREA, Area, DocType
+from household_vault.doctypes import AREA, LABEL, Area, DocType
 from household_vault.people import Household, match_person, normalise_name
 from household_vault.reading.engines import prefill_for
 from household_vault.reading.ollama import ModelError, ModelUnavailable, OllamaClient
@@ -508,6 +508,30 @@ def _plurals(word: str, alone: bool) -> set[str]:
     return forms
 
 
+# Each policy as the app prints it ("Vehicle policy"), which is what a person types back.
+_POLICY_NAMES: dict[tuple[str, ...], DocType] = {
+    tuple(LABEL[t].lower().split()): t for t, a in AREA.items() if a is Area.insurance
+}
+
+
+def _policy_named(words: list[str], areas: Sequence[Area], skip: set[int]) -> DocType | None:
+    """The one policy the prompt names as the app does, when every area the model read is
+    insurance or a word of that name: "vehicle policy" is often read as the area "vehicle",
+    which holds the car's other papers and not its policy."""
+    found = {
+        (name, t)
+        for name, t in _POLICY_NAMES.items()
+        for start in range(len(words) - len(name) + 1)
+        if words[start : start + len(name)] == list(name)
+        and skip.isdisjoint(range(start, start + len(name)))
+    }
+    if len(found) != 1:
+        return None
+    name, doc_type = found.pop()
+    fits = all(a is Area.insurance or a.value in name for a in areas)
+    return doc_type if fits else None
+
+
 def _match_types(words: list[str], skip: set[int] | None = None) -> tuple[list[DocType], set[int]]:
     """Types whose words appear whole in the prompt, the longest phrase first and no word used
     twice, so "extended warranty" does not also count as "warranty". Words in `skip` (inside
@@ -852,6 +876,7 @@ def resolve(
     places = _as_places(places)
     slot = reading.date
     types = reading.types
+    read_areas = reading.areas
     backstop_people: list[str] = []
     if prompt:
         prompt_words = _words(prompt)
@@ -892,9 +917,15 @@ def resolve(
             types = found_types
         elif found_types and set(found_types) != set(reading.types):
             conflicts += 1
+        elif not found_types and not reading.types:
+            policy = _policy_named(
+                prompt_words, reading.areas, _occupied(prompt_words, reading.place) | stored
+            )
+            if policy is not None:
+                types, read_areas = [policy], []
     # A listed type beats its area: the model often names both, and the union would widen the
     # question to the whole area.
-    areas = [a for a in reading.areas if not any(AREA[t] is a for t in types)]
+    areas = [a for a in read_areas if not any(AREA[t] is a for t in types)]
     intent = reading.intent
     field = reading.field
     noun_role: DateRole | None = None

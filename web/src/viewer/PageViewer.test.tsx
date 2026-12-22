@@ -739,6 +739,16 @@ describe('choosing a field moves the citation box to its line', () => {
   }
   const withLines = () => api({ doc: { body: document({ field_lines: located }) } })
 
+  test('says what the pin beside a value does (blind-11)', async () => {
+    open('/doc/doc-a?page=1')
+    withLines()
+    render(<App />)
+    await flush()
+    expect(screen.getByText(/^A value with the pin/)).toHaveTextContent(
+      'A value with the pin shows its line on the page.',
+    )
+  })
+
   test('choosing a field moves the citation box to its line', async () => {
     open('/doc/doc-a?page=1&lines=4&field=policy_number')
     withLines()

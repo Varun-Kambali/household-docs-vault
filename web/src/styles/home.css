@@ -274,6 +274,15 @@
   color: var(--color-text-muted);
 }
 
+/* The first load has no summary card yet, so these words would sit on the photo: they get the
+   sheet the board will be drawn on. */
+.home .home-wait {
+  padding: var(--space-4);
+  background: var(--color-raised);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+}
+
 /* The board: Finder sheets */
 
 .home .board {
@@ -943,6 +952,17 @@
 
   .home .tk-sum {
     min-height: var(--hit-target);
+  }
+
+  /* What a ticket asks is the point of it: at phone width it takes a second line before it is
+     cut. */
+  .home .tk-title,
+  .home .tk-need[data-status='answer'] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
   }
 
   .home .grid {

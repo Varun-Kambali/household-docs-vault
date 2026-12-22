@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
+import { useReadAgainWhenBack } from '../app/reach.ts'
 import type { PersonOut } from '../api/types.ts'
 
 export function usePeopleList(): {
@@ -28,5 +29,6 @@ export function usePeopleList(): {
     // `round` only asks for another read.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [round])
+  useReadAgainWhenBack(error, reload)
   return { people, error, reload }
 }

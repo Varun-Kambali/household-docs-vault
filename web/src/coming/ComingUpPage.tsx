@@ -300,7 +300,7 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
           {refusal === null && last !== undefined && (
             <>
               <span>{last.text}</span>
-              <button type="button" className="link-button" onClick={() => void undo(last)}>
+              <button type="button" className="b s" onClick={() => void undo(last)}>
                 Undo
               </button>
             </>

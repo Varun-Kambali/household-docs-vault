@@ -131,7 +131,7 @@ describe('AddPage', () => {
 
     const photosBtn = screen.getByRole('button', { name: 'Choose from Photos' })
     expect(photosBtn).toHaveAccessibleName('Choose from Photos')
-    expect(photosBtn).toHaveAccessibleDescription('Pictures you already took')
+    expect(photosBtn).toHaveAccessibleDescription('Every page of one paper')
     expect(photosBtn).toHaveClass('add-picker', 'add-way')
     await user.click(photosBtn)
     expect(photosClick).toHaveBeenCalledTimes(1)
@@ -740,6 +740,50 @@ describe('AddPage', () => {
     })
     renderAdd()
     expect(await screen.findByRole('alert')).toHaveTextContent('This could not be read.')
+  })
+
+  test('after Send, the waiting paper is scrolled into view (agy-ctx-1)', async () => {
+    const seen: string[] = []
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.textContent ?? '')
+    }
+    stubApi((call) => (call.path === '/v1/papers/recent' ? { body: [] } : { status: 503 }))
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = renderAdd({}, 'mac-away')
+    const files = container.querySelector(
+      'input[accept="application/pdf,image/*,.heic,.heif"]',
+    ) as HTMLInputElement
+    await user.upload(files, makeFile('bill.pdf', 'application/pdf'))
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await vi.waitFor(() => expect(seen.at(-1)).toContain('bill.pdf'))
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  })
+
+  test('chosen pages bring the tray and its Send into view', async () => {
+    const seen: string[] = []
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.className)
+    }
+    stubApi((call) => (call.path === '/v1/papers/recent' ? { body: [] } : undefined))
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = renderAdd()
+    const files = container.querySelector(
+      'input[accept="application/pdf,image/*,.heic,.heif"]',
+    ) as HTMLInputElement
+    await user.upload(files, makeFile('bill.pdf', 'application/pdf'))
+    await vi.waitFor(() => expect(seen).toContain('add-tray'))
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  })
+
+  test('a refused file reads as name, colon, reason (ctx-15)', async () => {
+    stubApi((call) => (call.path === '/v1/papers/recent' ? { body: [] } : undefined))
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = renderAdd()
+    const files = container.querySelector(
+      'input[accept="application/pdf,image/*,.heic,.heif"]',
+    ) as HTMLInputElement
+    await user.upload(files, makeFile('notes.txt', 'text/plain'))
+    expect(screen.getByRole('alert')).toHaveTextContent('notes.txt: Arca can add photos and PDFs.')
   })
 
   test('AddPage starts no reach probe of its own', async () => {

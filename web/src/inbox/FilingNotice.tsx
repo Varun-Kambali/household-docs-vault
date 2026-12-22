@@ -160,7 +160,7 @@ function Line({
       {note.kind === 'filed' && note.documentId !== null && (
         <button
           type="button"
-          className="link-button"
+          className="b s"
           aria-keyshortcuts="Meta+Z Control+Z"
           onClick={() => void onUndo(pending, note.documentId ?? '')}
         >

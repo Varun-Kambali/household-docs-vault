@@ -184,7 +184,7 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
                       </select>
                       <button
                         type="button"
-                        className="link-button"
+                        className="b s"
                         disabled={rows.length === 1}
                         aria-describedby={rows.length === 1 ? `${rule}-keep` : undefined}
                         aria-label={`Remove reminder ${at + 1} of ${label(rule)}`}
@@ -208,7 +208,7 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
                 {rows.length < MAX_LEADS && (
                   <button
                     type="button"
-                    className="link-button lead-add"
+                    className="b s lead-add"
                     aria-label={`Add a reminder to ${label(rule)}`}
                     onClick={() => {
                       const last = rows[rows.length - 1]

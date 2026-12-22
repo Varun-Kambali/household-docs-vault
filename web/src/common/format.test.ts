@@ -23,6 +23,19 @@ describe('formatting a stored value by its kind', () => {
     expect(formatDate('2027-13-45')).toBe('2027-13-45')
   })
 
+  test('a list of parts reads as words, not as stored data (blind-6)', () => {
+    expect(
+      formatField('text', [
+        { part: 'Compressor', years: '10' },
+        { part: 'Product', years: '1' },
+        { part: 'Gas', years: null },
+      ]),
+    ).toBe('Compressor: 10 years, Product: 1 year, Gas')
+    expect(formatField('text', [{ name: 'Paracetamol', dose: '500 mg', note: null }])).toBe(
+      'Paracetamol 500 mg',
+    )
+  })
+
   test('formatField picks by kind and leaves identifiers and text alone', () => {
     expect(formatField('amount', '1000000')).toBe('Rs 10,00,000')
     expect(formatField('percent', '20')).toBe('20%')

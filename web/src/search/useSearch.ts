@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
+import { useReadAgainWhenBack } from '../app/reach.ts'
 import type { PartChange, SearchOut } from '../api/types.ts'
 
 export const QUICK_MS = 150
@@ -58,6 +59,8 @@ export function useSearch(prompt: string): {
   const draining = useRef(false)
   const current = useRef<{ text: string; out: SearchOut | null }>({ text: '', out: null })
   const epoch = useRef(0)
+  // Bumped to search the same prompt again (the Mac is back after a failed search).
+  const [again, setAgain] = useState(0)
 
   useEffect(() => {
     if (text === '') return
@@ -105,7 +108,9 @@ export function useSearch(prompt: string): {
       clearTimeout(fullTimer)
       runNow.current = null
     }
-  }, [text])
+    // `again` only asks for the same prompt again.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [text, again])
 
   const reset = useCallback(() => setHeld(EMPTY), [])
 
@@ -176,5 +181,6 @@ export function useSearch(prompt: string): {
     error,
     fullError: !idle && held.fullError?.prompt === text ? held.fullError.text : null,
   }
+  useReadAgainWhenBack(state.error ?? state.fullError, () => setAgain((n) => n + 1))
   return { state, runFull: () => runNow.current?.(), reset, change }
 }

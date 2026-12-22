@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
+import { useReadAgainWhenBack } from '../app/reach.ts'
 import type { SummaryOut } from '../api/types.ts'
 
 export function useSummary(person: string | null): {
@@ -35,6 +36,10 @@ export function useSummary(person: string | null): {
     // `round` only asks for another read.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [person, round])
+  useReadAgainWhenBack(
+    failure !== null && failure.person === person ? failure.message : null,
+    reload,
+  )
   return {
     summary: read !== null && read.person === person ? read.summary : null,
     error: failure !== null && failure.person === person ? failure.message : null,

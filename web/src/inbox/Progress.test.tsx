@@ -44,7 +44,7 @@ describe('Progress', () => {
     expect(screen.getByText('Reading 2 of 3')).toBeInTheDocument()
     await tick(2000)
     expect(calls).toHaveLength(3)
-    expect(screen.getByText('Read 3 of 3')).toBeInTheDocument()
+    expect(screen.getByText('Read 3 of 3 papers')).toBeInTheDocument()
     // Idle: it looks again every 10 s, in case a file was dropped.
     await tick(9999)
     expect(calls).toHaveLength(3)
@@ -69,7 +69,7 @@ describe('Progress', () => {
     expect(busyVersion).toBeGreaterThan(0)
     await tick(2000)
     expect(calls).toHaveLength(3)
-    expect(screen.getByText('Read 1 of 1')).toBeInTheDocument()
+    expect(screen.getByText('Read 1 of 1 paper')).toBeInTheDocument()
     expect(Number(screen.getByTestId('version').textContent)).toBeGreaterThan(busyVersion)
     await tick(10000)
     expect(calls).toHaveLength(4)
@@ -140,7 +140,7 @@ describe('Progress', () => {
     stubApi(() => ({ body: idle({ total_in_batch: 5, done_in_batch: 5, asked_in_batch: 2 }) }))
     render(<Host />)
     await tick(0)
-    expect(screen.getByText('Read 5 of 5. 2 need a look.')).toBeInTheDocument()
+    expect(screen.getByText('Read 5 of 5 papers. 2 need a look.')).toBeInTheDocument()
   })
 
   test('a failed read tries again after 2, 4, 8 and then at most 30 seconds', async () => {

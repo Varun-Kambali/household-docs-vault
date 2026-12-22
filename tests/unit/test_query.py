@@ -384,6 +384,22 @@ def test_a_type_word_is_not_used_when_the_model_named_an_area_or_a_type(househol
     assert (q.types, q.backstop_conflicts) == ([DocType.pan], 1)
 
 
+def test_a_policy_named_as_the_app_names_it_beats_half_of_its_name_read_as_an_area(household):
+    # agy-ctx-4: "vehicle policy" came back as the area "vehicle", so a service record ranked first
+    asked = "when does the vehicle policy expire"
+    for areas in ([Area.vehicle], [Area.vehicle, Area.insurance], []):
+        q = resolve(reading(areas=areas), household, TODAY, asked)
+        assert (q.types, q.areas, q.backstop_conflicts) == ([DocType.vehicle_policy], [], 0)
+    # an area the name does not hold is the model's own choice and stays
+    q = resolve(reading(areas=[Area.tax]), household, TODAY, asked)
+    assert (q.types, q.areas) == ([], [Area.tax])
+    # a type the model named stays too, and a paper of the area is not a policy
+    q = resolve(reading(types=[DocType.puc_certificate]), household, TODAY, asked)
+    assert q.types == [DocType.puc_certificate]
+    q = resolve(reading(areas=[Area.vehicle]), household, TODAY, "vehicle papers and the policy")
+    assert (q.types, q.areas) == ([], [Area.vehicle])
+
+
 def test_a_type_word_must_be_a_whole_word(household):
     assert resolve(reading(), household, TODAY, "passportz and more").types == []
     assert resolve(reading(), household, TODAY, "the mediclaim policy").types == [

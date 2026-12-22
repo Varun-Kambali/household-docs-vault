@@ -104,6 +104,8 @@ def test_the_dropdowns_offer_the_choices(household):
     assert {o.value for o in part(s, "verb").options} >= {"expiry", "renewal", "due"}
     what = [o.label for o in part(s, "what").options]
     assert what[0] == "all documents" and "insurance" in what
+    # one kind reads with the rest of the sentence: "Showing passports for everyone that are dated"
+    assert "passports" in what and "health insurance policies" in what and "passport" not in what
     assert part(s, "place").options == []
 
 

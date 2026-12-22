@@ -47,5 +47,5 @@ test('a signed-in phone is on the devices list, marked as this device', async ({
   await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible()
   await page.goto(`${HOME}devices`)
   await expect(page.getByRole('heading', { level: 1, name: 'Signed-in devices' })).toBeVisible()
-  await expect(page.getByText('This device')).toBeVisible()
+  await expect(page.getByText('This device', { exact: true })).toBeVisible()
 })

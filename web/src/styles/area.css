@@ -153,8 +153,7 @@
   font-weight: var(--weight-strong);
 }
 
-/* A phone: Who, When and Sort are a row each. A row that does not fit scrolls sideways
-   inside itself, so the page never does. The padding keeps a chip's focus ring from being cut. */
+/* A phone: Who, When and Sort are a row each, and the page never scrolls sideways. The padding keeps a chip's focus ring from being cut. */
 @media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .area-page .filters {
     flex-direction: column;
@@ -179,43 +178,39 @@
     max-width: 100%;
   }
 
-  /* When and Sort are a row each, so Sort is never off-screen at the end of When's row. A row
-     that still does not fit scrolls inside itself. */
-  .area-page .f-pair > .f-group {
-    flex: none;
-    max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none; /* the cut-off chip at the edge says it scrolls */
-    scroll-snap-type: x proximity;
-    overscroll-behavior-x: contain;
-    padding: var(--outline-width);
+  /* The label stays put and only the chips move, so a row always says what it filters. Who wraps
+     instead: a person off the edge would look like a person who is not there. When and Sort scroll
+     inside their row; the cut-off chip at the edge says so. */
+  .area-page .f-group {
+    align-items: flex-start;
   }
 
-  .area-page .f-group > .f-label,
+  .area-page .f-label {
+    flex: none;
+    min-width: var(--space-7);
+    line-height: var(--hit-target);
+  }
+
   .area-page .chip {
     flex: none;
   }
 
   .area-page .f-chips {
-    flex-wrap: nowrap;
     flex: 1 1 auto;
     min-width: 0;
+    padding: var(--outline-width);
+  }
+
+  .area-page .f-pair .f-chips {
+    flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
     scroll-snap-type: x proximity;
     overscroll-behavior-x: contain;
-    padding: var(--outline-width);
   }
 
-  .area-page .f-chips::-webkit-scrollbar,
-  .area-page .f-pair > .f-group::-webkit-scrollbar {
+  .area-page .f-pair .f-chips::-webkit-scrollbar {
     display: none;
-  }
-
-  .area-page .f-pair .f-chips {
-    overflow: visible;
-    flex: none;
-    padding: 0;
   }
 
   .area-page .chip {

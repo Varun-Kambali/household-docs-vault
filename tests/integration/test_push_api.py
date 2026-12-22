@@ -2,6 +2,7 @@
 
 import base64
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,7 @@ from household_vault.config import ConfigError, load_settings
 from household_vault.doctypes import DocType
 from household_vault.push.send import INVALID_SUBSCRIPTION, list_subscriptions
 from household_vault.reading.engines import Engines
-from tests.conftest import HOUSEHOLD_PASSWORD, item_id, row
+from tests.conftest import HOUSEHOLD_PASSWORD, AwareClock, item_id, row
 from tests.fakes import TruthModels, TruthPages
 from tests.unit.test_push_send import FakeSession, _valid_keys
 
@@ -172,9 +173,7 @@ def test_push_config_settings_dev_and_app(tmp_path):
         load_settings(env={"VAULT_PUSH_HOUR": "25"})
 
 
-def test_cli_push_test_prints_device_name_and_outcome_never_endpoint(
-    tmp_path, monkeypatch, capsys, clock
-):
+def test_cli_push_test_prints_device_name_and_outcome_never_endpoint(tmp_path, monkeypatch, capsys):
     for name, path in (
         ("VAULT_ROOT", "vault"),
         ("VAULT_DB", "v.db"),
@@ -192,6 +191,9 @@ def test_cli_push_test_prints_device_name_and_outcome_never_endpoint(
     from household_vault.db import Store, connect, migrate
     from household_vault.push.send import save_subscription
 
+    # The command reads the real date, so the sign-in starts from it too: from a fixed one it runs
+    # out 30 days later and the test fails from then on.
+    clock = AwareClock(datetime.now(UTC))
     conn = connect(settings.db_path, settings.vault_root)
     migrate(conn)
     store = Store(conn, clock)

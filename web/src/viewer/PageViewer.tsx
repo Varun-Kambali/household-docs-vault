@@ -15,7 +15,7 @@ import { Masked } from '../common/Masked.tsx'
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { useInView } from '../common/useInView.ts'
 import { useLines } from '../common/useLines.ts'
-import { useReveal } from '../common/useReveal.ts'
+import { revealLabel, useReveal } from '../common/useReveal.ts'
 import { NotesEditor } from './NotesEditor.tsx'
 import { Outlines } from './Outlines.tsx'
 import { RevealSheet } from './RevealSheet.tsx'
@@ -170,45 +170,56 @@ function Fields({
   }, [chosen])
   const entries = Object.entries(doc.fields).filter(([, value]) => value !== null && value !== '')
   if (entries.length === 0) return <p className="hint">No fields were read from this file.</p>
+  const located = entries.some(([name]) => doc.field_lines[name] !== undefined)
   return (
-    <dl className="fields" ref={list}>
-      {entries.map(([name, value]) => {
-        const at = doc.field_lines[name]
-        const masked = isMasked(doc.doc_type, name)
-        const shown = formatField(doc.field_kinds[name], value)
-        const pressed = name === chosen
-        const button = (words: string, content: ReactNode) =>
-          at === undefined ? (
-            content
-          ) : (
-            <button
-              type="button"
-              className="field-go"
-              aria-pressed={pressed}
-              aria-label={`${words}, show on page`}
-              onClick={() => onChoose(name, at)}
-            >
-              {content}
-              <LocateIcon />
-            </button>
+    <>
+      {located && (
+        <p className="hint fields-hint">
+          A value with the pin <LocateIcon /> shows its line on the page.
+        </p>
+      )}
+      <dl className="fields" ref={list}>
+        {entries.map(([name, value]) => {
+          const at = doc.field_lines[name]
+          const masked = isMasked(doc.doc_type, name)
+          const shown = formatField(doc.field_kinds[name], value)
+          const pressed = name === chosen
+          const button = (words: string, content: ReactNode) =>
+            at === undefined ? (
+              content
+            ) : (
+              <button
+                type="button"
+                className="field-go"
+                aria-pressed={pressed}
+                aria-label={`${words}, show on page`}
+                onClick={() => onChoose(name, at)}
+              >
+                {content}
+                <LocateIcon />
+              </button>
+            )
+          return (
+            <div key={name} className="field" aria-current={pressed ? 'true' : undefined}>
+              <dt>{label(name)}</dt>
+              <dd className={doc.field_kinds[name] === 'identifier' ? 'identifier' : undefined}>
+                {masked ? (
+                  <>
+                    <Masked
+                      value={formatField(undefined, value)}
+                      label={label(name).toLowerCase()}
+                    />
+                    {at !== undefined && button(label(name), <span>On page</span>)}
+                  </>
+                ) : (
+                  button(`${label(name)}: ${shown}`, shown)
+                )}
+              </dd>
+            </div>
           )
-        return (
-          <div key={name} className="field" aria-current={pressed ? 'true' : undefined}>
-            <dt>{label(name)}</dt>
-            <dd className={doc.field_kinds[name] === 'identifier' ? 'identifier' : undefined}>
-              {masked ? (
-                <>
-                  <Masked value={formatField(undefined, value)} label={label(name).toLowerCase()} />
-                  {at !== undefined && button(label(name), <span>On page</span>)}
-                </>
-              ) : (
-                button(`${label(name)}: ${shown}`, shown)
-              )}
-            </dd>
-          </div>
-        )
-      })}
-    </dl>
+        })}
+      </dl>
+    </>
   )
 }
 
@@ -377,7 +388,7 @@ export function PageViewer({
                   className="button"
                   onClick={() => reveal(loaded.doc.id, loaded.doc.drive_path)}
                 >
-                  Show in folder
+                  {revealLabel()}
                 </button>
                 {loaded.doc.doc_type === 'card_front' && loaded.doc.has_secret && (
                   <button

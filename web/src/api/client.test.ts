@@ -5,6 +5,7 @@ import {
   SignInNeeded,
   api,
   holdUntilSessionKnown,
+  onNoAnswer,
   onSignInNeeded,
   releaseHeldRequests,
   superseding,
@@ -308,4 +309,65 @@ describe('requests held until the session is known', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1)
     },
   )
+})
+
+describe('a request with no answer', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('on a phone, the sentence points at the Mac, for a read and for a change', async () => {
+    vi.stubGlobal('location', new URL('https://vault.test.ts.net/'))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+    )
+    await expect(api('/v1/board')).rejects.toThrow(
+      'The Mac did not answer, so this could not be read.',
+    )
+    await expect(api('/v1/inbox/x/answer', { method: 'POST', body: '{}' })).rejects.toThrow(
+      'The Mac did not answer. Nothing was changed.',
+    )
+  })
+
+  test('tells the reach check, for no answer and for the answer a stopped app gives', async () => {
+    vi.stubGlobal('location', new URL('https://vault.test.ts.net/'))
+    const told = vi.fn<() => void>()
+    const stop = onNoAnswer(told)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+    )
+    await api('/v1/board').catch(() => undefined)
+    expect(told).toHaveBeenCalledTimes(1)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('Bad Gateway', { status: 502 }))),
+    )
+    await api('/v1/board').catch(() => undefined)
+    expect(told).toHaveBeenCalledTimes(2)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(reply(404, { detail: 'No such paper.' }))),
+    )
+    await api('/v1/board').catch(() => undefined)
+    expect(told).toHaveBeenCalledTimes(2)
+    stop()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+    )
+    await api('/v1/board').catch(() => undefined)
+    expect(told).toHaveBeenCalledTimes(2)
+  })
+
+  test('an aborted request tells nobody', async () => {
+    const told = vi.fn<() => void>()
+    const stop = onNoAnswer(told)
+    vi.stubGlobal('fetch', slowFetch())
+    const controller = new AbortController()
+    const call = api('/v1/board', { signal: controller.signal })
+    controller.abort()
+    await call.catch(() => undefined)
+    expect(told).not.toHaveBeenCalled()
+    stop()
+  })
 })

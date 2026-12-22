@@ -50,7 +50,7 @@ function describe(paper: PaperOut): { tone: Tone; icon: IconName; text: string }
         text: paper.where ? `Filed in ${paper.where.split('/').join(' / ')}` : 'Filed',
       }
     case 'needs-answer':
-      return { tone: 'answer', icon: 'clock', text: 'Needs your answer' }
+      return { tone: 'answer', icon: 'circle-help', text: 'Needs your answer' }
     case 'waiting-secrets':
       return { tone: 'answer', icon: 'clock', text: 'Waiting for the secrets file' }
     case 'not-read':
@@ -87,6 +87,7 @@ export function PaperList({
 
   const heldIds = new Set(held.map((p) => p.clientId))
   const macRecent = recent.filter((p) => !heldIds.has(p.client_id))
+  const beingRead = !macAway && macRecent.some((p) => p.state === 'reading' && !p.reason)
   const regionState =
     held.length > 0
       ? 'full'
@@ -124,6 +125,9 @@ export function PaperList({
         <p className="add-recent-note">
           This list is from earlier. It updates when the Mac answers again.
         </p>
+      )}
+      {beingRead && (
+        <p className="add-recent-note">The Mac is reading. A photo can take a minute or two.</p>
       )}
       <Region
         state={regionState}

@@ -212,6 +212,25 @@ describe('the signed-in devices list', () => {
     )
   })
 
+  test('signing out this device with the Mac away says so beside the button (ctx-4)', async () => {
+    const user = userEvent.setup()
+    stubApi((call) => {
+      if (call.path === '/v1/session' && call.method === 'GET')
+        return { body: { kind: 'tailnet', device: THIS } }
+      if (call.path === '/v1/devices') return { body: [THIS, OTHER] }
+      if (call.path === '/v1/calendar-links/earlier') return { body: [] }
+      if (call.method === 'DELETE') return { status: 503, body: { detail: 'Not now.' } }
+      return undefined
+    })
+    render(<Devices />)
+    await user.click(await screen.findByRole('button', { name: 'Sign out Android phone' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Still signed in.')
+    expect(alert.closest('li')).toBe(
+      screen.getByRole('button', { name: 'Sign out Android phone' }).closest('li'),
+    )
+  })
+
   test('a refused sign-out shows the server sentence in the confirm', async () => {
     const user = userEvent.setup()
     stubApi((call) => {
@@ -251,7 +270,9 @@ describe('the signed-in devices list', () => {
     expect(list).toHaveClass('group-rows')
     const rows = within(list).getAllByRole('listitem')
     expect(rows).toHaveLength(2)
-    expect(rows[0]!.querySelector('.device-meta')).toHaveTextContent(/^Last used today$/)
+    expect(rows[0]!.querySelector('.device-meta')).toHaveTextContent(
+      `Last used today, ${formatClock(THIS.last_used)}`,
+    )
     expect(rows[0]!.querySelector('.device-icon svg.ic')).not.toBeNull()
     const rename = within(rows[0]!).getByRole('button', { name: 'Rename Android phone' })
     expect(rename).toHaveClass('button')
@@ -368,7 +389,7 @@ describe('the signed-in devices list', () => {
     expect(linkItems).toHaveLength(1)
     expect(linkItems[0]).toHaveTextContent(/Calendar link/)
     const cancel = within(linkItems[0]!).getByRole('button', {
-      name: `Cancel calendar link made ${formatWhen(madeLink.created_at)}`,
+      name: `Cancel link: calendar, made ${formatWhen(madeLink.created_at)}`,
     })
     // A link's Cancel is a plain button; red is kept for Sign out and the confirm.
     expect(cancel).toHaveClass('button')
@@ -429,7 +450,7 @@ describe('the signed-in devices list', () => {
     expect(linksList).toHaveTextContent(/expires/)
     expect(
       within(linksList).getByRole('button', {
-        name: `Cancel alarm test link made ${formatWhen(alarmLink.created_at)}`,
+        name: `Cancel link: alarm test, made ${formatWhen(alarmLink.created_at)}`,
       }),
     ).toBeVisible()
 
@@ -520,7 +541,7 @@ describe('the signed-in devices list', () => {
 
     render(<Devices />)
     const cancelButton = await screen.findByRole('button', {
-      name: `Cancel calendar link made ${formatWhen(feedLink.created_at)}`,
+      name: `Cancel link: calendar, made ${formatWhen(feedLink.created_at)}`,
     })
     await user.click(cancelButton)
     expect(cancelButton).toHaveAttribute('aria-disabled', 'true')
@@ -580,7 +601,7 @@ describe('the signed-in devices list', () => {
 
     render(<Devices />)
     const otherCancel = await screen.findByRole('button', {
-      name: `Cancel calendar link made ${formatWhen(otherLink.created_at)}`,
+      name: `Cancel link: calendar, made ${formatWhen(otherLink.created_at)}`,
     })
     await user.click(otherCancel)
     const dialog = await screen.findByRole('dialog')
@@ -619,7 +640,7 @@ describe('the signed-in devices list', () => {
     )
 
     const earlierCancel = within(earlierSection).getByRole('button', {
-      name: `Cancel calendar link made ${formatWhen(earlierLinks[0]!.created_at)}`,
+      name: `Cancel link: calendar, made ${formatWhen(earlierLinks[0]!.created_at)}`,
     })
     await user.click(earlierCancel)
     const dialog3 = await screen.findByRole('dialog')
@@ -634,7 +655,7 @@ describe('the signed-in devices list', () => {
 
     // Cancelling the last remaining earlier link removes the section and moves focus to Make a calendar link.
     const lastEarlierCancel = within(earlierSection).getByRole('button', {
-      name: `Cancel alarm test link made ${formatWhen(earlierLinks[1]!.created_at)}`,
+      name: `Cancel link: alarm test, made ${formatWhen(earlierLinks[1]!.created_at)}`,
     })
     await user.click(lastEarlierCancel)
     const dialog4 = await screen.findByRole('dialog')

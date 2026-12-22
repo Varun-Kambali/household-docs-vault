@@ -35,7 +35,7 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
 
 ## Reach line (the Mac cannot be reached)
 
-- It is the first line in `<main>`, above the screen's heading (and below the Back row on deeper screens), in the page's width. It uses the answer status, with its icon, its words and Try again at the end of the line.
+- It is the first line in `<main>`, above the screen's heading (and below the Back row on deeper screens), in the page's width. It uses the answer status, with its icon, its words and Try again at the end of the line (the words wrap beside the button, never above it).
 - **Fixed words (2026-12-08).** The part in square brackets shows only when papers wait, with "1 paper is waiting" for one:
   - Phone offline: "This phone has no connection. [2 papers are waiting on this phone and will go when it is back.]"
   - Mac away: "The Mac is asleep or out of reach. [2 papers are waiting on this phone and will go when it is back.] Filed papers are still in Drive."
@@ -61,14 +61,15 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
 - **Choice of two ("What to add"):** one segmented radio group (`--hit-target` tall, `--radius-control` container on `--color-well`, 1 px `--color-border`) for "A paper" and "A card". The chosen half uses `--color-brand-soft`, `--color-brand` text, `--weight-strong` and a check icon. Keyboard focus on the hidden radio draws the focus ring on its label.
 - **Under "A paper":** one `--color-raised` panel (1 px `--color-border`, `--radius-panel`, `--shadow`, rows divided edge to edge by 1 px `--color-border` lines, never a card inside a card) with three row buttons, each at least `calc(var(--hit-target) * 1.5)` tall: a 2.5rem (`--control-height`) square icon well (`--color-brand-soft`, `--radius-control`, icon in `--color-brand`), the title in `--weight-strong`, a muted description (`aria-describedby`), and a chevron at the right.
   - "Take a photo" / "Photograph each page"
-  - "Choose from Photos" / "Pictures you already took"
+  - "Choose from Photos" / "Every page of one paper"
   - "Choose a file" / "PDFs and scans from Files or Drive"
 - **Under "A card":**
   - With the Mac reachable: the same panel with one row: the card icon well, "Upload a card", the muted line "Read on the Mac. Its number and security code are never shown here.", and a chevron; it opens the card upload dialog (`aria-haspopup="dialog"`).
   - With the Mac away: "A card needs the Mac. Try again when it is back." with no row. Nothing is kept on the phone.
 - **The chosen pages:** one `--color-raised` panel under the ways (`1 px --color-border`, `--radius-panel`, `--shadow`).
   - Page thumbnails on the left (on `--color-well`), each with a remove button that is a 44 px target.
-  - On the right, the count above Send: "3 pages, one paper". A mixed pick reads as what it will become ("3 papers").
+  - Two pages or more: the thumbnails take the width and wrap, so every page shows whole with its remove button, and the count and Send go on a line under them.
+  - With one page, on the right, the count above Send: "3 pages, one paper". A mixed pick reads as what it will become ("3 papers").
   - Send is the screen's one primary button.
 - **"Recent":** one row per paper inside a `--color-raised` sheet panel (1 px `--color-border`, `--radius-panel`, `--shadow`): its title, then its state in words with an icon.
   - "Waiting on this phone"
@@ -81,4 +82,6 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
 
   Status colours follow MASTER: Filed is done; Needs your answer and Waiting for the secrets file are answer.
 - **Rhythm:** `--space-6` between groups, `--space-7` above the "Recent" heading, `--space-4` inside a group, and no two controls closer than `--space-3`.
+- **After Send** the waiting paper is scrolled into view above the bottom bar, so a long reach line cannot hide it.
+- **While a paper is being read,** one muted line over the list says "The Mac is reading. A photo can take a minute or two."
 - **Storage full:** "This phone is out of space. The paper wasn't kept; it is still in your Photos or Files."

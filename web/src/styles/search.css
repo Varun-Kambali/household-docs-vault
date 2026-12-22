@@ -122,6 +122,9 @@
 }
 
 .search-page .answer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
   margin-block-start: var(--space-1);
   color: var(--color-text-muted);
 }
@@ -183,6 +186,11 @@
   min-width: 0;
 }
 
-.search-page .answer .sentence {
-  margin-block-start: var(--space-3);
+/* What was understood sits under the answer and its page, across both. */
+.search-page .answer-reading {
+  grid-column: 1 / -1;
+}
+
+.search-page .no-answer .sentence {
+  margin-block-start: var(--space-4);
 }

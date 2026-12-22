@@ -144,6 +144,34 @@ describe('PaperList', () => {
     expect((await heldPapers()).map((p) => p.clientId)).toEqual(['c-keep'])
   })
 
+  test('says once that a photo takes a while, only while one is being read (blind-4)', () => {
+    const reading: PaperOut = {
+      client_id: 'c-1',
+      item_id: 1,
+      state: 'reading',
+      title: 'bill.jpg',
+      document_id: null,
+      where: null,
+      reason: null,
+    }
+    const note = 'The Mac is reading. A photo can take a minute or two.'
+    const list = (recent: PaperOut[], macAway = false) => (
+      <PaperList
+        recent={recent}
+        state="ready"
+        error={null}
+        macAway={macAway}
+        onUnlock={vi.fn<() => void>()}
+      />
+    )
+    const { rerender } = render(list([reading, { ...reading, client_id: 'c-2' }]))
+    expect(screen.getAllByText(note)).toHaveLength(1)
+    rerender(list([{ ...reading, state: 'filed' }]))
+    expect(screen.queryByText(note)).toBeNull()
+    rerender(list([reading], true))
+    expect(screen.queryByText(note)).toBeNull()
+  })
+
   test('a waiting row says Waiting once', () => {
     render(
       <PaperList
