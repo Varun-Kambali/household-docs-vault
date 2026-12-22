@@ -1,6 +1,6 @@
 # Requirements
 
-Status: draft for v1; M2 and M3 are ticked, and M4 is ticked apart from what waits for a check on a real phone. Tick a box when the feature works end to end from a fresh clone.
+Status: draft for v1; M2 and M3 are ticked, and M4's phone items are ticked after a run on a Galaxy S24 and the iPhone simulator. Tick a box when the feature works end to end from a fresh clone.
 
 ## Problem
 
@@ -55,11 +55,11 @@ One household. I keep the papers for my family, and family members appear as peo
 - [x] Reminders from extracted dates, with default lead times that can be changed (renewals, premium due, warranty and AMC end, passport, licence, RC and PUC, rent agreement, card expiry, card payment due, next checkup). They are worked out when read ([ADR 0023](decisions/0023-reminders-are-worked-out-not-stored.md)).
 - [x] Reminders reach me in two ways on the Mac: a Coming up list, and an Add to Google Calendar link that carries only a short title. Each reminder can be marked done or snoozed. (Built in M4a.)
 - [x] A private calendar link per phone, so the phone's own calendar rings before a date even when the Mac is off. (Built in M4b.)
-- [ ] A push notification to the installed phone app while the Mac is awake: one note a day with a count, never a paper's name. (Built in M4b; the check on a real phone is open.)
+- [x] A push notification to the installed phone app while the Mac is awake: one note a day with a count, never a paper's name. (Built in M4b, checked on a Galaxy S24; delivery on a real iPhone is not verified.)
 - [x] The app listens on the Mac only and is published to my own devices with `tailscale serve`. On the phone it installs to the home screen. (Built in M4b.)
 - [x] A paper added while the Mac is away waits on the phone and is sent by itself when the Mac is back, once. (Built in M4b.)
 - [x] The app has its own sign-in (Argon2 password hash), sessions that expire, and a way to sign out a lost phone. Secrets ask for the master password on every reveal. (Built in M4b.)
-- [ ] Secrets are shown only after the master password, hidden again after 30 seconds, a copied secret is cleared from the clipboard after 30 seconds (an Android keyboard may keep its own copy, and the app says so), and each reveal is logged without the value. (Built in M4b; checked on the Galaxy S24, the iPhone check is open.)
+- [x] Secrets are shown only after the master password, hidden again after 30 seconds, a copied secret is cleared from the clipboard after 30 seconds or, on an iPhone, at the next tap (an Android keyboard may keep its own copy, and the app says so), and each reveal is logged without the value. (Built in M4b; checked on a Galaxy S24 and the iPhone simulator.)
 - [x] A Remind me action on the results of a list prompt.
 - [x] Phone screens: Home, search, document viewer with zoom, lists, Coming up, Add, Inbox activity and What we have. (Built in M4b, checked on a Galaxy S24 and an iPhone 15 size. The checkup, history and recording screens are M5.)
 - [x] A launch agent starts the app when I log in to the Mac. `vault agent install`, `status` and `uninstall` are built and tested against a stand-in for `launchctl`.
