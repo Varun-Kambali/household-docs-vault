@@ -8,8 +8,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 
 from household_vault.reminders.calendar import calendar_title
-from household_vault.reminders.compute import Reminder, ReminderSettings
-from household_vault.reminders.rules import RULES_BY_NAME, fire_date
+from household_vault.reminders.compute import Reminder, ReminderSettings, alarm_days
 
 PRODID = "-//Arca//Household Vault//EN"
 ALARM_TEST_EVENT_LEAD = timedelta(minutes=30)
@@ -70,20 +69,6 @@ def reminder_uid(key: str) -> str:
     return f"arca-reminder-{digest}@arca"
 
 
-def _alarm_days(reminder: Reminder, today: date, settings: ReminderSettings | None) -> list[date]:
-    """Sorted distinct alarm days in `today..due`, else `[due]`."""
-    days: set[date] = set()
-    if settings is not None and not reminder.custom and reminder.rule in RULES_BY_NAME:
-        for lead in settings.leads_for(reminder.rule):
-            try:
-                day = fire_date(reminder.due, lead)
-            except (ValueError, OverflowError):
-                continue
-            if today <= day <= reminder.due:
-                days.add(day)
-    return sorted(days) if days else [reminder.due]
-
-
 def _alarm_trigger(due: date, alarm_day: date) -> str:
     """Duration relative to due midnight: 09:00 local on `alarm_day` (`alarm_day <= due`)."""
     assert alarm_day <= due
@@ -137,7 +122,7 @@ def feed_ics(
             ]
         )
         if alarm:
-            for alarm_day in _alarm_days(reminder, today, settings):
+            for alarm_day in alarm_days(reminder, today, settings):
                 lines.extend(
                     [
                         "BEGIN:VALARM",

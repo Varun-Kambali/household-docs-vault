@@ -57,6 +57,20 @@ class ReminderSettings:
         return self.leads.get(rule, RULES_BY_NAME[rule].leads)
 
 
+def alarm_days(reminder: Reminder, today: date, settings: ReminderSettings | None) -> list[date]:
+    """Sorted distinct alarm days in `today..due`, else `[due]`."""
+    days: set[date] = set()
+    if settings is not None and not reminder.custom and reminder.rule in RULES_BY_NAME:
+        for lead in settings.leads_for(reminder.rule):
+            try:
+                day = fire_date(reminder.due, lead)
+            except (ValueError, OverflowError):
+                continue
+            if today <= day <= reminder.due:
+                days.add(day)
+    return sorted(days) if days else [reminder.due]
+
+
 def _parse_leads(raw: object) -> tuple[Lead, ...] | None:
     if not isinstance(raw, list) or not raw:
         return None
