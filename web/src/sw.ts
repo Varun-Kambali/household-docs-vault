@@ -1,7 +1,10 @@
 // The service worker: it keeps the shell (the page and the built files) so the app opens on a
-// phone when the Mac is asleep, and the app then says so. It never touches the API: swPolicy.ts
-// decides, and the API and the health check are always the real network. A new build installs and waits;
-// the page shows "Update ready" and sends SKIP_WAITING when the person taps it (updates.ts).
+// phone when the Mac is asleep, and the app then says so. It also takes in papers shared from other
+// apps (add/share.ts). It never touches the API: swPolicy.ts decides, and the API and the health
+// check are always the real network. A new build installs and waits; the page shows "Update ready"
+// and sends SKIP_WAITING when the person taps it (updates.ts).
+import { takeShare } from './add/share.ts'
+import { keepShared } from './add/sharedStore.ts'
 import {
   APP_WINDOW,
   notificationOptions,
@@ -118,6 +121,15 @@ self.addEventListener('fetch', (event) => {
     origin: self.location.origin,
   })
   if (plan === 'network') return
+  if (plan === 'share') {
+    // 303 turns the post into an ordinary page load, so reloading Add never shares again.
+    event.respondWith(
+      takeShare(request, keepShared).then((to) =>
+        Response.redirect(new URL(to, self.location.origin).href, 303),
+      ),
+    )
+    return
+  }
   if (plan === 'shell') event.respondWith(page(request))
   else event.respondWith(kept(request.url).then((copy) => copy ?? fetch(request)))
 })

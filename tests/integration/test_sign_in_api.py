@@ -209,7 +209,14 @@ def test_a_tailnet_request_without_identity_is_refused_at_the_tailnet_name(app):
 
 def test_the_gate_sits_inside_the_host_check_and_outside_the_origin_check(app):
     names = [m.cls.__name__ for m in app.user_middleware]
-    assert names == ["BodyLimit", "TrustedHostMiddleware", "SignInGate", "SameOrigin"]
+    # ShareFallback answers one address, keeps nothing and passes everything else on (ADR 0039).
+    assert names == [
+        "ShareFallback",
+        "BodyLimit",
+        "TrustedHostMiddleware",
+        "SignInGate",
+        "SameOrigin",
+    ]
 
 
 def test_devices_list_and_sign_out_a_device(app):

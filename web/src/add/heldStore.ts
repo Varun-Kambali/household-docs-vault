@@ -3,6 +3,8 @@
 // them reliably across reloads, Mac sleeps and sign-ins until the Mac confirms them.
 import { useEffect, useSyncExternalStore } from 'react'
 
+import { isQuotaError, waitForTx } from './idb.ts'
+
 export type HeldPage = {
   name: string
   type: string
@@ -52,11 +54,6 @@ function getSnapshot(): HeldPaper[] {
   return snapshot
 }
 
-function isQuotaError(error: unknown): boolean {
-  const err = error as { name?: string; code?: number } | null | undefined
-  return err?.name === 'QuotaExceededError' || err?.code === 22
-}
-
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise !== null) return dbPromise
   dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
@@ -87,42 +84,6 @@ function openDb(): Promise<IDBDatabase> {
     }
   })
   return dbPromise
-}
-
-function waitForTx(
-  tx: IDBTransaction,
-  setup?: (fail: (error: unknown) => void) => void,
-): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    let settled = false
-    const fail = (error: unknown): void => {
-      if (settled) return
-      settled = true
-      reject(error)
-    }
-    const abortAndFail = (error: unknown): void => {
-      try {
-        tx.abort()
-      } catch {
-        // Ignore abort errors after synchronous request throw.
-      }
-      fail(error)
-    }
-    tx.oncomplete = () => {
-      if (settled) return
-      settled = true
-      resolve()
-    }
-    tx.onabort = () => fail(tx.error)
-    tx.onerror = () => fail(tx.error)
-    if (setup !== undefined) {
-      try {
-        setup(abortAndFail)
-      } catch (error) {
-        abortAndFail(error)
-      }
-    }
-  })
 }
 
 async function readAllFromDb(db: IDBDatabase): Promise<HeldPaper[]> {

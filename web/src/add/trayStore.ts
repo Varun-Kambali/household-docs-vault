@@ -2,7 +2,14 @@
 // (R53b) so picked pages and their object URLs survive signing in again in the same tab.
 import { useSyncExternalStore } from 'react'
 
-import { addFilesToTray, removeEntryFromTray, type RefusedPick, type TrayPaper } from './pick.ts'
+import {
+  TOO_LARGE,
+  addFilesToTray,
+  removeEntryFromTray,
+  type RefusedPick,
+  type TrayPaper,
+} from './pick.ts'
+import { dropShared, sharedFiles } from './sharedStore.ts'
 
 export type TraySnapshot = {
   tray: TrayPaper[]
@@ -12,7 +19,30 @@ export type TraySnapshot = {
 let state: TraySnapshot = { tray: [], refused: [] }
 const watchers = new Set<() => void>()
 
+// Which files in the tray came from another app, by their number in sharedStore, and every number
+// this page has already taken in.
+const sharedIds = new WeakMap<File, number>()
+const taken = new Set<number>()
+
+function sharedIn(tray: readonly TrayPaper[]): number[] {
+  return tray.flatMap((paper) =>
+    paper.entries.flatMap(({ file }) => {
+      const id = sharedIds.get(file)
+      return id === undefined ? [] : [id]
+    }),
+  )
+}
+
+function forget(ids: readonly number[]): void {
+  // One that could not be dropped is only offered again the next time Add opens.
+  if (ids.length > 0) void dropShared(ids).catch(() => undefined)
+}
+
 function update(next: TraySnapshot): void {
+  // A shared file stays on the phone exactly as long as it is in the tray: once it is held for
+  // sending, taken out or refused, its copy goes.
+  const still = new Set(sharedIn(next.tray))
+  forget(sharedIn(state.tray).filter((id) => !still.has(id)))
   state = next
   for (const watcher of [...watchers]) watcher()
 }
@@ -34,13 +64,42 @@ export function paperLabel(names: readonly string[]): string {
   return rest > 0 ? `${first} and ${rest} more` : first
 }
 
-export function pickFilesToTray(files: File[]): void {
-  const next = addFilesToTray(state.tray, files)
+export function pickFilesToTray(files: File[], apart = false): void {
+  const next = addFilesToTray(state.tray, files, apart)
   update({
     tray: next.tray,
     // Drop earlier pick-time refusals, keep server refusals.
     refused: [...state.refused.filter((r) => r.paperClientId !== undefined), ...next.refused],
   })
+}
+
+/** Bring in what other apps shared since this page was opened. */
+export async function takeShared(): Promise<void> {
+  const rows = (await sharedFiles()).filter((row) => !taken.has(row.id))
+  if (rows.length === 0) return
+  // One bill shared after another is another paper, often another person's: only the files that
+  // were shared together are pages of one paper.
+  const shares = new Map<string, File[]>()
+  const refused: RefusedPick[] = []
+  for (const { id, share, name, type, bytes } of rows) {
+    taken.add(id)
+    if (bytes === null) {
+      refused.push({ name, reason: TOO_LARGE })
+      continue
+    }
+    const file = new File([bytes], name, { type })
+    sharedIds.set(file, id)
+    shares.set(share, [...(shares.get(share) ?? []), file])
+  }
+  for (const files of shares.values()) {
+    pickFilesToTray(files, true)
+    refused.push(...state.refused.filter((r) => r.paperClientId === undefined))
+  }
+  if (refused.length > 0) {
+    setRefused([...refused, ...state.refused.filter((r) => r.paperClientId !== undefined)])
+  }
+  const still = new Set(sharedIn(state.tray))
+  forget(rows.map((row) => row.id).filter((id) => !still.has(id)))
 }
 
 export function removeTrayEntry(entryId: string): void {
@@ -74,5 +133,6 @@ export function useTrayState(): TraySnapshot {
 }
 
 export function resetTrayStore(): void {
+  taken.clear()
   update({ tray: [], refused: [] })
 }

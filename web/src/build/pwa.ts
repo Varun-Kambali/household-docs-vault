@@ -6,6 +6,8 @@ import { join } from 'node:path'
 
 import type { ManifestOptions } from 'vite-plugin-pwa'
 
+import { SHARE_FIELD, SHARE_PATH } from '../add/share.ts'
+
 // The status bar and the splash screen take the page's own background, so the manifest reads it
 // from the tokens (light is the default; index.html carries the dark one for the system setting).
 const tokens = readFileSync(join(import.meta.dirname, '..', 'styles', 'tokens.css'), 'utf8')
@@ -21,6 +23,22 @@ export const MANIFEST: Partial<ManifestOptions> = {
   start_url: '/',
   scope: '/',
   display: 'standalone',
+  // Android lists Arca in its Share sheet for photos and PDFs. It drops any other type without a
+  // word, so every kind of image is let in and Add gives the reason for one it cannot take. MIME
+  // types and extensions both: apps name their files by one or the other.
+  share_target: {
+    action: SHARE_PATH,
+    method: 'POST',
+    enctype: 'multipart/form-data',
+    params: {
+      files: [
+        {
+          name: SHARE_FIELD,
+          accept: ['image/*', '.jpg', '.jpeg', '.png', '.heic', '.heif', 'application/pdf', '.pdf'],
+        },
+      ],
+    },
+  },
   theme_color: light,
   background_color: light,
   icons: [

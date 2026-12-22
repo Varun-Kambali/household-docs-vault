@@ -67,6 +67,7 @@ from household_vault.api.push import add_push_routes
 from household_vault.api.reminders import add_reminder_routes
 from household_vault.api.retype import add_retype_routes
 from household_vault.api.search import add_search_routes, drive_path
+from household_vault.api.share import ShareFallback
 from household_vault.api.summary import add_summary_routes
 from household_vault.api.web import add_web_routes
 from household_vault.app_state import AppState
@@ -345,8 +346,9 @@ def create_app(
         openapi_url=None,
     )
     # Starlette wraps the middleware added last outermost, so they are added innermost first. A
-    # request meets them in this order: BodyLimit, the host check, the sign-in gate, SameOrigin,
-    # then the app (ADR 0029). A name that is not ours is refused as such, never answered 401.
+    # request meets them in this order: ShareFallback, BodyLimit, the host check, the sign-in gate,
+    # SameOrigin, then the app (ADR 0029). A name that is not ours is refused as such, never
+    # answered 401.
     guard_hosts = settings.host in ("localhost", "127.0.0.1", "::1")
     app.add_middleware(SameOrigin)
     app.add_middleware(SignInGate, state=state)
@@ -361,6 +363,7 @@ def create_app(
         path_limits={"/v1/papers": _PAPER_BODY_BYTES},
         path_messages={"/v1/papers": PAPER_TOO_LARGE},
     )
+    app.add_middleware(ShareFallback)
 
     # -- errors --------------------------------------------------------------------------------
 

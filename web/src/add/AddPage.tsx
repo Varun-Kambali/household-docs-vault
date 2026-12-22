@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
 
 import { Icon } from '../app/icons.tsx'
+import { navigate } from '../app/location.ts'
 import { PhoneThemeSwitch } from '../app/PhoneThemeSwitch.tsx'
 import { useReachState } from '../app/reach.ts'
 import { CardUpload } from '../inbox/CardUpload.tsx'
@@ -11,13 +12,16 @@ import { holdPaper, useHeldPapers } from './heldStore.ts'
 import { PageStrip } from './PageStrip.tsx'
 import { PaperList } from './PaperList.tsx'
 import { sendHeld, useSendingClientId } from './sender.ts'
+import { shareProblem } from './share.ts'
 import {
+  addSendRefusal,
   clearTray,
   paperLabel,
   pickFilesToTray,
   removeTrayEntry,
   setRefused,
   setTray,
+  takeShared,
   useTrayState,
 } from './trayStore.ts'
 import { usePapers } from './usePapers.ts'
@@ -39,6 +43,18 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
   const [unlockOpen, setUnlockOpen] = useState(false)
   const [sends, setSends] = useState(0)
   const groupName = useId()
+
+  // What another app shared is waiting on the phone; a share that did not arrive says so in the
+  // address, which is then put right so the reason is not repeated.
+  useEffect(() => {
+    const problem = shareProblem(window.location.search)
+    if (problem !== null) navigate('/add', { replace: true })
+    void takeShared()
+      .catch(() => undefined)
+      .then(() => {
+        if (problem !== null) addSendRefusal(problem)
+      })
+  }, [])
 
   // The paper just sent is the answer to Send. On a short phone, with the Mac away, the reach line
   // pushes it under the bottom bar, so it is brought into view.

@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { api } from '../api/client.ts'
+import { keepShared, sharedFiles } from '../add/sharedStore.ts'
 import { pickFilesToTray, useTrayState } from '../add/trayStore.ts'
 import type { DeviceOut } from '../api/types.ts'
 import { stubApi } from '../test/api.ts'
@@ -191,6 +192,9 @@ describe('useSession', () => {
     })
     expect(tray.current.tray).toHaveLength(1)
 
+    // Shared from another app and not looked at yet: Add has not been opened since.
+    await keepShared([new File(['b'], 'shared.jpg', { type: 'image/jpeg' })])
+
     // 401 keeps the tray (R53b).
     fail401 = true
     await act(async () => {
@@ -198,10 +202,12 @@ describe('useSession', () => {
     })
     expect(session.current.needsSignIn).toBe(true)
     expect(tray.current.tray).toHaveLength(1)
+    expect(await sharedFiles()).toHaveLength(1)
 
-    // Deliberate sign-out clears the tray.
+    // Deliberate sign-out clears the tray, and what was shared to it.
     fail401 = false
     await act(() => session.current.signOut())
     expect(tray.current.tray).toEqual([])
+    expect(await sharedFiles()).toEqual([])
   })
 })

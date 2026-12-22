@@ -6,6 +6,7 @@
 // were on. The password goes to the API and nowhere else: it is not stored, logged or kept here.
 import { useEffect, useSyncExternalStore } from 'react'
 
+import { clearShared } from '../add/sharedStore.ts'
 import { resetTrayStore } from '../add/trayStore.ts'
 import {
   SignInNeeded,
@@ -129,6 +130,7 @@ export async function signOut(): Promise<void> {
   }
   await api<void>('/v1/session', { method: 'DELETE' })
   resetTrayStore()
+  await clearShared().catch(() => undefined) // shared to Arca, but never looked at in Add
   set({ device: null, needsSignIn: true, ended: false })
 }
 
