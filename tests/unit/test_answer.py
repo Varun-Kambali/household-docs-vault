@@ -791,3 +791,19 @@ def test_a_when_question_gets_the_plain_date_and_a_status_question_keeps_the_wor
     assert status.text == "Yes, until 31 Mar 2027."
     ended = compose(query(field="end_date", status=False), rows, store, date(2028, 1, 1))
     assert ended.text == "31 Mar 2027"
+
+
+# -- ID numbers --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "doc_type",
+    [DocType.passport, DocType.birth_certificate, DocType.marriage_certificate],
+)
+def test_the_number_on_an_id_or_a_life_certificate_is_an_answer_to_hide(store, doc_type):
+    number = "KA/2019/004821"
+    rows = make_rows(store, doc_type, {"number": number}, [f"Registration No: {number}"])
+    a = compose(query(field="number", types=[doc_type]), rows, store, TODAY)
+    assert isinstance(a, Answer)
+    assert a.text == number  # the screen draws the dots and shows this on a tap
+    assert a.masked

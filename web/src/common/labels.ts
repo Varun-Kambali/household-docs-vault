@@ -56,7 +56,15 @@ export const TYPE_LABELS: Record<string, string> = {
 }
 
 // ID numbers show as their last four digits until the owner asks (MASKED_FIELDS in vocab.py).
-export const MASKED_TYPES = ['aadhaar', 'pan', 'passport', 'voter_id', 'driving_licence']
+export const MASKED_TYPES = [
+  'aadhaar',
+  'pan',
+  'passport',
+  'voter_id',
+  'driving_licence',
+  'birth_certificate',
+  'marriage_certificate',
+]
 
 // A card's number and CVV never reach this app: they live in Secrets.kdbx.
 export const CARD_TYPES = ['card_front', 'card_statement', 'card_welcome_letter']

@@ -10,7 +10,10 @@ describe('labels', () => {
 
   test('only the number of an ID type is masked', () => {
     expect(isMasked('aadhaar', 'number')).toBe(true)
+    expect(isMasked('birth_certificate', 'number')).toBe(true)
+    expect(isMasked('marriage_certificate', 'number')).toBe(true)
     expect(isMasked('aadhaar', 'holder')).toBe(false)
+    expect(isMasked('marriage_certificate', 'parties')).toBe(false)
     expect(isMasked('health_policy', 'number')).toBe(false)
   })
 

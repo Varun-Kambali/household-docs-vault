@@ -48,6 +48,8 @@ def test_masked_fields_are_the_id_numbers():
         DocType.passport,
         DocType.voter_id,
         DocType.driving_licence,
+        DocType.birth_certificate,
+        DocType.marriage_certificate,
     }
     assert {f for _, f in MASKED_FIELDS} == {"number"}
     assert all(AREA[t] is Area.identity for t, _ in MASKED_FIELDS)

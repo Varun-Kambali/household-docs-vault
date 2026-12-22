@@ -800,6 +800,36 @@ describe('subscribing from the new address', () => {
     expect(block).not.toHaveTextContent('Remove Alerts')
   })
 
+  test('an Android phone is told which app a link needs before it makes one', async () => {
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Linux; Android 16; SM-S928B) AppleWebKit/537.36',
+      platform: 'Linux armv81',
+      clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
+    })
+    serveAlarm()
+    render(<Devices />)
+    const thisRow = (await screen.findByText('Android phone')).closest('li') as HTMLElement
+    expect(within(thisRow).queryByRole('group', { name: 'New calendar address' })).toBeNull()
+    expect(thisRow).toHaveTextContent(
+      'On Android, a calendar link needs one more app, ICSx⁵. It is free on F-Droid.',
+    )
+    expect(within(thisRow).getByRole('link', { name: 'ICSx⁵' })).toHaveAttribute(
+      'href',
+      'https://f-droid.org/packages/at.bitfire.icsdroid/',
+    )
+  })
+
+  test('an iPhone is not told about the Android app', async () => {
+    vi.stubGlobal('navigator', {
+      platform: 'iPhone',
+      clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
+    })
+    serveAlarm()
+    render(<Devices />)
+    await screen.findByText('Android phone')
+    expect(screen.queryByText(/ICSx⁵/)).toBeNull()
+  })
+
   test('an iPhone gets a link that opens Calendar with the address filled in', async () => {
     vi.stubGlobal('navigator', {
       platform: 'iPhone',

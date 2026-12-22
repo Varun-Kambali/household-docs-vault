@@ -195,6 +195,30 @@ describe('the page viewer', () => {
     expect(screen.getByText('2345 6789 0123')).toBeInTheDocument()
   })
 
+  test.each(['birth_certificate', 'marriage_certificate'])(
+    'the number on a %s is masked until Show, and Hide masks it again',
+    async (docType) => {
+      open('/doc/doc-a?page=1')
+      api({
+        doc: {
+          body: document({
+            doc_type: docType,
+            fields: { number: 'KA/2019/004821' },
+            field_kinds: { number: 'identifier' },
+          }),
+        },
+      })
+      render(<App />)
+      await flush()
+      expect(screen.getByText('•••• 4821')).toBeInTheDocument()
+      expect(screen.queryByText('KA/2019/004821')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Show number' }))
+      expect(screen.getByText('KA/2019/004821')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Hide number' }))
+      expect(screen.queryByText('KA/2019/004821')).not.toBeInTheDocument()
+    },
+  )
+
   test("field names are the vault's own labels, with a fallback for any other", async () => {
     open('/doc/doc-a?page=1')
     api({

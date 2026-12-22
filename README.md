@@ -212,7 +212,7 @@ tailscale serve status                         # the address to open on the phon
 
 Open the address on the phone, add it to the Home Screen, open it from there and sign in. A phone stays signed in for 30 days. Photos and files sent from Add go to the Mac; while the Mac is asleep they wait on the phone and send themselves when it is back.
 
-For reminders, open Menu, then Signed-in devices, and make a calendar link. On an iPhone, turn **Remove Alerts** off under Subscription Details while subscribing, or nothing rings. On Android, [ICSx⁵](https://icsx5.bitfire.at) keeps the calendar up to date.
+For reminders, open Menu, then Signed-in devices, and make a calendar link. On an iPhone, turn **Remove Alerts** off under Subscription Details while subscribing, or nothing rings. Android has no calendar that follows a private link by itself, so it needs one more app, [ICSx⁵](https://f-droid.org/packages/at.bitfire.icsdroid/) (free on F-Droid).
 
 **A lost phone:** on the Mac or another phone, open Signed-in devices and sign the lost one out. That ends its session, its calendar links and its reminders. Then remove the phone in the Tailscale admin console, so it cannot reach the Mac at all.
 

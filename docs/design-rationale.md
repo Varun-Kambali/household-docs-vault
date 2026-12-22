@@ -607,6 +607,12 @@ Two testers used the app on both phones, one of them told only why it exists, an
 - **One message when the Mac is away.** Signed-in devices showed two error boxes for one cause. It shows one, and reads again by itself when the Mac is back.
 - **How I checked it:** vibe-check scan PASS. I walked the changed flows on a Galaxy S24 size in light and an iPhone 15 size in dark: no sideways scroll, two fast taps on Sign out send one request, and a press that starts in the Menu sheet and ends outside no longer closes it.
 
+### After my own phone run (M4b)
+
+- **The number on a birth or marriage certificate is hidden until tapped.** These papers were shown in full while the five ID papers were not. A person looking over my shoulder does not care which kind of paper a number came from, so all seven follow one rule: dots, the last four characters, and Show.
+- **An Android phone is told about ICSx⁵ before it makes a calendar link.** The line used to appear only after the link was made. I made a link, waited for the alarm, and nothing rang, because the app that reads it was never installed.
+- **How I checked it:** vibe-check scan PASS. I walked both certificates, a search for the number and Signed-in devices on a Galaxy S24 size in light and an iPhone 15 size in dark: the full number is not in the page before the tap, Hide puts the dots back, search never shows it, and nothing scrolls sideways.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
