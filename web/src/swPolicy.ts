@@ -2,7 +2,9 @@
 // built files, the icons and the manifest. It never touches `/v1` (the API, which holds papers and
 // answers who is signed in), `/cal` (calendar feeds) or `/healthz` (the Mac-away check must see
 // the real network), so sw.ts asks this for every request and leaves a 'network' one alone.
-export type Plan = 'network' | 'shell' | 'asset'
+import { SHARE_PATH } from './add/share.ts'
+
+export type Plan = 'network' | 'shell' | 'asset' | 'share'
 
 type Request = { url: string; method: string; mode: string; origin: string }
 
@@ -21,6 +23,8 @@ const FRESH = new Set(['/sw.js', '/manifest.webmanifest'])
 
 export function planFor({ url, method, mode, origin }: Request): Plan {
   const target = new URL(url)
+  const sharing = method === 'POST' && mode === 'navigate' && target.pathname === SHARE_PATH
+  if (sharing && target.origin === origin) return 'share'
   if (method !== 'GET' || target.origin !== origin) return 'network'
   if (isApiPath(target.pathname) || FRESH.has(target.pathname)) return 'network'
   if (mode === 'navigate') return 'shell'

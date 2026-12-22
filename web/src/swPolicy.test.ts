@@ -48,6 +48,21 @@ describe('the service worker plan', () => {
     expect(req('/favicon.svg')).toBe('asset')
   })
 
+  test('a paper shared from another app is taken by the worker, and no other post is', () => {
+    expect(req('/share', { method: 'POST', mode: 'navigate' })).toBe('share')
+    expect(req('/share', { method: 'POST' })).toBe('network')
+    expect(req('/share/more', { method: 'POST', mode: 'navigate' })).toBe('network')
+    expect(req('/share', { mode: 'navigate' })).toBe('shell')
+    expect(
+      planFor({
+        url: 'https://other.example/share',
+        method: 'POST',
+        mode: 'navigate',
+        origin: ORIGIN,
+      }),
+    ).toBe('network')
+  })
+
   test('writes and other origins are not ours', () => {
     expect(req('/assets/app-abc.js', { method: 'POST' })).toBe('network')
     expect(

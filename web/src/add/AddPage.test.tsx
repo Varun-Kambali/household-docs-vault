@@ -10,6 +10,8 @@ import { stubApi } from '../test/api.ts'
 import { AddPage } from './AddPage.tsx'
 import { heldPapers, holdPaper, resetHeldStore } from './heldStore.ts'
 import { sendHeld } from './sender.ts'
+import { keepShared, sharedFiles } from './sharedStore.ts'
+import { resetTrayStore } from './trayStore.ts'
 
 function reachValue(reach: Reach = 'ok'): ReachState {
   return { reach, retry: () => undefined, onGood: () => () => undefined }
@@ -784,6 +786,42 @@ describe('AddPage', () => {
     ) as HTMLInputElement
     await user.upload(files, makeFile('notes.txt', 'text/plain'))
     expect(screen.getByRole('alert')).toHaveTextContent('notes.txt: Arca can add photos and PDFs.')
+  })
+
+  test('a paper shared from another app is waiting in Add, and sending it takes it off the phone', async () => {
+    const posted: string[] = []
+    stubApi((call) => {
+      if (call.path === '/v1/papers/recent') return { body: [] }
+      if (call.path === '/v1/papers' && call.method === 'POST') {
+        posted.push('paper')
+        return { status: 202, body: paper() }
+      }
+      return undefined
+    })
+    await keepShared([makeFile('page-1.jpg', 'image/jpeg'), makeFile('page-2.jpg', 'image/jpeg')])
+    renderAdd()
+    expect(await screen.findByText('2 pages, one paper')).toBeInTheDocument()
+    expect(posted).toEqual([]) // nothing is sent before the person has looked
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await vi.waitFor(() => expect(posted).toEqual(['paper']))
+    await vi.waitFor(async () => expect(await sharedFiles()).toEqual([]))
+  })
+
+  test('a share that did not arrive is said once, in its own words', async () => {
+    stubApi((call) => (call.path === '/v1/papers/recent' ? { body: [] } : undefined))
+    window.history.replaceState(null, '', '/add?share=empty')
+    const view = renderAdd()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Shared paper: It did not arrive. Share it again, or choose it here.',
+    )
+    // The reason leaves the address, so opening Add again does not repeat it.
+    expect(window.location.search).toBe('')
+    expect(window.location.pathname).toBe('/add')
+    view.unmount()
+    resetTrayStore()
+    renderAdd()
+    await screen.findByRole('heading', { level: 1, name: 'Add' })
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   test('AddPage starts no reach probe of its own', async () => {

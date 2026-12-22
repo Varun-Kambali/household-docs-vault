@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from 'vitest'
 
+import { SHARE_FIELD, SHARE_PATH } from '../add/share.ts'
 import { MANIFEST, PRECACHE_GLOBS } from './pwa.ts'
 
 const root = join(import.meta.dirname, '..', '..')
@@ -38,8 +39,26 @@ describe('the web app manifest', () => {
     expect(has('512x512', 'maskable')).toBe(true)
   })
 
-  test('there is no share_target: a tailnet-only page is a shortcut, not an installed app (D-049)', () => {
-    expect('share_target' in MANIFEST).toBe(false)
+  test('photos and PDFs can be shared to it, by a form post to the address the worker answers', () => {
+    const target = MANIFEST.share_target as {
+      action: string
+      method: string
+      enctype: string
+      params: { files: { name: string; accept: string[] }[] }
+    }
+    expect(target.action).toBe(SHARE_PATH)
+    expect(target.method).toBe('POST')
+    expect(target.enctype).toBe('multipart/form-data')
+    // Files only: a link or a piece of text is not a paper.
+    expect(Object.keys(target.params)).toEqual(['files'])
+    const [files, ...more] = target.params.files
+    expect(more).toEqual([])
+    expect(files!.name).toBe(SHARE_FIELD)
+    // Android drops a file of a type not named here without a word, so every image type is let in
+    // and Add says why it cannot take one.
+    for (const type of ['image/*', 'application/pdf', '.pdf', '.heic', '.jpg'])
+      expect(files!.accept).toContain(type)
+    expect(files!.accept).not.toContain('*/*')
   })
 
   test('every icon the manifest names is a committed file', () => {
