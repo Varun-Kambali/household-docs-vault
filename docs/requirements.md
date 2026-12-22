@@ -1,6 +1,6 @@
 # Requirements
 
-Status: draft for v1; M2 and M3 are ticked, and M4's phone items are ticked after a run on a Galaxy S24 and the iPhone simulator. Tick a box when the feature works end to end from a fresh clone.
+Status: draft; M2 and M3 are ticked, and M4's phone items are ticked after a run on a Galaxy S24 and the iPhone simulator. Tick a box when the feature works end to end from a fresh clone.
 
 ## Problem
 
@@ -83,14 +83,14 @@ One household. I keep the papers for my family, and family members appear as peo
 - [ ] Base model, tuned model and a cloud model are compared on the held-out set: field exact match and F1 per field and type, latency per page on my Mac, cost per 1,000 documents.
 - [ ] The winning local model serves the app, and a model card records data, training settings, results and limits.
 
-### M7 Ship v1.0.0
+### M7 Ship
 
 - [ ] A fresh clone passes the README quickstart.
 - [ ] The app has a check mode for my own documents. I run it on 20 to 30 of them and mark the type, the person and every field right or wrong. It writes a results file with counts only (per type and field: checked, right), never a value, name, number or file name. That file is committed.
 - [ ] The README carries the security design and a demo GIF made on the synthetic vault.
 - [ ] The case study carries the final numbers.
 
-## Non-goals for v1
+## Non-goals
 
 - Bank accounts, deposits, investments, loans, wills and nominations.
 - Accounts per person. The household shares one password, and everyone who signs in sees every paper.
