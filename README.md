@@ -8,15 +8,15 @@ Work in progress. A private document vault that runs on my Mac: it files bills, 
 
 These screens are Arca on the synthetic demo household (the Rao family), with no real document in them. The type is Geist.
 
-![Home in light mode: the day name over a mountain photo, a frosted summary panel counting what needs me, and a board of four columns of tickets.](docs/images/arca-home.png)
+![Home in light mode: the day name over a mountain photo, a frosted summary panel counting what needs me, and lists of what needs an answer, is due soon, has expired or is missing.](docs/images/arca-home.png)
 
-![Home in dark mode: the same board over the dimmed photo, with the floating toolbar and the dark sidebar.](docs/images/arca-home-dark.png)
+![Home in dark mode: the same lists over the dimmed photo, with the floating toolbar and the dark sidebar.](docs/images/arca-home-dark.png)
 
-![A person's page: their name and two buttons, a Needs attention row of tickets, then their papers grouped by area.](docs/images/arca-person.png)
+![A person's page: their name and two buttons, a Needs attention list, then their papers grouped by area.](docs/images/arca-person.png)
 
 ![The Insurance area page: a list of papers with Who, When and Sort filters, and a details pane beside it.](docs/images/arca-area.png)
 
-![Home on a phone: the floating toolbar with the menu button and search box, the day name over the photo, and the frosted summary panel.](docs/images/arca-phone.png)
+![Four phone screens: Home with what needs an answer, a question answered with the date boxed on the policy page, Add with two pages ready to send, and Coming up.](docs/images/arca-phone.png)
 
 [Demo GIF arrives with the last milestone.]
 
