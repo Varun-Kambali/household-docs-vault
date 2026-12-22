@@ -238,22 +238,19 @@ class Actions:
                 return other.rel_path
         return None
 
-    def _another_copy_remains(self, item: Item) -> bool:
-        """Before a copy is deleted: the file it copies must still be there with the same content,
-        in the filed folder or as another item waiting in the vault."""
-        if Reason.duplicate in item.reasons or Reason.possible_copy in item.reasons:
-            return self.other_copy_path(item) is not None
-        return True
-
     def _discard(self, item: Item, *, only_if_copied: bool) -> Item:
         """Delete the file wherever it waits (in Drive it goes to Drive's trash). With
-        `only_if_copied` it stays when the file it is a copy of is gone."""
+        `only_if_copied` it stays when the file it is a copy of is gone, and when it is no copy:
+        the question may have changed since the screen that answers it was drawn."""
         with self.filer.lock:
             current = self.store.item(item.id)
             if current.state not in _ANSWERABLE:
                 raise AnswerError(_CHANGED)
-            if only_if_copied and not self._another_copy_remains(current):
-                raise AnswerError(_GONE_COPY)
+            if only_if_copied:
+                if not {Reason.duplicate, Reason.possible_copy} & set(current.reasons):
+                    raise AnswerError(_CHANGED)
+                if self.other_copy_path(current) is None:
+                    raise AnswerError(_GONE_COPY)
             try:
                 self.store.update_item_if(item.id, _ANSWERABLE, state="discarded", rel_path=None)
             except StateChanged:
@@ -266,9 +263,7 @@ class Actions:
                 except Exception:
                     self.store.update_item(item.id, state=current.state, rel_path=current.rel_path)
                     raise
-            # Another paper waiting with the same content still needs what was typed on it.
-            if not self.store.items_with_sha(current.sha256, _WAITING):
-                typed.drop(self.store, current.sha256)
+            typed.drop(self.store, current.sha256)
             self.worker.remove_staging(item.id)
             self.activity.record(
                 item.id,

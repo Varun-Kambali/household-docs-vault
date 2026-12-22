@@ -61,6 +61,7 @@ from household_vault.intake.sniff import EXTENSION, FileKind
 from household_vault.people import Household
 from household_vault.reading.pipeline import Reading
 from household_vault.reasons import Reason
+from household_vault.reminders.calendar import custom_title
 from household_vault.search.index import KeywordIndex
 from household_vault.vaultroot import (
     INBOX,
@@ -98,6 +99,22 @@ class TargetGone(Exception):
     nothing was changed; the job can be tried again."""
 
 
+CHANGED_SINCE = "This paper was moved or changed just now. Nothing was changed. Look at it again."
+FINISHED_LATER = (
+    "The paper could not be moved just now. It is finished by itself once the folder can be"
+    " written again."
+)
+LOST_IN_A_STOP = (
+    "This paper was being moved when the app stopped, and its file is not there any more."
+    " Look for it in Drive's trash."
+)
+
+
+def _place(doc: DocumentRow) -> tuple[DocType, str, str, str]:
+    """What a decision to move a paper was based on."""
+    return doc.doc_type, doc.owner, doc.rel_path, doc.sha256
+
+
 def _suffix_of(path: str) -> str:
     return PurePosixPath(path).suffix
 
@@ -118,6 +135,9 @@ class Filer:
         self.clock = clock
         # Held around every move of a file, here and by callers that remove an Inbox photo.
         self.lock = threading.Lock()
+        # Something half done could not be finished: `recover` is to be called again.
+        self.unfinished = False
+        self._recovery_failed: set[int] = set()
 
     # -- filing --------------------------------------------------------------------------------
 
@@ -248,6 +268,7 @@ class Filer:
                 self.vault.unlink(record_path(doc_id))
         except Exception as exc:
             log.warning("could not roll back filing of item %s: %s", item_id, type(exc).__name__)
+            self.unfinished = True
             return
         self.store.update_item(item_id, state=before, target=None, pending=None)
 
@@ -455,7 +476,7 @@ class Filer:
 
     def relocate(
         self,
-        doc_id: str,
+        seen: DocumentRow,
         decision: Decision,
         reading: Reading | None,
         *,
@@ -463,14 +484,18 @@ class Filer:
         said: str | None = None,
     ) -> DocumentRow:
         """File a filed document again somewhere else, under the same id, so its notes and
-        reminders stay with it. `reading` gives it a new type, fields and lines; None keeps the
-        ones it has. `answers` join the item's own, so a later Undo and refiling end in the same
-        place. `said` is the activity line; None leaves none. `RelocateError`, `TargetGone` and
-        any other exception leave everything as it was; a stop is finished by `recover`."""
+        reminders stay with it. `seen` is the document the decision was made for: when it was
+        moved or changed since, the move is refused. `reading` gives it a new type, fields and
+        lines; None keeps the ones it has. `answers` join the item's own, so a later Undo and
+        refiling end in the same place. `said` is the activity line; None leaves none.
+        `RelocateError`, `TargetGone` and any other exception leave everything as it was, unless
+        the message says otherwise; a stop is finished by `recover`."""
         with self.lock:
-            doc = self.store.document(doc_id)
+            doc = self.store.document(seen.id)
             if doc is None:
                 raise RelocateError("This paper is not filed any more. Nothing was changed.")
+            if _place(doc) != _place(seen):
+                raise RelocateError(CHANGED_SINCE)
             if decision.outcome != "file" or decision.folder is None or decision.owner is None:
                 raise ValueError("a decision that asks a question cannot be filed")
             self._check_people(decision)
@@ -486,6 +511,7 @@ class Filer:
                 raise RelocateError(
                     f"The filed copy is no longer at {doc.rel_path}. Nothing was changed."
                 )
+            before = self._record_of(doc)
             dest = self._place_for(doc.rel_path, decision)
             record = self._moved_record(item, doc, decision, reading, dest)
             pending = {
@@ -504,13 +530,46 @@ class Filer:
             except Exception as exc:
                 if not self._ours(dest, doc.sha256):  # nothing was placed: put the item back
                     self.store.update_item(item.id, state="filed", target=None, pending=None)
+                else:
+                    self.unfinished = True
                 if isinstance(exc, VaultGone):
                     raise TargetGone("the folder for this document is gone") from exc
                 raise
-            self._finish_move(item.id)
-            moved = self.store.document(doc_id)
+            try:
+                self._finish_move(item.id)
+            except Exception as exc:
+                self._put_back(item.id, doc, dest, before, exc)
+                raise
+            moved = self.store.document(doc.id)
             assert moved is not None
             return moved
+
+    def _record_of(self, doc: DocumentRow) -> DocumentRecord | None:
+        try:
+            return records.read_record(self.vault, doc.id)
+        except (VaultPathError, ValueError):
+            return None
+
+    def _put_back(
+        self,
+        item_id: int,
+        doc: DocumentRow,
+        dest: str,
+        record: DocumentRecord | None,
+        why: Exception,
+    ) -> None:
+        """The file is at its new place but the move cannot be recorded: undo it. When that
+        fails too the intent stays, `recover` finishes the move, and the message says so."""
+        try:
+            if dest != doc.rel_path:
+                self.vault.move(dest, doc.rel_path)
+            if record is not None and self._record_of(doc) != record:
+                records.write_record(self.vault, record)
+            self.store.update_item(item_id, state="filed", target=None, pending=None)
+        except Exception as exc:
+            log.warning("could not put item %s back: %s", item_id, type(exc).__name__)
+            self.unfinished = True
+            raise RelocateError(FINISHED_LATER) from why
 
     def _place_for(self, current: str, decision: Decision) -> str:
         """Where a filed file belongs by a decision: where it is when the folder and the name
@@ -573,6 +632,10 @@ class Filer:
             if before is not None and before.doc_type is not record.doc_type:
                 self.store.add_type_correction(item.id, before.doc_type, record.doc_type)
                 self.store.drop_retype(record.id)
+            if before is not None:
+                self.store.retitle_custom_reminders(
+                    record.id, custom_title(before), custom_title(row)
+                )
             KeywordIndex(self.store).remove(record.id)
             self.store.replace_document(row, people, pages if pending["new_pages"] else None)
             KeywordIndex(self.store).add(record.id)
@@ -630,8 +693,14 @@ class Filer:
                     question=item.question,
                     reading=item.reading,
                 )
-            raise  # a file that was placed keeps its intent; `recover` finishes the move
-        self._finish_move(item.id)
+            else:  # a file that was placed keeps its intent; `recover` finishes the move
+                self.unfinished = True
+            raise
+        try:
+            self._finish_move(item.id)
+        except Exception:
+            self.unfinished = True
+            raise
 
     def _finish_move(self, item_id: int) -> None:
         """The last step of a move, from the item row alone: for an Undo the record file goes;
@@ -676,9 +745,15 @@ class Filer:
     # -- recovery ------------------------------------------------------------------------------
 
     def recover(self) -> list[int]:
-        """Finish or roll back what a stop left half done. Returns the ids it changed."""
+        """Finish or roll back what a stop left half done. Returns the ids it changed. Without
+        the vault folder nothing can be known about the files, so everything is left for a later
+        call; `unfinished` says that one is needed."""
         touched: list[int] = []
         with self.lock:
+            if not self.vault.root.is_dir():
+                self.unfinished = True
+                return []
+            self.unfinished = False
             for item in self.store.items(["filing"]):
                 if self._guarded(item, self._recover_filing):
                     touched.append(item.id)
@@ -694,15 +769,21 @@ class Filer:
         return list(dict.fromkeys(touched))
 
     def _guarded(self, item: Item, step: Callable[[Item], bool | None]) -> bool:
-        """Run one recovery step; a failure is logged and leaves the item as it was."""
+        """Run one recovery step; a failure is logged, said once, and leaves the item as it was
+        for the next call."""
         try:
-            return step(item) is not False
+            done = step(item) is not False
         except Exception as exc:
             log.warning("recovery of item %s failed: %s", item.id, type(exc).__name__)
-            self.activity.record(
-                item.id, Step.error, "recover_failed", f"Recovery stopped: {type(exc).__name__}"
-            )
+            self.unfinished = True
+            if item.id not in self._recovery_failed:
+                self._recovery_failed.add(item.id)
+                self.activity.record(
+                    item.id, Step.error, "recover_failed", f"Recovery stopped: {type(exc).__name__}"
+                )
             return False
+        self._recovery_failed.discard(item.id)
+        return done
 
     def _recover_filing(self, item: Item) -> bool:
         target, pending = item.target, item.pending
@@ -743,8 +824,9 @@ class Filer:
         elif at_dest and at_src:
             self.vault.unlink(src)
         elif at_src:
+            folder, _, name = dest.rpartition("/")
+            self.vault.mkdirs(folder)  # an empty new folder may have been removed since
             if self.vault.exists(dest):  # the name was taken by other bytes during the stop
-                folder, _, name = dest.rpartition("/")
                 free = f"{folder}/{self.vault.free_name(folder, name)}"
                 claimed = item.rel_path == dest
                 self.store.update_item(
@@ -753,10 +835,16 @@ class Filer:
                 dest = free
             self.vault.move(src, dest)
         elif not at_dest:
+            there, left = self.vault.exists(dest), src != dest and self.vault.exists(src)
+            if pending.get("relocate") and there and not left:
+                self._finish_move(item.id)  # it was moved, and edited at its new place since
+                return True
             if pending.get("relocate"):  # still filed as it was, with its file edited or gone
                 self.store.update_item(item.id, state="filed", target=None, pending=None)
+                if not left:
+                    self.activity.record(item.id, Step.gone, "gone", LOST_IN_A_STOP, file=src)
                 return True
-            if self.vault.exists(src):
+            if left:
                 # other bytes were put at the source during the stop: this item's file is lost,
                 # and the new one at that name is a file of its own, read on the next scan
                 self.store.update_item(item.id, state="gone", target=None, pending=None)

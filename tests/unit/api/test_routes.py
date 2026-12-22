@@ -501,6 +501,15 @@ def test_discarding_a_copy_whose_other_is_gone_needs_the_confirm_flag(
     assert client.post(url, json={**body, "confirm": True}).status_code == 200
 
 
+def test_an_old_copy_question_never_deletes_the_only_copy(client, state, locked_item):
+    """One phone still shows "a copy?" while the paper asks something else by now."""
+    body = {"kind": "copy", "value": "discard"}
+    r = client.post(f"/v1/needs-a-look/{locked_item.id}/answer", json=body)
+    assert r.status_code == 409 and "Look at it again" in r.json()["detail"]
+    assert state.vault.exists(locked_item.rel_path)
+    assert state.store.item(locked_item.id).state == "asked"
+
+
 def test_retry_and_undo_of_a_question(client, state):
     drop(state.vault, "empty.pdf", b"")
     state.worker.drain()

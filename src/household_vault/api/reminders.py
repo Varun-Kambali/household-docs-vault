@@ -22,7 +22,7 @@ from household_vault.api.models import (
 )
 from household_vault.app_state import AppState
 from household_vault.periods import local_today
-from household_vault.reminders.calendar import calendar_link, title_of
+from household_vault.reminders.calendar import calendar_link, custom_title
 from household_vault.reminders.compute import (
     HORIZON_KEY,
     LEADS_KEY,
@@ -33,16 +33,13 @@ from household_vault.reminders.compute import (
     reminders,
     scan,
 )
-from household_vault.reminders.rules import RULES, RULES_BY_NAME, Days, Lead, Rule
+from household_vault.reminders.rules import RULES, RULES_BY_NAME, Days, Lead
 
 NO_REMINDER = "That reminder is not there."
 NO_DOCUMENT = "That document is not in the vault."
 BAD_SNOOZE = "A reminder can be snoozed from tomorrow to one year from today."
 BAD_DUE = "A reminder can be set from today to one year from today."
 MAX_AHEAD_DAYS = 365
-
-# Remind me has no rule of its own; it borrows the shape of one for its title.
-CUSTOM_RULE = Rule("custom", frozenset(), "", (), True, "Check")
 
 
 def lead_out(lead: Lead) -> LeadIn:
@@ -135,7 +132,7 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
         now = today()
         if not now <= body.due <= now + timedelta(days=MAX_AHEAD_DAYS):
             raise HTTPException(422, BAD_DUE)
-        title = title_of(CUSTOM_RULE, doc, None)
+        title = custom_title(doc)
         try:
             new_id, created = store.ensure_custom_reminder(doc.id, body.due, title)
         except sqlite3.IntegrityError:  # the document was removed since the check above

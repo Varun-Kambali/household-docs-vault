@@ -1156,6 +1156,14 @@ class Store:
             return self.add_custom_reminder(doc_id, due, title), True
 
     @_locked
+    def retitle_custom_reminders(self, doc_id: str, was: str, now: str) -> None:
+        """Rename the ones that still have the name the app gave them."""
+        self.conn.execute(
+            "update custom_reminders set title = ? where document_id = ? and title = ?",
+            (now, doc_id, was),
+        )
+
+    @_locked
     def custom_reminders(self) -> list[CustomReminder]:
         rows = self.conn.execute(
             "select id, document_id, due, title, created_at from custom_reminders order by due, id"

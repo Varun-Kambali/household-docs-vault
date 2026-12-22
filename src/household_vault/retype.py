@@ -130,11 +130,14 @@ class Retypes:
         if doc_type is doc.doc_type:
             raise RetypeError(f"It is filed as {LABEL[doc_type]} already.")
         state: RetypeState = "locked" if self._is_locked(doc, password) else "reading"
-        if password is not None:  # in memory only, for the one job that reads the file
-            self.worker.retype_passwords[doc_id] = password
-        else:
-            self.worker.retype_passwords.pop(doc_id, None)
-        self.store.start_retype(doc, doc_type, state)
+        with self.store.transaction():
+            if self.store.document(doc_id) is None:  # undone while its file was looked at
+                raise RetypeError(NOT_FILED)
+            self.store.start_retype(doc, doc_type, state)
+            if password is not None:  # in memory only, for the one job that reads the file
+                self.worker.retype_passwords[doc_id] = password
+            else:
+                self.worker.retype_passwords.pop(doc_id, None)
         proposal = self.proposal(doc_id)
         assert proposal is not None
         return proposal
@@ -182,9 +185,11 @@ class Retypes:
             if owner == doc.owner:
                 self.drop(doc_id)
                 return doc
+            if doc.secret_ref is None and shares_card_photo(self.store, item):
+                raise RetypeError(CARD_IN)  # the raw photo of a card stays where it is
             decision = decision_as_filed(doc, owner, self.household)
             moved = self.filer.relocate(
-                doc_id, decision, None, answers={"owner": owner}, said=self._moved_to(owner)
+                doc, decision, None, answers={"owner": owner}, said=self._moved_to(owner)
             )
             self.drop(doc_id)
             return moved
@@ -216,7 +221,7 @@ class Retypes:
         if decision.outcome != "file":
             raise RetypeError(NOT_READ)
         moved = self.filer.relocate(
-            doc_id,
+            doc,
             decision,
             reading,
             answers={

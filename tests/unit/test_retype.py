@@ -2,16 +2,21 @@
 type, waits to be confirmed, and only then moves."""
 
 import json
+import os
+import threading
 from datetime import date
 
 import pytest
 
+from household_vault import retype as retype_module
 from household_vault.db import DocumentRow
-from household_vault.doctypes import DocType
+from household_vault.doctypes import AREA, DocType
 from household_vault.filing.filer import RelocateError
+from household_vault.reminders.calendar import custom_title
 from household_vault.retype import CARD_IN, CARD_OUT, RetypeError, Retypes, ValueNeeded
 from tests.conftest import World, drop, fileable
 from tests.fakes import TruthModels
+from tests.unit.filing.crash import Kill, Killed
 
 LAB = {"lab": "City Lab", "patient": "Kavita Rao", "date": "2026-05-02", "tests": ["TSH"]}
 INVOICE = {"seller": "Croma", "invoice_date": "2026-05-03", "product": "Kettle", "amount": 1499}
@@ -318,3 +323,152 @@ def test_a_locked_pdf_asks_for_its_password_and_does_not_keep_it(make_world, clo
     assert retypes.proposal(doc.id).state == "ready" and w.worker.retype_passwords == {}
     dump = "\n".join(w.store.conn.iterdump())
     assert locked.doc.password not in dump and "not-this-one" not in dump
+
+
+def test_a_start_before_drive_is_there_finishes_the_change_when_it_comes(world, retypes, filed):
+    """At a login the app can be up before the vault folder is. No restart is needed."""
+    retypes.ask(filed.id, DocType.lab_report)
+    world.drain()
+    with pytest.MonkeyPatch.context() as mp:
+        Kill(mp).after(world.vault, "move")
+        with pytest.raises(Killed):
+            retypes.move(filed.id, DocType.lab_report, "p2", {})
+    world.vault.mode = "app"  # the real app never makes the vault folder itself
+    away = world.vault.root.with_name("away")
+    os.rename(world.vault.root, away)
+    world.worker.start_up()
+    world.drain()
+    assert world.store.item(filed.item_id).state == "moving"
+    os.rename(away, world.vault.root)
+    world.drain()
+    doc = world.store.document(filed.id)
+    assert doc.doc_type is DocType.lab_report and world.vault.exists(doc.rel_path)
+    assert world.store.item(filed.item_id).state == "filed"
+
+
+def test_a_recovery_that_keeps_failing_is_not_tried_on_every_look(world, monkeypatch):
+    tries = []
+
+    def recover():
+        tries.append(1)
+        return []
+
+    monkeypatch.setattr(world.filer, "recover", recover)
+    world.filer.unfinished = True
+    for _ in range(5):
+        world.worker.scan()
+    assert len(tries) == 1
+    world.clock.advance(seconds=31)
+    world.worker.scan()
+    assert len(tries) == 2
+
+
+def test_two_phones_at_once_never_mix_two_choices(world, retypes, filed, monkeypatch):
+    """The second phone's choice is made while the first one's move is under way. It was made
+    for a paper that is somewhere else by then, so it is refused."""
+    retypes.ask(filed.id, DocType.tax_invoice)
+    world.drain()
+    moving, decided = threading.Event(), threading.Event()
+    real_move, real_decide = world.vault.move, retype_module.decision_as_filed
+
+    def move(src, dst):
+        moving.set()
+        assert decided.wait(5)
+        return real_move(src, dst)
+
+    def decide(*a):
+        out = real_decide(*a)
+        decided.set()
+        return out
+
+    monkeypatch.setattr(world.vault, "move", move)
+    monkeypatch.setattr(retype_module, "decision_as_filed", decide)
+    refused = []
+
+    def second():
+        assert moving.wait(5)
+        try:
+            retypes.move(filed.id, DocType.prescription, "p1", {})
+        except RelocateError as exc:
+            refused.append(str(exc))
+
+    other = threading.Thread(target=second)
+    other.start()
+    retypes.move(filed.id, DocType.tax_invoice, "home", {})
+    other.join(10)
+    doc = world.store.document(filed.id)
+    assert (doc.doc_type, doc.area) == (DocType.tax_invoice, AREA[DocType.tax_invoice].value)
+    assert len(refused) == 1 and "just now" in refused[0]
+
+
+def test_an_undo_just_before_the_reading_starts_is_said(world, retypes, filed, monkeypatch):
+    real = retypes._is_locked
+
+    def undone(doc, password):
+        out = real(doc, password)
+        world.actions.undo_document(filed.id)
+        return out
+
+    monkeypatch.setattr(retypes, "_is_locked", undone)
+    with pytest.raises(RetypeError, match="not filed any more"):
+        retypes.ask(filed.id, DocType.lab_report)
+
+
+def locked_paper(make_world, models):
+    w = make_world(models=models)
+    locked = fileable(DocType.health_policy, "locked")
+    drop(w.vault, "locked.pdf", locked.data)
+    w.drain()
+    (item,) = w.store.items(["asked"])
+    w.actions.unlock(item.id, locked.doc.password)
+    w.drain()
+    (doc,) = w.store.documents_of_type(DocType.health_policy)
+    return w, Retypes(w.worker, w.filer, w.store, w.store.household()), doc, locked.doc.password
+
+
+@pytest.mark.parametrize("second", [DocType.tax_invoice, DocType.life_policy])
+def test_a_choice_made_during_the_reading_keeps_its_password(make_world, models, second):
+    w, retypes, doc, password = locked_paper(make_world, models)
+    retypes.ask(doc.id, DocType.life_policy, password=password)
+    real, again = models.fill, []
+
+    def fill(*a):
+        if not again:
+            again.append(1)
+            retypes.ask(doc.id, second, password=password)
+        return real(*a)
+
+    models.fill = fill
+    w.drain()
+    assert (retypes.proposal(doc.id).state, retypes.proposal(doc.id).doc_type) == ("ready", second)
+    assert w.worker.retype_passwords == {}
+
+
+def test_a_password_is_forgotten_when_the_paper_is_undone(make_world, models):
+    w, retypes, doc, password = locked_paper(make_world, models)
+    retypes.ask(doc.id, DocType.life_policy, password=password)
+    w.actions.undo_document(doc.id)
+    w.drain()
+    assert w.worker.retype_passwords == {}
+
+
+def test_a_photo_known_as_a_card_is_not_moved_to_another_person(world, retypes, filed):
+    twin = world.store.add_item(filed.sha256, "card.jpg", None, world.clock())
+    world.store.update_item(twin.id, state="asked", overrides={"was_card": True})
+    with pytest.raises(RetypeError) as refused:
+        retypes.move(filed.id, filed.doc_type, "p1", {})
+    assert str(refused.value) == CARD_IN
+    assert world.store.document(filed.id) == filed
+
+
+def test_a_reminder_named_by_the_app_follows_the_new_kind(world, retypes, filed):
+    own = world.store.add_custom_reminder(filed.id, date(2027, 1, 1), "Ask about the dose")
+    named = world.store.add_custom_reminder(filed.id, date(2027, 2, 1), custom_title(filed))
+    retypes.ask(filed.id, DocType.tax_invoice)
+    world.drain()
+    moved = retypes.move(filed.id, DocType.tax_invoice, "home", {})
+    assert {c.id: c.title for c in world.store.custom_reminders()} == {
+        own: "Ask about the dose",
+        named: custom_title(moved),
+    }
+    assert custom_title(moved) != custom_title(filed)

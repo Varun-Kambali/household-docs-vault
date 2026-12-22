@@ -196,6 +196,8 @@ class Worker:
         self.pending_passwords: dict[int, str] = {}
         # The same for a filed PDF that is read again as another type, by document id.
         self.retype_passwords: dict[str, str] = {}
+        self._recover_after: datetime | None = None
+        self._recover_tries = 0
         self._settler = Settler(settings.settle_seconds, lambda: clock().timestamp())
         self._seen: dict[str, str] = {}
         self._seen_ids: dict[str, int] = {}
@@ -213,6 +215,7 @@ class Worker:
 
     def scan(self) -> int:
         """Queue what is new in Inbox and what can go on. Returns how many items it queued."""
+        self._finish_what_was_left()
         queued = 0
         try:
             listing: Mapping[str, tuple[int, int]] | None = inbox_listing(self.vault)
@@ -238,6 +241,25 @@ class Worker:
             self._notice_vanished(listing)
         self._refresh_batch()
         return queued
+
+    def _finish_what_was_left(self) -> None:
+        """A move or a filing that was cut off is finished once the vault folder is there, with
+        no restart; one that keeps failing is tried again after a longer and longer wait."""
+        if not self.filer.unfinished or not self._vault_present():
+            return
+        if self._recover_after is not None and self.clock() < self._recover_after:
+            return
+        wait = min(FIRST_WAIT_SECONDS * 2 ** min(self._recover_tries, 10), LONGEST_WAIT_SECONDS)
+        self._recover_after = self.clock() + timedelta(seconds=wait)
+        self._recover_tries += 1
+        self._recover()
+
+    def _recover(self) -> None:
+        for item_id in self.filer.recover():
+            if self.store.item(item_id).state == "filed":
+                self.remove_staging(item_id)
+        if not self.filer.unfinished:
+            self._recover_after, self._recover_tries = None, 0
 
     def _listing_after_making_inbox(self) -> Mapping[str, tuple[int, int]] | None:
         """Inbox could not be listed. With the vault present the owner (or Drive) removed the
@@ -352,6 +374,7 @@ class Worker:
         item = self.store.item(job.item_id)
         asked = self.store.retype(item.document_id) if item.document_id else None
         if asked is None or asked.state != "reading":
+            self._forget_retype_passwords()
             return False
         self._current = item.original_name
         self._step = "reading"
@@ -384,8 +407,17 @@ class Worker:
             self.store.defer(job.id, self.clock() + timedelta(seconds=wait))
             return True
         self.store.end_retype(asked, state, reading, problem)
-        self.retype_passwords.pop(asked.document_id, None)
+        self._forget_retype_passwords()
         return False
+
+    def _forget_retype_passwords(self) -> None:
+        """Keep a password only while its paper is still to be read: another kind chosen during a
+        reading needs it again, a finished or undone paper does not."""
+        with self.store.lock:
+            for doc_id in list(self.retype_passwords):
+                row = self.store.retype(doc_id)
+                if row is None or row.state != "reading":
+                    self.retype_passwords.pop(doc_id, None)
 
     def _run_summary_job(self, job: Job) -> None:
         """Write every What we have page that changed. Like an embed job it never touches the
@@ -448,9 +480,7 @@ class Worker:
             self.vault.mkdirs(SYSTEM)
         except VaultGone:
             log.warning("the vault folder is not there yet")
-        for item_id in self.filer.recover():
-            if self.store.item(item_id).state == "filed":
-                self.remove_staging(item_id)
+        self._recover()
         for job in self.store.running_jobs():
             self.store.finish(job.id, "done")
             if job.kind == "summary":
