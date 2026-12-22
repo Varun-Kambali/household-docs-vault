@@ -77,6 +77,7 @@ function lists(rows: RowOut[]) {
     const kept = rows.filter(
       (r) =>
         (query.people.length === 0 || query.people.some((id) => r.people.includes(id))) &&
+        (query.types.length === 0 || query.types.includes(r.doc_type as never)) &&
         inRange(r, query.range),
     )
     return { body: listOut({ rows: kept, query: listQuery({ areas: query.areas, role: null }) }) }
@@ -715,19 +716,20 @@ describe('the people count', () => {
 })
 
 describe('what else narrows the rows', () => {
-  test('an address with a kind says so above the rows, and Show all keeps Who, When and Sort', async () => {
+  test('an address with a place says so above the rows, and Show all keeps the filters', async () => {
     const user = userEvent.setup()
-    show('/area/insurance?types=health_policy&people=p1&from=2025-01-01&sort=name')
-    await screen.findByRole('list', { name: 'Documents' })
+    show('/area/insurance?types=life_policy&people=p1&from=2025-01-01&place=Pune&sort=name')
+    await screen.findByRole('group', { name: 'Kind' })
     const note = screen.getByRole('status')
-    expect(note).toHaveTextContent('Only: Health policy')
+    expect(note).toHaveTextContent('Only: place Pune')
     await user.click(within(note).getByRole('link', { name: 'Show all' }))
     expect(window.location.pathname).toBe('/area/insurance')
     const params = new URLSearchParams(window.location.search)
     expect(params.get('people')).toBe('p1')
     expect(params.get('from')).toBe('2025-01-01')
     expect(params.get('sort')).toBe('name')
-    expect(params.has('types')).toBe(false)
+    expect(params.get('types')).toBe('life_policy')
+    expect(params.has('place')).toBe(false)
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
   })
 
@@ -748,5 +750,90 @@ describe('what else narrows the rows', () => {
     show()
     await screen.findByRole('list', { name: 'Documents' })
     expect(screen.queryByText(/first 500/)).toBeNull()
+  })
+})
+
+describe('the kind of paper', () => {
+  const group = () => screen.getByRole('group', { name: 'Kind' })
+  const kinds = () =>
+    within(group())
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+
+  test('shows the kinds this area holds, in the vault order, with no second read', async () => {
+    const { calls } = show('/area/insurance', { rows: [VEHICLE, HEALTH, LIFE, HEALTH] })
+    await screen.findByRole('group', { name: 'Kind' })
+    expect(kinds()).toEqual(['Life policy', 'Health policy', 'Vehicle policy'])
+    expect(listCalls(calls)).toHaveLength(1)
+  })
+
+  test('is left out when every paper is of one kind', async () => {
+    show('/area/insurance', { rows: [HEALTH] })
+    await screen.findByRole('group', { name: 'Who' })
+    expect(screen.queryByRole('group', { name: 'Kind' })).toBeNull()
+  })
+
+  test('choosing one narrows the list and the address, and Back undoes it', async () => {
+    const user = userEvent.setup()
+    show()
+    await screen.findByRole('group', { name: 'Kind' })
+    await user.click(screen.getByRole('button', { name: 'Life policy' }))
+    await waitFor(() => expect(names()).toEqual(['Life policy, Acme Life']))
+    expect(window.location.search).toBe('?types=life_policy&areas=insurance')
+    expect(screen.getByRole('button', { name: 'Life policy' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    // The control says it, so the note above the rows does not say it again.
+    expect(screen.queryByText(/^Only:/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Health policy' }))
+    await waitFor(() => expect(names()).toHaveLength(2))
+    window.history.back()
+    await waitFor(() => expect(names()).toEqual(['Life policy, Acme Life']))
+    await user.click(screen.getByRole('button', { name: 'Life policy' }))
+    await waitFor(() => expect(names()).toHaveLength(3))
+    expect(window.location.search).toBe('')
+  })
+
+  test('the kinds stay when another filter leaves only some of them', async () => {
+    const user = userEvent.setup()
+    show()
+    await screen.findByRole('group', { name: 'Kind' })
+    await user.click(screen.getByRole('button', { name: 'This year' }))
+    await waitFor(() => expect(names()).toHaveLength(1))
+    expect(kinds()).toEqual(['Life policy', 'Health policy', 'Vehicle policy'])
+  })
+
+  test('a link that is narrowed already still offers every kind', async () => {
+    const { calls } = show('/area/insurance?areas=insurance&types=life_policy')
+    await screen.findByRole('group', { name: 'Kind' })
+    expect(kinds()).toEqual(['Life policy', 'Health policy', 'Vehicle policy'])
+    expect(listCalls(calls)).toHaveLength(2)
+    expect(screen.queryByText(/^Only:/)).toBeNull()
+  })
+
+  test('a kind this area does not hold is said, and Show all clears only that', async () => {
+    const user = userEvent.setup()
+    show('/area/insurance?areas=insurance&types=life_policy,pan')
+    await screen.findByRole('group', { name: 'Kind' })
+    expect(await screen.findByText(/^Only: PAN card\./)).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Show all' }))
+    await waitFor(() => expect(screen.queryByText(/^Only:/)).toBeNull())
+    expect(window.location.search).toBe('?types=life_policy&areas=insurance')
+  })
+
+  test('without the whole list the kind in the address is said in words', async () => {
+    let reads = 0
+    show('/area/insurance?areas=insurance&types=life_policy', {
+      extra: (call) => {
+        if (call.path !== '/v1/search/list') return undefined
+        reads += 1
+        const { types } = (call.body as { query: QueryIn }).query
+        return types.length === 0 ? { status: 500, body: { detail: 'No.' } } : undefined
+      },
+    })
+    expect(await screen.findByText(/^Only: Life policy\./)).toBeInTheDocument()
+    await waitFor(() => expect(reads).toBe(2))
+    expect(screen.queryByRole('group', { name: 'Kind' })).toBeNull()
   })
 })

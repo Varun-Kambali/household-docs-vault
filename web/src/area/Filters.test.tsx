@@ -15,10 +15,22 @@ const marks = marksOf([
 function mount(over: Partial<Parameters<typeof Filters>[0]> = {}) {
   const on = {
     onPeople: vi.fn<(people: string[]) => void>(),
+    onTypes: vi.fn<(types: string[]) => void>(),
     onWhen: vi.fn<(when: When) => void>(),
     onSort: vi.fn<(sort: Sort) => void>(),
   }
-  render(<Filters marks={marks} people={[]} when="any" sort="newest" {...on} {...over} />)
+  render(
+    <Filters
+      marks={marks}
+      people={[]}
+      kinds={[]}
+      types={[]}
+      when="any"
+      sort="newest"
+      {...on}
+      {...over}
+    />,
+  )
   return on
 }
 
@@ -58,6 +70,20 @@ test('several people can be on, and each chip says whether it is', async () => {
   expect(on.onPeople).toHaveBeenLastCalledWith([])
 })
 
+test('several kinds can be on, and one that is off elsewhere is kept', async () => {
+  const user = userEvent.setup()
+  // `pan` came with a link and is not a kind of this area: a tap on a chip does not drop it.
+  const on = mount({ kinds: ['life_policy', 'health_policy'], types: ['life_policy', 'pan'] })
+  expect(screen.getByRole('button', { name: 'Life policy' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await user.click(screen.getByRole('button', { name: 'Health policy' }))
+  expect(on.onTypes).toHaveBeenLastCalledWith(['life_policy', 'pan', 'health_policy'])
+  await user.click(screen.getByRole('button', { name: 'Life policy' }))
+  expect(on.onTypes).toHaveBeenLastCalledWith(['pan'])
+})
+
 test('When and Sort report the choice, and one is pressed in each', async () => {
   const user = userEvent.setup()
   const on = mount({ when: 'last-year', sort: 'name' })
@@ -95,9 +121,12 @@ test('the filter chips sit in one row', () => {
       <Filters
         marks={marks}
         people={[]}
+        kinds={[]}
+        types={[]}
         when="any"
         sort="newest"
         onPeople={vi.fn<() => void>()}
+        onTypes={vi.fn<() => void>()}
         onWhen={vi.fn<() => void>()}
         onSort={vi.fn<() => void>()}
       />

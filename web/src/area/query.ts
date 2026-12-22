@@ -5,6 +5,7 @@ import type { RowOut } from '../api/types.ts'
 import type { AreaSort } from '../app/route.ts'
 import { typeLabel } from '../common/labels.ts'
 import { maskCards } from '../common/maskCards.ts'
+import { TYPES_BY_AREA } from '../common/typeAreas.ts'
 import { EMPTY_LIST, type ListQuery, ROLE_WORDS } from '../search/listQuery.ts'
 import { keyParts } from '../search/rowText.ts'
 
@@ -75,6 +76,18 @@ export function sortRows(rows: RowOut[], sort: Sort): RowOut[] {
   })
 }
 
+// The kinds an area's papers are of, in the vault's own order, so a chip never changes its place;
+// a kind the order does not know goes last, by name.
+export function kindsOf(rows: RowOut[], area: string): string[] {
+  const held = new Set(rows.map((row) => row.doc_type))
+  const order = TYPES_BY_AREA[area] ?? []
+  const others = [...held].filter((kind) => !order.includes(kind))
+  return [
+    ...order.filter((kind) => held.has(kind)),
+    ...others.sort((a, b) => typeLabel(a).localeCompare(typeLabel(b))),
+  ]
+}
+
 // What else narrows a list that the page has no control for (kinds, the date's role, a place and
 // words), in words; null when nothing does. The phrases the search could not place (`unread`) are
 // not listed: the API never filters by them, so they narrow nothing. The page
@@ -93,11 +106,12 @@ export function alsoNarrowing(list: ListQuery): string | null {
   return parts.length === 0 ? null : parts.join('. ')
 }
 
-// The same list with only Who, When and the area left.
-export function withoutOthers(list: ListQuery): ListQuery {
+// The same list with only Who, When, the area and the kinds the page has a control for left.
+export function withoutOthers(list: ListQuery, kinds: string[]): ListQuery {
   return {
     ...EMPTY_LIST,
     areas: list.areas,
+    types: list.types.filter((type) => kinds.includes(type)),
     people: list.people,
     from: list.from,
     to: list.to,
