@@ -598,7 +598,7 @@ Two testers used the app on both phones, one of them told only why it exists, an
 - **Two letters when two people share one.** Kavita and Kiran were both K, told apart by colour alone. They are now Ka and Ki, and everyone else keeps one letter.
 - **Actions look like buttons.** Undo, Remove and Add a reminder were underlined words. An underline now means a place to go.
 - **The tray shows every page.** Thumbnails wrap, each with its remove button, and the tray moves up so Send stays above the bottom bar.
-- **How I checked it:** [CHECKED]
+- **How I checked it:** vibe-check scan PASS, with no blockers and no tells (the glass lines are the ones justified above). I walked the changed screens on a Galaxy S24 and an iPhone 15 size, light and dark, and on the Mac at 1440 px with reduced motion: no sideways scroll anywhere. On the Mac, keyboard only, all 52 stops I tabbed through on the Inbox and in Reminder times show a focus ring, and Escape closes the dialog and returns to Change. Slow, empty and failed states are covered by the tests named in the findings list.
 
 ## Tried and rejected
 
