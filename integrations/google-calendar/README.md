@@ -20,7 +20,7 @@ A small script for your own Google account. It makes a calendar called Arca and 
 2. On the Mac, in this repository's folder, run `uv run vault calendar connect --app` and paste the address.
 3. Back in the script, choose **newSecret**, then **Run**. Copy the secret from the log and paste it at the Mac's next question, where it stays hidden. Only people who can edit the script can see that log.
 
-The Mac sends the reminders at once and says how many it added. From then on it sends changes within a minute, and the whole list once a night. **Signed-in devices** in the app shows when the calendar was last brought up to date.
+The Mac sends the reminders at once and says how many it added. From then on it sends changes within a minute (later while it is filing papers), and the whole list once a night, which also puts back a reminder moved or deleted on the phone. **Signed-in devices** in the app shows when the calendar was last brought up to date.
 
 - `uv run vault calendar status --app` says how it is going and, after a failure, what to do.
 - `uv run vault calendar send --app` sends now.

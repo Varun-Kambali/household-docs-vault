@@ -216,7 +216,7 @@ For reminders, open Menu, then Signed-in devices, and make a calendar link. On a
 
 ### Reminders on an Android phone
 
-The Mac can keep a separate calendar called Arca in your Google account, and the phone's own calendar then notifies at 09:00 on each reminder day, with the Mac on or off. Each event says whose paper it is, what to do and where the original is kept. ID, policy and card numbers, amounts and dates of birth are never sent, and a health check-up says only that it is due. It is off until you connect it: set up the script as in [its README](integrations/google-calendar/README.md), then run `uv run vault calendar connect --app`. `vault calendar disconnect --app` empties the calendar again.
+The Mac can keep a separate calendar called Arca in your Google account, and the phone's own calendar then notifies at 09:00 on each reminder day, with the Mac on or off. Each event says whose paper it is, what to do and where the original is kept. ID, policy and card numbers, amounts and dates of birth are taken out before anything is sent, also from the note on where a paper is kept. The rest of that note goes as typed, so keep passwords out of it. A health check-up says only that it is due. It is off until you connect it: set up the script as in [its README](integrations/google-calendar/README.md), then run `uv run vault calendar connect --app`. `vault calendar disconnect --app` empties the calendar again.
 
 **A lost phone:** on the Mac or another phone, open Signed-in devices and sign the lost one out. That ends its session, its calendar links and its reminders. Then remove the phone in the Tailscale admin console, so it cannot reach the Mac at all.
 
