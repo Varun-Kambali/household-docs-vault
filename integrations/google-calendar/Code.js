@@ -12,6 +12,8 @@ const TEST_AFTER_MINUTES = 10
 const MAX_EVENTS = 500
 const MAX_TITLE = 100
 const MAX_DETAILS = 1500
+// After this many refusals in one run Google is refusing everything, so the rest is not tried.
+const MAX_REFUSED = 5
 // Part of every event's fingerprint: raise it when `eventBody` changes, so old events are rewritten.
 const FORMAT = 1
 
@@ -73,31 +75,36 @@ function refuse(error) {
   return { ok: false, error: error }
 }
 
+// Removes first, so a reminder marked done stops ringing whatever happens to the rest. One event
+// Google refuses is passed over and the answer is a failure, so the Mac sends the list again.
 function makeEqual(calendarId, events) {
   const there = ownEvents(calendarId)
+  const wanted = new Set(events.map((event) => event.id))
   const count = { ok: true, added: 0, changed: 0, removed: 0, kept: 0 }
+  let refused = 0
+  const attempt = (kind, write) => {
+    if (refused >= MAX_REFUSED) return
+    try {
+      write()
+      count[kind] += 1
+    } catch (_error) {
+      refused += 1
+    }
+  }
+  there.forEach((_item, id) => {
+    if (!wanted.has(id)) attempt('removed', () => removeEvent(calendarId, id))
+  })
   events.forEach((event) => {
     const body = eventBody(event)
     const old = there.get(event.id)
-    there.delete(event.id)
-    if (old === undefined) {
-      insertOrRestore(calendarId, body)
-      count.added += 1
-    } else if (old !== body.extendedProperties.private.h) {
-      Calendar.Events.update(body, calendarId, body.id)
-      count.changed += 1
-    } else {
-      count.kept += 1
-    }
+    if (old === undefined) attempt('added', () => insertOrRestore(calendarId, body))
+    else if (isAsSent(old, body)) count.kept += 1
+    else attempt('changed', () => Calendar.Events.update(body, calendarId, body.id))
   })
-  there.forEach((_fingerprint, id) => {
-    Calendar.Events.remove(calendarId, id)
-    count.removed += 1
-  })
-  return count
+  return refused === 0 ? count : refuse('google error')
 }
 
-// The events this script made, id to fingerprint. One the person added by hand is not among them.
+// The events this script made, by id. One the person added by hand is not among them.
 function ownEvents(calendarId) {
   const found = new Map()
   let pageToken
@@ -107,10 +114,39 @@ function ownEvents(calendarId) {
       maxResults: 2500,
       pageToken: pageToken,
     })
-    ;(page.items || []).forEach((item) => found.set(item.id, item.extendedProperties.private.h))
+    ;(page.items || []).forEach((item) => found.set(item.id, item))
     pageToken = page.nextPageToken
   } while (pageToken)
   return found
+}
+
+// The fingerprint says what was sent last; the rest says whether a phone has changed it since.
+function isAsSent(item, body) {
+  const alerts = (item.reminders && item.reminders.overrides) || []
+  return (
+    item.extendedProperties.private.h === body.extendedProperties.private.h &&
+    item.summary === body.summary &&
+    (item.description || '') === body.description &&
+    sameTime(item.start, body.start) &&
+    sameTime(item.end, body.end) &&
+    !!item.reminders &&
+    !item.reminders.useDefault &&
+    alerts.length === 1 &&
+    alerts[0].method === 'popup' &&
+    !alerts[0].minutes
+  )
+}
+
+function sameTime(one, other) {
+  return Date.parse(one && one.dateTime) === Date.parse(other.dateTime)
+}
+
+function removeEvent(calendarId, id) {
+  try {
+    Calendar.Events.remove(calendarId, id)
+  } catch (error) {
+    if (codeOf(error) !== 404 && codeOf(error) !== 410) throw error // else it is gone already
+  }
 }
 
 // Google keeps the id of a deleted event, so a reminder that comes back is an update, not an insert.
@@ -129,8 +165,8 @@ function eventBody(event) {
     status: 'confirmed',
     summary: event.title,
     description: event.details,
-    start: { dateTime: event.day + 'T09:00:00', timeZone: TIME_ZONE },
-    end: { dateTime: event.day + 'T09:15:00', timeZone: TIME_ZONE },
+    start: { dateTime: event.day + 'T09:00:00+05:30', timeZone: TIME_ZONE },
+    end: { dateTime: event.day + 'T09:15:00+05:30', timeZone: TIME_ZONE },
     transparency: 'transparent',
     reminders: popupAtStart(),
     extendedProperties: {

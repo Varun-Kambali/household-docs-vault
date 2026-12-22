@@ -19,6 +19,10 @@ function google({ now = '2026-12-22T10:00:00Z', page = 100 } = {}) {
   const logs = []
   const calls = []
   let failWith = null
+  const failOn = new Map()
+  const check = (eventId) => {
+    if (failOn.has(eventId)) throw failOn.get(eventId)
+  }
   const eventsOf = (id) => {
     if (failWith) throw failWith
     const found = calendars.get(id)
@@ -26,6 +30,13 @@ function google({ now = '2026-12-22T10:00:00Z', page = 100 } = {}) {
     return found.events
   }
   const plain = (value) => JSON.parse(JSON.stringify(value))
+  // Google gives times back in the calendar's zone, whatever form they were sent in.
+  const inIndia = (at) => {
+    if (!at?.dateTime) return at
+    const local = new Date(Date.parse(at.dateTime) + 330 * 60000).toISOString().slice(0, 19)
+    return { dateTime: `${local}+05:30`, timeZone: 'Asia/Kolkata' }
+  }
+  const listed = (e) => ({ ...plain(e), start: inIndia(e.start), end: inIndia(e.end) })
   class FixedDate extends Date {
     constructor(...args) {
       super(...(args.length ? args : [now]))
@@ -72,21 +83,24 @@ function google({ now = '2026-12-22T10:00:00Z', page = 100 } = {}) {
           )
           const from = Number(options.pageToken ?? 0)
           const next = from + page
-          return { items: plain(all.slice(from, next)), nextPageToken: next < all.length ? String(next) : undefined }
+          return { items: all.slice(from, next).map(listed), nextPageToken: next < all.length ? String(next) : undefined }
         },
         insert: (body, id) => {
           const events = eventsOf(id)
+          check(body.id)
           if (events.has(body.id)) throw googleError(409, 'The requested identifier already exists.')
           events.set(body.id, { status: 'confirmed', ...plain(body) })
           calls.push(['insert', body.id])
           return plain(body)
         },
         update: (body, id, eventId) => {
+          check(eventId)
           eventsOf(id).set(eventId, { status: 'confirmed', ...plain(body), id: eventId })
           calls.push(['update', eventId])
           return plain(body)
         },
         remove: (id, eventId) => {
+          check(eventId)
           eventsOf(id).get(eventId).status = 'cancelled'
           calls.push(['remove', eventId])
         },
@@ -98,6 +112,8 @@ function google({ now = '2026-12-22T10:00:00Z', page = 100 } = {}) {
   return {
     context, props, calendars, logs, calls,
     fail: (error) => { failWith = error },
+    failOn: (eventId, error) => (error ? failOn.set(eventId, error) : failOn.delete(eventId)),
+    stored: (eventId) => calendars.get(props.get('CALENDAR_ID')).events.get(eventId),
     live: () => [...calendars.get(props.get('CALENDAR_ID')).events.values()].filter((e) => e.status !== 'cancelled'),
     secret() {
       logs.length = 0
@@ -158,8 +174,8 @@ test('an event is 09:00 to 09:15 in India with one popup at its own time, and bl
   const g = ready()
   assert.deepEqual(g.send([event(1)]), { ok: true, added: 1, changed: 0, removed: 1, kept: 0 })
   const [made] = g.live()
-  assert.deepEqual(made.start, { dateTime: '2027-01-05T09:00:00', timeZone: 'Asia/Kolkata' })
-  assert.deepEqual(made.end, { dateTime: '2027-01-05T09:15:00', timeZone: 'Asia/Kolkata' })
+  assert.deepEqual(made.start, { dateTime: '2027-01-05T09:00:00+05:30', timeZone: 'Asia/Kolkata' })
+  assert.deepEqual(made.end, { dateTime: '2027-01-05T09:15:00+05:30', timeZone: 'Asia/Kolkata' })
   assert.deepEqual(made.reminders, { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }] })
   assert.equal(made.transparency, 'transparent')
   assert.equal(made.summary, 'Renew paper 1')
@@ -183,6 +199,61 @@ test('a reminder that comes back after it was removed is restored, though Google
   assert.equal(g.live().length, 0)
   assert.equal(g.send([event(1)]).ok, true)
   assert.deepEqual(g.live().map((e) => e.summary), ['Renew paper 1'])
+})
+
+test('a reminder changed on the phone is put back', () => {
+  const g = ready()
+  g.send([event(1), event(2)])
+  const edits = [
+    (e) => { e.start = { dateTime: '2027-01-09T09:00:00+05:30' }; e.end = { dateTime: '2027-01-09T09:15:00+05:30' } },
+    (e) => { e.start = { date: '2027-01-05' }; e.end = { date: '2027-01-06' } },
+    (e) => { e.reminders = { useDefault: false } },
+    (e) => { e.reminders = { useDefault: true } },
+    (e) => { e.reminders.overrides[0].minutes = 30 },
+    (e) => { e.summary = 'Something else' },
+    (e) => { delete e.description },
+  ]
+  for (const edit of edits) {
+    edit(g.stored(id(1)))
+    assert.deepEqual(g.send([event(1), event(2)]), { ok: true, added: 0, changed: 1, removed: 0, kept: 1 }, String(edit))
+    const back = g.stored(id(1))
+    assert.equal(back.start.dateTime, '2027-01-05T09:00:00+05:30')
+    assert.deepEqual(back.reminders, { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }] })
+    assert.equal(back.summary, 'Renew paper 1')
+    assert.equal(back.description, 'For Ravi')
+  }
+  assert.equal(g.send([event(1), event(2)]).kept, 2)
+})
+
+test('one event Google refuses does not hold up the others', () => {
+  const g = ready()
+  g.send([event(1), event(2), event(3)])
+  g.failOn(id(2), googleError(404, 'Not Found'))
+  const next = [event(2, { title: 'Changed' }), event(3, { title: 'Changed too' }), event(4)]
+  assert.deepEqual(g.send(next), { ok: false, error: 'google error' }, 'not "calendar missing": the calendar is there')
+  assert.deepEqual(g.live().map((e) => e.summary).sort(), ['Changed too', 'Renew paper 2', 'Renew paper 4'])
+  g.failOn(id(2), null)
+  assert.deepEqual(g.send(next), { ok: true, added: 0, changed: 1, removed: 0, kept: 2 })
+})
+
+test('an event that is already gone counts as removed', () => {
+  const g = ready()
+  g.send([event(1), event(2)])
+  g.failOn(id(1), googleError(410, 'Resource has been deleted'))
+  g.failOn(id(2), googleError(404, 'Not Found'))
+  assert.deepEqual(g.send([]), { ok: true, added: 0, changed: 0, removed: 2, kept: 0 })
+})
+
+test('when Google refuses everything, it stops asking after a few', () => {
+  const g = ready()
+  const many = Array.from({ length: 50 }, (_, n) => event(n + 1))
+  let asked = 0
+  g.context.Calendar.Events.insert = () => {
+    asked += 1
+    throw googleError(403, 'Rate Limit Exceeded')
+  }
+  assert.deepEqual(g.send(many), { ok: false, error: 'google error' })
+  assert.equal(asked, 5)
 })
 
 test('an event the person added to the calendar is left alone', () => {
