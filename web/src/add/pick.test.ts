@@ -132,3 +132,13 @@ describe('tray client ids', () => {
     expect(removed.tray[1]!.entries.map((e) => e.file)).toEqual([p2])
   })
 })
+
+test('a file with nothing in it is refused by its name, and the others are taken', () => {
+  const blank = new File([], 'scan.pdf', { type: 'application/pdf' })
+  const page = new File(['img'], 'page.jpg', { type: 'image/jpeg' })
+  const { tray, refused } = addFilesToTray([], [blank, page])
+  expect(refused).toEqual([
+    { name: 'scan.pdf', reason: 'That file is empty. Open it in its own app, then add it again.' },
+  ])
+  expect(tray.map((paper) => paper.kind)).toEqual(['photos'])
+})

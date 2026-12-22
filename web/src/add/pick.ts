@@ -20,6 +20,7 @@ export const MAX_PAGES_PER_PAPER = 20
 export const MAX_PAPER_BYTES = 100 * 1024 * 1024
 
 export const TOO_LARGE = 'That file is too large. Files can be up to 25 MB.'
+export const EMPTY_FILE = 'That file is empty. Open it in its own app, then add it again.'
 export const TOO_MANY_PAGES = 'A paper can have at most 20 pages.'
 export const PAPER_TOO_LARGE = 'That paper is too large. Papers can be up to 100 MB.'
 export const UNSUPPORTED_PICK = 'Arca can add photos and PDFs.'
@@ -52,6 +53,11 @@ export function addFilesToTray(
   let photosAppended = false
 
   for (const file of files) {
+    // One that is still in the cloud can be handed over with only its name.
+    if (file.size === 0) {
+      refused.push({ name: file.name, reason: EMPTY_FILE })
+      continue
+    }
     if (file.size > MAX_UPLOAD_BYTES) {
       refused.push({ name: file.name, reason: TOO_LARGE })
       continue

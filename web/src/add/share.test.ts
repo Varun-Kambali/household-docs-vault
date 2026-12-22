@@ -29,6 +29,17 @@ describe('what the service worker does with a share', () => {
     expect(keep).not.toHaveBeenCalled()
   })
 
+  test('the nameless entry a form sends when no file was chosen is not a paper', async () => {
+    const keep = vi.fn<Keep>().mockResolvedValue('ok')
+    const none = new File([], '', { type: 'application/octet-stream' })
+    expect(await takeShare(formOf([SHARE_FIELD, none]), keep)).toBe('/add?share=empty')
+    expect(keep).not.toHaveBeenCalled()
+    // A named file with nothing in it is a paper that Add refuses by its name.
+    const blank = new File([], 'scan.pdf', { type: 'application/pdf' })
+    expect(await takeShare(formOf([SHARE_FIELD, none], [SHARE_FIELD, blank]), keep)).toBe('/add')
+    expect(keep.mock.calls[0]![0].map((file) => file.name)).toEqual(['scan.pdf'])
+  })
+
   test('a full phone, a store that fails and a form that cannot be read each open Add with a reason', async () => {
     const full = vi.fn<Keep>().mockResolvedValue('no-space')
     expect(await takeShare(formOf([SHARE_FIELD, photo]), full)).toBe('/add?share=full')

@@ -23,7 +23,10 @@ export async function takeShare(
 ): Promise<string> {
   try {
     const parts = (await request.formData()).getAll(SHARE_FIELD)
-    const files = parts.filter((part): part is File => typeof part !== 'string')
+    // A form with no file chosen still sends one entry, with no name and nothing in it.
+    const files = parts.filter(
+      (part): part is File => typeof part !== 'string' && (part.size > 0 || part.name !== ''),
+    )
     // Chrome 153 on Android delivered every share without its files; an empty Add screen would
     // leave the person guessing.
     if (files.length === 0) return addWith('empty')
