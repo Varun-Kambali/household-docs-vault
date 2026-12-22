@@ -39,7 +39,13 @@ function countLabel(papers: TrayPaper[]): string {
     }
     return '1 paper'
   }
-  return `${papers.length} papers`
+  const all = `${papers.length} papers`
+  // The pages stand in one row, so two papers of photos need words to tell which go together.
+  if (papers.filter((paper) => paper.kind === 'photos').length < 2) return all
+  const each = papers.map(({ kind, entries }) =>
+    kind === 'pdf' ? '1 PDF' : entries.length === 1 ? '1 page' : `${entries.length} pages`,
+  )
+  return `${all}: ${each.join(', ')}`
 }
 
 export function PageStrip({

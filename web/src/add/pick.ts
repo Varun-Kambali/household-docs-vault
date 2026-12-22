@@ -38,16 +38,18 @@ export function fileKindOf(file: File): 'photo' | 'pdf' | null {
   return null
 }
 
+/** Photos join the last paper of photos not sent yet, unless they are `apart`: a paper of their own. */
 export function addFilesToTray(
   current: TrayPaper[],
   files: File[],
+  apart = false,
 ): { tray: TrayPaper[]; refused: RefusedPick[] } {
   const next: TrayPaper[] = current.map((paper) => ({
     ...paper,
     entries: [...paper.entries],
   }))
   const refused: RefusedPick[] = []
-  const untriedIdx = next.findIndex((p) => p.kind === 'photos' && !p.tried)
+  const untriedIdx = apart ? -1 : next.findLastIndex((p) => p.kind === 'photos' && !p.tried)
   let untriedPhotos = untriedIdx >= 0 ? next[untriedIdx]! : null
   let photoBytes = untriedPhotos?.entries.reduce((total, entry) => total + entry.file.size, 0) ?? 0
   let photosAppended = false

@@ -118,6 +118,14 @@ test('five photos and a PDF in one share, then another share before Send', async
   )
 })
 
+test('two photos shared one after the other are two papers', async ({ page }) => {
+  await ready(page)
+  await share(page, [photo('ravi-bill.jpg')])
+  await expect(page.getByText('1 page, one paper')).toBeVisible()
+  await share(page, [photo('kavita-1.jpg'), photo('kavita-2.jpg')])
+  await expect(page.getByText('2 papers: 1 page, 2 pages')).toBeVisible()
+})
+
 test('a file over the limit is refused by its name, and the rest arrive', async ({ page }) => {
   await ready(page)
   await share(page, [

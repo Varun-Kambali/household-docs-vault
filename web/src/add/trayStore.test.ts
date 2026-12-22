@@ -80,7 +80,7 @@ describe('files shared from another app', () => {
     await waitFor(async () => expect(await kept()).toEqual([]))
   })
 
-  test('a second share, which opens the page anew, finds the first one still there', async () => {
+  test('a second share, which opens the page anew, finds the first one still there as a paper of its own', async () => {
     await keepShared([file('one.jpg')])
     await act(takeShared)
     // The page is replaced: its memory is gone, and what it had not sent is not.
@@ -91,7 +91,24 @@ describe('files shared from another app', () => {
     await keepShared([file('two.jpg')])
     const { result } = renderHook(() => fresh.useTrayState())
     await act(fresh.takeShared)
-    expect(inTray(result.current.tray)).toEqual([['one.jpg', 'two.jpg']])
+    expect(inTray(result.current.tray)).toEqual([['one.jpg'], ['two.jpg']])
+  })
+
+  test('two shares never become one paper, and a page added after them joins the last', async () => {
+    const { result } = renderHook(() => useTrayState())
+    act(() => pickFilesToTray([file('taken-in-add.jpg')]))
+    await keepShared([file('ravi-1.jpg'), file('ravi-2.jpg')])
+    await keepShared([file('kavita.jpg')])
+    await act(takeShared)
+    const papers = [['taken-in-add.jpg'], ['ravi-1.jpg', 'ravi-2.jpg'], ['kavita.jpg']]
+    expect(inTray(result.current.tray)).toEqual(papers)
+    const ids = result.current.tray.map((paper) => paper.clientId)
+    expect(new Set(ids).size).toBe(3)
+
+    act(() => pickFilesToTray([file('kavita-back.jpg')]))
+    papers[2]!.push('kavita-back.jpg')
+    expect(inTray(result.current.tray)).toEqual(papers)
+    expect(result.current.tray.slice(0, 2).map((paper) => paper.clientId)).toEqual(ids.slice(0, 2))
   })
 
   test('are taken once, however often Add opens', async () => {

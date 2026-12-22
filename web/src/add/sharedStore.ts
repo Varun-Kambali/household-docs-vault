@@ -7,6 +7,8 @@ import { MAX_UPLOAD_BYTES } from './pick.ts'
 
 export type SharedFile = {
   id: number
+  /** The same for the files that were shared together. */
+  share: string
   name: string
   type: string
   /** Null when the file is over the limit: only its name is kept, so Add can say why. */
@@ -43,9 +45,11 @@ async function inStore(
 
 /** All of one share or none of it. */
 export async function keepShared(files: readonly File[]): Promise<'ok' | 'no-space'> {
+  const share = crypto.randomUUID()
   // Every byte is read before the transaction opens: one that waits for a read closes by itself.
   const rows: Omit<SharedFile, 'id'>[] = await Promise.all(
     files.map(async (file) => ({
+      share,
       name: file.name,
       type: file.type,
       bytes: file.size > MAX_UPLOAD_BYTES ? null : await file.arrayBuffer(),

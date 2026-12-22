@@ -64,8 +64,8 @@ export function paperLabel(names: readonly string[]): string {
   return rest > 0 ? `${first} and ${rest} more` : first
 }
 
-export function pickFilesToTray(files: File[]): void {
-  const next = addFilesToTray(state.tray, files)
+export function pickFilesToTray(files: File[], apart = false): void {
+  const next = addFilesToTray(state.tray, files, apart)
   update({
     tray: next.tray,
     // Drop earlier pick-time refusals, keep server refusals.
@@ -77,20 +77,27 @@ export function pickFilesToTray(files: File[]): void {
 export async function takeShared(): Promise<void> {
   const rows = (await sharedFiles()).filter((row) => !taken.has(row.id))
   if (rows.length === 0) return
-  const files: File[] = []
-  const tooLarge: RefusedPick[] = []
-  for (const { id, name, type, bytes } of rows) {
+  // One bill shared after another is another paper, often another person's: only the files that
+  // were shared together are pages of one paper.
+  const shares = new Map<string, File[]>()
+  const refused: RefusedPick[] = []
+  for (const { id, share, name, type, bytes } of rows) {
     taken.add(id)
     if (bytes === null) {
-      tooLarge.push({ name, reason: TOO_LARGE })
+      refused.push({ name, reason: TOO_LARGE })
       continue
     }
     const file = new File([bytes], name, { type })
     sharedIds.set(file, id)
-    files.push(file)
+    shares.set(share, [...(shares.get(share) ?? []), file])
   }
-  pickFilesToTray(files)
-  if (tooLarge.length > 0) setRefused([...tooLarge, ...state.refused])
+  for (const files of shares.values()) {
+    pickFilesToTray(files, true)
+    refused.push(...state.refused.filter((r) => r.paperClientId === undefined))
+  }
+  if (refused.length > 0) {
+    setRefused([...refused, ...state.refused.filter((r) => r.paperClientId !== undefined)])
+  }
   const still = new Set(sharedIn(state.tray))
   forget(rows.map((row) => row.id).filter((id) => !still.has(id)))
 }
