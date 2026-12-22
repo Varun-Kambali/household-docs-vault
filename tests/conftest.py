@@ -134,6 +134,7 @@ def settings(tmp_path: Path, vault: VaultRoot) -> Settings:
             "VAULT_DB": str(tmp_path / "db" / "vault.db"),
             "VAULT_LOG_DIR": str(tmp_path / "logs"),
             "VAULT_STAGING_DIR": str(tmp_path / "staging"),
+            "VAULT_GCAL": str(tmp_path / "gcal.json"),
             "VAULT_READER": "stand-in",
         }
     )

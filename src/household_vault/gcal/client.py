@@ -36,6 +36,19 @@ _OUTCOMES: dict[str, Outcome] = {
     "no connection": "failed",
 }
 
+# What each problem means for the owner. The command prints these; the app has its own words.
+PROBLEMS: dict[str, str] = {
+    "not set up": "The script has no calendar or no secret yet. Run setUp and newSecret in it.",
+    "calendar missing": "The Arca calendar is gone from Google. Run setUp in the script again.",
+    "wrong secret": "The script did not accept the secret. Run newSecret and connect again.",
+    "bad request": "The script did not accept the list. Paste in its newest code and deploy it.",
+    "sign in": 'Google asked for a sign-in. Deploy the script with access set to "Anyone".',
+    "busy": "The script was busy. Try again in a few minutes.",
+    "google error": "Google Calendar gave an error. Try again in a few minutes.",
+    "no connection": "Google could not be reached. Check the internet connection.",
+    "unknown": "Google's answer was not the script's. Check the address, then try again.",
+}
+
 
 @dataclass(frozen=True)
 class SendResult:

@@ -491,6 +491,20 @@ describe('the fixture API', () => {
     expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({ kind: 'mac', device: null })
   })
 
+  test('google-calendar is off unless a gcal scenario is picked', async () => {
+    const base = await start()
+    const state = async () =>
+      ((await (await fetch(`${base}/v1/google-calendar`)).json()) as { state: string }).state
+    for (const [picked, expected] of [
+      ['gcalok', 'ok'],
+      ['gcalfailed', 'failed'],
+      ['waiting', 'off'],
+    ]) {
+      await fetch(`${base}/__scenario/${picked}?to=/devices`, { redirect: 'manual' })
+      expect(await state()).toBe(expected)
+    }
+  })
+
   test('serve-check answers ok in every scenario and missing in noserve', async () => {
     const base = await start()
     await fetch(`${base}/__scenario/waiting?to=/`, { redirect: 'manual' })

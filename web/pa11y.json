@@ -1344,6 +1344,52 @@
       ]
     },
     {
+      "url": "http://127.0.0.1:4173/__scenario/gcalok?to=%2Fdevices&view=desktop&screen=devices-gcalok",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .devices-google to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/gcalok?to=%2Fdevices&view=phone&screen=devices-gcalok",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .devices-google to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/gcalfailed?to=%2Fdevices&view=desktop&screen=devices-gcalfailed",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .devices .serve-warning to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/gcalfailed?to=%2Fdevices&view=phone&screen=devices-gcalfailed",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .devices .serve-warning to be visible"
+      ]
+    },
+    {
       "url": "http://127.0.0.1:4173/__scenario/tailnet?to=%2Fdevices&view=desktop&screen=devices-link-made",
       "viewport": {
         "width": 1440,
