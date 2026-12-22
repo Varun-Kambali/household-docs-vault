@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
 import type { ActivityDayOut, ActivityDaysOut, ActivityOut } from '../api/types.ts'
+import { useReadAgainWhenBack } from '../app/reach.ts'
 
 export const DAYS_PAGE = 30
 const MAX_DAYS_LIMIT = 90
@@ -26,7 +27,12 @@ export type ActivityState = {
   more: () => void
 }
 
-export function useActivity(version: number): ActivityState {
+export function useActivity(changed: number): ActivityState {
+  // The Mac coming back after a failed read asks for everything again, as a change does. Both
+  // numbers only grow, so their sum is a new version each time.
+  const [round, setRound] = useState(0)
+  const version = changed + round
+  const reload = useCallback(() => setRound((n) => n + 1), [])
   const [days, setDays] = useState<ActivityDayOut[] | null>(null)
   const [hasMore, setHasMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -183,6 +189,9 @@ export function useActivity(version: number): ActivityState {
         }
       })
   }, [])
+
+  const unread = error ?? [...dayMap.values()].find((day) => day.error !== null)?.error ?? null
+  useReadAgainWhenBack(unread, reload)
 
   return {
     days,
