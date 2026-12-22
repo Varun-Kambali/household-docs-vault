@@ -99,6 +99,27 @@ def test_a_correction_is_recorded_once_with_the_two_types(world, retypes, filed)
     assert corrections(world) == [(filed.item_id, "prescription", "lab_report")]
 
 
+def test_a_change_of_kind_does_not_lose_a_waiting_change_of_person(world, retypes, filed):
+    """All of Kavita's papers were given to Ravi, and this one still waits to move."""
+    retypes.ask(filed.id, DocType.lab_report)
+    world.drain()
+    world.store.queue_move(filed, "p1")
+    retypes.move(filed.id, DocType.lab_report, "p2", {})  # the person is left as it was
+    world.drain()
+    now = world.store.document(filed.id)
+    assert (now.owner, now.doc_type) == ("p1", DocType.lab_report)
+
+
+def test_a_person_chosen_with_the_kind_wins_over_a_waiting_move(world, retypes, filed):
+    retypes.ask(filed.id, DocType.lab_report)
+    world.drain()
+    world.store.queue_move(filed, "p1")
+    retypes.move(filed.id, DocType.lab_report, "p4", {})
+    world.drain()
+    assert world.store.document(filed.id).owner == "p4"
+    assert world.store.moves_by_owner() == {}
+
+
 def test_a_missing_value_is_asked_for_before_anything_moves(world, retypes, filed, models):
     models.answers[DocType.lab_report]["date"] = None
     retypes.ask(filed.id, DocType.lab_report)

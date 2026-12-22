@@ -427,6 +427,77 @@ def test_a_choice_made_meanwhile_is_not_undone_by_the_move(world, book, papers):
     assert world.store.document(doc.id).owner == "p1"
 
 
+def test_papers_given_away_while_a_rename_moves_them(world, book, papers, monkeypatch):
+    real = world.filer.relocate
+    first = iter([True])
+
+    def relocate(*a, **k):
+        for _ in first:
+            book.move_papers("p2", "p1")  # after the worker looked where this paper has to go
+        return real(*a, **k)
+
+    monkeypatch.setattr(world.filer, "relocate", relocate)
+    book.change("p2", "Kavya Rao", [])
+    world.drain()
+    assert {world.store.document(d).owner for d in papers["p2"]} == {"p1"}
+    assert world.store.moves_by_owner() == {}
+
+
+def test_papers_given_away_while_a_move_is_given_up(world, book, papers, monkeypatch):
+    """The answer to a move that is given up belongs to that move, not to one asked meanwhile."""
+    doc = world.store.document(papers["p2"][0])
+    world.vault.write_atomic(doc.rel_path, b"%PDF-1.4 edited by hand")
+    real, asked = world.worker._still_so, []
+
+    def still_so(item, seen):
+        if seen.id == doc.id and not asked:
+            asked.append(threading.Thread(target=book.move_papers, args=("p2", "p1")))
+            asked[0].start()
+            asked[0].join(0.3)  # it has to wait until this paper is settled
+        return real(item, seen)
+
+    monkeypatch.setattr(world.worker, "_still_so", still_so)
+    book.change("p2", "Kavya Rao", [])
+    world.drain()
+    asked[0].join()
+    world.drain()
+    assert {world.store.document(d).owner for d in papers["p2"]} == {"p1"}
+    assert world.store.moves_by_owner() == {}
+
+
+@pytest.mark.parametrize("role", ["owner", "linked"])
+def test_nobody_is_removed_while_a_move_that_names_them_is_cut_off(world, book, papers, role):
+    new = book.add("Meera Iyer", []).id
+    doc = world.store.document(papers["p2"][0])
+    record = read_record(world.vault, doc.id).model_copy(
+        update={"owner": new} if role == "owner" else {"linked_people": [new]}
+    )
+    world.store.update_item(
+        doc.item_id,
+        state="moving",
+        target=doc.rel_path,
+        pending={"relocate": record.model_dump(mode="json")},
+    )
+    assert world.filer.on_its_way_to(new) is True
+
+
+def test_a_paper_that_cannot_be_read_does_not_stop_the_start(world, book, papers, monkeypatch):
+    """Drive answers with an error for one paper outside its person's folder."""
+    doc = world.store.document(papers["p2"][0])
+    world.filer.household.by_id("p2").name = "Kavya Rao"
+    real = world.vault.sha256
+
+    def sha256(rel):
+        if rel == doc.rel_path:
+            raise TimeoutError("the drive did not answer")
+        return real(rel)
+
+    monkeypatch.setattr(world.vault, "sha256", sha256)
+    world.filer.queue_out_of_place()
+    waiting = {d for d in papers["p2"] if world.store.move_of(d) is not None}
+    assert waiting == set(papers["p2"]) - {doc.id}
+
+
 def test_removing_everyone_leaves_home(world, book, path):
     for person in list(world.filer.household.people):
         book.remove(person.id)

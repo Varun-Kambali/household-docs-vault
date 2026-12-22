@@ -602,7 +602,8 @@ class Filer:
     def queue_out_of_place(self, owner: str | None = None) -> None:
         """Queue a move for the filed papers (of one person, or of everyone) that are outside
         their person's folder, as after a move that was given up. A paper that was edited or
-        removed in Drive cannot be moved, so it stays without another word."""
+        removed in Drive cannot be moved, so it stays without another word, and one that cannot
+        be read now is left for the next start."""
         with self.lock:
             folders = {
                 p: person_folder(p, self.household)
@@ -617,12 +618,19 @@ class Filer:
                     if (
                         folder_key(top) == folder_key(folder)
                         or self.store.move_of(doc.id) is not None
-                        or not self._ours(doc.rel_path, doc.sha256)
                         or (
                             doc.secret_ref is None
                             and shares_card_photo(self.store, self.store.item(doc.item_id))
                         )
                     ):
+                        continue
+                    try:
+                        if not self._ours(doc.rel_path, doc.sha256):
+                            continue
+                    except OSError as exc:  # Drive did not answer for this one
+                        log.warning(
+                            "item %s was not looked at: %s", doc.item_id, type(exc).__name__
+                        )
                         continue
                     self.store.queue_move(doc, None)
                     if folder_key(top) not in in_use:  # it goes once it is empty
@@ -633,7 +641,8 @@ class Filer:
         for item in self.store.items(["filing", "moving"]):
             pending = item.pending or {}
             for part in (pending.get("decision"), pending.get("relocate")):
-                if part and person_id in (part.get("owner"), *part.get("linked", ())):
+                named = (part or {}).get
+                if person_id in (named("owner"), *named("linked", ()), *named("linked_people", ())):
                     return True
         return False
 
@@ -729,7 +738,11 @@ class Filer:
                 self.store.retitle_custom_reminders(
                     record.id, custom_title(before), custom_title(row)
                 )
-            self.store.drop_move(record.id)  # wherever it was still to go, it is there now
+            asked = self.store.move_of(record.id)
+            to = asked[0] if asked is not None else None
+            if to in (None, record.owner) or before is None or before.owner != record.owner:
+                self.store.drop_move(record.id)
+            # else it is still to be given to someone, and nothing here chose another person
             KeywordIndex(self.store).remove(record.id)
             self.store.replace_document(row, people, pages if pending["new_pages"] else None)
             KeywordIndex(self.store).add(record.id)
