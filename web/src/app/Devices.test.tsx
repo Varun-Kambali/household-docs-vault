@@ -6,6 +6,7 @@ import { formatClock, formatWhen } from '../inbox/steps.ts'
 import type { DeviceOut } from '../api/types.ts'
 import { stubApi, type Call } from '../test/api.ts'
 import { Devices } from './Devices.tsx'
+import { announceMacBack } from './reach.ts'
 import { resetSession } from './useSession.ts'
 
 const NOW = new Date('2026-12-07T12:00:00Z')
@@ -680,6 +681,77 @@ describe('the signed-in devices list', () => {
     render(<Devices />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Earlier links could not be read.')
     expect(screen.getByText('Android phone')).toBeVisible()
+  })
+
+  test('second tap on Sign out while the first is in flight does nothing and marks aria-disabled', async () => {
+    const user = userEvent.setup()
+    let finishDelete!: (reply: { status: number }) => void
+    let deleteCount = 0
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices') return { body: [THIS, OTHER] }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier') return { body: [] }
+      if (call.method === 'DELETE' && call.path === '/v1/devices/d-other') {
+        deleteCount += 1
+        return new Promise((resolve) => {
+          finishDelete = resolve
+        })
+      }
+      return undefined
+    })
+
+    render(<Devices />)
+    await user.click(await screen.findByRole('button', { name: 'Sign out iPhone' }))
+    const dialog = await screen.findByRole('dialog')
+    const confirm = within(dialog).getByRole('button', { name: 'Sign out' })
+    await user.click(confirm)
+    expect(confirm).toHaveAttribute('aria-disabled', 'true')
+    await user.click(confirm)
+    expect(deleteCount).toBe(1)
+
+    finishDelete({ status: 204 })
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
+  })
+
+  test('closing the sign-out confirm clears its error message', async () => {
+    const user = userEvent.setup()
+    stubApi((call) => {
+      if (call.method === 'GET' && call.path === '/v1/devices') return { body: [THIS, OTHER] }
+      if (call.method === 'GET' && call.path === '/v1/calendar-links/earlier') return { body: [] }
+      if (call.method === 'DELETE')
+        return { status: 503, body: { detail: 'Could not reach the Mac.' } }
+      return undefined
+    })
+
+    render(<Devices />)
+    await user.click(await screen.findByRole('button', { name: 'Sign out iPhone' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Sign out' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not reach the Mac.')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Keep signed in' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('initial load failing on both endpoints shows one error box and reloads when the Mac is back', async () => {
+    let down = true
+    stubApi((call) => {
+      if (call.path === '/v1/devices') {
+        return down ? { status: 503, body: { detail: 'Devices unavailable.' } } : { body: [THIS] }
+      }
+      if (call.path === '/v1/calendar-links/earlier') {
+        return down ? { status: 503, body: { detail: 'Earlier unavailable.' } } : { body: [] }
+      }
+      return undefined
+    })
+
+    render(<Devices />)
+    expect(await screen.findAllByRole('alert')).toHaveLength(1)
+    expect(screen.getByRole('alert')).toHaveTextContent('Devices unavailable.')
+
+    down = false
+    act(() => announceMacBack())
+    expect(await screen.findByText('Android phone')).toBeVisible()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })
 

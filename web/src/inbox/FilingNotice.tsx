@@ -47,6 +47,8 @@ export function FilingNotice({
 }) {
   const [entries, setEntries] = useState<ActivityOut[]>([])
   const [refusal, setRefusal] = useState<string | null>(null)
+  const [pendingUndo, setPendingUndo] = useState<ReadonlySet<number>>(() => new Set())
+  const inFlightUndo = useRef(new Set<number>())
   const count = pending.length
 
   useEffect(() => {
@@ -65,6 +67,9 @@ export function FilingNotice({
   const notes = pending.map((p) => ({ p, note: noteFor(p, entries) }))
 
   async function undo(p: Pending, documentId: string): Promise<void> {
+    if (inFlightUndo.current.has(p.id)) return
+    inFlightUndo.current.add(p.id)
+    setPendingUndo(new Set(inFlightUndo.current))
     setRefusal(null)
     try {
       await api(`/v1/documents/${documentId}/undo`, { method: 'POST' })
@@ -72,6 +77,9 @@ export function FilingNotice({
       onDone(p.id)
     } catch (reason) {
       setRefusal((reason as Error).message)
+    } finally {
+      inFlightUndo.current.delete(p.id)
+      setPendingUndo(new Set(inFlightUndo.current))
     }
   }
 
@@ -108,7 +116,14 @@ export function FilingNotice({
         </p>
       )}
       {notes.map(({ p, note }) => (
-        <Line key={p.id} pending={p} note={note} onDone={onDone} onUndo={undo} />
+        <Line
+          key={p.id}
+          pending={p}
+          note={note}
+          busy={pendingUndo.has(p.id)}
+          onDone={onDone}
+          onUndo={undo}
+        />
       ))}
     </div>
   )
@@ -117,11 +132,13 @@ export function FilingNotice({
 function Line({
   pending,
   note,
+  busy,
   onDone,
   onUndo,
 }: {
   pending: Pending
   note: Note
+  busy: boolean
   onDone: (id: number) => void
   onUndo: (p: Pending, documentId: string) => Promise<void>
 }) {
@@ -162,7 +179,10 @@ function Line({
           type="button"
           className="b s"
           aria-keyshortcuts="Meta+Z Control+Z"
-          onClick={() => void onUndo(pending, note.documentId ?? '')}
+          aria-disabled={busy ? 'true' : undefined}
+          onClick={() => {
+            if (!busy) void onUndo(pending, note.documentId ?? '')
+          }}
         >
           Undo
           <kbd className="kbd-hint" aria-hidden="true">

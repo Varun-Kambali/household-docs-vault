@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 
 import { registerSignOutCheck } from '../app/useSession.ts'
 import { Dialog } from '../common/Dialog.tsx'
-import { dropPaper, heldPapers } from './heldStore.ts'
-import { sendHeld } from './sender.ts'
+import { heldPapers } from './heldStore.ts'
+import { discardHeldPaper, sendHeld } from './sender.ts'
 
 type PromptState = {
-  count: number
+  clientIds: string[]
   busy: boolean
   error: string | null
 }
@@ -26,11 +26,17 @@ export function HeldSignOutDialog() {
 
   useEffect(() => {
     const unregister = registerSignOutCheck(async () => {
+      if (resolver.current !== null) return false
       const waiting = await heldPapers()
       if (waiting.length === 0) return true
+      if (resolver.current !== null) return false
       return new Promise<boolean>((resolve) => {
         resolver.current = resolve
-        setPrompt({ count: waiting.length, busy: false, error: null })
+        setPrompt({
+          clientIds: waiting.map((p) => p.clientId),
+          busy: false,
+          error: null,
+        })
       })
     })
     return () => {
@@ -48,8 +54,8 @@ export function HeldSignOutDialog() {
   }
 
   async function handleSendFirst(): Promise<void> {
-    const count = prompt!.count
-    setPrompt({ count, busy: true, error: null })
+    const clientIds = prompt!.clientIds
+    setPrompt({ clientIds, busy: true, error: null })
     try {
       const result = await sendHeld()
       if (result.stopped === 'sign-in') {
@@ -62,7 +68,7 @@ export function HeldSignOutDialog() {
         return
       }
       setPrompt({
-        count: remaining.length,
+        clientIds: remaining.map((p) => p.clientId),
         busy: false,
         error:
           result.stopped === 'retry'
@@ -71,7 +77,7 @@ export function HeldSignOutDialog() {
       })
     } catch (reason) {
       setPrompt({
-        count,
+        clientIds,
         busy: false,
         error: reason instanceof Error ? reason.message : 'Something went wrong.',
       })
@@ -79,29 +85,38 @@ export function HeldSignOutDialog() {
   }
 
   async function handleDiscard(): Promise<void> {
-    const count = prompt!.count
-    setPrompt({ count, busy: true, error: null })
+    const clientIds = prompt!.clientIds
+    setPrompt({ clientIds, busy: true, error: null })
     try {
-      const waiting = await heldPapers()
-      for (const paper of waiting) {
-        await dropPaper(paper.clientId)
+      for (const clientId of clientIds) {
+        await discardHeldPaper(clientId)
+      }
+      const remaining = await heldPapers()
+      if (remaining.length > 0) {
+        setPrompt({
+          clientIds: remaining.map((p) => p.clientId),
+          busy: false,
+          error: null,
+        })
+        return
       }
       settle(true)
     } catch (reason) {
       setPrompt({
-        count,
+        clientIds,
         busy: false,
         error: reason instanceof Error ? reason.message : 'Something went wrong.',
       })
     }
   }
 
+  const count = prompt?.clientIds.length ?? 0
   const title =
     prompt === null
       ? ''
-      : prompt.count === 1
+      : count === 1
         ? '1 paper waiting on this phone'
-        : `${prompt.count} papers waiting on this phone`
+        : `${count} papers waiting on this phone`
 
   return (
     <Dialog
@@ -114,7 +129,7 @@ export function HeldSignOutDialog() {
       {prompt !== null && (
         <>
           <p>
-            {prompt.count === 1
+            {count === 1
               ? 'Send it before signing out, or discard it from this phone.'
               : 'Send them before signing out, or discard them from this phone.'}
           </p>

@@ -148,4 +148,35 @@ describe('FilingNotice', () => {
     const undoWin = await screen.findByRole('button', { name: 'Undo' })
     expect(undoWin.querySelector('kbd.kbd-hint')).toHaveTextContent('Ctrl Z')
   })
+
+  test('Undo button and Cmd+Z send only one request while running and mark aria-disabled', async () => {
+    let undoCalls = 0
+    let release!: (reply: { body: unknown }) => void
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity')) return { body: [fresh()] }
+      if (call.method === 'POST' && call.path.endsWith('/undo')) {
+        undoCalls += 1
+        return new Promise((resolve) => {
+          release = resolve
+        })
+      }
+      return undefined
+    })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(
+      <FilingNotice
+        pending={PENDING}
+        version={0}
+        onChanged={vi.fn<() => void>()}
+        onDone={vi.fn<(id: number) => void>()}
+      />,
+    )
+    const undo = await screen.findByRole('button', { name: 'Undo' })
+    await user.click(undo)
+    expect(undo).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Meta>}z{/Meta}')
+    await user.click(undo)
+    expect(undoCalls).toBe(1)
+    release({ body: { id: 7, state: 'queued' } })
+  })
 })

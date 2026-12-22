@@ -328,4 +328,82 @@ describe('heldStore', () => {
     expect(heldWaiting(1)).toBe('1 paper waiting')
     expect(heldWaiting(3)).toBe('3 papers waiting')
   })
+
+  test('readAllFromDb, dropPaper, and noteAttempt settle on transaction abort and throwing put rejects', async () => {
+    const abortError = new DOMException('Transaction aborted', 'AbortError')
+    const mockOpen = (modeToAbort: 'readonly' | 'readwrite', throwOnPut = false) =>
+      vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
+        const request = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            onversionchange: null,
+            onclose: null,
+            close: vi.fn<() => void>(),
+            transaction: (_name: string, mode: string) => {
+              const tx = {
+                error: abortError,
+                oncomplete: null as (() => void) | null,
+                onabort: null as (() => void) | null,
+                onerror: null as (() => void) | null,
+                abort: vi.fn<() => void>(),
+                objectStore: () => ({
+                  getAll: () => {
+                    if (mode === modeToAbort) queueMicrotask(() => tx.onabort?.())
+                    return { result: [], onsuccess: null, onerror: null }
+                  },
+                  delete: () => {
+                    if (mode === modeToAbort) queueMicrotask(() => tx.onabort?.())
+                    return {}
+                  },
+                  get: () => {
+                    const req = {
+                      result: {
+                        v: 1,
+                        clientId: 'c-abort',
+                        pages: [],
+                        addedAt: 1,
+                        attempts: 0,
+                        lastError: null,
+                      },
+                      onsuccess: null as (() => void) | null,
+                      onerror: null as (() => void) | null,
+                    }
+                    queueMicrotask(() => {
+                      req.onsuccess?.()
+                      if (!throwOnPut && mode === modeToAbort) tx.onabort?.()
+                    })
+                    return req
+                  },
+                  put: () => {
+                    if (throwOnPut) throw abortError
+                    return {}
+                  },
+                }),
+              }
+              return tx
+            },
+          },
+          onsuccess: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+          onupgradeneeded: null as (() => void) | null,
+        }
+        queueMicrotask(() => request.onsuccess?.())
+        return request as unknown as IDBOpenDBRequest
+      })
+
+    mockOpen('readonly')
+    await expect(heldPapers()).rejects.toBe(abortError)
+
+    resetHeldStore()
+    mockOpen('readwrite')
+    await expect(dropPaper('c-abort')).rejects.toBe(abortError)
+
+    resetHeldStore()
+    mockOpen('readwrite')
+    await expect(noteAttempt('c-abort', 'err')).rejects.toBe(abortError)
+
+    resetHeldStore()
+    mockOpen('readwrite', true)
+    await expect(noteAttempt('c-abort', 'err')).rejects.toBe(abortError)
+  })
 })

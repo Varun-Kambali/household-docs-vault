@@ -1,6 +1,14 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { STOPPED_STATUSES, isApiPath, pageAnswer, planFor } from './swPolicy.ts'
+import {
+  OPEN_COMING_UP,
+  STOPPED_STATUSES,
+  isApiPath,
+  openComingUp,
+  pageAnswer,
+  planFor,
+  type PushClients,
+} from './swPolicy.ts'
 
 const ORIGIN = 'https://mac.example.ts.net'
 const req = (path: string, extra: Partial<Parameters<typeof planFor>[0]> = {}) =>
@@ -66,5 +74,68 @@ describe('what a page load shows when the Mac answers', () => {
   test('every other answer is the page from the Mac, kept copy or not', () => {
     for (const status of [200, 304, 401, 404, 500])
       for (const has of [true, false]) expect(pageAnswer(status, has)).toBe('network')
+  })
+})
+
+describe('openComingUp', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  test('focuses an open window and posts open-coming-up without navigating when it replies', async () => {
+    const focus = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const navigate = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
+    const openWindow = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
+    const postMessage = vi.fn<(message: unknown, transfer?: Transferable[]) => void>(
+      (message: unknown, transfer?: Transferable[]) => {
+        expect(message).toEqual({ type: OPEN_COMING_UP })
+        const port = transfer?.[0] as MessagePort | undefined
+        port?.postMessage({ ok: true })
+      },
+    )
+    const clients: PushClients = {
+      matchAll: async () => [{ url: `${ORIGIN}/add`, focus, navigate, postMessage }],
+      openWindow,
+    }
+
+    await openComingUp(clients, ORIGIN)
+    expect(focus).toHaveBeenCalledTimes(1)
+    expect(postMessage).toHaveBeenCalledTimes(1)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(openWindow).not.toHaveBeenCalled()
+  })
+
+  test('falls back to navigate when the window does not answer within 1000 ms', async () => {
+    vi.useFakeTimers()
+    const focus = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const navigate = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
+    const openWindow = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
+    const postMessage = vi.fn<(message: unknown, transfer?: Transferable[]) => void>()
+    const clients: PushClients = {
+      matchAll: async () => [{ url: `${ORIGIN}/add`, focus, navigate, postMessage }],
+      openWindow,
+    }
+
+    const run = openComingUp(clients, ORIGIN)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(navigate).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await run
+    expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/coming-up`)
+    expect(openWindow).not.toHaveBeenCalled()
+  })
+
+  test('falls back to openWindow when navigate fails', async () => {
+    const focus = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const navigate = vi.fn<(url: string) => Promise<void>>().mockRejectedValue(new Error('gone'))
+    const openWindow = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
+    const clients: PushClients = {
+      matchAll: async () => [{ url: `${ORIGIN}/add`, focus, navigate }],
+      openWindow,
+    }
+
+    await openComingUp(clients, ORIGIN)
+    expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/coming-up`)
+    expect(openWindow).toHaveBeenCalledWith('/coming-up')
   })
 })
