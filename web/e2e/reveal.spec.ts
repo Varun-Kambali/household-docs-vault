@@ -145,3 +145,17 @@ test('card details reveal with master password, auto-hide and clear clipboard at
   await expect(page.getByRole('heading', { level: 1, name: 'Signed-in devices' })).toBeVisible()
   await expect(page.getByText(/Card - Deccan Trust Bank ending 1111,/)).toBeVisible()
 })
+
+test('on a phone Show card details is on the first screen, above the picture of the card', async ({
+  page,
+}) => {
+  await page.goto('/doc/doc-card')
+  const trigger = page.getByRole('button', { name: 'Show card details' })
+  await expect(trigger).toHaveCount(1)
+  const button = (await trigger.boundingBox())!
+  const bar = (await page.locator('.bottom-bar').boundingBox())!
+  const picture = (await page.locator('.viewer-pages').boundingBox())!
+  expect(button.y + button.height).toBeLessThan(bar.y)
+  expect(button.y + button.height).toBeLessThanOrEqual(picture.y)
+  expect(button.height).toBeGreaterThanOrEqual(44)
+})

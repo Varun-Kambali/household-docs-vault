@@ -91,6 +91,22 @@
   }
 }
 
+/* The marker `useMoreBelow` watches. At no size at all it would never count as in view. */
+.sheet-end {
+  height: 1px;
+}
+
+/* The Menu can be longer than the phone, and it can end on a whole row and look finished. While
+ * more rows follow, the last ones on screen fade out. A form in a sheet does not: a faded button
+ * reads as one that cannot be pressed. */
+.sheet-body:has(> .sidebar) {
+  scroll-padding-block-end: var(--space-8);
+}
+
+.sheet-body[data-more='true']:has(> .sidebar) {
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--space-8)), transparent);
+}
+
 /* The Menu sheet holds the sidebar's own list, on the sheet's surface. */
 .sheet .sidebar {
   overflow: visible;

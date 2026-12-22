@@ -621,6 +621,13 @@ Two testers used the app on both phones, one of them told only why it exists, an
 - **A tapped note goes to the app, never to a tab.** I had left Arca open in a Chrome tab after installing, and the note took me there, address bar and all. The installed app now tells the service worker which window is its own, and only that one is brought back.
 - **Arca waits a minute for the first registration, not 10 seconds.** On a fresh Chrome the phone's push service took between 6 and 31 seconds to answer.
 
+### Two things I could not find on my phone (M4b)
+
+- **The Menu now shows that it goes on.** On my Galaxy S24 the sheet ended exactly on a whole row, so it looked finished, and I reported that Cards was missing. While more rows follow, the last 64 px now fade out. I chose a fade over a shadow because nothing sits below the sheet for a shadow to belong to, and a row dissolving says "more of the same". Only the Menu has it: in a form the same fade would make a button look switched off.
+- **It is not an animation.** A scroll-driven animation needs no script, but the app turns every animation off for people who ask for less motion, and they need the hint too. A small observer watches a marker at the end of the list instead, which works the same on both phones.
+- **"Show card details" sits above the picture on a narrow window.** A card is mostly opened for its number, and the button was 930 px down a 780 px screen. Beside the pages on the Mac it is already in view, so there it stays in the panel. It is still a secondary button: the sheet's "Show" is the one filled one.
+- **How I checked it:** Galaxy S24 (Chromium) and iPhone 15 (WebKit) sizes, light and dark: the button's top edge is at 124 px on both, no sideways scroll, and the fade is gone once the last row shows, also under reduced motion and with the phone on its side. A row reached by the keyboard stops above the fade. The accessibility run passes on 138 of 138 pages, and the vibe-check scan passes.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
