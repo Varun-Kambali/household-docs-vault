@@ -2,11 +2,12 @@
 
 These words leave the Mac, so they are built only from what is listed here: the title rule the
 other calendars use, the person, the paper's label, its company or place, the due date, what to
-do and the typed "where is it kept" note with its numbers masked. No other field is read. A
-reminder about health names neither the person nor the paper.
+do and the typed "where is it kept" note without its numbers (`_note`). No other field is read.
+A reminder about health names neither the person nor the paper.
 """
 
 import hashlib
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -25,7 +26,7 @@ from household_vault.reminders.compute import (
 )
 from household_vault.search.answer import format_date
 from household_vault.search.vocab import TYPE_LABELS
-from household_vault.summary.model import HOME, HOME_NAME, mask_text
+from household_vault.summary.model import HOME, HOME_NAME, own_numbers
 
 # What the script accepts: a list over these is refused whole. It counts UTF-16 units.
 MAX_EVENTS = 500
@@ -47,6 +48,25 @@ TO_DO: Mapping[str, str] = {
     "card_payment_due": "Pay the card bill by this date.",
     "custom": "Check this paper.",
 }
+
+_MONTH = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+)
+_YEAR = r"(?:[\s.,'\u2019-]*(?:\d{4}|\d{2})(?!\d))?"
+_NUMBER = r"\d(?:[\d.,]*\d)?"
+# `\d` is any script, so Devanagari and Kannada digits go too.
+_IN_A_NOTE = tuple(
+    re.compile(shape, re.IGNORECASE)
+    for shape in (
+        rf"(?<!\w)\d{{1,2}}(?:st|nd|rd|th)?[\s.-]*(?:of\s+)?{_MONTH}\b{_YEAR}",  # 12 April 1988
+        rf"\b{_MONTH}\b\.?\s*(?:\d{{4}}|\d{{1,2}}(?:st|nd|rd|th)?{_YEAR})(?!\d)",  # April 12, 1988
+        rf"(?:\b(?:rs|inr|rupees)\b\.?|₹)\s*{_NUMBER}(?:\s*(?:lakhs?|lacs?|crores?)\b)?",  # Rs 500
+        rf"(?<![\d.,]){_NUMBER}\s*(?:/-|(?:rs|inr|rupees?|lakhs?|lacs?|crores?)\b)",  # 500 rupees
+        r"\b(?:cvv2?|cvc2?|m?pin|otp|passcode)\b(?:\s+(?:is|no|number)\b)?[\s:.=#-]*\d+",
+    )
+)
+_SPACED_DIGITS = re.compile(r"\d(?:[\s.,/-]?\d){3,}")
 
 
 @dataclass(frozen=True)
@@ -101,7 +121,7 @@ def _event(
         title = _with_days_left(calendar_title(reminder.title) or "Reminder", left)
         whose = _clip(", ".join(names[p] for p in reminder.person_ids if p in names), _MAX_NAMES)
         place = calendar_title(place_of(doc) or "")
-        kept = _clip(" ".join(mask_text(store.notes_of(doc.id).paper, doc).split()), _MAX_NOTE)
+        kept = _clip(_note(store.notes_of(doc.id).paper, doc), _MAX_NOTE)
         lines = [
             *([f"Whose: {whose}"] if whose else []),
             f"Paper: {TYPE_LABELS[doc.doc_type]}",
@@ -113,6 +133,22 @@ def _event(
     if link_host:
         lines.append(f"Open in Arca: https://{link_host}/doc/{quote(doc.id, safe='')}")
     return GcalEvent("arca" + digest[:32], day, title, "\n".join(lines))
+
+
+def _note(typed: str, doc: DocumentRow) -> str:
+    """Where the paper is kept, as typed, without what the calendar must not hold: the paper's
+    own number, dates, amounts, card codes, and any word or run with four or more digits. "Shelf
+    2, box 3" stays. The summary page keeps a number's last four; here it goes altogether."""
+    text = " ".join(typed.split())
+    for value in own_numbers(doc):
+        text = re.sub(re.escape(value), " ", text, flags=re.IGNORECASE)
+    for shape in _IN_A_NOTE:
+        text = shape.sub(" ", text)
+    text = " ".join(word for word in text.split() if sum(c.isdigit() for c in word) < 4)
+    text = " ".join(_SPACED_DIGITS.sub(" ", text).split())
+    text = re.sub(r"\s+(?=[,.;:])", "", text)
+    text = re.sub(r",{2,}", ",", text).strip(" ,;:-")
+    return text if any(c.isalnum() for c in text) else ""
 
 
 def _days_left(days: int) -> str:

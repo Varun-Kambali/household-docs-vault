@@ -1,5 +1,6 @@
 """What leaves the Mac for the Google calendar: which events, and what their words may say."""
 
+import time
 from datetime import date, timedelta
 
 import pytest
@@ -137,29 +138,65 @@ def test_no_field_of_any_type_leaks_a_number(store, kind):
     add_doc(store, "d", kind.value, fields, ["x"])
     title = title_of(RULES[0], store.document("d"), POISON)
     store.add_custom_reminder("d", DUE, title)
-    store.set_notes("d", f"Shelf 2 {POISON.split(' Rs')[0]}", POISON)
+    store.set_notes("d", f"Shelf 2 {POISON}", POISON)
     events = events_of(store)
     assert events
     if any(kind in r.types for r in RULES):
         assert len(events) > 1, "the rule's own reminder is covered too"
     for event in events:
         text = f"{event.title}\n{event.details.replace('Due: 14 Mar 2027', '')}"
-        kept = next((line for line in text.split("\n") if line.startswith("Kept: ")), "")
-        # The typed note keeps the last four of a number, as the summary page and its PDF do.
         for never in NEVER:
-            assert never not in text.replace(kept, "") if kept else never not in text, text
-        for whole in ("ABCDE1234F", "2345 6789 0123", "4111-1111-1111-1111"):
-            assert whole not in kept
-        if AREA.get(kind) is Area.medical:
-            assert not kept
+            assert never not in text, text
+        assert ("\nKept: Shelf 2\n" in text) is (AREA.get(kind) is not Area.medical)
 
 
-def test_a_card_number_typed_into_a_note_keeps_only_its_last_four(store):
-    add_policy(store, policy_number="POL98765432")
-    store.set_notes("d1", "Shelf 2, with card 4111 1111 1111 1111 and POL98765432", "")
+@pytest.mark.parametrize(
+    ("typed", "sent"),
+    [
+        ("Blue folder. Premium Rs 15,000, Ravi born 12/04/1988", "Blue folder. Premium, Ravi born"),
+        ("passport N1234567 is here too", "passport is here too"),
+        ("policy 12345678 in locker 4", "policy in locker 4"),
+        ("p-12345678, top shelf", "top shelf"),
+        ("KA01AB1234 folder", "folder"),
+        ("card 4111-1111-1111-1111 cvv 123", "card"),
+        ("card 4111 1111 1111 1111, CVV: 123", "card"),
+        ("PIN is 482, box 3", "box 3"),
+        ("Aadhaar 2345 6789 0123 in file 12", "Aadhaar in file 12"),
+        ("number 123 456 789 on the lid", "number on the lid"),
+        ("paid Rs.500 and ₹ 750 and INR 20", "paid and and"),
+        ("worth 5 lakh, or 500 rupees, or 900/-", "worth, or, or"),
+        ("born 12 April 1988", "born"),
+        ("born 12th Apr 88, shelf 1", "born, shelf 1"),
+        ("born April 12, 1988", "born"),
+        ("born 1/2/88", "born"),
+        ("ಲಾಕರ್ ೧೨೩೪೫ ಮೇಲೆ", "ಲಾಕರ್ ಮೇಲೆ"),
+        ("Shelf 2, box 3 of 5", "Shelf 2, box 3 of 5"),
+        ("Marble shelf 3, flat 203", "Marble shelf 3, flat 203"),
+        ("Decor drawer 2 in Mayur's room", "Decor drawer 2 in Mayur's room"),
+        ("12345678", None),
+    ],
+)
+def test_a_typed_note_leaves_without_its_numbers(store, typed, sent):
+    add_policy(store, policy_number="P-12345678")
+    store.set_notes("d1", typed, "")
     for event in events_of(store):
-        assert "4111" not in event.details and "POL98765432" not in event.details
-        assert "Kept: Shelf 2, with card" in event.details
+        kept = [line for line in event.details.split("\n") if line.startswith("Kept:")]
+        assert kept == ([] if sent is None else [f"Kept: {sent}"])
+
+
+def test_the_papers_own_number_goes_even_when_it_is_mostly_letters(store):
+    add_policy(store, policy_number="QX-ALPHA-7")
+    store.set_notes("d1", "Folder qx-alpha-7, top shelf", "")
+    for event in events_of(store):
+        assert "Kept: Folder, top shelf" in event.details
+
+
+def test_a_very_long_note_does_not_slow_the_send(store):
+    add_policy(store)
+    store.set_notes("d1", "1 a" * 20_000 + "Rs " * 20_000 + "12 " * 20_000, "")
+    started = time.perf_counter()
+    assert events_of(store)
+    assert time.perf_counter() - started < 2
 
 
 def test_text_in_kannada_and_devanagari_arrives_whole(store):
