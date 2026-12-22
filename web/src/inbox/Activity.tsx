@@ -1,6 +1,6 @@
 // The Inbox Activity timeline: newest day first, each day a point on a vertical line that opens
 // into one row per paper. Earlier steps on the same paper collapse under the row's sentence.
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { api } from '../api/client.ts'
 import type { ActivityDayOut, ActivityOut } from '../api/types.ts'
@@ -10,10 +10,11 @@ import { Region } from '../app/Region.tsx'
 import { hrefFor } from '../app/route.ts'
 import { StatusIcon } from '../common/StatusIcon.tsx'
 import { useToday } from '../common/useToday.ts'
+import { DiscardConfirm } from './DiscardConfirm.tsx'
 import { formatClock, formatTimelineDay, stepLabel, stepStatus } from './steps.ts'
 import { useActivity, type DayEntries } from './useActivity.ts'
 
-const ANSWERS = ['answer', 'unlock', 'discard', 'keep_both']
+const ANSWERS = ['answer', 'unlock', 'keep_both']
 
 type PaperGroup = {
   key: string
@@ -37,13 +38,16 @@ export function Activity({
   const [pending, setPending] = useState<ReadonlySet<number>>(() => new Set())
   const inFlight = useRef(new Set<number>())
 
-  async function post(itemId: number, path: string): Promise<void> {
+  async function post(itemId: number, path: string, body?: unknown): Promise<void> {
     if (inFlight.current.has(itemId)) return
     inFlight.current.add(itemId)
     setPending(new Set(inFlight.current))
     setRefusal(null)
     try {
-      await api(path, { method: 'POST' })
+      await api(path, {
+        method: 'POST',
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      })
       onChanged()
     } catch (reason) {
       setRefusal((reason as Error).message)
@@ -119,7 +123,7 @@ function DaySection({
   data: DayEntries | undefined
   onToggle: () => void
   pending: ReadonlySet<number>
-  post: (itemId: number, path: string) => Promise<void>
+  post: (itemId: number, path: string, body?: unknown) => Promise<void>
   onShow: (itemId: number) => void
 }) {
   const label = formatTimelineDay(day.day, today)
@@ -231,10 +235,13 @@ function PaperRow({
 }: {
   group: PaperGroup
   pending: ReadonlySet<number>
-  post: (itemId: number, path: string) => Promise<void>
+  post: (itemId: number, path: string, body?: unknown) => Promise<void>
   onShow: (itemId: number) => void
 }) {
   const [stepsOpen, setStepsOpen] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const discardRef = useRef<HTMLButtonElement>(null)
+  const kept = useRef(false)
   const stepsId = useId()
   const { last, earlier } = group
   const { actions, item_id: itemId, document_id: documentId } = last
@@ -242,6 +249,13 @@ function PaperRow({
   const doc = documentId ?? null
   const status = stepStatus(last.step)
   const busy = itemId !== null && pending.has(itemId)
+  const asks = actions.some((a) => ANSWERS.includes(a))
+
+  useEffect(() => {
+    if (confirming || !kept.current) return
+    kept.current = false
+    discardRef.current?.focus()
+  }, [confirming])
 
   return (
     <li className="activity-paper">
@@ -304,7 +318,7 @@ function PaperRow({
               Open
             </button>
           ))}
-        {itemId !== null && actions.some((a) => ANSWERS.includes(a)) && (
+        {itemId !== null && asks && (
           <button type="button" className="b p" onClick={() => onShow(itemId)}>
             Answer
           </button>
@@ -338,7 +352,39 @@ function PaperRow({
             Retry
           </button>
         )}
+        {/* A paper that asks something is thrown away from its question, where its page shows. */}
+        {itemId !== null && !asks && actions.includes('discard') && !confirming && (
+          <button
+            type="button"
+            className="b s"
+            ref={discardRef}
+            aria-disabled={busy ? 'true' : undefined}
+            onClick={() => {
+              if (!busy) setConfirming(true)
+            }}
+          >
+            Discard
+          </button>
+        )}
       </div>
+      {itemId !== null && confirming && (
+        <DiscardConfirm
+          inDrive={last.file !== null}
+          busy={busy}
+          onDiscard={() => {
+            setConfirming(false)
+            void post(itemId, `/v1/needs-a-look/${itemId}/answer`, {
+              kind: 'discard',
+              value: 'discard',
+              confirm: true,
+            })
+          }}
+          onKeep={() => {
+            kept.current = true
+            setConfirming(false)
+          }}
+        />
+      )}
     </li>
   )
 }

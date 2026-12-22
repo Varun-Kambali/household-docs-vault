@@ -513,20 +513,20 @@ def create_app(
         if item.state == "filed" and item.document_id is not None:
             return ["open", "undo"]
         if item.state == "held":
-            return ["retry"]
+            return ["retry", "discard"]
         if item.state != "asked":
             return []
         question = live_question(item)
         out = ["open", "undo"]
         if question is None:
-            return out
+            return [*out, "discard"]
         if question.answer_kind == "copy":
-            out += [o.value for o in question.options]
+            out += [o.value for o in question.options if o.value != "discard"]
         elif question.answer_kind == "unlock":
             out.append("unlock")
         else:
             out.append("answer")
-        return out
+        return [*out, "discard"]
 
     def newest_entry_ids(entries: list[ActivityEntry]) -> dict[int, int]:
         ids = sorted({e.item_id for e in entries if e.item_id is not None})
@@ -665,9 +665,13 @@ def create_app(
     @app.post("/v1/needs-a-look/{item_id}/answer")
     def answer(item_id: int, body: AnswerIn) -> ItemOut:
         item = known_item(item_id)
-        discards = body.kind == "discard" or (body.kind == "copy" and body.value == "discard")
-        is_copy = any(r in item.reasons for r in _COPY_REASONS)
-        if discards and not is_copy and not body.confirm:
+        # A copy question's own "Discard" is refused later when the other copy is gone. Any other
+        # discard may delete the only copy, so the screen has to have asked.
+        if (
+            body.kind == "discard"
+            and not body.confirm
+            and state.actions.other_copy_path(item) is None
+        ):
             if item.rel_path is not None:
                 raise AnswerError(ONLY_COPY)
             if state.worker.has_staging(item.id):  # sent from the app, so Drive never had it

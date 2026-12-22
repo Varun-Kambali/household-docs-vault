@@ -378,6 +378,68 @@ describe('Activity', () => {
     expect(screen.getByRole('button', { name: 'Answer' })).toHaveClass('b', 'p')
   })
 
+  test('an undone paper can be thrown away after a confirm, and has nothing to answer', async () => {
+    const held = activityEntry({
+      id: 1,
+      item_id: 9,
+      step: 'undone',
+      detail: 'Moved back to Inbox',
+      file: 'Inbox/rx.pdf',
+      actions: ['retry', 'discard'],
+      document_id: null,
+      time: '2026-12-09T09:00:00+05:30',
+    })
+    const { calls } = stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return { body: activityDays([activityDay({ day: '2026-12-09' })]) }
+      if (call.path === '/v1/activity?day=2026-12-09') return { body: [held] }
+      if (call.method === 'POST') return { body: { id: 9, state: 'discarded' } }
+      return undefined
+    })
+    const onChanged = vi.fn<() => void>()
+    const user = userEvent.setup()
+    render(<Activity version={0} onChanged={onChanged} onShow={vi.fn<() => void>()} />)
+    const discard = await screen.findByRole('button', { name: 'Discard' })
+    expect(screen.queryByRole('button', { name: 'Answer' })).not.toBeInTheDocument()
+
+    await user.click(discard)
+    expect(screen.getByRole('group', { name: 'Discard this paper?' })).toHaveTextContent(
+      /Drive keeps it in its trash for 30 days/,
+    )
+    await user.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect(screen.getByRole('button', { name: 'Discard' })).toHaveFocus()
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, discard it' }))
+    expect(calls.find((c) => c.method === 'POST')).toMatchObject({
+      path: '/v1/needs-a-look/9/answer',
+      body: { kind: 'discard', value: 'discard', confirm: true },
+    })
+    expect(onChanged).toHaveBeenCalled()
+  })
+
+  test('a waiting paper is thrown away from its question, not from its row', async () => {
+    const asked = activityEntry({
+      id: 1,
+      item_id: 9,
+      step: 'needs_a_look',
+      detail: 'Whose is it?',
+      actions: ['open', 'undo', 'answer', 'discard'],
+      document_id: null,
+      time: '2026-12-09T09:00:00+05:30',
+    })
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return { body: activityDays([activityDay({ day: '2026-12-09' })]) }
+      if (call.path === '/v1/activity?day=2026-12-09') return { body: [asked] }
+      return undefined
+    })
+    render(<Activity version={0} onChanged={vi.fn<() => void>()} onShow={vi.fn<() => void>()} />)
+    expect(await screen.findByRole('button', { name: 'Answer' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument()
+  })
+
   test('Undo and Retry ignore a second tap while running and mark aria-disabled', async () => {
     let undoPosts = 0
     let retryPosts = 0
