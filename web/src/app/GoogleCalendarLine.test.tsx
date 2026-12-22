@@ -38,6 +38,17 @@ describe('the Google Calendar line', () => {
     }
   })
 
+  test('an answer in another shape shows nothing and does not take the screen down', async () => {
+    for (const body of [[], {}, { state: 'paused' }]) {
+      const { calls } = stubApi(() => ({ body }))
+      const view = render(<GoogleCalendarLine />)
+      await vi.waitFor(() => expect(calls).toHaveLength(1))
+      await act(async () => undefined)
+      expect(view.container).toBeEmptyDOMElement()
+      view.unmount()
+    }
+  })
+
   test('up to date says when: the time today, the day otherwise', async () => {
     says({ state: 'ok', last_ok: TODAY })
     const first = render(<GoogleCalendarLine />)

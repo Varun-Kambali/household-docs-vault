@@ -26,26 +26,25 @@ export function GoogleCalendarLine() {
   useEffect(ask, [ask])
   useWake(ask)
 
-  if (found === null || found.state === 'off') return null
-  if (found.state === 'waiting' || (found.state === 'ok' && found.last_ok === null))
+  const lastOk = found?.last_ok ?? null
+  if (found?.state === 'waiting' || (found?.state === 'ok' && lastOk === null))
     return (
       <p className="devices-google">
         Google Calendar is connected. The first reminders are on their way.
       </p>
     )
-  if (found.state === 'ok')
-    return (
-      <p className="devices-google">Google Calendar: up to date, {when(found.last_ok ?? '')}</p>
-    )
+  if (found?.state === 'ok' && lastOk !== null)
+    return <p className="devices-google">Google Calendar: up to date, {when(lastOk)}</p>
+  if (found?.state !== 'failed') return null // not connected, or an answer this page does not know
   return (
     <output className="serve-warning">
       <Icon name="cal" />
       <span>
         {found.problem === 'calendar missing'
           ? 'The Arca calendar is gone from Google Calendar, so its reminders no longer ring.'
-          : found.last_ok === null
+          : lastOk === null
             ? 'Google Calendar could not be updated yet.'
-            : `Google Calendar could not be updated since ${when(found.last_ok)}. Reminders already there still ring.`}{' '}
+            : `Google Calendar could not be updated since ${when(lastOk)}. Reminders already there still ring.`}{' '}
         {PASSES.has(found.problem ?? '') ? (
           'Arca tries again by itself.'
         ) : (
