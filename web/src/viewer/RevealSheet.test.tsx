@@ -13,6 +13,8 @@ const TOO_MANY = 'Too many tries. Wait a moment, then try again.'
 const CARD_SECRET = { number: '4111111111111111', expiry: '09/29', cvv: '737' }
 const COPIED_TEXT =
   'Copied. Arca clears the clipboard after 30 seconds, or at your first tap in Arca after that.'
+const COPIED_ANDROID_TEXT =
+  'Copied. Your keyboard may keep this in its clipboard history. Delete it there after you paste it.'
 
 function Harness({ startOpen = true }: { startOpen?: boolean }) {
   const [open, setOpen] = useState(startOpen)
@@ -323,6 +325,37 @@ describe('the card reveal sheet', () => {
 
     await act(() => vi.advanceTimersByTimeAsync(1_000))
     expect(written).toEqual(['4111111111111111', '09/29', '737', ''])
+  })
+
+  test('on Android the line after a copy says the keyboard may keep it, and the clear still runs', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const written: string[] = []
+    vi.stubGlobal('navigator', {
+      ...window.navigator,
+      userAgentData: { platform: 'Android' },
+      clipboard: {
+        writeText: vi.fn<(text: string) => Promise<void>>((text: string) => {
+          written.push(text)
+          return Promise.resolve()
+        }),
+      },
+    })
+    stubApi((call) =>
+      call.path === '/v1/documents/doc-card/secret' ? { body: CARD_SECRET } : undefined,
+    )
+
+    render(<Harness />)
+    await user.type(passwordField(), MASTER)
+    await user.click(screen.getByRole('button', { name: 'Show' }))
+    await screen.findByText('4111 1111 1111 1111')
+    await user.click(screen.getByRole('button', { name: 'Copy card number' }))
+
+    expect(screen.getByRole('status')).toHaveTextContent(COPIED_ANDROID_TEXT)
+    expect(screen.queryByText(COPIED_TEXT)).not.toBeInTheDocument()
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(written).toEqual(['4111111111111111', ''])
   })
 
   test('reports non-ApiError failure and clipboard rejection', async () => {

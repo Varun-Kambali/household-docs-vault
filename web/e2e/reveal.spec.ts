@@ -11,7 +11,7 @@ const MASTER_PASSWORD = 'synthetic-master-password'
 test('card details reveal with master password, auto-hide and clear clipboard at 30 s, and log per device', async ({
   page,
   clock,
-}) => {
+}, testInfo) => {
   const reveals: { document_id: string; title: string; at: string }[] = []
   const device = {
     id: 'd-reveal',
@@ -109,10 +109,13 @@ test('card details reveal with master password, auto-hide and clear clipboard at
   await expect(sheet.getByText('737')).toBeVisible()
   await expect(sheet.getByText('Hidden again in 30 seconds.')).toBeVisible()
 
-  // Copy writes the value and shows the 30 s clearing message.
+  // Copy writes the value. The line after it promises the 30 s clear on the iPhone; on Android the
+  // keyboard may keep its own copy, which a page cannot clear, so it says to delete it there.
   await sheet.getByRole('button', { name: 'Copy card number' }).click()
   await expect(sheet.getByRole('status')).toHaveText(
-    'Copied. Arca clears the clipboard after 30 seconds, or at your first tap in Arca after that.',
+    testInfo.project.name === 'galaxy-s24'
+      ? 'Copied. Your keyboard may keep this in its clipboard history. Delete it there after you paste it.'
+      : 'Copied. Arca clears the clipboard after 30 seconds, or at your first tap in Arca after that.',
   )
   expect(
     await page.evaluate(() => (window as unknown as { copiedValues: string[] }).copiedValues),
