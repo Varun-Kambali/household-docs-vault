@@ -168,6 +168,9 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
       {phase === 'denied' && (
         <output ref={deniedNoteRef} tabIndex={-1} className="reminders-switch-note">
           Reminders are blocked for Arca in this phone's settings.
+          {isAndroid() &&
+            ' To allow them, open Arca in Chrome, tap the menu, then Site controls, Permissions, Notifications.'}
+          {isIOS() && ' To allow them, open Settings, then Notifications, then Arca.'}
         </output>
       )}
       {(phase === 'off' || phase === 'failed') && (
@@ -183,7 +186,8 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
           </button>
           {busy ? (
             <output className="reminders-switch-note">
-              Turning on reminders. The first time can take up to a minute.
+              If your phone asks, tap Allow. It may be waiting in the notification panel. The first
+              time can take up to a minute.
             </output>
           ) : phase === 'off' ? (
             <output className="reminders-switch-note">

@@ -613,6 +613,12 @@ Two testers used the app on both phones, one of them told only why it exists, an
 - **An Android phone is told about ICSx⁵ before it makes a calendar link.** The line used to appear only after the link was made. I made a link, waited for the alarm, and nothing rang, because the app that reads it was never installed.
 - **How I checked it:** vibe-check scan PASS. I walked both certificates, a search for the number and Signed-in devices on a Galaxy S24 size in light and an iPhone 15 size in dark: the full number is not in the page before the tap, Hide puts the dots back, search never shows it, and nothing scrolls sideways.
 
+### Turning on reminders, after my own phone run (M4b)
+
+- **The reminders line is never silently missing on a phone.** I looked for the Turn on button in a browser tab and it was not there, with no reason given. The line now says how to install the app on Android and on an iPhone.
+- **Working, blocked and on are three different sentences.** My phone put its Allow in the notification panel, so I saw a button that did nothing. The waiting line now says where Allow may be, and the blocked line says which settings to open.
+- **Arca waits a minute for the first registration, not 10 seconds.** On a fresh Chrome the phone's push service took between 6 and 31 seconds to answer.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**

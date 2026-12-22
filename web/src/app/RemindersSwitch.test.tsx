@@ -593,6 +593,37 @@ describe('RemindersSwitch', () => {
     ])
   })
 
+  test('a blocked phone is told where to allow reminders, on Android and on an iPhone', () => {
+    const cases = [
+      {
+        platform: {
+          userAgentData: { platform: 'Android' },
+          userAgent: 'Mozilla/5.0 (Linux; Android 16)',
+        },
+        text: 'To allow them, open Arca in Chrome, tap the menu, then Site controls, Permissions, Notifications.',
+      },
+      {
+        platform: { platform: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)' },
+        text: 'To allow them, open Settings, then Notifications, then Arca.',
+      },
+    ]
+    for (const { platform, text } of cases) {
+      const restore = stubPlatform(platform)
+      const env = setupEnv({ permission: 'denied' })
+      envCleanup = () => {
+        env.cleanup()
+        restore()
+      }
+      const { unmount } = render(<RemindersSwitch host={PHONE} />)
+      expect(screen.getByRole('status')).toHaveTextContent(
+        `Reminders are blocked for Arca in this phone's settings. ${text}`,
+      )
+      unmount()
+      env.cleanup()
+      restore()
+    }
+  })
+
   test('Turn on when requestPermission answers denied shows blocked sentence without subscribing', async () => {
     const env = setupEnv({ permission: 'default', requestResult: 'denied' })
     envCleanup = env.cleanup
@@ -840,7 +871,7 @@ describe('RemindersSwitch', () => {
     await waitFor(() => expect(env.subscribe).toHaveBeenCalledTimes(1))
     expect(screen.getByRole('button', { name: 'Turn on reminders' })).toBeDisabled()
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Turning on reminders. The first time can take up to a minute.',
+      'If your phone asks, tap Allow. It may be waiting in the notification panel. The first time can take up to a minute.',
     )
 
     await act(async () => {
@@ -897,7 +928,7 @@ describe('RemindersSwitch', () => {
     })
     expect(screen.getByRole('button', { name: 'Turn on reminders' })).toBeDisabled()
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Turning on reminders. The first time can take up to a minute.',
+      'If your phone asks, tap Allow. It may be waiting in the notification panel. The first time can take up to a minute.',
     )
 
     await act(async () => {
@@ -944,7 +975,7 @@ describe('RemindersSwitch', () => {
     await waitFor(() => expect(env.subscribe).toHaveBeenCalledTimes(2))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Turning on reminders. The first time can take up to a minute.',
+      'If your phone asks, tap Allow. It may be waiting in the notification panel. The first time can take up to a minute.',
     )
 
     await act(async () => {
