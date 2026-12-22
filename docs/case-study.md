@@ -189,6 +189,8 @@ Everyday views (M4a), what I built and why:
 
 **How it was tested.** I wrote 35 scenarios of real use before the build: the Mac asleep for days, a session ending while papers wait, a connection dropped mid-send, both phones adding at once. Then two automated testers used the app as a phone and as the Mac, and two more judged their recordings. In each pair, one had read the documents and one knew only why the app exists. Together they reported 68 findings, and each is fixed or kept with a reason in [docs/testing/m4b-findings.md](testing/m4b-findings.md).
 
+Then the code itself was reviewed. Of 35 findings, 30 led to a fix and 5 did not need one ([docs/testing/m4b-code-review.md](testing/m4b-code-review.md)). Two mattered most. The Mac could start on a paper before its photos were in place, after the phone had already dropped its copy, so a paper could be lost. And two screens took the master password without slowing down wrong tries. No test and no tester had caught either: one needs two things to happen in the same few milliseconds, and the other needs someone who is trying to break in.
+
 **Limits that remain.**
 - Search and papers on the phone need the Mac awake. A card photo does too, because a card is never kept on the phone.
 - Photos picked together become one paper.

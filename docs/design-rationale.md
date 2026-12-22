@@ -600,6 +600,13 @@ Two testers used the app on both phones, one of them told only why it exists, an
 - **The tray shows every page.** Thumbnails wrap, each with its remove button, and the tray moves up so Send stays above the bottom bar.
 - **How I checked it:** vibe-check scan PASS, with no blockers and no tells (the glass lines are the ones justified above). I walked the changed screens on a Galaxy S24 and an iPhone 15 size, light and dark, and on the Mac at 1440 px with reduced motion: no sideways scroll anywhere. On the Mac, keyboard only, all 52 stops I tabbed through on the Inbox and in Reminder times show a focus ring, and Escape closes the dialog and returns to Change. Slow, empty and failed states are covered by the tests named in the findings list.
 
+### What the code review changed on screen (M4b)
+
+- **The discard question tells the truth about a phone's paper.** It said Drive keeps the file for 30 days, but a paper sent from a phone waits on the Mac and is not in Drive until it is filed. It now says "it cannot be brought back". A warning that promises a way back is worse than none.
+- **A reminder opens Coming up without a reload.** Pages picked on Add are still there afterwards.
+- **One message when the Mac is away.** Signed-in devices showed two error boxes for one cause. It shows one, and reads again by itself when the Mac is back.
+- **How I checked it:** vibe-check scan PASS. I walked the changed flows on a Galaxy S24 size in light and an iPhone 15 size in dark: no sideways scroll, two fast taps on Sign out send one request, and a press that starts in the Menu sheet and ends outside no longer closes it.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
