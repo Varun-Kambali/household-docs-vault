@@ -10,6 +10,7 @@ const CITED = Array.from({ length: 24 }, (_, i) => i)
 const ALL = CITED.join(',')
 
 test('a tap on each cited line goes to that line', async ({ page }) => {
+  test.setTimeout(90_000) // 25 page loads, one after another: 15 s alone, twice that on a busy machine
   await page.goto(`/doc/doc-photo?lines=${ALL}`)
   await expect(page.locator('.outline').first()).toBeVisible()
   await expect(page.locator('.outline')).toHaveCount(CITED.length)
