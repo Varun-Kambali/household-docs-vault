@@ -194,9 +194,9 @@ def test_the_papers_own_number_goes_even_when_it_is_mostly_letters(store):
 def test_a_very_long_note_does_not_slow_the_send(store):
     add_policy(store)
     store.set_notes("d1", "1 a" * 20_000 + "Rs " * 20_000 + "12 " * 20_000, "")
-    started = time.perf_counter()
+    started = time.thread_time()  # its own work only: other programs may keep the Mac busy
     assert events_of(store)
-    assert time.perf_counter() - started < 2
+    assert time.thread_time() - started < 2
 
 
 def test_text_in_kannada_and_devanagari_arrives_whole(store):
