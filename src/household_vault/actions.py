@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from pydantic import JsonValue
@@ -294,14 +294,20 @@ class Actions:
         self.activity.backfill_csv()
         return self.store.item(item.id)
 
-    def _save_password(self, item: Item, password: str, master_password: str | None) -> None:
+    def _save_password(
+        self,
+        item: Item,
+        password: str,
+        master_password: str | None,
+        open_store: Callable[[str], None] | None,
+    ) -> None:
         """Keep the PDF's password in the secrets store, which the master password opens. The
         password was checked against the PDF first, so a wrong one is never saved."""
         assert self.gate is not None
         if not master_password:
             raise AnswerError("Enter the master password to save this password")
         try:
-            self.gate.unlock(master_password)
+            (open_store or self.gate.unlock)(master_password)
         except SecretsLocked:
             raise AnswerError("That master password did not open the secrets store") from None
         title = f"PDF password: {scrub_identifiers(item.original_name) or DEFAULT_NAME}"
@@ -367,9 +373,11 @@ class Actions:
         password: str,
         save: bool = False,
         master_password: str | None = None,
+        open_store: Callable[[str], None] | None = None,
     ) -> Item:
         """Open a locked PDF with its password. The password is kept in memory for the one job
-        that reads the file, and nowhere else."""
+        that reads the file, and nowhere else. To save it as well, the secrets store is opened
+        with `open_store`, which the API passes to count the tries at the master password."""
         if save and self.gate is None:
             raise AnswerError("Saving passwords comes with the secrets store")
         item = self._answerable(item_id)
@@ -391,7 +399,7 @@ class Actions:
         except VaultPathError:
             raise AnswerError("The file is no longer there") from None
         if save:
-            self._save_password(item, password, master_password)
+            self._save_password(item, password, master_password, open_store)
         # The password goes in first, so the job that starts at once finds it. If the file moved
         # on, put back what was there, but only if the entry is still the one stored here.
         with self._unlock_lock:

@@ -16,7 +16,7 @@ import math
 import re
 import sqlite3
 import threading
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path, PurePosixPath
@@ -27,7 +27,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import UploadFile
+from starlette.datastructures import Headers, UploadFile
 from starlette.formparsers import MultiPartParser
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -125,6 +125,10 @@ ONLY_COPY = (
     "This deletes the only copy of the file (Drive keeps it in its trash for 30 days). "
     "Confirm to go on."
 )
+ONLY_COPY_HERE = (
+    "This deletes the only copy of this paper. It is kept on this Mac until it is filed, and it "
+    "cannot be brought back. Confirm to go on."
+)
 SECRETS_EXIST = "The secrets file already exists. Unlock it instead of making a new one."
 SECRETS_SYNCING = (
     "A secrets file may still be syncing from Drive. Wait until Drive has finished, then try again."
@@ -141,6 +145,14 @@ COULD_NOT_READ = "This could not be read."  # the same failure on a read, which 
 READ_POSTS = frozenset({"/v1/search", "/v1/search/list"})
 NOT_UNDERSTOOD = "The request was not understood."
 CARD_NOTE = "Card numbers go in Secrets.kdbx."
+
+
+class TooManyTries(Exception):
+    """The master password may not be tried again for `wait` seconds."""
+
+    def __init__(self, wait: float) -> None:
+        super().__init__(TOO_MANY)
+        self.wait = wait
 
 
 def _too_many(wait: float) -> JSONResponse:
@@ -279,12 +291,12 @@ class SameOrigin:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and scope["method"] in _UNSAFE_METHODS:
-            headers = dict(scope["headers"])
-            origin = headers.get(b"origin")
+            headers = Headers(scope=scope)  # the first of a repeated header, as everywhere else
+            origin = headers.get("origin")
             if origin is not None:
-                host = headers.get(b"host", b"").decode("latin-1").lower()
+                host = headers.get("host", "").lower()
                 try:
-                    origin_host = urlparse(origin.decode("latin-1")).netloc.lower()
+                    origin_host = urlparse(origin).netloc.lower()
                 except ValueError:  # a malformed Origin is no host of ours
                     origin_host = None
                 if origin_host != host:
@@ -366,6 +378,10 @@ def create_app(
     @app.exception_handler(UndoError)
     async def _undo_error(_: Request, exc: UndoError) -> JSONResponse:
         return _detail(409, str(exc))
+
+    @app.exception_handler(TooManyTries)
+    async def _slow_down(_: Request, exc: TooManyTries) -> JSONResponse:
+        return _too_many(exc.wait)
 
     @app.exception_handler(SecretsLocked)
     async def _locked(_: Request, exc: SecretsLocked) -> JSONResponse:
@@ -551,6 +567,22 @@ def create_app(
             document_id=document_id,
         )
 
+    def opener(request: Request) -> Callable[[str], None]:
+        """Opens the secrets store with a master password, counting the try first. Every route
+        that takes the master password to open the store goes through here."""
+        key = _master_key(request)
+
+        def open_store(master_password: str) -> None:
+            if not state.vault.exists(SECRETS_FILE):
+                raise SecretsLocked(NO_SECRETS_FILE)
+            wait = state.throttle.reserve(key)
+            if wait > 0:
+                raise TooManyTries(wait)
+            state.gate.unlock(master_password)
+            state.throttle.succeeded(key)
+
+        return open_store
+
     def item_out(item: Item) -> ItemOut:
         return ItemOut(id=item.id, state=item.state)
 
@@ -635,15 +667,20 @@ def create_app(
         item = known_item(item_id)
         discards = body.kind == "discard" or (body.kind == "copy" and body.value == "discard")
         is_copy = any(r in item.reasons for r in _COPY_REASONS)
-        if discards and not is_copy and item.rel_path is not None and not body.confirm:
-            raise AnswerError(ONLY_COPY)
+        if discards and not is_copy and not body.confirm:
+            if item.rel_path is not None:
+                raise AnswerError(ONLY_COPY)
+            if state.worker.has_staging(item.id):  # sent from the app, so Drive never had it
+                raise AnswerError(ONLY_COPY_HERE)
         return item_out(state.actions.answer(item_id, body.kind, body.value, body.field))
 
     @app.post("/v1/needs-a-look/{item_id}/unlock")
-    def unlock(item_id: int, body: UnlockIn) -> ItemOut:
+    def unlock(item_id: int, body: UnlockIn, request: Request) -> ItemOut:
         known_item(item_id)
         return item_out(
-            state.actions.unlock(item_id, body.password, body.save, body.master_password)
+            state.actions.unlock(
+                item_id, body.password, body.save, body.master_password, opener(request)
+            )
         )
 
     @app.post("/v1/needs-a-look/{item_id}/undo")
@@ -748,7 +785,9 @@ def create_app(
                 if len(data) > MAX_UPLOAD_BYTES:
                     raise HTTPException(413, TOO_LARGE)
                 photos.append(data)
-            result = await run_in_threadpool(state.cards.upload, photos, master_password)
+            result = await run_in_threadpool(
+                state.cards.upload, photos, master_password, opener(request)
+            )
             if isinstance(result, DocumentRecord):
                 return CardOut(status="filed", document_id=result.id)
             return CardOut(status=result.state, item_id=result.id)
@@ -778,15 +817,8 @@ def create_app(
         return {"status": "created"}
 
     @app.post("/v1/secrets/unlock", response_model=None)
-    def secrets_unlock(body: MasterPasswordIn, request: Request) -> Response | dict[str, str]:
-        if not state.vault.exists(SECRETS_FILE):
-            raise SecretsLocked(NO_SECRETS_FILE)
-        key = _master_key(request)
-        wait = state.throttle.reserve(key)
-        if wait > 0:
-            return _too_many(wait)
-        state.gate.unlock(body.master_password)
-        state.throttle.succeeded(key)
+    def secrets_unlock(body: MasterPasswordIn, request: Request) -> dict[str, str]:
+        opener(request)(body.master_password)
         return {"status": "unlocked"}
 
     @app.post("/v1/documents/{doc_id}/secret", response_model=SecretOut)

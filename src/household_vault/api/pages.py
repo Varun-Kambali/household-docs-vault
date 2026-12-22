@@ -85,17 +85,15 @@ def add_page_routes(
         if folder.is_symlink() or not is_within(folder, state.staging.root):
             raise HTTPException(404, NO_PAGE)
         try:
-            staged_pages = state.staging.pages(staged)
+            files = state.staging.files(staged)
+            one_pdf = len(files) == 1 and files[0][0] is FileKind.pdf
+            if not one_pdf and page >= len(files):
+                raise HTTPException(404, NO_PAGE)
+            kind, path = files[0 if one_pdf else page]
+            data = path.read_bytes()  # this page only: a paper can hold 100 MB of photos
         except (FileNotFoundError, ValueError):
             raise HTTPException(404, NO_PAGE) from None
-        if not staged_pages:
-            raise HTTPException(404, NO_PAGE)
-        if len(staged_pages) == 1 and staged_pages[0][0] is FileKind.pdf:
-            return draw_response(staged_pages[0][1], FileKind.pdf, page, width)
-        if page >= len(staged_pages):
-            raise HTTPException(404, NO_PAGE)
-        kind, data = staged_pages[page]
-        return draw_response(data, kind, 0, width)
+        return draw_response(data, kind, page if one_pdf else 0, width)
 
     def lines_of_document(doc_id: str, page: int) -> PageLinesOut:
         stored = state.store.lines_of(doc_id, page)

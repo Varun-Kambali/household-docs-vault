@@ -11,6 +11,7 @@ import json
 from typing import TYPE_CHECKING
 
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers
 from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -43,7 +44,7 @@ class SignInGate:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
+        headers = Headers(scope=scope)  # the first of a repeated header, as everywhere else
         kind = classify(headers.get("host", ""), headers, self.state.tailnet_host)
         mine = scope.setdefault("state", {})
         mine["kind"] = kind
@@ -51,7 +52,8 @@ class SignInGate:
         if kind == "mac":
             mine["device_id"] = MAC_DEVICE
         elif _is_api(scope["path"]) and (kind is None or not _is_sign_in(scope)):
-            raw = cookie_parser(headers.get("cookie", "")).get(COOKIE, "")
+            # HTTP/2 may split the cookies over several headers.
+            raw = cookie_parser("; ".join(headers.getlist("cookie"))).get(COOKIE, "")
             session = None
             if kind == "tailnet" and raw and mine["login"]:
                 session = await run_in_threadpool(self.state.sessions.find, raw, mine["login"])

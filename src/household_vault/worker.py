@@ -884,7 +884,9 @@ class Worker:
                 else join_photos(pages)
             )
             self.filer.file_new(item, data, EXTENSION[FileKind.pdf], reading, decision, None)
-            self.remove_staging(item.id)
+            # Not while the filed copy is still to be checked: these pages are the only other copy.
+            if self.store.item(item.id).state == "filed":
+                self.remove_staging(item.id)
             return
         context: dict[str, str] = {}
         if decision.printed_names:

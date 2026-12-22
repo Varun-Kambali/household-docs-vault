@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
+import sqlite3
+import threading
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -21,7 +24,7 @@ from vault_synth.model import SynthDoc
 from vault_synth.sets import SETS
 
 from household_vault.access.password import PASSWORD_KEY, hash_password
-from household_vault.api.app import create_app
+from household_vault.api.app import ONLY_COPY_HERE, create_app
 from household_vault.app_state import AppState, build_app_state
 from household_vault.doctypes import DocType
 from household_vault.filing.filer import UndoError
@@ -765,6 +768,26 @@ def test_waiting_answer_keeps_staging_until_answered_or_discarded(
     assert not (s.staging.root / cid3).exists()
 
 
+def test_discarding_a_paper_from_the_phone_needs_the_confirm_flag(
+    make_pipeline: Callable[..., AppState],
+) -> None:
+    s = make_pipeline(models=TruthModels(patch={"patient": "Anita Sharma"}))
+    dev = _phone(create_app(s, start_worker=False))
+    rx = fileable(DocType.prescription, variant="photo")
+    cid = str(uuid4())
+    assert _post_paper(dev, cid, [("rx.jpg", rx.data)]).status_code == 201
+    s.worker.drain()
+    (asked,) = s.store.items(["asked"])
+    url = f"/v1/needs-a-look/{asked.id}/answer"
+
+    unsure = dev.post(url, json={"kind": "discard", "value": ""})
+    assert unsure.status_code == 409 and unsure.json() == {"detail": ONLY_COPY_HERE}
+    assert (s.staging.root / cid).is_dir()
+    sure = dev.post(url, json={"kind": "discard", "value": "", "confirm": True})
+    assert sure.status_code == 200
+    assert not (s.staging.root / cid).exists()
+
+
 def test_sweep_between_put_and_commit_leaves_no_orphan_row_and_allows_resend(
     make_pipeline: Callable[..., AppState], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -794,6 +817,100 @@ def test_sweep_between_put_and_commit_leaves_no_orphan_row_and_allows_resend(
     s.worker.drain()
     assert len(s.store.documents_of_type(DocType.tax_invoice)) == 1
     assert not (s.staging.root / cid).exists()
+
+
+def test_the_worker_never_claims_a_paper_before_its_pages_are_in_place(
+    make_pipeline: Callable[..., AppState], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The phone drops its copy on the 201, so a worker that wakes while the paper is being
+    saved must not find a job whose photos are not there yet."""
+    s = make_pipeline()
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    cid = uuid4()
+    real_commit = s.staging.commit
+    workers: list[threading.Thread] = []
+
+    def commit_while_the_worker_wakes(name: str) -> str:
+        worker = threading.Thread(target=s.worker.drain, daemon=True)
+        workers.append(worker)
+        worker.start()
+        worker.join(0.5)
+        return real_commit(name)
+
+    monkeypatch.setattr(s.staging, "commit", commit_while_the_worker_wakes)
+    receipt = s.papers.receive(cid, [("inv.jpg", invoice.data)], "dev-1")
+    assert receipt.created is True
+    workers[0].join(30)
+    assert not workers[0].is_alive()
+    s.worker.drain()
+    assert s.store.item(receipt.item_id).state == "filed"
+    assert not (s.staging.root / str(cid)).exists()
+
+
+def test_a_stop_before_the_pages_are_in_place_leaves_no_row_behind(
+    make_pipeline: Callable[..., AppState], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row without its pages would answer the phone's resend as received, and the phone would
+    drop the only copy. Another connection sees what a stop at that point would keep."""
+    s = make_pipeline()
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    db = s.store.conn.execute("pragma database_list").fetchone()[2]
+    real_commit = s.staging.commit
+    kept: list[int] = []
+
+    def look_from_outside(name: str) -> str:
+        with contextlib.closing(sqlite3.connect(db)) as other:
+            kept.append(other.execute("select count(*) from uploads").fetchone()[0])
+        return real_commit(name)
+
+    monkeypatch.setattr(s.staging, "commit", look_from_outside)
+    s.papers.receive(uuid4(), [("inv.jpg", invoice.data)], "dev-1")
+    assert kept == [0]
+
+
+def test_a_save_that_fails_after_the_pages_moved_is_undone_and_can_be_resent(
+    make_pipeline: Callable[..., AppState], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = make_pipeline()
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    cid = uuid4()
+    real_commit = s.staging.commit
+
+    def move_then_fail(name: str) -> str:
+        real_commit(name)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(s.staging, "commit", move_then_fail)
+    with pytest.raises(OSError):
+        s.papers.receive(cid, [("inv.jpg", invoice.data)], "dev-1")
+    assert not (s.staging.root / str(cid)).exists()
+    assert not (s.staging.root / f"{cid}.partial").exists()
+    with s.store.lock:
+        for table in ("uploads", "items", "jobs"):
+            assert s.store.conn.execute(f"select count(*) from {table}").fetchone()[0] == 0
+
+    monkeypatch.undo()
+    assert s.papers.receive(cid, [("inv.jpg", invoice.data)], "dev-1").created is True
+    s.worker.drain()
+    assert len(s.store.documents_of_type(DocType.tax_invoice)) == 1
+
+
+def test_the_pages_stay_until_the_filed_copy_verifies(
+    make_pipeline: Callable[..., AppState], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = make_pipeline()
+    invoice = fileable(DocType.tax_invoice, variant="photo")
+    cid = uuid4()
+    receipt = s.papers.receive(cid, [("inv.jpg", invoice.data)], "dev-1")
+    monkeypatch.setattr(s.filer, "_finish_clear", lambda item: False)
+    s.worker.drain()
+    assert s.store.item(receipt.item_id).state == "filed_pending_clear"
+    assert (s.staging.root / str(cid)).is_dir()
+
+    monkeypatch.undo()
+    s.worker.start_up()
+    assert s.store.item(receipt.item_id).state == "filed"
+    assert not (s.staging.root / str(cid)).exists()
 
 
 def test_failure_after_staging_commit_keeps_the_paper_and_a_resend_finds_it(

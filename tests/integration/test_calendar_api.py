@@ -131,6 +131,16 @@ def test_make_calendar_link_and_fetch_feed_without_session_cookie(app, state):
     assert head.headers["content-length"] == cal.headers["content-length"]
 
 
+def test_the_link_names_the_tailnet_address_whatever_host_was_asked(app):
+    client = phone(app, "a@x")
+    sign_in(client)
+    made = client.post(
+        "/v1/calendar-links", json={"kind": "feed"}, headers={"Host": "127.0.0.1:8710"}
+    )
+    assert made.status_code == 200
+    assert made.json()["url"].startswith(f"https://{TS}/cal/")
+
+
 def test_a_cancelled_link_and_an_expired_alarm_test_answer_404(app, clock):
     client = phone(app, "a@x")
     sign_in(client)

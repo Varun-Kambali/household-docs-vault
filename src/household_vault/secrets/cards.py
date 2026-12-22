@@ -22,7 +22,7 @@ import io
 import logging
 import threading
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Literal
 
 from PIL import Image
@@ -132,12 +132,18 @@ class CardIntake:
 
     # -- the upload ----------------------------------------------------------------------------
 
-    def upload(self, images: Sequence[bytes], master_password: str) -> DocumentRecord | Item:
+    def upload(
+        self,
+        images: Sequence[bytes],
+        master_password: str,
+        open_store: Callable[[str], None] | None = None,
+    ) -> DocumentRecord | Item:
         """Read one or two photos of a card (front, then back) in memory, keep them in the
-        store and file the masked front. The photos are never written to the vault."""
+        store and file the masked front. The photos are never written to the vault. The API
+        passes `open_store`, which counts the tries at the master password."""
         files = list(images)
         kind = self._upload_kind(files)
-        self.gate.unlock(master_password)
+        (open_store or self.gate.unlock)(master_password)
         key = document_key(files)
         item = self.store.add_item(key, "card upload", None, self.filer.clock(), origin="upload")
         self.store.update_item(item.id, state="reading", kind=kind.value)
