@@ -625,7 +625,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
   // say so (the area reply the recorder keeps is the template for the sentence's parts).
   async function narrowed(all: string, q: NonNullable<Body['query']>): Promise<string> {
     const every = JSON.parse(all) as {
-      rows: { area: string; people: string[] }[]
+      rows: { area: string; doc_type: string; people: string[] }[]
       query: object
       sentence: {
         parts: {
@@ -638,6 +638,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       }
     }
     const areas = q.areas ?? []
+    const types = q.types ?? []
     const people = q.people ?? []
     const names = new Map(
       (JSON.parse(await recorded('people.json')) as { id: string; name: string }[]).map((p) => [
@@ -647,15 +648,22 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     )
     const rows = every.rows.filter(
       (r) =>
-        (areas.length === 0 || areas.includes(r.area)) &&
+        // as on the server, an area or a kind lets a paper in
+        ((areas.length === 0 && types.length === 0) ||
+          areas.includes(r.area) ||
+          types.includes(r.doc_type)) &&
         (people.length === 0 || r.people.some((id) => people.includes(id))),
     )
     const template = JSON.parse(await recorded('list-area.json')) as typeof every
-    const label = (id: string): string =>
-      template.sentence.parts[0]!.options.find((o) => o.value === `area:${id}`)?.label ?? id
+    const label = (value: string): string =>
+      template.sentence.parts[0]!.options.find((o) => o.value === value)?.label ?? value
     const joined = (list: string[]): string =>
       list.length < 3 ? list.join(' and ') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`
-    const what = areas.length > 0 ? joined(areas.map((a) => `${label(a)} documents`)) : 'documents'
+    const named = [
+      ...areas.map((a) => `${label(`area:${a}`)} documents`),
+      ...types.map((t) => label(`type:${t}`)),
+    ]
+    const what = named.length > 0 ? joined(named) : 'documents'
     const who =
       people.length > 0
         ? joined(people.map((id) => names.get(id) ?? (id === 'home' ? 'the household' : id)))
@@ -1459,13 +1467,12 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         q !== undefined &&
         [q.people, q.types, q.areas, q.unread].every((list) => (list ?? []).length === 0) &&
         [q.role, q.range, q.place, q.words].every((part) => part === null || part === '')
-      // A list narrowed by areas and/or people only is a subset of every document, as the real
-      // list is: the rows whose area and people match, with the sentence for what was asked.
+      // A list narrowed by areas, kinds and/or people only is a subset of every document, as the
+      // real list is: the rows that match, with the sentence for what was asked.
       const plain =
         q !== undefined &&
         asked.change === undefined &&
-        (areas.length > 0 || (q.people ?? []).length > 0) &&
-        (q.types ?? []).length === 0 &&
+        (areas.length > 0 || (q.types ?? []).length > 0 || (q.people ?? []).length > 0) &&
         (q.unread ?? []).length === 0 &&
         [q.role, q.range, q.place, q.words].every((part) => part === null || part === '')
       const file =

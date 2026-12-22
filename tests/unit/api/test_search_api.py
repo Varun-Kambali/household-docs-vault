@@ -2,7 +2,7 @@ import json
 import logging
 from datetime import date
 
-from household_vault.doctypes import DocType
+from household_vault.doctypes import Area, DocType
 from household_vault.search.query import Query
 from tests.unit.api.conftest import FIND
 
@@ -342,6 +342,21 @@ def test_an_empty_list_query_returns_every_document(search_client, filed_ids):
     rows = r.json()["rows"]
     assert len(rows) == len(filed_ids) > 0
     assert {row["document_id"] for row in rows} == set(filed_ids)
+
+
+def test_a_kind_beside_an_area_adds_to_it_and_does_not_narrow_it(search_client):
+    """The rule the area page's Kind filter has to know: it asks for the kinds without the area."""
+
+    def kinds(**narrowed):
+        q = Query(intent="list", **narrowed).model_dump(mode="json")
+        rows = search_client.post("/v1/search/list", json={"query": q}).json()["rows"]
+        return {row["doc_type"] for row in rows}
+
+    held = {a: k for a in Area if (k := kinds(areas=[a]))}
+    (area, here), (_, there), *_ = held.items()
+    kind = min(there)
+    assert kinds(types=[kind]) == {kind}
+    assert kinds(areas=[area], types=[kind]) == here | {kind}
 
 
 def test_the_list_route_lifts_the_row_cap(search_client, search_state, filed_ids, monkeypatch):

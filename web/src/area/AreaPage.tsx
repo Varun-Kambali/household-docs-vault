@@ -31,9 +31,11 @@ import {
   type When,
   alsoNarrowing,
   kindsOf,
+  ofThisArea,
   rangeOf,
   rowTitle,
   sortRows,
+  toAsk,
   whenOf,
   withoutOthers,
 } from './query.ts'
@@ -57,10 +59,9 @@ export function AreaPage({
   const entry = AREAS.find((a) => a.id === area)!
   const marks = usePersonMarks()
   const whole = areaList(area)
-  // Whatever the address says, this page lists its own area.
-  const source = list === undefined ? whole : { ...list, areas: [area] }
+  const source = list === undefined ? whole : ofThisArea(list, area)
   const key = listKey(source)
-  const state = useList({ source, scope: key, seed: null, onApplied: nothing })
+  const state = useList({ source: toAsk(source), scope: key, seed: null, onApplied: nothing })
   const sort: Sort = asked ?? 'newest'
   const today = todayIso()
   const wide = useWide()
