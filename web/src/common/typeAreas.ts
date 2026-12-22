@@ -51,3 +51,8 @@ export const TYPES_BY_AREA: Record<string, string[]> = {
   rent: ['rent_agreement'],
   utilities: ['utility_bill'],
 }
+
+// The area a kind of document is filed in, or undefined for one that is not filed (unsorted).
+export function areaOf(docType: string): string | undefined {
+  return Object.keys(TYPES_BY_AREA).find((area) => TYPES_BY_AREA[area]!.includes(docType))
+}

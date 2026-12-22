@@ -279,6 +279,45 @@
   line-height: var(--text-caption-line);
 }
 
+/* The sheet that changes a paper's kind or person. The two choices come first, what the Mac says
+   about the change under them, and the details it read in the same list the viewer uses. */
+
+.viewer .change-paper .sentence-select {
+  width: 100%;
+}
+
+.viewer .change-paper > .hint:first-child,
+.viewer .change-status .hint {
+  margin-block-start: 0;
+}
+
+.viewer .change-status output {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.viewer .change-status:focus-visible {
+  outline: var(--outline-width) solid var(--color-focus);
+  outline-offset: var(--outline-inset);
+}
+
+.viewer .change-wait {
+  display: block;
+}
+
+.viewer .change-paper .fields {
+  margin-block: var(--space-4);
+}
+
+.viewer .change-paper .prompt[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.viewer .change-place {
+  margin-block-start: var(--space-4);
+  font-weight: var(--weight-strong);
+}
+
 /* The card details sheet: password step matching sign-in, and revealed values in mono tabular figures. */
 
 .viewer .card-secret-form {

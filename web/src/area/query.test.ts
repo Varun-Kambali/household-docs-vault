@@ -1,16 +1,9 @@
+import { fieldLabel } from '../common/fieldLabels.ts'
 import { expect, test } from 'vitest'
 
 import { row } from '../test/api.ts'
 import { EMPTY_LIST } from '../search/listQuery.ts'
-import {
-  alsoNarrowing,
-  fieldLabel,
-  rangeOf,
-  rowTitle,
-  sortRows,
-  whenOf,
-  withoutOthers,
-} from './query.ts'
+import { alsoNarrowing, rangeOf, rowTitle, sortRows, whenOf, withoutOthers } from './query.ts'
 
 test('each When is a range from today: this year, last year, older', () => {
   expect(rangeOf('any', '2026-11-20')).toEqual({ from: null, to: null })

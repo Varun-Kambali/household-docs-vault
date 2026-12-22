@@ -29,6 +29,17 @@ def test_a_type_is_changed_in_three_calls(search_client, search_state, policy):
     assert search_client.get(f"{url}/retype").status_code == 404
 
 
+def test_the_paper_says_that_a_change_is_waiting(search_client, search_state, policy):
+    url = f"/v1/documents/{policy}"
+    assert search_client.get(url).json()["changing_to"] is None
+    search_client.post(f"{url}/retype", json={"doc_type": "life_policy"})
+    assert search_client.get(url).json()["changing_to"] == "life_policy"
+    search_state.worker.drain()
+    assert search_client.get(url).json()["changing_to"] == "life_policy"
+    search_client.delete(f"{url}/retype")
+    assert search_client.get(url).json()["changing_to"] is None
+
+
 def test_the_change_can_be_dropped(search_client, search_state, policy):
     url = f"/v1/documents/{policy}/retype"
     search_client.post(url, json={"doc_type": "life_policy"})

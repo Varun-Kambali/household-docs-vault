@@ -8,7 +8,7 @@ import { Icon } from '../app/icons.tsx'
 import { navigate } from '../app/location.ts'
 import { Region } from '../app/Region.tsx'
 import { hrefFor } from '../app/route.ts'
-import { FIELD_LABELS } from '../common/fieldLabels.ts'
+import { fieldLabel } from '../common/fieldLabels.ts'
 import { CARD_NOTE, isCard, isMasked, typeLabel } from '../common/labels.ts'
 import { formatField } from '../common/format.ts'
 import { Masked } from '../common/Masked.tsx'
@@ -17,6 +17,7 @@ import { usePageTitle } from '../common/usePageTitle.ts'
 import { useInView } from '../common/useInView.ts'
 import { useLines } from '../common/useLines.ts'
 import { revealLabel, useReveal } from '../common/useReveal.ts'
+import { ChangePaper } from './ChangePaper.tsx'
 import { NotesEditor } from './NotesEditor.tsx'
 import { Outlines } from './Outlines.tsx'
 import { RevealSheet } from './RevealSheet.tsx'
@@ -27,11 +28,6 @@ import { REVEAL_TEXT } from './useSecretReveal.ts'
 
 type Size = 'fit' | 'actual'
 const SCALE_EPSILON = 0.001
-
-function label(name: string): string {
-  const spaced = FIELD_LABELS[name] ?? name.replace(/_/g, ' ')
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
-}
 
 function basename(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
@@ -202,18 +198,18 @@ function Fields({
             )
           return (
             <div key={name} className="field" aria-current={pressed ? 'true' : undefined}>
-              <dt>{label(name)}</dt>
+              <dt>{fieldLabel(name)}</dt>
               <dd className={doc.field_kinds[name] === 'identifier' ? 'identifier' : undefined}>
                 {masked ? (
                   <>
                     <Masked
                       value={formatField(undefined, value)}
-                      label={label(name).toLowerCase()}
+                      label={fieldLabel(name).toLowerCase()}
                     />
-                    {at !== undefined && button(label(name), <span>On page</span>)}
+                    {at !== undefined && button(fieldLabel(name), <span>On page</span>)}
                   </>
                 ) : (
-                  button(`${label(name)}: ${shown}`, shown)
+                  button(`${fieldLabel(name)}: ${shown}`, shown)
                 )}
               </dd>
             </div>
@@ -235,7 +231,9 @@ export function PageViewer({
   lines: string | null
   field?: string
 }) {
-  const loaded = useDocument(id)
+  const { loaded, reload } = useDocument(id)
+  // What a change of kind or person did, by paper: it is said until another paper is opened.
+  const [moved, setMoved] = useState<{ id: string; words: string } | null>(null)
   const { state: revealed, reveal } = useReveal()
   const [size, setSize] = useState<Size>('fit')
   const [scale, setScale] = useState(1)
@@ -426,7 +424,18 @@ export function PageViewer({
                     Download original
                   </a>
                 )}
+                <ChangePaper
+                  key={loaded.doc.id}
+                  doc={loaded.doc}
+                  onMoved={(words) => {
+                    setMoved({ id: loaded.doc.id, words })
+                    reload()
+                  }}
+                />
               </div>
+              {moved?.id === loaded.doc.id && moved.words !== '' && (
+                <output className="reveal-note">{moved.words}</output>
+              )}
               {revealed.kind === 'ok' && <output className="reveal-note">{revealed.text}</output>}
               {revealed.kind === 'error' && (
                 <p className="region-error" role="alert">

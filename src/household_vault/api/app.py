@@ -711,6 +711,7 @@ def create_app(
         # A card document, or a file that was ever a card photo, never gets a line to point at.
         card = doc.doc_type is DocType.card_front or is_card_photo(state.store, doc.sha256)
         located = {} if card else field_lines_of(doc, stored)
+        change = state.store.retype(doc.id)
         return DocumentOut(
             id=doc.id,
             item_id=doc.item_id,
@@ -730,6 +731,7 @@ def create_app(
             page_count=max([ln.page for ln in stored], default=0) + 1,
             field_lines={n: FieldLine(page=p, lines=ls) for n, (p, ls) in located.items()},
             has_secret=bool(doc.secret_ref),
+            changing_to=change.doc_type.value if change else None,
         )
 
     @app.get("/v1/documents/{doc_id}/notes")

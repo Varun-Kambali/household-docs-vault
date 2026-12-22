@@ -7,6 +7,7 @@ import type { RowOut } from '../api/types.ts'
 import { Icon } from '../app/icons.tsx'
 import { go } from '../home/go.ts'
 import { hrefFor } from '../app/route.ts'
+import { fieldLabel } from '../common/fieldLabels.ts'
 import { formatDate } from '../common/format.ts'
 import { CARD_NOTE, isCard } from '../common/labels.ts'
 import { Owners } from '../common/Person.tsx'
@@ -16,7 +17,7 @@ import { RemindMe } from '../search/RemindMe.tsx'
 import { keyParts } from '../search/rowText.ts'
 import type { RemindState } from '../search/useRemindMe.ts'
 import { useDocument } from '../viewer/useDocument.ts'
-import { fieldLabel, rowTitle } from './query.ts'
+import { rowTitle } from './query.ts'
 
 export type Remind = {
   show: boolean
@@ -41,7 +42,7 @@ function Page({ row, title }: { row: RowOut; title: string }) {
 }
 
 function Fields({ row }: { row: RowOut }) {
-  const loaded = useDocument(row.document_id)
+  const { loaded } = useDocument(row.document_id)
   const parts = isCard(row.doc_type) ? [] : keyParts(row)
   if (parts.length === 0) return null
   return (

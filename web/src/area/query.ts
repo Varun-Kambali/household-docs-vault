@@ -3,7 +3,6 @@
 // the list API has no order of its own; newest is the default and stays out of the address.
 import type { RowOut } from '../api/types.ts'
 import type { AreaSort } from '../app/route.ts'
-import { FIELD_LABELS } from '../common/fieldLabels.ts'
 import { typeLabel } from '../common/labels.ts'
 import { maskCards } from '../common/maskCards.ts'
 import { EMPTY_LIST, type ListQuery, ROLE_WORDS } from '../search/listQuery.ts'
@@ -74,12 +73,6 @@ export function sortRows(rows: RowOut[], sort: Sort): RowOut[] {
       (a.document_id < b.document_id ? -1 : a.document_id > b.document_id ? 1 : 0)
     )
   })
-}
-
-// A stored field's name in words, as the viewer's list of fields says it.
-export function fieldLabel(name: string): string {
-  const spaced = FIELD_LABELS[name] ?? name.replace(/_/g, ' ')
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
 // What else narrows a list that the page has no control for (kinds, the date's role, a place and
