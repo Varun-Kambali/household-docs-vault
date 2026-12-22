@@ -17,3 +17,6 @@ Search from the phone works only while the Mac is awake and on the network. Push
 
 ## Amended 2026-12-06
 The app's sign-in is one household password with 30-day sessions bound to the Tailscale login; the Mac itself needs none. The parameters and the reasons are in ADR 0029.
+
+## Amended 2026-12-22
+Reminders have a fourth way: a private calendar link for each phone. The phone's own calendar app reads it and rings by itself, so it also works while the Mac is off. The iPhone is a second supported phone, so the Android-only reason against Apple's apps in the context above no longer decides anything: the calendar link works in both.

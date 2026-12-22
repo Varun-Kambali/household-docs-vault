@@ -9,6 +9,12 @@ flowchart LR
   P[Phone: Drive scanner, recorder, installed app] --> D[(Google Drive: Family Vault)]
   D <-->|Drive for desktop sync| W[Inbox watcher and checks]
   UP[Card upload through the API] --> CI[Card intake]
+  PH[Phone: Arca on the Home Screen] -->|Tailscale serve, HTTPS| GATE[Host check and sign-in gate]
+  PH --> HELD[(Papers held on the phone while the Mac is away)]
+  HELD --> GATE
+  GATE --> API
+  API --> ST[Staging: one paper per client id]
+  ST --> Q
   W --> Q[Job queue in SQLite]
   Q --> R[Reader: Apple Vision lines, type call, fill, spelling snap, card masking]
   CI --> R
@@ -44,13 +50,17 @@ flowchart LR
   NIGHT[Nightly run after 02:00] --> BK[(Database copy in _system/backup)]
   NIGHT --> SJ
   BK --> D
+  REM --> CAL[Calendar feed: private link per phone]
+  REM --> PU[Push: one count a day]
+  CAL --> PH
+  PU --> PH
   LA[Launch agent at login] --> APP[One app process, one lock]
   EV[Evals and CI smoke run] -. replay recordings .-> R
   EV -. replay recordings .-> PR
   EV -. real worker and filer .-> F
 ```
 
-Not built yet, and drawn in the plan only: the phone app, tracing and the transcriber (M4b and M5).
+Not built yet, and drawn in the plan only: tracing and the transcriber (M5).
 
 ## Components
 
@@ -88,14 +98,16 @@ Built in M4a:
 
 Built in M4b:
 
+- **Access.** The app still listens on the Mac only. `tailscale serve` publishes it over HTTPS to my own devices. A request passes the body limit, then a host check, then the sign-in gate, then a same-origin check. The gate decides whether a request is the Mac or a phone; the Mac needs no sign-in, and through serve every `/v1` route except signing in needs a session of at most 30 days, bound to the Tailscale login it was made for ([ADR 0029](decisions/0029-sign-in-and-sessions.md)).
+- **Phone app.** The same web app, installed to the Home Screen. A service worker keeps the app's own files so it opens with the Mac away, and never touches `/v1`, so no paper, name or answer is cached ([ADR 0030](decisions/0030-installable-app-and-the-shell.md)). Below 47.5rem the app renders a bottom bar and sheets in place of the sidebar ([ADR 0031](decisions/0031-phone-shell.md)), and the viewer zooms each page inside its own frame ([ADR 0033](decisions/0033-viewer-zoom.md)).
+- **Add, held papers and staging.** Send first writes the paper to the phone's IndexedDB with an id of its own, then one sender uploads it, and only while the app is open. `POST /v1/papers` stages the pages into the queue the `Inbox` uses. A repeat with the same id returns the same paper, so a retry never files it twice ([ADR 0032](decisions/0032-add-and-held-papers.md)).
 - **Calendar feed.** Each signed-in device can subscribe over Tailscale to `/cal/{token}.ics` (bound to its Tailscale login and stored only as a token hash), which renders an all-day transparent `VEVENT` for every non-overdue calendar reminder due in the next 365 days (done and snoozed reminders stay out). Each event holds a stable SHA-256 `UID` derived from the reminder key, `DTSTAMP`, `DTSTART`/`DTEND` (`VALUE=DATE`), `SUMMARY` passed through `calendar_title`, which removes runs of four or more digits (including ones with spaces, dots, slashes, hyphens or commas between the digits) and clips the title, and detects identifiers or amounts no other way; and a `DISPLAY` `VALARM` at 09:00 on each reminder lead still ahead, or on the due day when none is. An event carries no `DESCRIPTION`, `LOCATION`, `URL` or `ATTENDEE` and never a document id; each alarm's own `DESCRIPTION` repeats the tidied title.
 - **Push.** Once a day at or after 08:30 local time (catching up when the Mac wakes later, never twice a day), the worker sends one Web Push notification (padded to 1,024 bytes, signed with a P-256 VAPID key stored with mode 0600) to each signed-in phone that turned reminders on, saying only how many listed reminders are due within 7 days (overdue included), and nothing when 0 are due; tapping it opens Coming up. The Mac sends only over HTTPS to `.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com` and `.notify.windows.com`, and removes subscriptions on sign-out or 404/410. Document titles, IDs, dates and secrets are never in the payload, and endpoints, keys and hosts are never written to logs.
 
-Planned, from M4b:
+Planned:
 
 - **Transcriber (M5).** On the Mac only. Parakeet TDT 0.6B v2, through `parakeet-mlx`, turns a visit recording into a timestamped transcript. Each medicine name in the draft checkup is matched against that visit's prescription and a list of known medicine names, and a name that matches neither waits for my confirmation ([ADR 0011](decisions/0011-transcription-model.md)).
 - **PDF writer for checkups and medical histories (M5).** The What we have PDF and the emergency sheet exist already.
-- **Phone app.** The same screens installable on the phone, reached over Tailscale.
 - **Tracing.** Local tracing of each pipeline run and search, with IDs masked and secrets never recorded.
 
 ## Data flow for one search
@@ -126,6 +138,8 @@ Planned, from M4b:
 | One JSON record per document (type, person, fields, page boxes) | `Family Vault/_system/records/` | The database can be rebuilt from the files and these records |
 | Activity log | `_system/log/`, one CSV per month | Readable on the phone |
 | App database (people, documents, pages, line boxes, fields, events, reminders, checkups, history entries, secret entry IDs, settings) | The Mac's disk, outside Drive | Sync tools corrupt live SQLite files |
+| Papers sent while the Mac is away | The phone's IndexedDB, until the Mac confirms them | A closed app or an ended session loses nothing |
+| Sign-in sessions, calendar links, push subscriptions | The app database; session ids and calendar tokens only as SHA-256 hashes | A copy of the database opens no session and no feed |
 | Nightly database copy | `_system/backup/` | A restore point that Drive keeps safe |
 | Card numbers, CVV, PINs, passwords | `Secrets.kdbx`, written only by the app | Encrypted with a master password; opens in any KeePass app |
 | Real vault path and app config | The installed app's local config on the Mac | Never in this repository |
@@ -137,7 +151,7 @@ Planned, from M4b:
 | A document carries instructions ("ignore previous rules...") | Document text is data. Models only fill fixed schemas; nothing a document says triggers an action; outputs are validated |
 | Secrets leak into plain storage or a model | Secrets go only to `Secrets.kdbx`; one gate keeps raw card photos from being served, moved or filed; a leak scan covers the vault, database and logs on every eval run (ADR 0014) |
 | Someone else on a network the phone uses | The app is not on the public internet; only my Tailscale devices reach it, over HTTPS, and it needs sign-in |
-| Lost or stolen phone | Remove the device from Tailscale and end its app session; secrets need the master password |
+| Lost or stolen phone | Sign the device out from the Mac or another phone, which ends its session, calendar links and push, then remove it from Tailscale; secrets need the master password |
 | Lost or stolen Mac | Setup checks that FileVault disk encryption is on; the KeePass file needs the master password |
 | My Google account is broken into | Plain documents are readable (an accepted trade-off, ADR 0002); `Secrets.kdbx` is not. The README recommends 2-step verification on the Google account |
 | A misread document filed in the wrong place | Rules send doubtful files to `Needs a look` (ADR 0013); Undo; the misfiling rate is a tracked eval metric (0 silent misfiles per 100 on the test split) |

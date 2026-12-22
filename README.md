@@ -8,15 +8,15 @@ Work in progress. A private document vault that runs on my Mac: it files bills, 
 
 These screens are Arca on the synthetic demo household (the Rao family), with no real document in them. The type is Geist.
 
-![Home in light mode: the day name over a mountain photo, a frosted summary panel counting what needs me, and a board of four columns of tickets.](docs/images/arca-home.png)
+![Home in light mode: the day name over a mountain photo, a frosted summary panel counting what needs me, and lists of what needs an answer, is due soon, has expired or is missing.](docs/images/arca-home.png)
 
-![Home in dark mode: the same board over the dimmed photo, with the floating toolbar and the dark sidebar.](docs/images/arca-home-dark.png)
+![Home in dark mode: the same lists over the dimmed photo, with the floating toolbar and the dark sidebar.](docs/images/arca-home-dark.png)
 
-![A person's page: their name and two buttons, a Needs attention row of tickets, then their papers grouped by area.](docs/images/arca-person.png)
+![A person's page: their name and two buttons, a Needs attention list, then their papers grouped by area.](docs/images/arca-person.png)
 
 ![The Insurance area page: a list of papers with Who, When and Sort filters, and a details pane beside it.](docs/images/arca-area.png)
 
-![Home on a phone: the floating toolbar with the menu button and search box, the day name over the photo, and the frosted summary panel.](docs/images/arca-phone.png)
+![Four phone screens: Home with what needs an answer, a question answered with the date boxed on the policy page, Add with two pages ready to send, and Coming up.](docs/images/arca-phone.png)
 
 [Demo GIF arrives with the last milestone.]
 
@@ -37,7 +37,7 @@ Every feature is in [docs/requirements.md](docs/requirements.md). The design is 
 
 ## Results
 
-Intake and reading (M2) and search (M3), each scored on the test split of a synthetic set. Reminders and the What we have pages (M4a) have no scores of their own; medical notes are a later milestone.
+Intake and reading (M2) and search (M3), each scored on the test split of a synthetic set. Reminders, the What we have pages (M4a) and the phone app (M4b) have no scores of their own; medical notes are a later milestone.
 
 ### Intake and reading (M2)
 
@@ -147,7 +147,7 @@ make test
 make eval-smoke
 ```
 
-`make setup` installs the Python and the web packages. To try the app on the synthetic vault, see Usage: `make vault` then `make run`. The app is work in progress: the phone app and medical notes come in later milestones.
+`make setup` installs the Python and the web packages. To try the app on the synthetic vault, see Usage: `make vault` then `make run`. The app is work in progress: medical notes and the fine-tune come in later milestones.
 
 ## Usage
 
@@ -198,6 +198,23 @@ Optional keys: `vision_model`, `fallback_model`, `embed_model`, `query_model`, `
 The vault folder needs an `Inbox` folder inside it. The worker files whatever is in `Inbox` using the local models, so Ollama must be running with the models in `.env.example` (`ollama pull` each one). Your real documents stay on the Mac: nothing is sent to a web service.
 
 For a first check, keep `Inbox` empty, run `uv run vault agent install`, log out and in, run `uv run vault agent status` (it must say `running`), and open http://127.0.0.1:8710. Then drop one document into `Inbox`.
+
+## Use it on a phone
+
+The phone reaches the Mac over [Tailscale](https://tailscale.com), so nothing is public. Install Tailscale on the Mac and on the phone with one account, turn on HTTPS certificates in its admin console, and keep Funnel off: Funnel is what would make the address public.
+
+```bash
+uv run vault password --app                    # set the household password; every phone signs in again
+uv run vault agent restart
+tailscale serve --bg http://127.0.0.1:8710     # serve the app to your own devices only
+tailscale serve status                         # the address to open on the phone
+```
+
+Open the address on the phone, add it to the Home Screen, open it from there and sign in. A phone stays signed in for 30 days. Photos and files sent from Add go to the Mac; while the Mac is asleep they wait on the phone and send themselves when it is back.
+
+For reminders, open Menu, then Signed-in devices, and make a calendar link. On an iPhone, turn **Remove Alerts** off under Subscription Details while subscribing, or nothing rings. On Android, [ICSx⁵](https://icsx5.bitfire.at) keeps the calendar up to date.
+
+**A lost phone:** on the Mac or another phone, open Signed-in devices and sign the lost one out. That ends its session, its calendar links and its reminders. Then remove the phone in the Tailscale admin console, so it cannot reach the Mac at all.
 
 ## Run at login
 
@@ -276,6 +293,11 @@ docs/                  requirements, architecture, case study, decisions
 - [0026](docs/decisions/0026-a-renewal-retires-the-document-it-replaces.md) A renewal retires the document it replaces.
 - [0027](docs/decisions/0027-arca-home-board-and-person-colours.md) Arca: a home board and a colour for each person.
 - [0028](docs/decisions/0028-glass-surfaces-geist-and-two-morphs.md) Glass surfaces, Geist and two morphs.
+- [0029](docs/decisions/0029-sign-in-and-sessions.md) Sign-in and sessions for phones on the tailnet.
+- [0030](docs/decisions/0030-installable-app-and-the-shell.md) The installable app: a public shell, and a service worker that keeps the shell only.
+- [0031](docs/decisions/0031-phone-shell.md) The phone shell: one app, a bottom bar, and a sheet that works on both phones.
+- [0032](docs/decisions/0032-add-and-held-papers.md) Add and held papers: one-stop Add, staging on the Mac, idempotent by client id.
+- [0033](docs/decisions/0033-viewer-zoom.md) Viewer zoom on a phone: Panzoom layer, touch-action switch, and outline hit boxes.
 
 ## Limitations and next steps
 
@@ -284,12 +306,13 @@ docs/                  requirements, architecture, case study, decisions
 - The test run came before the spelling snap, so the snap's numbers are a replay of the recordings. Long digit runs are masked in them, which scores one field type lower than the live read ([ADR 0017](docs/decisions/0017-values-read-as-printed-and-the-spelling-snap.md)).
 - Filing a photo takes a median of 51 seconds and up to 112 on my Mac. It runs in the background.
 - A card photo dropped in Drive's `Inbox` stays there until its question is answered, and Drive keeps deleted files in its trash for 30 days. More secrets limits are in [ADR 0014](docs/decisions/0014-secrets-in-the-filing-pipeline.md).
-- English only, a single user, and the app needs the Mac to be awake for phone access.
+- English only, one household password with no accounts per person, and the app needs the Mac to be awake for phone access.
 - Search (M3) limits: a bare outsider's name with no possessive is not caught; place, area and date range are soft filters, so a shop the vault does not hold can be answered from another shop's invoice; a card number typed into the box is masked only once it is complete; list prompts that are only a place name can be read as a find. Details in the [case study](docs/case-study.md) and [ADR 0020](docs/decisions/0020-answers-from-fields-with-a-located-line.md).
 - Search scores are on synthetic documents and template-made questions.
-- Everyday views (M4a) limits: the What we have PDF uses Helvetica, which holds Latin-1 only, so a name or note in another script prints as "?". Undoing a filing drops that document's notes and reminders. Reminders show on Coming up and in a calendar link only: push notifications need the phone app (M4b). The M4a screens have no scores of their own.
-- Arca (the redesign) limits: pins are stored per browser, so they belong to this Mac and not to the vault. A seventh person reuses the first person's colour, and choosing a colour waits for household editing in M4b. The layout works at phone width, but its polish (a reminder is five stacked lines, and shortcuts are not shown on screen) waits for M4b. The screens have no scores of their own; they are checked with an accessibility run on every screen, a keyboard walk and a measured contrast table ([design rationale](docs/design-rationale.md)).
-- Next: the phone app, sign-in and access over Tailscale (M4b). Medical notes and the fine-tune are not built yet.
+- Everyday views (M4a) limits: the What we have PDF uses Helvetica, which holds Latin-1 only, so a name or note in another script prints as "?". Undoing a filing drops that document's notes and reminders. The M4a screens have no scores of their own.
+- Arca (the redesign) limits: pins are stored per browser, so each phone and the Mac keep their own. A seventh person reuses the first person's colour, and choosing a colour waits for household editing in M4c. The screens have no scores of their own; they are checked with an accessibility run on every screen, a keyboard walk and a measured contrast table ([design rationale](docs/design-rationale.md)).
+- The phone app (M4b) limits: a card photo needs the Mac awake, and photos picked together become one paper. A cancelled calendar link stops at the phone's next refresh. What four automated testers found, and what was done about each point, is in [m4b-findings.md](docs/testing/m4b-findings.md).
+- Medical notes and the fine-tune are not built yet.
 
 ## What I learned
 
