@@ -161,7 +161,7 @@ def test_rows_and_documents_carry_the_drive_path(search_client, filed_ids):
 
 def test_people_lists_the_household(search_client):
     people = search_client.get("/v1/people").json()
-    assert {"id": "p1", "name": "Ravi Kumar Rao"} in people and len(people) >= 4
+    assert ("p1", "Ravi Kumar Rao") in {(p["id"], p["name"]) for p in people} and len(people) >= 4
 
 
 def test_the_prompt_text_fills_a_person_the_model_left_out(search_client):

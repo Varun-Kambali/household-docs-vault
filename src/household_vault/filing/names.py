@@ -158,6 +158,11 @@ def person_folder(person_id: str, household: Household) -> str:
     return clean_component(household.by_id(person_id).name, max_bytes=MAX_NAME_BYTES)
 
 
+def folder_key(folder: str) -> str:
+    """Two folders with the same key are one folder on a Mac disk, which ignores capitals."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", folder).casefold())
+
+
 def folder_for(doc_type: DocType, owner: str, household: Household) -> str:
     """`Home` or the person's name, then the area folder, then the subfolder if the type has one."""
     parts = [person_folder(owner, household), AREA_FOLDER[AREA[doc_type]]]

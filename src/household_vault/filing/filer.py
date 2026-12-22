@@ -44,7 +44,7 @@ from household_vault.doctypes import DocType
 from household_vault.filing import records
 from household_vault.filing.cardness import is_card_photo, mark_card
 from household_vault.filing.decide import Decision
-from household_vault.filing.names import clean_component, filed_name
+from household_vault.filing.names import clean_component, filed_name, folder_for
 from household_vault.filing.questions import Question
 from household_vault.filing.records import (
     LONG_RUN_TYPES,
@@ -94,12 +94,18 @@ class CardPhotoError(ValueError):
     """The file is a card photo: only its masked copy may be filed."""
 
 
+class PersonGone(ValueError):
+    """The paper's person was removed from the household after the decision was made. Nothing was
+    changed; the paper is to be decided again."""
+
+
 class TargetGone(Exception):
     """The folder a copy was going into vanished (Drive, or the owner). The source is fine and
     nothing was changed; the job can be tried again."""
 
 
 CHANGED_SINCE = "This paper was moved or changed just now. Nothing was changed. Look at it again."
+PERSON_GONE = "That person is not in the household any more. Nothing was changed."
 FINISHED_LATER = (
     "The paper could not be moved just now. It is finished by itself once the folder can be"
     " written again."
@@ -191,10 +197,11 @@ class Filer:
             raise CardPhotoError("the raw bytes of a card photo are never filed")
         if decision.outcome != "file" or decision.folder is None or decision.owner is None:
             raise ValueError("a decision that asks a question cannot be filed")
-        self._check_people(decision)
         effective = self._effective_type(item, reading)
         if effective is None:
             raise ValueError("a document without a type cannot be filed")
+        decision = self._as_of_now(decision, effective)
+        assert decision.folder is not None
         extra = dict(extra_fields or {})
         check_extra_fields(effective, extra)
         name = filed_name(decision.doc_date, decision.description, ext)
@@ -498,7 +505,13 @@ class Filer:
                 raise RelocateError(CHANGED_SINCE)
             if decision.outcome != "file" or decision.folder is None or decision.owner is None:
                 raise ValueError("a decision that asks a question cannot be filed")
-            self._check_people(decision)
+            kind = doc.doc_type if reading is None else reading.doc_type
+            if kind is None:
+                raise ValueError("a document without a type cannot be filed")
+            try:
+                decision = self._as_of_now(decision, kind)
+            except PersonGone:
+                raise RelocateError(PERSON_GONE) from None
             if reading is not None and DocType.card_front in (doc.doc_type, reading.doc_type):
                 raise RelocateError(
                     "A card is kept apart from other papers, so its type cannot be changed."
@@ -636,6 +649,7 @@ class Filer:
                 self.store.retitle_custom_reminders(
                     record.id, custom_title(before), custom_title(row)
                 )
+            self.store.drop_move(record.id)  # wherever it was still to go, it is there now
             KeywordIndex(self.store).remove(record.id)
             self.store.replace_document(row, people, pages if pending["new_pages"] else None)
             KeywordIndex(self.store).add(record.id)
@@ -902,13 +916,18 @@ class Filer:
             raise ValueError(f"item {item.id} is busy or already filed ({current.state})")
         return current
 
-    def _check_people(self, decision: Decision) -> None:
-        for person in [decision.owner, *decision.linked]:
-            if person is not None and person != "home":
-                try:
-                    self.household.by_id(person)
-                except KeyError:
-                    raise ValueError(f"{person} is not in the household") from None
+    def _as_of_now(self, decision: Decision, doc_type: DocType) -> Decision:
+        """The decision with the household as it is now: someone may have been renamed or removed
+        since it was made. Called with the lock held, which every change of the household takes."""
+        there = {p.id for p in self.household.people}
+        assert decision.owner is not None
+        if decision.owner != "home" and decision.owner not in there:
+            raise PersonGone(f"{decision.owner} is not in the household")
+        return dataclasses.replace(
+            decision,
+            folder=folder_for(doc_type, decision.owner, self.household),
+            linked=[p for p in decision.linked if p in there],
+        )
 
     def _ours(self, rel: str, sha256: str) -> bool:
         """True when a regular file at rel has exactly this content."""

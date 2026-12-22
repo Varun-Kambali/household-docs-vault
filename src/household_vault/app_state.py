@@ -21,10 +21,11 @@ from household_vault.config import Settings
 from household_vault.db import Store, connect, migrate
 from household_vault.filing.filer import Filer
 from household_vault.gcal.sync import GcalSync
+from household_vault.household_book import HouseholdBook
 from household_vault.intake.papers import PaperIntake
 from household_vault.intake.staging import Staging
 from household_vault.leakscan import install_log_redaction
-from household_vault.people import Household, load_household
+from household_vault.people import Household
 from household_vault.push.send import PushSender
 from household_vault.reading import heic
 from household_vault.reading.engines import Engines, make_engines
@@ -85,6 +86,7 @@ class AppState:
     push_sender: PushSender
     gcal: GcalSync
     retypes: Retypes
+    book: HouseholdBook
 
 
 def build_app_state(
@@ -113,8 +115,6 @@ def build_app_state(
     conn = connect(settings.db_path, vault.root)
     migrate(conn)
     store = Store(conn, now)
-    if settings.household_path.exists():
-        store.set_household(load_household(settings.household_path))
     household = store.household()
     chosen = engines or make_engines(settings)
     if embedder is None and engines is None:
@@ -160,6 +160,8 @@ def build_app_state(
         gcal=gcal if settings.reader == "mac" else None,  # sample papers never leave the Mac
     )
     actions = Actions(worker, filer, store, activity, household, gate)
+    book = HouseholdBook(filer, store, household, settings.household_path, now)
+    book.read_file()
     activity.backfill_csv()  # rows a failed CSV write left behind reach the vault log
     papers = PaperIntake(store, staging, now)
     return AppState(
@@ -189,4 +191,5 @@ def build_app_state(
         push_sender,
         gcal,
         Retypes(worker, filer, store, household),
+        book,
     )

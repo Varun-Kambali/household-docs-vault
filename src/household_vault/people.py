@@ -1,6 +1,5 @@
 """The household file: who lives here, and the other ways their names are printed."""
 
-import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,8 +45,10 @@ _HONORIFICS = frozenset({"mr", "mrs", "ms", "miss", "dr", "shri", "smt", "sri", 
 
 def normalise_name(name: str) -> str:
     """Casefolded, honorifics dropped, punctuation turned into spaces, spaces collapsed."""
-    words = re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", name).casefold()).split()
-    return " ".join(w for w in words if w not in _HONORIFICS)
+    text = unicodedata.normalize("NFKC", name).casefold()
+    # A vowel sign is part of its letter: without it two names in an Indian script are one.
+    words = "".join(c if c.isalnum() or unicodedata.category(c)[0] == "M" else " " for c in text)
+    return " ".join(w for w in words.split() if w not in _HONORIFICS)
 
 
 @dataclass(frozen=True)

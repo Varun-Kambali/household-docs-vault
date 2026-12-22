@@ -388,3 +388,40 @@ def test_head_and_size_refuses_anything_but_a_regular_file(
         target.mkdir()
     with pytest.raises(VaultPathError):
         vault.head_and_size("Inbox/t", 4)
+
+
+def test_only_empty_folders_are_removed(vault: VaultRoot) -> None:
+    vault.mkdirs("Old/Medical/Lab reports")
+    vault.mkdirs("Old/Mine")
+    vault.write_atomic("Old/Mine/note.txt", b"put here by hand")
+    vault.write_atomic("Old/Medical/.DS_Store", b"Finder")
+    vault.write_atomic("Old/.DS_Store", b"Finder")
+    vault.remove_empty_dirs("Old")
+    assert not vault.exists("Old/Medical")
+    assert vault.read_bytes("Old/Mine/note.txt") == b"put here by hand"
+    assert vault.exists("Old/.DS_Store")  # its folder stays, so it stays
+    vault.unlink("Old/Mine/note.txt")
+    vault.remove_empty_dirs("Old")
+    assert not vault.exists("Old")
+    with pytest.raises(VaultGone):
+        vault.remove_empty_dirs("Old")
+
+
+def test_a_link_is_never_followed_or_removed(vault: VaultRoot, tmp_path: Path) -> None:
+    (tmp_path / "out" / "empty").mkdir(parents=True)
+    vault.mkdirs("Old")
+    (vault.root / "Old" / "link").symlink_to(tmp_path / "out")
+    vault.remove_empty_dirs("Old")
+    assert (tmp_path / "out" / "empty").is_dir() and (vault.root / "Old" / "link").is_symlink()
+
+
+def test_a_folder_takes_other_capitals_only_where_both_are_one(vault: VaultRoot) -> None:
+    vault.mkdirs("Asha rao")
+    one_folder = (vault.root / "ASHA RAO").exists()  # a Mac disk; not so on Linux
+    vault.respell_dir("Asha rao", "ASHA RAO")
+    names = [e.name for e in vault.list_root() if e.name.casefold() == "asha rao"]
+    assert names == ["ASHA RAO" if one_folder else "Asha rao"]
+    vault.respell_dir("Nobody", "NOBODY")
+    vault.mkdirs("Kiran")
+    vault.respell_dir("Asha rao", "Kiran")
+    assert vault.exists("Kiran") and vault.exists("Asha rao")

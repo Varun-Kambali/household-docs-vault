@@ -345,6 +345,9 @@ class ListOut(BaseModel):
 class PersonOut(BaseModel):
     id: str
     name: str
+    aliases: list[str]
+    papers: int
+    moving: int  # papers that still have to move after a change
 
 
 class LineOut(BaseModel):

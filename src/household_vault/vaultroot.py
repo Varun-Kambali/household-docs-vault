@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
 INBOX = "Inbox"
 NEEDS_A_LOOK = "Needs a look"
+SYSTEM = "_system"
 RECORDS = "_system/records"
 LOGS = "_system/log"
 BACKUP = "_system/backup"
@@ -41,6 +42,7 @@ SECRETS_FILE = "Secrets.kdbx"
 MAX_NAME_BYTES = 246
 
 _CHUNK = 1024 * 1024
+_FINDERS = ".DS_Store"
 # O_NOFOLLOW_ANY (macOS) refuses a link anywhere in the path; it replaces O_NOFOLLOW, and the two
 # flags cannot be combined.
 _NOFOLLOW = getattr(os, "O_NOFOLLOW_ANY", os.O_NOFOLLOW)
@@ -393,6 +395,30 @@ class VaultRoot:
                 _sync_dir(folder.parent)
             elif not folder.is_dir():
                 raise VaultPathError(f"not a folder: {'/'.join(parts[:i])}")
+
+    def remove_empty_dirs(self, rel: str) -> None:
+        """Remove a folder and the folders in it, as far as they are empty: no file is ever
+        removed, except the `.DS_Store` that Finder leaves in a folder that looks empty."""
+        for entry in self.list_dir(rel):
+            if entry.kind == "dir":
+                self.remove_empty_dirs(f"{rel}/{entry.name}")
+        left = self.list_dir(rel)
+        if any(e.name != _FINDERS or e.kind != "file" for e in left):
+            return
+        folder = self._resolve(rel)
+        for entry in left:
+            self.unlink(f"{rel}/{entry.name}")
+        with contextlib.suppress(OSError):  # something was put there just now
+            os.rmdir(folder)
+            _sync_dir(folder.parent)
+
+    def respell_dir(self, old: str, new: str) -> None:
+        """Give a folder in the root the same name in other capitals. Only where both names are
+        one folder already, as on a Mac disk, so every path that was stored still works."""
+        source, target = self.path(old), self.path(new)
+        with contextlib.suppress(FileNotFoundError):
+            if os.path.samefile(source, target):
+                os.rename(source, target)
 
     def free_name(self, folder: str, name: str) -> str:
         """A file name in folder that is not taken: name, then `stem (2).ext`, `stem (3).ext`."""

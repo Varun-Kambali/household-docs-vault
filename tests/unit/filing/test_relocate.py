@@ -147,7 +147,7 @@ def test_what_cannot_be_moved_is_refused(filer, vault, store, filed):
         filer.relocate(dataclasses.replace(filed, id="nope"), LAB, LAB_READING)
     with pytest.raises(ValueError):  # a decision that still asks something
         filer.relocate(filed, dataclasses.replace(LAB, outcome="ask"), LAB_READING)
-    with pytest.raises(ValueError):  # someone who is not in the household
+    with pytest.raises(RelocateError, match="not in the household any more"):
         filer.relocate(filed, dataclasses.replace(LAB, owner="p9"), LAB_READING)
     with pytest.raises(RelocateError, match="card"):  # a paper never becomes a card
         filer.relocate(filed, CARD_DECISION, card_reading())

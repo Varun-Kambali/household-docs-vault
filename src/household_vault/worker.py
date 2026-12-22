@@ -10,6 +10,7 @@ memory, and are dropped when the job ends.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import logging
 import threading
@@ -23,11 +24,12 @@ from household_vault import nightly, push, retype
 from household_vault.access.tailnet import ServeWatch
 from household_vault.activity import Activity, Step
 from household_vault.config import Settings
-from household_vault.db import QUIET_JOBS, Item, ItemState, Job, RetypeState, Store
+from household_vault.db import QUIET_JOBS, DocumentRow, Item, ItemState, Job, RetypeState, Store
 from household_vault.doctypes import LABEL, DocType
-from household_vault.filing.cardness import is_card_photo
-from household_vault.filing.decide import Overrides, base_field, decide
-from household_vault.filing.filer import BUSY, Filer, TargetGone
+from household_vault.filing.cardness import is_card_photo, shares_card_photo
+from household_vault.filing.decide import Overrides, base_field, decide, decision_as_filed
+from household_vault.filing.filer import BUSY, Filer, PersonGone, RelocateError, TargetGone
+from household_vault.filing.names import folder_key, person_folder
 from household_vault.filing.questions import (
     Question,
     copy_context,
@@ -51,14 +53,20 @@ from household_vault.reading.source import DocumentSource
 from household_vault.reasons import Reason
 from household_vault.search.vectors import VectorIndex
 from household_vault.summary.model import load_summary_settings
-from household_vault.summary.pdf import write_all
-from household_vault.vaultroot import INBOX, CopyMismatch, VaultGone, VaultPathError, VaultRoot
+from household_vault.summary.pdf import page_in, write_all
+from household_vault.vaultroot import (
+    INBOX,
+    SYSTEM,
+    CopyMismatch,
+    VaultGone,
+    VaultPathError,
+    VaultRoot,
+)
 
 log = logging.getLogger(__name__)
 
 # Items are added before their file is read, so their hash is not known yet.
 UNKNOWN_SHA = "0" * 64
-SYSTEM = "_system"
 FIRST_WAIT_SECONDS = 30
 LONGEST_WAIT_SECONDS = 600
 READER_DOWN = "Waiting for the reader (Ollama is not running)"
@@ -66,6 +74,7 @@ FOLDER_GONE = "Waiting for the folder to come back"
 VAULT_AWAY = "Waiting for the vault folder to come back"
 SUMMARY_AWAY = "Waiting to write the What we have pages (the vault folder is not reachable)"
 SUMMARY_RETRY_SECONDS = 600
+MOVE_TRIES = 8  # about an hour of growing waits
 SECRETS_CLOSED = "Waiting for the secrets store to be unlocked"
 
 _CHECK_REASONS: dict[str, Reason] = {
@@ -201,6 +210,7 @@ class Worker:
         self._settler = Settler(settings.settle_seconds, lambda: clock().timestamp())
         self._seen: dict[str, str] = {}
         self._seen_ids: dict[str, int] = {}
+        self._tidy_after: datetime | None = None
         self._secrets_tried: set[int] = set()
         self._batch_lock = threading.Lock()
         self._batch: set[int] = set()
@@ -216,6 +226,7 @@ class Worker:
     def scan(self) -> int:
         """Queue what is new in Inbox and what can go on. Returns how many items it queued."""
         self._finish_what_was_left()
+        self._tidy_old_folders()
         queued = 0
         try:
             listing: Mapping[str, tuple[int, int]] | None = inbox_listing(self.vault)
@@ -260,6 +271,11 @@ class Worker:
                 self.remove_staging(item_id)
         if not self.filer.unfinished:
             self._recover_after, self._recover_tries = None, 0
+        # A paper whose filing was cut off while its person got another name is in the old folder.
+        for was in self.store.old_folders():
+            for doc in self.store.documents_under(was):
+                if self.store.move_of(doc.id) is None:
+                    self.store.queue_move(doc, None)
 
     def _listing_after_making_inbox(self) -> Mapping[str, tuple[int, int]] | None:
         """Inbox could not be listed. With the vault present the owner (or Drive) removed the
@@ -318,6 +334,10 @@ class Worker:
             return True
         if job.kind == "retype":
             self._run_retype_job(job)
+            self._refresh_batch()
+            return True
+        if job.kind == "relocate":
+            self._run_move_job(job)
             self._refresh_batch()
             return True
         deferred = False
@@ -419,6 +439,105 @@ class Worker:
                 if row is None or row.state != "reading":
                     self.retype_passwords.pop(doc_id, None)
 
+    def _run_move_job(self, job: Job) -> None:
+        """Move a filed paper to its person's folder of now, or to the person it was given to
+        (see `household_book`). The paper stays filed whatever happens here."""
+        deferred = False
+        try:
+            deferred = self._move_paper(job)
+        except Exception as exc:
+            log.warning("move job %s ended badly: %s", job.id, type(exc).__name__)
+        finally:
+            self._current = None
+            self._step = None
+            if not deferred:
+                self.store.finish(job.id, "done")
+
+    def _move_paper(self, job: Job) -> bool:
+        """True when it was put off: the vault folder is away or the paper is busy."""
+        item = self.store.item(job.item_id)
+        with self.filer.lock:  # no name changes while it is found out whether it has to move
+            doc = self.store.document(item.document_id) if item.document_id else None
+            waiting = self.store.move_of(doc.id) if doc is not None else None
+            if doc is None or waiting is None:
+                return False
+            to = waiting[0]
+            try:
+                decision = decision_as_filed(doc, to or doc.owner, self.filer.household)
+            except KeyError:  # removed by an edit of the household file by hand
+                self.store.drop_move(doc.id)
+                return False
+            assert decision.folder is not None
+            here = doc.rel_path.rpartition("/")[0]
+            if decision.owner == doc.owner and folder_key(here) == folder_key(decision.folder):
+                self.store.drop_move(doc.id)
+                return False
+        self._current = item.original_name
+        self._step = "moving"
+        why = "It could not be moved."
+        try:
+            if doc.secret_ref is None and shares_card_photo(self.store, item):
+                raise RelocateError(retype.CARD_IN)  # only the masked copy of a card is ever moved
+            self.filer.relocate(doc, decision, None, answers={"owner": to} if to else None)
+            return False
+        except RelocateError as exc:
+            final = self._vault_present() and self._still_so(item, doc)
+            why = str(exc)
+        except Exception as exc:  # the folder is away, or the disk refused: the type is logged
+            log.warning("moving the paper of item %s failed: %s", item.id, type(exc).__name__)
+            final = self._vault_present() and job.attempts + 1 >= MOVE_TRIES
+        if not final:
+            wait = min(FIRST_WAIT_SECONDS * 2 ** min(job.attempts, 10), LONGEST_WAIT_SECONDS)
+            self.store.defer(job.id, self.clock() + timedelta(seconds=wait))
+            return True
+        self.store.drop_move(doc.id)
+        self.activity.record(
+            item.id,
+            Step.error,
+            "not_moved",
+            f"{doc.description} stays where it is. {why}",
+            file=doc.rel_path,
+        )
+        return False
+
+    def _still_so(self, item: Item, doc: DocumentRow) -> bool:
+        """The paper is filed as it was when its move was refused, so trying again is no use."""
+        return self.store.item(item.id).state == "filed" and self.store.document(doc.id) == doc
+
+    def _tidy_old_folders(self) -> None:
+        """Once every paper has moved: write the What we have pages under the new names, then
+        remove the old page and the folders that are empty. A folder with anything else in it
+        stays, and nothing in it is touched."""
+        old = self.store.old_folders()
+        if not old or self.store.moves_by_owner() or not self._vault_present():
+            return
+        if self._tidy_after is not None and self.clock() < self._tidy_after:
+            return
+        try:
+            self._write_summaries()
+            for was, now in old.items():
+                self._tidy_folder(was, now)
+                self.store.drop_old_folder(was)
+            self._tidy_after = None
+        except Exception as exc:
+            self._tidy_after = self.clock() + timedelta(seconds=SUMMARY_RETRY_SECONDS)
+            log.warning("an old folder could not be tidied: %s", type(exc).__name__)
+
+    def _tidy_folder(self, was: str, now: str | None) -> None:
+        household = self.filer.household
+        with self.filer.lock:
+            if now is not None and folder_key(was) == folder_key(now):
+                self.vault.respell_dir(was, now)
+                return
+            if folder_key(was) in {
+                folder_key(person_folder(p.id, household)) for p in household.people
+            }:
+                return  # someone has that name again
+            with contextlib.suppress(VaultGone):
+                self.vault.unlink(page_in(was))
+            with contextlib.suppress(VaultGone):
+                self.vault.remove_empty_dirs(was)
+
     def _run_summary_job(self, job: Job) -> None:
         """Write every What we have page that changed. Like an embed job it never touches the
         item it carries. When the vault folder is away or a write fails, the job runs again in
@@ -426,7 +545,7 @@ class Worker:
         deferred = False
         failed = False
         try:
-            self._write_summaries(job)
+            self._write_summaries()
         except (VaultPathError, OSError) as exc:
             self.store.defer(job.id, self.clock() + timedelta(seconds=SUMMARY_RETRY_SECONDS))
             deferred = True
@@ -443,7 +562,7 @@ class Worker:
                 except KeyError:
                     log.warning("summary job %s was not running when it ended", job.id)
 
-    def _write_summaries(self, job: Job) -> None:
+    def _write_summaries(self) -> None:
         """Every What we have page that changed, by `write_all`; a page that cannot be drawn is
         one activity line naming the owner id (never the content)."""
 
@@ -485,8 +604,8 @@ class Worker:
             self.store.finish(job.id, "done")
             if job.kind == "summary":
                 self.store.enqueue_summary(job.item_id)
-            elif job.kind == "retype":
-                self.store.enqueue(job.item_id, "retype")
+            elif job.kind in ("retype", "relocate"):
+                self.store.enqueue(job.item_id, job.kind)
             elif job.kind != "embed" and self.store.item(job.item_id).state in (
                 "queued",
                 "reading",
@@ -670,6 +789,8 @@ class Worker:
                 deferred = self._defer(job_id, attempts, item, VAULT_AWAY)
         except CopyMismatch:
             self._copy_mismatch(kind, item)
+        except PersonGone:  # removed while the paper was read: decide again, and ask
+            self.store.requeue(item.id, "refile")
         except Exception as exc:
             self._failed(item, exc)
         else:
