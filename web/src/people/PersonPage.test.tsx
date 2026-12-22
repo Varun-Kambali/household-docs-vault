@@ -160,6 +160,8 @@ describe('the header', () => {
     )
     expect(await screen.findByRole('region', { name: 'Rent' })).toBeInTheDocument()
     await waitFor(() => expect(head).toHaveTextContent('1 paper · 0 need attention'))
+    // Home is the household's own folder: it has no name to change.
+    expect(screen.queryByRole('link', { name: 'Change name' })).toBeNull()
   })
 })
 

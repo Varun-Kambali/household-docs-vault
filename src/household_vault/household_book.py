@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import os
 import tempfile
+import threading
 import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
@@ -47,6 +48,17 @@ class PeopleError(Exception):
     def __init__(self, message: str, field: str | None = None) -> None:
         super().__init__(message)
         self.field = field
+
+
+class ChangedMeanwhile(PeopleError):
+    """Someone else changed this person since the page that sends the change was opened."""
+
+    def __init__(self, now: PersonEntry) -> None:
+        also = f", also printed as {', '.join(now.aliases)}" if now.aliases else ""
+        super().__init__(
+            f"This was changed on another device. It is now {now.name}{also}."
+            " Save again to replace that with what is typed here."
+        )
 
 
 class NoSuchPerson(PeopleError):
@@ -85,6 +97,9 @@ class HouseholdBook:
         self.store = store
         self.household = household  # the one every other part holds: only its list is replaced
         self.path = path
+        # One change at a time, from reading the list to saving it. Taken before the filer's lock,
+        # never after it.
+        self._turn = threading.RLock()
 
     # -- reading -------------------------------------------------------------------------------
 
@@ -99,58 +114,78 @@ class HouseholdBook:
     def read_file(self) -> None:
         """Take over the household file as it is on disk: at a start, and before a change here,
         so an edit by hand is never written over."""
-        if not self.path.exists():
-            return
-        on_disk = load_household(self.path)
-        if on_disk != self.store.household() or on_disk.people != self.household.people:
+        with self._turn:
+            if not self.path.exists():
+                return
+            on_disk = load_household(self.path)
             with self.filer.lock:
-                self._apply(on_disk)
+                if on_disk != self.store.household() or on_disk.people != self.household.people:
+                    self._apply(on_disk)
 
     # -- changes -------------------------------------------------------------------------------
 
     def add(self, name: str, aliases: Sequence[str]) -> PersonEntry:
-        people = self._current()
-        entry = PersonEntry(id=self.store.next_person_id(), name=name, aliases=list(aliases))
-        entry = self._checked(entry, people)
-        self._save([*people, entry])
-        return entry
+        with self._turn:
+            people = self._current()
+            entry = PersonEntry(id=self.store.next_person_id(), name=name, aliases=list(aliases))
+            entry = self._checked(entry, people)
+            self._save([*people, entry])
+            return entry
 
-    def change(self, person_id: str, name: str, aliases: Sequence[str]) -> PersonEntry:
+    def change(
+        self,
+        person_id: str,
+        name: str,
+        aliases: Sequence[str],
+        *,
+        seen: tuple[str, Sequence[str]] | None = None,
+    ) -> PersonEntry:
         """Another name, and the other names they are printed under. A new name moves their
-        papers to a folder with that name."""
-        people = self._current()
-        self._known(person_id, people)
-        entry = PersonEntry(id=person_id, name=name, aliases=list(aliases))
-        entry = self._checked(entry, [p for p in people if p.id != person_id])
-        self._save([entry if p.id == person_id else p for p in people])
-        return entry
+        papers to a folder with that name, and so does saving the same name again for papers that
+        could not move before. `seen` is what the page that sends this showed when it was opened."""
+        with self._turn:
+            people = self._current()
+            now = self._known(person_id, people)
+            if seen is not None and (now.name, now.aliases) != (seen[0], list(seen[1])):
+                raise ChangedMeanwhile(now)
+            entry = PersonEntry(id=person_id, name=name, aliases=list(aliases))
+            entry = self._checked(entry, [p for p in people if p.id != person_id])
+            self._save([entry if p.id == person_id else p for p in people])
+            self.filer.queue_out_of_place(person_id)
+            return entry
 
     def move_papers(self, person_id: str, to: str) -> int:
         """Give every paper of one person to another, or to Home. Returns how many will move."""
-        people = self._current()
-        self._known(person_id, people)
-        if to == person_id:
-            raise PeopleError("Choose another person, or Home.")
-        if to != HOME:
-            self._known(to, people)
-        with self.filer.lock, self.store.transaction():
-            docs = self.store.documents_of_owner(person_id)
-            for doc in docs:
-                self.store.queue_move(doc, to)
-        return len(docs)
+        with self._turn:
+            people = self._current()
+            self._known(person_id, people)
+            if to == person_id:
+                raise PeopleError("Choose another person, or Home.")
+            if to != HOME:
+                self._known(to, people)
+            with self.filer.lock, self.store.transaction():
+                docs = self.store.documents_of_owner(person_id)
+                for doc in docs:
+                    self.store.queue_move(doc, to)
+            return len(docs)
 
     def remove(self, person_id: str) -> None:
         """Only once no paper is theirs, and none is on its way to them."""
-        people = self._current()
-        name = self._known(person_id, people).name
-        with self.filer.lock:
+        with self._turn, self.filer.lock:
+            people = self._current()
+            name = self._known(person_id, people).name
             count = self.store.papers_by_owner().get(person_id, 0)
             count += self.store.moves_to(person_id)
             if count:
                 raise PeopleError(
                     f"{name} still has {_papers(count)}. Move them to someone else first."
                 )
-            self._save([p for p in people if p.id != person_id], locked=True)
+            if self.filer.on_its_way_to(person_id):
+                raise PeopleError(
+                    f"A paper of {name} is still on its way to its folder. Try again once it is"
+                    " there."
+                )
+            self._save([p for p in people if p.id != person_id])
 
     # -- parts ---------------------------------------------------------------------------------
 
@@ -215,12 +250,12 @@ class HouseholdBook:
             raise PeopleError("Type a name with letters in it.", field)
         return name
 
-    def _save(self, people: list[PersonEntry], *, locked: bool = False) -> None:
+    def _save(self, people: list[PersonEntry]) -> None:
         """The file, then the database, then the running parts. With the filer's lock held no
         paper is being filed or moved meanwhile, so none is missed."""
         new = Household(people=people)
         before = self.path.read_bytes() if self.path.exists() else None
-        with contextlib.nullcontext() if locked else self.filer.lock:
+        with self.filer.lock:
             self._write(new.model_dump_json(indent=2).encode() + b"\n")
             try:
                 self._apply(new)

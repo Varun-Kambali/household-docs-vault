@@ -20,28 +20,41 @@ type Done = {
 const tidy = (text: string): string => text.trim().split(/\s+/).join(' ')
 
 export function PersonForm({ person, onDone, onLate }: { person: PersonOut | null } & Done) {
-  const edit = usePeopleEdit(onLate)
+  const edit = usePeopleEdit(person?.id ?? null, onLate)
+  // What this sheet was opened with: a change made on another device since is refused, and then
+  // counts as seen, because the refusal says what it was.
+  const [opened] = useState(person)
+  const seen = edit.now ?? opened
   const [name, setName] = useState(person?.name ?? '')
   const [others, setOthers] = useState((person?.aliases ?? []).join('\n'))
   const [password, setPassword] = useState('')
   const id = useId()
+  const box = useRef<HTMLTextAreaElement>(null)
   const wrong = edit.problem?.field ?? null
   const papers = person?.papers ?? 0
-  const moves = person !== null && papers > 0 && tidy(name) !== '' && tidy(name) !== person.name
+  const renamed = person !== null && tidy(name) !== '' && tidy(name) !== person.name
+  const moves = renamed && papers > 0
+  const aliases = others
+    .split('\n')
+    .map(tidy)
+    .filter((line) => line !== '')
+  // Papers already printed with the old name would be asked about, unless it stays a name of theirs.
+  const old = renamed && !aliases.includes(person.name) ? person.name : null
+
+  function keep(oldName: string): void {
+    setOthers([...aliases, oldName].join('\n'))
+    box.current?.focus()
+  }
 
   async function submit(): Promise<void> {
-    const body = {
-      name: tidy(name),
-      aliases: others
-        .split('\n')
-        .map(tidy)
-        .filter((line) => line !== ''),
-      password,
-    }
+    const body = { name: tidy(name), aliases, password }
     const made =
-      person === null
+      person === null || seen === null
         ? await edit.send('POST', '/v1/people', body)
-        : await edit.send('PATCH', `/v1/people/${encodeURIComponent(person.id)}`, body)
+        : await edit.send('PATCH', `/v1/people/${encodeURIComponent(person.id)}`, {
+            ...body,
+            seen: { name: seen.name, aliases: seen.aliases },
+          })
     if (made) onDone(person === null ? `${body.name} was added.` : `${body.name} was saved.`)
   }
 
@@ -52,6 +65,7 @@ export function PersonForm({ person, onDone, onLate }: { person: PersonOut | nul
       onPassword={setPassword}
       onSubmit={submit}
       label={person === null ? 'Add' : 'Save'}
+      busyLabel={person === null ? 'Adding' : 'Saving'}
       note={moves ? `${papersOf(papers)} will move to a folder with the new name.` : undefined}
     >
       <div className="field-row">
@@ -66,7 +80,7 @@ export function PersonForm({ person, onDone, onLate }: { person: PersonOut | nul
           spellCheck={false}
           required
           aria-invalid={wrong === 'name'}
-          aria-describedby={wrong === 'name' ? `${id}-problem` : undefined}
+          aria-describedby={wrong === 'name' ? edit.problemId : undefined}
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
@@ -74,6 +88,7 @@ export function PersonForm({ person, onDone, onLate }: { person: PersonOut | nul
       <div className="field-row">
         <label htmlFor={`${id}-others`}>Other names printed on their papers</label>
         <textarea
+          ref={box}
           id={`${id}-others`}
           className="prompt household-others"
           name="aliases"
@@ -82,7 +97,7 @@ export function PersonForm({ person, onDone, onLate }: { person: PersonOut | nul
           autoCapitalize="words"
           spellCheck={false}
           aria-invalid={wrong === 'aliases'}
-          aria-describedby={`${id}-hint`}
+          aria-describedby={wrong === 'aliases' ? `${id}-hint ${edit.problemId}` : `${id}-hint`}
           value={others}
           onChange={(event) => setOthers(event.target.value)}
         />
@@ -90,6 +105,11 @@ export function PersonForm({ person, onDone, onLate }: { person: PersonOut | nul
           One on each line: a maiden name, initials, or the way a bank spells it. A paper with any
           of these is filed under this person.
         </p>
+        {old !== null && (
+          <button type="button" className="button household-keep" onClick={() => keep(old)}>
+            Add {old} to the other names
+          </button>
+        )}
       </div>
     </EditForm>
   )
@@ -101,7 +121,7 @@ export function RemoveForm({
   onDone,
   onLate,
 }: { person: PersonOut; people: readonly PersonOut[] } & Done) {
-  const edit = usePeopleEdit(onLate)
+  const edit = usePeopleEdit(person.id, onLate)
   const [to, setTo] = useState('')
   const [password, setPassword] = useState('')
   // Papers were seen on their way after they were sent from this sheet, so any that are left once
@@ -145,6 +165,7 @@ export function RemoveForm({
           onPassword={setPassword}
           onSubmit={move}
           label={`Move ${papersOf(papers)}`}
+          busyLabel="Moving them"
         >
           <div className="field-row">
             <label htmlFor={`${id}-to`}>Move all to</label>
@@ -175,6 +196,7 @@ export function RemoveForm({
           onPassword={setPassword}
           onSubmit={remove}
           label="Remove"
+          busyLabel="Removing"
           danger
         />
       )}
@@ -189,6 +211,7 @@ function EditForm({
   onPassword,
   onSubmit,
   label,
+  busyLabel,
   note,
   danger = false,
   children,
@@ -198,13 +221,13 @@ function EditForm({
   onPassword: (password: string) => void
   onSubmit: () => Promise<void>
   label: string
+  busyLabel: string
   note?: string
   danger?: boolean
   children?: ReactNode
 }) {
-  const { busy, waiting, problem, needsPassword } = edit
+  const { busy, waiting, problem, problemId, needsPassword } = edit
   const form = useRef<HTMLFormElement>(null)
-  const problemId = useId()
 
   // A refusal takes the focus to the box it is about.
   useEffect(() => {
@@ -246,7 +269,7 @@ function EditForm({
         disabled={waiting}
         aria-disabled={busy || undefined}
       >
-        {label}
+        {busy ? busyLabel : label}
       </button>
     </form>
   )

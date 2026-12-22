@@ -13,7 +13,7 @@ from household_vault.access.password import PASSWORD_KEY
 from household_vault.api.access import refuse_password
 from household_vault.api.models import PersonOut, Strict
 from household_vault.app_state import AppState
-from household_vault.household_book import NoSuchPerson, PeopleError
+from household_vault.household_book import ChangedMeanwhile, NoSuchPerson, PeopleError
 
 # Longer than the book allows, so that a long name is refused in the book's own words.
 Name = Annotated[str, Field(max_length=200)]
@@ -26,6 +26,16 @@ class ChangeIn(Strict):
 class PersonIn(ChangeIn):
     name: Name
     aliases: list[Name] = Field(max_length=50)
+
+
+class SeenIn(Strict):
+    name: Name
+    aliases: list[Name] = Field(max_length=50)
+
+
+class PersonChangeIn(PersonIn):
+    # What the page showed when it was opened: refused when it has changed since.
+    seen: SeenIn | None = None
 
 
 class MovePapersIn(ChangeIn):
@@ -42,7 +52,14 @@ def add_people_routes(app: FastAPI, state: AppState) -> None:
     @app.exception_handler(PeopleError)
     def refused(_: Request, exc: PeopleError) -> JSONResponse:
         status = 404 if isinstance(exc, NoSuchPerson) else 409
-        return JSONResponse(status_code=status, content={"detail": str(exc), "field": exc.field})
+        return JSONResponse(
+            status_code=status,
+            content={
+                "detail": str(exc),
+                "field": exc.field,
+                "changed": isinstance(exc, ChangedMeanwhile),
+            },
+        )
 
     def stop(request: Request, body: ChangeIn) -> JSONResponse | None:
         """On the Mac itself, before a household password is set, there is nothing to ask for: no
@@ -73,8 +90,10 @@ def add_people_routes(app: FastAPI, state: AppState) -> None:
         return stop(request, body) or one(book.add(body.name, body.aliases).id)
 
     @app.patch("/v1/people/{person_id}", response_model=PersonOut)
-    def change(person_id: str, body: PersonIn, request: Request) -> Response | PersonOut:
-        return stop(request, body) or one(book.change(person_id, body.name, body.aliases).id)
+    def change(person_id: str, body: PersonChangeIn, request: Request) -> Response | PersonOut:
+        seen = None if body.seen is None else (body.seen.name, body.seen.aliases)
+        answer = stop(request, body)
+        return answer or one(book.change(person_id, body.name, body.aliases, seen=seen).id)
 
     @app.post("/v1/people/{person_id}/move-papers", status_code=202, response_model=MovingOut)
     def move_papers(person_id: str, body: MovePapersIn, request: Request) -> Response | MovingOut:

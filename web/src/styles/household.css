@@ -91,6 +91,17 @@
   resize: vertical;
 }
 
+.household-page .household-keep {
+  align-self: start;
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  margin-block-start: var(--space-2);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .household-page .household-form .prompt[aria-invalid='true'] {
   border-color: var(--color-danger);
 }

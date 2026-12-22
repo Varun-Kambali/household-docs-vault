@@ -1596,6 +1596,19 @@ export interface components {
       text: string
       value: components['schemas']['JsonValue']
     }
+    /** PersonChangeIn */
+    PersonChangeIn: {
+      /** Aliases */
+      aliases: string[]
+      /** Name */
+      name: string
+      /**
+       * Password
+       * @default
+       */
+      password: string
+      seen?: components['schemas']['SeenIn'] | null
+    }
     /** PersonIn */
     PersonIn: {
       /** Aliases */
@@ -1997,6 +2010,13 @@ export interface components {
       exists: boolean
       /** Unlocked */
       unlocked: boolean
+    }
+    /** SeenIn */
+    SeenIn: {
+      /** Aliases */
+      aliases: string[]
+      /** Name */
+      name: string
     }
     /** SentenceOut */
     SentenceOut: {
@@ -3434,7 +3454,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['PersonIn']
+        'application/json': components['schemas']['PersonChangeIn']
       }
     }
     responses: {

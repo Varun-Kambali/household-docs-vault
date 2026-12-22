@@ -41,14 +41,17 @@ def load_household(path: Path) -> Household:
 
 PERSON_MIN = 0.8
 _HONORIFICS = frozenset({"mr", "mrs", "ms", "miss", "dr", "shri", "smt", "sri", "kumari", "master"})
+_ALSO_NAMES = frozenset({"shri", "sri", "kumari"})
 
 
 def normalise_name(name: str) -> str:
-    """Casefolded, honorifics dropped, punctuation turned into spaces, spaces collapsed."""
+    """Casefolded, honorifics dropped, punctuation turned into spaces, spaces collapsed. Someone
+    whose whole name is a word that is also a title keeps it."""
     text = unicodedata.normalize("NFKC", name).casefold()
     # A vowel sign is part of its letter: without it two names in an Indian script are one.
     words = "".join(c if c.isalnum() or unicodedata.category(c)[0] == "M" else " " for c in text)
-    return " ".join(w for w in words.split() if w not in _HONORIFICS)
+    kept = [w for w in words.split() if w not in _HONORIFICS]
+    return " ".join(kept or [w for w in words.split() if w in _ALSO_NAMES])
 
 
 @dataclass(frozen=True)

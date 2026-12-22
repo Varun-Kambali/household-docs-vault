@@ -1264,15 +1264,6 @@ class Store:
         return [_document(r) for r in rows]
 
     @_locked
-    def documents_under(self, folder: str) -> list[DocumentRow]:
-        """The filed papers whose stored path starts with this folder."""
-        rows = self.conn.execute(
-            "select * from documents where substr(rel_path, 1, ?) = ? order by created_at, id",
-            (len(folder) + 1, f"{folder}/"),
-        ).fetchall()
-        return [_document(r) for r in rows]
-
-    @_locked
     def unlink_person(self, person_id: str) -> None:
         self.conn.execute(
             "delete from document_people where person_id = ? and role = 'linked'", (person_id,)
@@ -1318,6 +1309,16 @@ class Store:
             " group by d.owner"
         )
         return {r[0]: int(r[1]) for r in rows}
+
+    @_locked
+    def moves_without_a_job(self) -> list[int]:
+        """The items of papers that wait to move with no job that would do it."""
+        rows = self.conn.execute(
+            "select d.item_id from moves m join documents d on d.id = m.document_id"
+            " where not exists (select 1 from jobs j where j.item_id = d.item_id"
+            " and j.kind = 'relocate' and j.state in ('queued', 'running')) order by d.item_id"
+        )
+        return [int(r[0]) for r in rows]
 
     @_locked
     def moves_to(self, owner: str) -> int:

@@ -404,4 +404,160 @@ describe('the household', () => {
     await user.click(within(form).getByRole('button', { name: 'Add' }))
     expect(await within(form).findByLabelText('Household password')).toHaveFocus()
   })
+
+  test('a change that lands late leaves the sheet that is open now', async () => {
+    const user = userEvent.setup()
+    let answer: (reply: Reply) => void = () => undefined
+    serve([RAVI, KAVITA], {}, (call) =>
+      call.method === 'PATCH'
+        ? new Promise<Reply>((resolve) => {
+            answer = resolve
+          })
+        : undefined,
+    )
+    show()
+    await user.click(await screen.findByRole('button', { name: 'Change Ravi Rao' }))
+    const first = await sheet('Change Ravi Rao')
+    await user.type(within(first).getByLabelText('Household password'), PASSWORD)
+    await user.click(within(first).getByRole('button', { name: 'Save' }))
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Change Kavita Rao' }))
+    const second = await sheet('Change Kavita Rao')
+    await user.type(within(second).getByLabelText('Name'), ' Iyer')
+    answer({ body: RAVI })
+    expect(await screen.findByText('Ravi Rao was saved.')).toBeInTheDocument()
+    expect(within(second).getByLabelText('Name')).toHaveValue('Kavita Rao Iyer')
+  })
+
+  test('someone removed on another device: the sheet goes and the page says so', async () => {
+    const user = userEvent.setup()
+    const { at } = serve([RAVI, KAVITA], {}, (call) =>
+      call.method === 'PATCH'
+        ? { status: 404, body: { detail: 'That person is not in the household any more.' } }
+        : undefined,
+    )
+    show()
+    await user.click(await screen.findByRole('button', { name: 'Change Kavita Rao' }))
+    const form = await sheet('Change Kavita Rao')
+    await user.type(within(form).getByLabelText('Household password'), PASSWORD)
+    at.people = [RAVI]
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('not in the household any more')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByText('Kavita Rao')).toBeNull()
+  })
+
+  test('names changed on another device are never written over unseen', async () => {
+    const user = userEvent.setup()
+    const words = 'This was changed on another device. It is now Kavita Iyer.'
+    let first = true
+    const { at, calls } = serve([RAVI, KAVITA], {}, (call) => {
+      if (call.method !== 'PATCH' || !first) return undefined
+      first = false
+      return { status: 409, body: { detail: words, field: null, changed: true } }
+    })
+    show()
+    await user.click(await screen.findByRole('button', { name: 'Change Kavita Rao' }))
+    const form = await sheet('Change Kavita Rao')
+    await user.type(within(form).getByLabelText('Name'), ' Bai')
+    await user.type(within(form).getByLabelText('Household password'), PASSWORD)
+    at.people = [RAVI, { ...KAVITA, name: 'Kavita Iyer', aliases: [] }]
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(await within(form).findByRole('alert')).toHaveTextContent(words)
+    expect(within(form).getByLabelText('Name')).toHaveValue('Kavita Rao Bai')
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(await row('Kavita Rao Bai')).toBeVisible()
+    const sent = calls
+      .filter((c) => c.method === 'PATCH')
+      .map((c) => (c.body as { seen: object }).seen)
+    expect(sent).toEqual([
+      { name: 'Kavita Rao', aliases: ['Kavitha Rao', 'K Rao'] },
+      { name: 'Kavita Iyer', aliases: [] },
+    ])
+  })
+
+  test('a list that stopped answering is not asked again every two seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let reads = 0
+    serve([{ ...KAVITA, moving: 3 }], {}, (call) => {
+      if (call.method !== 'GET' || call.path !== '/v1/people') return undefined
+      reads += 1
+      return reads === 1 ? undefined : { status: 500, body: { detail: 'The Mac is away.' } }
+    })
+    show()
+    await row('Kavita Rao')
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The Mac is away.')
+    await act(() => vi.advanceTimersByTimeAsync(9000))
+    expect(reads).toBe(2)
+    expect(screen.getByRole('alert')).toHaveTextContent('The Mac is away.')
+  })
+
+  test('a refused box is described by the words of the refusal', async () => {
+    const user = userEvent.setup()
+    let field = 'name'
+    serve([RAVI], {}, (call) =>
+      call.method === 'POST'
+        ? { status: 409, body: { detail: `Not this ${field}.`, field } }
+        : undefined,
+    )
+    show()
+    await user.click(await screen.findByRole('button', { name: 'Add someone' }))
+    const form = await sheet('Add someone')
+    const name = within(form).getByLabelText('Name')
+    const others = within(form).getByLabelText('Other names printed on their papers')
+    await user.type(name, 'Ravi')
+    await user.type(within(form).getByLabelText('Household password'), PASSWORD)
+    await user.click(within(form).getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(name).toHaveAccessibleDescription('Not this name.'))
+    field = 'aliases'
+    await user.click(within(form).getByRole('button', { name: 'Add' }))
+    await waitFor(() =>
+      expect(others).toHaveAccessibleDescription(/One on each line.*Not this aliases\./),
+    )
+    expect(name).not.toHaveAccessibleDescription()
+  })
+
+  test('the button says what is happening while the Mac works', async () => {
+    const user = userEvent.setup()
+    let answer: (reply: Reply) => void = () => undefined
+    serve([RAVI], {}, (call) =>
+      call.method === 'PATCH'
+        ? new Promise<Reply>((resolve) => {
+            answer = resolve
+          })
+        : undefined,
+    )
+    show()
+    await user.click(await screen.findByRole('button', { name: 'Change Ravi Rao' }))
+    const form = await sheet('Change Ravi Rao')
+    await user.type(within(form).getByLabelText('Household password'), PASSWORD)
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(within(form).getByRole('button', { name: 'Saving' })).toBeVisible()
+    answer({ status: 409, body: { detail: 'Not now.' } })
+    expect(await within(form).findByRole('button', { name: 'Save' })).toBeVisible()
+  })
+
+  test('the old name can be kept as a name printed on their papers', async () => {
+    const user = userEvent.setup()
+    const { calls } = serve([RAVI, KAVITA])
+    show()
+    await user.click(await screen.findByRole('button', { name: 'Change Kavita Rao' }))
+    const form = await sheet('Change Kavita Rao')
+    const keep = { name: 'Add Kavita Rao to the other names' }
+    expect(within(form).queryByRole('button', keep)).toBeNull()
+    await user.clear(within(form).getByLabelText('Name'))
+    await user.type(within(form).getByLabelText('Name'), 'Kavita Iyer')
+    await user.click(within(form).getByRole('button', keep))
+    const others = within(form).getByLabelText('Other names printed on their papers')
+    expect(others).toHaveValue('Kavitha Rao\nK Rao\nKavita Rao')
+    expect(others).toHaveFocus()
+    expect(within(form).queryByRole('button', keep)).toBeNull()
+    await user.type(within(form).getByLabelText('Household password'), PASSWORD)
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    await row('Kavita Iyer')
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({
+      aliases: ['Kavitha Rao', 'K Rao', 'Kavita Rao'],
+    })
+  })
 })

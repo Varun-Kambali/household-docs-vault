@@ -12,9 +12,10 @@ const lists = new Set<(people: PersonOut[] | null) => void>()
 
 // When it cannot be read, every screen keeps the names it has and asks for itself, so each one
 // shows the refusal its own way and reads again once the Mac is back.
-export async function refreshPeople(): Promise<void> {
+export async function refreshPeople(): Promise<PersonOut[] | null> {
   const people = await api<PersonOut[]>('/v1/people').catch(() => null)
   for (const show of [...lists]) show(people)
+  return people
 }
 
 export function usePeopleList(): {

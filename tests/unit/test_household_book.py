@@ -3,15 +3,21 @@ vault agree after every change and after a stop between any two of them."""
 
 import json
 import os
+import threading
+import time
 
 import pytest
 
+from household_vault.activity import Step
 from household_vault.db import Store
 from household_vault.doctypes import DocType
 from household_vault.filing.cardness import mark_card
+from household_vault.filing.filer import PersonGone
+from household_vault.filing.records import read_record
 from household_vault.household_book import HouseholdBook, PeopleError
 from household_vault.people import Household, PersonEntry, load_household
 from household_vault.summary.checklist import load_checklist, save_checklist
+from household_vault.worker import MOVE_TRIES
 from tests.conftest import World, drop, fileable
 from tests.unit.filing.crash import Kill, Killed, user_files
 
@@ -551,3 +557,275 @@ def test_the_people_with_their_papers(world, book, papers):
     with pytest.raises(PeopleError, match="not in the household"):
         book.remove("p99")
     assert PersonEntry(id="p9", name="x").aliases == []
+
+
+# -- two changes at once, and changes that were cut short --------------------------------------
+
+
+def at_once(world: World, *changes) -> list[object]:
+    """Run the changes in threads of their own while a paper is being filed, so that all of them
+    wait for the same moment, and return what each one answered."""
+    out: list[object] = [None] * len(changes)
+
+    def run(n: int, change) -> None:
+        try:
+            out[n] = change()
+        except Exception as exc:
+            out[n] = exc
+
+    threads = [threading.Thread(target=run, args=(n, c)) for n, c in enumerate(changes)]
+    with world.filer.lock:
+        for thread in threads:
+            thread.start()
+            time.sleep(0.05)  # each one gets as far as it can without the lock
+    for thread in threads:
+        thread.join(timeout=10)
+    assert not any(t.is_alive() for t in threads)
+    return out
+
+
+def test_two_people_added_at_once_are_both_there(world, book, path):
+    one, two = at_once(
+        world, lambda: book.add("Meera Iyer", []), lambda: book.add("Arjun Iyer", [])
+    )
+    assert one.id != two.id
+    assert {"Meera Iyer", "Arjun Iyer"} <= {p.name for p in load_household(path).people}
+    assert agree(world, path)
+
+
+def test_two_renames_at_once_both_hold(world, book, path):
+    at_once(
+        world,
+        lambda: book.change("p1", "Meera Iyer", []),
+        lambda: book.change("p2", "Arjun Iyer", []),
+    )
+    names = {p.id: p.name for p in load_household(path).people}
+    assert (names["p1"], names["p2"]) == ("Meera Iyer", "Arjun Iyer") and agree(world, path)
+
+
+def test_papers_given_to_someone_who_is_removed_at_that_moment(world, book, papers):
+    moved, removed = at_once(world, lambda: book.move_papers("p2", "p3"), lambda: book.remove("p3"))
+    assert moved == len(papers["p2"]) and isinstance(removed, PeopleError)
+    world.drain()
+    assert all(world.store.document(d).owner == "p3" for d in papers["p2"])
+
+
+def test_an_old_copy_of_the_file_never_undoes_a_change(world, book, path, monkeypatch):
+    """The file is read, someone changes the household, and only then is what was read used."""
+    from household_vault import household_book as module
+
+    real, first = module.load_household, []
+
+    def slow(where):
+        read = real(where)
+        if not first:
+            first.append(True)
+            other = threading.Thread(target=lambda: book.add("Arjun Iyer", []))
+            other.start()
+            other.join(timeout=0.3)  # waits for its turn when the book has one
+            first.append(other)
+        return read
+
+    monkeypatch.setattr(module, "load_household", slow)
+    data = json.loads(path.read_text())
+    data["people"][0]["name"] = "Edited By Hand"
+    path.write_text(json.dumps(data))
+    book.read_file()
+    first[1].join(timeout=10)
+    names = [p.name for p in load_household(path).people]
+    assert "Arjun Iyer" in names and "Edited By Hand" in names and agree(world, path)
+
+
+@pytest.mark.parametrize("change", ["edited", "deleted"])
+def test_a_paper_changed_in_drive_can_still_be_given_away(world, book, papers, path, change):
+    """Its file is left alone, but whose it is follows, so the person can be removed."""
+    doc = world.store.document(papers["p2"][0])
+    if change == "edited":
+        world.vault.write_atomic(doc.rel_path, b"%PDF-1.4 edited by hand")
+    else:
+        world.vault.unlink(doc.rel_path)
+    book.move_papers("p2", "p1")
+    world.drain()
+    now = world.store.document(doc.id)
+    assert (now.owner, now.rel_path) == ("p1", doc.rel_path)
+    assert read_record(world.vault, doc.id).owner == "p1"
+    assert world.store.item(doc.item_id).overrides["owner"] == "p1"
+    said = [e.detail for e in world.activity.entries() if e.outcome == "not_moved"]
+    assert len(said) == 1 and doc.description in said[0] and "is now under" in said[0]
+    book.remove("p2")
+    assert agree(world, path) and "p2" not in [p.id for p in world.store.household().people]
+    world.drain()
+    if change == "edited":  # the file of their own is still where they left it
+        assert world.vault.exists(doc.rel_path)
+
+
+def refusing(world: World, monkeypatch) -> None:
+    def no(*_a, **_k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(world.vault, "move", no)
+
+
+def give_up(world: World) -> None:
+    for _ in range(MOVE_TRIES + 1):
+        world.drain()
+        world.clock.advance(seconds=3600)
+
+
+@pytest.mark.parametrize("again", ["save", "start"])
+def test_a_rename_that_gave_up_can_be_tried_again(world, book, papers, path, again):
+    old = world.filer.household.by_id("p2").name
+    with pytest.MonkeyPatch.context() as mp:
+        refusing(world, mp)
+        book.change("p2", "Kavya Rao", [])
+        give_up(world)
+        assert world.store.moves_by_owner() == {}
+        said = [e.detail for e in world.activity.entries() if e.outcome == "not_moved"]
+        assert said and all("Save their name again in Household" in line for line in said)
+    if again == "save":
+        book.change("p2", "Kavya Rao", [])
+    else:
+        restarted(world, path)
+    world.drain()
+    assert all(world.store.document(d).rel_path.startswith("Kavya Rao/") for d in papers["p2"])
+    assert not world.vault.exists(old)
+
+
+def test_a_paper_edited_in_drive_is_not_named_at_every_start(world, book, papers, path):
+    doc = world.store.document(papers["p2"][0])
+    world.vault.write_atomic(doc.rel_path, b"%PDF-1.4 edited by hand")
+    book.change("p2", "Kavya Rao", [])
+    world.drain()
+    for _ in range(3):
+        restarted(world, path)
+        world.drain()
+    assert len([e for e in world.activity.entries() if e.outcome == "not_moved"]) == 1
+
+
+def test_nobody_is_removed_while_a_paper_is_on_its_way(world, book, papers):
+    """A change of person stopped halfway, with the folder away: no row names them yet."""
+    from household_vault.retype import Retypes
+
+    new = book.add("Meera Iyer", []).id
+    doc = world.store.document(papers["p2"][0])
+    retypes = Retypes(world.worker, world.filer, world.store, world.filer.household)
+    with pytest.MonkeyPatch.context() as mp:
+        Kill(mp).before(world.filer, "_finish_move")
+        with pytest.raises(Killed):
+            retypes.move(doc.id, doc.doc_type, new, {})
+    world.filer.unfinished = True  # as a start with the folder away leaves it
+    with pytest.raises(PeopleError, match="on its way"):
+        book.remove(new)
+    world.drain()
+    assert world.store.document(doc.id).owner == new
+
+
+def test_a_move_whose_job_was_lost_is_run_at_the_next_start(world, book, papers, path):
+    book.change("p2", "Kavya Rao", [])
+    world.store.conn.execute("delete from jobs where kind = 'relocate'")
+    restarted(world, path)
+    world.drain()
+    assert world.store.moves_by_owner() == {}
+    assert all(world.store.document(d).rel_path.startswith("Kavya Rao/") for d in papers["p2"])
+
+
+def test_a_move_that_fails_in_an_unknown_way_is_tried_again(world, book, papers, monkeypatch):
+    from household_vault import worker as module
+
+    real, failed = module.decision_as_filed, []
+
+    def once(*a):
+        if not failed:
+            failed.append(True)
+            raise RuntimeError("nobody expected this")
+        return real(*a)
+
+    monkeypatch.setattr(module, "decision_as_filed", once)
+    book.change("p2", "Kavya Rao", [])
+    world.drain()
+    world.clock.advance(seconds=3600)
+    world.drain()
+    assert world.store.moves_by_owner() == {}
+    assert all(world.store.document(d).rel_path.startswith("Kavya Rao/") for d in papers["p2"])
+
+
+def test_the_old_folder_is_remembered_while_a_filing_is_unfinished(world, book, papers):
+    old = world.filer.household.by_id("p2").name
+    book.change("p2", "Kavya Rao", [])
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(world.worker, "_finish_what_was_left", lambda: None)
+    world.filer.unfinished = True
+    world.drain()
+    assert old in world.store.old_folders()
+    monkey.undo()
+    world.drain()
+    assert world.store.old_folders() == {}
+
+
+def test_someone_added_while_the_question_is_written_is_not_missed(world, book, monkeypatch):
+    """The paper prints a new person's name, and they are added while the question is saved."""
+    world.worker.engines.models.patch = {"patient": "Meera Iyer"}
+    real, others = world.filer.to_needs_a_look, []
+
+    def late(*a, **k):
+        if not others:
+            others.append(threading.Thread(target=lambda: book.add("Meera Iyer", [])))
+            others[0].start()
+            others[0].join(timeout=0.3)  # waits its turn when the question is one step
+        return real(*a, **k)
+
+    monkeypatch.setattr(world.filer, "to_needs_a_look", late)
+    drop(world.vault, "rx.pdf", fileable(DocType.prescription).data)
+    world.drain()
+    others[0].join(timeout=10)
+    world.drain()
+    (doc,) = world.store.documents_of_type(DocType.prescription)
+    assert doc.rel_path.startswith("Meera Iyer/")
+
+
+def test_a_card_whose_person_is_removed_while_it_is_filed_is_decided_again(world, monkeypatch):
+    calls = []
+
+    def handle(item, *_a):
+        calls.append(item.id)
+        if len(calls) == 1:
+            raise PersonGone("p2 is not in the household")
+        return "waiting"
+
+    monkeypatch.setattr(world.worker.cards, "handle", handle)
+    drop(world.vault, "card.jpg", fileable(DocType.card_front, variant="photo").data)
+    world.drain()
+    assert len(calls) == 2 and world.store.items(["waiting_secrets"])
+    assert not [e for e in world.activity.entries() if e.step is Step.error]
+
+
+def test_a_change_made_from_an_old_page_is_refused(world, book, path):
+    """Two phones: one adds a printed name while the other still shows the person without it."""
+    seen = world.filer.household.by_id("p2").model_copy(deep=True)
+    book.change("p2", seen.name, ["K Rao"])
+    with pytest.raises(PeopleError, match="changed on another device"):
+        book.change("p2", seen.name, ["Kavi"], seen=(seen.name, seen.aliases))
+    assert world.filer.household.by_id("p2").aliases == ["K Rao"]
+    book.change("p2", seen.name, ["K Rao", "Kavi"], seen=(seen.name, ["K Rao"]))
+    assert world.filer.household.by_id("p2").aliases == ["K Rao", "Kavi"] and agree(world, path)
+
+
+@pytest.mark.parametrize("name", ["Sri", "Kumari", "Shri"])
+def test_a_given_name_that_is_also_a_title_is_a_name(world, book, name):
+    assert book.add(name, []).name == name
+    with pytest.raises(PeopleError, match="already"):
+        book.add(name.upper(), [])
+
+
+def test_home_is_never_tidied_away(world, book, papers):
+    """A paper of a person that lies in Home, as after a give-away its file could not follow."""
+    book.move_papers("p2", "home")
+    world.drain()
+    doc = world.store.document(papers["p2"][0])
+    world.store.conn.execute("update documents set owner = 'p2' where id = ?", (doc.id,))
+    world.store.add_old_folder("Home", None)
+    book.change("p2", world.filer.household.by_id("p2").name, [])
+    world.drain()
+    now = world.store.document(doc.id)
+    assert now.rel_path.startswith(world.filer.household.by_id("p2").name + "/")
+    assert world.vault.exists("Home") and world.store.old_folders() == {}

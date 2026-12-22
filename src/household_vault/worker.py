@@ -27,11 +27,16 @@ from household_vault.config import Settings
 from household_vault.db import QUIET_JOBS, DocumentRow, Item, ItemState, Job, RetypeState, Store
 from household_vault.doctypes import LABEL, DocType
 from household_vault.filing.cardness import is_card_photo, shares_card_photo
-from household_vault.filing.decide import Overrides, base_field, decide, decision_as_filed
+from household_vault.filing.decide import (
+    Decision,
+    Overrides,
+    base_field,
+    decide,
+    decision_as_filed,
+)
 from household_vault.filing.filer import BUSY, Filer, PersonGone, RelocateError, TargetGone
 from household_vault.filing.names import folder_key, person_folder
 from household_vault.filing.questions import (
-    Question,
     copy_context,
     question_for,
     upload_again_question,
@@ -75,6 +80,7 @@ VAULT_AWAY = "Waiting for the vault folder to come back"
 SUMMARY_AWAY = "Waiting to write the What we have pages (the vault folder is not reachable)"
 SUMMARY_RETRY_SECONDS = 600
 MOVE_TRIES = 8  # about an hour of growing waits
+_LEFT = "Its file was changed or removed in Drive, or is a photo of a card, so it was not moved."
 SECRETS_CLOSED = "Waiting for the secrets store to be unlocked"
 
 _CHECK_REASONS: dict[str, Reason] = {
@@ -271,11 +277,9 @@ class Worker:
                 self.remove_staging(item_id)
         if not self.filer.unfinished:
             self._recover_after, self._recover_tries = None, 0
-        # A paper whose filing was cut off while its person got another name is in the old folder.
-        for was in self.store.old_folders():
-            for doc in self.store.documents_under(was):
-                if self.store.move_of(doc.id) is None:
-                    self.store.queue_move(doc, None)
+        # A paper whose filing was cut off while its person got another name is in the old folder,
+        # and so is one whose move was given up.
+        self.filer.queue_out_of_place()
 
     def _listing_after_making_inbox(self) -> Mapping[str, tuple[int, int]] | None:
         """Inbox could not be listed. With the vault present the owner (or Drive) removed the
@@ -445,13 +449,20 @@ class Worker:
         deferred = False
         try:
             deferred = self._move_paper(job)
-        except Exception as exc:
+        except Exception as exc:  # the paper still waits to move: tried again, later at a start
             log.warning("move job %s ended badly: %s", job.id, type(exc).__name__)
+            deferred = job.attempts + 1 < MOVE_TRIES
+            if deferred:
+                self._put_off(job)
         finally:
             self._current = None
             self._step = None
             if not deferred:
                 self.store.finish(job.id, "done")
+
+    def _put_off(self, job: Job) -> None:
+        wait = min(FIRST_WAIT_SECONDS * 2 ** min(job.attempts, 10), LONGEST_WAIT_SECONDS)
+        self.store.defer(job.id, self.clock() + timedelta(seconds=wait))
 
     def _move_paper(self, job: Job) -> bool:
         """True when it was put off: the vault folder is away or the paper is busy."""
@@ -474,7 +485,8 @@ class Worker:
                 return False
         self._current = item.original_name
         self._step = "moving"
-        why = "It could not be moved."
+        again = "Move their papers again" if to else "Save their name again"
+        why = f"{doc.description} stays where it is. It could not be moved. {again} in Household."
         try:
             if doc.secret_ref is None and shares_card_photo(self.store, item):
                 raise RelocateError(retype.CARD_IN)  # only the masked copy of a card is ever moved
@@ -482,23 +494,28 @@ class Worker:
             return False
         except RelocateError as exc:
             final = self._vault_present() and self._still_so(item, doc)
-            why = str(exc)
+            why = f"{doc.description} stays where it is. {exc}"
+            if final and to:
+                whose = self._give_without_moving(doc, decision)
+                why = why if whose is None else f"{doc.description} is now under {whose}. {_LEFT}"
         except Exception as exc:  # the folder is away, or the disk refused: the type is logged
             log.warning("moving the paper of item %s failed: %s", item.id, type(exc).__name__)
             final = self._vault_present() and job.attempts + 1 >= MOVE_TRIES
         if not final:
-            wait = min(FIRST_WAIT_SECONDS * 2 ** min(job.attempts, 10), LONGEST_WAIT_SECONDS)
-            self.store.defer(job.id, self.clock() + timedelta(seconds=wait))
+            self._put_off(job)
             return True
         self.store.drop_move(doc.id)
-        self.activity.record(
-            item.id,
-            Step.error,
-            "not_moved",
-            f"{doc.description} stays where it is. {why}",
-            file=doc.rel_path,
-        )
+        self.activity.record(item.id, Step.error, "not_moved", why, file=doc.rel_path)
         return False
+
+    def _give_without_moving(self, doc: DocumentRow, decision: Decision) -> str | None:
+        """A paper given to someone whose file cannot be moved is theirs all the same, so that
+        the person it was can be removed. Returns the new person's name, or None when refused."""
+        try:
+            owner = self.filer.reassign(doc, decision).owner
+        except RelocateError:
+            return None
+        return "Home" if owner == "home" else self.filer.household.by_id(owner).name
 
     def _still_so(self, item: Item, doc: DocumentRow) -> bool:
         """The paper is filed as it was when its move was refused, so trying again is no use."""
@@ -510,6 +527,8 @@ class Worker:
         stays, and nothing in it is touched."""
         old = self.store.old_folders()
         if not old or self.store.moves_by_owner() or not self._vault_present():
+            return
+        if self.filer.unfinished:  # a filing that was cut off may still end in one of them
             return
         if self._tidy_after is not None and self.clock() < self._tidy_after:
             return
@@ -529,9 +548,8 @@ class Worker:
             if now is not None and folder_key(was) == folder_key(now):
                 self.vault.respell_dir(was, now)
                 return
-            if folder_key(was) in {
-                folder_key(person_folder(p.id, household)) for p in household.people
-            }:
+            in_use = {folder_key(person_folder(p.id, household)) for p in household.people}
+            if folder_key(was) in in_use | {folder_key("Home")}:
                 return  # someone has that name again
             with contextlib.suppress(VaultGone):
                 self.vault.unlink(page_in(was))
@@ -611,6 +629,8 @@ class Worker:
                 "reading",
             ):
                 self.store.requeue(job.item_id, job.kind)
+        for item_id in self.store.moves_without_a_job():
+            self.store.enqueue(item_id, "relocate")
         self._queue_missing_embeddings()
         # An upload with no staging folder keeps its photos in memory only, so a stop leaves it
         # `reading` with nothing to run again: the owner is asked to upload it again. A staged
@@ -1016,7 +1036,7 @@ class Worker:
             self._step = "filing"
             try:
                 outcome_of_card = self.cards.handle(item, reading, source, item.origin)
-            except (ModelUnavailable, TargetGone, VaultGone, CopyMismatch):
+            except (ModelUnavailable, TargetGone, VaultGone, CopyMismatch, PersonGone):
                 raise
             except Exception as exc:  # a card is never moved: it is asked about where it is
                 self._card_failed(item, reading, exc)
@@ -1142,7 +1162,8 @@ class Worker:
         context: dict[str, str],
         shown: Reading | None = None,
     ) -> None:
-        question: Question = question_for(reasons, shown or stored, self.filer.household, context)
-        if item.rel_path is not None and self._seen.get(item.sha256) == item.rel_path:
-            del self._seen[item.sha256]  # the file is leaving this path; it is not "seen" there
-        self.filer.to_needs_a_look(item, reasons, question, stored)
+        with self.filer.lock:  # nobody is added or removed between the question and its saving
+            question = question_for(reasons, shown or stored, self.filer.household, context)
+            if item.rel_path is not None and self._seen.get(item.sha256) == item.rel_path:
+                del self._seen[item.sha256]  # the file is leaving this path; not "seen" there
+            self.filer.to_needs_a_look(item, reasons, question, stored)

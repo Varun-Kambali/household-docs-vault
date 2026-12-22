@@ -190,7 +190,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
               Checklist
             </button>
           )}
-          {name !== null && (
+          {name !== null && id !== HOME_ID && (
             <a className="b s" href={hrefFor({ name: 'household' })} onClick={go('/people')}>
               Change name
             </a>

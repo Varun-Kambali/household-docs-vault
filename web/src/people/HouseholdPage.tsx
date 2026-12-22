@@ -34,10 +34,10 @@ export function HouseholdPage({ onChanged }: { onChanged: () => void }) {
 
   const moving = (people ?? []).reduce((sum, person) => sum + person.moving, 0)
   useEffect(() => {
-    if (moving === 0) return
+    if (moving === 0 || error !== null) return // it is read again once the Mac is back
     const timer = setTimeout(reload, LOOK_AGAIN_MS)
     return () => clearTimeout(timer)
-    // Each answer, and each failure to get one, starts the next wait.
+    // Each answer starts the next wait.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [people, error, moving, reload])
 
@@ -59,7 +59,8 @@ export function HouseholdPage({ onChanged }: { onChanged: () => void }) {
     setOpen(next)
   }
   function done(words: string): void {
-    setOpen(null)
+    // Only the sheet this came from: another may have been opened while the Mac was working.
+    setOpen((now) => (now === open ? null : now))
     setNote(words)
     onChanged()
   }

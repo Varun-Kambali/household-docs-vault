@@ -120,6 +120,21 @@ def test_a_name_that_cannot_be_used_is_said_beside_its_box(mac, body, words, fie
     assert r.json()["field"] == field
 
 
+def test_a_change_from_a_page_that_is_out_of_date(mac):
+    was = mac.get("/v1/people").json()[0]
+    seen = {"name": was["name"], "aliases": was["aliases"]}
+    url, body = f"/v1/people/{was['id']}", {"name": was["name"], "password": GOOD}
+    assert mac.patch(url, json={**body, "aliases": ["R One"], "seen": seen}).status_code == 200
+    r = mac.patch(url, json={**body, "aliases": ["R Two"], "seen": seen})
+    assert r.status_code == 409 and r.json()["changed"] is True
+    assert "It is now" in r.json()["detail"] and "R One" in r.json()["detail"]
+    assert mac.get("/v1/people").json()[0]["aliases"] == ["R One"]
+    now = {"name": was["name"], "aliases": ["R One"]}
+    assert mac.patch(url, json={**body, "aliases": ["R Two"], "seen": now}).status_code == 200
+    r = mac.post("/v1/people", json={"name": was["name"], "aliases": [], "password": GOOD})
+    assert r.status_code == 409 and r.json()["changed"] is False
+
+
 def test_someone_who_is_not_there(mac):
     r = mac.patch("/v1/people/p99", json={"name": "A B", "aliases": [], "password": GOOD})
     assert r.status_code == 404

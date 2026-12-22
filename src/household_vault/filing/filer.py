@@ -33,7 +33,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import PurePosixPath
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import JsonValue
 
@@ -42,9 +42,15 @@ from household_vault.activity import Activity, Step
 from household_vault.db import DocumentRow, Item, ItemState, Store
 from household_vault.doctypes import DocType
 from household_vault.filing import records
-from household_vault.filing.cardness import is_card_photo, mark_card
+from household_vault.filing.cardness import is_card_photo, mark_card, shares_card_photo
 from household_vault.filing.decide import Decision
-from household_vault.filing.names import clean_component, filed_name, folder_for
+from household_vault.filing.names import (
+    clean_component,
+    filed_name,
+    folder_for,
+    folder_key,
+    person_folder,
+)
 from household_vault.filing.questions import Question
 from household_vault.filing.records import (
     LONG_RUN_TYPES,
@@ -140,7 +146,9 @@ class Filer:
         self.household = household
         self.clock = clock
         # Held around every move of a file, here and by callers that remove an Inbox photo.
-        self.lock = threading.Lock()
+        # Re-entrant: a change of the household and a question to ask each hold it over more than
+        # one step here.
+        self.lock = threading.RLock()
         # Something half done could not be finished: `recover` is to be called again.
         self.unfinished = False
         self._recovery_failed: set[int] = set()
@@ -556,6 +564,78 @@ class Filer:
             moved = self.store.document(doc.id)
             assert moved is not None
             return moved
+
+    def reassign(self, seen: DocumentRow, decision: Decision) -> DocumentRow:
+        """Whose a paper is, when its file cannot go along because it was edited or removed in
+        Drive: the record and the database name the new person, and the file is left alone."""
+        with self.lock:
+            doc = self.store.document(seen.id)
+            if doc is None or _place(doc) != _place(seen):
+                raise RelocateError(CHANGED_SINCE)
+            item = self.store.item(doc.item_id)
+            if item.state != "filed":
+                raise RelocateError("This paper is still being filed. Nothing was changed.")
+            try:
+                decision = self._as_of_now(decision, doc.doc_type)
+            except PersonGone:
+                raise RelocateError(PERSON_GONE) from None
+            assert decision.owner is not None
+            row = dataclasses.replace(doc, owner=decision.owner)
+            linked = [p for p in decision.linked if p != decision.owner]
+            record = self._record_of(doc)
+            if record is not None:
+                record = record.model_copy(
+                    update={"owner": decision.owner, "linked_people": linked}
+                )
+                records.write_record(self.vault, record)
+            with self.store.transaction():
+                self.store.drop_move(doc.id)
+                people: list[tuple[str, Literal["owner", "linked"]]] = [(decision.owner, "owner")]
+                people += [(p, "linked") for p in linked]
+                self.store.replace_document(row, people, None)
+                self.store.enqueue_summary(item.id)
+                self.store.update_item(
+                    item.id, overrides={**item.overrides, "owner": decision.owner}
+                )
+            return row
+
+    def queue_out_of_place(self, owner: str | None = None) -> None:
+        """Queue a move for the filed papers (of one person, or of everyone) that are outside
+        their person's folder, as after a move that was given up. A paper that was edited or
+        removed in Drive cannot be moved, so it stays without another word."""
+        with self.lock:
+            folders = {
+                p: person_folder(p, self.household)
+                for p in ("home", *(p.id for p in self.household.people))
+            }
+            in_use = {folder_key(f) for f in folders.values()}
+            for person, folder in folders.items():
+                if owner not in (None, person):
+                    continue
+                for doc in self.store.documents_of_owner(person):
+                    top = doc.rel_path.partition("/")[0]
+                    if (
+                        folder_key(top) == folder_key(folder)
+                        or self.store.move_of(doc.id) is not None
+                        or not self._ours(doc.rel_path, doc.sha256)
+                        or (
+                            doc.secret_ref is None
+                            and shares_card_photo(self.store, self.store.item(doc.item_id))
+                        )
+                    ):
+                        continue
+                    self.store.queue_move(doc, None)
+                    if folder_key(top) not in in_use:  # it goes once it is empty
+                        self.store.add_old_folder(top, folder)
+
+    def on_its_way_to(self, person_id: str) -> bool:
+        """True when a filing or a move that was cut off is still to end with this person."""
+        for item in self.store.items(["filing", "moving"]):
+            pending = item.pending or {}
+            for part in (pending.get("decision"), pending.get("relocate")):
+                if part and person_id in (part.get("owner"), *part.get("linked", ())):
+                    return True
+        return False
 
     def _record_of(self, doc: DocumentRow) -> DocumentRecord | None:
         try:
