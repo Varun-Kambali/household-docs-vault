@@ -108,6 +108,13 @@ Built in M4b:
 - **Google calendar.** When it is connected, the worker looks once a minute and sends the full list of events to an Apps Script on a thread of its own, when the list differs from the last one accepted, when the last send failed, and once a night after 02:00. `gcal/events.py` builds one event per alarm day for the next 365 days, from every rule and Remind me, using only the title rule above, the person's name, the paper's label, its company or place, the due date, a fixed line on what to do, the "where is it kept" note without its numbers and a link with the document id; a reminder on a medical paper carries only a fixed title, the date and the link. `gcal/client.py` posts to `script.google.com`, follows one redirect to `script.googleusercontent.com`, and counts a send as done only when the script's counts add up. `gcal/sync.py` keeps a hash of the last accepted list and the growing wait after a failure. The state shows on Signed-in devices and in `vault calendar status --app` ([ADR 0036](decisions/0036-reminders-in-a-google-calendar.md)).
 - **Push.** Once a day at or after 08:30 local time (catching up when the Mac wakes later, never twice a day), the worker sends one Web Push notification (padded to 1,024 bytes, signed with a P-256 VAPID key stored with mode 0600) to each signed-in phone that turned reminders on, saying only how many listed reminders are due within 7 days (overdue included), and nothing when 0 are due; tapping it opens Coming up. The Mac sends only over HTTPS to `.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com` and `.notify.windows.com`, and removes subscriptions on sign-out or 404/410. Document titles, IDs, dates and secrets are never in the payload, and endpoints, keys and hosts are never written to logs.
 
+Built in M4c:
+
+- **Correcting a filed paper.** `Filer.relocate` moves a filed paper under the same id. The complete new record is saved in the item's row before the file moves, so a stop is finished from that row alone. A change of kind first runs a reading job whose result waits in `retypes` until it is confirmed ([ADR 0037](decisions/0037-correcting-a-filed-paper.md)).
+- **What was typed.** Notes, own reminders and marks are kept in `kept_typing` by the file's SHA-256 when a filing is undone, put back when that content is filed again, and dropped when it is discarded.
+- **People.** `HouseholdBook` changes the household one step at a time: `household.json` first, then the database in one transaction with a row in `moves` for each paper that has to go, then the shared list. The worker moves one paper per job, removes an old folder once it is empty, and tries papers that are outside their person's folder again at each start ([ADR 0038](decisions/0038-people-in-the-app.md)).
+- **Share to Arca.** On Android the service worker answers a share, keeps the files in IndexedDB and opens Add. The Mac answers the same address only when no worker is running, and keeps nothing ([ADR 0039](decisions/0039-share-to-arca.md)).
+
 Planned:
 
 - **Transcriber (M5).** On the Mac only. Parakeet TDT 0.6B v2, through `parakeet-mlx`, turns a visit recording into a timestamped transcript. Each medicine name in the draft checkup is matched against that visit's prescription and a list of known medicine names, and a name that matches neither waits for my confirmation ([ADR 0011](decisions/0011-transcription-model.md)).
@@ -143,6 +150,9 @@ Planned:
 | Activity log | `_system/log/`, one CSV per month | Readable on the phone |
 | App database (people, documents, pages, line boxes, fields, events, reminders, checkups, history entries, secret entry IDs, settings) | The Mac's disk, outside Drive | Sync tools corrupt live SQLite files |
 | Papers sent while the Mac is away | The phone's IndexedDB, until the Mac confirms them | A closed app or an ended session loses nothing |
+| Files shared to Arca and not sent yet | The phone's IndexedDB, until they leave Add or I sign out | The next share replaces the open page |
+| People and the names printed on their papers | `household.json` on the Mac, copied to the database | The file can be read and mended without the app |
+| Kinds I corrected (from, to, date) | The app database | Nothing from the paper is copied |
 | Sign-in sessions, calendar links, push subscriptions | The app database; session ids and calendar tokens only as SHA-256 hashes | A copy of the database opens no session and no feed |
 | The Google calendar script's address and secret | A file beside the app config with mode 0600; the script keeps only the secret's hash | Together they allow changes to that one calendar |
 | Nightly database copy | `_system/backup/` | A restore point that Drive keeps safe |
@@ -164,6 +174,7 @@ Planned:
 | A search answers from someone else's document | An unknown person declines; an answer needs a located line and a row that fits the person and type; the soft place filter is a known gap (ADR 0020) |
 | A card number typed into the search box | Masked to its last four once complete, in the address and before any model sees it; the digits before it is complete are a known window (ADR 0020) |
 | Real data reaches the public repo or a cloud model | The repo holds code and synthetic data only; the cloud comparison runs only on the synthetic set and refuses the real vault path |
+| Another web site posts a file to Arca on a phone | A shared file only waits in Add; nothing is sent without a tap on Send (ADR 0039) |
 | Accidental loss | Originals are never changed; Undo; nothing is deleted outside Drive's own trash without a confirm |
 
 ## Decisions

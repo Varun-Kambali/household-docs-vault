@@ -94,7 +94,7 @@ Because serve marks every proxied request with `X-Forwarded-*`, a follow-up chan
 | 10 | Signing out with papers waiting: send first, and discard | `held.spec.ts` "scenario 10" | | passed |
 | 11 | An app update while papers wait | `heldStore.test.ts` "a store written by version 1 opens after an app update", `held.spec.ts` "scenario 11", `update.spec.ts` | | passed |
 | 12 | A paper arrives while Ollama is stopped or Drive is offline | `test_staged_paper_waits_for_the_reader_and_drive` | | passed |
-| 13 | A shared PDF from WhatsApp on Android | none | | not applicable: the share entry was dropped (D-049, ADR to come in Task 82) |
+| 13 | A shared PDF from WhatsApp on Android | none | | not part of the phone milestone; built later ([ADR 0039](../decisions/0039-share-to-arca.md), [m4c-scenarios.md](m4c-scenarios.md) rows 29 to 31) |
 | 14 | Keyboard open in search and in a sheet; the bar hides; nothing covered | `shell.spec.ts` "the keyboard over search hides the bar..." | | passed |
 | 15 | Android back closes a sheet, then walks back; the Back control on the iPhone | `shell.spec.ts` "Escape closes a sheet first...", "the browser back button (the Android gesture)...", "a document opened straight from an address has no history..." | | passed |
 | 16 | Pinch-zoom, tap an outline, reset; browser zoom still works | `viewer.spec.ts` (4 tests, both presets) | iPhone simulator: pinch in and out stays inside the frame (2026-12-19); Galaxy S24, 2026-12-22: a real pinch, a tapped value and Reset | passed |
@@ -109,7 +109,7 @@ Because serve marks every proxied request with `X-Forwarded-*`, a follow-up chan
 | 25 | Serve keeps the tailnet host; a forged identity header is replaced | `test_tailscale_headers_make_a_request_remote`, the probe and the live check (entry above) | Android phone live | passed |
 | 26 | Both phones signed in and adding at once | `test_two_devices_add_at_once` | Galaxy S24 and the iPhone simulator, 2026-12-22: a page sent from each, one right after the other; both arrived, once each | passed |
 | 27 | An iPhone HEIC photo as a page | `test_a_heic_page_is_staged_and_joined`, `test_sips_converts_a_real_heic`, `pick.test.ts` "HEIC and HEIF are accepted..." | iPhone simulator: a HEIC from Photos read and filed (2026-12-19) | passed |
-| 28 | The share sheet before the app was opened | none | | not applicable (D-049) |
+| 28 | The share sheet before the app was opened | none | | not part of the phone milestone; see [m4c-scenarios.md](m4c-scenarios.md) row 31 |
 | 29 | The Mac app restarts while a staged paper is read | `test_a_staged_paper_cut_off_by_a_stop_reads_again` | | passed |
 | 30 | The same paper in Drive's Inbox and in the app | `test_inbox_and_app_copy_file_once` | | passed |
 | 31 | Two windows on one phone sending held papers at once | `sender.test.ts` (the `navigator.locks` case) | | passed |

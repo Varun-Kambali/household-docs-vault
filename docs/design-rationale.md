@@ -638,6 +638,18 @@ When the Mac keeps a Google calendar, one line above the devices says so.
 - **"Show card details" sits above the picture on a narrow window.** A card is mostly opened for its number, and the button was 930 px down a 780 px screen. Beside the pages on the Mac it is already in view, so there it stays in the panel. It is still a secondary button: the sheet's "Show" is the one filled one.
 - **How I checked it:** Galaxy S24 (Chromium) and iPhone 15 (WebKit) sizes, light and dark: the button's top edge is at 124 px on both, no sideways scroll, and the fade is gone once the last row shows, also under reduced motion and with the phone on its side. A row reached by the keyboard stops above the fade. The accessibility run passes on 138 of 138 pages, and the vibe-check scan passes.
 
+### Putting a mistake right (M4c)
+
+- **Discard is on every question, and it asks once more.** The second question says whether this is the only copy and whether it can come back. The focus lands on those words and not on a button, so they are read before anything can be pressed.
+- **Change is one sheet, not steps.** The kind and the person both stay in view while the Mac reads. The cost is a longer sheet.
+- **Nothing moves while the Mac reads.** The sheet says "Reading it again", what is ahead of it, and then shows the new details with one filled button, Move it. Leaving the sheet keeps the reading, so a slow model never holds the screen.
+- **The Household page counts papers "in their folder".** The menu counts every paper that names a person, so the two numbers can differ, and the words say why.
+- **A rename says what it will do before it is saved:** "12 papers will move to a folder with the new name". While they move, the same line counts down. There is no progress bar, because the number is the progress.
+- **The old name can be kept with one tap.** After a marriage, old papers still print the old name. The sheet offers "Add Kavita Rao to the other names" as soon as the name changes. As a full-width outlined button it looked like another text box, so it is only as wide as its words.
+- **Removing someone who has papers is not a dead end.** The sheet first asks who gets the papers, shows them going, and only then offers Remove in the danger colour.
+- **Buttons say what is happening.** Save becomes Saving, Remove becomes Removing. A greyed button alone looked broken on a slow connection.
+- **The kind filter appears only when an area has two or more kinds.** A menu with one choice is noise.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
