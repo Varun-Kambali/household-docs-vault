@@ -41,6 +41,28 @@ test('every place in the bar is on the screen and none runs into the next', asyn
   }
 })
 
+test('a title of short words is not broken inside a word', async ({ page }) => {
+  await page.route(/\/v1\/people$/, (route) =>
+    route.fulfill({
+      json: [{ id: 'p1', name: 'Ravi Kumar Rao', aliases: [], papers: 7, moving: 0 }],
+    }),
+  )
+  await page.goto('/people')
+  await twiceTheText(page)
+  await page.getByRole('button', { name: 'Remove Ravi Kumar Rao' }).click()
+  const lines = await page.locator('dialog.sheet[open] h2').evaluate((title) => {
+    const text = title.firstChild as Text
+    const range = document.createRange()
+    // How many lines each word is drawn on.
+    return [...text.data.matchAll(/\S+/g)].map((word) => {
+      range.setStart(text, word.index)
+      range.setEnd(text, word.index + word[0].length)
+      return `${word[0]} ${range.getClientRects().length}`
+    })
+  })
+  expect(lines).toEqual(['Remove 1', 'Ravi 1', 'Kumar 1', 'Rao? 1'])
+})
+
 for (const size of ['as it is', 'twice the size']) {
   test(`a sheet about someone with a long name can be closed, text ${size}`, async ({ page }) => {
     await page.route(/\/v1\/people$/, (route) =>
