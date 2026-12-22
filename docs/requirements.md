@@ -55,6 +55,7 @@ One household. I keep the papers for my family, and family members appear as peo
 - [x] Reminders from extracted dates, with default lead times that can be changed (renewals, premium due, warranty and AMC end, passport, licence, RC and PUC, rent agreement, card expiry, card payment due, next checkup). They are worked out when read ([ADR 0023](decisions/0023-reminders-are-worked-out-not-stored.md)).
 - [x] Reminders reach me in two ways on the Mac: a Coming up list, and an Add to Google Calendar link that carries only a short title. Each reminder can be marked done or snoozed. (Built in M4a.)
 - [x] A private calendar link per phone, so the phone's own calendar rings before a date even when the Mac is off. (Built in M4b.)
+- [x] A separate Google calendar that the Mac keeps equal to my reminders, so an Android phone notifies on each reminder day with no extra app and the Mac off. No ID, policy or card number, amount or date of birth is sent. (Built after M4b, [ADR 0036](decisions/0036-reminders-in-a-google-calendar.md).)
 - [x] A push notification to the installed phone app while the Mac is awake: one note a day with a count, never a paper's name. (Built in M4b, checked on a Galaxy S24; delivery on a real iPhone is not verified.)
 - [x] The app listens on the Mac only and is published to my own devices with `tailscale serve`. On the phone it installs to the home screen. (Built in M4b.)
 - [x] A paper added while the Mac is away waits on the phone and is sent by itself when the Mac is back, once. (Built in M4b.)

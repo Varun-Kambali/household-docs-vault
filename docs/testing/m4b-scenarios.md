@@ -65,6 +65,8 @@ Because serve marks every proxied request with `X-Forwarded-*`, a follow-up chan
 1. On each phone (Android phone and iPhone), open Signed-in devices and tap "Make a calendar link". Copy the address once and subscribe in the phone's calendar app (ICSx5 on Android; Settings > Calendar > Accounts > Add Account > Other > Add Subscribed Calendar on the iPhone, on the device, not iCloud, Event Alerts on). Confirm it subscribes to an empty calendar named `Arca` (Task 79 populates events later).
 2. On each phone, tap "Make an alarm test link" and subscribe within 15 minutes of making it (before the listed "Rings at" time). Confirm the subscribed calendar is named `Arca alarm test` and record whether each phone rings at the 15-minute `VALARM` and at the event time.
 
+**Android without an extra app (added 2026-12-22):** the Google calendar the Mac keeps up to date ([ADR 0036](../decisions/0036-reminders-in-a-google-calendar.md)). Automated cover: `tests/unit/gcal/`, `integrations/google-calendar/code.test.mjs` and `web/src/app/GoogleCalendarLine.test.tsx`. On the Galaxy S24, a test reminder made by the script notified at its own time, with sound.
+
 ## The full run (Task 81, Step 1)
 
 **Run on:** 2026-12-20, on the Mac, one suite after another: the web suites on `main` at 066f246, the Python suite on `main` at 7b24eef (066f246 plus the photo-metadata fix, which changes no web file).

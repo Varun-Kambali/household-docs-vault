@@ -613,6 +613,16 @@ Two testers used the app on both phones, one of them told only why it exists, an
 - **An Android phone is told about ICSx⁵ before it makes a calendar link.** The line used to appear only after the link was made. I made a link, waited for the alarm, and nothing rang, because the app that reads it was never installed.
 - **How I checked it:** vibe-check scan PASS. I walked both certificates, a search for the number and Signed-in devices on a Galaxy S24 size in light and an iPhone 15 size in dark: the full number is not in the page before the tap, Hide puts the dots back, search never shows it, and nothing scrolls sideways.
 
+### The Google Calendar line on Signed-in devices
+
+When the Mac keeps a Google calendar, one line above the devices says so.
+
+- **Quiet when it works.** "Google Calendar: up to date, 9:12 am" is muted text with no colour or icon, because there is nothing to do.
+- **A band only when it does not.** A failure uses the amber band the app already has for "the phones cannot reach the Mac". It says since when, whether the reminders already sent still ring, and what happens next: either the app tries again by itself, or there is one command to run on the Mac.
+- **It never promises what is not true.** If the Arca calendar was deleted, the line says its reminders no longer ring.
+- **Nothing when it is not connected.** Someone who does not use it never learns of a feature they have to dismiss.
+- **How I checked it:** Galaxy S24 (Chromium) and iPhone 15 (WebKit) sizes, light and dark, and 1440 px: no sideways scroll and nothing cut off. The accessibility run covers both states at both widths.
+
 ### Turning on reminders, after my own phone run (M4b)
 
 - **The reminders line is never silently missing on a phone.** I looked for the Turn on button in a browser tab and it was not there, with no reason given. The line now says how to install the app on Android and on an iPhone.

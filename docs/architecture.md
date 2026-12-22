@@ -52,8 +52,11 @@ flowchart LR
   BK --> D
   REM --> CAL[Calendar feed: private link per phone]
   REM --> PU[Push: one count a day]
+  REM --> GS[Script in my Google account]
+  GS --> GC[Arca calendar in Google]
   CAL --> PH
   PU --> PH
+  GC --> PH
   LA[Launch agent at login] --> APP[One app process, one lock]
   EV[Evals and CI smoke run] -. replay recordings .-> R
   EV -. replay recordings .-> PR
@@ -102,6 +105,7 @@ Built in M4b:
 - **Phone app.** The same web app, installed to the Home Screen. A service worker keeps the app's own files so it opens with the Mac away, and never touches `/v1`, so no paper, name or answer is cached ([ADR 0030](decisions/0030-installable-app-and-the-shell.md)). Below 47.5rem the app renders a bottom bar and sheets in place of the sidebar ([ADR 0031](decisions/0031-phone-shell.md)), and the viewer zooms each page inside its own frame ([ADR 0033](decisions/0033-viewer-zoom.md)).
 - **Add, held papers and staging.** Send first writes the paper to the phone's IndexedDB with an id of its own, then one sender uploads it, and only while the app is open. `POST /v1/papers` stages the pages into the queue the `Inbox` uses. A repeat with the same id returns the same paper, so a retry never files it twice ([ADR 0032](decisions/0032-add-and-held-papers.md)).
 - **Calendar feed.** Each signed-in device can subscribe over Tailscale to `/cal/{token}.ics` (bound to its Tailscale login and stored only as a token hash), which renders an all-day transparent `VEVENT` for every non-overdue calendar reminder due in the next 365 days (done and snoozed reminders stay out). Each event holds a stable SHA-256 `UID` derived from the reminder key, `DTSTAMP`, `DTSTART`/`DTEND` (`VALUE=DATE`), `SUMMARY` passed through `calendar_title`, which removes runs of four or more digits (including ones with spaces, dots, slashes, hyphens or commas between the digits) and clips the title, and detects identifiers or amounts no other way; and a `DISPLAY` `VALARM` at 09:00 on each reminder lead still ahead, or on the due day when none is. An event carries no `DESCRIPTION`, `LOCATION`, `URL` or `ATTENDEE` and never a document id; each alarm's own `DESCRIPTION` repeats the tidied title.
+- **Google calendar.** When it is connected, the worker looks once a minute and sends the full list of events to an Apps Script on a thread of its own, when the list differs from the last one accepted and once a night after 02:00. `gcal/events.py` builds one event per alarm day for the next 365 days, from every rule and Remind me, using only the title rule above, the person's name, the paper's label, its company or place, the due date, a fixed line on what to do, the masked "where is it kept" note and a link with the document id; a reminder on a medical paper carries only a fixed title, the date and the link. `gcal/client.py` posts to `script.google.com`, follows one redirect to `script.googleusercontent.com`, and counts a send as done only when the script's counts add up. `gcal/sync.py` keeps a hash of the last accepted list and the growing wait after a failure. The state shows on Signed-in devices and in `vault calendar status --app` ([ADR 0036](decisions/0036-reminders-in-a-google-calendar.md)).
 - **Push.** Once a day at or after 08:30 local time (catching up when the Mac wakes later, never twice a day), the worker sends one Web Push notification (padded to 1,024 bytes, signed with a P-256 VAPID key stored with mode 0600) to each signed-in phone that turned reminders on, saying only how many listed reminders are due within 7 days (overdue included), and nothing when 0 are due; tapping it opens Coming up. The Mac sends only over HTTPS to `.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com` and `.notify.windows.com`, and removes subscriptions on sign-out or 404/410. Document titles, IDs, dates and secrets are never in the payload, and endpoints, keys and hosts are never written to logs.
 
 Planned:
@@ -140,6 +144,7 @@ Planned:
 | App database (people, documents, pages, line boxes, fields, events, reminders, checkups, history entries, secret entry IDs, settings) | The Mac's disk, outside Drive | Sync tools corrupt live SQLite files |
 | Papers sent while the Mac is away | The phone's IndexedDB, until the Mac confirms them | A closed app or an ended session loses nothing |
 | Sign-in sessions, calendar links, push subscriptions | The app database; session ids and calendar tokens only as SHA-256 hashes | A copy of the database opens no session and no feed |
+| The Google calendar script's address and secret | A file beside the app config with mode 0600; the script keeps only the secret's hash | Together they allow changes to that one calendar |
 | Nightly database copy | `_system/backup/` | A restore point that Drive keeps safe |
 | Card numbers, CVV, PINs, passwords | `Secrets.kdbx`, written only by the app | Encrypted with a master password; opens in any KeePass app |
 | Real vault path and app config | The installed app's local config on the Mac | Never in this repository |
@@ -154,6 +159,7 @@ Planned:
 | Lost or stolen phone | Sign the device out from the Mac or another phone, which ends its session, calendar links and push, then remove it from Tailscale; secrets need the master password |
 | Lost or stolen Mac | Setup checks that FileVault disk encryption is on; the KeePass file needs the master password |
 | My Google account is broken into | Plain documents are readable (an accepted trade-off, ADR 0002); `Secrets.kdbx` is not. The README recommends 2-step verification on the Google account |
+| Someone finds the calendar script's address | Each request needs a 256-bit secret, and the script can only touch the calendar it made (ADR 0036) |
 | A misread document filed in the wrong place | Rules send doubtful files to `Needs a look` (ADR 0013); Undo; the misfiling rate is a tracked eval metric (0 silent misfiles per 100 on the test split) |
 | A search answers from someone else's document | An unknown person declines; an answer needs a located line and a row that fits the person and type; the soft place filter is a known gap (ADR 0020) |
 | A card number typed into the search box | Masked to its last four once complete, in the address and before any model sees it; the digits before it is complete are a known window (ADR 0020) |
