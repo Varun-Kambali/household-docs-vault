@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from household_vault.doctypes import AREA, DocType
+from household_vault.doctypes import AREA, DATE_FIELD, DocType
 from household_vault.search.answer import MIN_VECTOR, Answer, NoAnswer, compose, format_date
 from household_vault.search.dates import DateRange
 from household_vault.search.query import Query
@@ -36,7 +36,7 @@ def newest(store, keyword):
             printed=True,
             **f,
         ):
-            name = {DocType.lab_report: "date", DocType.utility_bill: "document_date"}[kind]
+            name = DATE_FIELD[kind]
             text = [*lines, f"Date: {format_date(day)}"] if dated and printed else list(lines)
             store.add_document(
                 row(
@@ -139,6 +139,40 @@ def test_a_water_bill_is_not_the_last_electricity_bill(newest):
     assert newest.ask(**BILL, words="electricity").document_id == "power"
     assert newest.ask(**BILL).document_id == "water"
     assert newest.ask(**BILL, words="gas") == NoAnswer("no_documents", [])
+
+
+def test_a_bill_that_prints_internet_banking_is_not_a_broadband_bill(newest):
+    act = ["ACT Fibernet", "Broadband plan 100 Mbps"]
+    newest.file("act", date(2026, 11, 2), kind=DocType.utility_bill, lines=act)
+    newest.file("isp", date(2026, 11, 1), kind=DocType.utility_bill, lines=["Internet charges"])
+    pay = ["Bangalore Electricity Supply Company", "Pay by internet banking or on the internet"]
+    newest.file("power", date(2026, 12, 5), kind=DocType.utility_bill, lines=pay)
+    assert [r.document_id for r in newest.rows(**BILL, words="broadband")] == ["act", "isp"]
+    assert newest.ask(**BILL, words="electricity").document_id == "power"
+
+
+def test_a_detail_of_the_only_paper_of_its_kind_needs_no_date(newest):
+    newest.file(
+        "pan",
+        date(2026, 1, 1),
+        kind=DocType.pan,
+        dated=False,
+        lines=["ABCPR1234F"],
+        number="ABCPR1234F",
+    )
+    got = newest.ask(types=[DocType.pan], field="number")
+    assert isinstance(got, Answer) and (got.document_id, got.note) == ("pan", None)
+    assert newest.ask(types=[DocType.pan]) is None  # the one paper there is stands below
+    newest.file(
+        "pan-2",
+        date(2026, 1, 1),
+        kind=DocType.pan,
+        dated=False,
+        lines=["ABCPR1234F"],
+        number="ABCPR1234F",
+    )
+    got = newest.ask(types=[DocType.pan], field="number")
+    assert isinstance(got, NoAnswer) and got.reason == "newest_unsure"
 
 
 def test_the_words_of_the_question_must_be_on_the_paper(newest):

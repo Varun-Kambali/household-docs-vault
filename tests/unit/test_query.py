@@ -1021,6 +1021,12 @@ def test_a_query_with_no_prompt_leaves_the_status_open(household):
         "newest lab report",
         "when did I last see the dentist",
         "last time Suresh had a blood test",
+        "Does my last electricity bill show the units?",
+        "what does the last prescription say",
+        "What do Suresh's last reports say",
+        "do you have the last lab report",
+        "can I see Kavita's last prescription",
+        "will you show me our last blood test",
     ],
 )
 def test_last_asks_for_the_newest(household, prompt):  # scenario 26
@@ -1043,6 +1049,10 @@ def test_last_asks_for_the_newest(household, prompt):  # scenario 26
         "last monday's prescription",
         "how long does the AC warranty last",
         "how long will the passport last for",
+        "Will my health insurance last another year?",
+        "Does my health insurance last beyond March?",
+        "can the inverter battery warranty last till 2028",
+        "do our passports last",
         "second last payslip",
         "last working day on the relieving letter",
         "electricity bill",
@@ -1145,6 +1155,26 @@ def test_the_kind_of_utility_bill_stays_with_the_newest(household):
         reading(types=[DocType.lab_report], words="blood test"), household, TODAY, "last blood test"
     )
     assert q.words == ""
+
+
+@pytest.mark.parametrize(
+    ("prompt", "copied", "words"),
+    [
+        ("latest internet bill", "internet", "broadband"),
+        ("last broadband bill", "", "broadband"),
+        ("last fibre bill", "fibre bill", "broadband"),
+        ("last LPG bill", "LPG", "gas"),
+        ("last BESCOM bill", "BESCOM", "bescom"),
+        ("last BESCOM bill", "", "bescom"),
+        ("last BESCOM electricity bill", "BESCOM electricity", "bescom"),
+        ("last Kaveri electricity bill", "Kaveri electricity", "Kaveri electricity"),
+    ],
+)
+def test_a_utility_bill_is_looked_for_by_its_kind_or_by_who_sends_it(
+    household, prompt, copied, words
+):
+    q = resolve(reading(types=[DocType.utility_bill], words=copied), household, TODAY, prompt)
+    assert (q.newest, q.words) == (True, words)
 
 
 # The next four are what the local model answers for these prompts (checked 2026-12-22).

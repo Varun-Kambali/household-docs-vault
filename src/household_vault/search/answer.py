@@ -489,7 +489,7 @@ def _from_field(
 
 def _from_the_newest(
     query: Query, rows: Sequence[Row], store: Store, today: date
-) -> Answer | NoAnswer:
+) -> Answer | NoAnswer | None:
     """The answer from the first of `Searcher.newest`'s rows: the field asked for, or the paper's
     own date. A paper with no date of its own is never the last one. When the date that makes it
     the newest is on no line of it (a misread one, or none), it is offered first and not called
@@ -497,6 +497,9 @@ def _from_the_newest(
     closest = [r.rel_path for r in rows[:3]]
     top = rows[0]
     own = DATE_FIELD[top.doc_type]
+    if len(rows) == 1 and (own is None or (top.date is None and query.field)):
+        # the only one there is ("number on my latest PAN card"): no date has to pick it
+        return _from_field(top, query.field, store, today, closest, False) if query.field else None
     if top.date is None or own is None:
         return NoAnswer("newest_unsure", closest)
     asked = query.field or own

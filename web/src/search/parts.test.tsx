@@ -17,7 +17,7 @@ describe('reasonSentence', () => {
     expect(reasonSentence('not_on_page', [])).toMatch(/will not guess/)
     expect(reasonSentence('no_documents', [])).toBe('No file matches that.')
     expect(reasonSentence('newest_unsure', [])).toBe(
-      'I could not read the date on the page of the likeliest one. It is first below.',
+      'The likeliest one is first below, but I could not read a date on it.',
     )
   })
 })

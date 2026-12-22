@@ -28,6 +28,7 @@ from household_vault.search.vocab import (
     PLACE_FIELDS,
     TYPE_LABELS,
     UTILITY_KINDS,
+    UTILITY_SENDERS,
 )
 
 _THING_FIELDS = ("product", "brand", "model", "seller", "insurer")  # held words of the vault
@@ -370,7 +371,8 @@ class Searcher:
         if query.words.strip():
             for h in self._word_hits(query.words, set(found)):
                 hits.setdefault(h.document_id, []).append(h)
-            if not hits and query.words.lower() not in UTILITY_KINDS:
+            by_name = query.words.lower() in UTILITY_KINDS.keys() | UTILITY_SENDERS
+            if not hits and not by_name:
                 for v in self.vectors.search(query.words, limit=POOL, only=set(found)):
                     if v.score >= min_vector:
                         near[v.document_id] = max(near.get(v.document_id, 0.0), v.score)
@@ -389,10 +391,24 @@ class Searcher:
 
     def _word_hits(self, words: str, only: set[str]) -> _Hits:
         """The lines and fields that hold every word. A kind of utility bill also matches by the
-        other names it goes by ("electricity" on a BESCOM bill)."""
-        said = UTILITY_KINDS.get(words.lower())
-        if said is None:
+        other names it goes by ("electricity" on a BESCOM bill), and a bill is of the kind it
+        names first: "pay by internet banking" at its foot does not make it a broadband bill."""
+        kind = words.lower()
+        if kind not in UTILITY_KINDS:
             return self.keyword.search(words, limit=100_000, prefix_last=False, only=only)
-        return self.keyword.search(
-            " ".join(said), limit=100_000, prefix_last=False, only=only, any_word=True
-        )
+        hits: dict[str, _Hits] = {}
+        first: dict[str, dict[str, tuple[int, int]]] = {}
+        for k, printed in UTILITY_KINDS.items():
+            hits[k] = self.keyword.search(
+                " ".join(printed), limit=100_000, prefix_last=False, only=only, any_word=True
+            )
+            for h in hits[k]:
+                # a field (who sends it) says more than any line of the page
+                at = (-1, -1) if h.page is None or h.idx is None else (h.page, h.idx)
+                seen = first.setdefault(h.document_id, {})
+                seen[k] = min(at, seen.get(k, at))
+        return [
+            h
+            for h in hits[kind]
+            if first[h.document_id][kind] == min(first[h.document_id].values())
+        ]
