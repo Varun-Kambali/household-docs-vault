@@ -617,6 +617,7 @@ Two testers used the app on both phones, one of them told only why it exists, an
 
 - **The reminders line is never silently missing on a phone.** I looked for the Turn on button in a browser tab and it was not there, with no reason given. The line now says how to install the app on Android and on an iPhone.
 - **Working, blocked and on are three different sentences.** My phone put its Allow in the notification panel, so I saw a button that did nothing. The waiting line now says where Allow may be, and the blocked line says which settings to open.
+- **Brave gets its own sentence.** I had installed Arca from Brave without noticing, and Chrome's settings do nothing for that copy. Arca now names Brave and says to install it from Chrome.
 - **Arca waits a minute for the first registration, not 10 seconds.** On a fresh Chrome the phone's push service took between 6 and 31 seconds to answer.
 
 ## Tried and rejected

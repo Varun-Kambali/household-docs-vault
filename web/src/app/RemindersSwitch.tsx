@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../api/client.ts'
-import { isAndroid, isIOS } from '../common/platform.ts'
+import { isAndroid, isBraveOnAndroid, isIOS } from '../common/platform.ts'
 import { isMacHost } from './macHost.ts'
 import {
   PUSH_SUBSCRIBE_TIMEOUT_MS,
@@ -16,6 +16,9 @@ import {
   urlBase64ToBytes,
   withinTime,
 } from './pushSync.ts'
+
+const INSTALL_FROM_CHROME =
+  'Remove this icon, open Arca in Chrome, tap the menu, then Add to Home screen, then Install.'
 
 type Phase = 'loading' | 'off' | 'on' | 'denied' | 'failed' | 'off-failed'
 
@@ -167,10 +170,16 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
       )}
       {phase === 'denied' && (
         <output ref={deniedNoteRef} tabIndex={-1} className="reminders-switch-note">
-          Reminders are blocked for Arca in this phone's settings.
-          {isAndroid() &&
-            ' To allow them, open Arca in Chrome, tap the menu, then Site controls, Permissions, Notifications.'}
-          {isIOS() && ' To allow them, open Settings, then Notifications, then Arca.'}
+          {isBraveOnAndroid() ? (
+            `Reminders are blocked for Arca in Brave. ${INSTALL_FROM_CHROME}`
+          ) : (
+            <>
+              Reminders are blocked for Arca in this phone's settings.
+              {isAndroid() &&
+                ' To allow them, open Arca in Chrome, tap the menu, then Site controls, Permissions, Notifications.'}
+              {isIOS() && ' To allow them, open Settings, then Notifications, then Arca.'}
+            </>
+          )}
         </output>
       )}
       {(phase === 'off' || phase === 'failed') && (
@@ -195,7 +204,9 @@ export function RemindersSwitch({ host = window.location.hostname }: { host?: st
             </output>
           ) : (
             <p className="region-error reminders-switch-error" role="alert">
-              Could not turn on reminders. Try again.
+              {isBraveOnAndroid()
+                ? `Could not turn on reminders in Brave. ${INSTALL_FROM_CHROME}`
+                : 'Could not turn on reminders. Try again.'}
             </p>
           )}
         </>

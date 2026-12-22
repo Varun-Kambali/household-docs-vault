@@ -624,6 +624,39 @@ describe('RemindersSwitch', () => {
     }
   })
 
+  test('in Brave on Android, a blocked or failed switch says to install from Chrome', async () => {
+    const restore = stubPlatform({
+      userAgentData: { platform: 'Android' },
+      userAgent: 'Mozilla/5.0 (Linux; Android 16)',
+    })
+    Object.defineProperty(navigator, 'brave', { configurable: true, value: {} })
+    const clean = (cleanup: () => void) => () => {
+      cleanup()
+      restore()
+      delete (navigator as unknown as Record<string, unknown>).brave
+    }
+    const chrome =
+      'Remove this icon, open Arca in Chrome, tap the menu, then Add to Home screen, then Install.'
+
+    const blocked = setupEnv({ permission: 'denied' })
+    envCleanup = clean(blocked.cleanup)
+    const { unmount } = render(<RemindersSwitch host={PHONE} />)
+    expect(screen.getByRole('status')).toHaveTextContent(
+      `Reminders are blocked for Arca in Brave. ${chrome}`,
+    )
+    unmount()
+    blocked.cleanup()
+
+    const failed = setupEnv({ permission: 'default', subscribeError: new Error('push failed') })
+    envCleanup = clean(failed.cleanup)
+    stubApi((call) => (call.path === '/v1/push/key' ? { body: { key: VAPID_KEY } } : undefined))
+    render(<RemindersSwitch host={PHONE} />)
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Turn on reminders' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      `Could not turn on reminders in Brave. ${chrome}`,
+    )
+  })
+
   test('Turn on when requestPermission answers denied shows blocked sentence without subscribing', async () => {
     const env = setupEnv({ permission: 'default', requestResult: 'denied' })
     envCleanup = env.cleanup
