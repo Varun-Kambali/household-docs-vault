@@ -1,6 +1,6 @@
 // The Inbox Activity timeline: newest day first, each day a point on a vertical line that opens
 // into one row per paper. Earlier steps on the same paper collapse under the row's sentence.
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import { api } from '../api/client.ts'
 import type { ActivityDayOut, ActivityOut } from '../api/types.ts'
@@ -34,14 +34,22 @@ export function Activity({
   const today = useToday()
   const { days, error, hasMore, openDays, dayEntries, toggleDay, more } = useActivity(version)
   const [refusal, setRefusal] = useState<string | null>(null)
+  const [pending, setPending] = useState<ReadonlySet<number>>(() => new Set())
+  const inFlight = useRef(new Set<number>())
 
-  async function post(path: string): Promise<void> {
+  async function post(itemId: number, path: string): Promise<void> {
+    if (inFlight.current.has(itemId)) return
+    inFlight.current.add(itemId)
+    setPending(new Set(inFlight.current))
     setRefusal(null)
     try {
       await api(path, { method: 'POST' })
       onChanged()
     } catch (reason) {
       setRefusal((reason as Error).message)
+    } finally {
+      inFlight.current.delete(itemId)
+      setPending(new Set(inFlight.current))
     }
   }
 
@@ -77,6 +85,7 @@ export function Activity({
               open={openDays.has(day.day)}
               data={dayEntries.get(day.day)}
               onToggle={() => toggleDay(day.day)}
+              pending={pending}
               post={post}
               onShow={onShow}
             />
@@ -100,6 +109,7 @@ function DaySection({
   open,
   data,
   onToggle,
+  pending,
   post,
   onShow,
 }: {
@@ -108,7 +118,8 @@ function DaySection({
   open: boolean
   data: DayEntries | undefined
   onToggle: () => void
-  post: (path: string) => Promise<void>
+  pending: ReadonlySet<number>
+  post: (itemId: number, path: string) => Promise<void>
   onShow: (itemId: number) => void
 }) {
   const label = formatTimelineDay(day.day, today)
@@ -170,7 +181,13 @@ function DaySection({
           >
             <ul className="activity-papers" aria-label={`Papers on ${label}`}>
               {groupPapers(entries ?? []).map((group) => (
-                <PaperRow key={group.key} group={group} post={post} onShow={onShow} />
+                <PaperRow
+                  key={group.key}
+                  group={group}
+                  pending={pending}
+                  post={post}
+                  onShow={onShow}
+                />
               ))}
             </ul>
           </Region>
@@ -208,11 +225,13 @@ function groupPapers(entries: ActivityOut[]): PaperGroup[] {
 
 function PaperRow({
   group,
+  pending,
   post,
   onShow,
 }: {
   group: PaperGroup
-  post: (path: string) => Promise<void>
+  pending: ReadonlySet<number>
+  post: (itemId: number, path: string) => Promise<void>
   onShow: (itemId: number) => void
 }) {
   const [stepsOpen, setStepsOpen] = useState(false)
@@ -222,6 +241,7 @@ function PaperRow({
   const open = actions.includes('open') && itemId !== null
   const doc = documentId ?? null
   const status = stepStatus(last.step)
+  const busy = itemId !== null && pending.has(itemId)
 
   return (
     <li className="activity-paper">
@@ -293,11 +313,14 @@ function PaperRow({
           <button
             type="button"
             className="b s"
-            onClick={() =>
+            aria-disabled={busy ? 'true' : undefined}
+            onClick={() => {
+              if (busy) return
               void post(
+                itemId,
                 doc !== null ? `/v1/documents/${doc}/undo` : `/v1/needs-a-look/${itemId}/undo`,
               )
-            }
+            }}
           >
             Undo
           </button>
@@ -306,7 +329,11 @@ function PaperRow({
           <button
             type="button"
             className="b s"
-            onClick={() => void post(`/v1/items/${itemId}/retry`)}
+            aria-disabled={busy ? 'true' : undefined}
+            onClick={() => {
+              if (busy) return
+              void post(itemId, `/v1/items/${itemId}/retry`)
+            }}
           >
             Retry
           </button>

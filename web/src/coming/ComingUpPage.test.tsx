@@ -935,4 +935,74 @@ describe('the reminder times', () => {
     expect(sheet).not.toBeNull()
     expect(within(sheet).queryByRole('button')).toBeNull()
   })
+
+  test('closing the sheet when its reminder leaves keeps it closed if the reminder returns', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query.includes('max-width'),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      })),
+    )
+    const comingUpMod = await import('./useComingUp.ts')
+    let current = {
+      read: { list: { reminders: [DEC], count_due_now: 1, handled_documents: [] }, horizon: 60 },
+      error: null as string | null,
+      reload: () => undefined,
+      version: 0,
+    }
+    const spy = vi.spyOn(comingUpMod, 'useComingUp').mockImplementation(() => current)
+    stubApi((call) => (call.path === '/v1/people' ? { body: PEOPLE } : undefined))
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const { rerender } = render(<ComingUpPage onChanged={() => undefined} />)
+      const more = await screen.findByRole('button', { name: 'Actions: Renew passport' })
+      await user.click(more)
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+      // Reminder leaves the list.
+      current = {
+        ...current,
+        read: { list: { reminders: [], count_due_now: 0, handled_documents: [] }, horizon: 60 },
+        version: 1,
+      }
+      rerender(<ComingUpPage onChanged={() => undefined} />)
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+      // Reminder comes back later: sheet must stay closed.
+      current = {
+        ...current,
+        read: { list: { reminders: [DEC], count_due_now: 1, handled_documents: [] }, horizon: 60 },
+        version: 2,
+      }
+      rerender(<ComingUpPage onChanged={() => undefined} />)
+      expect(await screen.findByRole('link', { name: 'Renew passport' })).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    } finally {
+      spy.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('updates grouping and status when local midnight passes while open', async () => {
+    // 29 Nov 2026 23:59 -> reminder due 29 Nov moves from due today to overdue at 30 Nov 00:00.
+    vi.setSystemTime(new Date(2026, 10, 29, 23, 59, 0))
+    const dueNov29 = reminder({
+      key: 'doc-mid:policy_renewal::2026-11-29',
+      document_id: 'doc-mid',
+      due: '2026-11-29',
+      title: 'Renew midnight policy',
+    })
+    show([dueNov29])
+    await screen.findByRole('link', { name: 'Renew midnight policy' })
+    expect(screen.queryByRole('heading', { name: 'Overdue' })).not.toBeInTheDocument()
+
+    await act(async () => {
+      vi.setSystemTime(new Date(2026, 10, 30, 0, 1, 0))
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(await screen.findByRole('heading', { name: 'Overdue' })).toBeInTheDocument()
+  })
 })

@@ -69,6 +69,30 @@ def test_v1_needs_a_session_through_serve(app):
     assert SIGN_IN == "Sign in to use Arca."
 
 
+def test_a_session_cookie_split_over_two_headers_still_signs_in(app):
+    """HTTP/2 lets a browser send its cookies in several headers."""
+    client = phone(app)
+    assert sign_in(client).status_code == 200
+    ((name, value),) = client.cookies.items()
+    client.cookies.clear()
+    r = client.get("/v1/activity", headers=[("cookie", f"{name}={value}"), ("cookie", "other=1")])
+    assert r.status_code == 200
+
+
+def test_a_sign_in_cut_off_by_a_new_password_is_refused_not_an_error(app, state, monkeypatch):
+    create = state.sessions.create
+
+    def create_then_all_end(*args):
+        made = create(*args)
+        state.sessions.end_all()
+        return made
+
+    monkeypatch.setattr(state.sessions, "create", create_then_all_end)
+    r = sign_in(phone(app))
+    assert r.status_code == 401 and r.json() == {"detail": SIGN_IN}
+    assert "set-cookie" not in r.headers
+
+
 def test_mac_requests_need_no_session(app):
     assert mac(app).get("/v1/activity").status_code == 200
 

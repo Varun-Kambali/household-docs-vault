@@ -2,7 +2,7 @@
 // used, and a way to rename it or sign it out. This device is marked. The Mac needs no sign-in,
 // so it never has a Sign out. Signing out another device asks first, because that phone then
 // needs the password again; signing out this one is what the person just pressed.
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
 import type {
@@ -16,6 +16,7 @@ import { formatDate } from '../common/format.ts'
 import { isAndroid, isApple } from '../common/platform.ts'
 import { formatClock, formatWhen } from '../inbox/steps.ts'
 import { Icon, type IconName } from './icons.tsx'
+import { useReadAgainWhenBack } from './reach.ts'
 import { Region } from './Region.tsx'
 import { useSession } from './useSession.ts'
 
@@ -95,6 +96,9 @@ export function Devices() {
   const [stillIn, setStillIn] = useState<string | null>(null)
   const [making, setMaking] = useState<'feed' | 'alarm-test' | null>(null)
   const [cancelling, setCancelling] = useState<string | null>(null)
+  const [signingOut, setSigningOut] = useState<string | null>(null)
+  const signingOutRef = useRef(false)
+  const [loadRound, setLoadRound] = useState(0)
   const [created, setCreated] = useState<CreatedLink | null>(null)
   const [copyError, setCopyError] = useState<string | null>(null)
   const [statusNote, setStatusNote] = useState('')
@@ -113,28 +117,42 @@ export function Devices() {
   const earlierHeadingRef = useRef<HTMLHeadingElement>(null)
   const devicesHeadingRef = useRef<HTMLHeadingElement>(null)
 
+  const reload = useCallback(() => {
+    setProblem(null)
+    setLoadRound((n) => n + 1)
+  }, [])
+  useReadAgainWhenBack(phase.name === 'error' ? phase.text : null, reload)
+
   useEffect(() => {
     const controller = new AbortController()
+    let failed = false
     const devicesReq = api<DeviceOut[]>('/v1/devices', { signal: controller.signal })
     const earlierReq = api<EarlierLinkOut[]>('/v1/calendar-links/earlier', {
       signal: controller.signal,
     }).catch((error: unknown) => {
-      if (!isAbort(error)) setProblem((error as Error).message)
+      if (!isAbort(error) && !failed) setProblem((error as Error).message)
       return null
     })
     devicesReq
       .then(async (list) => {
         const oldLinks = await earlierReq
-        if (oldLinks !== null) setEarlier(oldLinks)
+        if (oldLinks !== null) {
+          setEarlier(oldLinks)
+          setProblem(null)
+        }
         setDevices(list)
         setPhase({ name: 'ready' })
       })
       .catch((error: unknown) => {
         if (isAbort(error)) return
+        failed = true
+        setProblem(null)
         setPhase({ name: 'error', text: (error as Error).message })
       })
     return () => controller.abort()
-  }, [])
+    // `loadRound` only asks for another read when the Mac is back.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [loadRound])
 
   // After a rename ends, the keyboard returns to that device's Rename button.
   useEffect(() => {
@@ -162,22 +180,30 @@ export function Devices() {
   }, [cancellingTarget, cancelFocus])
 
   async function endIt(device: DeviceOut): Promise<void> {
+    if (signingOutRef.current) return
+    signingOutRef.current = true
+    setSigningOut(device.id)
     setProblem(null)
     setStillIn(null)
-    if (device.this_device) {
-      try {
-        await signOut()
-      } catch (error) {
-        setStillIn(`Still signed in. ${(error as Error).message}`)
-      }
-      return
-    }
     try {
-      await api<void>(`/v1/devices/${encodeURIComponent(device.id)}`, { method: 'DELETE' })
-      setDevices((list) => list.filter((d) => d.id !== device.id))
-      setLeaving(null)
-    } catch (error) {
-      setProblem((error as Error).message)
+      if (device.this_device) {
+        try {
+          await signOut()
+        } catch (error) {
+          setStillIn(`Still signed in. ${(error as Error).message}`)
+        }
+        return
+      }
+      try {
+        await api<void>(`/v1/devices/${encodeURIComponent(device.id)}`, { method: 'DELETE' })
+        setDevices((list) => list.filter((d) => d.id !== device.id))
+        setLeaving(null)
+      } catch (error) {
+        setProblem((error as Error).message)
+      }
+    } finally {
+      signingOutRef.current = false
+      setSigningOut(null)
     }
   }
 
@@ -525,7 +551,9 @@ export function Devices() {
                           type="button"
                           className="button button-danger"
                           aria-label={`Sign out ${device.name}`}
+                          aria-disabled={signingOut !== null ? 'true' : undefined}
                           onClick={(event) => {
+                            if (signingOutRef.current) return
                             dialogOpener.current = event.currentTarget
                             if (device.this_device) void endIt(device)
                             else {
@@ -609,15 +637,21 @@ export function Devices() {
           </ul>
         </section>
       )}
-      {problem !== null && leaving === null && cancellingTarget === null && (
-        <p className="region-error" role="alert">
-          {problem}
-        </p>
-      )}
+      {phase.name !== 'error' &&
+        problem !== null &&
+        leaving === null &&
+        cancellingTarget === null && (
+          <p className="region-error" role="alert">
+            {problem}
+          </p>
+        )}
       <Dialog
         open={leaving !== null}
         title={leaving === null ? '' : `Sign out ${leaving.name}?`}
-        onClose={() => setLeaving(null)}
+        onClose={() => {
+          setProblem(null)
+          setLeaving(null)
+        }}
         opener={() => dialogOpener.current}
       >
         <p>That device needs the household password to get back in.</p>
@@ -630,7 +664,10 @@ export function Devices() {
           <button
             type="button"
             className="button button-primary"
-            onClick={() => leaving !== null && void endIt(leaving)}
+            aria-disabled={signingOut !== null ? 'true' : undefined}
+            onClick={() => {
+              if (leaving !== null && !signingOutRef.current) void endIt(leaving)
+            }}
           >
             Sign out
           </button>
@@ -638,7 +675,10 @@ export function Devices() {
             type="button"
             className="button"
             data-autofocus=""
-            onClick={() => setLeaving(null)}
+            onClick={() => {
+              setProblem(null)
+              setLeaving(null)
+            }}
           >
             Keep signed in
           </button>

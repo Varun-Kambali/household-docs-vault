@@ -89,16 +89,53 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise
 }
 
-function readAllFromDb(db: IDBDatabase): Promise<HeldPaper[]> {
-  return new Promise<HeldPaper[]>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly')
+function waitForTx(
+  tx: IDBTransaction,
+  setup?: (fail: (error: unknown) => void) => void,
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false
+    const fail = (error: unknown): void => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
+    const abortAndFail = (error: unknown): void => {
+      try {
+        tx.abort()
+      } catch {
+        // Ignore abort errors after synchronous request throw.
+      }
+      fail(error)
+    }
+    tx.oncomplete = () => {
+      if (settled) return
+      settled = true
+      resolve()
+    }
+    tx.onabort = () => fail(tx.error)
+    tx.onerror = () => fail(tx.error)
+    if (setup !== undefined) {
+      try {
+        setup(abortAndFail)
+      } catch (error) {
+        abortAndFail(error)
+      }
+    }
+  })
+}
+
+async function readAllFromDb(db: IDBDatabase): Promise<HeldPaper[]> {
+  const tx = db.transaction(STORE_NAME, 'readonly')
+  let rows: HeldPaper[] = []
+  await waitForTx(tx, (fail) => {
     const req = tx.objectStore(STORE_NAME).getAll()
     req.onsuccess = () => {
-      const rows = (req.result as HeldPaper[]).slice().sort((a, b) => a.addedAt - b.addedAt)
-      resolve(rows)
+      rows = (req.result as HeldPaper[]).slice().sort((a, b) => a.addedAt - b.addedAt)
     }
-    req.onerror = () => reject(req.error)
+    req.onerror = () => fail(req.error)
   })
+  return rows
 }
 
 async function refreshSnapshot(): Promise<HeldPaper[]> {
@@ -138,32 +175,16 @@ export async function holdPaper(input: HoldInput): Promise<'ok' | 'no-space'> {
     lastError: null,
   }
 
-  const outcome = await new Promise<'ok' | 'no-space'>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite')
-    let settled = false
-    const fail = (err: unknown): void => {
-      if (settled) return
-      settled = true
-      if (isQuotaError(err)) resolve('no-space')
-      else reject(err)
-    }
-    tx.oncomplete = () => {
-      settled = true
-      resolve('ok')
-    }
-    tx.onabort = () => fail(tx.error)
-    tx.onerror = () => fail(tx.error)
-    try {
+  const tx = db.transaction(STORE_NAME, 'readwrite')
+  let outcome: 'ok' | 'no-space' = 'ok'
+  try {
+    await waitForTx(tx, () => {
       tx.objectStore(STORE_NAME).put(record)
-    } catch (error) {
-      try {
-        tx.abort()
-      } catch {
-        // Ignore abort errors after synchronous put throw.
-      }
-      fail(error)
-    }
-  })
+    })
+  } catch (error) {
+    if (isQuotaError(error)) outcome = 'no-space'
+    else throw error
+  }
 
   if (outcome === 'ok') {
     askPersistOnce()
@@ -178,10 +199,8 @@ export async function heldPapers(): Promise<HeldPaper[]> {
 
 export async function dropPaper(clientId: string): Promise<void> {
   const db = await openDb()
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite')
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
+  const tx = db.transaction(STORE_NAME, 'readwrite')
+  await waitForTx(tx, () => {
     tx.objectStore(STORE_NAME).delete(clientId)
   })
   await refreshSnapshot()
@@ -192,9 +211,9 @@ export async function noteAttempt(
   error: string | null,
 ): Promise<HeldPaper | undefined> {
   const db = await openDb()
+  const tx = db.transaction(STORE_NAME, 'readwrite')
   let updated: HeldPaper | undefined
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite')
+  await waitForTx(tx, (fail) => {
     const store = tx.objectStore(STORE_NAME)
     const getReq = store.get(clientId)
     getReq.onsuccess = () => {
@@ -205,11 +224,13 @@ export async function noteAttempt(
           attempts: existing.attempts + 1,
           lastError: error,
         }
-        store.put(updated)
+        try {
+          store.put(updated)
+        } catch (putError) {
+          fail(putError)
+        }
       }
     }
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
   })
   await refreshSnapshot()
   return updated

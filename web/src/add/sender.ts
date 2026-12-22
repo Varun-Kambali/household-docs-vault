@@ -184,10 +184,14 @@ export async function sendHeld(
           continue
         }
         if (normalized.status === 'sign-in') {
-          await noteAttempt(paper.clientId, 'Sign in to use Arca.')
           return { sent, stopped: 'sign-in' }
         }
-        const updated = await noteAttempt(paper.clientId, normalized.reason ?? 'Will try again.')
+        let updated: HeldPaper | undefined
+        try {
+          updated = await noteAttempt(paper.clientId, normalized.reason ?? 'Will try again.')
+        } catch {
+          return { sent, stopped: 'retry' }
+        }
         if (normalized.kind === 'server' && (updated?.attempts ?? 0) >= MOVE_ON_ATTEMPTS) {
           continue
         }

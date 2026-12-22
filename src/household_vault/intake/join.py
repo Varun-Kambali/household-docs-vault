@@ -88,7 +88,8 @@ def _copy_scan(data: bytes, pos: int, out: bytearray) -> int:
     """Copy compressed scan data from `pos` up to the next marker; return where it starts.
 
     Inside a scan a 0xFF data byte is always followed by 0x00, and restart markers belong to the
-    scan, so the first 0xFF followed by anything else starts the next segment.
+    scan, so the first 0xFF followed by anything else starts the next segment. Extra 0xFF bytes
+    may pad a marker, here as anywhere.
     """
     start = pos
     while True:
@@ -96,9 +97,11 @@ def _copy_scan(data: bytes, pos: int, out: bytearray) -> int:
         if i < 0 or i + 1 >= len(data):  # cut off mid scan: keep what there is
             out += data[start : len(data) if i < 0 else i]
             return len(data)
-        follower = data[i + 1]
-        if follower == 0x00 or 0xD0 <= follower <= 0xD7:
-            pos = i + 2
+        after = i + 1
+        while after < len(data) and data[after] == 0xFF:
+            after += 1
+        if after < len(data) and (data[after] == 0x00 or 0xD0 <= data[after] <= 0xD7):
+            pos = after + 1
             continue
         out += data[start:i]
         return i

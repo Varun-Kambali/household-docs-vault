@@ -29,3 +29,6 @@ The phone is for three things: look something up, add a paper, and see what is c
 - The sheet's iPhone path (backdrop click, and the lift above the keyboard) is the path real phones use today, and Chromium's native path is the one Playwright exercises. Both presets tap the backdrop (Chromium closes it natively, WebKit through the fallback); the real-phone checklist covers the back gesture and a soft keyboard, which no emulator draws.
 - When Safari 27.3 ships `closedby` and `interactive-widget`, the fallbacks stop being used with no code change.
 - The old drawer's styles, its scrim and its unused `--z-sheet` and `--z-sheet-scrim` tokens are gone. A sheet is a modal `<dialog>` in the top layer, so it needs no z-index.
+
+## Amended 2026-12-22
+Back shows on the screens below a tab, not on every view but Home. The top bar went away on the tab screens, and each of them is one tap away in the bottom bar, so a Back there had nothing to add. A document, a person, an area and the rest keep it.

@@ -15,6 +15,9 @@ export type Seen = { id: number; name: string }
 
 const ONLY_COPY =
   'This deletes the only copy of the file (Drive keeps it in its trash for 30 days). Discard it?'
+// A paper sent from the app waits on the Mac, not in Drive, until it is filed.
+const ONLY_COPY_HERE =
+  'This deletes the only copy of this paper, and it cannot be brought back. Discard it?'
 const TEXT_INPUTS = ['radio', 'checkbox', 'button', 'submit', 'file']
 
 function isTextEntry(target: EventTarget | null): boolean {
@@ -223,7 +226,7 @@ export function Question({
         {confirming ? (
           <fieldset className="confirm">
             <legend className="visually-hidden">Confirm</legend>
-            <p>{ONLY_COPY}</p>
+            <p>{item.file === null ? ONLY_COPY_HERE : ONLY_COPY}</p>
             <div className="actions">
               <button
                 type="button"

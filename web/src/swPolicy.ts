@@ -75,18 +75,55 @@ export function notificationOptions(body: string): {
   return { body, tag: 'arca-digest', icon: '/icons/icon-192.png' }
 }
 
+export const OPEN_COMING_UP = 'open-coming-up'
+const ACK_TIMEOUT_MS = 1000
+
+export type PushClient = {
+  url: string
+  focus(): Promise<unknown>
+  navigate(url: string): Promise<unknown>
+  postMessage?(message: unknown, transfer?: Transferable[]): void
+}
+
 export type PushClients = {
-  matchAll(options: { type: 'window'; includeUncontrolled: boolean }): Promise<
-    readonly {
-      url: string
-      focus(): Promise<unknown>
-      navigate(url: string): Promise<unknown>
-    }[]
-  >
+  matchAll(options: {
+    type: 'window'
+    includeUncontrolled: boolean
+  }): Promise<readonly PushClient[]>
   openWindow(url: string): Promise<unknown>
 }
 
-export async function openComingUp(clients: PushClients, origin: string): Promise<void> {
+function askWindowToOpen(client: PushClient, timeoutMs: number): Promise<boolean> {
+  const postMessage = client.postMessage
+  if (typeof postMessage !== 'function' || typeof MessageChannel === 'undefined') {
+    return Promise.resolve(false)
+  }
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const channel = new MessageChannel()
+    const finish = (ok: boolean): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      channel.port1.onmessage = null
+      channel.port1.close()
+      resolve(ok)
+    }
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    channel.port1.onmessage = () => finish(true)
+    try {
+      postMessage.call(client, { type: OPEN_COMING_UP }, [channel.port2])
+    } catch {
+      finish(false)
+    }
+  })
+}
+
+export async function openComingUp(
+  clients: PushClients,
+  origin: string,
+  timeoutMs = ACK_TIMEOUT_MS,
+): Promise<void> {
   const target = new URL('/coming-up', origin).href
   const list = await clients.matchAll({ type: 'window', includeUncontrolled: true })
   const ours = list.find((client) => {
@@ -99,6 +136,7 @@ export async function openComingUp(clients: PushClients, origin: string): Promis
   if (ours !== undefined) {
     try {
       await ours.focus()
+      if (await askWindowToOpen(ours, timeoutMs)) return
       await ours.navigate(target)
       return
     } catch {

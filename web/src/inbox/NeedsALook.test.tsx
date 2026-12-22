@@ -263,6 +263,28 @@ describe('NeedsALook', () => {
     })
   })
 
+  test('discarding a paper sent from the app does not promise a copy in the Drive trash', async () => {
+    stubApi(() => OK)
+    const user = userEvent.setup()
+    show([
+      waitingItem({
+        file: null,
+        question: {
+          reason: 'damaged',
+          short: 'Cannot read this file',
+          text: 'Damaged.',
+          answer_kind: 'discard',
+          options: [{ value: 'discard', label: 'Discard' }],
+          field: null,
+        },
+      }),
+    ])
+    await user.click(screen.getByRole('radio', { name: 'Discard' }))
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(screen.getByText(/cannot be brought back/)).toBeInTheDocument()
+    expect(screen.queryByText(/Drive/)).not.toBeInTheDocument()
+  })
+
   test('keeping the file after the question to confirm sends nothing', async () => {
     const { calls } = stubApi(() => OK)
     const user = userEvent.setup()

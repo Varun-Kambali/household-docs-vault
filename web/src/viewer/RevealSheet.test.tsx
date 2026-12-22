@@ -475,4 +475,52 @@ describe('the card reveal sheet', () => {
       await Promise.resolve()
     })
   })
+
+  test('hiding while a reveal is in flight aborts it so nothing appears after returning, and a new request keeps busy until done', async () => {
+    const user = userEvent.setup()
+    let resolveFirst!: (reply: { body: typeof CARD_SECRET }) => void
+    let resolveSecond!: (reply: { body: typeof CARD_SECRET }) => void
+    const first = new Promise<{ body: typeof CARD_SECRET }>((r) => {
+      resolveFirst = r
+    })
+    const second = new Promise<{ body: typeof CARD_SECRET }>((r) => {
+      resolveSecond = r
+    })
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/documents/doc-card/secret') {
+        return calls.length === 1 ? first : second
+      }
+      return undefined
+    })
+
+    render(<Harness />)
+    await user.type(passwordField(), MASTER)
+    await user.click(screen.getByRole('button', { name: 'Show' }))
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.signal?.aborted).toBe(false)
+
+    // Hide the page, come back, then let the first answer arrive.
+    setVisibility('hidden')
+    setVisibility('visible')
+    await act(async () => {
+      resolveFirst({ body: CARD_SECRET })
+      await Promise.resolve()
+    })
+
+    expect(calls[0]?.signal?.aborted).toBe(true)
+    expect(screen.queryByText('4111 1111 1111 1111')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show' })).toBeEnabled()
+
+    // Start a second reveal; it works again and finishes cleanly.
+    await user.type(passwordField(), MASTER)
+    await user.click(screen.getByRole('button', { name: 'Show' }))
+    expect(calls).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Show' })).toBeDisabled()
+
+    await act(async () => {
+      resolveSecond({ body: CARD_SECRET })
+      await Promise.resolve()
+    })
+    expect(await screen.findByText('4111 1111 1111 1111')).toBeInTheDocument()
+  })
 })

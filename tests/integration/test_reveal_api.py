@@ -23,6 +23,8 @@ from tests.conftest import (
     HOUSEHOLD_PASSWORD,
     MASTER_PASSWORD,
     WRONG_PASSWORD_GUESS,
+    drop,
+    fileable,
     item_id,
     row,
 )
@@ -308,6 +310,57 @@ def test_unlock_and_reveal_share_one_master_password_throttle_per_login(app, sta
     assert int(blocked_unlock.headers["retry-after"]) >= 1
     mac_unlock = mac(app).post("/v1/secrets/unlock", json={"master_password": MASTER_PASSWORD})
     assert mac_unlock.status_code == 200
+
+
+def _add_card(client: TestClient, master_password: str):
+    return client.post(
+        "/v1/cards",
+        files={"front": ("card.jpg", b"\xff\xd8\xff" + b"0" * 64, "image/jpeg")},
+        data={"master_password": master_password},
+    )
+
+
+def test_adding_a_card_counts_master_password_tries_like_the_reveal(app, state):
+    doc_id = _file_card(state)
+    a = phone(app, "a@x")
+    for _ in range(3):
+        assert _add_card(a, WRONG_MASTER).status_code == 423
+    blocked = _add_card(a, MASTER_PASSWORD)
+    assert blocked.status_code == 429
+    assert blocked.json() == {"detail": TOO_MANY}
+    assert int(blocked.headers["retry-after"]) >= 1
+    assert state.gate.is_open() is False
+    # One bucket: the reveal on the same login waits too, and the Mac does not.
+    reveal = a.post(f"/v1/documents/{doc_id}/secret", json={"master_password": MASTER_PASSWORD})
+    assert reveal.status_code == 429
+    ok = mac(app).post(f"/v1/documents/{doc_id}/secret", json={"master_password": MASTER_PASSWORD})
+    assert ok.status_code == 200
+
+
+def test_saving_a_pdf_password_counts_master_password_tries(app, state):
+    doc_id = _file_card(state)
+    locked = fileable(DocType.health_policy, variant="locked")
+    drop(state.vault, "locked.pdf", locked.data)
+    state.worker.drain()
+    (item,) = state.store.items(["asked"])
+    a = phone(app, "a@x")
+
+    def save(password: str, master_password: str):
+        return a.post(
+            f"/v1/needs-a-look/{item.id}/unlock",
+            json={"password": password, "save": True, "master_password": master_password},
+        )
+
+    # A wrong PDF password never reaches the master password, so it is not a try.
+    for _ in range(4):
+        assert save("not-the-pdf-password", MASTER_PASSWORD).status_code == 409
+    for _ in range(3):
+        assert save(locked.doc.password, WRONG_MASTER).status_code == 409
+    blocked = save(locked.doc.password, MASTER_PASSWORD)
+    assert blocked.status_code == 429
+    assert blocked.json() == {"detail": TOO_MANY}
+    reveal = a.post(f"/v1/documents/{doc_id}/secret", json={"master_password": MASTER_PASSWORD})
+    assert reveal.status_code == 429
 
 
 def test_reveal_needs_a_session_through_serve_and_works_on_mac(app, state):

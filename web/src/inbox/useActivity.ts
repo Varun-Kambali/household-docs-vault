@@ -35,9 +35,12 @@ export function useActivity(version: number): ActivityState {
 
   const initializedRef = useRef(false)
   const loadedCountRef = useRef(0)
+  const versionRef = useRef(version)
   const cacheRef = useRef<Map<string, DayCacheEntry>>(new Map())
   const inflightRef = useRef<Map<string, AbortController>>(new Map())
   const daysRef = useRef<ActivityDayOut[] | null>(null)
+  const moreInFlightRef = useRef(false)
+  const moreControllerRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     loadedCountRef.current = days?.length ?? 0
@@ -45,14 +48,24 @@ export function useActivity(version: number): ActivityState {
   }, [days])
 
   useEffect(() => {
+    versionRef.current = version
     const controller = new AbortController()
     const inflight = inflightRef.current
     const prefix = `${version}:`
     const limit = Math.min(MAX_DAYS_LIMIT, Math.max(DAYS_PAGE, loadedCountRef.current))
     api<ActivityDaysOut>(`/v1/activity/days?limit=${limit}`, { signal: controller.signal })
       .then((res) => {
-        setDays(res.days)
-        setHasMore(res.more)
+        if (controller.signal.aborted || versionRef.current !== version) return
+        const prev = daysRef.current
+        const keepOlder = prev !== null && prev.length > MAX_DAYS_LIMIT && res.days.length > 0
+        if (keepOlder) {
+          const lastFresh = res.days[res.days.length - 1]!.day
+          const older = prev.filter((d) => d.day < lastFresh)
+          setDays([...res.days, ...older])
+        } else {
+          setDays(res.days)
+          setHasMore(res.more)
+        }
         setError(null)
         if (!initializedRef.current && res.days.length > 0) {
           initializedRef.current = true
@@ -60,10 +73,14 @@ export function useActivity(version: number): ActivityState {
         }
       })
       .catch((reason: unknown) => {
-        if (!isAbort(reason)) setError((reason as Error).message)
+        if (isAbort(reason) || controller.signal.aborted || versionRef.current !== version) return
+        setError((reason as Error).message)
       })
     return () => {
       controller.abort()
+      moreControllerRef.current?.abort()
+      moreControllerRef.current = null
+      moreInFlightRef.current = false
       for (const [key, dayController] of inflight.entries()) {
         if (!key.startsWith(prefix)) continue
         dayController.abort()
@@ -97,14 +114,19 @@ export function useActivity(version: number): ActivityState {
         signal: controller.signal,
       })
         .then((entries) => {
-          inflightRef.current.delete(key)
+          if (inflightRef.current.get(key) === controller) inflightRef.current.delete(key)
+          if (controller.signal.aborted || versionRef.current !== version) return
+          const current = cacheRef.current.get(day)
+          if (current !== undefined && current.version > version) return
           const done: DayCacheEntry = { version, entries, error: null, loading: false }
           cacheRef.current.set(day, done)
           setDayMap(new Map(cacheRef.current))
         })
         .catch((reason: unknown) => {
-          inflightRef.current.delete(key)
-          if (isAbort(reason)) return
+          if (inflightRef.current.get(key) === controller) inflightRef.current.delete(key)
+          if (isAbort(reason) || controller.signal.aborted || versionRef.current !== version) return
+          const current = cacheRef.current.get(day)
+          if (current !== undefined && current.version > version) return
           const failed: DayCacheEntry = {
             version,
             entries: null,
@@ -127,12 +149,19 @@ export function useActivity(version: number): ActivityState {
   }, [])
 
   const more = useCallback(() => {
+    if (moreInFlightRef.current) return
     const oldest = daysRef.current?.at(-1)?.day
     if (oldest === undefined) return
+    const requestVersion = versionRef.current
+    const controller = new AbortController()
+    moreControllerRef.current = controller
+    moreInFlightRef.current = true
     api<ActivityDaysOut>(
       `/v1/activity/days?before=${encodeURIComponent(oldest)}&limit=${DAYS_PAGE}`,
+      { signal: controller.signal },
     )
       .then((res) => {
+        if (controller.signal.aborted || versionRef.current !== requestVersion) return
         setDays((prev) => {
           if (prev === null) return res.days
           const seen = new Set(prev.map((d) => d.day))
@@ -141,7 +170,18 @@ export function useActivity(version: number): ActivityState {
         setHasMore(res.more)
         setError(null)
       })
-      .catch((reason: unknown) => setError((reason as Error).message))
+      .catch((reason: unknown) => {
+        if (isAbort(reason) || controller.signal.aborted || versionRef.current !== requestVersion) {
+          return
+        }
+        setError((reason as Error).message)
+      })
+      .finally(() => {
+        if (moreControllerRef.current === controller) {
+          moreControllerRef.current = null
+          moreInFlightRef.current = false
+        }
+      })
   }, [])
 
   return {

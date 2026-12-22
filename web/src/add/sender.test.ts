@@ -133,7 +133,10 @@ describe('sender', () => {
     })
 
     expect(await sendHeld()).toEqual({ sent: 0, stopped: 'sign-in' })
-    expect((await heldPapers()).map((p) => p.clientId)).toEqual(['c-1', 'c-2'])
+    const waiting = await heldPapers()
+    expect(waiting.map((p) => p.clientId)).toEqual(['c-1', 'c-2'])
+    expect(waiting[0]!.attempts).toBe(0)
+    expect(waiting[0]!.lastError).toBeNull()
 
     signedIn = true
     expect(await sendHeld()).toEqual({ sent: 2, stopped: 'done' })
@@ -445,5 +448,56 @@ describe('sender', () => {
     if (origLocks !== undefined) {
       vi.stubGlobal('navigator', { ...navigator, locks: origLocks })
     }
+  })
+
+  test('times out a stalled upload based on page size and returns a network retry outcome', async () => {
+    const bytes = new Uint8Array(100 * 1024)
+    await holdPaper({
+      clientId: 'c-timeout',
+      pages: [new File([bytes], 'big.jpg', { type: 'image/jpeg' })],
+      addedAt: 100,
+    })
+    const [paper] = await heldPapers()
+
+    const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('aborted', 'AbortError'))
+          })
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    vi.useFakeTimers()
+    try {
+      const outcomePromise = sendPaperOutcome(paper!)
+      // 60 s base + 2 s for 100 KB = 62 s.
+      await vi.advanceTimersByTimeAsync(61_999)
+      expect(fetchMock.mock.calls[0]![1]?.signal?.aborted).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await outcomePromise).toEqual({
+        status: 'retry',
+        kind: 'network',
+        reason: 'The Mac did not answer in time.',
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('noteAttempt failing stops the run as retry instead of rejecting', async () => {
+    const heldStore = await import('./heldStore.ts')
+    await holdPaper({ clientId: 'c-quota', pages: [photo('a.jpg')], addedAt: 100 })
+    const noteSpy = vi
+      .spyOn(heldStore, 'noteAttempt')
+      .mockRejectedValueOnce(new DOMException('Quota exceeded', 'QuotaExceededError'))
+
+    const result = await sendHeld(
+      async () => ({ status: 'retry', reason: 'Server busy.', kind: 'server' }),
+      async () => 'ok',
+    )
+    expect(result).toEqual({ sent: 0, stopped: 'retry' })
+    noteSpy.mockRestore()
   })
 })

@@ -23,3 +23,8 @@ The phone shell gives Add a permanent place on the bottom bar. Before this, uplo
 - A paper held while the Mac is away waits on the phone until the person opens the app again with the Mac reachable; it will not upload while the phone screen is locked.
 - Signing in again after a 401 in the same tab keeps both the unsent tray and any held papers, and resumes sending automatically.
 - Because the version-1 IndexedDB schema (`arca` / `held`) holds plain `{ name, type, bytes }` page objects (`ArrayBuffer` bytes, no `Blob`s), an app update that reloads the page reads and sends papers held by the previous build without migration on both Chromium and WebKit.
+
+## Amended 2026-12-22
+- **The check runs every 10 seconds** while the Mac is away, not 30. An exploratory test found 30 s too slow: the away line stayed up after the Mac was back. It is one small request, and only while the app is open.
+- **On the Mac, the photos go into place inside the transaction that saves the paper.** Before, the row was saved first and the photos were put in place just after. In that gap the worker could pick the paper up without its photos, and a stop would leave a row that answered the phone's next try as received. The phone would then drop the only copy. Now the row and the photos arrive together or not at all.
+- **An upload has a time limit:** 60 seconds plus one second for every 50 KB. A connection that stalls half way now ends as a retry, and does not hold the send lock until the app is closed. Sending again is safe, because the Mac knows the paper by its id.

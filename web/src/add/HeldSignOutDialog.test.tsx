@@ -406,4 +406,125 @@ describe('sign-out check', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await pending
   })
+
+  test('Discard drops only the snapshotted papers through discardHeldPaper and stays open if new papers arrived', async () => {
+    await holdPaper({ clientId: 'c-old', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
+    const discardSpy = vi.spyOn(sender, 'discardHeldPaper')
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/session' && call.method === 'GET') {
+        return { body: { kind: 'tailnet', device: PHONE } }
+      }
+      if (call.path === '/v1/session' && call.method === 'DELETE') {
+        return { status: 204 }
+      }
+      return undefined
+    })
+
+    const user = userEvent.setup()
+    render(<Host />)
+
+    let pending!: Promise<void>
+    act(() => {
+      pending = signOut()
+    })
+
+    const dialog = await screen.findByRole('dialog', { name: '1 paper waiting on this phone' })
+    // Another paper arrives while the dialog is open.
+    await act(async () => {
+      await holdPaper({ clientId: 'c-new', pages: [blob('b')], names: ['b.jpg'], addedAt: 200 })
+    })
+
+    await user.click(within(dialog).getByRole('button', { name: 'Discard' }))
+    expect(discardSpy).toHaveBeenCalledWith('c-old')
+    expect(discardSpy).not.toHaveBeenCalledWith('c-new')
+    expect(await heldPapers()).toMatchObject([{ clientId: 'c-new' }])
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/v1/session')).toBe(false)
+    expect(
+      await screen.findByRole('dialog', { name: '1 paper waiting on this phone' }),
+    ).toBeInTheDocument()
+
+    // Discarding again now drops c-new and signs out.
+    await user.click(within(dialog).getByRole('button', { name: 'Discard' }))
+    await pending
+    expect(discardSpy).toHaveBeenCalledWith('c-new')
+    expect(await heldPapers()).toEqual([])
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/v1/session')).toBe(true)
+  })
+
+  test('Discard after a failed Send first drops only the remaining papers', async () => {
+    await holdPaper({ clientId: 'c-1', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
+    await holdPaper({ clientId: 'c-2', pages: [blob('b')], names: ['b.jpg'], addedAt: 200 })
+    const discardSpy = vi.spyOn(sender, 'discardHeldPaper')
+    const sendSpy = vi.spyOn(sender, 'sendHeld').mockImplementationOnce(async () => {
+      await heldStore.dropPaper('c-1')
+      return { sent: 1, stopped: 'retry' }
+    })
+
+    stubApi((call) => {
+      if (call.path === '/v1/session' && call.method === 'GET') {
+        return { body: { kind: 'tailnet', device: PHONE } }
+      }
+      if (call.path === '/v1/session' && call.method === 'DELETE') {
+        return { status: 204 }
+      }
+      return undefined
+    })
+
+    const user = userEvent.setup()
+    render(<Host />)
+
+    let pending!: Promise<void>
+    act(() => {
+      pending = signOut()
+    })
+
+    const dialog = await screen.findByRole('dialog', { name: '2 papers waiting on this phone' })
+    await user.click(within(dialog).getByRole('button', { name: 'Send first' }))
+    expect(
+      await screen.findByRole('dialog', { name: '1 paper waiting on this phone' }),
+    ).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Discard' }))
+    await pending
+    expect(discardSpy).toHaveBeenCalledTimes(1)
+    expect(discardSpy).toHaveBeenCalledWith('c-2')
+    sendSpy.mockRestore()
+  })
+
+  test('a second sign-out check while the dialog is open answers false without replacing the first', async () => {
+    await holdPaper({ clientId: 'c-open', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/session' && call.method === 'GET') {
+        return { body: { kind: 'tailnet', device: PHONE } }
+      }
+      if (call.path === '/v1/session' && call.method === 'DELETE') {
+        return { status: 204 }
+      }
+      return undefined
+    })
+
+    const user = userEvent.setup()
+    render(<Host />)
+
+    let firstDone = false
+    let first!: Promise<void>
+    act(() => {
+      first = signOut().then(() => {
+        firstDone = true
+      })
+    })
+    const dialog = await screen.findByRole('dialog', { name: '1 paper waiting on this phone' })
+
+    // Second sign-out call returns without triggering DELETE or replacing the first dialog promise.
+    await act(async () => {
+      await signOut()
+    })
+    expect(firstDone).toBe(false)
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await first
+    expect(firstDone).toBe(true)
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+  })
 })

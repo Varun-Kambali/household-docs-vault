@@ -262,6 +262,13 @@ def test_without_metadata_keeps_the_adobe_segment_a_cmyk_photo_needs() -> None:
     assert Image.open(io.BytesIO(clean)).tobytes() == Image.open(io.BytesIO(photo)).tobytes()
 
 
+def test_without_metadata_keeps_a_padded_restart_marker_inside_the_scan() -> None:
+    """The JPEG standard lets a marker be padded with extra 0xFF bytes, also inside a scan."""
+    header = b"\xff\xd8\xff\xda\x00\x02"
+    scan = b"\x11\x22\xff\xff\xd0\x33\x44\xff\x00\x55"
+    assert without_metadata(header + scan + b"\xff\xd9") == header + scan + b"\xff\xd9"
+
+
 def test_without_metadata_closes_a_photo_cut_off_mid_scan() -> None:
     photo = _photo_with_location()
     first_end = photo.index(b"\xff\xd9") + 2

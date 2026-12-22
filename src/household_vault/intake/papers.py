@@ -252,8 +252,7 @@ class PaperIntake:
                     return existing
                 raise
 
-            committed_item_id: int | None = None
-            staged = False
+            saved = False
             try:
                 sha = document_key([data for _, data in typed])
                 original_name = _safe_name(pages[0][0], typed[0][0])
@@ -268,9 +267,11 @@ class PaperIntake:
                         " values (?, ?, ?, ?, ?, ?)",
                         (name, item.id, device_id, name, len(typed), _utc_iso(now)),
                     )
-                committed_item_id = item.id
-                self.staging.commit(name)
-                staged = True
+                    # Last, inside the transaction: the worker cannot claim the job before the
+                    # pages are in place, and a stop here leaves no row that would answer the
+                    # phone's resend as received. A folder without a row is swept at the start.
+                    self.staging.commit(name)
+                saved = True
                 stored = self.store.item(item.id)
                 return PaperReceipt(
                     client_id=client_id,
@@ -286,20 +287,11 @@ class PaperIntake:
                     return existing
                 raise
             except BaseException:
-                # Once the folder is committed the paper is in: its row and folder stay, and a
-                # resend finds the row. Only a failure before that point is undone.
-                if staged:
-                    raise
-                self.staging.remove(f"{name}.partial")
-                if committed_item_id is not None:
-                    with self.store.transaction():
-                        self.store.conn.execute("delete from uploads where client_id = ?", (name,))
-                        self.store.conn.execute(
-                            "delete from jobs where item_id = ?", (committed_item_id,)
-                        )
-                        self.store.conn.execute(
-                            "delete from items where id = ?", (committed_item_id,)
-                        )
+                # Once the transaction is in, the paper is: its row and folder stay, and a resend
+                # finds the row. Before that the rows are rolled back, so the pages go too.
+                if not saved:
+                    self.staging.remove(f"{name}.partial")
+                    self.staging.remove(name)
                 raise
 
     def _build_statuses(self, rows: list[sqlite3.Row]) -> list[PaperStatus]:

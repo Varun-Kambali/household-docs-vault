@@ -39,6 +39,8 @@ describe('steps', () => {
     expect(formatTimelineDay('2026-12-09', '2026-12-09')).toBe('Today')
     expect(formatTimelineDay('2026-12-08', '2026-12-09')).toBe('Yesterday')
     expect(formatTimelineDay('2026-12-07', '2026-12-09')).toBe('Mon, 7 Dec')
+    // Another year is named, or a day from last December reads as this one.
+    expect(formatTimelineDay('2025-12-07', '2026-12-09')).toBe('Sun, 7 Dec 2025')
     expect(formatTimelineDay('bad', '2026-12-09')).toBe('bad')
   })
 

@@ -1101,6 +1101,7 @@ describe('held papers, reach and sign-in', () => {
   test('a session ending mid-send loses nothing and resumes after sign-in', async () => {
     let signedIn = false
     const postedIds: string[] = []
+    const acceptedIds: string[] = []
     vi.stubGlobal(
       'fetch',
       vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -1141,6 +1142,7 @@ describe('held papers, reach and sign-in', () => {
               }),
             )
           }
+          acceptedIds.push(cid)
           return Promise.resolve(
             new Response(
               JSON.stringify({
@@ -1212,7 +1214,11 @@ describe('held papers, reach and sign-in', () => {
     // After sign-in, shell returns to /add and resumes sending with the exact same client_id.
     expect(await screen.findByRole('heading', { level: 1, name: 'Add' })).toBeInTheDocument()
     await vi.waitFor(async () => expect(await heldPapers()).toEqual([]))
-    expect(postedIds).toEqual([held[0]!.clientId, held[0]!.clientId])
+    // A send already waiting its turn may try the paper once more before sign-in and be refused too,
+    // so the count of refused tries is not fixed. The id is, and the Mac takes the paper once.
+    expect(postedIds.length).toBeGreaterThan(acceptedIds.length)
+    expect(new Set(postedIds)).toEqual(new Set([held[0]!.clientId]))
+    expect(acceptedIds).toEqual([held[0]!.clientId])
     expect(await screen.findByText('photo.jpg')).toBeInTheDocument()
   })
 
@@ -1582,5 +1588,80 @@ describe('held papers, reach and sign-in', () => {
       }
       vi.unstubAllGlobals()
     }
+  })
+
+  test('reads the Coming up count again when the Mac comes back', async () => {
+    vi.stubGlobal('location', new URL('http://phone.localhost:4173/'))
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      })),
+    )
+    let macUp = false
+    let comingReads = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const path = new URL(String(input), 'http://localhost').pathname
+        if (path === '/healthz') {
+          return macUp
+            ? Promise.resolve(
+                new Response(JSON.stringify({ status: 'ok' }), {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' },
+                }),
+              )
+            : Promise.reject(new TypeError('offline'))
+        }
+        if (path === '/v1/coming-up') {
+          comingReads += 1
+          return Promise.resolve(
+            new Response(JSON.stringify({ reminders: [], count_due_now: macUp ? 4 : 0 }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (path === '/v1/search/list') {
+          return Promise.resolve(
+            new Response(JSON.stringify(listOut({ rows: [] })), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        if (path === '/v1/secrets/status') {
+          return Promise.resolve(
+            new Response(JSON.stringify({ exists: true, unlocked: false }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          )
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }),
+    )
+
+    open('/')
+    render(<App />)
+    await screen.findByText(/The Mac is asleep or out of reach\./)
+    const before = comingReads
+
+    macUp = true
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    await vi.waitFor(() => expect(comingReads).toBeGreaterThan(before))
+    expect(await screen.findByRole('link', { name: 'Coming up 4 due now' })).toBeInTheDocument()
   })
 })

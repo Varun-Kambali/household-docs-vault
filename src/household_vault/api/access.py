@@ -184,7 +184,9 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
             return _detail(403, WRONG_PASSWORD)
         state.throttle.succeeded(login)
         raw, session = state.sessions.create(login, request.headers.get("user-agent", ""))
-        device = next(d for d in state.sessions.devices() if d.id == session.device_id)
+        device = next((d for d in state.sessions.devices() if d.id == session.device_id), None)
+        if device is None:  # a new household password signed every device out just now
+            return _detail(401, SIGN_IN)
         response.set_cookie(
             COOKIE,
             raw,
@@ -267,7 +269,7 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
         return CalendarLinkCreatedOut(
-            url=f"https://{_request_host(request)}/cal/{raw}.ics",
+            url=f"https://{state.tailnet_host or _request_host(request)}/cal/{raw}.ics",
             link=_link_out(created),
         )
 

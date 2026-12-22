@@ -327,6 +327,24 @@ def test_staged_two_photo_upload_draws_pages_zero_and_one_and_404s_two(search_cl
     assert r2.json()["detail"] == NO_PAGE
 
 
+def test_a_staged_page_reads_only_its_own_file(search_client, search_state, monkeypatch):
+    from pathlib import Path
+    from uuid import uuid4
+
+    pages = [("p1.jpg", jpeg((80, 40))), ("p2.jpg", jpeg((60, 60)))]
+    receipt = search_state.papers.receive(uuid4(), pages, "dev-phone")
+    read: list[str] = []
+    real = Path.read_bytes
+
+    def noted(path: Path) -> bytes:
+        read.append(path.name)
+        return real(path)
+
+    monkeypatch.setattr(Path, "read_bytes", noted)
+    assert search_client.get(f"/v1/items/{receipt.item_id}/pages/1.png").status_code == 200
+    assert [name for name in read if name.startswith("000")] == ["0001.jpg"]
+
+
 def test_staged_pdf_upload_draws_page_zero(search_client, search_state):
     from uuid import uuid4
 

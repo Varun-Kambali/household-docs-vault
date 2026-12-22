@@ -132,12 +132,16 @@ class Staging:
 
     def pages(self, name: str) -> list[tuple[FileKind, bytes]]:
         """Return the staged pages of `name` in the order they were put."""
+        return [(kind, path.read_bytes()) for kind, path in self.files(name)]
+
+    def files(self, name: str) -> list[tuple[FileKind, Path]]:
+        """The kind and path of each staged page of `name`, in order, with nothing read yet."""
         _check_name(name)
         folder = self.root / name
         if folder.is_symlink() or not folder.is_dir():
             raise FileNotFoundError(f"no staging folder: {name}")
 
-        result: list[tuple[FileKind, bytes]] = []
+        result: list[tuple[FileKind, Path]] = []
         for entry in sorted(folder.iterdir(), key=lambda p: p.name):
             if entry.name.startswith("."):
                 continue
@@ -147,7 +151,7 @@ class Staging:
             kind = _KIND_BY_EXT.get(ext)
             if kind is None:
                 raise ValueError(f"unknown staged page extension: {entry.name}")
-            result.append((kind, entry.read_bytes()))
+            result.append((kind, entry))
         return result
 
     def remove(self, name: str) -> None:

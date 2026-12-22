@@ -66,17 +66,24 @@ export function Sheet({
   useEffect(() => {
     const dialog = ref.current
     if (!open || dialog === null) return
-    // The backdrop is the dialog itself and the panel fills it, so a click that lands on the dialog
-    // and not on something in the panel landed outside the sheet. Where closedby is supported the
-    // browser has already closed it.
+    // The backdrop is the dialog itself and the panel fills it, so a press and click that both land
+    // on the dialog and not on something in the panel landed outside the sheet. Where closedby is
+    // supported the browser has already closed it.
+    let downOnBackdrop = false
+    function down(event: PointerEvent): void {
+      downOnBackdrop = event.target === dialog
+    }
     function outside(event: MouseEvent): void {
-      if (!supportsClosedBy() && event.target === dialog) closer.current()
+      const startedOnBackdrop = downOnBackdrop
+      downOnBackdrop = false
+      if (!supportsClosedBy() && startedOnBackdrop && event.target === dialog) closer.current()
     }
     // A field that takes the focus above a keyboard that covers it is scrolled into view.
     function focused(event: FocusEvent): void {
       if (lift.current > 0 && event.target instanceof HTMLElement)
         event.target.scrollIntoView({ block: 'nearest' })
     }
+    dialog.addEventListener('pointerdown', down)
     dialog.addEventListener('click', outside)
     dialog.addEventListener('focusin', focused)
     // A touch on iPhone Safari does not focus the button it presses, so there may be no opener.
@@ -87,6 +94,7 @@ export function Sheet({
     else dialog.setAttribute('open', '')
     first(dialog)?.focus()
     return () => {
+      dialog.removeEventListener('pointerdown', down)
       dialog.removeEventListener('click', outside)
       dialog.removeEventListener('focusin', focused)
       if (typeof dialog.close === 'function') dialog.close()
