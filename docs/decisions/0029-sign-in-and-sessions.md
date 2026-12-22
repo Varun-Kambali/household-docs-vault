@@ -44,3 +44,6 @@ I picked 128 MiB and t = 5: about half a second, well over the floor, and 128 Mi
 - The tailnet name is looked up once, so if Tailscale is not running when the app starts, phones are refused until the app restarts.
 - The throttle forgets on a restart.
 - Signing in again from the same phone makes a second device until the first one's session ends; the device list lets me remove it.
+
+## Amended 2026-12-22
+Every route that opens the secrets store with the master password now counts the try first: unlock, the card reveal, adding a card, and saving a PDF's password. The last two did not, so a signed-in phone could guess there without the slow-down. They share one count per Tailscale login, and the Mac has its own.

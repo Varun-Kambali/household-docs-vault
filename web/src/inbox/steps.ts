@@ -68,7 +68,8 @@ export function formatTimelineDay(day: string, today: string): string {
   const at = new Date(Date.UTC(year, month - 1, date))
   if (at.getUTCFullYear() !== year || at.getUTCMonth() !== month - 1 || at.getUTCDate() !== date)
     return day
-  return `${WEEKDAYS[at.getUTCDay()]}, ${date} ${MONTHS[month - 1]}`
+  const inYear = match[1] === today.slice(0, 4) ? '' : ` ${match[1]}`
+  return `${WEEKDAYS[at.getUTCDay()]}, ${date} ${MONTHS[month - 1]}${inYear}`
 }
 
 const WHEN = new Intl.DateTimeFormat('en-IN', {
