@@ -24,7 +24,7 @@ These screens are Arca on the synthetic demo household (the Rao family), with no
 
 A family's papers (insurance, warranties, IDs, home and vehicle papers, cards, medical records) arrive on paper and as invoices, and end up scattered. Finding one means digging, and nobody else knows what exists. Details are in the [case study](docs/case-study.md).
 
-## Solution (planned for v1)
+## Solution (planned)
 
 - Drop a document in one folder. The app reads it on the Mac with local models and files it under the right person in a Google Drive folder.
 - Find any document from a short prompt, with the exact file, page and lines shown.

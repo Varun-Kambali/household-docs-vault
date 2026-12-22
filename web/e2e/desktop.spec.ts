@@ -186,7 +186,9 @@ test('empty details pane matches the list visible height and centres its empty l
 test('Card details on the Mac is a centred panel the width of a password dialog', async ({
   page,
 }) => {
-  await page.goto('/__scenario/mac?to=/doc/doc-card')
+  // The stand-in answers as the Mac by default. Picking a scenario would clear the papers other
+  // tests are sending at the same time.
+  await page.goto('/doc/doc-card')
   await page.getByRole('button', { name: 'Show card details' }).click()
   const sheet = page.locator('dialog.sheet[open]')
   await expect(sheet.getByLabel('Master password')).toBeVisible()

@@ -281,6 +281,31 @@ describe('the page viewer', () => {
     expect(trigger).toHaveFocus()
   })
 
+  test('Show card details sits in the panel on a wide window and above the pages on a narrow one', async () => {
+    for (const narrow of [false, true]) {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: narrow && query === '(max-width: 60rem)',
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }))
+      open('/doc/doc-a?page=1')
+      api({
+        doc: {
+          body: document({ doc_type: 'card_front', fields: { bank: 'HDFC' }, has_secret: true }),
+        },
+      })
+      const view = render(<App />)
+      await flush()
+      const trigger = screen.getByRole('button', { name: 'Show card details' })
+      const panel = screen.getByRole('complementary', { name: 'About this file' })
+      const pages = page_document.querySelector('.viewer-pages')!
+      expect(panel.contains(trigger)).toBe(!narrow)
+      const after = trigger.compareDocumentPosition(pages) & Node.DOCUMENT_POSITION_FOLLOWING
+      expect(after !== 0).toBe(narrow)
+      view.unmount()
+    }
+  })
+
   test('closing Card details returns focus to a tapped trigger even when it was not focused first', async () => {
     const user = userEvent.setup()
     open('/doc/doc-a?page=1')

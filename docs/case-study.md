@@ -13,12 +13,12 @@ I wanted to solve that problem for my own family, and I wanted a project that sh
 ## What: the solution
 I drop a document in one folder, or send it from a phone. The app reads it on my Mac, files it under the right person in a Google Drive folder, pulls out the fields that matter, and reminds me before anything runs out. I find any document from a short prompt, and the app shows the exact file, page and lines the answer came from. A recorded doctor visit becomes a checkup document, and each person gets a medical history document. Card details and passwords live in an encrypted file.
 
-In scope for v1: insurance, purchases and warranties, identity papers and cards read in full; home, vehicle, work, education and tax papers read lightly (type, dates, key numbers); medical checkups and history; reminders; phone access. Out of scope: bank accounts, investments, loans and wills, accounts per person, languages other than English, and a hosted demo. I drew the line there so that the first version covers the papers I use most and can be finished and tested.
+In scope: insurance, purchases and warranties, identity papers and cards read in full; home, vehicle, work, education and tax papers read lightly (type, dates, key numbers); medical checkups and history; reminders; phone access. Out of scope: bank accounts, investments, loans and wills, accounts per person, languages other than English, and a hosted demo. I drew the line there so that the first version covers the papers I use most and can be finished and tested.
 
 ## Who and where: users and fit
 One household. I keep the papers, and family members appear in the vault as people. It runs on one Mac. Two phones, an Android phone and an iPhone, reach it over a private network and sign in with one household password.
 
-At a larger scale the same pipeline would need real users and permissions, a server instead of a laptop, and a way to share a vault between people. None of that is in v1.
+At a larger scale the same pipeline would need real users and permissions, a server instead of a laptop, and a way to share a vault between people. None of that is in scope.
 
 ## How: design and trade-offs
 The app watches an `Inbox` folder, reads each file with local models, checks the output by code, and files the document in a folder that Google Drive for desktop syncs to the cloud. A SQLite database on the Mac, rebuildable from a record file per document, drives search and reminders. The diagram and data flow are in [docs/architecture.md](architecture.md).
@@ -113,7 +113,7 @@ Split by where the documents come from: the 31 lookups about `eval-v1` documents
 
 What these numbers do not show. They are on synthetic documents and template-made questions, so they say how the app behaves on this kind of paper and prompt, not on mine. The first search after loading the model took 8.5 s, which a median hides. With Ollama off, the quick finder still works by keywords, but with the right document first for only 52.7% of lookups and finds and in the first three for 83.3%.
 
-The targets are in [docs/requirements.md](requirements.md), with the M2 and M3 values beside each. Before v1.0.0 I will run the app on [20 to 30] of my own documents and publish counts only, never a value or a file name.
+The targets are in [docs/requirements.md](requirements.md), with the M2 and M3 values beside each. Before the first stable release I will run the app on [20 to 30] of my own documents and publish counts only, never a value or a file name.
 
 ## Limits, and what better inputs would change
 The scores are on synthetic documents, and real Indian layouts differ, so the real-document check at the end is what shows whether they hold. The 9 most-used types have hand-drawn templates; the other 41 share a generic form layout, and the test split holds one base document of each of those, so a single odd document moves a type's score a lot. The photos are the clean pages put through a perspective transform and blur in code, not taken with a phone. The type cues and guide were written with these forms in view, so 100% type accuracy says little about a real cover page.

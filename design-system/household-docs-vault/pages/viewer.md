@@ -10,4 +10,4 @@
 - Doubt on a field: the amber "Not sure:" line under that field's value.
 - "Show in folder" is a secondary button in the inspector.
 - Keyboard: arrow keys or J and K move between pages; Tab moves through the field buttons in order, and Enter or Space chooses one; Escape returns to the results.
-- Under 60rem the inspector moves below the page.
+- Under 60rem the inspector moves below the page. "Show card details" then leaves the panel and sits above the pages, right under the title.

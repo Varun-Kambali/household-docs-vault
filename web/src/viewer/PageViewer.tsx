@@ -12,6 +12,7 @@ import { FIELD_LABELS } from '../common/fieldLabels.ts'
 import { CARD_NOTE, isCard, isMasked, typeLabel } from '../common/labels.ts'
 import { formatField } from '../common/format.ts'
 import { Masked } from '../common/Masked.tsx'
+import { useMedia } from '../common/useMedia.ts'
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { useInView } from '../common/useInView.ts'
 import { useLines } from '../common/useLines.ts'
@@ -242,6 +243,8 @@ export function PageViewer({
   const [revealDocId, setRevealDocId] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const revealTrigger = useRef<HTMLButtonElement>(null)
+  // The width viewer.css moves the panel under the pages at.
+  const stacked = useMedia('(max-width: 60rem)')
   const zoomRefs = useRef(new Map<number, ZoomHandle>())
   const bindZoom = useCallback((index: number, handle: ZoomHandle | null) => {
     if (handle === null) zoomRefs.current.delete(index)
@@ -304,6 +307,18 @@ export function PageViewer({
 
   const title = loaded.state === 'full' ? typeLabel(loaded.doc.doc_type) : 'Document'
   usePageTitle(title)
+  const hasSecret =
+    loaded.state === 'full' && loaded.doc.doc_type === 'card_front' && loaded.doc.has_secret
+  const secretButton = hasSecret && (
+    <button
+      ref={revealTrigger}
+      type="button"
+      className="button card-secret-trigger"
+      onClick={() => setRevealDocId(loaded.doc.id)}
+    >
+      {REVEAL_TEXT.trigger}
+    </button>
+  )
   return (
     <>
       <h1 tabIndex={-1}>{title}</h1>
@@ -314,6 +329,9 @@ export function PageViewer({
       >
         {loaded.state === 'full' && (
           <div className="viewer" ref={root}>
+            {/* A card is mostly opened for its number. With the panel under the pages the button
+                would be a screen further down, so it goes above them. */}
+            {stacked && secretButton && <div className="viewer-first">{secretButton}</div>}
             <div className="viewer-pages">
               {Array.from({ length: total }, (_, index) => (
                 <Page
@@ -398,16 +416,7 @@ export function PageViewer({
                 >
                   {revealLabel()}
                 </button>
-                {loaded.doc.doc_type === 'card_front' && loaded.doc.has_secret && (
-                  <button
-                    ref={revealTrigger}
-                    type="button"
-                    className="button card-secret-trigger"
-                    onClick={() => setRevealDocId(loaded.doc.id)}
-                  >
-                    {REVEAL_TEXT.trigger}
-                  </button>
-                )}
+                {!stacked && secretButton}
                 {!isCard(loaded.doc.doc_type) && (
                   <a
                     className="button"
@@ -445,7 +454,7 @@ export function PageViewer({
               />
               <NotesEditor documentId={loaded.doc.id} />
             </aside>
-            {loaded.doc.doc_type === 'card_front' && loaded.doc.has_secret && (
+            {hasSecret && (
               <RevealSheet
                 key={loaded.doc.id}
                 documentId={loaded.doc.id}
