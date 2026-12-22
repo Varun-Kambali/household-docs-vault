@@ -119,6 +119,7 @@ export function toQueryIn(list: ListQuery): QueryIn {
     place: list.place,
     words: list.words,
     unread: list.unread,
+    newest: false,
   }
 }
 

@@ -1,6 +1,6 @@
-// One area's page (/area/<id>): its tile, name and counts, a row of filters (Who, When, Sort), the
+// One area's page (/area/<id>): its tile, name and counts, its filters (Who, Kind, When, Sort), the
 // papers as a list or as cards, and on a wide screen the details of the paper chosen in the list.
-// The address is the state, so a filter can be linked to and Back works: Who and When are the
+// The address is the state, so a filter can be linked to and Back works: Who, Kind and When are the
 // list's own query, Sort is the page's own parameter.
 import { useLayoutEffect, useState } from 'react'
 
@@ -30,6 +30,7 @@ import {
   type Sort,
   type When,
   alsoNarrowing,
+  kindsOf,
   rangeOf,
   rowTitle,
   sortRows,
@@ -78,10 +79,30 @@ export function AreaPage({
   const rows: RowOut[] = out === null ? [] : sortRows(out.rows, sort)
   const paper = chosen === null ? null : (rows.find((row) => row.document_id === chosen) ?? null)
   const narrowed = key !== listKey(whole)
+
+  // The kinds come from the whole area, so they stay when a filter leaves only some of them. An
+  // address that is narrowed when the page opens needs a second read for them.
+  const [every, setEvery] = useState<ListOut | null>(null)
+  const all = useList({
+    source: narrowed && every === null && !state.unreadable ? whole : null,
+    scope: 'kinds',
+    seed: null,
+    onApplied: nothing,
+  })
+  const wholeView = narrowed ? all.view : state.view
+  if (wholeView !== null && wholeView !== every) setEvery(wholeView)
+  const held = every === null ? [] : kindsOf(every.rows, area)
+  const kinds = held.length > 1 ? held : []
+
   // Whatever else the address narrows by, which this page has no control for, is said, not hidden.
-  const also = alsoNarrowing(source)
+  // While the kinds are on their way nothing is said about them, so the note does not come and go.
+  const unsaid = all.loading ? source.types : kinds
+  const also = alsoNarrowing({
+    ...source,
+    types: source.types.filter((type) => !unsaid.includes(type)),
+  })
   const showAll = (): string => {
-    const rest = withoutOthers(source)
+    const rest = withoutOthers(source, unsaid)
     return hrefFor({
       name: 'area',
       area,
@@ -112,10 +133,15 @@ export function AreaPage({
   })
 
   // Every filter writes the address. An address with nothing narrowed is the bare path.
-  function apply(next: { people?: string[]; when?: When; sort?: Sort }): void {
+  function apply(next: { people?: string[]; types?: string[]; when?: When; sort?: Sort }): void {
     const range =
       next.when === undefined ? { from: source.from, to: source.to } : rangeOf(next.when, today)
-    const query: ListQuery = { ...source, people: next.people ?? source.people, ...range }
+    const query: ListQuery = {
+      ...source,
+      people: next.people ?? source.people,
+      types: next.types ?? source.types,
+      ...range,
+    }
     const order = next.sort ?? sort
     navigate(
       hrefFor({
@@ -317,9 +343,12 @@ export function AreaPage({
         <Filters
           marks={marks}
           people={source.people}
+          kinds={kinds}
+          types={source.types}
           when={whenOf(source, today)}
           sort={sort}
           onPeople={(next) => apply({ people: next })}
+          onTypes={(next) => apply({ types: next })}
           onWhen={(next) => apply({ when: next })}
           onSort={(next) => apply({ sort: next })}
         />

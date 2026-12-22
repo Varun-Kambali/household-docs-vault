@@ -49,6 +49,7 @@ class Part:
 @dataclass(frozen=True)
 class Sentence:
     parts: list[Part]
+    newest: bool = False
 
 
 def _plural(label: str) -> str:
@@ -139,6 +140,10 @@ def _when_options(today: date) -> list[Option]:
     return options
 
 
+def _verb(role: DateRole) -> Part:
+    return Part("verb", VERBS[role], role, [Option(r, v) for r, v in VERBS.items()])
+
+
 def sentence(query: Query, household: Household, today: date) -> Sentence:
     role: DateRole = query.role or "document"
     parts = [
@@ -149,17 +154,19 @@ def sentence(query: Query, household: Household, today: date) -> Sentence:
             list(query.people),
             [Option([], "everyone"), *(Option(p.id, p.name) for p in household.people)],
         ),
-        Part("verb", VERBS[role], role, [Option(r, v) for r, v in VERBS.items()]),
+        *([] if query.newest and role == "document" else [_verb(role)]),
         Part("when", _when(query.range), _range_value(query.range), _when_options(today)),
     ]
     if query.place:
         parts.append(Part("place", query.place, query.place, []))
-    return Sentence(parts)
+    return Sentence(parts, query.newest)
 
 
 def render(s: Sentence) -> str:
     said = {p.slot: p.text for p in s.parts}
-    text = f"Showing {said['what']} for {said['who']} that {said['verb']} {said['when']}"
+    which = "the newest of " if s.newest else ""
+    dated = f" that {said['verb']}" if "verb" in said else ", dated"
+    text = f"Showing {which}{said['what']} for {said['who']}{dated} {said['when']}"
     return text + (f" from {said['place']}" if "place" in said else "")
 
 

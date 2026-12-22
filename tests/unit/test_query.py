@@ -15,6 +15,7 @@ from household_vault.search.query import (
     PROMPT_READ_V2,
     DateSlot,
     OllamaPromptReader,
+    Query,
     QueryReading,
     read_prompt,
     resolve,
@@ -1005,3 +1006,194 @@ def test_a_status_question_is_marked_and_a_when_question_is_not(household, promp
 
 def test_a_query_with_no_prompt_leaves_the_status_open(household):
     assert resolve(reading(intent="lookup", field="end_date"), household, TODAY).status is None
+
+
+# -- "last" means the newest -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "last blood test",
+        "Last electricity bill",
+        "latest blood test",
+        "What was my most recent blood test?",
+        "newest lab report",
+        "when did I last see the dentist",
+        "last time Suresh had a blood test",
+    ],
+)
+def test_last_asks_for_the_newest(household, prompt):  # scenario 26
+    q = resolve(reading(words="dentist" if "dentist" in prompt else ""), household, TODAY, prompt)
+    assert (q.newest, q.intent, q.unread) == (True, "lookup", [])
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "What is Ravi's last name on the PAN card",
+        "Kavita card statement last four digits",
+        "card statement last 4 digits",
+        "last date to pay the electricity bill",
+        "electricity bill last month",
+        "last month's electricity bill",
+        "last year's payslip",
+        "last financial year Form 16",
+        "last mnth electricity bill",
+        "last monday's prescription",
+        "how long does the AC warranty last",
+        "how long will the passport last for",
+        "second last payslip",
+        "last working day on the relieving letter",
+        "electricity bill",
+    ],
+)
+def test_last_as_another_word_is_not_the_newest(household, prompt):  # scenario 27
+    assert resolve(reading(words="x"), household, TODAY, prompt).newest is False
+
+
+def test_last_month_is_still_a_range(household):
+    q = resolve(reading(), household, TODAY, "bills from last month")
+    assert q.newest is False
+    assert q.range == DateRange(start=date(2026, 10, 1), end=date(2026, 10, 31))
+
+
+@pytest.mark.parametrize("prompt", ["latest payslips", "last 3 payslips", "my most recent bills"])
+def test_a_plural_asks_for_a_list_which_is_newest_first_anyway(household, prompt):
+    q = resolve(reading(types=[DocType.payslip]), household, TODAY, prompt)
+    assert (q.newest, q.intent) == (False, "list")
+
+
+def test_the_last_the_model_copied_is_never_a_phrase_it_could_not_read(household):
+    slot = DateSlot(role="document", phrase="last")
+    for intent in ("list", "find", "lookup"):
+        q = resolve(
+            reading(intent=intent, types=[DocType.lab_report], date=slot, words="last"),
+            household,
+            TODAY,
+            "last blood test",
+        )
+        assert (q.newest, q.intent, q.unread, q.range, q.words) == (True, "lookup", [], None, "")
+    q = resolve(
+        reading(date=DateSlot(role="document", phrase="latest"), types=[DocType.payslip]),
+        household,
+        TODAY,
+        "latest payslips",
+    )
+    assert (q.intent, q.unread) == ("list", [])
+
+
+def test_another_date_in_the_prompt_still_narrows_the_newest(household):
+    q = resolve(
+        reading(types=[DocType.lab_report], date=DateSlot(role="document", phrase="last")),
+        household,
+        TODAY,
+        "last blood test before June 2026",
+    )
+    assert q.newest and q.range == DateRange(end=date(2026, 5, 31))
+
+
+def test_a_person_a_place_and_a_field_stay_with_the_newest(household):
+    q = resolve(
+        reading(
+            intent="lookup",
+            people=["Suresh"],
+            types=[DocType.payslip],
+            field="net_pay",
+            words="last",
+        ),
+        household,
+        TODAY,
+        "Suresh's last payslip net pay",
+    )
+    assert (q.newest, q.people, q.field, q.words) == (True, ["p4"], "net_pay", "")
+
+
+def test_a_last_with_nothing_else_named_is_not_the_newest(household):
+    # any paper at all would answer it, so it is searched as plain words
+    assert resolve(reading(words="last"), household, TODAY, "the last one").newest is False
+
+
+def test_a_last_inside_a_stored_place_is_its_name(household):
+    q = resolve(
+        reading(place="Last Mile Logistics", types=[DocType.payslip]),
+        household,
+        TODAY,
+        "Last Mile Logistics payslip",
+        ["Last Mile Logistics"],
+    )
+    assert (q.newest, q.place) == (False, "Last Mile Logistics")
+
+
+def test_the_newest_travels_with_the_query():
+    q = Query(intent="lookup", types=[DocType.lab_report], newest=True)
+    assert Query(**q.model_dump()).newest is True and q.model_dump()["newest"] is True
+    assert "newest" not in Query(intent="lookup").model_dump()
+
+
+def test_the_kind_of_utility_bill_stays_with_the_newest(household):
+    # every utility bill is one type, so the word that tells them apart must not be lost
+    for words in ("", "electricity", "electricity bill", "last electricity bill"):
+        q = resolve(
+            reading(types=[DocType.utility_bill], words=words),
+            household,
+            TODAY,
+            "last electricity bill",
+        )
+        assert (q.newest, q.types, q.words) == (True, [DocType.utility_bill], "electricity")
+    q = resolve(
+        reading(types=[DocType.lab_report], words="blood test"), household, TODAY, "last blood test"
+    )
+    assert q.words == ""
+
+
+# The next four are what the local model answers for these prompts (checked 2026-12-22).
+
+
+def test_a_kind_the_model_left_in_the_words_is_still_the_kind(household):
+    q = resolve(
+        reading(intent="lookup", field="document_date", words="blood test"),
+        household,
+        TODAY,
+        "last blood test",
+    )
+    assert (q.newest, q.types, q.words) == (True, [DocType.lab_report], "")
+
+
+@pytest.mark.parametrize(
+    ("prompt", "types", "words"),
+    [
+        ("when did I last see the dentist", [], "dentist"),
+        ("last visit to Dr Sharma", [], "Dr Sharma"),
+        ("last thyroid blood test", [DocType.lab_report], "thyroid"),
+        ("How much was my last electricity bill?", [DocType.utility_bill], "electricity"),
+        ("What were Suresh's last blood test results?", [DocType.lab_report], ""),
+        ("last blood test before June 2026", [DocType.lab_report], ""),
+        ("last time Kavita went for a blood test", [DocType.lab_report], ""),
+    ],
+)
+def test_a_word_the_model_dropped_still_has_to_be_on_the_paper(household, prompt, types, words):
+    q = resolve(
+        reading(intent="lookup", field="document_date", types=types, words=""),
+        household,
+        TODAY,
+        prompt,
+    )
+    assert (q.newest, q.types, q.words) == (True, types, words)
+
+
+def test_a_field_the_question_did_not_name_is_not_answered(household):
+    q = resolve(
+        reading(intent="lookup", types=[DocType.prescription], field="doctor", words=""),
+        household,
+        TODAY,
+        "Suresh's latest prescription",
+    )
+    assert (q.newest, q.people, q.field) == (True, ["p4"], None)
+    q = resolve(
+        reading(intent="lookup", types=[DocType.prescription], field="doctor", words=""),
+        household,
+        TODAY,
+        "doctor on Suresh's latest prescription",
+    )
+    assert q.field == "doctor"

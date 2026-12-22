@@ -1,10 +1,12 @@
-// The area page's filters: Who (a chip for each person, several allowed), When (one of four) and
+// The area page's filters: Who (a chip for each person, several allowed), Kind (a chip for each kind
+// of paper the area holds, several allowed, left out when there is only one), When (one of four) and
 // Sort (one of three). Each is a labelled group of buttons that say whether they are on, so the
 // keyboard and a screen reader get what a pointer does. A person's chip carries their name beside
 // the dot, so the colour never stands alone.
 import { type ReactNode, useId } from 'react'
 
 import { NamedDot } from '../common/Person.tsx'
+import { typeLabel } from '../common/labels.ts'
 import type { PersonMark } from '../common/personColour.ts'
 import { type Sort, type When, SORTS, WHENS } from './query.ts'
 
@@ -27,17 +29,24 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 export function Filters({
   marks,
   people,
+  kinds,
+  types,
   when,
   sort,
   onPeople,
+  onTypes,
   onWhen,
   onSort,
 }: {
   marks: ReadonlyMap<string, PersonMark>
   people: string[]
+  // The kinds to offer, and the ones the list is narrowed to (which may hold others).
+  kinds: string[]
+  types: string[]
   when: When | null
   sort: Sort
   onPeople: (people: string[]) => void
+  onTypes: (types: string[]) => void
   onWhen: (when: When) => void
   onSort: (sort: Sort) => void
 }) {
@@ -61,7 +70,25 @@ export function Filters({
           )
         })}
       </Group>
-      {/* One row on a phone, where Who has its own; on a wide screen the wrapper is not there. */}
+      {kinds.length > 1 && (
+        <Group label="Kind">
+          {kinds.map((kind) => {
+            const on = types.includes(kind)
+            return (
+              <button
+                key={kind}
+                type="button"
+                className="chip"
+                aria-pressed={on}
+                onClick={() => onTypes(on ? types.filter((t) => t !== kind) : [...types, kind])}
+              >
+                {typeLabel(kind)}
+              </button>
+            )
+          })}
+        </Group>
+      )}
+      {/* One row on a phone, where Who and Kind have their own; on a wide screen the wrapper is not there. */}
       <div className="f-pair">
         <Group label="When">
           {WHENS.map(({ id, label }) => (

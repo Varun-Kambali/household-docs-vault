@@ -1039,6 +1039,8 @@ export interface components {
       lines: components['schemas']['LineRefOut'][]
       /** Masked */
       masked: boolean
+      /** Note */
+      note?: string | null
       /** Page */
       page: number
       /** Text */
@@ -1598,6 +1600,11 @@ export interface components {
        */
       intent: 'lookup' | 'list' | 'find'
       /**
+       * Newest
+       * @default false
+       */
+      newest: boolean
+      /**
        * People
        * @default []
        */
@@ -1640,6 +1647,11 @@ export interface components {
        * @enum {string}
        */
       intent: 'lookup' | 'list' | 'find'
+      /**
+       * Newest
+       * @default false
+       */
+      newest: boolean
       /**
        * People
        * @default []

@@ -55,7 +55,8 @@ KEPT = [
     ("Ravi's lists", "find", {}, "find"),
     ("Ravi's passport file", "find", {}, "find"),
     ("Croma invoice", "find", {}, "find"),
-    ("Kavita's latest bill", "find", {}, "find"),
+    # "latest" asks for the one newest bill, so it is a question about one paper
+    ("Kavita's latest bill", "find", {}, "lookup"),
     # a question about one thing: Important 1 (which/what plus an auxiliary)
     ("Which is Kiran's school?", "lookup", {}, "lookup"),
     ("Which was the last bill from Croma?", "lookup", {}, "lookup"),

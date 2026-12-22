@@ -471,3 +471,20 @@ def test_list_keeps_every_row_without_a_limit_and_cuts_with_one(searcher):
     everything = searcher.list(query(intent="list"), limit=None)
     assert len(everything) > 2
     assert searcher.list(query(intent="list"), limit=2) == everything[:2]
+
+
+def test_a_list_of_past_papers_is_newest_first_and_renewals_soonest_first(searcher):  # scenario 28
+    for role in (None, "document", "issue", "purchase"):
+        rows = searcher.list(query(intent="list", role=role))
+        dated = [r.date for r in rows if r.date is not None]
+        assert len(set(dated)) > 1 and dated == sorted(dated, reverse=True)
+        assert [r.date is None for r in rows] == sorted(r.date is None for r in rows)
+    for role in ("expiry", "renewal", "due"):
+        dated = [r.date for r in searcher.list(query(intent="list", role=role)) if r.date]
+        assert dated and dated == sorted(dated)
+
+
+def test_a_cut_list_of_past_papers_keeps_the_newest(searcher):
+    every = searcher.list(query(intent="list"))
+    assert searcher.list(query(intent="list"), limit=3) == every[:3]
+    assert every[0].date == max(r.date for r in every if r.date is not None)

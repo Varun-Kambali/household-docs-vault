@@ -27,10 +27,12 @@ from household_vault.search.vocab import (
     KEY_FIELDS,
     PLACE_FIELDS,
     TYPE_LABELS,
+    UTILITY_KINDS,
 )
 
 _THING_FIELDS = ("product", "brand", "model", "seller", "insurer")  # held words of the vault
 POOL = 500  # hits taken from each ranking before fusing
+_SOONEST_FIRST = {"expiry", "renewal", "due"}  # dates to come; every other list is newest first
 UNFILTERED_VOTES = 5  # documents of the unfiltered rankings that vote in a filtered lookup
 
 
@@ -59,6 +61,7 @@ class Row:
 
 
 Rows = list[Row]
+_Hits = list[KeywordHit]  # `list` is a method inside `Searcher`
 
 
 def rrf(rankings: Sequence[Sequence[str]], k: int = 60) -> list[tuple[str, float]]:
@@ -336,8 +339,9 @@ class Searcher:
         return rows
 
     def list(self, query: Query, limit: int | None = 500) -> Rows:
-        """Every document the filters keep (and `words` match by keyword), by the role's date
-        with the rows that have none last. `limit=None` keeps them all (the list screens and the
+        """Every document the filters keep (and `words` match by keyword), by the role's date: the
+        soonest first for a date to come (expiry, renewal, due), else the newest first. The rows
+        that have none are last. `limit=None` keeps them all (the list screens and the
         sidebar's counts need every row)."""
         found = self._candidates(query)
         hits: dict[str, list[KeywordHit]] = {}
@@ -348,5 +352,47 @@ class Searcher:
                 hits.setdefault(h.document_id, []).append(h)
             found = {i: d for i, d in found.items() if i in hits}
         rows = [self._row(d, 0.0, hits.get(i, []), query.role) for i, d in found.items()]
-        rows.sort(key=lambda r: (r.date is None, r.date or date.min, r.document_id))
+        rows.sort(key=lambda r: r.document_id)
+        rows.sort(key=lambda r: r.date or date.min, reverse=query.role not in _SOONEST_FIRST)
+        rows.sort(key=lambda r: r.date is None)
         return rows if limit is None else rows[:limit]
+
+    def newest(self, query: Query, min_vector: float, limit: int = 20) -> Rows:
+        """The documents the filters keep, by the date printed on them, newest first (the one
+        filed last when two share a date, and those with no date of their own at the end).
+
+        The query's words have to be on the paper: every one of them in a line or a field, or,
+        when no paper has them, a meaning at least `min_vector` close ("dentist" and a dental
+        clinic). Without either there is no row, so the newest of something else never answers."""
+        found = self._candidates(query)
+        hits: dict[str, list[KeywordHit]] = {}
+        near: dict[str, float] = {}
+        if query.words.strip():
+            for h in self._word_hits(query.words, set(found)):
+                hits.setdefault(h.document_id, []).append(h)
+            if not hits and query.words.lower() not in UTILITY_KINDS:
+                for v in self.vectors.search(query.words, limit=POOL, only=set(found)):
+                    if v.score >= min_vector:
+                        near[v.document_id] = max(near.get(v.document_id, 0.0), v.score)
+            found = {i: d for i, d in found.items() if i in hits or i in near}
+        docs = sorted(found.values(), key=lambda d: (d.created_at, d.id), reverse=True)
+        docs.sort(key=lambda d: _role_date(d, "document") or date.min, reverse=True)
+        docs.sort(key=lambda d: d.date_source != "document")
+        return [
+            replace(
+                self._row(d, 0.0, hits.get(d.id, []), "document"),
+                vector=near.get(d.id, 0.0),
+                word_hit=d.id in hits,
+            )
+            for d in docs[:limit]
+        ]
+
+    def _word_hits(self, words: str, only: set[str]) -> _Hits:
+        """The lines and fields that hold every word. A kind of utility bill also matches by the
+        other names it goes by ("electricity" on a BESCOM bill)."""
+        said = UTILITY_KINDS.get(words.lower())
+        if said is None:
+            return self.keyword.search(words, limit=100_000, prefix_last=False, only=only)
+        return self.keyword.search(
+            " ".join(said), limit=100_000, prefix_last=False, only=only, any_word=True
+        )

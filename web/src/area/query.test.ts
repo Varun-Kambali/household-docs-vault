@@ -3,7 +3,15 @@ import { expect, test } from 'vitest'
 
 import { row } from '../test/api.ts'
 import { EMPTY_LIST } from '../search/listQuery.ts'
-import { alsoNarrowing, rangeOf, rowTitle, sortRows, whenOf, withoutOthers } from './query.ts'
+import {
+  alsoNarrowing,
+  kindsOf,
+  rangeOf,
+  rowTitle,
+  sortRows,
+  whenOf,
+  withoutOthers,
+} from './query.ts'
 
 test('each When is a range from today: this year, last year, older', () => {
   expect(rangeOf('any', '2026-11-20')).toEqual({ from: null, to: null })
@@ -62,22 +70,36 @@ test('what else narrows a list is said in words, and Who, When and the area are 
   expect(alsoNarrowing({ ...EMPTY_LIST, unread: ['the blue one'] })).toBeNull()
 })
 
-test('taking the rest off keeps Who, When and the area', () => {
+test('the kinds of an area come once each, in the vault order, and an unknown one last', () => {
+  const rows = ['travel_policy', 'life_policy', 'mystery', 'travel_policy', 'health_policy'].map(
+    (doc_type, i) => row({ document_id: `d${i}`, doc_type }),
+  )
+  expect(kindsOf(rows, 'insurance')).toEqual([
+    'life_policy',
+    'health_policy',
+    'travel_policy',
+    'mystery',
+  ])
+  expect(kindsOf([], 'insurance')).toEqual([])
+})
+
+test('taking the rest off keeps Who, When, the area and the kinds the page shows', () => {
   const list = {
     ...EMPTY_LIST,
     areas: ['insurance'],
     people: ['p1'],
     from: '2026-01-01',
     to: '2026-12-31',
-    types: ['health_policy'],
+    types: ['health_policy', 'pan'],
     role: 'expiry',
     place: 'Pune',
     words: 'x',
     unread: ['y'],
   }
-  expect(withoutOthers(list)).toEqual({
+  expect(withoutOthers(list, ['health_policy', 'life_policy'])).toEqual({
     ...EMPTY_LIST,
     areas: ['insurance'],
+    types: ['health_policy'],
     people: ['p1'],
     from: '2026-01-01',
     to: '2026-12-31',

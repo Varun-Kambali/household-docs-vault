@@ -450,6 +450,15 @@ PLACE_FIELDS: dict[DocType, tuple[str, ...]] = {
     **{t: ("issuer",) for t in (_D.certificate, _D.marksheet, _D.degree)},
 }
 
+# Every utility bill is one type, so "last electricity bill" needs the words that tell them apart:
+# what is printed on such a bill, or who sends it.
+UTILITY_KINDS: dict[str, tuple[str, ...]] = {
+    "electricity": ("electricity", "bescom"),
+    "water": ("water", "bwssb"),
+    "gas": ("gas", "lpg"),
+    "broadband": ("broadband", "internet", "fibre"),
+}
+
 # Two or three fields a finder row shows under the file name.
 KEY_FIELDS: dict[DocType, tuple[str, ...]] = {
     **{t: ("insurer", "policy_number", "end_date") for t in _POLICIES},

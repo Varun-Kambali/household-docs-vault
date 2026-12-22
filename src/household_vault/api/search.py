@@ -4,6 +4,7 @@ logs, stores or echoes a prompt: it lives in the request and is gone.
 
 import re
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import date
 
 from fastapi import FastAPI
@@ -31,7 +32,7 @@ from household_vault.periods import local_today
 from household_vault.reading.ollama import ModelUnavailable
 from household_vault.schemas import SCHEMAS
 from household_vault.schemas._coerce import field_kind
-from household_vault.search.answer import Answer, NoAnswer, compose
+from household_vault.search.answer import MIN_VECTOR, Answer, NoAnswer, compose
 from household_vault.search.query import Query, asks_status, read_prompt, resolve
 from household_vault.search.retrieve import LineRef, Row
 from household_vault.search.sentence import Sentence, apply_part, render, sentence
@@ -109,6 +110,7 @@ def answer_out(answer: Answer) -> AnswerOut:
         page=answer.page,
         lines=[line_out(r) for r in answer.lines],
         masked=answer.masked,
+        note=answer.note,
     )
 
 
@@ -126,6 +128,17 @@ def add_search_routes(app: FastAPI, state: AppState) -> None:
     def rows_out(rows: list[Row]) -> list[RowOut]:
         return [row_out(r, prefix) for r in rows]
 
+    def found(query: Query, prompt: str) -> tuple[list[Row], Answer | NoAnswer | None]:
+        rows = state.searcher.newest(query, MIN_VECTOR) if query.newest else []
+        outcome = compose(query, rows, state.store, today()) if query.newest else None
+        if rows:
+            return rows, outcome
+        rows = state.searcher.lookup(query, prompt)
+        if isinstance(outcome, NoAnswer):
+            # nothing to call the last one: say so over the closest files, as for any search
+            return rows, replace(outcome, closest=[r.rel_path for r in rows[:3]])
+        return rows, compose(query, rows, state.store, today())
+
     def full_out(query: Query, prompt: str) -> SearchOut:
         said = (
             sentence_out(sentence(query, state.household, today()))
@@ -140,8 +153,7 @@ def add_search_routes(app: FastAPI, state: AppState) -> None:
                 reading="on",
                 vectors=vectors(),
             )
-        rows = state.searcher.lookup(query, prompt)
-        outcome = compose(query, rows, state.store, today())
+        rows, outcome = found(query, prompt)
         return SearchOut(
             rows=rows_out(rows),
             query=QueryOut.model_validate(query),

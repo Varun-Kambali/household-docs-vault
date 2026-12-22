@@ -230,6 +230,7 @@ export function listQuery(over: Partial<QueryOut> = {}): QueryOut {
     place: null,
     words: '',
     unread: [],
+    newest: false,
     ...over,
   }
 }

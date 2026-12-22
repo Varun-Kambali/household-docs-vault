@@ -36,6 +36,7 @@ from household_vault.search.vocab import (
     QUESTION_WORDS,
     ROLE_NOUNS,
     TYPE_WORDS,
+    UTILITY_KINDS,
     DateRole,
 )
 
@@ -92,6 +93,10 @@ class Query(BaseModel):
     place: str | None = None
     words: str = ""
     unread: list[str] = []  # parts code could not resolve, such as "person: Anil"
+    # "last", "latest": the one newest paper answers. A prompt for many papers is a list, which is
+    # newest first anyway, so this is for lookups only. Saved only when it is set, so the committed
+    # search questions read the same.
+    newest: bool = Field(default=False, exclude_if=lambda on: not on)
     # slots where the prompt's own words and the model disagreed; never part of the stored form
     backstop_conflicts: int = Field(default=0, exclude=True)
     # whether the prompt asks if a document still holds ("Is it still valid?"), not for a date
@@ -759,6 +764,93 @@ def _without_type_words(phrase: str) -> tuple[str, set[DocType]]:
     return " ".join(k for k in kept if k), set(found)
 
 
+# After one of these, "last" is part of a date ("last month"), of a name ("last name", "last four
+# digits") or of a deadline ("last date to pay"), and asks for no newest paper.
+_AFTER_LAST_NOT_NEWEST = (
+    frozenset({"day", "days", "night", "week", "weeks", "month", "months", "quarter", "year"})
+    | {"years", "fy", "fiscal", "financial", "assessment", "date", "dates", "working"}
+    | {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
+    | {"name", "names", "digit", "digits", "page", "to", "but", "few", "couple"}
+    | {"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"}
+)
+_TYPED_SHORT = 4  # a word this long after "last" may carry one typo ("last mnth")
+_NEWEST_WORDS = frozenset({"last", "latest", "newest", "most", "recent", "recently"})
+
+
+def _not_newest_after(word: str) -> bool:
+    return (
+        word in _AFTER_LAST_NOT_NEWEST
+        or word in _MONTH_WORDS - {"may"}
+        or word[:1].isdigit()
+        or (
+            len(word) >= _TYPED_SHORT
+            and any(_one_edit(word, w) for w in ("month", "months", "digits", "quarter"))
+        )
+    )
+
+
+def _asks_newest(words: list[str], skip: set[int]) -> bool:
+    """Whether the prompt asks for the last paper of a kind: "last blood test", "latest", "most
+    recent", "when did I last see the dentist". Words in `skip` (inside a place) do not count,
+    and neither does the verb ("how long does the warranty last")."""
+    if any(words[i : i + 2] == ["how", "long"] for i in range(len(words))):
+        return False
+    for i, word in enumerate(words):
+        if i in skip:
+            continue
+        before = words[i - 1] if i else ""
+        after = words[i + 1] if i + 1 < len(words) else ""
+        named = word in ("last", "latest", "newest") and before not in ("second", "third")
+        if (named and not _not_newest_after(after)) or (
+            word in ("recent", "recently") and before == "most"
+        ):
+            return True
+    return False
+
+
+# Words of a question about the last paper that say nothing about which paper it is.
+_NEWEST_FILLER = (
+    _NEWEST_WORDS
+    | frozenset({"i", "me", "my", "we", "us", "our", "he", "his", "her", "she", "they", "their"})
+    | {"the", "a", "an", "of", "for", "to", "in", "on", "at", "by", "from", "with", "and", "or"}
+    | {"is", "are", "was", "were", "be", "been", "do", "does", "did", "done", "has", "have", "had"}
+    | {"it", "its", "this", "that", "there", "what", "which", "who", "when", "where", "how"}
+    | {"much", "many", "time", "times", "one", "see", "saw", "seen", "visit", "visited", "go"}
+    | {"went", "gone", "take", "took", "taken", "get", "got", "pay", "paid", "spend", "spent"}
+    | {"cost", "costs", "show", "find", "give", "tell", "please", "say", "says", "about", "ever"}
+    | {"result", "results", "copy", "paper", "papers", "file", "document", "until", "before"}
+)
+
+
+def _left_over(prompt: str, household: Household, skip: set[int]) -> str:
+    """The words of the prompt that no slot reads: not a name, a kind, a date, a field or a word
+    of the question itself ("dentist" in "when did I last see the dentist")."""
+    words = _words(prompt)
+    named = _people_spans(words, household, skip)[1]
+    kept = []
+    for i, (token, word) in enumerate(zip(_WORD.findall(prompt), words, strict=True)):
+        if i in skip or named[i] or word in _VOCABULARY or word in _NEWEST_FILLER:
+            continue
+        if word and not word.isdigit():
+            kept.append(_POSSESSIVE.sub("", token.strip("'\u2019-/")))
+    return " ".join(kept)
+
+
+def _newest_words(words: str, types: Sequence[DocType], prompt_words: list[str]) -> str:
+    """What the newest paper has to hold: the words left once the types' own words are gone, and
+    for a utility bill the kind the prompt names (each is the same type)."""
+    left = _without_type_words(words)[0] if types else words
+    if DocType.utility_bill in types:
+        named = [k for k, said in UTILITY_KINDS.items() if set(said) & set(prompt_words)]
+        left = " ".join([left, *(k for k in named if k not in left.lower().split())]).strip()
+    return left
+
+
+def _without_newest_words(text: str) -> str:
+    """The words the model copied, without the ones that only ask for the newest."""
+    return " ".join(t for t in text.split() if t.lower().strip("'\u2019?.,!") not in _NEWEST_WORDS)
+
+
 def _place_of(phrase: str, places: Places, types: Collection[DocType], prompt: str) -> str | None:
     """The phrase as a stored place, or None. Type words are dropped first, and the types they
     name count with the query's own."""
@@ -878,9 +970,21 @@ def resolve(
     types = reading.types
     read_areas = reading.areas
     backstop_people: list[str] = []
+    asks_newest = False
+    copied = reading.words
+    stored: set[int] = set()
     if prompt:
         prompt_words = _words(prompt)
         stored = _place_positions(prompt_words, places)
+        asks_newest = _asks_newest(prompt_words, stored | _occupied(prompt_words, reading.place))
+        if asks_newest:
+            copied = _without_newest_words(copied)
+            if (
+                slot is not None
+                and _NEWEST_WORDS & set(_words(slot.phrase))
+                and parse_date_phrase(slot.phrase, today) is None
+            ):
+                slot = None  # "last" is read here, so it is no date phrase left unread
         seen = _scan_people(prompt, household, _occupied(prompt_words, reading.place) | stored)
         if not reading.people:
             backstop_people = seen
@@ -906,7 +1010,9 @@ def resolve(
         ):
             conflicts += 1
         found_types = _scan_types(
-            prompt, _occupied(prompt_words, reading.place, reading.words) | stored
+            prompt,
+            # the kind asked for "the last" of is its kind even when the model put it in the words
+            _occupied(prompt_words, reading.place, None if asks_newest else copied) | stored,
         )
         if (
             found_types
@@ -929,6 +1035,8 @@ def resolve(
     intent = reading.intent
     field = reading.field
     noun_role: DateRole | None = None
+    if asks_newest and intent == "list":
+        intent = "lookup"  # decided again from the prompt's own words below
     if prompt and intent != "list":
         prompt_words = _words(prompt)
         tokens = _WORD.findall(prompt.lower())
@@ -981,7 +1089,7 @@ def resolve(
                 types = list(group)
     unread: list[str] = []
     people: list[str] = list(backstop_people)
-    place, words = reading.place, reading.words
+    place, words = reading.place, copied
     for phrase in reading.people:
         pid, no_filter = _person(phrase, household)
         if pid is not None:
@@ -1048,8 +1156,28 @@ def resolve(
         if span is None or (span.start and span.end and span.start > span.end):
             span = None  # never an inverted range
             unread.append(f"date: {slot.phrase}")
+    if asks_newest and intent != "list":
+        prompt_words = _words(prompt)
+        if not words.strip():
+            words = _left_over(
+                prompt, household, stored | _occupied(prompt_words, reading.place, place)
+            )
+        if (
+            field is not None
+            and not (QUESTION_WORDS & set(prompt_words))
+            and not _has_field_label(prompt_words)
+        ):
+            field = None  # the model's guess: the prompt names a paper and no detail of it
+    # With nothing else named any paper would do, so "the last one" stays a plain search.
+    newest = (
+        asks_newest
+        and intent != "list"
+        and bool(people or types or areas or place or words.strip() or unread)
+    )
+    if newest:
+        words = _newest_words(words, types, _words(prompt))
     return Query(
-        intent=intent,
+        intent="lookup" if newest else intent,
         people=people,
         types=types,
         areas=areas,
@@ -1059,6 +1187,7 @@ def resolve(
         place=place,
         words=words,
         unread=unread,
+        newest=newest,
         backstop_conflicts=conflicts,
         status=_asks_status(_words(prompt)) if prompt else None,
     )
