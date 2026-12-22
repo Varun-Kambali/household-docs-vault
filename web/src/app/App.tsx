@@ -35,8 +35,8 @@ import { useInboxCount } from './useInboxCount.ts'
 import { useScrolled } from './useScrolled.ts'
 import { MacAway } from './MacAway.tsx'
 import { isMacHost } from './macHost.ts'
-import { listenForComingUp } from './openComingUp.ts'
-import { isInstalledAndSupported, syncPush } from './pushSync.ts'
+import { listenForComingUp, tellWorkerThisIsTheApp } from './openComingUp.ts'
+import { isInstalled, isInstalledAndSupported, syncPush } from './pushSync.ts'
 import { ReachContext, useReach } from './reach.ts'
 import { ServeWarning } from './ServeWarning.tsx'
 import { SignIn } from './SignIn.tsx'
@@ -52,10 +52,11 @@ function isTyping(target: EventTarget | null): boolean {
 // as it was while the sign-in screen is up, so signing in brings the same screen back.
 export function App() {
   const session = useSession()
-  useEffect(
-    () => listenForComingUp(typeof navigator === 'undefined' ? undefined : navigator.serviceWorker),
-    [],
-  )
+  useEffect(() => {
+    const worker = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker
+    void tellWorkerThisIsTheApp(worker, isInstalled())
+    return listenForComingUp(worker)
+  }, [])
   if (session.needsSignIn) return <SignIn ended={session.ended} onSignedIn={() => undefined} />
   return <Shell showDevices={session.kind !== 'unknown'} onTheMac={session.kind === 'mac'} />
 }

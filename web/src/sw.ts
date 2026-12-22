@@ -3,6 +3,7 @@
 // decides, and the API and the health check are always the real network. A new build installs and waits;
 // the page shows "Update ready" and sends SKIP_WAITING when the person taps it (updates.ts).
 import {
+  APP_WINDOW,
   notificationOptions,
   openComingUp,
   pageAnswer,
@@ -57,8 +58,33 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+// Which open windows are the installed app, one empty entry per window id. The browser stops the
+// worker between events, so this is kept in a cache of its own; a new build leaves it alone.
+const APP_WINDOWS = 'arca-windows'
+const appWindowUrl = (id: string): string => new URL(`/app-window/${id}`, self.location.origin).href
+
+async function rememberAppWindow(id: string): Promise<void> {
+  const [cache, open] = await Promise.all([
+    caches.open(APP_WINDOWS),
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }),
+  ])
+  await cache.put(appWindowUrl(id), new Response(null))
+  const live = new Set([id, ...open.map((client) => client.id)].map(appWindowUrl))
+  const gone = (await cache.keys()).filter((entry) => !live.has(entry.url))
+  await Promise.all(gone.map((entry) => cache.delete(entry)))
+}
+
+async function isAppWindow(id: string): Promise<boolean> {
+  const cache = await caches.open(APP_WINDOWS)
+  return (await cache.match(appWindowUrl(id))) !== undefined
+}
+
 self.addEventListener('message', (event) => {
-  if ((event.data as { type?: string } | null)?.type === 'SKIP_WAITING') void self.skipWaiting()
+  const type = (event.data as { type?: string } | null)?.type
+  if (type === 'SKIP_WAITING') void self.skipWaiting()
+  if (type === APP_WINDOW && event.source instanceof Client) {
+    event.waitUntil(rememberAppWindow(event.source.id))
+  }
 })
 
 function kept(url: string): Promise<Response | undefined> {
@@ -103,5 +129,5 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  event.waitUntil(openComingUp(self.clients, self.location.origin))
+  event.waitUntil(openComingUp(self.clients, self.location.origin, isAppWindow))
 })

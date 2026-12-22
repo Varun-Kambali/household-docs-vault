@@ -82,6 +82,36 @@ describe('openComingUp', () => {
     vi.useRealTimers()
   })
 
+  const isApp = async (id: string): Promise<boolean> => id === 'app'
+  const windowNamed = (id: string) => ({
+    id,
+    url: `${ORIGIN}/`,
+    focus: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+    navigate: vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined),
+  })
+
+  test('leaves a browser tab alone and opens the installed app instead', async () => {
+    const tab = windowNamed('tab')
+    const openWindow = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
+
+    await openComingUp({ matchAll: async () => [tab], openWindow }, ORIGIN, isApp)
+    expect(tab.focus).not.toHaveBeenCalled()
+    expect(tab.navigate).not.toHaveBeenCalled()
+    expect(openWindow).toHaveBeenCalledWith('/coming-up')
+  })
+
+  test('picks the installed app when a browser tab was used more recently', async () => {
+    const tab = windowNamed('tab')
+    const app = windowNamed('app')
+    const openWindow = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
+
+    await openComingUp({ matchAll: async () => [tab, app], openWindow }, ORIGIN, isApp)
+    expect(app.focus).toHaveBeenCalledTimes(1)
+    expect(app.navigate).toHaveBeenCalledWith(`${ORIGIN}/coming-up`)
+    expect(tab.focus).not.toHaveBeenCalled()
+    expect(openWindow).not.toHaveBeenCalled()
+  })
+
   test('focuses an open window and posts open-coming-up without navigating when it replies', async () => {
     const focus = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
     const navigate = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
@@ -94,11 +124,11 @@ describe('openComingUp', () => {
       },
     )
     const clients: PushClients = {
-      matchAll: async () => [{ url: `${ORIGIN}/add`, focus, navigate, postMessage }],
+      matchAll: async () => [{ id: 'app', url: `${ORIGIN}/add`, focus, navigate, postMessage }],
       openWindow,
     }
 
-    await openComingUp(clients, ORIGIN)
+    await openComingUp(clients, ORIGIN, isApp)
     expect(focus).toHaveBeenCalledTimes(1)
     expect(postMessage).toHaveBeenCalledTimes(1)
     expect(navigate).not.toHaveBeenCalled()
@@ -112,11 +142,11 @@ describe('openComingUp', () => {
     const openWindow = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
     const postMessage = vi.fn<(message: unknown, transfer?: Transferable[]) => void>()
     const clients: PushClients = {
-      matchAll: async () => [{ url: `${ORIGIN}/add`, focus, navigate, postMessage }],
+      matchAll: async () => [{ id: 'app', url: `${ORIGIN}/add`, focus, navigate, postMessage }],
       openWindow,
     }
 
-    const run = openComingUp(clients, ORIGIN)
+    const run = openComingUp(clients, ORIGIN, isApp)
     await vi.advanceTimersByTimeAsync(999)
     expect(navigate).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
@@ -130,11 +160,11 @@ describe('openComingUp', () => {
     const navigate = vi.fn<(url: string) => Promise<void>>().mockRejectedValue(new Error('gone'))
     const openWindow = vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined)
     const clients: PushClients = {
-      matchAll: async () => [{ url: `${ORIGIN}/add`, focus, navigate }],
+      matchAll: async () => [{ id: 'app', url: `${ORIGIN}/add`, focus, navigate }],
       openWindow,
     }
 
-    await openComingUp(clients, ORIGIN)
+    await openComingUp(clients, ORIGIN, isApp)
     expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/coming-up`)
     expect(openWindow).toHaveBeenCalledWith('/coming-up')
   })

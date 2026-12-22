@@ -8,6 +8,7 @@ import {
 } from './swPolicy.ts'
 
 const ORIGIN = 'https://mac.example.ts.net'
+const everyWindow = async (): Promise<boolean> => true
 
 describe('push notifications in the service worker', () => {
   test('a push always shows a notification; a click opens /coming-up', async () => {
@@ -52,15 +53,16 @@ describe('push notifications in the service worker', () => {
     const withWindow: PushClients = {
       matchAll: vi.fn<PushClients['matchAll']>().mockResolvedValue([
         {
+          id: 'other',
           url: 'https://other.example/',
           focus: vi.fn<() => Promise<unknown>>(),
           navigate: vi.fn<(url: string) => Promise<unknown>>(),
         },
-        { url: `${ORIGIN}/`, focus, navigate },
+        { id: 'app', url: `${ORIGIN}/`, focus, navigate },
       ]),
       openWindow,
     }
-    await openComingUp(withWindow, ORIGIN)
+    await openComingUp(withWindow, ORIGIN, everyWindow)
     expect(focus).toHaveBeenCalledTimes(1)
     expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/coming-up`)
     expect(openWindow).not.toHaveBeenCalled()
@@ -70,7 +72,7 @@ describe('push notifications in the service worker', () => {
       matchAll: vi.fn<PushClients['matchAll']>().mockResolvedValue([]),
       openWindow: vi.fn<(url: string) => Promise<unknown>>().mockResolvedValue(undefined),
     }
-    await openComingUp(noWindow, ORIGIN)
+    await openComingUp(noWindow, ORIGIN, everyWindow)
     expect(noWindow.openWindow).toHaveBeenCalledWith('/coming-up')
 
     // Click when navigate rejects on an existing window: falls back to openWindow('/coming-up')
@@ -78,6 +80,7 @@ describe('push notifications in the service worker', () => {
     const failingNavigate: PushClients = {
       matchAll: vi.fn<PushClients['matchAll']>().mockResolvedValue([
         {
+          id: 'app',
           url: `${ORIGIN}/`,
           focus: vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined),
           navigate: vi.fn<(url: string) => Promise<unknown>>().mockRejectedValue(new Error('gone')),
@@ -85,7 +88,7 @@ describe('push notifications in the service worker', () => {
       ]),
       openWindow: rejectingOpen,
     }
-    await openComingUp(failingNavigate, ORIGIN)
+    await openComingUp(failingNavigate, ORIGIN, everyWindow)
     expect(rejectingOpen).toHaveBeenCalledWith('/coming-up')
   })
 })
