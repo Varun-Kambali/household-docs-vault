@@ -91,6 +91,11 @@ test('a deeper screen has an in-flow Back and theme row with no bar styling that
   expect(row.backHeight).toBeGreaterThanOrEqual(44)
   expect(row.swHeight).toBeGreaterThanOrEqual(44)
 
+  // The heading shows before the papers do, and a page that short cannot scroll yet.
+  await page.waitForFunction(() => {
+    const main = document.querySelector<HTMLElement>('.window-main')!
+    return main.scrollHeight > main.clientHeight
+  })
   const scrolledTop = await page.evaluate(() => {
     const main = document.querySelector<HTMLElement>('.window-main')!
     main.scrollTop = 120
