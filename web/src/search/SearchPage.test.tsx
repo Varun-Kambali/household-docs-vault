@@ -149,6 +149,15 @@ describe('the search screen', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Search is not working right now.')
   })
 
+  test('when both searches fail the same way, it is said once (tester finding blind-5)', async () => {
+    const down = { status: 500, body: { detail: 'Search is not working right now.' } }
+    api({ quick: down, full: down })
+    open('/search?q=passport')
+    render(<App />)
+    await wait(800)
+    expect(screen.getAllByText('Search is not working right now.')).toHaveLength(1)
+  })
+
   test('Enter runs the full search at once and shows the answer beside the page', async () => {
     const { calls } = api()
     start()

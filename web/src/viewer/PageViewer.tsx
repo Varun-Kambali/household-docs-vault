@@ -15,7 +15,7 @@ import { Masked } from '../common/Masked.tsx'
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { useInView } from '../common/useInView.ts'
 import { useLines } from '../common/useLines.ts'
-import { useReveal } from '../common/useReveal.ts'
+import { revealLabel, useReveal } from '../common/useReveal.ts'
 import { NotesEditor } from './NotesEditor.tsx'
 import { Outlines } from './Outlines.tsx'
 import { RevealSheet } from './RevealSheet.tsx'
@@ -377,7 +377,7 @@ export function PageViewer({
                   className="button"
                   onClick={() => reveal(loaded.doc.id, loaded.doc.drive_path)}
                 >
-                  Show in folder
+                  {revealLabel()}
                 </button>
                 {loaded.doc.doc_type === 'card_front' && loaded.doc.has_secret && (
                   <button

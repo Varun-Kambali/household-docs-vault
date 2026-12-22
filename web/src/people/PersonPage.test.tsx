@@ -2,6 +2,10 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+// Whether the page is the Mac's own; a test below turns it into a phone.
+const host = vi.hoisted(() => ({ mac: true }))
+vi.mock('../app/macHost.ts', () => ({ isMacHost: () => host.mac }))
+
 import type { SummaryOut } from '../api/types.ts'
 import { useRoute } from '../app/location.ts'
 import {
@@ -382,6 +386,17 @@ describe('What we have (PDF)', () => {
       .setup()
       .click(await screen.findByRole('button', { name: 'What we have, as a PDF' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(detail)
+  })
+
+  test('on a phone, the Mac-only PDF button is not offered; the path is (ctx-5)', async () => {
+    host.mac = false
+    try {
+      show('p1', { summaries: { p1: summary({ pdf_exists: true }) } })
+      await waitFor(() => expect(document.querySelector('.pp-pdf .pp-path')).not.toBeNull())
+      expect(screen.queryByRole('button', { name: 'What we have, as a PDF' })).toBeNull()
+    } finally {
+      host.mac = true
+    }
   })
 
   test('with no PDF yet, one muted line stands in for the button', async () => {

@@ -7,6 +7,7 @@ import type { AnswerOut, RowOut } from '../api/types.ts'
 import { CARD_NOTE, isCard } from '../common/labels.ts'
 import { Masked } from '../common/Masked.tsx'
 import { useLines } from '../common/useLines.ts'
+import { revealLabel } from '../common/useReveal.ts'
 import { Outlines } from '../viewer/Outlines.tsx'
 import { navigate } from '../app/location.ts'
 import { openAt } from './openAt.ts'
@@ -65,7 +66,7 @@ export function AnswerPanel({
           </button>
           {row !== undefined && (
             <button type="button" className="button" onClick={() => onReveal(row)}>
-              Show in folder
+              {revealLabel()}
             </button>
           )}
         </div>

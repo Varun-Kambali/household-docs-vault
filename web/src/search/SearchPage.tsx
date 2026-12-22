@@ -176,7 +176,7 @@ export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
       {phase === 'idle' && (
         <p className="hint">Ask in a few words. Name a person, a kind of document or a date.</p>
       )}
-      {state.fullError !== null && (
+      {state.fullError !== null && state.fullError !== state.error && (
         <p className="region-error" role="alert">
           {state.fullError}
         </p>
