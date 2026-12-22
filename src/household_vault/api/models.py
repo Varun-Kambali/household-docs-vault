@@ -199,6 +199,7 @@ class DocumentOut(BaseModel):
     page_count: int
     field_lines: dict[str, FieldLine]
     has_secret: bool = False
+    changing_to: str | None = None  # a change of kind that waits to be confirmed
 
 
 # -- search ---------------------------------------------------------------------------------------

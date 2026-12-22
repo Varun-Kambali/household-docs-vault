@@ -17,13 +17,13 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
-from household_vault import nightly, push
+from household_vault import nightly, push, retype
 from household_vault.access.tailnet import ServeWatch
 from household_vault.activity import Activity, Step
 from household_vault.config import Settings
-from household_vault.db import Item, ItemState, Job, Store
+from household_vault.db import QUIET_JOBS, Item, ItemState, Job, RetypeState, Store
 from household_vault.doctypes import LABEL, DocType
 from household_vault.filing.cardness import is_card_photo
 from household_vault.filing.decide import Overrides, base_field, decide
@@ -194,6 +194,10 @@ class Worker:
         self.clock = clock
         # Passwords of locked PDFs, by item id. In memory only, dropped when the job ends.
         self.pending_passwords: dict[int, str] = {}
+        # The same for a filed PDF that is read again as another type, by document id.
+        self.retype_passwords: dict[str, str] = {}
+        self._recover_after: datetime | None = None
+        self._recover_tries = 0
         self._settler = Settler(settings.settle_seconds, lambda: clock().timestamp())
         self._seen: dict[str, str] = {}
         self._seen_ids: dict[str, int] = {}
@@ -211,6 +215,7 @@ class Worker:
 
     def scan(self) -> int:
         """Queue what is new in Inbox and what can go on. Returns how many items it queued."""
+        self._finish_what_was_left()
         queued = 0
         try:
             listing: Mapping[str, tuple[int, int]] | None = inbox_listing(self.vault)
@@ -236,6 +241,25 @@ class Worker:
             self._notice_vanished(listing)
         self._refresh_batch()
         return queued
+
+    def _finish_what_was_left(self) -> None:
+        """A move or a filing that was cut off is finished once the vault folder is there, with
+        no restart; one that keeps failing is tried again after a longer and longer wait."""
+        if not self.filer.unfinished or not self._vault_present():
+            return
+        if self._recover_after is not None and self.clock() < self._recover_after:
+            return
+        wait = min(FIRST_WAIT_SECONDS * 2 ** min(self._recover_tries, 10), LONGEST_WAIT_SECONDS)
+        self._recover_after = self.clock() + timedelta(seconds=wait)
+        self._recover_tries += 1
+        self._recover()
+
+    def _recover(self) -> None:
+        for item_id in self.filer.recover():
+            if self.store.item(item_id).state == "filed":
+                self.remove_staging(item_id)
+        if not self.filer.unfinished:
+            self._recover_after, self._recover_tries = None, 0
 
     def _listing_after_making_inbox(self) -> Mapping[str, tuple[int, int]] | None:
         """Inbox could not be listed. With the vault present the owner (or Drive) removed the
@@ -292,6 +316,10 @@ class Worker:
             self._run_summary_job(job)
             self._refresh_batch()
             return True
+        if job.kind == "retype":
+            self._run_retype_job(job)
+            self._refresh_batch()
+            return True
         deferred = False
         failed = False
         try:
@@ -326,6 +354,70 @@ class Worker:
                     self.store.finish(job.id, "done")
                 except KeyError:
                     log.warning("embed job %s was not running when it ended", job.id)
+
+    def _run_retype_job(self, job: Job) -> None:
+        """Read a filed paper again as the type that was chosen. The paper stays filed as it is
+        whatever happens here: what was read waits to be confirmed (see `retype`)."""
+        deferred = False
+        try:
+            deferred = self._read_again(job)
+        except Exception as exc:
+            log.warning("retype job %s ended badly: %s", job.id, type(exc).__name__)
+        finally:
+            self._current = None
+            self._step = None
+            if not deferred:
+                self.store.finish(job.id, "done")
+
+    def _read_again(self, job: Job) -> bool:
+        """True when it was put off because the reader or the vault folder is away."""
+        item = self.store.item(job.item_id)
+        asked = self.store.retype(item.document_id) if item.document_id else None
+        if asked is None or asked.state != "reading":
+            self._forget_retype_passwords()
+            return False
+        self._current = item.original_name
+        self._step = "reading"
+        waiting: str | None = None
+        state: RetypeState = "failed"
+        reading: dict[str, Any] | None = None
+        problem: str | None = None
+        try:
+            state, reading, problem = retype.read_again(
+                self.store,
+                self.vault,
+                self.engines,
+                self.settings.mode,
+                asked,
+                self.retype_passwords.get(asked.document_id),
+            )
+        except ModelUnavailable:
+            waiting = READER_DOWN
+        except VaultGone:
+            if self._vault_present():
+                problem = retype.CHANGED
+            else:
+                waiting = VAULT_AWAY
+        except Exception as exc:  # the type of the error is all that is logged
+            log.warning("reading item %s again failed: %s", item.id, type(exc).__name__)
+            problem = retype.NOT_READ
+        if waiting is not None:
+            self.store.end_retype(asked, "reading", problem=waiting)
+            wait = min(FIRST_WAIT_SECONDS * 2 ** min(job.attempts, 10), LONGEST_WAIT_SECONDS)
+            self.store.defer(job.id, self.clock() + timedelta(seconds=wait))
+            return True
+        self.store.end_retype(asked, state, reading, problem)
+        self._forget_retype_passwords()
+        return False
+
+    def _forget_retype_passwords(self) -> None:
+        """Keep a password only while its paper is still to be read: another kind chosen during a
+        reading needs it again, a finished or undone paper does not."""
+        with self.store.lock:
+            for doc_id in list(self.retype_passwords):
+                row = self.store.retype(doc_id)
+                if row is None or row.state != "reading":
+                    self.retype_passwords.pop(doc_id, None)
 
     def _run_summary_job(self, job: Job) -> None:
         """Write every What we have page that changed. Like an embed job it never touches the
@@ -388,13 +480,13 @@ class Worker:
             self.vault.mkdirs(SYSTEM)
         except VaultGone:
             log.warning("the vault folder is not there yet")
-        for item_id in self.filer.recover():
-            if self.store.item(item_id).state == "filed":
-                self.remove_staging(item_id)
+        self._recover()
         for job in self.store.running_jobs():
             self.store.finish(job.id, "done")
             if job.kind == "summary":
                 self.store.enqueue_summary(job.item_id)
+            elif job.kind == "retype":
+                self.store.enqueue(job.item_id, "retype")
             elif job.kind != "embed" and self.store.item(job.item_id).state in (
                 "queued",
                 "reading",
@@ -521,7 +613,7 @@ class Worker:
         with self.store.lock:
             rows = self.store.conn.execute(
                 "select distinct item_id from jobs where state in ('queued', 'running')"
-                " and kind not in ('embed', 'summary')"
+                f" and kind not in {QUIET_JOBS}"
             ).fetchall()
         return {r[0] for r in rows}
 
@@ -545,8 +637,7 @@ class Worker:
             ids, started = set(self._batch), self._batch_started
         with self.store.lock:
             waiting = self.store.conn.execute(
-                "select count(*) from jobs where state = 'queued'"
-                " and kind not in ('embed', 'summary')"
+                f"select count(*) from jobs where state = 'queued' and kind not in {QUIET_JOBS}"
             ).fetchone()[0]
         done = asked = 0
         for item_id in ids:

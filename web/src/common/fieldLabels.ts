@@ -87,3 +87,9 @@ export const FIELD_LABELS: Record<string, string> = {
   provider: 'provider',
   consumer_number: 'consumer number',
 }
+
+// The label of a field at the start of a line: its first letter is a capital.
+export function fieldLabel(name: string): string {
+  const spaced = FIELD_LABELS[name] ?? name.replace(/_/g, ' ')
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}

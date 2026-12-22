@@ -12,8 +12,13 @@ from collections.abc import Collection
 from datetime import date
 from typing import Any
 
-from household_vault.db import Store
+from household_vault.db import ItemState, Store
 from household_vault.reminders.compute import custom_key
+
+# A paper on its way in, or waiting: it may still be filed with this content.
+_LIVE: frozenset[ItemState] = frozenset(
+    {"queued", "reading", "filing", "undoing", "moving", "asked", "held", "waiting_secrets"}
+)
 
 
 def _marks(values: Collection[str]) -> str:
@@ -27,6 +32,7 @@ def _day(text: str | None) -> date | None:
 def keep(store: Store, doc_id: str, shas: Collection[str]) -> None:
     """Keep what was typed on a document under each of these contents. A paper sent as photos is
     filed as a PDF, so it can come back as either."""
+    doc = store.document(doc_id)
     notes = store.notes_of(doc_id)
     own = [c for c in store.custom_reminders() if c.document_id == doc_id]
     marks = {k: s for k, s in store.reminder_states().items() if k.startswith(f"{doc_id}:")}
@@ -34,6 +40,7 @@ def keep(store: Store, doc_id: str, shas: Collection[str]) -> None:
         return
     ids = {custom_key(doc_id, c.due, c.id): n for n, c in enumerate(own)}
     typed: dict[str, Any] = {
+        "item": None if doc is None else doc.item_id,
         "paper": notes.paper,
         "login": notes.login,
         "own": [{"due": c.due.isoformat(), "title": c.title} for c in own],
@@ -60,18 +67,21 @@ def keep(store: Store, doc_id: str, shas: Collection[str]) -> None:
 
 
 def restore(store: Store, doc_id: str, shas: Collection[str]) -> bool:
-    """Put back what was typed on this content, on a document that has just been filed. True when
-    there was something."""
+    """Put back what was typed on this content, on a document that has just been filed: its own
+    when two copies of one file were undone, else the latest. True when there was something."""
     wanted = sorted(set(shas))
+    doc = store.document(doc_id)
     with store.transaction():
-        row = store.conn.execute(
+        rows = store.conn.execute(
             f"select from_doc, typed from kept_typing where sha256 in ({_marks(wanted)})"
-            " order by kept_at desc, rowid desc limit 1",
+            " order by kept_at desc, rowid desc",
             wanted,
-        ).fetchone()
-        if row is None:
+        ).fetchall()
+        if not rows:
             return False
-        typed = json.loads(row["typed"])
+        kept = [(r["from_doc"], json.loads(r["typed"])) for r in rows]
+        own_row = [k for k in kept if doc is not None and k[1].get("item") == doc.item_id]
+        from_doc, typed = (own_row or kept)[0]
         if typed["paper"] or typed["login"]:
             store.set_notes(doc_id, typed["paper"], typed["login"])
         keys: list[str] = []
@@ -83,15 +93,19 @@ def restore(store: Store, doc_id: str, shas: Collection[str]) -> bool:
         for mark in typed["marks"]:
             key = f"{doc_id}{mark['key']}" if mark["own"] is None else keys[mark["own"]]
             store.set_reminder_state(key, mark["state"], _day(mark["until"]))
-        store.conn.execute("delete from kept_typing where from_doc = ?", (row["from_doc"],))
+        store.conn.execute("delete from kept_typing where from_doc = ?", (from_doc,))
     return True
 
 
 def drop(store: Store, sha256: str) -> None:
-    """Forget what was typed on a paper whose content was thrown away."""
+    """Forget what was typed on a paper whose content was thrown away, unless another paper that
+    may still be filed has that content. A paper sent as photos is known by two contents."""
     with store.transaction():
-        store.conn.execute(
-            "delete from kept_typing where from_doc in"
+        rows = store.conn.execute(
+            "select from_doc, sha256 from kept_typing where from_doc in"
             " (select from_doc from kept_typing where sha256 = ?)",
             (sha256,),
-        )
+        ).fetchall()
+        needed = {r["from_doc"] for r in rows if store.items_with_sha(r["sha256"], _LIVE)}
+        for from_doc in {r["from_doc"] for r in rows} - needed:
+            store.conn.execute("delete from kept_typing where from_doc = ?", (from_doc,))

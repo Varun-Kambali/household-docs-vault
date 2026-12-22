@@ -224,6 +224,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/documents/{doc_id}/move': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Move */
+    post: operations['move_v1_documents__doc_id__move_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/documents/{doc_id}/notes': {
     parameters: {
       query?: never
@@ -271,6 +288,25 @@ export interface paths {
     put?: never
     post?: never
     delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/documents/{doc_id}/retype': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Proposal */
+    get: operations['proposal_v1_documents__doc_id__retype_get']
+    put?: never
+    /** Ask */
+    post: operations['ask_v1_documents__doc_id__retype_post']
+    /** Drop */
+    delete: operations['drop_v1_documents__doc_id__retype_delete']
     options?: never
     head?: never
     patch?: never
@@ -1207,6 +1243,8 @@ export interface components {
     DocumentOut: {
       /** Area */
       area: string
+      /** Changing To */
+      changing_to?: string | null
       /**
        * Created At
        * Format: date-time
@@ -1380,6 +1418,26 @@ export interface components {
     MasterPasswordIn: {
       /** Master Password */
       master_password: string
+    }
+    /** MoveIn */
+    MoveIn: {
+      doc_type: components['schemas']['DocType']
+      /** Fields */
+      fields?: {
+        [key: string]: string
+      }
+      /** Owner */
+      owner: string
+    }
+    /** MovedOut */
+    MovedOut: {
+      doc_type: components['schemas']['DocType']
+      /** Id */
+      id: string
+      /** Owner */
+      owner: string
+      /** Rel Path */
+      rel_path: string
     }
     /** NeedsALookOut */
     NeedsALookOut: {
@@ -1721,6 +1779,37 @@ export interface components {
     RenameIn: {
       /** Name */
       name: string
+    }
+    /** RetypeIn */
+    RetypeIn: {
+      doc_type: components['schemas']['DocType']
+      /** Password */
+      password?: string | null
+    }
+    /** RetypeOut */
+    RetypeOut: {
+      doc_type: components['schemas']['DocType']
+      /** Field Kinds */
+      field_kinds: {
+        [key: string]: string
+      }
+      /** Fields */
+      fields: {
+        [key: string]: components['schemas']['JsonValue']
+      }
+      /** Needs */
+      needs: string[]
+      /** Owner */
+      owner: string | null
+      /** Problem */
+      problem: string | null
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'reading' | 'ready' | 'locked' | 'failed'
+      /** Waiting */
+      waiting: number
     }
     /** RevealOut */
     RevealOut: {
@@ -2385,6 +2474,41 @@ export interface operations {
       }
     }
   }
+  move_v1_documents__doc_id__move_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MoveIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MovedOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   notes_get_v1_documents__doc_id__notes_get: {
     parameters: {
       query?: never
@@ -2505,6 +2629,101 @@ export interface operations {
         content: {
           'application/json': components['schemas']['PageLinesOut']
         }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  proposal_v1_documents__doc_id__retype_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RetypeOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  ask_v1_documents__doc_id__retype_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RetypeIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RetypeOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  drop_v1_documents__doc_id__retype_delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       /** @description Validation Error */
       422: {

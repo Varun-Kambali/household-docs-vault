@@ -971,8 +971,8 @@ describe('choosing a field moves the citation box to its line', () => {
   test('a page load error does not carry over to the next document', async () => {
     const useDocumentMod = await import('./useDocument.ts')
     const spy = vi.spyOn(useDocumentMod, 'useDocument').mockImplementation((docId: string) => ({
-      state: 'full',
-      doc: document({ id: docId, page_count: 1 }),
+      loaded: { state: 'full', doc: document({ id: docId, page_count: 1 }) },
+      reload: () => undefined,
     }))
     stubApi((call: Call): Reply | undefined => {
       if (call.path.endsWith('/lines')) return { body: LINES }
@@ -1016,5 +1016,37 @@ describe('choosing a field moves the citation box to its line', () => {
     } finally {
       dialog.remove()
     }
+  })
+})
+
+describe('changing the kind or the person', () => {
+  test('the paper is read again after it moved, and says where it went', async () => {
+    open('/doc/doc-a')
+    let owner = 'p2'
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/needs-a-look') return { body: [] }
+      if (call.path === '/v1/people') return { body: PEOPLE }
+      if (call.path === '/v1/documents/doc-a/move') {
+        owner = (call.body as { owner: string }).owner
+        return { body: { id: 'doc-a' } }
+      }
+      if (call.path === '/v1/documents/doc-a')
+        return {
+          body: document({
+            owner,
+            rel_path: `${owner === 'p1' ? 'Ravi Kumar Rao' : 'Kavita Rao'}/Insurance/a.pdf`,
+          }),
+        }
+      return undefined
+    })
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Change kind or person' }))
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Whose is it?' }), 'p1')
+    await user.click(screen.getByRole('button', { name: 'Move it' }))
+    expect(await screen.findByText('Ravi Kumar Rao/Insurance/a.pdf')).toBeInTheDocument()
+    expect(screen.getByText('Moved to Ravi Kumar Rao, Insurance.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Change kind or person' })).toHaveFocus()
+    expect(calls.filter((c) => c.path === '/v1/documents/doc-a')).toHaveLength(2)
   })
 })

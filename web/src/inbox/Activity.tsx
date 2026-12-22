@@ -241,6 +241,7 @@ function PaperRow({
   const [stepsOpen, setStepsOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const discardRef = useRef<HTMLButtonElement>(null)
+  const detailRef = useRef<HTMLDivElement>(null)
   const kept = useRef(false)
   const stepsId = useId()
   const { last, earlier } = group
@@ -268,7 +269,7 @@ function PaperRow({
           {status.label}
         </span>
       </div>
-      <div className="activity-detail">
+      <div className="activity-detail" ref={detailRef} tabIndex={-1}>
         <span className="activity-sentence">{last.detail || status.label}</span>
         {last.file !== null && <span className="activity-file hint">{last.file}</span>}
         {earlier.length > 0 && (
@@ -372,6 +373,7 @@ function PaperRow({
           inDrive={last.file !== null}
           busy={busy}
           onDiscard={() => {
+            detailRef.current?.focus()
             setConfirming(false)
             void post(itemId, `/v1/needs-a-look/${itemId}/answer`, {
               kind: 'discard',

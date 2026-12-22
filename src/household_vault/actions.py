@@ -8,7 +8,6 @@ back to the queue through `Store.requeue`; the worker's job files it or asks the
 from __future__ import annotations
 
 import logging
-import re
 import threading
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -23,14 +22,11 @@ from household_vault.filing.cardness import shares_card_photo
 from household_vault.filing.filer import BUSY, Filer, UndoError
 from household_vault.filing.names import DEFAULT_NAME, scrub_identifiers
 from household_vault.filing.questions import AnswerKind
+from household_vault.filing.typed_value import ValueRefused, typed_value
 from household_vault.intake.checks import staged_label
 from household_vault.people import Household
-from household_vault.reading.pipeline import CARD_FIELD_TYPES, scrub_card_fields
 from household_vault.reading.render import DamagedFileError, LockedPdfError, page_count
 from household_vault.reasons import Reason
-from household_vault.schemas import SCHEMAS
-from household_vault.schemas._coerce import field_kind, secret_fields
-from household_vault.schemas.parse import parse_fields
 from household_vault.secrets.gate import SecretsGate
 from household_vault.secrets.store import SecretsLocked
 from household_vault.vaultroot import VaultGone, VaultPathError
@@ -177,27 +173,12 @@ class Actions:
         return doc_type
 
     def _field(self, item: Item, field: str | None, value: str) -> tuple[str, JsonValue]:
-        doc_type = item_doc_type(item)
-        schema = SCHEMAS.get(doc_type) if doc_type else None
-        if schema is None or field is None or field not in schema.model_fields:
-            raise AnswerError("That is not a field of this document")
-        if field in secret_fields(schema):
-            raise AnswerError("Card numbers are added from a photo, not typed")
-        assert doc_type is not None  # a schema was found for it
-        card_area = doc_type in CARD_FIELD_TYPES
-        if card_area and field == "last4" and not re.fullmatch(r"\d{4}", value.strip()):
-            raise AnswerError("Type only the last four digits of the card")
-        raw: Any = value
-        if field_kind(schema, field) == "list":
-            raw = [part.strip() for part in value.split(",") if part.strip()]
-        parsed = parse_fields(schema, {field: raw}, mode=self.worker.settings.mode)
-        dumped = parsed.model.model_dump(mode="json")[field]
-        if card_area:  # a typed answer is scrubbed like a read one: no card number, anywhere
-            dumped = scrub_card_fields({field: dumped}, None, doc_type)[field]
-        if field in parsed.issues or dumped in (None, "", []):
-            label = field.replace("_", " ")
-            raise AnswerError(f"That is not something I can use for the {label}")
-        return field, dumped
+        try:
+            parsed = typed_value(item_doc_type(item), field, value, self.worker.settings.mode)
+        except ValueRefused as exc:
+            raise AnswerError(str(exc)) from None
+        assert field is not None  # refused above
+        return field, parsed
 
     def _requeue(
         self, item: Item, overrides: dict[str, Any], kind: Any, step: Step, what: str
@@ -257,22 +238,19 @@ class Actions:
                 return other.rel_path
         return None
 
-    def _another_copy_remains(self, item: Item) -> bool:
-        """Before a copy is deleted: the file it copies must still be there with the same content,
-        in the filed folder or as another item waiting in the vault."""
-        if Reason.duplicate in item.reasons or Reason.possible_copy in item.reasons:
-            return self.other_copy_path(item) is not None
-        return True
-
     def _discard(self, item: Item, *, only_if_copied: bool) -> Item:
         """Delete the file wherever it waits (in Drive it goes to Drive's trash). With
-        `only_if_copied` it stays when the file it is a copy of is gone."""
+        `only_if_copied` it stays when the file it is a copy of is gone, and when it is no copy:
+        the question may have changed since the screen that answers it was drawn."""
         with self.filer.lock:
             current = self.store.item(item.id)
             if current.state not in _ANSWERABLE:
                 raise AnswerError(_CHANGED)
-            if only_if_copied and not self._another_copy_remains(current):
-                raise AnswerError(_GONE_COPY)
+            if only_if_copied:
+                if not {Reason.duplicate, Reason.possible_copy} & set(current.reasons):
+                    raise AnswerError(_CHANGED)
+                if self.other_copy_path(current) is None:
+                    raise AnswerError(_GONE_COPY)
             try:
                 self.store.update_item_if(item.id, _ANSWERABLE, state="discarded", rel_path=None)
             except StateChanged:
@@ -285,9 +263,7 @@ class Actions:
                 except Exception:
                     self.store.update_item(item.id, state=current.state, rel_path=current.rel_path)
                     raise
-            # Another paper waiting with the same content still needs what was typed on it.
-            if not self.store.items_with_sha(current.sha256, _WAITING):
-                typed.drop(self.store, current.sha256)
+            typed.drop(self.store, current.sha256)
             self.worker.remove_staging(item.id)
             self.activity.record(
                 item.id,

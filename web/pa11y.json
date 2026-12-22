@@ -1860,6 +1860,54 @@
         "wait for element dialog.sheet[open] .card-secret-fields to be visible",
         "wait for element .sheet-close to be visible"
       ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fdoc%2Fdoc-photo&view=desktop&screen=change-choose",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element .change-trigger to be visible",
+        "click element .change-trigger",
+        "wait for element .change-paper select to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/change?to=%2Fdoc%2Fdoc-photo&view=desktop&screen=change-ready",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element .change-trigger to be visible",
+        "click element .change-trigger",
+        "wait for element .change-paper .fields to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fdoc%2Fdoc-photo&view=phone&screen=change-choose",
+      "viewport": {
+        "width": 375,
+        "height": 1600
+      },
+      "actions": [
+        "wait for element .change-trigger to be visible",
+        "click element .change-trigger",
+        "wait for element .change-paper select to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/change?to=%2Fdoc%2Fdoc-photo&view=phone&screen=change-ready",
+      "viewport": {
+        "width": 375,
+        "height": 1600
+      },
+      "actions": [
+        "wait for element .change-trigger to be visible",
+        "click element .change-trigger",
+        "wait for element .change-paper .fields to be visible"
+      ]
     }
   ]
 }

@@ -235,6 +235,33 @@ def decide(
     )
 
 
+def decision_as_filed(doc: DocumentRow, owner: str, household: Household) -> Decision:
+    """The decision of a document that is filed already, for this owner: only its folder and the
+    people it links to can differ, so its name and date stay as they are."""
+    if owner != "home":
+        household.by_id(owner)
+    linked = {
+        match.person_id
+        for name in OWNER[doc.doc_type].linked_fields
+        for text in _names(doc.fields.get(name))
+        if (match := match_person(text, household)).person_id
+    }
+    return Decision(
+        outcome="file",
+        reasons=[],
+        owner=owner,
+        linked=sorted(str(p) for p in linked | ({owner} - {"home"})),
+        area=AREA[doc.doc_type],
+        folder=folder_for(doc.doc_type, owner, household),
+        doc_date=doc.doc_date,
+        date_source=doc.date_source,
+        description=doc.description,
+        possible_copy_of=None,
+        printed_names={},
+        last4=None,
+    )
+
+
 def _owner_from_fields(
     rule: OwnerRule,
     fields: Mapping[str, JsonValue],

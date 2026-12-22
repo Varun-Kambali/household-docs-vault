@@ -64,6 +64,7 @@ from household_vault.api.pages import add_page_routes
 from household_vault.api.papers import add_paper_routes
 from household_vault.api.push import add_push_routes
 from household_vault.api.reminders import add_reminder_routes
+from household_vault.api.retype import add_retype_routes
 from household_vault.api.search import add_search_routes, drive_path
 from household_vault.api.summary import add_summary_routes
 from household_vault.api.web import add_web_routes
@@ -595,6 +596,7 @@ def create_app(
     add_paper_routes(app, state)
     add_search_routes(app, state)
     add_reminder_routes(app, state)
+    add_retype_routes(app, state)
     add_summary_routes(app, state)
     add_page_routes(
         app, state, known_document, known_item, lambda: _detail(423, CARD_PHOTO_PRIVATE)
@@ -709,6 +711,7 @@ def create_app(
         # A card document, or a file that was ever a card photo, never gets a line to point at.
         card = doc.doc_type is DocType.card_front or is_card_photo(state.store, doc.sha256)
         located = {} if card else field_lines_of(doc, stored)
+        change = state.store.retype(doc.id)
         return DocumentOut(
             id=doc.id,
             item_id=doc.item_id,
@@ -728,6 +731,7 @@ def create_app(
             page_count=max([ln.page for ln in stored], default=0) + 1,
             field_lines={n: FieldLine(page=p, lines=ls) for n, (p, ls) in located.items()},
             has_secret=bool(doc.secret_ref),
+            changing_to=change.doc_type.value if change else None,
         )
 
     @app.get("/v1/documents/{doc_id}/notes")

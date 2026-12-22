@@ -118,6 +118,7 @@ type Scenario =
   | 'deviceslinks'
   | 'gcalok'
   | 'gcalfailed'
+  | 'change'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -151,6 +152,7 @@ const SCENARIOS: Scenario[] = [
   'deviceslinks',
   'gcalok',
   'gcalfailed',
+  'change',
 ]
 // Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
 type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
@@ -506,6 +508,30 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     where: string
   }
   let papers: PaperRecord[] = []
+  // A change of kind that waits to be confirmed, and the papers that were moved, by document id.
+  type Change = { doc_type: string; at: number; needs: string[] }
+  let changes: Record<string, Change> = {}
+  let moves: Record<string, { doc_type: string; owner: string }> = {}
+  const changeOut = (change: Change) => {
+    const ready = Date.now() - change.at >= 1500
+    const life = change.doc_type === 'life_policy'
+    return {
+      state: ready ? 'ready' : 'reading',
+      doc_type: change.doc_type,
+      waiting: 0,
+      owner: ready ? 'p1' : null,
+      fields: !ready
+        ? {}
+        : life
+          ? { insurer: 'Niva Bupa Health Insurance', policy_number: 'P/71/4217', end_date: null }
+          : { issuer: 'Niva Bupa Health Insurance', document_date: '2026-09-14' },
+      field_kinds: ready
+        ? { insurer: 'text', policy_number: 'identifier', end_date: 'date', document_date: 'date' }
+        : {},
+      needs: ready ? change.needs : [],
+      problem: null,
+    }
+  }
   let nextPaperId = 100
   const paperOut = (record: PaperRecord) => {
     const filed = Date.now() - record.receivedAt >= 2000
@@ -905,6 +931,11 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         ]
       }
       papers = []
+      moves = {}
+      changes =
+        picked === 'change'
+          ? { 'doc-photo': { doc_type: 'life_policy', at: 0, needs: ['end_date'] } }
+          : {}
       scenario = session === 'none' ? picked : 'waiting'
       if (pins !== undefined) {
         // The pins hold only word characters, but the target is any path: `<` is written as \u003c
@@ -1412,7 +1443,42 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (rest === '') {
         if (id === 'doc-card') return json(response, 200, DOC_CARD)
         const recordedDoc = JSON.parse(await recorded(`${id}.json`)) as Record<string, unknown>
-        return json(response, 200, { has_secret: false, ...recordedDoc })
+        return json(response, 200, {
+          has_secret: false,
+          ...recordedDoc,
+          ...moves[id],
+          changing_to: changes[id]?.doc_type ?? null,
+        })
+      }
+      if (rest === 'retype') {
+        if (request.method === 'DELETE') {
+          delete changes[id]
+          return send(response, 204, TYPES['.json']!, '')
+        }
+        if (request.method === 'POST') {
+          const asked = (await readBody(request)) as { doc_type?: string }
+          const docType = asked.doc_type ?? 'other'
+          const needs = docType === 'life_policy' ? ['end_date'] : []
+          changes[id] = { doc_type: docType, at: Date.now(), needs }
+          return json(response, 202, changeOut(changes[id]))
+        }
+        const change = changes[id]
+        if (change === undefined)
+          return json(response, 404, { detail: 'This paper has no change waiting.' })
+        return json(response, 200, changeOut(change))
+      }
+      if (rest === 'move' && request.method === 'POST') {
+        const asked = (await readBody(request)) as {
+          doc_type: string
+          owner: string
+          fields?: Record<string, string>
+        }
+        const missing = (changes[id]?.needs ?? []).find((name) => !asked.fields?.[name])
+        if (missing !== undefined)
+          return json(response, 422, { detail: 'I still need the end date.', field: missing })
+        delete changes[id]
+        moves[id] = { doc_type: asked.doc_type, owner: asked.owner }
+        return json(response, 200, { id, ...moves[id], rel_path: '' })
       }
       if (rest === 'notes') {
         if (request.method === 'PUT')

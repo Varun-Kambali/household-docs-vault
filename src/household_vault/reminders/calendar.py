@@ -76,6 +76,15 @@ def title_of(rule: Rule, doc: DocumentRow, part: str | None) -> str:
     return calendar_title(", ".join(pieces))
 
 
+# Remind me has no rule of its own; it borrows the shape of one for its title.
+CUSTOM_RULE = Rule("custom", frozenset(), "", (), True, "Check")
+
+
+def custom_title(doc: DocumentRow) -> str:
+    """The name the app gives a reminder that a person adds without one."""
+    return title_of(CUSTOM_RULE, doc, None)
+
+
 def calendar_link(reminder: "Reminder") -> str | None:
     """An all-day event on the due date, or None when the rule has no calendar entry."""
     if not reminder.calendar:

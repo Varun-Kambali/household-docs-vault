@@ -131,6 +131,51 @@ def test_two_filed_copies_of_one_file_keep_their_own(world):
     assert papers == {"Drawer", "Office"}
 
 
+def test_each_of_two_undone_copies_gets_its_own_notes_back(world):
+    data = fileable(DocType.tax_invoice).data
+    drop(world.vault, "a.pdf", data)
+    drop(world.vault, "b.pdf", data)
+    world.drain()
+    (copy,) = world.store.items(["asked"])
+    world.actions.answer(copy.id, "copy", "keep_both")
+    world.drain()
+    one, two = world.store.documents_of_type(DocType.tax_invoice)
+    world.store.set_notes(one.id, "Drawer", "")
+    world.store.set_notes(two.id, "Office", "")
+    first, _ = (world.actions.undo_document(d.id) for d in (one, two))
+    world.actions.answer(first.id, "copy", "keep_both")
+    world.drain()
+    (back,) = world.store.documents_of_type(DocType.tax_invoice)
+    assert back.item_id == one.item_id
+    assert world.store.notes_of(back.id).paper == "Drawer"
+
+
+@pytest.mark.parametrize("state", ["reading", "filing", "moving", "queued", "held"])
+def test_discarding_a_copy_keeps_what_the_first_still_needs(world, state):
+    doc = _filed(world)
+    _type_on(world, doc)
+    held = world.actions.undo_document(doc.id)
+    second = world.store.add_item(held.sha256, "copy.pdf", None, world.clock())
+    world.store.update_item(second.id, state="asked")
+    world.store.update_item(held.id, state=state)  # the worker may have it just now
+    world.actions.answer(second.id, "discard", "discard")
+    assert _kept(world) == 1
+
+
+def test_discarding_photos_sent_twice_keeps_what_the_undone_paper_needs(world):
+    """Photos are filed as a PDF, so after an Undo the paper is known by the PDF's content and
+    the photos sent again by their own."""
+    doc = _filed(world)
+    photos = "a" * 64
+    world.store.update_item(doc.item_id, sha256=photos, origin="upload", rel_path=None)
+    _type_on(world, doc)
+    world.actions.undo_document(doc.id)
+    second = world.store.add_item(photos, "photos.pdf", None, world.clock(), "upload")
+    world.store.update_item(second.id, state="asked")
+    world.actions.answer(second.id, "discard", "discard")
+    assert _kept(world) == 2  # under both contents
+
+
 def test_a_paper_with_nothing_typed_keeps_nothing(world):
     world.actions.undo_document(_filed(world).id)
     assert _kept(world) == 0

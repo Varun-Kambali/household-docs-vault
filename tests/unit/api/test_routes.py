@@ -501,6 +501,15 @@ def test_discarding_a_copy_whose_other_is_gone_needs_the_confirm_flag(
     assert client.post(url, json={**body, "confirm": True}).status_code == 200
 
 
+def test_an_old_copy_question_never_deletes_the_only_copy(client, state, locked_item):
+    """One phone still shows "a copy?" while the paper asks something else by now."""
+    body = {"kind": "copy", "value": "discard"}
+    r = client.post(f"/v1/needs-a-look/{locked_item.id}/answer", json=body)
+    assert r.status_code == 409 and "Look at it again" in r.json()["detail"]
+    assert state.vault.exists(locked_item.rel_path)
+    assert state.store.item(locked_item.id).state == "asked"
+
+
 def test_retry_and_undo_of_a_question(client, state):
     drop(state.vault, "empty.pdf", b"")
     state.worker.drain()
@@ -1086,6 +1095,8 @@ _ROUTES_WITHOUT_BYTES = {
     ("GET", "/v1/devices"), ("PATCH", "/v1/devices/{device_id}"),
     ("DELETE", "/v1/devices/{device_id}"), ("GET", "/v1/serve-check"),
     ("GET", "/v1/google-calendar"),
+    ("POST", "/v1/documents/{doc_id}/retype"), ("GET", "/v1/documents/{doc_id}/retype"),
+    ("DELETE", "/v1/documents/{doc_id}/retype"), ("POST", "/v1/documents/{doc_id}/move"),
     ("POST", "/v1/papers"), ("GET", "/v1/papers"), ("GET", "/v1/papers/recent"),
     ("POST", "/v1/calendar-links"), ("GET", "/v1/calendar-links/earlier"),
     ("DELETE", "/v1/calendar-links/{token_hash}"), ("GET", "/cal/{token}.ics"),
@@ -1102,6 +1113,7 @@ _FILER_ENTRIES = {
     "to_needs_a_look": "gated: a card photo stays where it is",
     "undo": "moves a filed document back to Inbox: the filed copy is masked or not a card",
     "undo_card": "writes the original photo back to Inbox from the secrets store, by design",
+    "relocate": "moves a filed document to another folder: the filed copy is masked or not a card",
     "undo_needs_a_look": "moves a Needs a look file back to Inbox; a card photo is never there",
     "clear_card_photo": "removes the Inbox photo, writes nothing",
     "recover": "finishes interrupted moves of files already filed or asked",

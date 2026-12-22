@@ -2,11 +2,10 @@ import re
 from datetime import date
 from urllib.parse import parse_qs, urlsplit
 
-from household_vault.api.reminders import CUSTOM_RULE
 from household_vault.db import DocumentRow
 from household_vault.doctypes import DocType
 from household_vault.reminders import calendar
-from household_vault.reminders.calendar import calendar_link, calendar_title, title_of
+from household_vault.reminders.calendar import CUSTOM_RULE, calendar_link, calendar_title, title_of
 from household_vault.reminders.compute import ReminderSettings, reminders
 from household_vault.reminders.rules import RULES_BY_NAME
 from tests.conftest import add_doc
@@ -48,7 +47,7 @@ def test_a_digit_run_split_by_separators_is_dropped_too(store):
 
 def test_a_type_with_no_schema_still_gets_a_title(store):
     add_doc(store, "v", "visit_recording", {}, ["x"])
-    from household_vault.api.reminders import CUSTOM_RULE
+    from household_vault.reminders.calendar import CUSTOM_RULE
 
     assert title_of(CUSTOM_RULE, doc_of(store, "v"), None) == "Check doctor visit recording"
 
@@ -85,7 +84,7 @@ def test_a_title_is_clipped_to_60_characters_on_a_word_boundary(store):
 
 
 def test_a_custom_reminder_title_keeps_the_place(store):
-    from household_vault.api.reminders import CUSTOM_RULE
+    from household_vault.reminders.calendar import CUSTOM_RULE
 
     add_doc(store, "v", "vehicle_policy", {"insurer": "Tata AIG General"}, ["x"])  # fmt: skip
     title = title_of(CUSTOM_RULE, doc_of(store, "v"), None)

@@ -806,4 +806,32 @@ describe('the fixture API', () => {
       ).status,
     ).toBe(409)
   })
+
+  test('a change of kind is read, asks for what is missing, then moves the paper', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/change?to=/`, { redirect: 'manual' })
+    const doc = `${base}/v1/documents/doc-photo`
+    const json = async (url: string, init?: RequestInit) => {
+      const reply = await fetch(url, init)
+      return { status: reply.status, body: (await reply.json()) as Record<string, unknown> }
+    }
+    expect((await json(doc)).body['changing_to']).toBe('life_policy')
+    expect((await json(`${doc}/retype`)).body).toMatchObject({
+      state: 'ready',
+      needs: ['end_date'],
+    })
+    const move = (fields: Record<string, string>) =>
+      json(`${doc}/move`, {
+        method: 'POST',
+        body: JSON.stringify({ doc_type: 'life_policy', owner: 'p2', fields }),
+      })
+    expect(await move({})).toMatchObject({ status: 422, body: { field: 'end_date' } })
+    expect((await move({ end_date: '2027-09-13' })).status).toBe(200)
+    expect((await json(doc)).body).toMatchObject({
+      doc_type: 'life_policy',
+      owner: 'p2',
+      changing_to: null,
+    })
+    expect((await json(`${doc}/retype`)).status).toBe(404)
+  })
 })

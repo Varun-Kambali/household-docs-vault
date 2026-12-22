@@ -1,6 +1,6 @@
 // One document's stored record (its pages, fields and where it is filed), with the sentence the
 // API gave when it cannot be read.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
 import type { DocumentOut } from '../api/types.ts'
@@ -8,7 +8,10 @@ import type { DocumentOut } from '../api/types.ts'
 export type Loaded =
   { state: 'loading' } | { state: 'error'; error: string } | { state: 'full'; doc: DocumentOut }
 
-export function useDocument(id: string): Loaded {
+export function useDocument(id: string): { loaded: Loaded; reload: () => void } {
+  const [round, setRound] = useState(0)
+  // Read again in place: what is on screen stays until the new answer is here.
+  const reload = useCallback(() => setRound((n) => n + 1), [])
   const [read, setRead] = useState<{ id: string; result: Loaded } | null>(null)
   useEffect(() => {
     const controller = new AbortController()
@@ -20,6 +23,11 @@ export function useDocument(id: string): Loaded {
         }
       })
     return () => controller.abort()
-  }, [id])
-  return read !== null && read.id === id ? read.result : { state: 'loading' }
+    // `round` only asks for another read.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [id, round])
+  return {
+    loaded: read !== null && read.id === id ? read.result : { state: 'loading' },
+    reload,
+  }
 }
