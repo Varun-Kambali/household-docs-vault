@@ -130,7 +130,7 @@ Search limits (M3), all measured or found in the review of the milestone:
 - **Single-page development data.** The synthetic vault I used to check the screens has one page per document, so the viewer's lazy page loading for a long PDF is covered by a unit test and not by a live check.
 - **The Inbox activity list is not yet one row per file.** Clicking a marked field in the viewer now moves the page to its line (M4a); one row per file waits for a later milestone.
 - **The What we have PDF is Latin-1 only.** It uses Helvetica, so a name or note in Devanagari or another script prints as "?". The screen shows it correctly. A font that covers those scripts would fix it.
-- **Undo of a filing drops that document's notes and reminders.** Carried to M4c.
+- **Notes and reminders follow the file, not the paper.** They come back after an Undo when the same file is filed again. A new scan of the same paper is a different file and starts empty.
 - **The launch agent is checked on one Mac only.** The tests use a stand-in for `launchctl`; the real check was one install on my own Mac on 2026-12-02, a log-out and log-in, after which the agent had started the app by itself.
 - **Arca's limits.** Pins are stored per browser and a seventh person reuses the first colour (see the redesign section).
 - **M4a has no scores.** The reminder and summary rules are covered by tests, and no eval set measures them.
