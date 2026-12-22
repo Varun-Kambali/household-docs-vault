@@ -23,3 +23,4 @@ A paper filed as the wrong kind, or under the wrong person, could only be put ri
 - A locked PDF asks for its password again, because passwords are never stored.
 - A paper whose file was edited or removed in Drive cannot be moved, and says so.
 - A statement keeps the lines it was masked with. When a paper becomes a card statement, its new reading masks the long numbers; one that stops being a statement keeps its masks.
+- Discarding a card that was undone leaves its entry in the encrypted secrets file. The app never deletes a secret; any KeePass app can.

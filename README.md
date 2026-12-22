@@ -119,7 +119,7 @@ An answer is built by code from the document's stored fields and is shown only w
 ## Putting a mistake right
 
 - **Not a paper to keep:** every question in the Inbox has Discard, which says first whether the file is the only copy.
-- **The wrong kind or person:** Change on the paper's page. For a new kind the Mac reads it again and shows what it found before anything moves. Notes and reminders stay with the paper ([ADR 0037](docs/decisions/0037-correcting-a-filed-paper.md)).
+- **The wrong kind or person:** "Change kind or person" on the paper's page. For a new kind the Mac reads it again and shows what it found before anything moves. Notes and reminders stay with the paper ([ADR 0037](docs/decisions/0037-correcting-a-filed-paper.md)).
 - **Filed by mistake:** Undo puts it back, and what I typed on it returns when the same file is filed again.
 - **A person's name:** Household in the menu adds, renames and removes people, with the household password. A new name moves their papers to a new folder one by one, and a Mac that stops halfway goes on at the next start ([ADR 0038](docs/decisions/0038-people-in-the-app.md)).
 - **On Android**, a photo or a PDF in another app can be shared straight to Arca. It waits in Add until I tap Send ([ADR 0039](docs/decisions/0039-share-to-arca.md)).
