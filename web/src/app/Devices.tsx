@@ -492,11 +492,6 @@ export function Devices() {
                                     ` Subscribe within ${createdWindowMinutes} ${createdWindowMinutes === 1 ? 'minute' : 'minutes'}, or make a new link.`}
                                 </p>
                               )}
-                              {isAndroid() && (
-                                <p className="device-link-note">
-                                  ICSx⁵ is the Android app that keeps this calendar up to date.
-                                </p>
-                              )}
                               {isApple() && (
                                 <p className="device-link-note">
                                   In Calendar, tap Subscription Details and turn off Remove Alerts,
@@ -533,6 +528,19 @@ export function Devices() {
                             An alarm test link rings once, soon after you make it, to check that the
                             alarms work.
                           </p>
+                          {isAndroid() && (
+                            <p className="device-link-note">
+                              On Android, a calendar link needs one more app,{' '}
+                              <a
+                                href="https://f-droid.org/packages/at.bitfire.icsdroid/"
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                ICSx⁵
+                              </a>
+                              . It is free on F-Droid.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
