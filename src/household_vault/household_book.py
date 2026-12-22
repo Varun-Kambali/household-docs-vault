@@ -41,7 +41,12 @@ _WHOSE = frozenset({Reason.person_unknown, Reason.person_unsure})
 
 
 class PeopleError(Exception):
-    """A change that cannot be made. The message is shown to the person as it is."""
+    """A change that cannot be made. The message is shown to the person as it is, and `field` is
+    the box it is about, when there is one."""
+
+    def __init__(self, message: str, field: str | None = None) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 class NoSuchPerson(PeopleError):
@@ -168,42 +173,46 @@ class HouseholdBook:
 
     def _checked(self, entry: PersonEntry, others: Sequence[PersonEntry]) -> PersonEntry:
         """The entry with tidy names, or the reason it cannot be used."""
-        name = self._usable(entry.name)
+        name = self._usable(entry.name, "name")
         taken = {normalise_name(n): p for p in others for n in (p.name, *p.aliases)}
         folders = {folder_key(person_folder(p.id, Household(people=[p]))): p for p in others}
         folder = person_folder("new", Household(people=[PersonEntry(id="new", name=name)]))
         if folder_key(folder) == folder_key("Home"):
-            raise PeopleError("Home is for papers of the whole household. Choose another name.")
+            raise PeopleError(
+                "Home is for papers of the whole household. Choose another name.", "name"
+            )
         if folder_key(folder) in _OURS:
-            raise PeopleError(f'"{name}" is a folder Arca uses itself. Choose another name.')
+            raise PeopleError(
+                f'"{name}" is a folder Arca uses itself. Choose another name.', "name"
+            )
         other = taken.get(normalise_name(name)) or folders.get(folder_key(folder))
         if other is not None:
-            raise PeopleError(f"{other.name} is in the household already.")
+            raise PeopleError(f"{other.name} is in the household already.", "name")
         aliases: list[str] = []
         seen = {normalise_name(name)}
         for text in entry.aliases:
             if not text.strip():
                 continue
-            alias = self._usable(text)
+            alias = self._usable(text, "aliases")
             key = normalise_name(alias)
             if key in taken:
-                raise PeopleError(f'"{alias}" is a name of {taken[key].name} already.')
+                raise PeopleError(f'"{alias}" is a name of {taken[key].name} already.', "aliases")
             if key not in seen:
                 seen.add(key)
                 aliases.append(alias)
         if len(aliases) > MAX_OTHER_NAMES:
-            raise PeopleError(f"Give at most {MAX_OTHER_NAMES} other names.")
+            raise PeopleError(f"Give at most {MAX_OTHER_NAMES} other names.", "aliases")
         return PersonEntry(id=entry.id, name=name, aliases=aliases)
 
     @staticmethod
-    def _usable(text: str) -> str:
+    def _usable(text: str, field: str) -> str:
         name = _plain(text)
         if not name:
-            raise PeopleError("Type a name.")
+            raise PeopleError("Type a name.", field)
         if len(name) > MAX_NAME:
-            raise PeopleError(f"A name has at most {MAX_NAME} letters.")
+            raise PeopleError(f"A name has at most {MAX_NAME} letters.", field)
         if not normalise_name(name):
-            raise PeopleError("Type a name with letters in it.")
+            raise PeopleError("Type a name with letters in it.", field)
         return name
 
     def _save(self, people: list[PersonEntry], *, locked: bool = False) -> None:

@@ -119,6 +119,8 @@ type Scenario =
   | 'gcalok'
   | 'gcalfailed'
   | 'change'
+  | 'nobody'
+  | 'moving'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -153,6 +155,8 @@ const SCENARIOS: Scenario[] = [
   'gcalok',
   'gcalfailed',
   'change',
+  'nobody',
+  'moving',
 ]
 // Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
 type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
@@ -203,8 +207,8 @@ const OTHER_PHONE = {
 }
 // The two more people of the six-person household (the spec designs for six person slots).
 const SIX_EXTRA = [
-  { id: 'p5', name: 'Meera Rao' },
-  { id: 'p6', name: 'Arjun Rao' },
+  { id: 'p5', name: 'Meera Rao', aliases: [], papers: 0, moving: 0 },
+  { id: 'p6', name: 'Arjun Rao', aliases: [], papers: 0, moving: 0 },
 ]
 const DOCS = ['doc-photo', 'doc-pdf', 'doc-card']
 const DOC_CARD = {
@@ -508,6 +512,10 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     where: string
   }
   let papers: PaperRecord[] = []
+  // The household as it was changed since the scenario started; null is as it was recorded.
+  type Person = { id: string; name: string; aliases: string[]; papers: number; moving: number }
+  let household: Person[] | null = null
+  let nextPerson = 7
   // A change of kind that waits to be confirmed, and the papers that were moved, by document id.
   type Change = { doc_type: string; at: number; needs: string[] }
   let changes: Record<string, Change> = {}
@@ -751,6 +759,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       } else
         json(response, 200, {
           kind: session,
+          password_set: true,
           device: session === 'mac' ? null : phones[0],
         })
       return true
@@ -932,6 +941,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       }
       papers = []
       moves = {}
+      household = null
       changes =
         picked === 'change'
           ? { 'doc-photo': { doc_type: 'life_policy', at: 0, needs: ['end_date'] } }
@@ -988,7 +998,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     }
     // No session scenario: the app is on the Mac, which the real API answers with its kind alone.
     if (pathname === '/v1/session' && session === 'none' && request.method === 'GET')
-      return json(response, 200, { kind: 'mac', device: null })
+      return json(response, 200, { kind: 'mac', device: null, password_set: true })
     if (pathname === '/v1/calendar-links/earlier' && session === 'none' && request.method === 'GET')
       return json(response, 200, [])
     if (pathname.startsWith('/v1/') && session !== 'none') {
@@ -1376,14 +1386,68 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         TYPES['.png']!,
         await readFile(path.join(FIXTURES, 'item-page-0.png')),
       )
-    if (pathname === '/v1/people') {
-      const four = await recorded('people.json')
-      return send(
-        response,
-        200,
-        TYPES['.json']!,
-        scenario === 'sixpeople' ? JSON.stringify([...JSON.parse(four), ...SIX_EXTRA]) : four,
-      )
+    if (/^\/v1\/people(\/[\w-]+(\/move-papers)?)?$/.test(pathname)) {
+      const four = JSON.parse(await recorded('people.json')) as Person[]
+      const now: Person[] =
+        household ??
+        (scenario === 'nobody'
+          ? []
+          : scenario === 'sixpeople'
+            ? [...four, ...SIX_EXTRA]
+            : scenario === 'moving'
+              ? four.map((p) => (p.id === 'p1' ? { ...p, moving: p.papers } : p))
+              : four)
+      if (request.method === 'GET') {
+        // One paper of each person reaches its folder between two reads, as on the Mac.
+        if (household !== null)
+          household = now.map((p) => ({ ...p, moving: Math.max(0, p.moving - 1) }))
+        return json(response, 200, now)
+      }
+      const asked = (await readBody(request)) as unknown as {
+        password: string
+        name: string
+        aliases: string[]
+        to: string
+      }
+      if (asked.password !== HOUSEHOLD_PASSWORD)
+        return json(response, 403, { detail: 'That is not the household password.' })
+      const who = pathname.split('/')[3]
+      const found = now.find((p) => p.id === who)
+      if (request.method === 'POST' && who === undefined) {
+        const added = {
+          id: `p${nextPerson++}`,
+          name: asked.name,
+          aliases: asked.aliases,
+          papers: 0,
+          moving: 0,
+        }
+        household = [...now, added]
+        return json(response, 201, added)
+      }
+      if (found === undefined)
+        return json(response, 404, { detail: 'That person is not in the household any more.' })
+      if (request.method === 'PATCH') {
+        const named = {
+          ...found,
+          name: asked.name,
+          aliases: asked.aliases,
+          moving: asked.name === found.name ? found.moving : found.papers,
+        }
+        household = now.map((p) => (p.id === who ? named : p))
+        return json(response, 200, named)
+      }
+      if (request.method === 'POST') {
+        household = now.map((p) =>
+          p.id === who
+            ? { ...p, papers: 0 }
+            : p.id === asked.to
+              ? { ...p, papers: p.papers + found.papers }
+              : p,
+        )
+        return json(response, 202, { moving: found.papers })
+      }
+      household = now.filter((p) => p.id !== who)
+      return send(response, 204, 'text/plain', '')
     }
     if (pathname === '/v1/search/list' && request.method === 'POST') {
       const asked = await readBody(request)

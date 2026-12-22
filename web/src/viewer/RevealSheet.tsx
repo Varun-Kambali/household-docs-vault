@@ -3,7 +3,7 @@
 // on close.
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 
-import { Icon } from '../app/icons.tsx'
+import { PasswordBox } from '../common/PasswordBox.tsx'
 import { Sheet } from '../common/Sheet.tsx'
 import { StatusIcon } from '../common/StatusIcon.tsx'
 import {
@@ -25,14 +25,9 @@ export function RevealSheet({
   opener?: () => HTMLElement | null
 }) {
   const [password, setPassword] = useState('')
-  const [shown, setShown] = useState(false)
-  const reveal = useSecretReveal(documentId, () => {
-    setPassword('')
-    setShown(false)
-  })
+  const reveal = useSecretReveal(documentId, () => setPassword(''))
   const field = useRef<HTMLInputElement>(null)
   const valuesGroup = useRef<HTMLDivElement>(null)
-  const inputId = useId()
   const problemId = useId()
 
   // Keyed on whether the hidden note is showing, not on the note itself: a Copy changes the note,
@@ -50,7 +45,6 @@ export function RevealSheet({
   function handleClose(): void {
     reveal.reset()
     setPassword('')
-    setShown(false)
     onClose()
   }
 
@@ -60,11 +54,7 @@ export function RevealSheet({
     const typed = password
     setPassword('')
     const ok = await reveal.submit(typed)
-    if (ok) {
-      setShown(false)
-    } else {
-      field.current?.focus()
-    }
+    if (!ok) field.current?.focus()
   }
 
   return (
@@ -72,49 +62,16 @@ export function RevealSheet({
       <div className="card-secret-sheet">
         {reveal.secret === null ? (
           <form className="card-secret-form" onSubmit={(event) => void submit(event)}>
-            {/* Password managers index by username; keep this separate from "Arca household". */}
-            <input
-              className="visually-hidden"
-              type="text"
-              name="username"
-              autoComplete="username"
-              value={REVEAL_TEXT.secretsUsername}
-              readOnly
-              tabIndex={-1}
-              aria-hidden="true"
+            <PasswordBox
+              label={REVEAL_TEXT.passwordLabel}
+              login={REVEAL_TEXT.secretsUsername}
+              value={password}
+              onChange={setPassword}
+              field={field}
+              invalid={reveal.problem !== null && !reveal.waiting}
+              describedBy={reveal.problem === null ? undefined : problemId}
+              first
             />
-            <div className="field-row">
-              <label htmlFor={inputId}>{REVEAL_TEXT.passwordLabel}</label>
-              <div className="card-secret-control">
-                <input
-                  id={inputId}
-                  ref={field}
-                  className="prompt"
-                  type={shown ? 'text' : 'password'}
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  name="password"
-                  autoComplete="current-password"
-                  enterKeyHint="go"
-                  spellCheck={false}
-                  required
-                  data-autofocus=""
-                  aria-invalid={reveal.problem !== null && !reveal.waiting}
-                  aria-describedby={reveal.problem === null ? undefined : problemId}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-                <button
-                  type="button"
-                  className="button card-secret-toggle"
-                  aria-label={REVEAL_TEXT.showPassword}
-                  aria-pressed={shown}
-                  onClick={() => setShown((was) => !was)}
-                >
-                  <Icon name={shown ? 'eyeOff' : 'eye'} />
-                </button>
-              </div>
-            </div>
             <div id={problemId} role="alert" className="card-secret-problem">
               {reveal.problem !== null && (
                 <>

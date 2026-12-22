@@ -17,7 +17,6 @@ export const REVEAL_TEXT = {
   title: 'Card details',
   secretsUsername: 'Arca secrets file',
   passwordLabel: 'Master password',
-  showPassword: 'Show password',
   submit: 'Show',
   genericError: 'Something went wrong.',
   numberLabel: 'Card number',

@@ -42,7 +42,7 @@ def add_people_routes(app: FastAPI, state: AppState) -> None:
     @app.exception_handler(PeopleError)
     def refused(_: Request, exc: PeopleError) -> JSONResponse:
         status = 404 if isinstance(exc, NoSuchPerson) else 409
-        return JSONResponse(status_code=status, content={"detail": str(exc)})
+        return JSONResponse(status_code=status, content={"detail": str(exc), "field": exc.field})
 
     def stop(request: Request, body: ChangeIn) -> JSONResponse | None:
         """On the Mac itself, before a household password is set, there is nothing to ask for: no

@@ -54,6 +54,15 @@ describe('NeedsALook', () => {
     expect(screen.queryByRole('img', { name: /prescription-2/ })).not.toBeInTheDocument()
   })
 
+  test('someone who is not in the list can be added from the question', () => {
+    stubApi(() => OK)
+    show([waitingItem()])
+    expect(screen.getByRole('link', { name: 'Add them to the household' })).toHaveAttribute(
+      'href',
+      '/people',
+    )
+  })
+
   test("a person's answer is a named dot in their colour once the household is known", () => {
     stubApi(() => OK)
     const marks = marksOf([

@@ -134,6 +134,7 @@ describe('the shell', () => {
       '/people/p1',
       '/people/p2',
       ...AREAS.map((area) => `/area/${area.id}`),
+      '/people',
     ])
     expect(links[0]).toHaveTextContent('Home')
   })

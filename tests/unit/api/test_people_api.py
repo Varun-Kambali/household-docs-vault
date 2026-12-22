@@ -105,16 +105,19 @@ def test_the_session_says_whether_a_password_is_set(mac):
 
 
 @pytest.mark.parametrize(
-    ("body", "words"),
+    ("body", "words", "field"),
     [
-        ({"name": "", "aliases": []}, "Type a name."),
-        ({"name": "Home", "aliases": []}, "whole household"),
-        ({"name": "x" * 61, "aliases": []}, "60"),
+        ({"name": "", "aliases": []}, "Type a name.", "name"),
+        ({"name": "Home", "aliases": []}, "whole household", "name"),
+        ({"name": "x" * 61, "aliases": []}, "60", "name"),
+        ({"name": "Meera Rao", "aliases": ["Kavita Rao"]}, "is a name of", "aliases"),
+        ({"name": "Meera Rao", "aliases": ["..."]}, "letters in it", "aliases"),
     ],
 )
-def test_a_name_that_cannot_be_used_is_said_in_words(mac, body, words):
+def test_a_name_that_cannot_be_used_is_said_beside_its_box(mac, body, words, field):
     r = mac.post("/v1/people", json={**body, "password": GOOD})
     assert r.status_code == 409 and words in r.json()["detail"]
+    assert r.json()["field"] == field
 
 
 def test_someone_who_is_not_there(mac):

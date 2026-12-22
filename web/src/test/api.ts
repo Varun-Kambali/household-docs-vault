@@ -84,8 +84,8 @@ function summaryEmpty(): SummaryOut {
 }
 
 export const PEOPLE = [
-  { id: 'p1', name: 'Ravi Kumar Rao' },
-  { id: 'p2', name: 'Kavita Rao' },
+  { id: 'p1', name: 'Ravi Kumar Rao', aliases: [], papers: 1, moving: 0 },
+  { id: 'p2', name: 'Kavita Rao', aliases: [], papers: 2, moving: 0 },
 ]
 
 export function row(over: Partial<RowOut> = {}): RowOut {

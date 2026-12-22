@@ -329,32 +329,6 @@
   margin-block-end: 0;
 }
 
-.viewer .card-secret-control {
-  position: relative;
-}
-
-.viewer .card-secret-control .prompt {
-  padding-inline-end: var(--hit-target);
-}
-
-.viewer .card-secret-control .card-secret-toggle {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  justify-content: center;
-  width: var(--hit-target);
-  height: auto;
-  min-height: 0;
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--color-text-muted);
-}
-
-.viewer .card-secret-toggle[aria-pressed='true'] {
-  color: var(--color-brand);
-}
-
 .viewer .card-secret-status {
   display: block;
   margin: 0;

@@ -190,6 +190,11 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
               Checklist
             </button>
           )}
+          {name !== null && (
+            <a className="b s" href={hrefFor({ name: 'household' })} onClick={go('/people')}>
+              Change name
+            </a>
+          )}
           {summary?.pdf_exists === true && isMacHost(window.location.hostname) && (
             <button
               type="button"

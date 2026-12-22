@@ -257,6 +257,39 @@ a.button {
   margin-block-end: var(--space-3);
 }
 
+/* A password box: the button that shows it sits inside the field's right end, so the field keeps
+   the whole row on a phone. */
+
+.password-box {
+  position: relative;
+}
+
+.password-box .prompt {
+  padding-inline-end: var(--hit-target);
+}
+
+.password-box .prompt[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.password-box .button.password-shown {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  justify-content: center;
+  width: var(--hit-target);
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--color-text-muted);
+}
+
+.password-box .button.password-shown[aria-pressed='true'] {
+  color: var(--color-brand);
+}
+
 .button-danger {
   background: var(--color-expired-soft);
   color: var(--color-expired-ink);

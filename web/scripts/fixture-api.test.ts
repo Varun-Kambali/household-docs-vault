@@ -8,7 +8,7 @@ import path from 'node:path'
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { serve } from './fixture-api.ts'
+import { HOUSEHOLD_PASSWORD, serve } from './fixture-api.ts'
 
 let server: Server | undefined
 let dist: string | undefined
@@ -488,7 +488,11 @@ describe('the fixture API', () => {
     expect((await fetch(`${base}/v1/devices/d-iphone`, { method: 'DELETE' })).status).toBe(204)
     expect(((await (await fetch(`${base}/v1/devices`)).json()) as unknown[]).length).toBe(1)
     await fetch(`${base}/__scenario/waiting?to=/`, { redirect: 'manual' })
-    expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({ kind: 'mac', device: null })
+    expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({
+      kind: 'mac',
+      device: null,
+      password_set: true,
+    })
   })
 
   test('google-calendar is off unless a gcal scenario is picked', async () => {
@@ -511,7 +515,11 @@ describe('the fixture API', () => {
     expect(await (await fetch(`${base}/v1/serve-check`)).json()).toEqual({ state: 'ok' })
     await fetch(`${base}/__scenario/noserve?to=/`, { redirect: 'manual' })
     expect(await (await fetch(`${base}/v1/serve-check`)).json()).toEqual({ state: 'missing' })
-    expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({ kind: 'mac', device: null })
+    expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({
+      kind: 'mac',
+      device: null,
+      password_set: true,
+    })
     await fetch(`${base}/__scenario/waiting?to=/`, { redirect: 'manual' })
     expect(await (await fetch(`${base}/v1/serve-check`)).json()).toEqual({ state: 'ok' })
   })
@@ -552,7 +560,11 @@ describe('the fixture API', () => {
   test('the mac scenario lists only phones, each with this_device false, and macempty lists none', async () => {
     const base = await start()
     await fetch(`${base}/__scenario/mac?to=/`, { redirect: 'manual' })
-    expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({ kind: 'mac', device: null })
+    expect(await (await fetch(`${base}/v1/session`)).json()).toEqual({
+      kind: 'mac',
+      device: null,
+      password_set: true,
+    })
     const phones = (await (await fetch(`${base}/v1/devices`)).json()) as {
       platform: string
       this_device: boolean
@@ -833,5 +845,27 @@ describe('the fixture API', () => {
       changing_to: null,
     })
     expect((await json(`${doc}/retype`)).status).toBe(404)
+  })
+
+  test('the household is changed with the password, and starts afresh with each scenario', async () => {
+    const base = await start()
+    await fetch(`${base}/__scenario/waiting?to=/`, { redirect: 'manual' })
+    const people = async () =>
+      (await (await fetch(`${base}/v1/people`)).json()) as { name: string; papers: number }[]
+    const send = (method: string, which: string, body: object) =>
+      fetch(`${base}/v1/people${which}`, { method, body: JSON.stringify(body) })
+    const password = HOUSEHOLD_PASSWORD
+    expect((await send('POST', '', { name: 'Meera Rao', aliases: [] })).status).toBe(403)
+    const added = await send('POST', '', { name: 'Meera Rao', aliases: [], password })
+    const { id } = (await added.json()) as { id: string }
+    expect((await people()).at(-1)).toMatchObject({ name: 'Meera Rao', papers: 0 })
+    await send('PATCH', `/${id}`, { name: 'Meera Iyer', aliases: [], password })
+    expect((await send('POST', '/p1/move-papers', { to: id, password })).status).toBe(202)
+    expect((await people()).at(-1)).toMatchObject({ name: 'Meera Iyer', papers: 7 })
+    expect((await send('DELETE', '/p1', { password })).status).toBe(204)
+    expect(await people()).toHaveLength(4)
+    expect((await send('DELETE', '/p1', { password })).status).toBe(404)
+    await fetch(`${base}/__scenario/nobody?to=/`, { redirect: 'manual' })
+    expect(await people()).toEqual([])
   })
 })
