@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 
@@ -82,6 +82,27 @@ test('several kinds can be on, and one that is off elsewhere is kept', async () 
   expect(on.onTypes).toHaveBeenLastCalledWith(['life_policy', 'pan', 'health_policy'])
   await user.click(screen.getByRole('button', { name: 'Life policy' }))
   expect(on.onTypes).toHaveBeenLastCalledWith(['pan'])
+})
+
+test('a choice off the edge of its row is scrolled into view, and one in view stays put', () => {
+  // jsdom has no layout: 300 px of row, chips of 120 px each.
+  const at = (left: number, width: number) => ({ left, right: left + width, width }) as DOMRect
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if (this.getAttribute('role') === 'group') return at(100, 300)
+    const row = this.closest('[role=group]')
+    if (row === null) return at(0, 0)
+    return at(100 + [...row.children].indexOf(this) * 120 - row.scrollLeft, 120)
+  })
+  const kinds = ['life_policy', 'health_policy', 'vehicle_policy', 'home_policy', 'gadget_policy']
+  const row = () => screen.getByRole('group', { name: 'Kind' })
+  mount({ kinds, types: ['home_policy'] })
+  expect(row().scrollLeft).toBe(360)
+  cleanup()
+  mount({ kinds, types: ['health_policy', 'gadget_policy'] })
+  expect(row().scrollLeft).toBe(0)
+  vi.restoreAllMocks()
 })
 
 test('When and Sort report the choice, and one is pressed in each', async () => {

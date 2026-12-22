@@ -153,7 +153,7 @@
   font-weight: var(--weight-strong);
 }
 
-/* A phone: Who, When and Sort are a row each, and the page never scrolls sideways. The padding keeps a chip's focus ring from being cut. */
+/* A phone: Who, Kind, When and Sort are a row each, and the page never scrolls sideways. The padding keeps a chip's focus ring from being cut. */
 @media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
   .area-page .filters {
     flex-direction: column;
@@ -179,8 +179,8 @@
   }
 
   /* The label stays put and only the chips move, so a row always says what it filters. Who wraps
-     instead: a person off the edge would look like a person who is not there. When and Sort scroll
-     inside their row; the cut-off chip at the edge says so. */
+     instead: a person off the edge would look like a person who is not there. Kind, When and Sort
+     scroll inside their row; the cut-off chip at the edge says so. */
   .area-page .f-group {
     align-items: flex-start;
   }

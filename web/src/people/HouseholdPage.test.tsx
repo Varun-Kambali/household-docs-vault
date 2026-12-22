@@ -548,6 +548,12 @@ describe('the household', () => {
     expect(within(form).queryByRole('button', keep)).toBeNull()
     await user.clear(within(form).getByLabelText('Name'))
     await user.type(within(form).getByLabelText('Name'), 'Kavita Iyer')
+    // Capitals and dots make no other name of it: the Mac reads both as one.
+    const typed = within(form).getByLabelText('Other names printed on their papers')
+    await user.type(typed, '\nKAVITA  RAO.')
+    expect(within(form).queryByRole('button', keep)).toBeNull()
+    await user.clear(typed)
+    await user.type(typed, 'Kavitha Rao\nK Rao')
     await user.click(within(form).getByRole('button', keep))
     const others = within(form).getByLabelText('Other names printed on their papers')
     expect(others).toHaveValue('Kavitha Rao\nK Rao\nKavita Rao')

@@ -3,7 +3,7 @@
 // Sort (one of three). Each is a labelled group of buttons that say whether they are on, so the
 // keyboard and a screen reader get what a pointer does. A person's chip carries their name beside
 // the dot, so the colour never stands alone.
-import { type ReactNode, useId } from 'react'
+import { type ReactNode, useId, useLayoutEffect, useRef } from 'react'
 
 import { NamedDot } from '../common/Person.tsx'
 import { typeLabel } from '../common/labels.ts'
@@ -12,6 +12,16 @@ import { type Sort, type When, SORTS, WHENS } from './query.ts'
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
   const id = useId()
+  const row = useRef<HTMLDivElement>(null)
+  // A row that scrolls must not hide the choice that is on, as when the page opens with one.
+  useLayoutEffect(() => {
+    const edge = row.current!.getBoundingClientRect()
+    const on = [...row.current!.querySelectorAll('[aria-pressed="true"]')].map((chip) =>
+      chip.getBoundingClientRect(),
+    )
+    const inView = on.some((chip) => chip.left >= edge.left - 1 && chip.right <= edge.right + 1)
+    if (on.length > 0 && !inView) row.current!.scrollLeft += on[0]!.left - edge.left
+  })
   return (
     <div className="f-group">
       <span className="f-label" id={id}>
@@ -19,7 +29,7 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
       </span>
       {/* A labelled set of buttons; a fieldset would bring its own border and legend layout. */}
       {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
-      <div className="f-chips" role="group" aria-labelledby={id}>
+      <div className="f-chips" role="group" aria-labelledby={id} ref={row}>
         {children}
       </div>
     </div>
@@ -70,26 +80,27 @@ export function Filters({
           )
         })}
       </Group>
-      {kinds.length > 1 && (
-        <Group label="Kind">
-          {kinds.map((kind) => {
-            const on = types.includes(kind)
-            return (
-              <button
-                key={kind}
-                type="button"
-                className="chip"
-                aria-pressed={on}
-                onClick={() => onTypes(on ? types.filter((t) => t !== kind) : [...types, kind])}
-              >
-                {typeLabel(kind)}
-              </button>
-            )
-          })}
-        </Group>
-      )}
-      {/* One row on a phone, where Who and Kind have their own; on a wide screen the wrapper is not there. */}
+      {/* On a phone each of these is one row that scrolls sideways; on a wide screen the wrapper is
+          not there. */}
       <div className="f-pair">
+        {kinds.length > 1 && (
+          <Group label="Kind">
+            {kinds.map((kind) => {
+              const on = types.includes(kind)
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  className="chip"
+                  aria-pressed={on}
+                  onClick={() => onTypes(on ? types.filter((t) => t !== kind) : [...types, kind])}
+                >
+                  {typeLabel(kind)}
+                </button>
+              )
+            })}
+          </Group>
+        )}
         <Group label="When">
           {WHENS.map(({ id, label }) => (
             <button
