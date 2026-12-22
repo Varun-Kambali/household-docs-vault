@@ -58,9 +58,11 @@
   color: var(--date-on-band);
 }
 
-/* The faces: overlapped, and the one that is picked gets a ring of its own colour. */
+/* The faces sit apart, because an overlap would cover the second letter of Ka and Ki. The one that
+   is picked gets a ring of its own colour. */
 .home .who {
   display: flex;
+  gap: var(--space-1);
 }
 
 .home .whob {
@@ -68,16 +70,11 @@
   display: grid;
   place-items: center;
   padding: 0;
-  margin-inline-start: calc(var(--space-2) * -1);
   background: none;
   border: 0;
   border-radius: var(--radius-round);
   cursor: pointer;
   transition: opacity var(--dur-micro) var(--ease);
-}
-
-.home .whob:first-child {
-  margin-inline-start: 0;
 }
 
 .home .whob .av {
@@ -944,10 +941,13 @@
     height: var(--hit-target);
   }
 
+  .home .who {
+    gap: 0;
+  }
+
   .home .whob {
     width: var(--hit-target);
     height: var(--hit-target);
-    margin-inline-start: 0;
   }
 
   .home .tk-sum {
