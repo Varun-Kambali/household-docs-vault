@@ -4,7 +4,7 @@ import pytest
 
 from household_vault import db
 from household_vault.db import SCHEMA_VERSION, connect, migrate
-from tests.conftest import item_id, row
+from tests.conftest import back_to_schema, item_id, row
 
 
 def _tables(conn: sqlite3.Connection) -> set[str]:
@@ -32,10 +32,9 @@ def test_upgrade_from_7_adds_push_subscriptions(store):
         " values (?, ?, ?, ?, ?, ?, null)",
         ("a" * 64, "dev1", "Phone", "a@x", "feed", "2026-12-01T00:00:00+00:00"),
     )
-    store.conn.execute("drop table push_subscriptions")
-    store.conn.execute("update meta set value = '7' where key = 'schema_version'")
+    back_to_schema(store, 7)
 
-    assert migrate(store.conn) == SCHEMA_VERSION == 8
+    assert migrate(store.conn) == SCHEMA_VERSION
     assert "push_subscriptions" in _tables(store.conn)
     assert _columns(store.conn, "push_subscriptions") == [
         ("device_id", "text", 0, 1),
@@ -46,12 +45,11 @@ def test_upgrade_from_7_adds_push_subscriptions(store):
     assert store.conn.execute("select id from documents").fetchone()[0] == "d1"
     assert store.setting("keep") == "me"
     assert store.conn.execute("select device_id from calendar_links").fetchone()[0] == "dev1"
-    assert migrate(store.conn) == 8
+    assert migrate(store.conn) == SCHEMA_VERSION
 
 
 def test_a_failed_upgrade_leaves_the_schema_7_database_as_it_was(store, monkeypatch):
-    store.conn.execute("drop table push_subscriptions")
-    store.conn.execute("update meta set value = '7' where key = 'schema_version'")
+    back_to_schema(store, 7)
     monkeypatch.setattr(db, "_SCHEMA_8", db._SCHEMA_8 + "\ncreate table broken (;")
 
     with pytest.raises(sqlite3.Error):
@@ -62,9 +60,9 @@ def test_a_failed_upgrade_leaves_the_schema_7_database_as_it_was(store, monkeypa
     assert "push_subscriptions" not in _tables(store.conn)
 
 
-def test_a_new_database_is_at_version_8_and_has_push_subscriptions(tmp_path):
+def test_a_new_database_has_push_subscriptions(tmp_path):
     conn = connect(tmp_path / "n" / "v.db", tmp_path / "vault")
-    assert migrate(conn) == 8
+    assert migrate(conn) == SCHEMA_VERSION
     assert "push_subscriptions" in _tables(conn)
     assert [c[0] for c in _columns(conn, "push_subscriptions")] == [
         "device_id",

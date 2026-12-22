@@ -24,7 +24,7 @@ from household_vault.actions import Actions
 from household_vault.activity import Activity
 from household_vault.checks import gstin_check_char, verhoeff_valid
 from household_vault.config import Settings, load_settings
-from household_vault.db import DocumentRow, Item, ItemState, Store, connect, migrate
+from household_vault.db import SCHEMA_VERSION, DocumentRow, Item, ItemState, Store, connect, migrate
 from household_vault.doctypes import AREA, REQUIRED, DocType
 from household_vault.filing.decide import Decision
 from household_vault.filing.filer import Filer
@@ -307,6 +307,27 @@ def item_id(store: Store) -> int:
     n = store.conn.execute("select count(*) from items").fetchone()[0]
     when = datetime(2026, 11, 20, 8, 0).astimezone()
     return store.add_item(f"{n:064x}", f"f{n}.pdf", f"Inbox/f{n}.pdf", when).id
+
+
+# The tables each schema version added, in an order they can be dropped in.
+_ADDED = {
+    3: ("notes", "reminder_state", "custom_reminders", "settings"),
+    4: ("sessions", "devices"),
+    5: ("uploads",),
+    6: ("reveal_log",),
+    7: ("calendar_links",),
+    8: ("push_subscriptions",),
+    9: ("kept_typing",),
+}
+
+
+def back_to_schema(store: Store, version: int) -> None:
+    """Make a database look the way that version left it: later tables gone, the number set."""
+    assert max(_ADDED) == SCHEMA_VERSION, "list the new version's tables in _ADDED"
+    for added in sorted((v for v in _ADDED if v > version), reverse=True):
+        for table in _ADDED[added]:
+            store.conn.execute(f"drop table {table}")
+    store.conn.execute("update meta set value = ? where key = 'schema_version'", (str(version),))
 
 
 def line(text: str) -> Line:

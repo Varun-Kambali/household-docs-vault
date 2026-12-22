@@ -15,6 +15,7 @@ from typing import Any
 
 from pydantic import JsonValue
 
+from household_vault import typed
 from household_vault.activity import Activity, Step
 from household_vault.db import Item, ItemState, StateChanged, Store
 from household_vault.doctypes import DocType
@@ -37,6 +38,7 @@ from household_vault.worker import Worker
 
 CARD_NOT_RETYPED = "This was read as a bank card. Discard it, or upload the card in the app."
 _ANSWERABLE: frozenset[ItemState] = frozenset({"asked", "held"})
+_WAITING: frozenset[ItemState] = _ANSWERABLE | {"queued", "waiting_secrets"}
 log = logging.getLogger(__name__)
 _GONE_COPY = "The other copy is no longer there. Nothing was deleted."
 _CHANGED = "This file changed while you were answering. Look at it again"
@@ -234,9 +236,7 @@ class Actions:
                         and self._holds(doc.rel_path, doc.sha256)
                     ):
                         return doc.rel_path
-            live = self.store.items_with_sha(
-                item.sha256, ["asked", "held", "queued", "waiting_secrets"]
-            )
+            live = self.store.items_with_sha(item.sha256, _WAITING)
             # An item whose old file name this file took over is not a second copy.
             for o in live:
                 if o.id == item.id:
@@ -285,6 +285,9 @@ class Actions:
                 except Exception:
                     self.store.update_item(item.id, state=current.state, rel_path=current.rel_path)
                     raise
+            # Another paper waiting with the same content still needs what was typed on it.
+            if not self.store.items_with_sha(current.sha256, _WAITING):
+                typed.drop(self.store, current.sha256)
             self.worker.remove_staging(item.id)
             self.activity.record(
                 item.id,

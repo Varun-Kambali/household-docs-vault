@@ -24,7 +24,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 ItemState = Literal[
     "queued",
@@ -240,6 +240,17 @@ create table push_subscriptions (
 );
 """
 
+# Schema 9: what a person typed on a paper that was undone, kept by the paper's content until it
+# is filed again (typed.py).
+_SCHEMA_9 = """
+create table kept_typing (
+    sha256 text not null,
+    from_doc text not null,
+    typed text not null,
+    kept_at text not null,
+    primary key (sha256, from_doc)
+);
+"""
 log = logging.getLogger(__name__)
 
 
@@ -274,6 +285,7 @@ def migrate(conn: sqlite3.Connection) -> int:
                 + _SCHEMA_6
                 + _SCHEMA_7
                 + _SCHEMA_8
+                + _SCHEMA_9
                 + version_row
                 + "commit;"
             )
@@ -305,6 +317,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 7:
         _upgrade_7_to_8(conn)
         version = 8
+    if version == 8:
+        _upgrade_8_to_9(conn)
+        version = 9
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     return version
@@ -381,6 +396,16 @@ def _upgrade_7_to_8(conn: sqlite3.Connection) -> None:
             if statement.strip():
                 conn.execute(statement)
         conn.execute("update meta set value = '8' where key = 'schema_version'")
+
+
+def _upgrade_8_to_9(conn: sqlite3.Connection) -> None:
+    """Add the kept_typing table, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_9.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '9' where key = 'schema_version'")
 
 
 class StateChanged(Exception):
@@ -615,6 +640,10 @@ class Store:
         # Counts every change to the stored vectors that this Store makes, so a vector index
         # holding them in memory knows to load them again.
         self.vectors_epoch = 0
+
+    def now(self) -> datetime:
+        """The clock every row is stamped from."""
+        return self._clock()
 
     @property
     def in_transaction(self) -> bool:
