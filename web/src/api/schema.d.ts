@@ -1527,7 +1527,13 @@ export interface components {
        * Reason
        * @enum {string}
        */
-      reason: 'no_documents' | 'unknown_person' | 'weak_match' | 'no_field' | 'not_on_page'
+      reason:
+        | 'no_documents'
+        | 'unknown_person'
+        | 'weak_match'
+        | 'no_field'
+        | 'not_on_page'
+        | 'newest_unsure'
     }
     /** NotesIn */
     NotesIn: {

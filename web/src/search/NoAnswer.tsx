@@ -16,9 +16,12 @@ export function NoAnswer({
   hasRows: boolean
   reading?: ReactNode
 }) {
+  // "Last electricity bill" asks for a paper. When it is there and only its date is unsure, saying
+  // that there is no answer would send the person away from the file they wanted.
+  const title = reason === 'newest_unsure' ? 'Not sure which is the newest' : 'No direct answer'
   return (
-    <section className="no-answer" aria-label="No direct answer">
-      <p className="no-answer-title">No direct answer.</p>
+    <section className="no-answer" aria-label={title}>
+      <p className="no-answer-title">{title}.</p>
       <p className="no-answer-reason">{reasonSentence(reason, unread)}</p>
       {reading}
       {hasRows && <p className="hint">The closest files:</p>}

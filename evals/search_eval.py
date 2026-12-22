@@ -638,6 +638,7 @@ def _lookup_cause(q: Question, res: Result, ids: Sequence[str]) -> str | None:
             "unknown_person": "unknown person",
             "no_field": "field not on the type",
             "not_on_page": "no located line",
+            "newest_unsure": "no located line",
         }.get(outcome.reason, "retrieval miss")
     return "wrong value"
 

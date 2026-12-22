@@ -317,7 +317,14 @@ class AnswerOut(BaseModel):
 
 
 class NoAnswerOut(BaseModel):
-    reason: Literal["no_documents", "unknown_person", "weak_match", "no_field", "not_on_page"]
+    reason: Literal[
+        "no_documents",
+        "unknown_person",
+        "weak_match",
+        "no_field",
+        "not_on_page",
+        "newest_unsure",
+    ]
     closest: list[str]
 
 

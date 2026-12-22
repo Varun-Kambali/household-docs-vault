@@ -74,7 +74,14 @@ class Answer:
 
 @dataclass(frozen=True)
 class NoAnswer:
-    reason: Literal["no_documents", "unknown_person", "weak_match", "no_field", "not_on_page"]
+    reason: Literal[
+        "no_documents",
+        "unknown_person",
+        "weak_match",
+        "no_field",
+        "not_on_page",
+        "newest_unsure",
+    ]
     closest: list[str]  # paths of the closest files
 
 
@@ -484,18 +491,18 @@ def _from_the_newest(
     query: Query, rows: Sequence[Row], store: Store, today: date
 ) -> Answer | NoAnswer:
     """The answer from the first of `Searcher.newest`'s rows: the field asked for, or the paper's
-    own date. A paper with no date of its own is never the last one."""
+    own date. A paper with no date of its own is never the last one. When the date that makes it
+    the newest is on no line of it (a misread one, or none), it is offered first and not called
+    missing: what was asked for is the paper, and it is there."""
     closest = [r.rel_path for r in rows[:3]]
     top = rows[0]
-    if top.date is None:
-        return NoAnswer("no_field", closest)
     own = DATE_FIELD[top.doc_type]
-    if own is None:
-        return NoAnswer("no_field", closest)
+    if top.date is None or own is None:
+        return NoAnswer("newest_unsure", closest)
     asked = query.field or own
     got = _from_field(top, asked, store, today, closest, status=False)
     if isinstance(got, NoAnswer):
-        return got
+        return got if query.field else NoAnswer("newest_unsure", closest)
     said = []
     if got.field != own:
         said.append(f"From the paper dated {format_date(top.date)}.")

@@ -33,10 +33,11 @@ def newest(store, keyword):
             lines=(),
             after=0,
             dated=True,
+            printed=True,
             **f,
         ):
             name = {DocType.lab_report: "date", DocType.utility_bill: "document_date"}[kind]
-            printed = [*lines, f"Date: {format_date(day)}"] if dated else list(lines)
+            text = [*lines, f"Date: {format_date(day)}"] if dated and printed else list(lines)
             store.add_document(
                 row(
                     doc_id,
@@ -50,7 +51,7 @@ def newest(store, keyword):
                     created_at=FILED + timedelta(hours=after),
                 ),
                 [(owner, "owner")],
-                [PageText(page=0, width=1, height=1, lines=[line(t) for t in printed])],
+                [PageText(page=0, width=1, height=1, lines=[line(t) for t in text])],
             )
             keyword.add(doc_id)
             searcher.vectors.add(doc_id)
@@ -98,7 +99,24 @@ def test_a_paper_with_no_date_is_never_the_last(newest):
 def test_only_papers_with_no_date_give_no_answer(newest):
     newest.file("undated", date(2026, 11, 19), dated=False, lines=["Blood count"])
     got = newest.ask(**LAB)
-    assert isinstance(got, NoAnswer) and got.reason == "no_field" and len(got.closest) == 1
+    assert isinstance(got, NoAnswer) and got.reason == "newest_unsure" and len(got.closest) == 1
+
+
+def test_a_newest_paper_whose_date_was_misread_is_offered_and_not_called_missing(newest):
+    # The reader took "02/12/2026" for "02/12/202ćł": the date is known, but no line prints it.
+    lines = ["Kaveri Power Supply Co.", "Electricity bill", "02/12/202ćł"]
+    newest.file("dec", date(2026, 12, 2), kind=DocType.utility_bill, lines=lines, printed=False)
+    newest.file("apr", date(2026, 4, 13), kind=DocType.utility_bill, lines=["Electricity"])
+    got = newest.ask(**BILL, words="electricity")
+    assert isinstance(got, NoAnswer) and got.reason == "newest_unsure"
+    assert got.closest[0] == newest.rows(**BILL, words="electricity")[0].rel_path
+    assert newest.rows(**BILL, words="electricity")[0].document_id == "dec"
+
+
+def test_a_detail_of_the_newest_that_is_not_on_its_page_is_still_a_missing_detail(newest):
+    newest.file("dec", date(2026, 12, 2), kind=DocType.utility_bill, provider="Kaveri Power")
+    got = newest.ask(**BILL, field="provider")
+    assert isinstance(got, NoAnswer) and got.reason == "not_on_page"
 
 
 def test_no_paper_of_the_kind_gives_no_answer(newest):
