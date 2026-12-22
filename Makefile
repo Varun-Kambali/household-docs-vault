@@ -1,6 +1,6 @@
 COV_MIN ?= 80
 
-.PHONY: web web-build web-test web-e2e eval-search-val eval-search search-set setup visits spikes-setup finetune-setup lint test eval eval-val eval-smoke run vault docker
+.PHONY: web web-build web-test web-e2e eval-search-val eval-search search-set setup visits spikes-setup finetune-setup lint test script-test eval eval-val eval-smoke run vault docker
 
 setup: web/node_modules
 	uv sync
@@ -86,6 +86,10 @@ web-test: web/node_modules
 # WebKit. The browsers come from `cd web && npx playwright install --only-shell chromium webkit`.
 web-e2e: web/node_modules
 	cd web && npm run e2e
+
+# The Google Calendar script against stand-ins for Google's services (Node's own test runner).
+script-test:
+	node --test integrations/google-calendar/
 
 run: web/dist/index.html
 	uv run vault run
