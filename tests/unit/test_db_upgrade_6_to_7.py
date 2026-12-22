@@ -4,7 +4,7 @@ import pytest
 
 from household_vault import db
 from household_vault.db import SCHEMA_VERSION, connect, migrate
-from tests.conftest import item_id, row
+from tests.conftest import back_to_schema, item_id, row
 
 
 def _tables(conn: sqlite3.Connection) -> set[str]:
@@ -30,11 +30,9 @@ def test_upgrade_from_6_adds_calendar_links(store):
         "insert into reveal_log (document_id, device_id, at) values (?, ?, ?)",
         ("d1", "dev1", "2026-12-01T00:00:00+00:00"),
     )
-    store.conn.execute("drop table push_subscriptions")
-    store.conn.execute("drop table calendar_links")
-    store.conn.execute("update meta set value = '6' where key = 'schema_version'")
+    back_to_schema(store, 6)
 
-    assert migrate(store.conn) == SCHEMA_VERSION == 8
+    assert migrate(store.conn) == SCHEMA_VERSION
     assert "calendar_links" in _tables(store.conn)
     assert _columns(store.conn, "calendar_links") == [
         ("token_hash", "text", 0, 1),
@@ -48,13 +46,11 @@ def test_upgrade_from_6_adds_calendar_links(store):
     assert store.conn.execute("select id from documents").fetchone()[0] == "d1"
     assert store.setting("keep") == "me"
     assert store.conn.execute("select document_id from reveal_log").fetchone()[0] == "d1"
-    assert migrate(store.conn) == 8
+    assert migrate(store.conn) == SCHEMA_VERSION
 
 
 def test_a_failed_upgrade_leaves_the_schema_6_database_as_it_was(store, monkeypatch):
-    store.conn.execute("drop table push_subscriptions")
-    store.conn.execute("drop table calendar_links")
-    store.conn.execute("update meta set value = '6' where key = 'schema_version'")
+    back_to_schema(store, 6)
     monkeypatch.setattr(db, "_SCHEMA_7", db._SCHEMA_7 + "\ncreate table broken (;")
 
     with pytest.raises(sqlite3.Error):

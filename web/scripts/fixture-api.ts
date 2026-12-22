@@ -95,6 +95,7 @@ type Scenario =
   | 'unsure'
   | 'filed'
   | 'failed'
+  | 'undone'
   | 'comingempty'
   | 'comingdown'
   | 'havedown'
@@ -127,6 +128,7 @@ const SCENARIOS: Scenario[] = [
   'unsure',
   'filed',
   'failed',
+  'undone',
   'comingempty',
   'comingdown',
   'havedown',
@@ -1149,7 +1151,21 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
                   document_id: null,
                 },
               ]
-            : []
+            : scenario === 'undone'
+              ? [
+                  {
+                    id: top + 1,
+                    time: now,
+                    item_id: oneId + 100,
+                    step: 'undone',
+                    outcome: 'undone',
+                    file: 'Inbox/photo-of-the-wrong-page.pdf',
+                    detail: 'Moved back to Inbox',
+                    actions: ['retry', 'discard'],
+                    document_id: null,
+                  },
+                ]
+              : []
       return [...extra, ...filings, ...log]
         .map((entry) =>
           entry.step === 'read'
@@ -1212,7 +1228,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
           } else if (
             current.step === 'needs_a_look' ||
             current.step === 'waiting' ||
-            current.actions.some((a) => ['answer', 'unlock', 'discard', 'keep_both'].includes(a))
+            current.actions.some((a) => ['answer', 'unlock', 'keep_both'].includes(a))
           ) {
             needsYou += 1
           }

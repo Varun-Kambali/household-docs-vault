@@ -98,7 +98,7 @@ def test_activity_offers_unlock_and_retry(client, state, locked_item, filed_doc)
     entries = client.get("/v1/activity").json()
     by_item = {e["item_id"]: e["actions"] for e in entries if e["actions"]}
     assert "unlock" in by_item[locked_item.id]
-    assert by_item[filed_doc.item_id] == ["retry"]
+    assert by_item[filed_doc.item_id] == ["retry", "discard"]
 
 
 def test_activity_pages_by_id(client, filed_doc):
@@ -468,6 +468,37 @@ def test_discarding_the_only_copy_needs_the_confirm_flag(client, state):
     assert state.vault.exists(item.rel_path) and state.store.item(item.id).state == "asked"
     r = client.post(f"/v1/needs-a-look/{item.id}/answer", json={**body, "confirm": True})
     assert r.status_code == 200 and not state.vault.exists(item.rel_path)
+
+
+def test_every_waiting_question_offers_discard(client, state, duplicate_item):
+    state.engines.models.patch = {"patient": "Anita Sharma"}
+    drop(state.vault, "rx.pdf", fileable(DocType.prescription).data)
+    drop(state.vault, "locked.pdf", fileable(DocType.health_policy, variant="locked").data)
+    state.worker.drain()
+    asked = {i.id for i in state.store.items(["asked"])}
+    offered = {e["item_id"]: e["actions"] for e in client.get("/v1/activity").json()}
+    newest = {i: a for i, a in offered.items() if i in asked and a}
+    assert len(asked) == 3 and all(a.count("discard") == 1 for a in newest.values())
+
+
+def test_discarding_from_any_question_needs_the_confirm_flag(client, state, locked_item):
+    body = {"kind": "discard", "value": "discard"}
+    r = client.post(f"/v1/needs-a-look/{locked_item.id}/answer", json=body)
+    assert r.status_code == 409 and "only copy" in r.json()["detail"]
+    r = client.post(f"/v1/needs-a-look/{locked_item.id}/answer", json={**body, "confirm": True})
+    assert r.status_code == 200 and not state.vault.exists(locked_item.rel_path)
+
+
+def test_discarding_a_copy_whose_other_is_gone_needs_the_confirm_flag(
+    client, state, duplicate_item
+):
+    (filed,) = state.store.documents_of_type(DocType.tax_invoice)
+    state.vault.unlink(filed.rel_path)
+    body = {"kind": "discard", "value": "discard"}
+    url = f"/v1/needs-a-look/{duplicate_item.id}/answer"
+    r = client.post(url, json=body)
+    assert r.status_code == 409 and "only copy" in r.json()["detail"]
+    assert client.post(url, json={**body, "confirm": True}).status_code == 200
 
 
 def test_retry_and_undo_of_a_question(client, state):

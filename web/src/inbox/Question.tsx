@@ -1,23 +1,21 @@
 // The one question for the file on screen: the question as a heading, the answers as radio rows
 // with their full labels, "File it" as the one primary button and "Skip for now" beside it. The
 // keys 1 to 9 choose an answer, Enter files it and S skips. A missing value is typed instead, a
-// locked PDF opens the unlock dialog, and throwing away the only copy asks first.
-import { useEffect, useId, useState } from 'react'
+// locked PDF opens the unlock dialog. Any paper can be thrown away from here, and that asks first.
+import { useEffect, useId, useRef, useState } from 'react'
 
 import type { NeedsALookOut } from '../api/types.ts'
 import { NamedDot } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
+import { DiscardConfirm } from './DiscardConfirm.tsx'
 import { doubtOf } from './doubt.ts'
 import { formatWhen } from './steps.ts'
 
 export type Answer = { kind: string; value: string; field?: string; confirm?: boolean }
 export type Seen = { id: number; name: string }
 
-const ONLY_COPY =
-  'This deletes the only copy of the file (Drive keeps it in its trash for 30 days). Discard it?'
-// A paper sent from the app waits on the Mac, not in Drive, until it is filed.
-const ONLY_COPY_HERE =
-  'This deletes the only copy of this paper, and it cannot be brought back. Discard it?'
+const DISCARD: Answer = { kind: 'discard', value: 'discard', confirm: true }
+
 const TEXT_INPUTS = ['radio', 'checkbox', 'button', 'submit', 'file']
 
 function isTextEntry(target: EventTarget | null): boolean {
@@ -37,7 +35,6 @@ function toAnswer(item: NeedsALookOut, value: string, text: string): Answer {
   const { answer_kind: kind, field } = item.question
   if (kind === 'field') return { kind, value: text, field: field ?? '' }
   if (kind === 'retry' && value !== 'retry') return { kind: 'type', value }
-  if (kind === 'discard') return { kind, value: 'discard', confirm: true }
   return { kind, value }
 }
 
@@ -98,6 +95,8 @@ export function Question({
   const [value, setValue] = useState<string | null>(kind === 'discard' ? 'discard' : null)
   const [text, setText] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const discardRef = useRef<HTMLButtonElement>(null)
+  const kept = useRef(false)
   const radios = kind !== 'field' && kind !== 'unlock'
   const ready = kind === 'field' ? text.trim() !== '' : value !== null
   const doubt = doubtOf(item.reasons)
@@ -115,6 +114,8 @@ export function Question({
         ? 'Choose who this belongs to'
         : 'Choose an answer'
   const reasonId = `${groupName}-why`
+  // A question whose own answers include discarding needs no second button for it.
+  const canDiscard = kind !== 'discard' && !question.options.some((o) => o.value === 'discard')
   const several = chosen.size > 0 && kind === 'person'
 
   function submit(): void {
@@ -122,6 +123,13 @@ export function Question({
     if (kind === 'discard') return setConfirming(true)
     onAnswer(toAnswer(item, value ?? '', text.trim()))
   }
+
+  // Keeping the paper puts the focus back where the question to confirm was opened.
+  useEffect(() => {
+    if (confirming || !kept.current) return
+    kept.current = false
+    discardRef.current?.focus()
+  }, [confirming])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
@@ -224,26 +232,18 @@ export function Question({
           </p>
         )}
         {confirming ? (
-          <fieldset className="confirm">
-            <legend className="visually-hidden">Confirm</legend>
-            <p>{item.file === null ? ONLY_COPY_HERE : ONLY_COPY}</p>
-            <div className="actions">
-              <button
-                type="button"
-                className="button button-danger"
-                disabled={busy}
-                onClick={() => {
-                  setConfirming(false)
-                  onAnswer(toAnswer(item, 'discard', ''))
-                }}
-              >
-                Yes, discard it
-              </button>
-              <button type="button" className="button" onClick={() => setConfirming(false)}>
-                Keep it
-              </button>
-            </div>
-          </fieldset>
+          <DiscardConfirm
+            inDrive={item.file !== null}
+            busy={busy}
+            onDiscard={() => {
+              setConfirming(false)
+              onAnswer(DISCARD)
+            }}
+            onKeep={() => {
+              kept.current = true
+              setConfirming(false)
+            }}
+          />
         ) : (
           <div className="actions">
             {kind === 'unlock' ? (
@@ -254,6 +254,7 @@ export function Question({
               <button
                 type="submit"
                 className="button button-primary"
+                ref={kind === 'discard' ? discardRef : undefined}
                 disabled={!ready || busy}
                 aria-describedby={!ready ? reasonId : undefined}
               >
@@ -281,6 +282,17 @@ export function Question({
                 <kbd className="kbd-hint" aria-hidden="true">
                   S
                 </kbd>
+              </button>
+            )}
+            {canDiscard && (
+              <button
+                type="button"
+                className="button"
+                ref={discardRef}
+                disabled={busy}
+                onClick={() => setConfirming(true)}
+              >
+                Discard
               </button>
             )}
           </div>

@@ -4,7 +4,7 @@ import pytest
 
 from household_vault import db
 from household_vault.db import SCHEMA_VERSION, connect, migrate
-from tests.conftest import item_id, row
+from tests.conftest import back_to_schema, item_id, row
 
 
 def _tables(conn: sqlite3.Connection) -> set[str]:
@@ -31,13 +31,9 @@ def test_upgrade_from_4_keeps_data_and_adds_uploads(store):
         " values (?, ?, ?, ?, ?)",
         ("hash1", "dev1", "phone", "2026-12-01T00:00:00+00:00", "2027-01-01T00:00:00+00:00"),
     )
-    store.conn.execute("drop table push_subscriptions")
-    store.conn.execute("drop table calendar_links")
-    store.conn.execute("drop table reveal_log")
-    store.conn.execute("drop table uploads")
-    store.conn.execute("update meta set value = '4' where key = 'schema_version'")
+    back_to_schema(store, 4)
 
-    assert migrate(store.conn) == SCHEMA_VERSION == 8
+    assert migrate(store.conn) == SCHEMA_VERSION
     assert "uploads" in _tables(store.conn)
     assert _columns(store.conn, "uploads") == [
         ("client_id", "text", 0, 1),
@@ -54,15 +50,11 @@ def test_upgrade_from_4_keeps_data_and_adds_uploads(store):
         store.conn.execute("select device_id from sessions where id_hash = 'hash1'").fetchone()[0]
         == "dev1"
     )
-    assert migrate(store.conn) == 8
+    assert migrate(store.conn) == SCHEMA_VERSION
 
 
 def test_a_failed_upgrade_leaves_the_schema_4_database_as_it_was(store, monkeypatch):
-    store.conn.execute("drop table push_subscriptions")
-    store.conn.execute("drop table calendar_links")
-    store.conn.execute("drop table reveal_log")
-    store.conn.execute("drop table uploads")
-    store.conn.execute("update meta set value = '4' where key = 'schema_version'")
+    back_to_schema(store, 4)
     monkeypatch.setattr(db, "_SCHEMA_5", db._SCHEMA_5 + "\ncreate table broken (;")
 
     with pytest.raises(sqlite3.Error):

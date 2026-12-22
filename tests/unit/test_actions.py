@@ -422,3 +422,74 @@ def test_other_is_refused_as_a_type_answer_and_a_real_type_ends_the_question(mak
     w.drain()
     after = w.store.item(item.id)
     assert after.state == "filed" or Reason.type_unsure not in after.reasons
+
+
+# -- Discard on every waiting paper -----------------------------------------------------------
+
+
+def _asked(w: World, name: str, data: bytes):
+    drop(w.vault, name, data)
+    w.drain()
+    return next(i for i in w.store.items(["asked"]) if i.original_name == name)
+
+
+@pytest.mark.parametrize(
+    ("patch", "doc_type", "variant", "reason"),
+    [
+        ({"patient": "Anita Sharma"}, DocType.prescription, None, Reason.person_unknown),
+        ({"policy_number": None}, DocType.health_policy, None, Reason.missing_required),
+        ({}, DocType.health_policy, "locked", Reason.locked),
+    ],
+)
+def test_any_waiting_question_can_be_discarded(make_world, patch, doc_type, variant, reason):
+    w = make_world(models=TruthModels(patch=patch))
+    d = fileable(doc_type, variant=variant) if variant else fileable(doc_type)
+    item = _asked(w, "p.pdf", d.data)
+    assert reason in item.reasons
+    w.actions.answer(item.id, "discard", "discard")
+    assert w.store.item(item.id).state == "discarded"
+    assert copies_of(w, d.sha) == []
+    assert w.activity.entries()[0].step == "discarded"
+
+
+def test_a_paper_held_after_an_undo_can_be_discarded(world):
+    d = fileable(DocType.warranty_card)
+    drop(world.vault, "w.pdf", d.data)
+    world.drain()
+    (doc,) = world.store.documents_of_type(DocType.warranty_card)
+    held = world.actions.undo_document(doc.id)
+    world.actions.answer(held.id, "discard", "discard")
+    assert world.store.item(held.id).state == "discarded" and copies_of(world, d.sha) == []
+
+
+def test_a_copy_whose_other_is_gone_is_discarded_when_that_is_what_was_asked(world):
+    d, filed, dup = _duplicate(world)
+    world.vault.unlink(filed.rel_path)
+    world.actions.answer(dup.id, "discard", "discard")  # the screen has said it is the only copy
+    assert copies_of(world, d.sha) == []
+
+
+def test_a_second_discard_is_told_the_file_is_not_waiting(make_world):
+    w = make_world(models=TruthModels(patch={"patient": "Anita Sharma"}))
+    item = _asked(w, "p.pdf", fileable(DocType.prescription).data)
+    w.actions.answer(item.id, "discard", "discard")
+    with pytest.raises(AnswerError, match="not waiting for an answer"):
+        w.actions.answer(item.id, "discard", "discard")
+
+
+def test_a_filed_paper_cannot_be_discarded(world):
+    drop(world.vault, "w.pdf", fileable(DocType.warranty_card).data)
+    world.drain()
+    (doc,) = world.store.documents_of_type(DocType.warranty_card)
+    with pytest.raises(AnswerError):
+        world.actions.answer(doc.item_id, "discard", "discard")
+    assert world.vault.exists(doc.rel_path)
+
+
+def test_the_same_file_after_a_discard_is_read_as_new(make_world):
+    w = make_world(models=TruthModels(patch={"patient": "Anita Sharma"}))
+    data = fileable(DocType.prescription).data
+    first = _asked(w, "p.pdf", data)
+    w.actions.answer(first.id, "discard", "discard")
+    again = _asked(w, "p.pdf", data)
+    assert again.id != first.id and again.reasons == [Reason.person_unknown]

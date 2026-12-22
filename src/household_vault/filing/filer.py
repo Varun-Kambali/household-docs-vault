@@ -35,6 +35,7 @@ from typing import Any
 
 from pydantic import JsonValue
 
+from household_vault import typed
 from household_vault.activity import Activity, Step
 from household_vault.db import Item, ItemState, Store
 from household_vault.doctypes import DocType
@@ -267,6 +268,7 @@ class Filer:
         with self.store.transaction():
             if self.store.document(record.id) is None:
                 self.store.add_document(row, people, pages)
+                typed.restore(self.store, record.id, {item.sha256, record.sha256})
                 KeywordIndex(self.store).add(record.id)
                 self.store.enqueue(item_id, "embed")
                 self.store.enqueue_summary(item_id)
@@ -512,6 +514,7 @@ class Filer:
         with self.store.transaction():
             if doc_id:
                 KeywordIndex(self.store).remove(doc_id)
+                typed.keep(self.store, doc_id, {item.sha256, pending["sha256"], changes["sha256"]})
                 self.store.remove_document(doc_id)
                 self.store.enqueue_summary(item_id)
             self.store.update_item(item_id, **changes)

@@ -215,6 +215,8 @@ describe('NeedsALook', () => {
     expect(screen.getByRole('button', { name: 'Discard it' })).toBeEnabled()
     await user.click(screen.getByRole('radio', { name: 'Keep both' }))
     expect(screen.getByRole('button', { name: 'File it' })).toBeEnabled()
+    // Its own answers already say Discard, so there is no second button for it.
+    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument()
   })
 
   test('answering moves focus to the next file question, or to the empty sentence', async () => {
@@ -305,6 +307,88 @@ describe('NeedsALook', () => {
     await user.click(screen.getByRole('button', { name: 'Keep it' }))
     expect(calls).toHaveLength(0)
     expect(screen.queryByText(/deletes the only copy/)).not.toBeInTheDocument()
+  })
+
+  test.each([
+    ['whose it is', waitingItem()],
+    ['a password', lockedItem({ id: 7 })],
+    [
+      'a missing value',
+      waitingItem({
+        question: {
+          reason: 'missing_required',
+          short: 'What is the policy number?',
+          text: 'I could not read the policy number on this health policy. What is it?',
+          answer_kind: 'field',
+          options: [],
+          field: 'policy_number',
+        },
+      }),
+    ],
+  ])('a paper asking for %s can be thrown away, after a confirm', async (_what, item) => {
+    const { calls } = stubApi(() => OK)
+    const user = userEvent.setup()
+    show([item])
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(calls).toHaveLength(0)
+    const confirm = screen.getByRole('group', { name: 'Discard this paper?' })
+    expect(confirm).toHaveFocus()
+    expect(confirm).toHaveTextContent(/deletes the only copy/)
+    await user.click(screen.getByRole('button', { name: 'Yes, discard it' }))
+    expect(calls[0]).toMatchObject({
+      path: '/v1/needs-a-look/7/answer',
+      body: { kind: 'discard', value: 'discard', confirm: true },
+    })
+  })
+
+  test('Keep it goes back to the question with the focus on Discard and the answer kept', async () => {
+    const { calls } = stubApi(() => OK)
+    const user = userEvent.setup()
+    show([waitingItem()])
+    await user.click(screen.getByRole('radio', { name: 'Kavita Rao' }))
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await user.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect(calls).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Discard' })).toHaveFocus()
+    expect(screen.getByRole('radio', { name: 'Kavita Rao' })).toBeChecked()
+  })
+
+  test('a question whose own answer is to discard shows one Discard button', () => {
+    stubApi(() => OK)
+    show([
+      waitingItem({
+        question: {
+          reason: 'damaged',
+          short: 'Cannot read this file',
+          text: 'Damaged.',
+          answer_kind: 'discard',
+          options: [{ value: 'discard', label: 'Discard' }],
+          field: null,
+        },
+      }),
+    ])
+    expect(screen.getAllByRole('button', { name: 'Discard' })).toHaveLength(1)
+  })
+
+  test('a copy whose other copy has gone can still be thrown away', async () => {
+    const { calls } = stubApi(() => OK)
+    const user = userEvent.setup()
+    show([
+      waitingItem({
+        reasons: ['duplicate'],
+        question: {
+          reason: 'duplicate',
+          short: 'The other copy is gone',
+          text: 'The other copy is no longer there. Nothing will be deleted.',
+          answer_kind: 'copy',
+          options: [{ value: 'keep_both', label: 'Keep both' }],
+          field: null,
+        },
+      }),
+    ])
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, discard it' }))
+    expect(calls[0]?.body).toEqual({ kind: 'discard', value: 'discard', confirm: true })
   })
 
   test('a copy is answered as a copy and needs no confirmation', async () => {

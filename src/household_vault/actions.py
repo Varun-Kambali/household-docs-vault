@@ -15,6 +15,7 @@ from typing import Any
 
 from pydantic import JsonValue
 
+from household_vault import typed
 from household_vault.activity import Activity, Step
 from household_vault.db import Item, ItemState, StateChanged, Store
 from household_vault.doctypes import DocType
@@ -37,6 +38,7 @@ from household_vault.worker import Worker
 
 CARD_NOT_RETYPED = "This was read as a bank card. Discard it, or upload the card in the app."
 _ANSWERABLE: frozenset[ItemState] = frozenset({"asked", "held"})
+_WAITING: frozenset[ItemState] = _ANSWERABLE | {"queued", "waiting_secrets"}
 log = logging.getLogger(__name__)
 _GONE_COPY = "The other copy is no longer there. Nothing was deleted."
 _CHANGED = "This file changed while you were answering. Look at it again"
@@ -98,8 +100,10 @@ class Actions:
         if kind == "unlock":
             return self.unlock(item_id, value)
         item = self._answerable(item_id)
-        if kind == "discard" or (kind == "copy" and value == "discard"):
-            return self._discard(item)
+        if kind == "discard":  # the API has made sure the owner knows it is the only copy
+            return self._discard(item, only_if_copied=False)
+        if kind == "copy" and value == "discard":
+            return self._discard(item, only_if_copied=True)
         overrides: dict[str, Any] = dict(item.overrides)
         if kind == "person":
             overrides["owner"] = self._person(value)
@@ -232,9 +236,7 @@ class Actions:
                         and self._holds(doc.rel_path, doc.sha256)
                     ):
                         return doc.rel_path
-            live = self.store.items_with_sha(
-                item.sha256, ["asked", "held", "queued", "waiting_secrets"]
-            )
+            live = self.store.items_with_sha(item.sha256, _WAITING)
             # An item whose old file name this file took over is not a second copy.
             for o in live:
                 if o.id == item.id:
@@ -262,14 +264,14 @@ class Actions:
             return self.other_copy_path(item) is not None
         return True
 
-    def _discard(self, item: Item) -> Item:
-        """Delete the file wherever it waits (in Drive it goes to Drive's trash), unless it is a
-        copy and the file it copies is gone."""
+    def _discard(self, item: Item, *, only_if_copied: bool) -> Item:
+        """Delete the file wherever it waits (in Drive it goes to Drive's trash). With
+        `only_if_copied` it stays when the file it is a copy of is gone."""
         with self.filer.lock:
             current = self.store.item(item.id)
             if current.state not in _ANSWERABLE:
                 raise AnswerError(_CHANGED)
-            if not self._another_copy_remains(current):
+            if only_if_copied and not self._another_copy_remains(current):
                 raise AnswerError(_GONE_COPY)
             try:
                 self.store.update_item_if(item.id, _ANSWERABLE, state="discarded", rel_path=None)
@@ -283,6 +285,9 @@ class Actions:
                 except Exception:
                     self.store.update_item(item.id, state=current.state, rel_path=current.rel_path)
                     raise
+            # Another paper waiting with the same content still needs what was typed on it.
+            if not self.store.items_with_sha(current.sha256, _WAITING):
+                typed.drop(self.store, current.sha256)
             self.worker.remove_staging(item.id)
             self.activity.record(
                 item.id,

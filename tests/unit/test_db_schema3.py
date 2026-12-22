@@ -8,7 +8,7 @@ import pytest
 
 from household_vault.db import SCHEMA_VERSION, Store, connect, migrate
 from household_vault.leakscan import scan_outputs
-from tests.conftest import item_id, row
+from tests.conftest import back_to_schema, item_id, row
 
 NEW_TABLES = ("notes", "reminder_state", "custom_reminders", "settings")
 
@@ -26,18 +26,7 @@ def _tables(conn) -> set[str]:
 def v2_database(tmp_path, store):
     """A schema-2 database that holds one document: the new tables dropped, version put back."""
     _filed(store)
-    # sessions first: it points at devices
-    for table in (
-        *NEW_TABLES,
-        "push_subscriptions",
-        "calendar_links",
-        "reveal_log",
-        "uploads",
-        "sessions",
-        "devices",
-    ):
-        store.conn.execute(f"drop table {table}")
-    store.conn.execute("update meta set value = '2' where key = 'schema_version'")
+    back_to_schema(store, 2)
     return store.conn
 
 

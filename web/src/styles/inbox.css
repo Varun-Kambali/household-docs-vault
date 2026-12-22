@@ -421,6 +421,11 @@
   border-block-end: 0;
 }
 
+/* The question before an undone paper is thrown away takes the row's whole width, under it. */
+.inbox-screen .activity-paper > .confirm {
+  grid-column: 1 / -1;
+}
+
 .inbox-screen .activity-paper-meta {
   display: contents;
 }
