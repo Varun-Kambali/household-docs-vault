@@ -95,6 +95,14 @@ function ChangeForm({
   const [problem, setProblem] = useState<{ words: string; field: string | null } | null>(null)
   const form = useRef<HTMLFormElement>(null)
   const status = useRef<HTMLDivElement>(null)
+  // The sheet can be closed while an answer is on its way; what it says is then said outside.
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false
+    return () => {
+      closed.current = true
+    }
+  }, [])
   const id = useId()
 
   const isCard = doc.doc_type === 'card_front'
@@ -102,6 +110,7 @@ function ChangeForm({
   const changing = toKind !== doc.doc_type
   const now = changing && proposal?.doc_type === toKind ? proposal : null
   const ready = now?.state === 'ready'
+  const locked = now?.state === 'locked'
   const toOwner = owner ?? (ready ? now.owner : null) ?? doc.owner
   const missing = ready ? now.needs.filter((name) => (typed[name] ?? '').trim() === '') : []
   const canMove = changing ? ready && missing.length === 0 : toOwner !== doc.owner
@@ -122,6 +131,12 @@ function ChangeForm({
       form.current?.querySelector('select')?.focus()
   }, [shown])
 
+  // The paper turned out to be locked after "Read it again": its password is what is needed next.
+  useEffect(() => {
+    if (locked && document.activeElement === status.current)
+      form.current?.querySelector<HTMLElement>('[name="password"]')?.focus()
+  }, [locked])
+
   // A refused value takes the focus to its box, once the box can have it again.
   const wrong = problem?.field ?? null
   useEffect(() => {
@@ -129,18 +144,22 @@ function ChangeForm({
     if (field !== null) form.current?.querySelector<HTMLElement>(`[name="${field}"]`)?.focus()
   }, [problem])
 
-  async function run(what: 'reading' | 'moving' | 'dropping', step: () => Promise<void>) {
+  // `at` is the box a refusal is about when the server names none.
+  async function run(
+    what: 'reading' | 'moving' | 'dropping',
+    step: () => Promise<void>,
+    at?: string,
+  ) {
     if (busy !== null) return
     setBusy(what)
     setProblem(null)
     try {
       await step()
     } catch (reason) {
+      const words = (reason as Error).message
       const field = reason instanceof ApiError ? reason.body['field'] : undefined
-      setProblem({
-        words: (reason as Error).message,
-        field: typeof field === 'string' ? field : null,
-      })
+      if (closed.current) onMoved(words)
+      else setProblem({ words, field: typeof field === 'string' ? field : (at ?? null) })
     } finally {
       setBusy(null)
     }
@@ -149,10 +168,14 @@ function ChangeForm({
   function read(): Promise<void> {
     const secret = password
     setPassword('')
-    return run('reading', async () => {
-      await retype.ask(toKind, secret === '' ? undefined : secret)
-      status.current?.focus()
-    })
+    return run(
+      'reading',
+      async () => {
+        await retype.ask(toKind, secret === '' ? undefined : secret)
+        status.current?.focus()
+      },
+      locked ? 'password' : undefined,
+    )
   }
 
   function move(): Promise<void> {
@@ -243,17 +266,20 @@ function ChangeForm({
         </output>
       </div>
 
-      {now?.state === 'locked' && (
+      {locked && (
         <div className="field-row">
           <label htmlFor={`${id}-password`}>Password of the PDF</label>
           <input
             id={`${id}-password`}
+            name="password"
             className="prompt"
             type="password"
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
             value={password}
+            aria-invalid={wrong === 'password' || undefined}
+            aria-describedby={wrong === 'password' ? `${id}-problem` : undefined}
             onChange={(event) => setPassword(event.target.value)}
           />
         </div>
@@ -304,7 +330,7 @@ function ChangeForm({
           <button
             type="submit"
             className="button button-primary"
-            disabled={now?.state === 'locked' && password === ''}
+            disabled={locked && password === '' && busy === null}
             aria-disabled={busy !== null || undefined}
           >
             Read it again

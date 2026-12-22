@@ -1,7 +1,7 @@
 // A paper read again as another kind, as the server holds it. It waits there to be confirmed, so
 // closing the sheet or the app loses nothing; while the Mac is still reading it, this looks again
 // every two seconds. A change that is gone (finished or given up on another phone) tells the
-// viewer to read the paper again.
+// viewer to read the paper again, and so does a move that was refused.
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api, ApiError, isAbort } from '../api/client.ts'
@@ -88,13 +88,22 @@ export function useRetype(id: string, changing: boolean, onGone: () => void): Re
 
   const move = useCallback(
     async (docType: string, owner: string, fields: Record<string, string>) => {
-      await api(`${base}/move`, {
-        method: 'POST',
-        body: JSON.stringify({ doc_type: docType, owner, fields }),
-      })
+      try {
+        await api(`${base}/move`, {
+          method: 'POST',
+          body: JSON.stringify({ doc_type: docType, owner, fields }),
+        })
+      } catch (reason) {
+        // Refused: the change or the paper is not what this screen shows any more.
+        if (reason instanceof ApiError && reason.status === 409) {
+          if (waiting) setRound((n) => n + 1)
+          else gone.current()
+        }
+        throw reason
+      }
       finish()
     },
-    [base, finish],
+    [base, finish, waiting],
   )
 
   return { waiting, proposal, error, ask, drop, move }

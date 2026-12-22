@@ -315,7 +315,71 @@ describe('when it cannot go on', () => {
     await user.selectOptions(whose(), 'p1')
     await user.click(button('Move it'))
     expect(await screen.findByRole('alert')).toHaveTextContent(detail)
-    expect(onMoved).not.toHaveBeenCalled()
+    expect(kind()).toBeInTheDocument()
+    // The paper may be somewhere else by now, so it is read again behind the sheet.
+    expect(onMoved.mock.calls).toEqual([['']])
+  })
+
+  test('a refused move looks at the change again, which may be another one by now', async () => {
+    const detail = 'This paper has to be read again for that type first.'
+    const { at, sent } = server(proposal(), (call) =>
+      call.path === MOVE ? { status: 409, body: { detail } } : undefined,
+    )
+    show({ changing_to: 'lab_report' })
+    const user = await open('Finish the change')
+    await screen.findByText('City Lab')
+    at.now = { ...READING, doc_type: 'tax_invoice' } // chosen on the other phone
+    await user.click(button('Move it'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail)
+    expect(await screen.findByText('Reading it again as Invoice.')).toBeInTheDocument()
+    expect(sent(RETYPE).filter((c) => c.method === 'GET').length).toBeGreaterThan(1)
+  })
+
+  test('a refusal that comes after the sheet was closed is still said', async () => {
+    const detail = 'This paper was moved or changed just now. Nothing was changed.'
+    let answer: (reply: Reply) => void = () => undefined
+    const held = new Promise<Reply>((resolve) => (answer = resolve))
+    server(null, (call) => (call.path === MOVE ? held : undefined))
+    const { onMoved } = show()
+    const user = await open()
+    await user.selectOptions(whose(), 'p1')
+    await user.click(button('Move it'))
+    await user.click(button('Close'))
+    await act(async () => answer({ status: 409, body: { detail } }))
+    await waitFor(() => expect(onMoved).toHaveBeenLastCalledWith(detail))
+  })
+
+  test('a PDF that turns out to be locked takes the focus to its password', async () => {
+    const locked = proposal({ state: 'locked', owner: null, fields: {} })
+    server(locked, (call) =>
+      call.path === RETYPE && call.method === 'POST' ? { status: 202, body: locked } : undefined,
+    )
+    show()
+    const user = await open()
+    await user.selectOptions(kind(), 'lab_report')
+    await user.click(button('Read it again'))
+    expect(await screen.findByLabelText('Password of the PDF')).toHaveFocus()
+  })
+
+  test('a wrong password is said at its box, which takes the focus', async () => {
+    const detail = 'That password did not open the PDF'
+    let answer: (reply: Reply) => void = () => undefined
+    const held = new Promise<Reply>((resolve) => (answer = resolve))
+    server(proposal({ state: 'locked', owner: null, fields: {} }), (call) =>
+      call.path === RETYPE && call.method === 'POST' ? held : undefined,
+    )
+    show({ changing_to: 'lab_report' })
+    const user = await open('Finish the change')
+    await user.type(await screen.findByLabelText('Password of the PDF'), 'wrong')
+    await user.click(button('Read it again'))
+    // A button that is switched off loses the focus in a browser, so it is only marked busy.
+    expect(button('Read it again')).toBeEnabled()
+    await act(async () => answer({ status: 409, body: { detail } }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail)
+    const box = screen.getByLabelText('Password of the PDF')
+    expect(box).toHaveFocus()
+    expect(box).toHaveValue('')
+    expect(box).toHaveAccessibleDescription(detail)
   })
 
   test('two taps on Move it send one move', async () => {

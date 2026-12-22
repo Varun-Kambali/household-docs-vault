@@ -417,6 +417,8 @@ describe('Activity', () => {
       body: { kind: 'discard', value: 'discard', confirm: true },
     })
     expect(onChanged).toHaveBeenCalled()
+    // What was tapped is gone, so the focus stays on the paper it was about.
+    expect(screen.getByText('Moved back to Inbox').closest('.activity-detail')).toHaveFocus()
   })
 
   test('a waiting paper is thrown away from its question, not from its row', async () => {
