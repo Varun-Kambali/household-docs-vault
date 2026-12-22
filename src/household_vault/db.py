@@ -768,10 +768,11 @@ class Store:
 
     @_locked
     def item_at(self, rel_path: str) -> Item | None:
-        """The newest live item at a path. Uploads have no path, so they never match."""
+        """The newest live item at a path. Uploads have no path, so they never match, and a filed
+        paper on its way to another folder left Inbox long ago."""
         r = self.conn.execute(
             "select * from items where rel_path = ? and state not in ('gone', 'discarded',"
-            " 'filed') order by id desc limit 1",
+            " 'filed') and json_extract(pending, '$.relocate') is null order by id desc limit 1",
             (rel_path,),
         ).fetchone()
         return None if r is None else _item(r)
@@ -844,24 +845,65 @@ class Store:
                 "insert into document_people values (?, ?, ?)",
                 [(row.id, person, role) for person, role in people],
             )
-            for p in pages:
-                self.conn.execute(
-                    "insert into pages values (?, ?, ?, ?)", (row.id, p.page, p.width, p.height)
-                )
-                self.conn.executemany(
-                    "insert into lines values (?, ?, ?, ?, ?, ?)",
-                    [
-                        (
-                            row.id,
-                            p.page,
-                            i,
-                            ln.text,
-                            json.dumps([round(x, 4) for x in ln.bbox]),
-                            None if ln.confidence is None else round(ln.confidence, 4),
-                        )
-                        for i, ln in enumerate(p.lines)
-                    ],
-                )
+            self._add_pages(row.id, pages)
+
+    def _add_pages(self, doc_id: str, pages: Sequence[PageText]) -> None:
+        for p in pages:
+            self.conn.execute(
+                "insert into pages values (?, ?, ?, ?)", (doc_id, p.page, p.width, p.height)
+            )
+            self.conn.executemany(
+                "insert into lines values (?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        doc_id,
+                        p.page,
+                        i,
+                        ln.text,
+                        json.dumps([round(x, 4) for x in ln.bbox]),
+                        None if ln.confidence is None else round(ln.confidence, 4),
+                    )
+                    for i, ln in enumerate(p.lines)
+                ],
+            )
+
+    def replace_document(
+        self,
+        row: DocumentRow,
+        people: Sequence[tuple[str, Literal["owner", "linked"]]],
+        pages: Sequence[PageText] | None,
+    ) -> None:
+        """Write a filed document again under its id, in place, so its notes and reminders stay.
+        With new pages the old lines go, and so do the vectors made from them."""
+        with self.transaction():
+            self.conn.execute(
+                "update documents set doc_type = ?, owner = ?, area = ?, rel_path = ?,"
+                " doc_date = ?, date_source = ?, description = ?, fields = ?, issues = ?"
+                " where id = ?",
+                (
+                    row.doc_type.value,
+                    row.owner,
+                    row.area,
+                    row.rel_path,
+                    row.doc_date.isoformat(),
+                    row.date_source,
+                    row.description,
+                    _dump(row.fields),
+                    _dump(row.issues),
+                    row.id,
+                ),
+            )
+            self.conn.execute("delete from document_people where document_id = ?", (row.id,))
+            self.conn.executemany(
+                "insert into document_people values (?, ?, ?)",
+                [(row.id, person, role) for person, role in people],
+            )
+            if pages is None:
+                return
+            for table in ("vectors", "lines", "pages"):
+                self.conn.execute(f"delete from {table} where document_id = ?", (row.id,))
+            self._add_pages(row.id, pages)
+        self.vectors_epoch += 1
 
     @_locked
     def document(self, doc_id: str) -> DocumentRow | None:
