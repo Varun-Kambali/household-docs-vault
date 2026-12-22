@@ -89,6 +89,37 @@ test('Menu opens the sheet, Escape closes it with the focus back on Menu, and th
   await expect(page).toHaveURL(/\/$/)
 })
 
+test('the Menu fades at its end while more rows follow, and not once the last one shows', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 560 })
+  await page.goto('/')
+  await bar(page).getByRole('button', { name: 'Menu' }).click()
+  const body = sheet(page).locator('.sheet-body')
+  const last = sheet(page).locator('.side-list a').last()
+  await expect(last).not.toBeInViewport({ ratio: 1 })
+  await expect(body).toHaveCSS('mask-image', /linear-gradient/)
+  // A row reached by the keyboard stops above the fade, so it can be read.
+  const rent = sheet(page).getByRole('link', { name: 'Rent' })
+  await rent.focus()
+  const under = async () => {
+    const [row, box] = [(await rent.boundingBox())!, (await body.boundingBox())!]
+    return box.y + box.height - (row.y + row.height)
+  }
+  await expect.poll(under).toBeGreaterThanOrEqual(63)
+  await body.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(body).toHaveCSS('mask-image', 'none')
+})
+
+test('a Menu that fits on the screen has no fade', async ({ page }) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 1000 })
+  await page.goto('/')
+  await bar(page).getByRole('button', { name: 'Menu' }).click()
+  await expect(sheet(page).locator('.side-list a').last()).toBeInViewport({ ratio: 1 })
+  await expect(sheet(page).locator('.sheet-body')).toHaveCSS('mask-image', 'none')
+})
+
 test('a tap on the backdrop closes the sheet and the focus goes back to Menu', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('#main h1')).toBeVisible()

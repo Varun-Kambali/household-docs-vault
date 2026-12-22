@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 
 import { useKeyboard } from '../app/useKeyboard.ts'
 import { Icon } from '../app/icons.tsx'
+import { useMoreBelow } from './useMoreBelow.ts'
 
 // The body's own controls come first, so a menu opens with its first link focused and a picker
 // with its first field; the Close button is the fallback.
@@ -42,6 +43,7 @@ export function Sheet({
   const titleId = useId()
   // Where the on-screen keyboard is not given room by the browser, the sheet lifts above it.
   const { inset } = useKeyboard()
+  const { end, more } = useMoreBelow(open)
 
   // The listeners that are not about keys read the keyboard's lift from here.
   const lift = useRef(0)
@@ -140,7 +142,10 @@ export function Sheet({
               <span>Close</span>
             </button>
           </div>
-          <div className="sheet-body">{children}</div>
+          <div className="sheet-body" data-more={more}>
+            {children}
+            <div className="sheet-end" ref={end} aria-hidden="true" />
+          </div>
         </div>
       )}
     </dialog>

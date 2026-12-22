@@ -52,6 +52,7 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
 - It opens with `--dur-short` and `--ease`. With reduced motion it appears without sliding.
 - **Focus return:** `Sheet` accepts an `opener` callback so closing returns focus to the button that opened it (Menu on the bottom bar, or the reminder row's Actions button) even on iPhone Safari where a tap does not focus the button pressed.
 - **Menu** holds what the sidebar holds: Home, Inbox, Coming up, Pinned, People, Areas, and Signed-in devices.
+- **More rows in the Menu:** while rows follow below the screen, the last `--space-8` of the sheet fades out; it is whole again once the last row shows. A row reached by the keyboard stops above the fade. Only the Menu has it: a form in a sheet never fades its buttons.
 - **Search pickers:** the parts of the "what I understood" sentence stay native `<select>` elements and the custom date range stays two native date inputs, at least `--hit-target` tall under `(pointer: coarse)` and `max-width: 60rem`, so each phone uses its own system picker sheet.
 - **Shortcut hints:** `.kbd-hint` hints inside controls are hidden under `(pointer: coarse)`.
 
