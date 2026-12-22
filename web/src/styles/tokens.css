@@ -147,6 +147,9 @@
      wide screen and 16 px on a phone (see the phone block below), so iOS does not zoom a field. */
   --text-cap: 0.75rem; /* 12 px: section labels, dates under a name */
   --text-cap-line: 1.4;
+  /* A word in the phone's bottom bar has a fifth of the screen. With larger text it grows as far as
+     "Coming up" fits, as the tab bars of both phones do. */
+  --text-bar: min(var(--text-cap), 3.8vw);
   --text-sm: 0.8125rem; /* 13 px: small text, captions, buttons */
   --text-sm-line: 1.4;
   --text-body: 0.875rem; /* 14 px; 16 px on a phone */

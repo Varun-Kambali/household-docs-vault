@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
 import type { DocumentOut } from '../api/types.ts'
+import { useReadAgainWhenBack } from '../app/reach.ts'
 
 export type Loaded =
   { state: 'loading' } | { state: 'error'; error: string } | { state: 'full'; doc: DocumentOut }
@@ -26,8 +27,7 @@ export function useDocument(id: string): { loaded: Loaded; reload: () => void } 
     // `round` only asks for another read.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [id, round])
-  return {
-    loaded: read !== null && read.id === id ? read.result : { state: 'loading' },
-    reload,
-  }
+  const loaded: Loaded = read !== null && read.id === id ? read.result : { state: 'loading' }
+  useReadAgainWhenBack(loaded.state === 'error' ? loaded.error : null, reload)
+  return { loaded, reload }
 }

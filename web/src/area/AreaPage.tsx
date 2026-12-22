@@ -14,6 +14,7 @@ import { todayIso } from '../coming/dates.ts'
 import { formatDate } from '../common/format.ts'
 import { Owners, Pins } from '../common/Person.tsx'
 import { HOME_ID, usePersonMarks } from '../common/personColour.ts'
+import { useLate } from '../common/useLate.ts'
 import { useUndoShortcut } from '../common/useUndoShortcut.ts'
 import { go, isPlainClick } from '../home/go.ts'
 import { RecentCard } from '../home/RecentCard.tsx'
@@ -76,6 +77,8 @@ export function AreaPage({
   if (state.view !== null && state.view !== kept) setKept(state.view)
   // A read that failed leaves nothing of the filter before it: the error and the filters stay.
   const out = state.view ?? (state.error === null ? kept : null)
+  const updating = out !== null && state.view === null
+  const slow = useLate(updating)
 
   const rows: RowOut[] = out === null ? [] : sortRows(out.rows, sort)
   const paper = chosen === null ? null : (rows.find((row) => row.document_id === chosen) ?? null)
@@ -160,8 +163,10 @@ export function AreaPage({
   const people = new Set(
     rows.flatMap((row) => row.people).filter((id) => marks.has(id) && id !== HOME_ID),
   )
-  const counts =
-    out === null
+  // The rows and their count are still those of the filter before, so a slow answer is said there.
+  const counts = slow
+    ? 'Updating the list'
+    : out === null
       ? ''
       : [
           plural(rows.length, 'paper', 'papers'),
@@ -374,11 +379,7 @@ export function AreaPage({
       )}
       {out === null && state.error === null && <Region state="loading" what="the list" />}
       {out !== null && (
-        <section
-          className="area-list"
-          aria-label="List"
-          aria-busy={state.view === null && state.error === null}
-        >
+        <section className="area-list" aria-label="List" aria-busy={updating}>
           {body}
         </section>
       )}

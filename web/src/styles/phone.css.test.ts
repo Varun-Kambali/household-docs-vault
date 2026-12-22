@@ -75,7 +75,7 @@ test('the current-place box wraps only the icon at 3.5rem by 2rem, and bar icons
   expect(tokens).toMatch(/--space-6:\s*2rem/)
   expect(tokens).toMatch(/--stroke-icon:\s*2/)
   const iconBox = block(phone, '\n  .bar-icon {')
-  expect(iconBox).toMatch(/width:\s*var\(--bar-box-width\)/)
+  expect(iconBox).toMatch(/width:\s*min\(var\(--bar-box-width\), 100%\)/)
   expect(iconBox).toMatch(/height:\s*var\(--space-6\)/)
   expect(iconBox).toMatch(/border-radius:\s*var\(--radius-panel\)/)
   const icon = block(phone, '.bar-icon .ic {')
