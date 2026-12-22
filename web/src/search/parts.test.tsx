@@ -45,6 +45,28 @@ describe('AnswerPanel', () => {
     expect(screen.getByText('The page image is not available.')).toBeInTheDocument()
   })
 
+  test('says which paper and whose, and keeps the sentence out from between them (blind-2)', () => {
+    stubApi((call) => (call.path.endsWith('/lines') ? { body: LINES } : undefined))
+    const owner = { id: 'p1', name: 'Ravi Kumar Rao', short: 'Ravi', initial: 'R', slot: 1 }
+    render(
+      <AnswerPanel
+        answer={answer()}
+        row={row({ doc_type: 'passport' })}
+        owners={[owner]}
+        reading={<p>Showing passport</p>}
+        onReveal={() => undefined}
+      />,
+    )
+    const meta = document.querySelector('.answer-meta')!
+    expect(meta).toHaveTextContent(/Passport/)
+    expect(meta).toHaveTextContent(/Ravi$/)
+    const sentence = screen.getByText('Showing passport')
+    const before = (el: Element): boolean =>
+      (el.compareDocumentPosition(sentence) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    expect(before(screen.getByRole('button', { name: 'Open at page' }))).toBe(true)
+    expect(before(screen.getByRole('img', { name: /Page 1/ }))).toBe(true)
+  })
+
   test('a card answer shows the note and fetches no page image', () => {
     stubApi(() => undefined)
     render(

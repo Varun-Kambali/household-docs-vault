@@ -164,48 +164,55 @@ export function NeedsALook({
 
   const here: Seen = { id: item.id, name: item.name }
   return (
-    <div className="inbox-item" ref={rootRef}>
-      <Fragment key={item.id}>
-        <Question
-          item={item}
-          marks={marks}
-          others={others.map((o) => ({ id: o.id, name: o.name }))}
-          chosen={chosen}
-          onToggle={(id) =>
-            setChosen((have) => {
-              const next = new Set(have)
-              if (!next.delete(id)) next.add(id)
-              return next
-            })
-          }
-          busy={busy}
-          error={error}
-          onAnswer={(answer: Answer) =>
-            void send(`/v1/needs-a-look/${item.id}/answer`, answer, [here])
-          }
-          onAnswerMany={(value) =>
-            void send(
-              '/v1/needs-a-look/answer-many',
-              { item_ids: [item.id, ...ticked.map((o) => o.id)], value },
-              [here, ...ticked.map((o) => ({ id: o.id, name: o.name }))],
-            )
-          }
-          onUnlock={() => setUnlocking(true)}
-          onSkip={items.length > 1 ? move : null}
+    <>
+      {items.length > 1 && (
+        <p className="hint inbox-place">
+          Paper {items.indexOf(item) + 1} of {items.length}
+        </p>
+      )}
+      <div className="inbox-item" ref={rootRef}>
+        <Fragment key={item.id}>
+          <Question
+            item={item}
+            marks={marks}
+            others={others.map((o) => ({ id: o.id, name: o.name }))}
+            chosen={chosen}
+            onToggle={(id) =>
+              setChosen((have) => {
+                const next = new Set(have)
+                if (!next.delete(id)) next.add(id)
+                return next
+              })
+            }
+            busy={busy}
+            error={error}
+            onAnswer={(answer: Answer) =>
+              void send(`/v1/needs-a-look/${item.id}/answer`, answer, [here])
+            }
+            onAnswerMany={(value) =>
+              void send(
+                '/v1/needs-a-look/answer-many',
+                { item_ids: [item.id, ...ticked.map((o) => o.id)], value },
+                [here, ...ticked.map((o) => ({ id: o.id, name: o.name }))],
+              )
+            }
+            onUnlock={() => setUnlocking(true)}
+            onSkip={items.length > 1 ? move : null}
+          />
+          <Page item={item} />
+        </Fragment>
+        <UnlockDialog
+          open={unlocking}
+          item={here}
+          onClose={() => setUnlocking(false)}
+          onDone={(unlocked) => {
+            setUnlocking(false)
+            refocus([unlocked.id])
+            onAnswered([unlocked])
+            onChanged()
+          }}
         />
-        <Page item={item} />
-      </Fragment>
-      <UnlockDialog
-        open={unlocking}
-        item={here}
-        onClose={() => setUnlocking(false)}
-        onDone={(unlocked) => {
-          setUnlocking(false)
-          refocus([unlocked.id])
-          onAnswered([unlocked])
-          onChanged()
-        }}
-      />
-    </div>
+      </div>
+    </>
   )
 }

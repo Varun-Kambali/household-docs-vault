@@ -35,17 +35,34 @@ export function shortNames(names: string[]): string[] {
 
 const HOME_MARK: PersonMark = { id: HOME_ID, name: 'Home', short: 'Home', initial: 'H', slot: null }
 
+// The first letter of each name. Where two people share it, two: the first two letters of the first
+// name, or the first letters of the first and last name when the first names start alike too.
+export function initials(names: string[]): string[] {
+  const up = (text: string): string => text.charAt(0).toUpperCase()
+  const words = names.map((name) => name.trim().split(/\s+/))
+  const one = words.map((w) => up(w[0] ?? ''))
+  const two = words.map((w) => one[words.indexOf(w)]! + (w[0] ?? '').charAt(1).toLowerCase())
+  const alone = (list: string[], i: number): boolean =>
+    list.filter((text) => text === list[i]).length === 1
+  return words.map((w, i) => {
+    if (alone(one, i)) return one[i]!
+    if (alone(two, i) || w.length === 1) return two[i]!
+    return one[i]! + up(w[w.length - 1]!)
+  })
+}
+
 export function marksOf(
   people: ReadonlyArray<{ id: string; name: string }>,
 ): Map<string, PersonMark> {
   const shorts = shortNames(people.map((p) => p.name))
+  const letters = initials(people.map((p) => p.name))
   const marks = new Map<string, PersonMark>()
   people.forEach((p, i) => {
     marks.set(p.id, {
       id: p.id,
       name: p.name,
       short: shorts[i]!,
-      initial: p.name.trim().charAt(0).toUpperCase(),
+      initial: letters[i]!,
       slot: personSlot(i),
     })
   })

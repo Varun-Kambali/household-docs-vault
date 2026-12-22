@@ -30,7 +30,8 @@ function lastUsedWords(iso: string, now: Date = new Date()): string {
   const then = new Date(iso)
   if (Number.isNaN(then.getTime())) return 'Last used at a time that cannot be read'
   const ago = Math.round((localDay(now) - localDay(then)) / DAY_MS)
-  if (ago <= 0) return 'Last used today'
+  // Two phones used today are told apart by the time.
+  if (ago <= 0) return `Last used today, ${formatClock(iso)}`
   if (ago === 1) return 'Last used yesterday'
   const pad = (n: number): string => String(n).padStart(2, '0')
   const day = `${then.getFullYear()}-${pad(then.getMonth() + 1)}-${pad(then.getDate())}`

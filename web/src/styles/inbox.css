@@ -62,6 +62,11 @@
   align-items: start;
 }
 
+.inbox-screen .inbox-place {
+  margin-block-end: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
 .inbox-screen .inbox-item > .question {
   grid-area: question;
 }

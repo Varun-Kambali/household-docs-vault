@@ -2,7 +2,13 @@
 // inline so the app loads nothing from outside. Each sits beside its words; the icon itself is
 // hidden from a screen reader.
 export type IconName =
-  'circle-x' | 'clock' | 'circle-dashed' | 'circle-check' | 'user-round-x' | 'refresh-ccw'
+  | 'circle-x'
+  | 'clock'
+  | 'circle-dashed'
+  | 'circle-check'
+  | 'circle-help'
+  | 'user-round-x'
+  | 'refresh-ccw'
 
 function Shapes({ name }: { name: IconName }) {
   switch (name) {
@@ -19,6 +25,14 @@ function Shapes({ name }: { name: IconName }) {
         <>
           <circle cx="12" cy="12" r="10" />
           <path d="M12 6v6l4 2" />
+        </>
+      )
+    case 'circle-help':
+      return (
+        <>
+          <circle cx="12" cy="12" r="10" />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+          <path d="M12 17h.01" />
         </>
       )
     case 'circle-check':

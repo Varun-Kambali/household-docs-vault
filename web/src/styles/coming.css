@@ -62,13 +62,6 @@
   margin: 0;
 }
 
-.coming-page .coming-note .link-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height);
-  margin-inline-start: 0;
-}
-
 .coming-page .coming-retry {
   margin-block-start: var(--space-3);
 }
@@ -143,14 +136,6 @@
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
-}
-
-/* A text link inside a rule (Undo, a rule's Remove) is a 40 px control (44 px on a phone). */
-
-.coming-page .lead-rule .link-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height);
 }
 
 /* A row's actions are all secondary buttons (a screen has at most one filled button, and that is
@@ -383,7 +368,7 @@
 }
 
 .coming-page .lead-add {
-  margin-inline-start: 0;
+  justify-self: start;
 }
 
 /* The Floor: under 60rem every control is a 44 px target. */
@@ -393,8 +378,8 @@
   .coming-page .reminder-actions .link-button,
   .coming-page .reminders-switch .b,
   .coming-page .reminders-switch .link-button,
-  .coming-page .coming-note .link-button,
-  .coming-page .lead-rule .link-button,
+  .coming-page .coming-note .b,
+  .coming-page .lead-rule .b,
   .coming-page .reminder-title {
     display: inline-flex;
     align-items: center;

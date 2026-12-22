@@ -108,9 +108,19 @@ describe('NeedsALook', () => {
     expect(screen.getByRole('img', { name: /prescription-1\.pdf/ })).toBeInTheDocument()
   })
 
+  test('says which paper of how many, so a skip shows (ctx-8, blind-3)', async () => {
+    stubApi(() => OK)
+    const user = userEvent.setup()
+    show([waitingItem(), SECOND, THIRD])
+    expect(screen.getByText('Paper 1 of 3')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(screen.getByText('Paper 2 of 3')).toBeInTheDocument()
+  })
+
   test('with one file there is nothing to skip to', () => {
     stubApi(() => OK)
     show([waitingItem()])
+    expect(screen.queryByText(/^Paper 1 of/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Skip for now' })).not.toBeInTheDocument()
   })
 

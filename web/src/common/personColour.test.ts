@@ -40,6 +40,16 @@ describe('person colours', () => {
     })
   })
 
+  test('two people with one initial get two letters each, so a face is not only a colour', () => {
+    const marks = marksOf([
+      { id: 'p1', name: 'Ravi Kumar Rao' },
+      { id: 'p2', name: 'Kavita Rao' },
+      { id: 'p3', name: 'kiran Rao' },
+      { id: 'p4', name: 'Kiran Shah' },
+    ])
+    expect([...marks.values()].map((m) => m.initial)).toEqual(['R', 'Ka', 'KR', 'KS', 'H'])
+  })
+
   test('usePersonMarks reads the people once and adds home', async () => {
     const api = stubApi(() => ({ body: PEOPLE }))
     const { result } = renderHook(() => usePersonMarks())

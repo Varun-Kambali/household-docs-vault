@@ -59,7 +59,7 @@ test('the reminder line may wrap on this page, so a narrow card never cuts the d
   expect(row).toContain('flex-wrap: wrap')
 })
 
-test('on a wide screen the Who and When pair adds no box; on a phone it is a row for each, scrolling inside itself', () => {
+test('on a wide screen the Who and When pair adds no box; on a phone it is a row for each, the label still and the chips scrolling', () => {
   // The phone queries are the blocks that open with this line; everything outside them is wide.
   const query = '@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {'
   const phones: string[] = []
@@ -79,7 +79,9 @@ test('on a wide screen the Who and When pair adds no box; on a phone it is a row
   expect(wide).toMatch(/\.area-page \.f-pair\s*\{[^}]*display:\s*contents/)
   expect(phone).toMatch(/\.area-page \.f-pair\s*\{[^}]*display:\s*flex/)
   expect(phone).toMatch(/\.area-page \.f-pair\s*\{[^}]*flex-direction:\s*column/)
-  expect(phone).toMatch(/\.area-page \.f-pair > \.f-group\s*\{[^}]*overflow-x:\s*auto/)
+  // Tester finding ctx-12: the label used to scroll away with its chips.
+  expect(phone).toMatch(/\.area-page \.f-pair \.f-chips\s*\{[^}]*overflow-x:\s*auto/)
+  expect(phone).not.toMatch(/\.area-page [^{]*\.f-group\s*\{[^}]*overflow-x/)
 })
 
 test("Remind me's and Undo's focus ring is drawn inside the clipped card", () => {

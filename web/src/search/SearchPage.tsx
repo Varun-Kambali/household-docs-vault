@@ -187,6 +187,7 @@ export function SearchPage({ q, list }: { q: string; list?: ListQuery }) {
           key={`${answer.document_id}-${answer.field}-${answer.text}`}
           answer={answer}
           row={rowOf(answer.document_id)}
+          owners={(rowOf(answer.document_id)?.people ?? []).flatMap((id) => people.get(id) ?? [])}
           reading={reading}
           onReveal={(row) => reveal(row.document_id, row.drive_path)}
         />

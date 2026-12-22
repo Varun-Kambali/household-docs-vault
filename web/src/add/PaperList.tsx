@@ -50,7 +50,7 @@ function describe(paper: PaperOut): { tone: Tone; icon: IconName; text: string }
         text: paper.where ? `Filed in ${paper.where.split('/').join(' / ')}` : 'Filed',
       }
     case 'needs-answer':
-      return { tone: 'answer', icon: 'clock', text: 'Needs your answer' }
+      return { tone: 'answer', icon: 'circle-help', text: 'Needs your answer' }
     case 'waiting-secrets':
       return { tone: 'answer', icon: 'clock', text: 'Waiting for the secrets file' }
     case 'not-read':

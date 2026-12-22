@@ -4,8 +4,10 @@
 import { useState, type ReactNode } from 'react'
 
 import type { AnswerOut, RowOut } from '../api/types.ts'
-import { CARD_NOTE, isCard } from '../common/labels.ts'
+import { CARD_NOTE, isCard, typeLabel } from '../common/labels.ts'
 import { Masked } from '../common/Masked.tsx'
+import { Owners } from '../common/Person.tsx'
+import type { PersonMark } from '../common/personColour.ts'
 import { useLines } from '../common/useLines.ts'
 import { revealLabel } from '../common/useReveal.ts'
 import { Outlines } from '../viewer/Outlines.tsx'
@@ -20,11 +22,13 @@ function fieldLabel(field: string): string {
 export function AnswerPanel({
   answer,
   row,
+  owners = [],
   onReveal,
   reading = null,
 }: {
   answer: AnswerOut
   row: RowOut | undefined
+  owners?: PersonMark[]
   onReveal: (row: RowOut) => void
   // What the app understood the question to be, to adjust.
   reading?: ReactNode
@@ -47,8 +51,13 @@ export function AnswerPanel({
             answer.text
           )}
         </p>
-        <p className="answer-meta">{fieldLabel(answer.field)}</p>
-        {reading}
+        <p className="answer-meta">
+          <span>
+            {fieldLabel(answer.field)}
+            {row !== undefined && `, ${typeLabel(row.doc_type)}`}
+          </span>
+          <Owners people={owners} />
+        </p>
         {row !== undefined && (
           <p className="answer-file">
             <span className="answer-path">{row.rel_path}</span>
@@ -104,6 +113,8 @@ export function AnswerPanel({
           )}
         </div>
       )}
+      {/* Under the answer and its page, never between the two. */}
+      {reading !== null && <div className="answer-reading">{reading}</div>}
     </section>
   )
 }
