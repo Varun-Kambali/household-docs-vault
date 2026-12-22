@@ -53,7 +53,7 @@ Because serve marks every proxied request with `X-Forwarded-*`, a follow-up chan
 
 **Automated cover:** `tests/unit/test_secret_reveal.py`, `tests/integration/test_reveal_api.py`, `web/src/viewer/RevealSheet.test.tsx`, and `web/e2e/reveal.spec.ts` (Playwright, both presets).
 
-**Real-phone half:** waits until Varun has filed a card of his own; include these steps: copy the number, wait 30 s with Arca in the background, come back, tap once, then paste in another app: nothing is pasted. Then tap Copy once more: the number copies (the tap that cleared must not use up the next Copy).
+**Real-phone half, Galaxy S24, 2026-12-22 (Brave, a sample vault with a made-up card):** the number opened with the master password, hid by itself after 30 s, and the reveal was logged for the phone without the value. After the clear, the Samsung keyboard still offered the number from its own clipboard history, which a page cannot clear. Copy stays, and on Android the line after a copy now says to delete it there. Whether the system clipboard itself was empty was not checked. The iPhone half is open.
 
 ## 19. Private calendar links and the alarm test
 

@@ -59,7 +59,7 @@ One household. I keep the papers for my family, and family members appear as peo
 - [x] The app listens on the Mac only and is published to my own devices with `tailscale serve`. On the phone it installs to the home screen. (Built in M4b.)
 - [x] A paper added while the Mac is away waits on the phone and is sent by itself when the Mac is back, once. (Built in M4b.)
 - [x] The app has its own sign-in (Argon2 password hash), sessions that expire, and a way to sign out a lost phone. Secrets ask for the master password on every reveal. (Built in M4b.)
-- [ ] Secrets are shown only after the master password, hidden again after 30 seconds, a copied secret is cleared from the clipboard after 30 seconds, and each reveal is logged without the value. (Built in M4b; the check on a real phone is open.)
+- [ ] Secrets are shown only after the master password, hidden again after 30 seconds, a copied secret is cleared from the clipboard after 30 seconds (an Android keyboard may keep its own copy, and the app says so), and each reveal is logged without the value. (Built in M4b; checked on the Galaxy S24, the iPhone check is open.)
 - [x] A Remind me action on the results of a list prompt.
 - [x] Phone screens: Home, search, document viewer with zoom, lists, Coming up, Add, Inbox activity and What we have. (Built in M4b, checked on a Galaxy S24 and an iPhone 15 size. The checkup, history and recording screens are M5.)
 - [x] A launch agent starts the app when I log in to the Mac. `vault agent install`, `status` and `uninstall` are built and tested against a stand-in for `launchctl`.

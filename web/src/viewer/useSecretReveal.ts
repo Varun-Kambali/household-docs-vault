@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom'
 
 import { ApiError, api, isAbort } from '../api/client.ts'
 import type { SecretOut } from '../api/types.ts'
+import { isAndroid } from '../common/platform.ts'
 import { armClear } from './clipboardGuard.ts'
 
 export const REVEAL_SECONDS = 30
@@ -25,6 +26,10 @@ export const REVEAL_TEXT = {
   notStored: 'Not stored',
   copy: 'Copy',
   copiedNote: `Copied. Arca clears the clipboard after ${REVEAL_SECONDS} seconds, or at your first tap in Arca after that.`,
+  // An Android keyboard may keep its own history of what was copied (the Samsung one does). A page
+  // can neither clear that nor mark a copy as sensitive, so the line does not promise it.
+  copiedNoteAndroid:
+    'Copied. Your keyboard may keep this in its clipboard history. Delete it there after you paste it.',
   copyFailed: 'Could not copy. Select the value above instead.',
   hiddenStatus: 'Card details hidden.',
   hiddenIn: (seconds: number): string =>
@@ -193,7 +198,7 @@ export function useSecretReveal(docId: string, onPageHide?: () => void) {
       await navigator.clipboard.writeText(value)
       armClear(REVEAL_MS)
       if (gone.current) return
-      setStatusNote(REVEAL_TEXT.copiedNote)
+      setStatusNote(isAndroid() ? REVEAL_TEXT.copiedNoteAndroid : REVEAL_TEXT.copiedNote)
       setCopyError(null)
     } catch {
       if (gone.current) return
