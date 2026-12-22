@@ -48,8 +48,15 @@
   border-block-end: 1px solid var(--color-border);
 }
 
+/* A long name in the title breaks where it must, so Close is never pushed off the screen. */
+.sheet-head > h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .sheet-close {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--space-1);
   min-height: var(--control-height);
@@ -145,7 +152,7 @@
     background: none;
     color: var(--color-text-muted);
     font: inherit;
-    font-size: var(--text-cap);
+    font-size: var(--text-bar);
     line-height: var(--text-cap-line);
     text-decoration: none;
     white-space: nowrap;
@@ -170,7 +177,7 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: var(--bar-box-width);
+    width: min(var(--bar-box-width), 100%);
     height: var(--space-6);
     border-radius: var(--radius-panel);
   }
@@ -256,5 +263,10 @@
   .sheet-close {
     min-height: var(--hit-target);
     min-width: var(--hit-target);
+  }
+
+  /* With text at twice the size the target is wider than a fifth of the bar. */
+  .bar-place {
+    min-width: min(var(--hit-target), 100%);
   }
 }
