@@ -759,6 +759,22 @@ describe('AddPage', () => {
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
   })
 
+  test('chosen pages bring the tray and its Send into view', async () => {
+    const seen: string[] = []
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.className)
+    }
+    stubApi((call) => (call.path === '/v1/papers/recent' ? { body: [] } : undefined))
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = renderAdd()
+    const files = container.querySelector(
+      'input[accept="application/pdf,image/*,.heic,.heif"]',
+    ) as HTMLInputElement
+    await user.upload(files, makeFile('bill.pdf', 'application/pdf'))
+    await vi.waitFor(() => expect(seen).toContain('add-tray'))
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  })
+
   test('a refused file reads as name, colon, reason (ctx-15)', async () => {
     stubApi((call) => (call.path === '/v1/papers/recent' ? { body: [] } : undefined))
     const user = userEvent.setup({ applyAccept: false })

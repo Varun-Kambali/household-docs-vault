@@ -124,7 +124,7 @@ def _what_options() -> list[Option]:
     return [
         Option("all", "all documents"),
         *(Option(f"area:{a.value}", AREA_LABELS[a]) for a in Area),
-        *(Option(f"type:{t.value}", TYPE_LABELS[t]) for t in DocType),
+        *(Option(f"type:{t.value}", _plural(TYPE_LABELS[t])) for t in DocType),
     ]
 
 
