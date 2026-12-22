@@ -2,7 +2,8 @@
 
 The whole list goes each time and the script makes the calendar equal to it, so a send that was
 cut off, or one that went out twice, needs no repair. It goes when it differs from the last list
-the script accepted, and once a night after 02:00 to put back what was changed on a phone.
+the script accepted, when the last send failed, and once a night after 02:00 to put back what was
+changed on a phone.
 """
 
 import hashlib
@@ -31,6 +32,8 @@ WAITS = (timedelta(minutes=5), timedelta(minutes=30), timedelta(hours=2), timede
 SENT, HOST = "gcal_sent", "gcal_host"
 OK_AT, FAILED_AT, FAILS, PROBLEM = "gcal_ok_at", "gcal_failed_at", "gcal_fails", "gcal_problem"
 
+_UNREAD = SendResult("failed", problem="reading")
+
 
 class Client(Protocol):
     def send(self, events: Sequence[GcalEvent]) -> SendResult: ...
@@ -43,16 +46,32 @@ class GcalStatus:
     problem: str | None = None
 
 
+def _always() -> bool:
+    return True
+
+
 def tick(
-    store: Store, household: Household, client: Client, now: datetime, *, link_host: str | None
+    store: Store,
+    household: Household,
+    client: Client,
+    now: datetime,
+    *,
+    link_host: str | None,
+    connected: Callable[[], bool] = _always,
 ) -> bool:
-    """Send the list when it is due. True when it was sent, whatever came of it."""
+    """Send the list when it is due. True when it was sent, whatever came of it. `connected`
+    says, after the send, whether its connection is still the one in use."""
     if _waiting(store, now):
         return False
     events = _events(store, household, now, link_host)
-    if store.setting(SENT) == _fingerprint(events) and not _night_passed(store, now):
+    if events is None:
         return False
-    _send(store, client, events, now)
+    accepted = _fails(store) == 0 and store.setting(SENT) == _fingerprint(events)
+    if accepted and not _night_passed(store, now):
+        return False
+    result = client.send(events)
+    if connected():
+        _record(store, result, events, now)
     return True
 
 
@@ -60,7 +79,12 @@ def send_now(
     store: Store, household: Household, client: Client, now: datetime, *, link_host: str | None
 ) -> SendResult:
     """Send the list at once, due or not (`vault calendar send`)."""
-    return _send(store, client, _events(store, household, now, link_host), now)
+    events = _events(store, household, now, link_host)
+    if events is None:
+        return _UNREAD
+    result = client.send(events)
+    _record(store, result, events, now)
+    return result
 
 
 def status(store: Store, config: GcalConfig | None) -> GcalStatus:
@@ -81,6 +105,19 @@ def forget(store: Store) -> None:
 
 def _events(
     store: Store, household: Household, now: datetime, link_host: str | None
+) -> list[GcalEvent] | None:
+    """The list, or None when it could not be built. That counts as a failure, so the screen
+    does not go on saying "up to date" while new reminders never leave."""
+    try:
+        return _build(store, household, now, link_host)
+    except Exception as exc:  # the type is all that is logged
+        log.warning("the reminders could not be read: %s", type(exc).__name__)
+        _record(store, _UNREAD, [], now)
+        return None
+
+
+def _build(
+    store: Store, household: Household, now: datetime, link_host: str | None
 ) -> list[GcalEvent]:
     # The name is looked up when the app starts and may not be known yet. Without the last one,
     # every event would lose its link and get it back at the next start.
@@ -91,8 +128,7 @@ def _events(
     return build_events(store, household, today, load_settings(store), link_host=host)
 
 
-def _send(store: Store, client: Client, events: list[GcalEvent], now: datetime) -> SendResult:
-    result = client.send(events)
+def _record(store: Store, result: SendResult, events: list[GcalEvent], now: datetime) -> None:
     with store.transaction():
         if result.outcome == "ok":
             store.set_setting(SENT, _fingerprint(events))
@@ -105,7 +141,6 @@ def _send(store: Store, client: Client, events: list[GcalEvent], now: datetime) 
             store.set_setting(FAILS, str(len(WAITS) if theirs else _fails(store) + 1))
             store.set_setting(FAILED_AT, now.isoformat())
             store.set_setting(PROBLEM, result.problem or "unknown")
-    return result
 
 
 def _fingerprint(events: Sequence[GcalEvent]) -> str:
@@ -125,7 +160,8 @@ def _night_passed(store: Store, now: datetime) -> bool:
     last_ok = _time(store, OK_AT)
     local = now.astimezone()
     day = local.date() if local.time() >= NIGHTLY else local.date() - timedelta(days=1)
-    return last_ok is None or last_ok < datetime.combine(day, NIGHTLY).astimezone()
+    due = datetime.combine(day, NIGHTLY).astimezone()
+    return last_ok is None or not due <= last_ok <= now  # one after now: the clock ran ahead
 
 
 def _fails(store: Store) -> int:
@@ -185,6 +221,13 @@ class GcalSync:
     def _run(self, config: GcalConfig, now: datetime) -> None:
         try:
             client = self._make_client(config)
-            tick(self._store, self._household, client, now, link_host=self._link_host)
+            tick(
+                self._store,
+                self._household,
+                client,
+                now,
+                link_host=self._link_host,
+                connected=lambda: load(self._path) == config,
+            )
         except Exception as exc:  # the type is all that is logged
             log.warning("the Google Calendar update failed: %s", type(exc).__name__)

@@ -179,3 +179,36 @@ def test_every_problem_has_a_sentence():
     from household_vault.gcal.client import PROBLEMS
 
     assert set(PROBLEMS) == {*client_module._OUTCOMES, "unknown"}
+    for word in ("calendar missing", "not set up", "bad request"):
+        assert "vault calendar send --app" in PROBLEMS[word], "the fix is not over until it is sent"
+
+
+@pytest.mark.parametrize("action", ["connect", "send"])
+def test_without_a_database_nothing_is_sent(home, google, monkeypatch, capsys, action):
+    save(home / "gcal.json", GcalConfig(URL, SECRET))
+    answer(monkeypatch)
+    (home / "vault.db").unlink()
+    with pytest.raises(SystemExit):
+        run(action)
+    assert "database" in capsys.readouterr().err
+    assert google.sent == [] and not (home / "vault.db").exists()
+
+
+def test_a_connect_cut_off_half_way_says_what_may_be_left(home, google, monkeypatch, capsys):
+    answer(monkeypatch)
+    google.results = [SendResult("failed", problem="google error")]
+    with pytest.raises(SystemExit):
+        run("connect")
+    err = capsys.readouterr().err
+    assert "Nothing was connected" in err and "may already be in the Arca calendar" in err
+
+
+def test_connecting_another_script_says_the_first_calendar_is_not_emptied(
+    home, google, monkeypatch, capsys
+):
+    save(home / "gcal.json", GcalConfig(URL.replace("0123", "9999"), "cd" * 32))
+    answer(monkeypatch)
+    run("connect")
+    assert "another Google account" in capsys.readouterr().out
+    run("connect")
+    assert "another Google account" not in capsys.readouterr().out

@@ -61,7 +61,7 @@ def test_it_is_sent_again_once_a_night_after_two(filed):
     assert tick(filed, client, night) is False
     assert tick(filed, client, night + timedelta(minutes=1)) is True
     assert tick(filed, client, night + timedelta(hours=3)) is False
-    assert client.sent[0] == client.sent[1], "nothing changed: this one repairs the calendar"
+    assert client.sent[0] == client.sent[1], "nothing changed here: the script compares them all"
 
 
 def test_done_snooze_and_undo_each_change_the_list(filed):
@@ -102,22 +102,59 @@ def test_a_failure_only_the_owner_can_fix_waits_six_hours_at_once(filed, outcome
     assert tick(filed, client, NOON + timedelta(hours=6)) is True
 
 
+def test_a_failure_is_tried_again_even_when_the_list_is_the_last_accepted_one(filed):
+    # The Arca calendar was deleted and set up again: the list is the same, the calendar is empty.
+    client = FakeClient()
+    tick(filed, client)
+    gone = FakeClient(SendResult("not_set_up", problem="calendar missing"))
+    sync.send_now(filed, HOUSEHOLD, gone, NOON + timedelta(minutes=1), link_host=HOST)
+    assert tick(filed, client, NOON + timedelta(hours=6, minutes=1)) is True
+    assert sync.status(filed, CONFIG).state == "ok"
+
+
+def test_a_change_undone_while_offline_does_not_leave_the_failure_standing(filed):
+    client = FakeClient()
+    tick(filed, client)
+    key = key_of(filed)
+    filed.set_reminder_state(key, "done", None)
+    offline = FakeClient(SendResult("failed", problem="no connection"))
+    assert tick(filed, offline, NOON + timedelta(minutes=1)) is True
+    filed.clear_reminder_state(key)
+    assert tick(filed, client, NOON + timedelta(minutes=6)) is True
+    assert sync.status(filed, CONFIG).state == "ok"
+
+
+def test_a_clock_that_ran_ahead_does_not_stop_the_nightly_send(filed):
+    client = FakeClient()
+    tick(filed, client, NOON + timedelta(days=5))
+    assert tick(filed, client, NOON) is True
+    assert sync.status(filed, CONFIG).last_ok == NOON
+
+
 def test_a_clock_set_back_does_not_stop_it(filed):
     client = FakeClient(SendResult("failed", problem="busy"))
     tick(filed, client)
     assert tick(filed, client, NOON - timedelta(days=2)) is True
 
 
-def test_a_scan_that_fails_sends_nothing(filed, monkeypatch):
+def test_a_list_that_cannot_be_built_sends_nothing_and_says_so(filed, monkeypatch, caplog):
     client = FakeClient()
+    tick(filed, client)
 
     def broken(*_args, **_kwargs):
-        raise OSError("disk")
+        raise OSError("Tata AIG")
 
-    monkeypatch.setattr(sync, "build_events", broken)
-    with pytest.raises(OSError, match="disk"):
-        tick(filed, client)
-    assert client.sent == [] and filed.setting("gcal_failed_at") is None
+    with monkeypatch.context() as patched, caplog.at_level(logging.WARNING):
+        patched.setattr(sync, "build_events", broken)
+        later = NOON + timedelta(minutes=1)
+        assert tick(filed, client, later) is False
+        assert sync.status(filed, CONFIG) == sync.GcalStatus("failed", NOON, "reading")
+        result = sync.send_now(filed, HOUSEHOLD, client, later, link_host=HOST)
+        assert result == SendResult("failed", problem="reading")
+    assert len(client.sent) == 1
+    assert "OSError" in caplog.text and "Tata" not in caplog.text
+    assert tick(filed, client, NOON + timedelta(hours=1)) is True
+    assert sync.status(filed, CONFIG).state == "ok"
 
 
 def test_an_empty_vault_that_never_sent_anything_still_clears_the_test_reminder(store):
@@ -216,6 +253,28 @@ def test_a_slow_send_never_holds_the_worker_or_overlaps_itself(filed, tmp_path):
     release.set()
     loop.join()
     assert len(client.sent) == 1
+
+
+def test_a_send_that_ends_after_a_new_connection_says_nothing_about_it(filed, tmp_path):
+    path = tmp_path / "gcal.json"
+    save(path, CONFIG)
+    release, entered = threading.Event(), threading.Event()
+
+    class Old(FakeClient):
+        def send(self, events):
+            entered.set()
+            assert release.wait(5)
+            return SendResult("refused", problem="wrong secret")
+
+    loop = Loop(filed, path, Old())
+    loop.tick()
+    assert entered.wait(5)
+    new = GcalConfig(CONFIG.url, "cd" * 32)
+    sync.send_now(filed, HOUSEHOLD, FakeClient(), loop.now, link_host=HOST)
+    save(path, new)
+    release.set()
+    loop.join()
+    assert sync.status(filed, new).state == "ok"
 
 
 def test_it_looks_at_most_once_a_minute(filed, tmp_path, monkeypatch):

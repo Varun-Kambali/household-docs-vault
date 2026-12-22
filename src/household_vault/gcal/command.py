@@ -33,6 +33,9 @@ def run(action: str, settings: Settings) -> str:
 
 @contextmanager
 def _open(settings: Settings) -> Iterator[Store]:
+    # Connecting would make an empty database, and its empty list would clear the calendar.
+    if not settings.db_path.exists():
+        raise CommandError("There is no Arca database on this Mac yet. Start the app once first.")
     conn = connect(settings.db_path, settings.vault_root)
     try:
         migrate(conn)
@@ -58,14 +61,25 @@ def _connect(settings: Settings, store: Store) -> str:
             "That is not a secret made by newSecret: it has 64 letters and digits."
             " Nothing was changed."
         )
-    config = GcalConfig(url, secret)
+    config, before = GcalConfig(url, secret), load(settings.gcal_path)
     sync.forget(store)
     result = _send_now(settings, store, config)
     if result.outcome != "ok":
         sync.forget(store)  # an earlier connection, if there is one, sends afresh
-        raise CommandError(f"{_sentence(result.problem)} Nothing was connected.")
+        left = (
+            " Some reminders may already be in the Arca calendar; connecting again puts that right."
+            if result.outcome == "failed" and result.problem != "reading"
+            else ""
+        )
+        raise CommandError(f"{_sentence(result.problem)} Nothing was connected.{left}")
     save(settings.gcal_path, config)
-    return f"Connected. {_counts(result)}"
+    other = (
+        " If the script before this one was in another Google account, its Arca calendar still"
+        " has its reminders: delete it there."
+        if before is not None and before.url != url
+        else ""
+    )
+    return f"Connected. {_counts(result)}{other}"
 
 
 def _send(settings: Settings, store: Store) -> str:

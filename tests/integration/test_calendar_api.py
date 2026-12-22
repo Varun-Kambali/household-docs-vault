@@ -431,3 +431,15 @@ def test_google_calendar_status_for_a_signed_in_phone_and_the_mac(app, state):
     failed = signed_in.get(path)
     assert failed.json()["state"] == "failed" and failed.json()["problem"] == "calendar missing"
     assert url not in failed.text and "ab" * 32 not in failed.text
+
+
+@pytest.mark.parametrize(("reader", "sends"), [("mac", True), ("stand-in", False)])
+def test_sample_papers_never_leave_the_mac(settings, tmp_path, clock, reader, sends):
+    ready = settings.model_copy(update={"reader": reader, "ts_host": TS})
+    s = build_app_state(ready, engines=Engines(TruthPages(), TruthModels()), clock=clock)
+    try:
+        assert (s.worker.gcal is s.gcal) is sends
+        assert (s.worker.gcal is None) is not sends
+    finally:
+        s.gate.lock()
+        s.store.conn.close()
