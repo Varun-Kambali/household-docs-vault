@@ -612,7 +612,43 @@ export interface paths {
     /** People */
     get: operations['people_v1_people_get']
     put?: never
+    /** Add */
+    post: operations['add_v1_people_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/people/{person_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
     post?: never
+    /** Remove */
+    delete: operations['remove_v1_people__person_id__delete']
+    options?: never
+    head?: never
+    /** Change */
+    patch: operations['change_v1_people__person_id__patch']
+    trace?: never
+  }
+  '/v1/people/{person_id}/move-papers': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Move Papers */
+    post: operations['move_papers_v1_people__person_id__move_papers_post']
     delete?: never
     options?: never
     head?: never
@@ -1113,6 +1149,14 @@ export interface components {
       /** Status */
       status: string
     }
+    /** ChangeIn */
+    ChangeIn: {
+      /**
+       * Password
+       * @default
+       */
+      password: string
+    }
     /** ChecklistIO */
     ChecklistIO: {
       /** Checklist */
@@ -1431,6 +1475,16 @@ export interface components {
       /** Owner */
       owner: string
     }
+    /** MovePapersIn */
+    MovePapersIn: {
+      /**
+       * Password
+       * @default
+       */
+      password: string
+      /** To */
+      to: string
+    }
     /** MovedOut */
     MovedOut: {
       doc_type: components['schemas']['DocType']
@@ -1440,6 +1494,11 @@ export interface components {
       owner: string
       /** Rel Path */
       rel_path: string
+    }
+    /** MovingOut */
+    MovingOut: {
+      /** Moving */
+      moving: number
     }
     /** NeedsALookOut */
     NeedsALookOut: {
@@ -1537,12 +1596,43 @@ export interface components {
       text: string
       value: components['schemas']['JsonValue']
     }
-    /** PersonOut */
-    PersonOut: {
-      /** Id */
-      id: string
+    /** PersonChangeIn */
+    PersonChangeIn: {
+      /** Aliases */
+      aliases: string[]
       /** Name */
       name: string
+      /**
+       * Password
+       * @default
+       */
+      password: string
+      seen?: components['schemas']['SeenIn'] | null
+    }
+    /** PersonIn */
+    PersonIn: {
+      /** Aliases */
+      aliases: string[]
+      /** Name */
+      name: string
+      /**
+       * Password
+       * @default
+       */
+      password: string
+    }
+    /** PersonOut */
+    PersonOut: {
+      /** Aliases */
+      aliases: string[]
+      /** Id */
+      id: string
+      /** Moving */
+      moving: number
+      /** Name */
+      name: string
+      /** Papers */
+      papers: number
     }
     /** ProgressOut */
     ProgressOut: {
@@ -1921,6 +2011,13 @@ export interface components {
       /** Unlocked */
       unlocked: boolean
     }
+    /** SeenIn */
+    SeenIn: {
+      /** Aliases */
+      aliases: string[]
+      /** Name */
+      name: string
+    }
     /** SentenceOut */
     SentenceOut: {
       /** Parts */
@@ -1948,6 +2045,8 @@ export interface components {
        * @enum {string}
        */
       kind: 'mac' | 'tailnet'
+      /** Password Set */
+      password_set: boolean
     }
     /** SignInIn */
     SignInIn: {
@@ -3274,6 +3373,142 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['PersonOut'][]
+        }
+      }
+    }
+  }
+  add_v1_people_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PersonIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PersonOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  remove_v1_people__person_id__delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        person_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  change_v1_people__person_id__patch: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        person_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PersonChangeIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PersonOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  move_papers_v1_people__person_id__move_papers_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        person_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MovePapersIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MovingOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
         }
       }
     }

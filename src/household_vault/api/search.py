@@ -18,7 +18,6 @@ from household_vault.api.models import (
     ListOut,
     NoAnswerOut,
     PartOut,
-    PersonOut,
     QueryOut,
     RowOut,
     SearchIn,
@@ -209,7 +208,3 @@ def add_search_routes(app: FastAPI, state: AppState) -> None:
             sentence=sentence_out(sentence(query, state.household, today())),
             query=QueryOut.model_validate(query),
         )
-
-    @app.get("/v1/people")
-    def people() -> list[PersonOut]:
-        return [PersonOut(id=p.id, name=p.name) for p in state.household.people]

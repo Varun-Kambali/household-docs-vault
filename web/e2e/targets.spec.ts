@@ -91,6 +91,7 @@ const PAGES: [string, string][] = [
   ['Inbox', '/inbox'],
   ['Add', '/add'],
   ['a person page', '/people/p1'],
+  ['the household', '/people'],
   ['an area page', '/area/insurance'],
   ['a photo in the viewer', '/doc/doc-photo'],
   ['a PDF in the viewer', '/doc/doc-pdf'],

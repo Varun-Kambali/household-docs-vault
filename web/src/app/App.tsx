@@ -24,6 +24,7 @@ import {
   DevicesScreen,
   DocScreen,
   HomeScreen,
+  HouseholdScreen,
   InboxScreen,
   NotFoundScreen,
   PersonScreen,
@@ -238,9 +239,11 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
               ? (AREAS.find((area) => area.id === route.area)?.label ?? route.area)
               : route.name === 'devices'
                 ? 'Signed-in devices'
-                : route.name === 'notfound'
-                  ? 'Page not found'
-                  : null,
+                : route.name === 'household'
+                  ? 'Household'
+                  : route.name === 'notfound'
+                    ? 'Page not found'
+                    : null,
   )
   // The small title in the toolbar, once the screen's own title has scrolled away.
   const toolbarTitle =
@@ -264,7 +267,9 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
                     ? 'Document'
                     : route.name === 'devices'
                       ? 'Signed-in devices'
-                      : 'Arca'
+                      : route.name === 'household'
+                        ? 'Household'
+                        : 'Arca'
 
   const sidebar = (
     <Sidebar
@@ -335,6 +340,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
                   field={route.field}
                 />
               )}
+              {route.name === 'household' && <HouseholdScreen onChanged={homeChanged} />}
               {route.name === 'devices' && <DevicesScreen />}
               {route.name === 'notfound' && <NotFoundScreen />}
             </main>

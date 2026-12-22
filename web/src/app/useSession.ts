@@ -25,9 +25,17 @@ type State = {
   device: DeviceOut | null
   needsSignIn: boolean
   ended: boolean
+  // Whether the household has a password yet. Until it does, the Mac itself is asked for none.
+  passwordSet: boolean
 }
 
-const START: State = { kind: 'unknown', device: null, needsSignIn: false, ended: false }
+const START: State = {
+  kind: 'unknown',
+  device: null,
+  needsSignIn: false,
+  ended: false,
+  passwordSet: true,
+}
 let state: State = START
 let asked = false
 const watchers = new Set<() => void>()
@@ -53,7 +61,13 @@ onSignInNeeded(() => {
 function readStatus(answer: unknown): void {
   const status = answer as Partial<SessionStatusOut> | null
   if (status?.kind === 'mac' || status?.kind === 'tailnet') {
-    set({ kind: status.kind, device: status.device ?? null, needsSignIn: false, ended: false })
+    set({
+      kind: status.kind,
+      device: status.device ?? null,
+      needsSignIn: false,
+      ended: false,
+      passwordSet: status.password_set !== false,
+    })
   }
 }
 

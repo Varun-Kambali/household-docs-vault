@@ -21,6 +21,8 @@ export { HomePage as HomeScreen } from '../home/HomePage.tsx'
 
 export { Devices as DevicesScreen } from './Devices.tsx'
 
+export { HouseholdPage as HouseholdScreen } from '../people/HouseholdPage.tsx'
+
 export function PersonScreen({ id, onChanged }: { id: string; onChanged?: () => void }) {
   return <PersonPage id={id} onChanged={onChanged} />
 }

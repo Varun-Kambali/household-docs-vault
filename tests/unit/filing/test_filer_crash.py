@@ -386,16 +386,19 @@ def test_an_item_in_the_middle_of_something_is_refused(vault, store, activity, c
     assert store.item(item.id).state == state
 
 
-def test_a_linked_person_outside_the_household_is_refused_before_any_copy(
+def test_a_removed_owner_is_refused_before_any_copy_and_a_removed_link_is_left_out(
     vault, store, activity, clock
 ):
     item = make_item(vault, store, "policy.pdf", DATA)
     filer = Filer(vault, store, activity, HOUSEHOLD, clock)
-    bad = dataclasses.replace(DECISION, linked=["p1", "p9"])
+    bad = dataclasses.replace(DECISION, owner="p9", linked=["p9"])
     with pytest.raises(ValueError, match="p9"):
         filer.file(item, READING, bad)
     assert store.item(item.id).state == "reading" and not vault.exists("Ravi Kumar Rao")
     assert not vault.exists("_system/records")
+    filer.file(item, READING, dataclasses.replace(DECISION, linked=["p1", "p9"]))
+    linked = store.conn.execute("select person_id from document_people")
+    assert {r[0] for r in linked} == {"p1"}
 
 
 def test_an_extra_field_outside_the_schema_is_refused_before_any_copy(

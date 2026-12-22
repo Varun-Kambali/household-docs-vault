@@ -319,6 +319,7 @@ _ADDED = {
     8: ("push_subscriptions",),
     9: ("kept_typing",),
     10: ("retypes", "type_corrections"),
+    11: ("moves",),
 }
 
 

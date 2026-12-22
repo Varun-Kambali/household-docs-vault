@@ -3,6 +3,7 @@ description, and whether to ask instead. Pure: nothing here reads or writes a fi
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -159,7 +160,7 @@ def decide(
         and ov.owner != "home"
         and all(p.id != ov.owner for p in household.people)
     ):
-        raise ValueError(f"the owner {ov.owner!r} is not in the household")
+        ov = dataclasses.replace(ov, owner=None)  # that person was removed: ask again
     doc_type = ov.doc_type or reading.doc_type
     fields: dict[str, JsonValue] = {**reading.fields, **ov.fields}
     overridden = {base_field(k) for k in ov.fields}

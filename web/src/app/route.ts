@@ -20,6 +20,8 @@ export type Route =
   | { name: 'home' }
   | { name: 'devices' }
   | { name: 'person'; id: string }
+  // Who is in the household: add, rename or take out a person.
+  | { name: 'household' }
   // `sort` is the area page's own order; newest is the default and is left out of the address.
   | { name: 'area'; area: AreaId; list?: ListQuery; sort?: AreaSort }
   | { name: 'notfound' }
@@ -53,6 +55,7 @@ export function parseRoute(pathname: string, search: string): Route {
   if (parts.length === 2 && head === 'people' && tail !== undefined) {
     return { name: 'person', id: decoded(tail) }
   }
+  if (parts.length === 1 && head === 'people') return { name: 'household' }
   if (parts.length === 1 && head === 'inbox') {
     const raw = params.get('item')
     const item = raw !== null ? Number(raw) : NaN
@@ -101,6 +104,8 @@ export function hrefFor(route: Route): string {
       return '/'
     case 'person':
       return `/people/${encodeURIComponent(route.id)}`
+    case 'household':
+      return '/people'
     case 'inbox':
       return route.item !== undefined ? `/inbox?item=${route.item}` : '/inbox'
     case 'add':

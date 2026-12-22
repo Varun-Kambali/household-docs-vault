@@ -89,6 +89,7 @@ class SessionOut(BaseModel):
 class SessionStatusOut(BaseModel):
     kind: Literal["mac", "tailnet"]
     device: DeviceOut | None
+    password_set: bool
 
 
 class ServeCheckOut(BaseModel):
@@ -113,6 +114,23 @@ class RenameIn(BaseModel):
 
 def _detail(status: int, message: str, **headers: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"detail": message}, headers=headers)
+
+
+def refuse_password(state: AppState, request: Request, password: str) -> JSONResponse | None:
+    """Check the household password for this request, on the same count as sign-ins. None when it
+    is right; otherwise the answer to give."""
+    login = getattr(request.state, "login", None) or MAC_DEVICE
+    wait = state.throttle.reserve(login)  # counts this try now, before the slow verify
+    if wait > 0:
+        return _detail(429, TOO_MANY, **{"Retry-After": str(max(1, math.ceil(wait)))})
+    stored = state.store.setting(PASSWORD_KEY)
+    if stored is None:
+        burn_verify(password)
+        return _detail(503, NO_PASSWORD_YET)
+    if not verify_password(stored, password):
+        return _detail(403, WRONG_PASSWORD)
+    state.throttle.succeeded(login)
+    return None
 
 
 def _link_out(link: CalendarLink) -> CalendarLinkOut:
@@ -173,16 +191,9 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
             )
         if kind != "tailnet" or login is None:  # the gate refuses these first
             return _detail(401, SIGN_IN)
-        wait = state.throttle.reserve(login)  # counts this try now, before the slow verify
-        if wait > 0:
-            return _detail(429, TOO_MANY, **{"Retry-After": str(max(1, math.ceil(wait)))})
-        stored = state.store.setting(PASSWORD_KEY)
-        if stored is None:
-            burn_verify(body.password)
-            return _detail(503, NO_PASSWORD_YET)
-        if not verify_password(stored, body.password):
-            return _detail(403, WRONG_PASSWORD)
-        state.throttle.succeeded(login)
+        refused = refuse_password(state, request, body.password)
+        if refused is not None:
+            return refused
         raw, session = state.sessions.create(login, request.headers.get("user-agent", ""))
         device = next((d for d in state.sessions.devices() if d.id == session.device_id), None)
         if device is None:  # a new household password signed every device out just now
@@ -204,7 +215,11 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
         kind: Literal["mac", "tailnet"] = "mac" if from_the_mac(request) else "tailnet"
         this = here(request)
         mine = next((d for d in state.sessions.devices() if d.id == this), None)
-        return SessionStatusOut(kind=kind, device=None if mine is None else _out(mine, this))
+        return SessionStatusOut(
+            kind=kind,
+            device=None if mine is None else _out(mine, this),
+            password_set=state.store.setting(PASSWORD_KEY) is not None,
+        )
 
     @app.delete("/v1/session", status_code=204)
     def sign_out(request: Request) -> Response:

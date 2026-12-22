@@ -1,6 +1,12 @@
 from vault_synth.household import HOUSEHOLD
 
-from household_vault.people import PERSON_MIN, match_person, normalise_name
+from household_vault.people import (
+    PERSON_MIN,
+    Household,
+    PersonEntry,
+    match_person,
+    normalise_name,
+)
 
 
 def test_normalise_name_drops_honorifics_and_punctuation():
@@ -69,3 +75,16 @@ def _fullwidth(text: str) -> str:
 def test_fullwidth_letters_match():
     assert normalise_name(_fullwidth("RAVI RAO")) == "ravi rao"
     assert match_person(_fullwidth("RAVI K RAO"), HOUSEHOLD).person_id == "p1"
+
+
+def test_a_vowel_sign_is_part_of_a_name():
+    """Without its vowel signs Rama and Rāma are the same two letters, in Kannada and in Hindi."""
+    assert normalise_name("ರಾಮ") != normalise_name("ರಮಾ")
+    assert normalise_name("श्री राम") == "श्री राम" and normalise_name("राम") != normalise_name("रम")
+    people = Household(people=[PersonEntry(id="p1", name="ರಾಮ"), PersonEntry(id="p2", name="ರಮಾ")])
+    assert match_person("ರಾಮ", people).person_id == "p1"
+    assert match_person("ರಮಾ", people).person_id == "p2"
+
+
+def test_an_accent_typed_in_two_ways_is_one_name():
+    assert normalise_name("Jose\u0301") == normalise_name("Jos\u00e9")

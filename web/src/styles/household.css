@@ -1,0 +1,162 @@
+/* The Household screen: one Finder sheet at a readable measure, each row a person's face, name,
+   papers and actions, and the forms in its sheet. Every rule starts at `.household-page`, and
+   every value is a token. */
+
+.household-page {
+  max-width: var(--devices-width);
+}
+
+.household-page .household-lead {
+  margin-block-start: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+/* The line keeps its height, so "was added" appearing moves nothing. */
+.household-page .household-said {
+  display: block;
+  min-height: var(--space-5);
+  margin-block-start: var(--space-2);
+  color: var(--color-done-ink);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  font-weight: var(--weight-strong);
+}
+
+.household-page .household-unread {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.household-page .household-sheet {
+  margin-block-start: var(--space-3);
+}
+
+.household-page .household-person {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.household-page .household-main {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.household-page .household-name {
+  font-weight: var(--weight-title);
+  overflow-wrap: anywhere;
+}
+
+.household-page .household-count,
+.household-page .household-also {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption-line);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.household-page .household-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.household-page .household-empty {
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.household-page .household-add {
+  padding: var(--space-3) var(--space-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.household-page .household-form .field-row {
+  margin-block-end: var(--space-4);
+}
+
+.household-page .household-form .sentence-select {
+  width: 100%;
+}
+
+.household-page .household-others {
+  height: auto;
+  padding-block: var(--space-2);
+  line-height: var(--text-body-line);
+  resize: vertical;
+}
+
+.household-page .household-keep {
+  align-self: start;
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  margin-block-start: var(--space-2);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.household-page .household-form .prompt[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.household-page .household-stage {
+  display: block;
+  margin-block-end: var(--space-4);
+}
+
+.household-page .household-stage:focus-visible {
+  outline: var(--outline-width) solid var(--color-focus);
+  outline-offset: var(--outline-inset);
+}
+
+.household-page .household-note {
+  display: block;
+  margin-block-end: var(--space-4);
+  font-weight: var(--weight-strong);
+}
+
+.household-page .household-note:empty,
+.household-page .household-problem:empty {
+  display: none;
+}
+
+.household-page .household-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-block-end: var(--space-4);
+  color: var(--color-expired-ink);
+  font-weight: var(--weight-strong);
+}
+
+.household-page .household-problem .status-icon {
+  flex: none;
+  margin-block-start: var(--space-1);
+}
+
+.household-page .household-form > .button {
+  justify-content: center;
+  width: 100%;
+}
+
+.household-page .household-form > .button[aria-disabled='true'] {
+  opacity: var(--opacity-disabled);
+}
+
+@media (max-width: 47.5rem), (pointer: coarse) and (max-height: 32rem) {
+  .household-page .household-person {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .household-page .household-actions {
+    grid-column: 2;
+  }
+}

@@ -276,13 +276,12 @@ def test_a_short_card_number_is_unreadable():
     assert d.last4 is None and Reason.card_unreadable in d.reasons
 
 
-def test_an_unknown_owner_override_is_a_value_error():
-    import pytest
-
-    with pytest.raises(ValueError):
-        decide(
-            reading_of(DocType.pan, holder="Ravi Rao"), HOUSEHOLD, TODAY, [], Overrides(owner="p9")
-        )
+def test_an_answer_that_names_a_removed_person_is_asked_again():
+    unknown = reading_of(DocType.pan, holder="Nobody Known")
+    d = decide(unknown, HOUSEHOLD, TODAY, [], Overrides(owner="p9"))
+    assert d.outcome == "ask" and d.owner is None and Reason.person_unknown in d.reasons
+    printed = reading_of(DocType.pan, holder="Ravi Rao")
+    assert decide(printed, HOUSEHOLD, TODAY, [], Overrides(owner="p9")).owner == "p1"
 
 
 def test_a_marriage_certificate_with_one_party_asks_who_it_belongs_to():

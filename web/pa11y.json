@@ -1908,6 +1908,129 @@
         "click element .change-trigger",
         "wait for element .change-paper .fields to be visible"
       ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople&view=desktop&screen=household",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .household-person to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople&view=phone&screen=household",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .household-person to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/nobody?to=%2Fpeople&view=desktop&screen=household-nobody",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .household-empty to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/nobody?to=%2Fpeople&view=phone&screen=household-nobody",
+      "viewport": {
+        "width": 375,
+        "height": 1600
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .household-empty to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/moving?to=%2Fpeople&view=desktop&screen=household-moving",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .household-person to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/moving?to=%2Fpeople&view=phone&screen=household-moving",
+      "viewport": {
+        "width": 375,
+        "height": 1600
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .household-person to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople&view=desktop&screen=household-change",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .household-person to be visible",
+        "click element button[aria-label='Change Kavita Rao']",
+        "wait for element .household-form textarea to be visible",
+        "set field .household-form input[name=name] to Kavya Rao",
+        "wait for element .household-note to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople&view=phone&screen=household-change",
+      "viewport": {
+        "width": 375,
+        "height": 1600
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .household-person to be visible",
+        "click element button[aria-label='Change Kavita Rao']",
+        "wait for element .household-form textarea to be visible",
+        "set field .household-form input[name=name] to Kavya Rao",
+        "wait for element .household-note to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople&view=desktop&screen=household-remove",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .household-person to be visible",
+        "click element button[aria-label='Remove Kavita Rao']",
+        "wait for element .household-form select to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fpeople&view=phone&screen=household-remove",
+      "viewport": {
+        "width": 375,
+        "height": 1600
+      },
+      "actions": [
+        "wait for element #main h1 to be visible",
+        "wait for element .household-person to be visible",
+        "click element button[aria-label='Remove Kavita Rao']",
+        "wait for element .household-form select to be visible"
+      ]
     }
   ]
 }

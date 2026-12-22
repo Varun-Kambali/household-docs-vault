@@ -211,8 +211,20 @@ export function Sidebar({
           control={control}
         />
 
-        {showDevices && (
-          <ul className="side-foot">
+        <ul className="side-foot">
+          <li>
+            <Row
+              href={hrefFor({ name: 'household' })}
+              current={route.name === 'household'}
+              onGo={onClose}
+            >
+              <Lead>
+                <Icon name="people" />
+              </Lead>
+              <span className="label">Household</span>
+            </Row>
+          </li>
+          {showDevices && (
             <li>
               <Row
                 href={hrefFor({ name: 'devices' })}
@@ -225,8 +237,8 @@ export function Sidebar({
                 <span className="label">Signed-in devices</span>
               </Row>
             </li>
-          </ul>
-        )}
+          )}
+        </ul>
       </div>
     </nav>
   )

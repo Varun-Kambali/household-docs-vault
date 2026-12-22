@@ -8,6 +8,7 @@ offset; job times are normalised to UTC so they compare as text.
 import functools
 import json
 import logging
+import re
 import sqlite3
 import threading
 from collections.abc import Callable, Collection, Iterator, Sequence
@@ -24,7 +25,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 ItemState = Literal[
     "queued",
@@ -40,10 +41,10 @@ ItemState = Literal[
     "gone",
     "discarded",
 ]
-JobKind = Literal["process", "refile", "embed", "summary", "retype"]
+JobKind = Literal["process", "refile", "embed", "summary", "retype", "relocate"]
 RetypeState = Literal["reading", "ready", "locked", "failed"]
 # Jobs that are not a paper on its way in: they are left out of the Inbox progress.
-QUIET_JOBS = "('embed', 'summary', 'retype')"
+QUIET_JOBS = "('embed', 'summary', 'retype', 'relocate')"
 Origin = Literal["inbox", "upload"]
 
 CARD_MARK = "was_card"  # in an item's overrides: it has been read as a card front
@@ -274,6 +275,16 @@ create table type_corrections (
     at text not null
 );
 """
+# Schema 11: filed papers that still have to move because their person was renamed (no owner
+# here: it keeps the one it has) or because they were given to someone else.
+_SCHEMA_11 = """
+create table moves (
+    document_id text primary key references documents(id) on delete cascade,
+    owner text references people(id),
+    asked_at text not null
+);
+"""
+_OLD_FOLDERS = "old_folders"
 log = logging.getLogger(__name__)
 
 
@@ -310,6 +321,7 @@ def migrate(conn: sqlite3.Connection) -> int:
                 + _SCHEMA_8
                 + _SCHEMA_9
                 + _SCHEMA_10
+                + _SCHEMA_11
                 + version_row
                 + "commit;"
             )
@@ -347,6 +359,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 9:
         _upgrade_9_to_10(conn)
         version = 10
+    if version == 10:
+        _upgrade_10_to_11(conn)
+        version = 11
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     return version
@@ -443,6 +458,16 @@ def _upgrade_9_to_10(conn: sqlite3.Connection) -> None:
             if statement.strip():
                 conn.execute(statement)
         conn.execute("update meta set value = '10' where key = 'schema_version'")
+
+
+def _upgrade_10_to_11(conn: sqlite3.Connection) -> None:
+    """Add the moves table, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_11.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '11' where key = 'schema_version'")
 
 
 class StateChanged(Exception):
@@ -1070,7 +1095,7 @@ class Store:
         """How many readings are queued or running before this item's latest job of a kind."""
         row = self.conn.execute(
             "select count(*) from jobs where state in ('queued', 'running')"
-            " and kind not in ('embed', 'summary') and item_id != ? and id <"
+            " and kind not in ('embed', 'summary', 'relocate') and item_id != ? and id <"
             " (select max(id) from jobs where item_id = ? and kind = ?)",
             (item_id, item_id, kind),
         ).fetchone()
@@ -1217,6 +1242,105 @@ class Store:
     def household(self) -> Household:
         r = self.conn.execute("select value from meta where key = 'household'").fetchone()
         return Household() if r is None else Household.model_validate_json(r[0])
+
+    @_locked
+    def next_person_id(self) -> str:
+        """One more than the highest number ever used: a person's row is never deleted, so an id
+        is never used twice."""
+        ids = [r[0] for r in self.conn.execute("select id from people")]
+        used = [int(i[1:]) for i in ids if re.fullmatch(r"p[0-9]{1,9}", i)]
+        return f"p{max(used, default=0) + 1}"
+
+    @_locked
+    def papers_by_owner(self) -> dict[str, int]:
+        rows = self.conn.execute("select owner, count(*) from documents group by owner")
+        return {r[0]: int(r[1]) for r in rows}
+
+    @_locked
+    def documents_of_owner(self, owner: str) -> list[DocumentRow]:
+        rows = self.conn.execute(
+            "select * from documents where owner = ? order by created_at, id", (owner,)
+        ).fetchall()
+        return [_document(r) for r in rows]
+
+    @_locked
+    def unlink_person(self, person_id: str) -> None:
+        self.conn.execute(
+            "delete from document_people where person_id = ? and role = 'linked'", (person_id,)
+        )
+
+    # -- papers that have to move --------------------------------------------------------------
+
+    @_locked
+    def queue_move(self, doc: DocumentRow, owner: str | None) -> None:
+        """This paper is to be filed under its person's folder of now, or under a new owner. An
+        owner that was asked for before stays when only a name changes. A job that runs already
+        does not count: it may have moved the paper before this was asked."""
+        with self.transaction():
+            self.conn.execute(
+                "insert into moves values (?, ?, ?) on conflict (document_id) do update"
+                " set owner = coalesce(excluded.owner, moves.owner), asked_at = excluded.asked_at",
+                (doc.id, owner, self._clock().isoformat()),
+            )
+            queued = self.conn.execute(
+                "select 1 from jobs where item_id = ? and kind = 'relocate' and state = 'queued'",
+                (doc.item_id,),
+            ).fetchone()
+            if queued is None:
+                self.enqueue(doc.item_id, "relocate")
+
+    @_locked
+    def move_of(self, doc_id: str) -> tuple[str | None] | None:
+        """The owner a waiting move asks for, in a tuple; None when no move waits."""
+        row = self.conn.execute(
+            "select owner from moves where document_id = ?", (doc_id,)
+        ).fetchone()
+        return None if row is None else (row["owner"],)
+
+    @_locked
+    def drop_move(self, doc_id: str) -> None:
+        self.conn.execute("delete from moves where document_id = ?", (doc_id,))
+
+    @_locked
+    def moves_by_owner(self) -> dict[str, int]:
+        """How many papers of each person still have to move."""
+        rows = self.conn.execute(
+            "select d.owner, count(*) from moves m join documents d on d.id = m.document_id"
+            " group by d.owner"
+        )
+        return {r[0]: int(r[1]) for r in rows}
+
+    @_locked
+    def moves_without_a_job(self) -> list[int]:
+        """The items of papers that wait to move with no job that would do it."""
+        rows = self.conn.execute(
+            "select d.item_id from moves m join documents d on d.id = m.document_id"
+            " where not exists (select 1 from jobs j where j.item_id = d.item_id"
+            " and j.kind = 'relocate' and j.state in ('queued', 'running')) order by d.item_id"
+        )
+        return [int(r[0]) for r in rows]
+
+    @_locked
+    def moves_to(self, owner: str) -> int:
+        row = self.conn.execute("select count(*) from moves where owner = ?", (owner,)).fetchone()
+        return int(row[0])
+
+    @_locked
+    def old_folders(self) -> dict[str, str | None]:
+        """Folders of an earlier name, with the name that took their place (None: the person was
+        removed). They go once they are empty."""
+        return cast(dict[str, str | None], json.loads(self.setting(_OLD_FOLDERS) or "{}"))
+
+    @_locked
+    def add_old_folder(self, was: str, now: str | None) -> None:
+        with self.transaction():
+            self.set_setting(_OLD_FOLDERS, json.dumps({**self.old_folders(), was: now}))
+
+    @_locked
+    def drop_old_folder(self, was: str) -> None:
+        with self.transaction():
+            rest = {k: v for k, v in self.old_folders().items() if k != was}
+            self.set_setting(_OLD_FOLDERS, json.dumps(rest))
 
     # -- jobs ----------------------------------------------------------------------------------
 

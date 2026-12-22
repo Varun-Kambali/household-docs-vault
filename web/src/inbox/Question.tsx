@@ -5,8 +5,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 
 import type { NeedsALookOut } from '../api/types.ts'
+import { hrefFor } from '../app/route.ts'
 import { NamedDot } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
+import { go } from '../home/go.ts'
 import { DiscardConfirm } from './DiscardConfirm.tsx'
 import { doubtOf } from './doubt.ts'
 import { formatWhen } from './steps.ts'
@@ -195,6 +197,15 @@ export function Question({
               </label>
             ))}
           </div>
+        )}
+        {kind === 'person' && (
+          <p className="hint">
+            Not in the list?{' '}
+            <a href={hrefFor({ name: 'household' })} onClick={go(hrefFor({ name: 'household' }))}>
+              Add them to the household
+            </a>{' '}
+            and this paper is looked at again.
+          </p>
         )}
         {kind === 'field' && (
           <div className="field-row">

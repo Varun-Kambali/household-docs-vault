@@ -1,4 +1,5 @@
 import hashlib
+import threading
 from datetime import date
 from typing import Any
 
@@ -341,7 +342,11 @@ def test_clear_card_photo_removes_the_photo_under_the_lock_and_checks_the_hash(f
     assert filer.clear_card_photo(photo.id) is True
     assert not vault.exists(photo.rel_path) and store.item(photo.id).rel_path is None
     assert filer.clear_card_photo(photo.id) is False  # nothing left to clear
-    assert not filer.lock.locked()
+    got: list[bool] = []
+    other = threading.Thread(target=lambda: got.append(filer.lock.acquire(timeout=1)))
+    other.start()
+    other.join()
+    assert got == [True]  # it is free again for everyone else
 
 
 def test_clear_card_photo_leaves_a_different_file_and_an_item_not_filed(filer, vault, store):

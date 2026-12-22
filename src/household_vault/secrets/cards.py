@@ -268,8 +268,8 @@ class CardIntake:
     ) -> Literal["asked"]:
         """Ask in place: the item is marked asked and its photo stays where it is, so an
         unmasked card never lands in Needs a look. Only the masked reading text is stored."""
-        question = question_for(reasons, shown, self.household, context)
-        with self.filer.lock:
+        with self.filer.lock:  # nobody is added or removed between the question and its saving
+            question = question_for(reasons, shown, self.household, context)
             self.store.update_item(
                 item.id,
                 state="asked",

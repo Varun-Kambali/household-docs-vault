@@ -229,7 +229,11 @@ def render_pdf(summary: Summary) -> bytes:
 
 def summary_path(person_id: str, household: Household) -> str:
     """`<person folder>/<Name> - What we have.pdf`, inside that person's folder."""
-    folder = person_folder(person_id, household)
+    return page_in(person_folder(person_id, household))
+
+
+def page_in(folder: str) -> str:
+    """The page's path in a person's folder."""
     stem = clean_component(folder, max_bytes=MAX_NAME_BYTES - len(SUFFIX.encode()))
     return f"{folder}/{check_component(stem + SUFFIX)}"
 
