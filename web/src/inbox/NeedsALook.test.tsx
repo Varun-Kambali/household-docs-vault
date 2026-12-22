@@ -363,6 +363,12 @@ describe('NeedsALook', () => {
     expect(calls[0]?.body).toEqual({ kind: 'type', value: 'health_policy' })
   })
 
+  test('a question about a missing value adds no "Not sure:" line of its own (agy-blind-20)', () => {
+    stubApi(() => OK)
+    show([waitingItem({ reasons: ['missing_required'] })])
+    expect(screen.queryByText(/^Not sure:/)).toBeNull()
+  })
+
   test('says "Not sure:" with an icon where the app was unsure', () => {
     stubApi(() => OK)
     show([waitingItem({ reasons: ['person_unsure'] })])
