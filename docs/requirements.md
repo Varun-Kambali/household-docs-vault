@@ -1,6 +1,6 @@
 # Requirements
 
-Status: draft for v1; M2 and M3 are ticked. Tick a box when the feature works end to end from a fresh clone.
+Status: draft for v1; M2 and M3 are ticked, and M4 is ticked apart from what waits for a check on a real phone. Tick a box when the feature works end to end from a fresh clone.
 
 ## Problem
 
@@ -8,13 +8,13 @@ A family's papers (insurance policies, warranty cards and bills, IDs, home and v
 
 ## User
 
-One user: me, keeping papers for my family. Family members appear as people in the vault; they do not sign in. Everything runs on my Mac (Apple M5, 16 GB). My phone is an Android phone.
+One household. I keep the papers for my family, and family members appear as people in the vault. Everything runs on my Mac (Apple M5, 16 GB). Two phones reach it, an Android phone and an iPhone, and both sign in with one household password ([ADR 0029](decisions/0029-sign-in-and-sessions.md)).
 
 ## Features by milestone
 
 ### M2 Intake and reading
 
-- [x] One drop point, the `Inbox` folder. A paper scanned on the phone or an invoice saved as a PDF lands there.
+- [x] Two ways in: the `Inbox` folder, for a scan or an invoice saved as a PDF, and Add in the app, which sends photos and files from a phone to the Mac (built in M4b, [ADR 0032](decisions/0032-add-and-held-papers.md)).
 - [x] The app waits for the file to finish syncing, then checks that it opens, is not empty, is a supported type (PDF, JPEG, PNG, HEIC, common audio) and is not a duplicate (same SHA-256 fingerprint as a filed file).
 - [x] Reading happens on the Mac only: page images, text with the position of every line, document type, whose it is, and the fields for that type.
 - [x] Core types get a full field schema: insurance, purchases (with where each was bought), identity, cards and medical.
@@ -54,12 +54,14 @@ One user: me, keeping papers for my family. Family members appear as people in t
 - [x] `<Person> - What we have.pdf` is written in that person's folder and rewritten when anything for that person changes.
 - [x] Reminders from extracted dates, with default lead times that can be changed (renewals, premium due, warranty and AMC end, passport, licence, RC and PUC, rent agreement, card expiry, card payment due, next checkup). They are worked out when read ([ADR 0023](decisions/0023-reminders-are-worked-out-not-stored.md)).
 - [x] Reminders reach me in two ways on the Mac: a Coming up list, and an Add to Google Calendar link that carries only a short title. Each reminder can be marked done or snoozed. (Built in M4a.)
-- [ ] A push notification to the installed phone app while the Mac is awake. (M4b.)
-- [ ] The app listens on the Mac only and is published to my own devices with `tailscale serve`. On the phone it installs to the home screen.
-- [ ] The app has its own sign-in (Argon2 password hash), sessions that expire, and a way to sign out a lost phone. Secrets ask for the master password on every reveal.
-- [ ] Secrets are shown only after the master password, hidden again after 30 seconds, a copied secret is cleared from the clipboard after 30 seconds, and each reveal is logged without the value.
+- [x] A private calendar link per phone, so the phone's own calendar rings before a date even when the Mac is off. (Built in M4b.)
+- [ ] A push notification to the installed phone app while the Mac is awake: one note a day with a count, never a paper's name. (Built in M4b; the check on a real phone is open.)
+- [x] The app listens on the Mac only and is published to my own devices with `tailscale serve`. On the phone it installs to the home screen. (Built in M4b.)
+- [x] A paper added while the Mac is away waits on the phone and is sent by itself when the Mac is back, once. (Built in M4b.)
+- [x] The app has its own sign-in (Argon2 password hash), sessions that expire, and a way to sign out a lost phone. Secrets ask for the master password on every reveal. (Built in M4b.)
+- [ ] Secrets are shown only after the master password, hidden again after 30 seconds, a copied secret is cleared from the clipboard after 30 seconds, and each reveal is logged without the value. (Built in M4b; the check on a real phone is open.)
 - [x] A Remind me action on the results of a list prompt.
-- [ ] Phone screens: search, document viewer, lists, Coming up, Inbox activity, What we have, checkups and history, recording upload. (Coming up and What we have are built for the Mac in M4a, and their layouts are checked at phone width. The phone app itself is M4b, and the checkup screens are M5.)
+- [x] Phone screens: Home, search, document viewer with zoom, lists, Coming up, Add, Inbox activity and What we have. (Built in M4b, checked on a Galaxy S24 and an iPhone 15 size. The checkup, history and recording screens are M5.)
 - [x] A launch agent starts the app when I log in to the Mac. `vault agent install`, `status` and `uninstall` are built and tested against a stand-in for `launchctl`.
 - [x] The real install, a log-out and log-in, and `status` saying running. Checked on my Mac on 2026-12-02: after logging back in, the agent had started the app by itself and the app opened.
 - [x] The nightly copy of the app's database goes to `_system/backup/`.
@@ -91,7 +93,7 @@ One user: me, keeping papers for my family. Family members appear as people in t
 ## Non-goals for v1
 
 - Bank accounts, deposits, investments, loans, wills and nominations.
-- Other users signing in, and sharing with family members.
+- Accounts per person. The household shares one password, and everyone who signs in sees every paper.
 - Hospital scan discs (DICOM). Scans arrive as phone photos and reports as phone scans.
 - Languages other than English. A page with no English is filed and its fields are typed by hand.
 - A hosted demo. The repo holds code and synthetic data only.

@@ -11,12 +11,12 @@ The worst moment is not a lost warranty. An Instagram reel about families in Ind
 I wanted to solve that problem for my own family, and I wanted a project that shows a whole application, not one clever model call: document AI on local models, search that cites its source, privacy design for data I would never put on a hosted demo, and a real frontend. I also wanted to fine-tune an open-weight model and measure it honestly against the base model and a cloud model, which my other projects do not cover.
 
 ## What: the solution
-I drop a document in one folder. The app reads it on my Mac, files it under the right person in a Google Drive folder, pulls out the fields that matter, and reminds me before anything runs out. I find any document from a short prompt, and the app shows the exact file, page and lines the answer came from. A recorded doctor visit becomes a checkup document, and each person gets a medical history document. Card details and passwords live in an encrypted file.
+I drop a document in one folder, or send it from a phone. The app reads it on my Mac, files it under the right person in a Google Drive folder, pulls out the fields that matter, and reminds me before anything runs out. I find any document from a short prompt, and the app shows the exact file, page and lines the answer came from. A recorded doctor visit becomes a checkup document, and each person gets a medical history document. Card details and passwords live in an encrypted file.
 
-In scope for v1: insurance, purchases and warranties, identity papers and cards read in full; home, vehicle, work, education and tax papers read lightly (type, dates, key numbers); medical checkups and history; reminders; phone access. Out of scope: bank accounts, investments, loans and wills, other users signing in, languages other than English, and a hosted demo. I drew the line there so that the first version covers the papers I use most and can be finished and tested.
+In scope for v1: insurance, purchases and warranties, identity papers and cards read in full; home, vehicle, work, education and tax papers read lightly (type, dates, key numbers); medical checkups and history; reminders; phone access. Out of scope: bank accounts, investments, loans and wills, accounts per person, languages other than English, and a hosted demo. I drew the line there so that the first version covers the papers I use most and can be finished and tested.
 
 ## Who and where: users and fit
-The user is one person keeping papers for a family. Family members appear in the vault as people but do not sign in. It runs on one Mac, with the phone reaching it over a private network.
+One household. I keep the papers, and family members appear in the vault as people. It runs on one Mac. Two phones, an Android phone and an iPhone, reach it over a private network and sign in with one household password.
 
 At a larger scale the same pipeline would need real users and permissions, a server instead of a laptop, and a way to share a vault between people. None of that is in v1.
 
@@ -130,10 +130,9 @@ Search limits (M3), all measured or found in the review of the milestone:
 - **Single-page development data.** The synthetic vault I used to check the screens has one page per document, so the viewer's lazy page loading for a long PDF is covered by a unit test and not by a live check.
 - **The Inbox activity list is not yet one row per file.** Clicking a marked field in the viewer now moves the page to its line (M4a); one row per file waits for a later milestone.
 - **The What we have PDF is Latin-1 only.** It uses Helvetica, so a name or note in Devanagari or another script prints as "?". The screen shows it correctly. A font that covers those scripts would fix it.
-- **Undo of a filing drops that document's notes and reminders.** Carried to M4b.
-- **Push and the phone are M4b.** Reminders show on Coming up and in a calendar link. Nothing is sent to a phone yet.
+- **Undo of a filing drops that document's notes and reminders.** Carried to M4c.
 - **The launch agent is checked on one Mac only.** The tests use a stand-in for `launchctl`; the real check was one install on my own Mac on 2026-12-02, a log-out and log-in, after which the agent had started the app by itself.
-- **Arca's limits.** Pins are stored per browser, a seventh person reuses the first colour, and phone layout polish waits for M4b (see the redesign section).
+- **Arca's limits.** Pins are stored per browser and a seventh person reuses the first colour (see the redesign section).
 - **M4a has no scores.** The reminder and summary rules are covered by tests, and no eval set measures them.
 - **Synonyms need the vectors.** A word the page does not print ("fridge") is found only by the embedding model, and the keyword fallback misses it.
 
@@ -157,9 +156,8 @@ Everyday views (M4a), what I built and why:
 **Results.** On the synthetic Rao household, 89 of 89 screens pass an axe accessibility check in each of light and dark, 45 phone-width screens have no sideways scroll (including a household of six on Home), and a keyboard walk found a visible focus ring on every stop. One real failure turned up on the way: in dark mode the focus ring on a citation box was 1.76:1 against the light page image, and it is now 6.74:1. The critique checklist and the audit's verdict are in the rationale. There are no eval scores for these screens; they are checked by tests and measurements, not by a benchmark.
 
 **Limits that remain.**
-- Pins are stored per browser, so they belong to this Mac and not to the vault.
-- A seventh person reuses the first person's colour, until household editing lets me choose one (M4b).
-- Phone layout polish waits for M4b.
+- Pins are stored per browser, so each phone and the Mac keep their own.
+- A seventh person reuses the first person's colour, until household editing lets me choose one (M4c).
 
 ### The glass and motion refresh
 
@@ -173,6 +171,29 @@ Everyday views (M4a), what I built and why:
 **The hard part was contrast.** Text on glass has to be readable over whatever is behind it. The summary only sits over the photo, which I control. The toolbar and the column heads float over a household's own scans, which I do not, and a scan can be a pure black page in light mode or a pure white page in dark mode. So their text is checked over a black or a white page, not only over the screens I could sample. That rule added three tokens.
 
 **Results.** Every pair is the worst pixel behind each text run, sampled from the rendered page, and none failed. On Home at 1440 x 900 (68 samples), the day name is 16.39:1 in light and 5.64:1 in dark (it needs 3:1), and the summary's small text is 5.62:1 in light and 7.93:1 in dark (it needs 4.5:1). Over the worst backdrop, the toolbar's title is 5.5:1 over black in light and 10.08:1 over white in dark, and its icon buttons are 3.29:1 and 5.29:1 (they need 3:1). At four narrower widths (172 samples) nothing failed either. The full tables are in the rationale.
+
+### The phone (M4b)
+
+**Why.** I open documents on my laptop and on my phone. With only the Drive app on the phone, there was no search and no reminder away from the Mac ([ADR 0005](decisions/0005-phone-over-tailscale.md)).
+
+**What.**
+- **The same app on both phones.** It installs to the Home Screen and has a bottom bar with Home, Search, Add, Coming up and Menu. There is no second code base ([ADR 0030](decisions/0030-installable-app-and-the-shell.md), [ADR 0031](decisions/0031-phone-shell.md)).
+- **Two locks.** Tailscale decides which devices can reach the Mac, and a household password decides who gets in. I did not trust Tailscale alone, because a lost, unlocked phone would then show everything. The password check takes about half a second by design, and a session ends 30 days after sign-in ([ADR 0029](decisions/0029-sign-in-and-sessions.md)).
+- **Adding a paper while the Mac sleeps.** Send writes the paper to the phone first and uploads it second. If the Mac is away the paper waits, and it goes by itself when the app is open and the Mac is back. Each paper carries its own id, so a retry is never filed twice ([ADR 0032](decisions/0032-add-and-held-papers.md)).
+- **Reminders that need no Mac.** Each phone can have a private calendar link, and the alarms sit in the phone's own calendar. A push note, once a day, gives a count and never a paper's name.
+
+**What went wrong first, and what I changed.**
+- The app kept trying to load papers from a sleeping Mac and filled Home with error boxes. A request that gets no answer now asks one question, "can I reach the Mac?", and one line says so. What failed loads again by itself when the Mac is back.
+- On an iPhone the calendar subscribed and then never rang. iOS drops the alarm times of a subscribed calendar unless Remove Alerts is turned off while subscribing. The app now says this beside the link.
+- "When does the vehicle policy expire" found the policy and gave no answer, because the code did not connect "vehicle policy" with a motor policy. It does now, and replaying the recorded search runs gave the same scores before and after.
+
+**How it was tested.** I wrote 35 scenarios of real use before the build: the Mac asleep for days, a session ending while papers wait, a connection dropped mid-send, both phones adding at once. Then two automated testers used the app as a phone and as the Mac, and two more judged their recordings. In each pair, one had read the documents and one knew only why the app exists. Together they reported 68 findings, and each is fixed or kept with a reason in [docs/testing/m4b-findings.md](testing/m4b-findings.md).
+
+**Limits that remain.**
+- Search and papers on the phone need the Mac awake. A card photo does too, because a card is never kept on the phone.
+- Photos picked together become one paper.
+- A cancelled calendar link stops at the phone's next refresh, up to 12 hours later.
+- Push on a real iPhone is not checked yet.
 
 Documents are read in English only. Files in Drive are not encrypted, so someone who gets into my Google account can read them; only the secrets file is protected. The local models have to fit a 16 GB Mac, which caps how large a model the reader can use. Filing a photo takes a median of 51.1 s on my Mac and up to 112 s, because the vision model is slow on a full page. That is fine in the background but means a batch of papers takes minutes. Visits and medicine names (M5) are still measured on five synthetic recordings that are cleaner than a real clinic. A larger model or more real layouts would help, and the model can be swapped without touching the rest.
 
