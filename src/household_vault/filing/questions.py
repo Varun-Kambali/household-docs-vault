@@ -213,10 +213,7 @@ def question_for(
             text = f"I cannot read this file ({why}). Discard it, or drop a PDF or a photo instead."
             return Question(reason, text, "discard", [Option("discard", "Discard")])
         case Reason.recording:
-            text = (
-                "Visit recordings are filed by the medical step, which comes later. "
-                "Leave it here for now."
-            )
+            text = "I cannot read recordings yet. Leave it here for now."
             return Question(reason, text, "retry", [Option("retry", "Leave it")])
         case Reason.copy_mismatch:
             text = "The copy I made of this file did not match it, twice. Try again?"

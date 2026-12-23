@@ -5,6 +5,7 @@ from PIL import Image
 
 from household_vault import pages
 from household_vault.intake.sniff import FileKind
+from household_vault.reading.lines import PageText
 from household_vault.reading.render import page_count
 from household_vault.reasons import Reason
 
@@ -78,6 +79,28 @@ def test_a_pdf_page_is_drawn_and_a_missing_page_is_a_404(search_client, search_s
     assert search_client.get(f"/v1/documents/{doc.id}/pages/1.png").status_code == (
         200 if count > 1 else 404
     )
+
+
+def test_a_last_page_without_words_still_counts(search_client, search_state, filed_ids):
+    doc = search_state.store.document(filed_ids[0])
+    before = search_client.get(f"/v1/documents/{doc.id}").json()["page_count"]
+    blank = PageText(page=before, width=1240, height=1754, lines=[])
+    with search_state.store.lock:
+        search_state.store._add_pages(doc.id, [blank])
+    assert search_client.get(f"/v1/documents/{doc.id}").json()["page_count"] == before + 1
+
+
+def test_a_card_still_shows_only_the_page_it_did(search_client, search_state, filed_ids):
+    # Its other page is the back, where the security code is.
+    doc = search_state.store.document(filed_ids[0])
+    back = PageText(page=1, width=1240, height=1754, lines=[])
+    with search_state.store.lock:
+        conn = search_state.store.conn
+        conn.execute("delete from lines where document_id = ?", (doc.id,))
+        conn.execute("delete from pages where document_id = ?", (doc.id,))
+        conn.execute("update documents set doc_type = 'card_front' where id = ?", (doc.id,))
+        search_state.store._add_pages(doc.id, [back])
+    assert search_client.get(f"/v1/documents/{doc.id}").json()["page_count"] == 1
 
 
 def test_a_photo_has_one_page(search_client, photo_doc):

@@ -74,9 +74,7 @@ function UnlockForm({
 
   return (
     <form onSubmit={(event) => void submit(event)} className="dialog-form">
-      <p>
-        Type the password for {item.name}. The app on this Mac reads it once and does not keep it.
-      </p>
+      <p>Type the password for {item.name}. The Mac reads it once and does not keep it.</p>
       <PasswordField label="PDF password" value={password} onChange={setPassword} />
       <label className="check-row" htmlFor={saveId}>
         <input

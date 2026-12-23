@@ -44,7 +44,7 @@ Written before that part was built. What it does and why is in [ADR 0041](../dec
 
 | # | Scenario | Automated | Real phone | Result |
 |---|---|---|---|---|
-| 32 | Ravi opens Kavita's paper: he can read and download it, and finds nothing that changes it | `test_everyone_still_sees_and_uses_everything`, `whose.spec.ts` "someone else's paper opens in full..." | to do | passed |
+| 32 | Ravi opens Kavita's paper: he can read and download it, and finds nothing that changes it | `test_everyone_still_sees_and_uses_everything`, `whose.spec.ts` "someone else's paper opens in full..." | passed | passed |
 | 33 | An old screen still sends the change for Kavita's paper | `test_someone_elses_paper_is_refused_with_whose_it_is_and_nothing_changes` |  | passed |
 | 34 | A Home paper: any phone that said whose it is may change it, one that has not may not | `test_their_own_paper_and_a_home_paper_can_be_changed`, `test_a_phone_that_has_not_said_changes_nothing_not_even_home` |  | passed |
 | 35 | Ravi sends a paper that is read as Kavita's: both may answer while it waits, and only Kavita once it is filed | `test_the_one_who_sent_a_paper_may_answer_it_too`, `test_once_filed_the_sender_cannot_undo_a_paper_that_is_not_theirs` |  | passed |
@@ -52,16 +52,16 @@ Written before that part was built. What it does and why is in [ADR 0041](../dec
 | 37 | One answer for several papers, one of them not theirs | `test_several_at_once_the_ones_that_are_not_theirs_are_named` |  | passed |
 | 38 | "Not now": the phone can look and add, and a paper offers the question again | `whose.spec.ts` "Not now lets a paper be read..." |  | passed |
 | 39 | The person a phone belongs to is removed from the household | `test_someone_removed_from_the_household_leaves_the_phone_unsaid` |  | passed |
-| 40 | Signed out and in again | `test_a_new_sign_in_is_asked_again` | to do | passed |
+| 40 | Signed out and in again | `test_a_new_sign_in_is_asked_again` | passed | passed |
 | 41 | A phone says another name | `test_a_phone_that_changes_hands_is_in_activity` |  | passed |
-| 42 | Remove a paper: its file goes to the trash, and its notes, reminders and search entry go | `test_the_file_its_record_and_everything_arca_knew_about_it_go`, `test_a_reminder_on_it_goes_with_it`, `whose.spec.ts` "their own paper..." | to do | passed |
+| 42 | Remove a paper: its file goes to the trash, and its notes, reminders and search entry go | `test_the_file_its_record_and_everything_arca_knew_about_it_go`, `test_a_reminder_on_it_goes_with_it`, `whose.spec.ts` "their own paper..." | passed | passed |
 | 43 | Remove when the file was edited in Drive, or is already gone from it, or Drive is away | `test_a_file_that_was_edited_in_drive_is_not_deleted`, `test_a_file_already_gone_from_drive_is_cleared_from_arca`, `test_with_drive_away_nothing_is_forgotten` |  | passed |
 | 44 | The Mac stops halfway through a Remove | `test_a_stop_halfway_is_finished_at_the_next_start_and_still_says_who` |  | passed |
 | 45 | Remove tapped twice, or from two phones | `test_a_second_tap_finds_it_gone_and_touches_nothing_else`, `RemovePaper.test.tsx` "two quick taps..." |  | passed |
 | 46 | Remove while the paper is being worked on | `test_a_paper_being_worked_on_is_left_alone` |  | passed |
 | 47 | The removed paper is added again | `test_the_same_paper_added_again_is_read_and_filed_as_new` |  | passed |
 | 48 | Remove a bank card | `test_removing_a_card_clears_its_photo_and_leaves_its_number_in_the_secrets_file` |  | passed |
-| 49 | Activity says who and from which phone, and Arca's own steps have no name | `test_activity_names_the_person_and_the_phone`, `test_activity_names_the_mac_and_leaves_arcas_own_steps_unnamed` | to do | passed |
+| 49 | Activity says who and from which phone, and Arca's own steps have no name | `test_activity_names_the_person_and_the_phone`, `test_activity_names_the_mac_and_leaves_arcas_own_steps_unnamed` | passed | passed |
 | 50 | A household with nobody in it | `test_with_nobody_in_the_household_a_phone_has_nothing_to_say` |  | passed |
 | 51 | 200% text, dark mode, and the keyboard only | `whose.spec.ts` "at 200% text...", pa11y in light and dark |  | passed |
 | 52 | A file edited in Drive while the Mac was stopped halfway through a Remove | `test_a_file_edited_in_drive_during_a_stop_is_kept_and_said` |  | passed |
@@ -72,3 +72,6 @@ Written before that part was built. What it does and why is in [ADR 0041](../dec
 | 57 | The Mac changes whose phone it is while the app is in the background | `WhosePhone.test.tsx` "waking reads whose phone it is again..." |  | passed |
 | 58 | A laptop signs in over the tailnet | `test_a_browser_on_another_computer_is_asked_like_a_phone`, `useSession.test.ts` "a laptop that signs in..." |  | passed |
 | 59 | Someone is added, renamed or removed, or their papers are given to another person | `test_a_change_to_the_household_is_in_activity` |  | passed |
+| 60 | Signed out on Signed-in devices, signed in again there, and whose phone it is said over that page | `Devices.test.tsx` "an answer given in the question...", `whose.spec.ts` "an answer given over Signed-in devices..." | found here | passed |
+| 61 | A paper with several pages, the last one without words | `test_a_last_page_without_words_still_counts`, `pages.spec.ts` |  | passed |
+| 62 | A bank card kept as two pages | `test_a_card_still_shows_only_the_page_it_did` |  | passed |

@@ -13,7 +13,7 @@ export function isApple(): boolean {
   return APPLE_PLATFORM.test(raw)
 }
 
-// Android, for the one link only its calendar app (ICSx5) opens.
+// Android: its settings are found in other places, and no calendar there follows a private link.
 export function isAndroid(): boolean {
   const nav = navigator as NavigatorWithUAData
   return /Android/i.test(nav.userAgentData?.platform || nav.userAgent)

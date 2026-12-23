@@ -159,3 +159,13 @@ An independent review read the whole change before it was merged. It found nothi
 | rev-14 | broke | On Signed-in devices the names came after the rows and moved the buttons under a finger | Fixed: the rows wait for the names |
 | rev-15 | kept | The check and the change are two steps, so a paper that changes owner in the same instant could be changed once more | Kept: it needs two people and one paper in the same second, and Activity shows both |
 | rev-16 | kept | Notes, and reminders marked done or snoozed, are not in Activity | Kept: see ADR 0041 |
+
+## Found on my second phone run
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| run-1 | felt wrong | Signed-in devices still offered an Android phone a calendar link and told it to install ICSx⁵, which I had turned down | Fixed: an Android phone is offered neither, and a link it made before can still be cancelled (`Devices.test.tsx`) |
+| run-2 | broke | I said whose phone it is, and the row under the question still read "Has not said whose it is" | Fixed: the row shows this phone's own answer. The Mac had it all along (`whose.spec.ts`) |
+| run-3 | broke | A last page without readable text, such as a photo or a blank back, was not shown | Fixed: every page of the file is counted. A bank card still shows only the page it did, because the other one has its security code |
+| run-4 | broke | In a paper with several pages the number stayed "Page 1 of 3", and the zoom buttons acted on page 1 when it was far off the screen | Fixed: both follow the page being read (`pages.spec.ts`) |
+| run-5 | felt wrong | Every sentence the app can show was read again after run-1. Two more were out of place: "The app on this Mac" on a phone, and a note about "the medical step, which comes later" | Fixed: "The Mac reads it once", and "I cannot read recordings yet" |
