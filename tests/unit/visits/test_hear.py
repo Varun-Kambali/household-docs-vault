@@ -243,6 +243,17 @@ def test_a_recording_over_two_hours_is_refused_before_it_is_heard(
     assert not ran.exists()
 
 
+def test_a_line_from_past_the_end_of_its_piece_is_marked_as_not_heard(
+    program: Program, converted: list[Path], sound: Path, settings: Settings
+) -> None:
+    lines = [
+        {"start": 1.0, "end": 2.0, "text": "Said."},
+        {"start": 4.0, "end": 4.0, "text": "Made up.", "past": True},
+    ]
+    program(f"sys.stdin.read()\nprint(json.dumps({{'lines': {lines!r}, 'noisy': False}}))")
+    assert [s.heard for s in hear(sound, settings=settings).sentences] == [True, False]
+
+
 def test_a_phrase_said_over_and_over_is_marked_as_not_heard(
     program: Program, converted: list[Path], sound: Path, settings: Settings
 ) -> None:

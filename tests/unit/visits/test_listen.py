@@ -66,7 +66,13 @@ def test_noise_as_loud_as_the_voices_leaves_nothing_out() -> None:
     ],
 )
 def test_no_stretch_is_longer_than_15_seconds_and_no_speech_is_lost(parts: tuple) -> None:
-    sound = _sound(*parts)
+    sound = _sound(*((seconds, 0.01) for seconds, _ in parts))
+    at = 0.0
+    for seconds, loud in parts:
+        if loud > 0.1:  # something that varies as talk does: a steady sound is the room's own
+            words = _talk(seconds, loud)
+            sound[round(at * RATE) : round(at * RATE) + len(words)] = words
+        at += seconds
     pieces, noisy = stretches.stretches(sound)
     assert not noisy
     assert max(b - a for a, b in pieces) <= 15 + 1e-9
@@ -271,8 +277,126 @@ def test_only_a_silence_of_ten_seconds_or_more_is_left_out() -> None:
     assert not _is_covered(cut, 12, 20)
 
 
-def test_a_cut_piece_with_nothing_in_it_is_not_heard() -> None:
-    sound = _sound((1, 0.01), (10, 0.2), (9.9, 0.01), (10, 0.2), (1, 0.01))
+def _room(seconds: float, colour: float, rms: float = 0.02, seed: int = 9) -> np.ndarray:
+    """Steady noise whose power falls as 1/frequency**colour: white 0, pink 1, brown 2."""
+    count = round(seconds * RATE)
+    spectrum = np.fft.rfft(np.random.default_rng(seed).normal(size=count))
+    spectrum[1:] *= np.fft.rfftfreq(count, 1 / RATE)[1:] ** (-colour / 2)
+    spectrum[0] = 0
+    sound = np.fft.irfft(spectrum, count)
+    return (sound * rms / np.sqrt((sound**2).mean())).astype("float32")
+
+
+def _hum(seconds: float, rms: float = 0.02) -> np.ndarray:
+    """Mains hum, a little off 50 Hz as the mains is, with its harmonics."""
+    time = np.arange(round(seconds * RATE)) / RATE
+    sound = sum(np.sin(2 * np.pi * 49.93 * k * time + k) / k for k in range(1, 40))
+    return (sound * rms / np.sqrt((sound**2).mean())).astype("float32")
+
+
+def _tapped(sound: np.ndarray, ms: int, times: int) -> np.ndarray:
+    out = sound.copy()
+    length = RATE * ms // 1000
+    rng = np.random.default_rng(3)
+    for n in range(times):
+        at = int((n + 0.5) / times * len(out))
+        out[at : at + length] += (rng.normal(size=length) * 0.3).astype("float32")
+    return out
+
+
+ROOMS = {
+    "white": lambda s: _room(s, 0),
+    "pink": lambda s: _room(s, 1),
+    "brown": lambda s: _room(s, 2),
+    "fan": lambda s: _room(s, 5 / 3),
+    "hum": _hum,
+}
+
+
+@pytest.mark.parametrize(("ms", "times"), [(0, 0), (20, 1), (50, 1), (50, 5)])
+@pytest.mark.parametrize("room", list(ROOMS))
+def test_an_empty_room_of_any_pitch_with_taps_never_reaches_the_model(
+    room: str, ms: int, times: int
+) -> None:
+    sound = ROOMS[room](60)
+    if times:
+        sound = _tapped(sound, ms, times)
+    assert listen.hear_lines(sound, _never) == ([], True)
+
+
+@pytest.mark.parametrize("seed", [9, 102])
+def test_a_tap_beside_a_peak_of_the_noise_itself_is_still_a_tap(seed: int) -> None:
+    sound = _tapped(_room(60, 2, seed=seed), 20, 1)
+    assert listen.hear_lines(sound, _never) == ([], True)
+
+
+def _share(pieces: list[tuple[float, float]], truth: list[tuple[float, float]]) -> float:
+    """How much of the speech is inside the stretches."""
+    moments = [t for a, b in truth for t in np.arange(a, b, 0.05)]
+    return float(np.mean([any(a <= t <= b for a, b in pieces) for t in moments]))
+
+
+@pytest.mark.parametrize("fall", [8, 12, 22])
+@pytest.mark.parametrize("share", [0.05, 0.1, 0.3, 0.5])
+@pytest.mark.parametrize("direction", ["falls", "rises"])
+def test_speech_is_kept_when_the_noise_changes_part_way(
+    direction: str, share: float, fall: int
+) -> None:
+    total, loud, quiet = 240, 0.02, 0.02 * 10 ** (-fall / 20)
+    changed = round(total * share)
+    first, second = (loud, quiet) if direction == "falls" else (quiet, loud)
+    lengths = (total - changed, changed)
+    parts, truth, at = [], [], 0
+    for number, (seconds, noise) in enumerate(zip(lengths, (first, second), strict=True)):
+        part = _room(seconds, 0, noise, seed=number)
+        talk = seconds - 2  # talk all through, 10 dB above the part's own noise
+        start = 1
+        part[start * RATE : (start + talk) * RATE] += _talk(talk, noise * 10**0.5, seed=number)
+        parts.append(part)
+        truth.append((at + start, at + start + talk))
+        at += seconds
+    pieces, noisy = stretches.stretches(np.concatenate(parts))
+    if noisy and _covered(pieces) == pytest.approx(total):
+        return
+    for said in truth:
+        assert _share(pieces, [said]) >= 0.98, said
+
+
+@pytest.mark.parametrize("gap", [20, 45, 75, 120, 300])
+def test_a_long_silence_is_left_out_whatever_its_length(gap: int) -> None:
+    sound = _room(gap + 24, 0, 0.01)
+    truth = [(4, 12), (12 + gap, 20 + gap)]
+    for number, (a, b) in enumerate(truth):
+        sound[a * RATE : b * RATE] += _talk(b - a, 0.2, seed=number)
+    pieces, noisy = stretches.stretches(sound)
+    assert not noisy
+    assert _share(pieces, truth) >= 0.98
+    assert _covered(pieces) < 16 + 2
+
+
+def test_a_recorder_left_running_is_not_heard_to_the_end() -> None:
+    sound = _room(60 + 1800, 0, 0.01)
+    sound[: 60 * RATE] += _talk(60, 0.2)
+    pieces, noisy = stretches.stretches(sound)
+    assert not noisy
+    assert pieces[-1][1] < 62
+    assert _share(pieces, [(0.5, 59.5)]) >= 0.98
+
+
+@pytest.mark.parametrize("seconds", [2, 4, 8])
+def test_a_recording_shorter_than_a_pause_is_heard_whole(seconds: int) -> None:
+    sound = _room(seconds, 0, 0.01)
+    sound[seconds * RATE // 2 :] += _talk(seconds / 2, 0.2)
     pieces, _ = stretches.stretches(sound)
-    for a, b in pieces:
-        assert np.abs(sound[round(a * RATE) : round(b * RATE)]).max() > 0.2
+    assert _covered(pieces) == pytest.approx(seconds)
+
+
+def test_a_line_timed_past_the_end_of_what_was_heard_is_marked() -> None:
+    sound = _sound((5, 0.01), (4, 0.2), (45, 0.01))
+
+    def write(piece: np.ndarray) -> list[tuple[float, float, str]]:
+        length = len(piece) / RATE
+        return [(0.5, 1.0, "said"), (length, length + 2, "made up")]
+
+    lines, _ = listen.hear_lines(sound, write)
+    assert [line.get("past", False) for line in lines] == [False, True]

@@ -4,8 +4,10 @@
     python listener/listen.py --fetch    fetch the speech model, if it is not on this Mac yet
 
 A request is {"sound": a 16 kHz mono WAV, "names": [...], "between": [from, to] or null}. The
-answer is {"lines": [{"start", "end", "text"}], "noisy": bool}, or {"error": "not_set_up"} when
-the model is missing. The names are a person's medicines, so they come in on standard input and
+answer is {"lines": [{"start", "end", "text", "past"}], "noisy": bool}, where `past` is there
+only when the model timed the line after the end of what it was given; or
+{"error": "not_set_up"} when the model is missing. The names are a person's medicines, so they
+come in on standard input and
 never on the command line, where any program on the Mac could read them.
 
 mlx and mlx_whisper are imported inside functions, so the rest can be tested without them.
@@ -105,13 +107,15 @@ def hear_lines(
             if not text.strip():
                 continue
             # Whisper sometimes times a line past the end of what it was given.
-            lines.append(
-                {
-                    "start": round(float(min(a + start, b)), 2),
-                    "end": round(float(min(a + end, b)), 2),
-                    "text": text.strip(),
-                }
-            )
+            line = {
+                "start": round(float(min(a + start, b)), 2),
+                "end": round(float(min(a + end, b)), 2),
+                "text": text.strip(),
+            }
+            # A line that begins where the piece has already ended was not heard in it.
+            if start >= b - a:
+                line["past"] = True
+            lines.append(line)
     return lines, noisy
 
 

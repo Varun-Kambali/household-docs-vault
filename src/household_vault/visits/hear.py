@@ -34,6 +34,8 @@ _CONVERT_SECONDS = 300
 _TIMES, _WORDS = 3, 8
 _RECITED = 6  # this many of the given names in their given order is the list read back
 
+# A line as the listener gives it: start, end, text, and whether it is timed past what was heard.
+Line = tuple[float, float, str, bool]
 Why = Literal["cannot_open", "crashed", "too_long", "not_set_up"]
 
 
@@ -51,7 +53,7 @@ class Sentence:
     start: float
     end: float
     text: str
-    heard: bool  # False: the model was going round or reading the list back; not to be used
+    heard: bool  # False: a loop, the list read back, or words from past the end; not to be used
 
 
 @dataclass(frozen=True)
@@ -153,7 +155,7 @@ def _length(wav: Path) -> float:
 
 def _ask(
     python: Path, script: Path, request: dict[str, Any], limit: float
-) -> tuple[list[tuple[float, float, str]], bool]:
+) -> tuple[list[Line], bool]:
     """Run the listener once. Its errors go nowhere, since they may quote the recording."""
     try:
         process = subprocess.Popen(
@@ -192,14 +194,17 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
 
 def _read_answer(
     output: bytes,
-) -> tuple[list[tuple[float, float, str]], bool] | Literal["not_set_up"] | None:
+) -> tuple[list[Line], bool] | Literal["not_set_up"] | None:
     """The lines and the noisy flag, or None for an answer that makes no sense. Returning rather
     than raising keeps the parser's error, which holds the whole answer, out of the traceback."""
     try:
         data = json.loads(output)
         if data.get("error") == "not_set_up":
             return "not_set_up"
-        lines = [(float(x["start"]), float(x["end"]), str(x["text"])) for x in data["lines"]]
+        lines = [
+            (float(x["start"]), float(x["end"]), str(x["text"]), bool(x.get("past", False)))
+            for x in data["lines"]
+        ]
         return lines, bool(data["noisy"])
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
@@ -234,14 +239,16 @@ def _recites(text: str, names: Sequence[str]) -> bool:
     return max(longest, default=0) >= _RECITED
 
 
-def _sentences(lines: list[tuple[float, float, str]], names: Sequence[str]) -> tuple[Sentence, ...]:
-    ordered = sorted((start, end, text.strip()) for start, end, text in lines if text.strip())
+def _sentences(lines: list[Line], names: Sequence[str]) -> tuple[Sentence, ...]:
+    ordered = sorted(
+        (start, end, text.strip(), past) for start, end, text, past in lines if text.strip()
+    )
     looped: list[bool] = []
     # A loop also shows as the same short line again and again, so equal neighbours count as one.
     for _, same in groupby(ordered, key=lambda line: _words(line[2])):
-        texts = [text for _, _, text in same]
+        texts = [line[2] for line in same]
         looped += [repeats(" ".join(texts))] * len(texts)
     return tuple(
-        Sentence(n, start, end, text, not (loop or _recites(text, names)))
-        for n, ((start, end, text), loop) in enumerate(zip(ordered, looped, strict=True), 1)
+        Sentence(n, start, end, text, not (past or loop or _recites(text, names)))
+        for n, ((start, end, text, past), loop) in enumerate(zip(ordered, looped, strict=True), 1)
     )
