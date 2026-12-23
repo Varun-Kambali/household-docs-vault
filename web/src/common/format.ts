@@ -74,6 +74,7 @@ export function formatField(kind: string | undefined, value: unknown): string {
   if (Array.isArray(value)) return value.map((item) => formatField(kind, item)).join(', ')
   if (value !== null && typeof value === 'object') return entryWords(value)
   if (kind === 'amount') return formatAmount(value)
+  if (kind === 'number') return formatAmount(value).replace(/^Rs /, '') // a count, not money
   if (kind === 'percent') return formatPercent(value)
   if (kind === 'date') return formatDate(value)
   return String(value)

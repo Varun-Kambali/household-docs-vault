@@ -12,6 +12,7 @@ from household_vault.schemas._coerce import (
     FlexDate,
     Identifier,
     Name,
+    Number,
     Percent,
     Text,
 )
@@ -21,6 +22,7 @@ _KIND_TYPES: dict[FieldKind, Any] = {
     "identifier": Identifier,
     "amount": Amount,
     "percent": Percent,
+    "number": Number,
 }
 
 

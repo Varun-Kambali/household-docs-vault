@@ -223,8 +223,9 @@ class HouseholdBook:
         other = taken.get(normalise_name(name)) or folders.get(folder_key(folder))
         if other is not None:
             raise PeopleError(f"{other.name} is in the household already.", "name")
+        # Names that read the same to Arca ("Mrs Kavita Rao", "KAVITA RAO") all stay, as they were
+        # typed; a line that only repeats another is dropped.
         aliases: list[str] = []
-        seen = {normalise_name(name)}
         for text in entry.aliases:
             if not text.strip():
                 continue
@@ -232,8 +233,7 @@ class HouseholdBook:
             key = normalise_name(alias)
             if key in taken:
                 raise PeopleError(f'"{alias}" is a name of {taken[key].name} already.', "aliases")
-            if key not in seen:
-                seen.add(key)
+            if alias != name and alias.casefold() not in {a.casefold() for a in aliases}:
                 aliases.append(alias)
         if len(aliases) > MAX_OTHER_NAMES:
             raise PeopleError(f"Give at most {MAX_OTHER_NAMES} other names.", "aliases")

@@ -100,6 +100,7 @@ export function Ticket({
   const look = ticket.open === true ? 'open' : ticket.column
   const locked = ticket.column === 'answer' && ticket.locked === true
   const inbox = hrefFor({ name: 'inbox' })
+  const question = ticket.itemId === null ? inbox : hrefFor({ name: 'inbox', item: ticket.itemId })
   const paperHref =
     ticket.documentId === null
       ? null
@@ -270,7 +271,7 @@ export function Ticket({
                 {ticket.open !== true && (
                   <div className="act">
                     {ticket.column === 'answer' && (
-                      <Link href={inbox} primary label={locked ? 'Unlock' : 'Answer'} />
+                      <Link href={question} primary label={locked ? 'Unlock' : 'Answer'} />
                     )}
                     {ticket.column === 'due' && (
                       <>

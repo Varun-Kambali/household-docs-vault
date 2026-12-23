@@ -539,7 +539,7 @@ def test_undo_of_a_card_needs_the_store_open_and_changes_nothing_otherwise(card_
     card_world.drain()
     (doc,) = card_world.store.documents_of_type(DocType.card_front)
     card_world.gate.lock()
-    with pytest.raises(UndoError, match="Unlock the secrets store"):
+    with pytest.raises(UndoError, match="Unlock the secrets file first"):
         card_world.actions.undo_document(doc.id)
     assert card_world.vault.exists(doc.rel_path)
     assert card_world.store.document(doc.id) is not None

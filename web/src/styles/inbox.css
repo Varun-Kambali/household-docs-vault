@@ -154,6 +154,13 @@
   cursor: pointer;
 }
 
+/* A long name takes a second line at large text, inside the card. */
+.inbox-screen .choice .own {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .inbox-screen .choice input {
   flex: none;
   width: var(--space-4);
@@ -422,8 +429,13 @@
 }
 
 /* The question before an undone paper is thrown away takes the row's whole width, under it. */
-.inbox-screen .activity-paper > .confirm {
+.inbox-screen .activity-paper > .confirm,
+.inbox-screen .activity-paper > .activity-note {
   grid-column: 1 / -1;
+}
+
+.inbox-screen .activity-note {
+  margin: 0;
 }
 
 .inbox-screen .activity-paper-meta {
