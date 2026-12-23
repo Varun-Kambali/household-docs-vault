@@ -245,8 +245,10 @@ write medicines that were never mentioned. How the app uses this is in
 
 - The clips are short, mostly read aloud, and from one company's set. A visit is longer, and two
   people talk over each other.
-- The echo, noise and pauses are made in code. The silences are found by loudness alone, and a
-  steady loud noise such as a fan next to the phone was not tried.
+- The echo, noise and pauses are made in code. In this test the silences were found by loudness
+  alone. The app finds them another way, which was measured apart, with steady noise as loud as the
+  voices among the cases ([ADR 0042](../decisions/0042-a-listener-of-its-own.md)). A real fan beside
+  a phone was not tried.
 - 37 of 209 names are lost without a list, so a transcript alone is never enough for a medicine.
 - In visit 1 the computer voice says a word that is not in the script ("lowercase"), and both
   models write it down, which counts as their mistake.
