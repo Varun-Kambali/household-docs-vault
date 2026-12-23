@@ -137,14 +137,15 @@ test('See it in Activity goes there, and stays while the paper above it still lo
   await page.getByRole('link', { name: 'See it in Activity' }).tap()
   const title = page.getByRole('heading', { name: 'Activity', exact: true })
   await expect(title).toBeFocused()
-  // At the top of the screen, or as near to it as a short log lets the page scroll.
+  // At the top of the screen with room for the status bar, or as near to it as a short log lets
+  // the page scroll.
   const place = () =>
     title.evaluate((h) => {
       let box = h.parentElement!
       while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement!
       const top = Math.round(h.getBoundingClientRect().top)
       const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 2
-      return { seen: top >= 0 && (top < 120 || end), scrolled: Math.round(box.scrollTop) }
+      return { seen: top >= 16 && (top < 120 || end), scrolled: Math.round(box.scrollTop) }
     })
   const before = await place()
   expect(before.seen).toBe(true)
