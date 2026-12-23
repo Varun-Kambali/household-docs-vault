@@ -59,7 +59,8 @@ def settings_out(settings: ReminderSettings, locked: str | None) -> ReminderSett
     )
 
 
-def reminder_out(r: Reminder, locked: str | None = None) -> ReminderOut:
+def reminder_out(r: Reminder, *, by_hand: bool, locked: str | None = None) -> ReminderOut:
+    """`by_hand` offers the link that adds one reminder to a calendar."""
     return ReminderOut(
         key=r.key,
         rule=r.rule,
@@ -69,7 +70,7 @@ def reminder_out(r: Reminder, locked: str | None = None) -> ReminderOut:
         due=r.due,
         fire=r.fire,
         part=r.part,
-        calendar_link=calendar_link(r),
+        calendar_link=calendar_link(r) if by_hand else None,
         custom=r.custom,
         locked=locked,
     )
@@ -81,6 +82,10 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
 
     def today() -> date:
         return local_today(state.worker.clock)
+
+    def by_hand() -> bool:
+        """Not with the Google calendar connected: it holds every reminder already."""
+        return not state.gcal.connected()
 
     def known(key: str) -> None:
         """A key is known when the list shows it now, it has a state, or it is a custom one."""
@@ -101,8 +106,11 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
             settings = ReminderSettings(settings.leads, days)
         now = today()
         found, handled = scan(store, now, settings)
+        link = by_hand()
         return ComingUpOut(
-            reminders=[reminder_out(r, owners.paper(r.document_id)) for r in found],
+            reminders=[
+                reminder_out(r, by_hand=link, locked=owners.paper(r.document_id)) for r in found
+            ],
             count_due_now=sum(r.fire <= now for r in found),
             handled_documents=sorted(handled),
         )
@@ -164,7 +172,8 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
                 None,
                 True,
                 True,
-            )
+            ),
+            by_hand=by_hand(),
         )
         return RemindMeOut(**made.model_dump(), id=new_id, created=created)
 

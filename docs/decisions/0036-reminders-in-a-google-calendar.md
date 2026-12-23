@@ -14,6 +14,7 @@ My phone is a Galaxy S24, and on Android nothing I had built rings on the right 
 - **Health stays vague.** A check-up says "Health check-up due", the date and the link: no person, hospital, kind of paper or note.
 - **A secret guards the script's address.** Apps Script can only be called from the Mac without a Google sign-in if its address is open to anyone, so every request carries a 256-bit secret. The script keeps its hash. The Mac keeps the address and the secret in a file only my user can read, and writes neither to a log. It sends only to `script.google.com` and follows one redirect, to the host where Apps Script leaves its replies.
 - **Done stays in Arca.** Marking a reminder done or snoozed there removes its events at the next send. The iPhone keeps the private feed.
+- **No button to add one by hand (2026-12-23).** While the calendar is connected, Coming up does not offer "Add to calendar": the event is there already, and a tap would make a second copy that stays after the paper is renewed. The button is also gone while a send fails, because the Mac tries again by itself. It comes back when I disconnect.
 
 ## Evidence
 - Galaxy S24, 2026-12-22: the script ran in my account with that one permission and made the calendar. A test event with an alert at its own time notified at that minute, with sound.
@@ -32,5 +33,6 @@ My phone is a Galaxy S24, and on Android nothing I had built rings on the right 
 - Taking numbers out of the typed note works on shapes. Something private written in words, such as a password, would still go, so it does not belong in that note.
 - With the Mac off, the events already sent still notify, but nothing new arrives. The alert on the due day itself is sent only after the last early alert has passed, so it needs the Mac to have been on in between.
 - Ticking something off in the calendar does nothing in Arca, and an event deleted on the phone comes back the next night.
+- The calendar is in my Google account, so someone else at home can no longer add a single reminder to theirs with a tap. An iPhone has the private feed for that.
 - Someone with both the address and the secret could rewrite this one calendar. Running `newSecret` in the script shuts them out.
 - If the phone also follows the private feed, each reminder shows twice.

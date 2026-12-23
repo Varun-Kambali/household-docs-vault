@@ -203,6 +203,10 @@ class GcalSync:
     def status(self) -> GcalStatus:
         return status(self._store, load(self._path))
 
+    def connected(self) -> bool:
+        """True from connecting to disconnecting, also while a send fails: it is tried again."""
+        return load(self._path) is not None
+
     def tick(self) -> None:
         now = self._clock()
         if self._looked_at is not None and timedelta(0) <= now - self._looked_at < LOOK_EVERY:

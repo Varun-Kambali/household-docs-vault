@@ -164,6 +164,13 @@
       minmax(var(--action-slot-calendar), max-content);
     justify-items: start;
   }
+
+  /* No row has a calendar link while the Google calendar is connected: no slot is kept for one. */
+  .coming-page:not(:has(.reminder-actions > a)) .reminder-actions {
+    grid-template-columns:
+      minmax(var(--action-slot-done), max-content)
+      minmax(var(--action-slot-snooze), max-content);
+  }
 }
 
 /* The phone's one button for the row, and what is in the sheet it opens. */

@@ -3,6 +3,7 @@ from datetime import date
 
 import pytest
 
+from household_vault.gcal.config import GcalConfig, remove, save
 from tests.conftest import add_doc
 
 TODAY = date(2026, 11, 20)  # the clock fixture
@@ -53,6 +54,25 @@ def test_coming_up_lists_what_fires_within_the_horizon_in_order(client):
 def test_a_reminder_without_a_calendar_entry_has_no_link(client):
     premium = [r for r in coming(client)["reminders"] if r["rule"] == "premium_due"]
     assert all(r["calendar_link"] is None for r in premium)
+
+
+def test_a_connected_google_calendar_leaves_nothing_to_add_by_hand(client, search_state):
+    """Every reminder is in that calendar already, so a link would only make a second copy."""
+    path = search_state.settings.gcal_path
+    url = "https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTEST_-0123/exec"
+    save(path, GcalConfig(url, "ab" * 32))
+
+    listed = coming(client)["reminders"]
+    assert listed and all(r["calendar_link"] is None for r in listed)
+    made = client.post("/v1/reminders", json={"document_id": HEALTH, "due": "2026-12-01"}).json()
+    assert made["calendar_link"] is None
+
+    # A send that failed is tried again, so the link does not come and go with the connection.
+    search_state.store.set_setting("gcal_fails", "4")
+    assert all(r["calendar_link"] is None for r in coming(client)["reminders"])
+
+    assert remove(path)
+    assert renewals(coming(client))[0]["calendar_link"] is not None
 
 
 def test_done_is_keyed_to_the_due_date(client, store):
