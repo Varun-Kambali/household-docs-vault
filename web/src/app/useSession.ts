@@ -15,7 +15,7 @@ import {
   onSignInNeeded,
   releaseHeldRequests,
 } from '../api/client.ts'
-import type { DeviceOut, SessionStatusOut } from '../api/types.ts'
+import type { DeviceOut, SessionOut, SessionStatusOut } from '../api/types.ts'
 
 export type SessionKind = 'mac' | 'tailnet' | 'unknown'
 
@@ -122,6 +122,23 @@ export function recheckSession(): void {
   ask()
 }
 
+// Whose phone this is can change while the app is in the background: said on the Mac, or that
+// person taken out of the household. Read when the app wakes; only a change makes the screens read
+// again. The Mac being away is no news here, the screens say so themselves.
+export async function refreshSession(): Promise<void> {
+  const was = state.device
+  if (state.kind !== 'tailnet' || was === null) return
+  const now = await api<SessionStatusOut>('/v1/session').catch(() => null)
+  const device = now?.device ?? null
+  if (device === null || state.device !== was) return
+  if ((device.person ?? null) === (was.person ?? null)) return
+  set({
+    device,
+    askingWhose: unsaid(state.kind, device) && !saidNotNow(device),
+    saidRound: state.saidRound + 1,
+  })
+}
+
 const signOutChecks = new Set<() => Promise<boolean>>()
 
 // A screen that holds something the person would lose by signing out (papers waiting to be sent,
@@ -135,16 +152,15 @@ export function registerSignOutCheck(check: () => Promise<boolean>): () => void 
 }
 
 export async function signIn(password: string): Promise<void> {
-  const out = await api<{ device: DeviceOut }>('/v1/session', {
+  const out = await api<SessionOut>('/v1/session', {
     method: 'POST',
     body: JSON.stringify({ password }),
   })
   releaseHeldRequests()
-  const kind = out.device.platform === 'mac' ? 'mac' : 'tailnet'
   set({
-    kind,
+    kind: out.kind,
     device: out.device,
-    askingWhose: unsaid(kind, out.device),
+    askingWhose: unsaid(out.kind, out.device),
     needsSignIn: false,
     ended: false,
   })

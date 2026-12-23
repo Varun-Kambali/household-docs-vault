@@ -46,6 +46,11 @@ export function RemovePaper({
     }
   }
 
+  // Once asked, the Mac removes it whatever this sheet does, so it stays until the answer is here.
+  function close(): void {
+    if (!sending.current) setOpen(false)
+  }
+
   return (
     <>
       <button
@@ -59,12 +64,7 @@ export function RemovePaper({
       >
         Remove this paper
       </button>
-      <Sheet
-        open={open}
-        title="Remove this paper?"
-        onClose={() => setOpen(false)}
-        opener={() => trigger.current}
-      >
+      <Sheet open={open} title="Remove this paper?" onClose={close} opener={() => trigger.current}>
         <div className="remove-paper">
           <p>
             The file goes to Drive&apos;s trash, where it stays for 30 days. Arca forgets the
@@ -88,9 +88,15 @@ export function RemovePaper({
               aria-disabled={busy || undefined}
               onClick={() => void remove()}
             >
-              Yes, remove it
+              {busy ? 'Removing' : 'Yes, remove it'}
             </button>
-            <button type="button" className="button" data-autofocus onClick={() => setOpen(false)}>
+            <button
+              type="button"
+              className="button"
+              data-autofocus
+              aria-disabled={busy || undefined}
+              onClick={close}
+            >
               Keep it
             </button>
           </div>

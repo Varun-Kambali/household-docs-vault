@@ -77,6 +77,10 @@ function cancelButtonLabel(link: Pick<CalendarLinkOut, 'kind' | 'created_at'>): 
     : `Cancel link: calendar, made ${when}`
 }
 
+// The Mac itself, which needs no session: it is never signed out and is nobody's phone. A laptop
+// that signed in over the tailnet has an id of its own.
+const THE_MAC = 'mac'
+
 type Phase = { name: 'loading' } | { name: 'error'; text: string } | { name: 'ready' }
 type CreatedLink = { deviceId: string; url: string; link: CalendarLinkOut }
 type CancelTarget = {
@@ -88,7 +92,9 @@ type CancelTarget = {
 
 export function Devices() {
   const { signOut, kind: sessionKind } = useSession()
-  const { people } = usePeopleList()
+  const { people, error: peopleError } = usePeopleList()
+  // The rows wait for the names: a line that came later would move the buttons under a finger.
+  const named = people !== null || peopleError !== null
   // The device whose person is being said. A phone says it for itself, the Mac for any phone.
   const [saying, setSaying] = useState<DeviceOut | null>(null)
   const [phase, setPhase] = useState<Phase>({ name: 'loading' })
@@ -188,7 +194,7 @@ export function Devices() {
   const nameOf = (id: string | null | undefined): string | null =>
     people?.find((p) => p.id === id)?.name ?? null
   const maySay = (device: DeviceOut): boolean =>
-    device.platform !== 'mac' &&
+    device.id !== THE_MAC &&
     (device.this_device || sessionKind === 'mac') &&
     people !== null &&
     people.length > 0
@@ -340,7 +346,15 @@ export function Devices() {
       </output>
       <GoogleCalendarLine />
       <Region
-        state={phase.name === 'ready' ? (devices.length === 0 ? 'empty' : 'full') : phase.name}
+        state={
+          phase.name !== 'ready'
+            ? phase.name
+            : !named
+              ? 'loading'
+              : devices.length === 0
+                ? 'empty'
+                : 'full'
+        }
         empty="No phone is signed in."
         what="devices"
         error={phase.name === 'error' ? phase.text : undefined}
@@ -383,7 +397,7 @@ export function Devices() {
                           </span>
                         )}
                       </div>
-                      {device.platform !== 'mac' && people !== null && people.length > 0 && (
+                      {device.id !== THE_MAC && people !== null && people.length > 0 && (
                         <div className="device-whose">
                           {nameOf(device.person) === null
                             ? 'Has not said whose it is'
@@ -598,7 +612,7 @@ export function Devices() {
                       >
                         Rename
                       </button>
-                      {device.platform !== 'mac' && (
+                      {device.id !== THE_MAC && (
                         <button
                           type="button"
                           className="button button-danger"

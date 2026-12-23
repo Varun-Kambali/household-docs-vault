@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { ActivityOut, ReminderOut } from '../api/types.ts'
+import { LeadSettings } from '../coming/LeadSettings.tsx'
 import { ReminderRow } from '../coming/ReminderRow.tsx'
 import { ReminderSheet } from '../coming/ReminderSheet.tsx'
 import { buildBoard } from '../home/board.ts'
@@ -13,7 +14,9 @@ import { Ticket } from '../home/Ticket.tsx'
 import { Activity } from '../inbox/Activity.tsx'
 import { FilingNotice } from '../inbox/FilingNotice.tsx'
 import { NeedsALook } from '../inbox/NeedsALook.tsx'
-import { byWords, stepStatus } from '../inbox/steps.ts'
+import { byWords, stepLabel, stepStatus } from '../inbox/steps.ts'
+import { ChecklistDialog } from '../people/ChecklistDialog.tsx'
+import { ListResults } from '../search/ListResults.tsx'
 import {
   LINES,
   PEOPLE,
@@ -22,10 +25,14 @@ import {
   activityEntry,
   document,
   reminder,
+  reminderSettings,
+  row,
   stubApi,
   waitingItem,
   type Call,
+  type Reply,
 } from '../test/api.ts'
+import { RemovePaper } from '../viewer/RemovePaper.tsx'
 import { App } from './App.tsx'
 
 const WHY = "This is Kavita Rao's paper. Only Kavita Rao or the Mac can change it."
@@ -78,6 +85,136 @@ describe('the paper’s own page', () => {
       '/inbox',
     )
     expect(calls.filter((c) => c.path.endsWith('/remove'))).toHaveLength(1)
+  })
+})
+
+describe('the sheet that removes it', () => {
+  test('stays while the Mac is asked, so nobody thinks they stopped it', async () => {
+    let refuse!: (reply: Reply) => void
+    const reply = new Promise<Reply>((done) => {
+      refuse = done
+    })
+    stubApi(() => reply)
+    render(<RemovePaper id="doc-a" card={false} onRemoved={nothing} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Remove this paper' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, remove it' }))
+    const keep = screen.getByRole('button', { name: 'Keep it' })
+    expect(keep).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(keep)
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    refuse({ status: 409, body: { detail: 'It is being filed. Try again in a minute.' } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('It is being filed.')
+    await userEvent.click(keep)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+})
+
+describe('lists and settings', () => {
+  const LIST = "This is Kavita Rao's list. Only Kavita Rao or the Mac can change it."
+
+  test('Remind me is offered on their own papers only', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-29T10:00:00+05:30') })
+    try {
+      stubApi(() => undefined)
+      const rows = [
+        row({ document_id: 'mine', date: '2026-12-20' }),
+        row({ document_id: 'hers', date: '2026-12-21', locked: WHY }),
+      ]
+      render(<ListResults rows={rows} role={null} people={new Map()} />)
+      expect(screen.getAllByRole('link')).toHaveLength(2)
+      expect(buttons()).toEqual(['Remind me'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('someone else’s list of papers to have can be read, not saved', async () => {
+    stubApi((call) =>
+      call.path === '/v1/settings/checklist'
+        ? { body: { checklist: { p2: ['pan'] } } }
+        : { body: { window_days: 60 } },
+    )
+    render(
+      <ChecklistDialog
+        open
+        personId="p2"
+        personName="Kavita Rao"
+        locked={LIST}
+        onClose={nothing}
+        onSaved={nothing}
+      />,
+    )
+    const pan = await screen.findByRole('checkbox', { name: 'PAN card' })
+    expect(pan).toBeChecked()
+    expect(pan).toBeDisabled()
+    expect(screen.getByText(LIST)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  })
+
+  test('a missing paper on their list is not theirs to call not needed', () => {
+    const summary = {
+      person_id: 'p2',
+      name: 'Kavita Rao',
+      attention: [
+        {
+          document_id: null,
+          doc_type: 'pan',
+          type_label: 'PAN card',
+          area: 'identity',
+          status: 'missing' as const,
+          key_details: [],
+          due: null,
+          paper: '',
+          login: '',
+          rel_path: null,
+          reason: null,
+          date_missing: false,
+        },
+      ],
+      groups: [],
+      window_days: 60,
+      generated: '2026-11-29',
+      pdf_path: '',
+      pdf_exists: false,
+      locked: LIST,
+    }
+    const board = buildBoard({
+      needs: [],
+      coming: { reminders: [], count_due_now: 0, handled_documents: [] },
+      summaries: new Map([['p2', summary]]),
+      today: '2026-11-29',
+    })
+    render(
+      <ul>
+        <Ticket
+          ticket={board.missing[0]!}
+          owners={[]}
+          dim={false}
+          line={undefined}
+          busy={false}
+          problem={undefined}
+          flung={undefined}
+          onAct={nothing}
+          onLanded={nothing}
+          onUndo={nothing}
+        />
+      </ul>,
+    )
+    window.document.querySelector('details')!.open = true
+    expect(screen.getByText(LIST)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Add it/ })).toBeInTheDocument()
+    expect(buttons()).toEqual([])
+  })
+
+  test('a phone that has not said may read the reminder times, not save them', async () => {
+    stubApi(() => ({ body: reminderSettings({ locked: 'Say whose phone this is first.' }) }))
+    render(<LeadSettings open onClose={nothing} onSaved={nothing} />)
+    expect(await screen.findByLabelText('Show reminders for the next')).toBeDisabled()
+    expect(screen.getByText('Say whose phone this is first.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled()
   })
 })
 
@@ -147,12 +284,12 @@ describe('Activity says who', () => {
         }
       })
       render(<Activity version={0} onChanged={nothing} onShow={nothing} />)
-      const row = (await screen.findByText(/^Removed the motor policy/)).closest('li')!
-      expect(within(row).getByText('Removed')).toBeInTheDocument()
-      expect(within(row).getByText('By Ravi Kumar Rao, Android phone')).toBeInTheDocument()
-      await userEvent.click(within(row).getByRole('button', { name: '2 earlier steps' }))
-      expect(within(row).getByText('By the Mac')).toBeInTheDocument()
-      expect(within(row).getAllByText(/^By /)).toHaveLength(2) // Arca's own reading has no name
+      const entry = (await screen.findByText(/^Removed the motor policy/)).closest('li')!
+      expect(within(entry).getByText('Removed')).toBeInTheDocument()
+      expect(within(entry).getByText('By Ravi Kumar Rao, Android phone')).toBeInTheDocument()
+      await userEvent.click(within(entry).getByRole('button', { name: '2 earlier steps' }))
+      expect(within(entry).getByText('By the Mac')).toBeInTheDocument()
+      expect(within(entry).getAllByText(/^By /)).toHaveLength(2) // Arca's own reading has no name
     } finally {
       vi.useRealTimers()
     }
@@ -164,6 +301,8 @@ describe('Activity says who', () => {
     expect(stepStatus('discarded', false, 'removed').label).toBe('Removed')
     expect(stepStatus('discarded', false, 'ok').label).toBe('Discarded')
     expect(stepStatus('phone').label).toBe('Phone')
+    expect([stepLabel('added'), stepStatus('added').label]).toEqual(['Added', 'Added'])
+    expect(stepStatus('household').label).toBe('Household')
   })
 })
 

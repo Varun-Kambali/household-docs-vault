@@ -20,6 +20,8 @@ const STEPS: Record<string, string> = {
   retried: 'Tried again',
   error: 'Problem',
   phone: 'Phone',
+  added: 'Added',
+  household: 'Household',
 }
 
 export function stepLabel(step: string): string {
@@ -51,6 +53,8 @@ const STEP_STATUS: Record<string, StepStatus> = {
   gone: { label: 'Gone', tone: 'missing', icon: 'circle-dashed' },
   retried: { label: 'Tried again', tone: 'missing', icon: 'refresh-ccw' },
   phone: { label: 'Phone', tone: 'missing', icon: 'circle-check' },
+  added: { label: 'Added', tone: 'missing', icon: 'circle-dashed' },
+  household: { label: 'Household', tone: 'missing', icon: 'circle-check' },
 }
 
 // A filing that was taken back on a later day: its row is history, not where the paper is now.

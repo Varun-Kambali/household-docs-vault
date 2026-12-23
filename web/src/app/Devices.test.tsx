@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { formatClock, formatWhen } from '../inbox/steps.ts'
 import type { DeviceOut } from '../api/types.ts'
-import { stubApi, type Call } from '../test/api.ts'
+import { stubApi, type Call, type Reply } from '../test/api.ts'
 import { Devices } from './Devices.tsx'
 import { announceMacBack } from './reach.ts'
 import { resetSession } from './useSession.ts'
@@ -77,6 +77,29 @@ describe('whose phone each one is', () => {
   }
   const offers = () =>
     screen.queryAllByRole('button', { name: /^Change whose it is/ }).map((b) => b.ariaLabel)
+
+  test('the list waits for the names, so no button moves under a finger', async () => {
+    let give!: (reply: Reply) => void
+    const names = new Promise<Reply>((done) => {
+      give = done
+    })
+    stubApi((call: Call) => {
+      if (call.path === '/v1/session')
+        return { body: { kind: 'tailnet', device: { ...THIS, person: 'p1' } } }
+      if (call.path === '/v1/people') return names
+      if (call.path === '/v1/devices') return { body: [{ ...THIS, person: 'p1' }, OTHER] }
+      if (call.path === '/v1/calendar-links/earlier') return { body: [] }
+      return undefined
+    })
+    render(<Devices />)
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 20))
+    })
+    expect(screen.queryByRole('button', { name: 'Sign out iPhone' })).toBeNull()
+    await act(async () => give({ body: HOUSE }))
+    expect(await screen.findByRole('button', { name: 'Sign out iPhone' })).toBeVisible()
+    expect(screen.getByText("Ravi Kumar Rao's phone")).toBeVisible()
+  })
 
   test('a phone shows whose each one is, and changes only its own', async () => {
     house('tailnet')
@@ -169,6 +192,12 @@ describe('the signed-in devices list', () => {
     expect(within(rows[0]!).getByText('This Mac')).toBeVisible()
     expect(within(rows[0]!).queryByRole('button', { name: /Sign out/ })).toBeNull()
     expect(within(rows[1]!).getByRole('button', { name: 'Sign out iPhone' })).toBeVisible()
+  })
+
+  test('a laptop that signed in over the tailnet can be signed out', async () => {
+    serve('mac', [{ ...OTHER, name: 'Mac', platform: 'mac' }])
+    render(<Devices />)
+    expect(await screen.findByRole('button', { name: 'Sign out Mac' })).toBeVisible()
   })
 
   test('with no phone signed in the list says so', async () => {

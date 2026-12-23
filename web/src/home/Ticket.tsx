@@ -326,13 +326,15 @@ export function Ticket({
                           label="Add it"
                           name={`Add it: ${ticket.title}`}
                         />
-                        <Do
-                          primary={false}
-                          label="Not needed"
-                          name={`Not needed: ${ticket.title}`}
-                          busy={busy}
-                          onClick={() => act('unneeded')}
-                        />
+                        {ticket.notYours === undefined && (
+                          <Do
+                            primary={false}
+                            label="Not needed"
+                            name={`Not needed: ${ticket.title}`}
+                            busy={busy}
+                            onClick={() => act('unneeded')}
+                          />
+                        )}
                       </>
                     )}
                   </div>

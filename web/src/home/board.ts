@@ -153,6 +153,7 @@ export function buildBoard(input: {
           reminderKey: null,
           checklist: { personId, docType: row.doc_type },
           detail: where,
+          notYours: summary.locked ?? undefined,
         })
       } else if (row.status === 'expired' && row.document_id !== null) {
         if (reminded.has(row.document_id) || handled.has(row.document_id)) continue

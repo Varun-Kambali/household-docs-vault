@@ -61,7 +61,7 @@ export function ListResults({
       </p>
       <ul className="list-rows" aria-label="Documents">
         {ordered.map((row) => {
-          const remindable = canRemind(row.date, today) || states.get(row.document_id)?.set != null
+          const remindable = canRemind(row, today) || states.get(row.document_id)?.set != null
           const owners = row.people.map((id) => people.get(id)).filter((mark) => mark !== undefined)
           return (
             <li

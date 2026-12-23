@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { Locked } from '../common/Locked.tsx'
 import { WhosePhone } from './WhosePhone.tsx'
-import { ask, resetSession, useSession } from './useSession.ts'
+import { ask, refreshSession, resetSession, useSession } from './useSession.ts'
 
 const PEOPLE = [
   { id: 'p1', name: 'Ravi Kumar Rao', aliases: [], papers: 2, moving: 0 },
@@ -126,6 +126,28 @@ describe('Whose phone is this?', () => {
     act(() => resetSession())
     act(() => ask())
     expect(await sheet()).toBeTruthy()
+  })
+
+  test('an answer is not kept as Not now: once the person is gone it asks again', async () => {
+    await open()
+    await userEvent.click(within(await sheet()).getByRole('button', { name: 'Kavita Rao' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    person = null // taken out of the household on the Mac
+    await act(() => refreshSession())
+    expect(await sheet()).toBeTruthy()
+    expect(screen.getByLabelText('round').textContent).toBe('2')
+  })
+
+  test('waking reads whose phone it is again, and only a change is news', async () => {
+    person = 'p1'
+    await open()
+    await waitFor(() => expect(screen.queryByText(/first say whose/)).toBeNull())
+    await act(() => refreshSession())
+    expect(screen.getByLabelText('round').textContent).toBe('0')
+    person = 'p2' // the Mac said so meanwhile
+    await act(() => refreshSession())
+    expect(screen.getByLabelText('round').textContent).toBe('1')
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   test('a refusal stays in the sheet, in the words of the Mac', async () => {

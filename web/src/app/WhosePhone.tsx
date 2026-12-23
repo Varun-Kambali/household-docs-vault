@@ -94,8 +94,8 @@ function Choices({
         method: 'PUT',
         body: JSON.stringify({ person }),
       })
+      onSaid(said) // first, so closing is not taken for a "Not now"
       onClose()
-      onSaid(said)
     } catch (reason) {
       setProblem((reason as Error).message)
       setSaying(null)
@@ -124,7 +124,7 @@ function Choices({
                 onClick={() => void say(person.id)}
               >
                 <span aria-hidden="true">
-                  {mark !== undefined && <Face person={mark} size="list" />}
+                  {mark !== undefined && <Face person={mark} size="header" />}
                 </span>
                 <span className="whose-name">{person.name}</span>
               </button>

@@ -42,7 +42,7 @@ import { ReachContext, useReach } from './reach.ts'
 import { ServeWarning } from './ServeWarning.tsx'
 import { SignIn } from './SignIn.tsx'
 import { UpdateReady } from './UpdateReady.tsx'
-import { recheckSession, useSession } from './useSession.ts'
+import { recheckSession, refreshSession, useSession } from './useSession.ts'
 import { WhosePhone } from './WhosePhone.tsx'
 
 function isTyping(target: EventTarget | null): boolean {
@@ -139,7 +139,9 @@ function Shell({
   }, [onTheMac])
   useEffect(() => {
     function onVisibility(): void {
-      if (document.visibilityState === 'visible') sendAndRefresh()
+      if (document.visibilityState !== 'visible') return
+      sendAndRefresh()
+      void refreshSession()
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
@@ -149,6 +151,7 @@ function Shell({
     () =>
       onGood(() => {
         recheckSession()
+        void refreshSession()
         sendAndRefresh()
         homeChanged()
       }),

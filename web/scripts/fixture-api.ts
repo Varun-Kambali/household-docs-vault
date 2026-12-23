@@ -726,13 +726,14 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     send(response, status, TYPES['.json']!, JSON.stringify(value), more)
 
   // Why this phone may not change a paper, in the Mac's own words (access/who.py, api/who_may.py).
-  function lockedFor(owner: unknown): string | null {
+  function lockedFor(owner: unknown, what = 'paper'): string | null {
     const mine = phones[0]?.person ?? null
-    if (session !== 'tailnet' || owner === 'home' || (mine !== null && owner === mine)) return null
+    if (session !== 'tailnet') return null
     if (mine === null)
       return 'Say whose phone this is first, under Signed-in devices. Nothing was changed.'
+    if (owner === 'home' || owner === mine) return null
     const name = { p1: 'Ravi Kumar Rao', p2: 'Kavita Rao', p3: 'Kiran Rao' }[String(owner)]
-    return `This is ${name ?? 'Suresh Rao'}'s paper. Only ${name ?? 'Suresh Rao'} or the Mac can change it.`
+    return `This is ${name ?? 'Suresh Rao'}'s ${what}. Only ${name ?? 'Suresh Rao'} or the Mac can change it.`
   }
 
   // What the sign-in gate and the device routes say. True when it answered; false leaves the path
@@ -768,7 +769,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         json(response, 403, { detail: 'That is not the household password.' })
       else {
         session = 'tailnet'
-        json(response, 200, { device: phones[0] })
+        json(response, 200, { kind: 'tailnet', device: phones[0] })
       }
       return true
     }
@@ -1132,7 +1133,8 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     if (pathname === '/v1/settings/reminders') {
       if (scenario === 'comingdown') return send(response, 500, TYPES['.json']!, refusal)
       if (request.method === 'PUT') await readBody(request)
-      return send(response, 200, TYPES['.json']!, await recorded('reminder-settings.json'))
+      const settings = JSON.parse(await recorded('reminder-settings.json')) as object
+      return json(response, 200, { ...settings, locked: lockedFor('home') })
     }
     const person = /^\/v1\/people\/([\w-]+)\/what-we-have(\/reveal)?$/.exec(pathname)
     if (person !== null) {
@@ -1158,7 +1160,10 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
           TYPES['.json']!,
           JSON.stringify({ detail: 'That person is not in the household.' }),
         )
-      return send(response, 200, TYPES['.json']!, found)
+      return json(response, 200, {
+        ...(JSON.parse(found) as object),
+        locked: lockedFor(who, 'list'),
+      })
     }
     if (pathname === '/v1/settings/checklist' || pathname === '/v1/settings/summary') {
       const body = request.method === 'PUT' ? JSON.stringify(await readBody(request)) : null
@@ -1518,9 +1523,12 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
             : 'search-list.json'
       let recordedList = await recorded(file)
       if (plain) recordedList = await narrowed(recordedList, q)
-      if (scenario !== 'remind') return send(response, 200, TYPES['.json']!, recordedList)
+      const out = JSON.parse(recordedList) as {
+        rows: { date: string | null; owner: string; locked?: string | null }[]
+      }
+      for (const r of out.rows) r.locked = lockedFor(r.owner)
+      if (scenario !== 'remind') return json(response, 200, out)
       // Remind me needs a date to come, and a recorded date is past, so the rows are redated.
-      const out = JSON.parse(recordedList) as { rows: { date: string | null }[] }
       out.rows.forEach((r, i) => {
         r.date = new Date(Date.now() + (30 + 15 * i) * DAY_MS).toISOString().slice(0, 10)
       })

@@ -43,12 +43,24 @@ describe('useSession', () => {
     expect(result.current.needsSignIn).toBe(false)
   })
 
+  test('a laptop that signs in over the tailnet is a device like any other, and is asked', async () => {
+    const laptop = { ...PHONE, id: 'd-laptop', name: 'Mac', platform: 'mac' as const, person: null }
+    stubApi((call) =>
+      call.method === 'POST' ? { body: { kind: 'tailnet', device: laptop } } : SIGN_IN,
+    )
+    const { result } = renderHook(() => useSession())
+    await waitFor(() => expect(result.current.needsSignIn).toBe(true))
+    await act(() => result.current.signIn(PASSWORD))
+    expect(result.current.kind).toBe('tailnet')
+    expect(result.current.askingWhose).toBe(true)
+  })
+
   test('any 401 SIGN_IN from the client flips the shell to sign-in, and success restores the screen the person was on', async () => {
     let signedIn = false
     const { calls } = stubApi((call) => {
       if (call.method === 'POST' && call.path === '/v1/session') {
         signedIn = true
-        return { body: { device: PHONE } }
+        return { body: { kind: 'tailnet', device: PHONE } }
       }
       if (!signedIn) return SIGN_IN
       return call.path === '/v1/session' ? { body: { kind: 'tailnet', device: PHONE } } : undefined

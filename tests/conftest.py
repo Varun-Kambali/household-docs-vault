@@ -626,6 +626,9 @@ def v1_database(tmp_path: Path, clock: AwareClock) -> Iterator[sqlite3.Connectio
     conn.execute("insert into people (id, name) values ('home', 'Home')")
     old = Store(conn, clock)
     old.set_household(HOUSEHOLD)
+    later = ("sent_person", "sent_device")  # today's Store reads them, so they are there while
+    for column in later:  # the invoice is added, and gone again after
+        conn.execute(f"alter table items add column {column} text")
     add_doc(
         old,
         "d1",
@@ -633,6 +636,8 @@ def v1_database(tmp_path: Path, clock: AwareClock) -> Iterator[sqlite3.Connectio
         {"seller": "Croma", "invoice_date": "2026-05-01", "amount": 45999.0},
         ["Croma Electronics", "Tax invoice"],
     )
+    for column in later:
+        conn.execute(f"alter table items drop column {column}")
     yield conn
     conn.close()
 

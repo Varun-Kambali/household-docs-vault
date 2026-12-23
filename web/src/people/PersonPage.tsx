@@ -364,6 +364,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
           personId={id}
           personName={name}
           onFile={onFile}
+          locked={summary?.locked}
           onClose={() => setChecklist(false)}
           onSaved={() => {
             reload()

@@ -1944,6 +1944,8 @@ export interface components {
       leads: {
         [key: string]: components['schemas']['LeadIn'][]
       }
+      /** Locked */
+      locked?: string | null
     }
     /** RemoveIn */
     RemoveIn: {
@@ -2028,6 +2030,8 @@ export interface components {
       }
       /** Lines */
       lines: components['schemas']['LineRefOut'][]
+      /** Locked */
+      locked?: string | null
       /** Owner */
       owner: string
       /** People */
@@ -2112,6 +2116,11 @@ export interface components {
     /** SessionOut */
     SessionOut: {
       device: components['schemas']['DeviceOut']
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'mac' | 'tailnet'
     }
     /** SessionStatusOut */
     SessionStatusOut: {
@@ -2155,6 +2164,8 @@ export interface components {
       generated: string
       /** Groups */
       groups: components['schemas']['SummaryGroupOut'][]
+      /** Locked */
+      locked?: string | null
       /** Name */
       name: string
       /** Pdf Exists */

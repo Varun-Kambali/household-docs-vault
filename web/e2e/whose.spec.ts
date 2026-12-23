@@ -117,6 +117,29 @@ test('their own paper: Keep it changes nothing, Yes removes it, and Back is not 
   await expect(page.locator('.home .tk').first()).toBeVisible()
 })
 
+test('while the Mac is asked, the sheet stays, whatever is tapped', async ({ page }) => {
+  const at = await phone(page, 'p2')
+  let answer!: () => void
+  const held = new Promise<void>((done) => {
+    answer = done
+  })
+  await page.route('**/v1/documents/doc-photo/remove', async (route) => {
+    await held
+    at.removed += 1
+    await route.fulfill({ json: { id: 7, state: 'discarded' } })
+  })
+  await page.goto('/doc/doc-photo')
+  await button(page, 'Remove this paper').tap()
+  const ask = page.getByRole('dialog', { name: 'Remove this paper?' })
+  await ask.getByRole('button', { name: 'Yes, remove it' }).tap()
+  await expect(ask.getByRole('button', { name: 'Removing' })).toBeVisible()
+  await ask.getByRole('button', { name: 'Keep it' }).tap()
+  await page.touchscreen.tap(20, 20) // the page behind it
+  await expect(ask).toBeVisible()
+  answer()
+  await expect(page.getByRole('heading', { level: 1, name: 'Paper removed' })).toBeFocused()
+})
+
 test('a refusal is said in the sheet, and the paper is still there', async ({ page }) => {
   const at = await phone(page, 'p2')
   at.refuse = 'The file was changed in Drive after it was filed, so nothing was removed.'
@@ -144,6 +167,10 @@ test('at 200% text every choice is a full target inside the screen', async ({ pa
     document.documentElement.style.fontSize = '200%'
   })
   await expect(question(page)).toBeVisible()
+  const small = await question(page)
+    .locator('.av')
+    .evaluateAll((faces) => faces.filter((f) => parseFloat(getComputedStyle(f).fontSize) < 12))
+  expect(small).toEqual([])
   const width = page.viewportSize()!.width
   for (const control of await question(page).getByRole('button').all()) {
     const box = (await control.boundingBox())!
