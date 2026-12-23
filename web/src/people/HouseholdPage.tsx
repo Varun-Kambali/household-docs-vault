@@ -83,7 +83,8 @@ export function HouseholdPage({ onChanged }: { onChanged: () => void }) {
       <h1 tabIndex={-1}>Household</h1>
       <p className="household-lead">
         Arca files each paper in a folder with the name of the person it belongs to. Papers that
-        belong to everyone go to Home.
+        belong to everyone go to Home. The menu counts every paper that names someone, so its number
+        can be higher than the one here.
       </p>
       <output className="household-said" aria-live="polite">
         {note}

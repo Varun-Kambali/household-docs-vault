@@ -211,7 +211,10 @@ describe('the board', () => {
     expect(question!.querySelectorAll('.pp.maybe')).toHaveLength(2)
     expect(locked!.querySelectorAll('.pp')).toHaveLength(0)
     await user.click(locked!.querySelector('summary')!)
-    expect(within(locked!).getByRole('link', { name: 'Unlock' })).toHaveAttribute('href', '/inbox')
+    expect(within(locked!).getByRole('link', { name: 'Unlock' })).toHaveAttribute(
+      'href',
+      `/inbox?item=${lockedItem().id}`,
+    )
     expect(container.querySelectorAll('.pd:not(.maybe)').length).toBeGreaterThan(0)
   })
 })
@@ -444,7 +447,11 @@ describe('links', () => {
     expect(within(missing).getByRole('button', { name: 'Not needed: PAN card' })).toBeVisible()
     const answer = await column('Needs your answer')
     await openAll(answer)
-    expect(within(answer).getAllByRole('link', { name: /Answer|Unlock/ })).toHaveLength(2)
+    const answers = within(answer).getAllByRole('link', { name: /Answer|Unlock/ })
+    // blind-2: each opens its own question, not the first one waiting.
+    expect(answers.map((a) => a.getAttribute('href'))).toEqual(
+      SIX.needs!.map((n) => `/inbox?item=${n.id}`),
+    )
     expect(within(answer).queryByRole('button')).not.toBeInTheDocument()
   })
 

@@ -668,6 +668,34 @@ describe('opening a chosen paper on a wide screen', () => {
   })
 })
 
+describe('a filter on a slow connection', () => {
+  const NARROWED = (call: Call): boolean =>
+    call.path === '/v1/search/list' && (call.body as { query: QueryIn }).query.people.length > 0
+
+  test('says that the list is on its way, in place of a count that is no longer true', async () => {
+    const user = userEvent.setup()
+    show('/area/insurance', { extra: (call) => (NARROWED(call) ? 'hang' : undefined) })
+    expect(await screen.findByText('3 papers · 3 people')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ravi' }))
+    expect(await screen.findByText('Updating the list')).toBeInTheDocument()
+    expect(screen.queryByText('3 papers · 3 people')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'List' })).toHaveAttribute('aria-busy', 'true')
+  })
+
+  test('says nothing when the answer is quick, so the page does not blink', async () => {
+    const user = userEvent.setup()
+    show()
+    await screen.findByText('3 papers · 3 people')
+    const said: string[] = []
+    const watch = new MutationObserver(() => said.push(document.body.textContent ?? ''))
+    watch.observe(document.body, { childList: true, characterData: true, subtree: true })
+    await user.click(screen.getByRole('button', { name: 'Kavita' }))
+    expect(await screen.findByText('1 paper · 1 person')).toBeInTheDocument()
+    watch.disconnect()
+    expect(said.join(' ')).not.toContain('Updating the list')
+  })
+})
+
 describe('a read that fails after a filter change', () => {
   test('shows the error and the filters, not the old rows, and nothing is busy', async () => {
     const user = userEvent.setup()

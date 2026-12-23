@@ -247,7 +247,7 @@ LIGHT_FIELDS: dict[DocType, tuple[tuple[str, FieldKind], ...]] = {
     _D.fastag: (("registration_number", "identifier"), ("tag_id", "identifier")),
     _D.vehicle_service_record: (
         ("registration_number", "identifier"),
-        ("odometer_km", "amount"),
+        ("odometer_km", "number"),
     ),
     _D.payslip: (("employer", "text"), ("net_pay", "amount")),
     _D.offer_letter: (("employer", "text"), ("designation", "text")),

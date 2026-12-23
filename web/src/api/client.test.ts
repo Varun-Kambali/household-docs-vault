@@ -115,6 +115,27 @@ describe('api', () => {
     expect(third.message).toBe('Something went wrong. Nothing was changed.')
   })
 
+  test('a stopped app is named, for a read and for a change (ctx-5)', async () => {
+    for (const status of [502, 503, 504]) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => Promise.resolve(new Response('Bad Gateway', { status }))),
+      )
+      const read = await failure(api('/v1/board'))
+      expect(read.message).toBe('Arca is not running on the Mac, so this could not be read.')
+      const write = await failure(api('/v1/items/1/undo', { method: 'POST', body: '{}' }))
+      expect(write.message).toBe('Arca is not running on the Mac. Nothing was changed.')
+    }
+  })
+
+  test('a refusal the app wrote keeps its own sentence, whatever its status', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(reply(503, { detail: 'The reader is not running.' }))),
+    )
+    expect((await failure(api('/v1/board'))).message).toBe('The reader is not running.')
+  })
+
   test('a POST that only reads fails as a read does', async () => {
     for (const path of ['/v1/search', '/v1/search/list']) {
       vi.stubGlobal(

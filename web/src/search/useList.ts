@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api, isAbort } from '../api/client.ts'
 import type { ListOut, PartChange } from '../api/types.ts'
+import { useReadAgainWhenBack } from '../app/reach.ts'
 import {
   type ListQuery,
   fromQuery,
@@ -164,10 +165,13 @@ export function useList({
     setRound((n) => n + 1)
   }, [])
 
+  const error = source !== null && failure?.key === key ? failure.text : null
+  useReadAgainWhenBack(error, retry)
+
   return {
     view,
     loading: source !== null && !unreadable && view === null && failure?.key !== key,
-    error: source !== null && failure?.key === key ? failure.text : null,
+    error,
     unreadable,
     changeError,
     updating: pending > 0,

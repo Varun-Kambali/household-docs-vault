@@ -224,6 +224,13 @@
   margin-block-start: var(--space-5);
 }
 
+/* The rows of the filter before, while a slow answer is on its way. The wait is the one the words
+ * above the list have (useLate), so a quick answer changes nothing on the way. */
+.area-page .area-list[aria-busy='true'] {
+  opacity: 0.5;
+  transition: opacity var(--dur-short) var(--ease) 300ms;
+}
+
 .area-page .area-split {
   display: block;
 }

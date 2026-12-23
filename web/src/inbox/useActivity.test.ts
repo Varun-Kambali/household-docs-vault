@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
 
 import { activityDay, activityDays, activityEntry, stubApi } from '../test/api.ts'
+import { announceMacBack } from '../app/reach.ts'
 import { useActivity } from './useActivity.ts'
 
 describe('useActivity', () => {
@@ -20,6 +21,29 @@ describe('useActivity', () => {
     rerender({ v: 1 })
     unmount()
     expect(result.current.error).toBeNull()
+  })
+
+  test('a day that could not be read is read again when the Mac is back', async () => {
+    const day = '/v1/activity?day=2026-12-09'
+    let away = true
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days')) {
+        return { body: activityDays([activityDay({ day: '2026-12-09' })], false) }
+      }
+      if (call.path !== day) return undefined
+      return away
+        ? { status: 500, body: { detail: 'This could not be read.' } }
+        : { body: [activityEntry({ id: 2, time: '2026-12-09T10:00:00+05:30' })] }
+    })
+    const { result } = renderHook(() => useActivity(0))
+    await waitFor(() =>
+      expect(result.current.dayEntries.get('2026-12-09')?.error).toMatch(/could not be read/),
+    )
+    away = false
+    act(() => announceMacBack())
+    await waitFor(() =>
+      expect(result.current.dayEntries.get('2026-12-09')?.entries).toHaveLength(1),
+    )
   })
 
   test('opens only the newest day initially and caches closed/opened days until version changes', async () => {

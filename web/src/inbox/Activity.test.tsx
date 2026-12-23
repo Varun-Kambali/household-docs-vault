@@ -442,6 +442,86 @@ describe('Activity', () => {
     expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument()
   })
 
+  test('what came of Undo is said in the row that was tapped (blind-6, blind-7)', async () => {
+    const answers = [
+      { status: 409, body: { detail: 'Unlock the secrets file first.' } },
+      { body: { id: 7, state: 'held' } },
+    ]
+    const old = activityEntry({ id: 2, item_id: 7, step: 'filed', actions: ['undo'] })
+    let actions = ['undo']
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return {
+          body: activityDays([
+            activityDay({ day: '2026-12-09' }),
+            activityDay({ day: '2026-12-08' }),
+          ]),
+        }
+      if (call.path === '/v1/activity?day=2026-12-09')
+        return { body: [activityEntry({ id: 9, item_id: 9, step: 'filed', actions: [] })] }
+      if (call.path === '/v1/activity?day=2026-12-08') return { body: [{ ...old, actions }] }
+      if (call.method === 'POST') return answers.shift()
+      return undefined
+    })
+    const user = userEvent.setup()
+    const shown = (version: number) => (
+      <Activity
+        version={version}
+        onChanged={vi.fn<() => void>()}
+        onShow={vi.fn<(id: number) => void>()}
+      />
+    )
+    const { rerender } = render(shown(0))
+    await user.click(await screen.findByRole('button', { name: /Yesterday/ }))
+    const undo = await screen.findByRole('button', { name: 'Undo' })
+    const row = undo.closest<HTMLElement>('li')!
+    await user.click(undo)
+    expect(await within(row).findByRole('alert')).toHaveTextContent(
+      'Unlock the secrets file first.',
+    )
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+
+    await user.click(within(row).getByRole('button', { name: 'Undo' }))
+    actions = []
+    rerender(shown(1))
+    expect(
+      await within(row).findByText('Undone. It is back in the Inbox: see the newest day above.'),
+    ).toBeInTheDocument()
+    expect(within(row).queryByRole('alert')).toBeNull()
+    expect(within(row).queryByRole('button', { name: 'Undo' })).toBeNull()
+  })
+
+  test('an undone paper is filed again with a button that says so, a failed one is tried again', async () => {
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return { body: activityDays([activityDay({ day: '2026-12-09' })]) }
+      if (call.path === '/v1/activity?day=2026-12-09')
+        return {
+          body: [
+            activityEntry({
+              id: 2,
+              item_id: 7,
+              step: 'undone',
+              document_id: null,
+              actions: ['retry', 'discard'],
+            }),
+            activityEntry({
+              id: 1,
+              item_id: 9,
+              step: 'error',
+              document_id: null,
+              actions: ['retry'],
+            }),
+          ],
+        }
+      return undefined
+    })
+    render(<Activity version={0} onChanged={vi.fn<() => void>()} onShow={vi.fn<() => void>()} />)
+    const again = await screen.findByRole('button', { name: 'File it again' })
+    expect(again.closest('li')).toContainElement(screen.getByRole('button', { name: 'Discard' }))
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
   test('Undo and Retry ignore a second tap while running and mark aria-disabled', async () => {
     let undoPosts = 0
     let retryPosts = 0

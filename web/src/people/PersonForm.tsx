@@ -132,13 +132,17 @@ export function RemoveForm({
   // nothing moves could not go.
   const [sent, setSent] = useState<'no' | 'asked' | 'going'>('no')
   if (sent === 'asked' && person.moving > 0) setSent('going')
+  // What left from this sheet, to say so once they have gone.
+  const [gave, setGave] = useState<{ count: number; to: string } | null>(null)
   const status = useRef<HTMLOutputElement>(null)
   const id = useId()
   const path = `/v1/people/${encodeURIComponent(person.id)}`
   const { papers, moving } = person
 
   async function move(): Promise<void> {
+    const given = { count: papers, to }
     if (!(await edit.send('POST', `${path}/move-papers`, { to, password }))) return
+    setGave(given)
     setPassword('')
     setSent('asked')
     status.current?.focus()
@@ -148,6 +152,8 @@ export function RemoveForm({
     if (await edit.send('DELETE', path, { password })) onDone(`${person.name} was removed.`)
   }
 
+  const nameOf = (who: string): string =>
+    who === HOME_ID ? 'Home' : (people.find((other) => other.id === who)?.name ?? 'someone else')
   const stage = moving > 0 ? 'moving' : papers > 0 ? 'papers' : 'empty'
   return (
     <>
@@ -160,7 +166,9 @@ export function RemoveForm({
             ? `${papersOf(papers)} could not be moved. Activity in the Inbox says why.`
             : `${papersOf(papers)} ${papers === 1 ? 'is' : 'are'} in their folder. Give ${papers === 1 ? 'it' : 'them'} to someone else first.`)}
         {stage === 'empty' &&
-          `No paper is ${person.name}'s. New papers with this name on them will be asked about.`}
+          (gave === null
+            ? `No paper is ${person.name}'s. New papers with this name on them will be asked about.`
+            : `${papersOf(gave.count)} moved to ${nameOf(gave.to)}. No paper is ${person.name}'s now. You can remove them: new papers with this name on them will be asked about.`)}
       </output>
       {stage === 'papers' && (
         <EditForm

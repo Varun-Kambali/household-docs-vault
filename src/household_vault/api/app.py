@@ -646,6 +646,7 @@ def create_app(
     @app.get("/v1/needs-a-look")
     def needs_a_look() -> list[NeedsALookOut]:
         out: list[NeedsALookOut] = []
+        asked = state.activity.asked_at()
         for item in state.store.items(["asked"]):
             question = live_question(item)
             if question is None:
@@ -660,7 +661,7 @@ def create_app(
                     file=item.rel_path,
                     reasons=[r.value for r in item.reasons],
                     question=question_out(question),
-                    since=item.updated_at,
+                    since=asked.get(item.id, item.updated_at),
                 )
             )
         return out

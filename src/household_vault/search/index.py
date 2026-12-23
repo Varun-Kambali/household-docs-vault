@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 
 from household_vault.db import Store
+from household_vault.fieldkinds import NUMERIC
 from household_vault.schemas import SCHEMAS
 from household_vault.schemas._coerce import field_kind
 from household_vault.search.vocab import FIELD_LABELS
@@ -51,7 +52,7 @@ def _value_text(kind: str, value: Any) -> str:
         return " ".join(_value_text(kind, v) for v in value if v is not None)
     if kind == "date":
         return _date_forms(value)
-    if kind in ("amount", "percent"):
+    if kind in NUMERIC:
         return _amount(value)
     return str(value)
 

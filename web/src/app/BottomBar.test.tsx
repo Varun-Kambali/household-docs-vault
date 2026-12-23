@@ -81,7 +81,7 @@ describe('the bottom bar', () => {
     const phoneCss = readFileSync(join(import.meta.dirname, '../styles/phone.css'), 'utf8')
     expect(phoneCss).toMatch(/\.bar-place\s*\{[^}]*flex-direction:\s*column/)
     expect(phoneCss).toMatch(
-      /\.bar-icon\s*\{[^}]*width:\s*var\(--bar-box-width\)[^}]*height:\s*var\(--space-6\)/,
+      /\.bar-icon\s*\{[^}]*width:\s*min\(var\(--bar-box-width\), 100%\)[^}]*height:\s*var\(--space-6\)/,
     )
   })
 

@@ -118,6 +118,10 @@ function ChangeForm({
   const name =
     toOwner === HOME_ID ? 'Home' : (people?.find((person) => person.id === toOwner)?.name ?? '')
   const place = `${name}, ${areaLabel(toKind)}`
+  // The new reading put someone else in the box ("Invoice" is a paper of the whole household): the
+  // person did not touch it, so it says so.
+  const ownerNow = people?.find((person) => person.id === doc.owner)?.name
+  const ownerMoved = ready && owner === null && toOwner !== doc.owner
   const why = changing
     ? `Fill in the ${fieldLabel(missing[0] ?? '').toLowerCase()} first.`
     : 'Choose another kind or another person.'
@@ -246,6 +250,7 @@ function ChangeForm({
           id={`${id}-owner`}
           className="sentence-select"
           value={toOwner}
+          aria-describedby={ownerMoved ? `${id}-owner-hint` : undefined}
           onChange={(event) => {
             setOwner(event.target.value)
             setProblem(null)
@@ -258,6 +263,11 @@ function ChangeForm({
           ))}
           <option value={HOME_ID}>Home (the whole household)</option>
         </select>
+        {ownerMoved && (
+          <p className="hint" id={`${id}-owner-hint`}>
+            {`${ownerNow === undefined ? 'This was in Home' : `This was ${ownerNow}'s`}. As this kind it goes to ${name}, unless you choose someone else.`}
+          </p>
+        )}
       </div>
 
       <div className="change-status" ref={status} tabIndex={-1}>

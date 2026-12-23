@@ -70,19 +70,25 @@ export function NamedDot({
 }
 
 // Several owners in a line of text. Each dot is silent, so a visually hidden comma separates the
-// names for a screen reader, which would otherwise hear "Kavita Ravi" as one person.
+// names for a screen reader, which would otherwise hear "Kavita Ravi" as one person. With more than
+// `max` of them, all but one place shows people and the last says how many more ("+6"), so a big
+// family cannot push the paper's own title off its line; the rest are still named out loud.
 export function Owners({
   people,
+  max,
   maybe = false,
   render,
 }: {
   people: PersonMark[]
+  max?: number
   maybe?: boolean
   render?: (person: PersonMark) => ReactNode // the printed name, when the caller marks parts of it
 }) {
+  const shown = max !== undefined && people.length > max ? people.slice(0, max - 1) : people
+  const rest = people.slice(shown.length)
   return (
     <>
-      {people.map((person, i) => (
+      {shown.map((person, i) => (
         <Fragment key={person.id}>
           {i > 0 && <span className="visually-hidden">, </span>}
           <NamedDot person={person} maybe={maybe}>
@@ -90,6 +96,14 @@ export function Owners({
           </NamedDot>
         </Fragment>
       ))}
+      {rest.length > 0 && (
+        <>
+          <span className="own-more" aria-hidden="true">
+            +{rest.length}
+          </span>
+          <span className="visually-hidden">, {rest.map((person) => person.short).join(', ')}</span>
+        </>
+      )}
     </>
   )
 }

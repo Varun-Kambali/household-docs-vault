@@ -18,7 +18,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
-from household_vault.fieldkinds import FieldKind
+from household_vault.fieldkinds import NUMERIC, FieldKind
 from household_vault.reading.lines import Line
 from household_vault.schemas._coerce import field_kind, parse_amount, parse_date
 
@@ -58,7 +58,7 @@ def _same(kind: FieldKind, truth: Any, got: Any) -> bool:
     try:
         if kind == "date":
             return bool(parse_date(truth) == got)
-        if kind in ("amount", "percent"):
+        if kind in NUMERIC:
             return bool(parse_amount(truth) == got)
     except ValueError:
         return False

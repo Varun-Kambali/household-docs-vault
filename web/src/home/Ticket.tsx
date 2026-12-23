@@ -69,6 +69,8 @@ function Do({
   )
 }
 
+const MAX_OWNERS = 4 // places for a person on a ticket's one line
+
 const FLING_SIDE: Record<Act, Side> = { done: 'right', snooze: 'left', unneeded: 'left' }
 
 export function Ticket({
@@ -98,6 +100,7 @@ export function Ticket({
   const look = ticket.open === true ? 'open' : ticket.column
   const locked = ticket.column === 'answer' && ticket.locked === true
   const inbox = hrefFor({ name: 'inbox' })
+  const question = ticket.itemId === null ? inbox : hrefFor({ name: 'inbox', item: ticket.itemId })
   const paperHref =
     ticket.documentId === null
       ? null
@@ -216,7 +219,7 @@ export function Ticket({
               )}
               {owners.length > 0 && (
                 <span className="tk-owners">
-                  <Owners people={owners} maybe={ticket.maybe} />
+                  <Owners people={owners} max={MAX_OWNERS} maybe={ticket.maybe} />
                 </span>
               )}
             </summary>
@@ -268,7 +271,7 @@ export function Ticket({
                 {ticket.open !== true && (
                   <div className="act">
                     {ticket.column === 'answer' && (
-                      <Link href={inbox} primary label={locked ? 'Unlock' : 'Answer'} />
+                      <Link href={question} primary label={locked ? 'Unlock' : 'Answer'} />
                     )}
                     {ticket.column === 'due' && (
                       <>
