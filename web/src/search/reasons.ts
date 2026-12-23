@@ -14,7 +14,7 @@ export function reasonSentence(reason: NoAnswerOut['reason'], unread: string[]):
     case 'not_on_page':
       return 'I could not find that detail on the page, so I will not guess it.'
     case 'newest_unsure':
-      return 'The likeliest one is first below, but I could not read a date on it.'
+      return 'The likeliest one is first below, but I could not check its date on the page.'
     case 'no_documents':
       return 'No file matches that.'
   }

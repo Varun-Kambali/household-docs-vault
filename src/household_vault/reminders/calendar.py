@@ -21,7 +21,7 @@ MAX_TITLE = 60
 # serial like 356-938-035 or an amount like 1,25,000). `\d` is any script, so Devanagari or
 # Kannada digits go too.
 _DIGITS = re.compile(r"\d(?:[\s.,/-]?\d){3,}")
-_PRIVATE_KINDS = frozenset({"identifier", "aadhaar", "gstin", "amount", "date"})
+_PRIVATE_KINDS = frozenset({"identifier", "aadhaar", "gstin", "amount", "number", "date"})
 
 
 def place_of(doc: DocumentRow) -> str | None:

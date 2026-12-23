@@ -90,6 +90,12 @@ describe('the household', () => {
     expect(within(ravi).queryByText(/Also printed/)).toBeNull()
   })
 
+  test('says why the number beside a name in the menu can be higher (blind-5)', async () => {
+    serve([RAVI, KAVITA])
+    show()
+    expect(await screen.findByText(/The menu counts every paper that names someone/)).toBeVisible()
+  })
+
   test('a household with nobody in it says what to do', async () => {
     serve([])
     show()
@@ -269,6 +275,10 @@ describe('the household', () => {
     at.people = at.people.map((p) => (p.id === 'p2' ? { ...p, papers: 0, moving: 0 } : p))
     await act(() => vi.advanceTimersByTimeAsync(2100))
     expect(onChanged).toHaveBeenCalled() // the counts elsewhere follow
+    // blind-10: the sheet asked for the password again and never said the papers had gone.
+    expect(
+      within(form).getByText(/^12 papers moved to Home\. No paper is Kavita Rao's now\./),
+    ).toBeVisible()
     const last = within(form).getByRole('button', { name: 'Remove' })
     const password = within(form).getByLabelText('Household password')
     expect(password).toHaveValue('') // asked for once for each change

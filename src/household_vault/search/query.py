@@ -21,6 +21,7 @@ from household_vault.reading.engines import prefill_for
 from household_vault.reading.ollama import ModelError, ModelUnavailable, OllamaClient
 from household_vault.search.dates import DateRange, parse_date_phrase
 from household_vault.search.vocab import (
+    APP_NAMES,
     AREA_LABELS,
     AUX_OPENERS,
     DATE_ROLES,
@@ -30,6 +31,7 @@ from household_vault.search.vocab import (
     LIST_CUE_WORDS,
     LIST_OPENERS,
     LIST_QUANTIFIERS,
+    NARROWING_WORDS,
     NOUN_PHRASE_FILLER,
     PLURAL_GENERIC_WORDS,
     PLURAL_TYPE_GROUPS,
@@ -494,6 +496,10 @@ def _scan_date(
     return None
 
 
+# Every name a kind goes by: the words people use, and the names the app prints.
+_KIND_NAMES: dict[DocType, tuple[str, ...]] = {
+    t: (*TYPE_WORDS.get(t, ()), *APP_NAMES.get(t, ())) for t in DocType
+}
 _NO_PLURAL_UNDER = 4  # a short code (pan, dl, rc, ec, amc) is never made plural
 _CARD_AFTER = {"warranty", "guarantee", "service"}
 
@@ -546,7 +552,7 @@ def _match_types(words: list[str], skip: set[int] | None = None) -> tuple[list[D
     word positions the matches used."""
     taken = set(skip or ())
     phrases = sorted(
-        ((tuple(w.split()), t) for t, ws in TYPE_WORDS.items() for w in ws),
+        ((tuple(w.split()), t) for t, ws in _KIND_NAMES.items() for w in ws),
         key=lambda p: len(" ".join(p[0])),
         reverse=True,
     )
@@ -625,7 +631,7 @@ def _has_phrase(words: list[str], phrases: Sequence[tuple[str, ...]], anywhere: 
 
 def _plural_type_at(words: list[str], start: int, skip: set[int]) -> bool:
     """Whether a type word stands in its plural form ("warranties", "bills") from `start`."""
-    for t_words in TYPE_WORDS.values():
+    for t_words in _KIND_NAMES.values():
         for text in t_words:
             phrase = text.split()
             last = phrase[-1]
@@ -861,6 +867,10 @@ def _newest_words(words: str, types: Sequence[DocType], prompt_words: list[str])
     for a utility bill the kind the prompt names (each is the same type), or its sender. What
     the person calls it need not be what is printed ("internet bill" on a broadband bill)."""
     left = _without_type_words(words)[0] if types else words
+    kinds, taken = _match_types(prompt_words)
+    if set(kinds) & set(types):  # the model copied half of the kind's name ("salary")
+        name = {prompt_words[i] for i in taken} - NARROWING_WORDS
+        left = " ".join(w for w in left.split() if name.isdisjoint(_words(w)))
     if DocType.utility_bill in types:
         said = set(prompt_words)
         named = sorted(said & UTILITY_SENDERS) or [
@@ -934,7 +944,7 @@ def _vocabulary_words() -> frozenset[str]:
     """Every word the closed vocabulary uses: type, area, field, cue and month words."""
     words: set[str] = set(_MONTH_WORDS) | GENERIC_WORDS | PLURAL_GENERIC_WORDS | LIST_CUE_WORDS
     words |= AUX_OPENERS | QUESTION_WORDS | NOUN_PHRASE_FILLER | set(ROLE_NOUNS)
-    for group in (*TYPE_WORDS.values(), *FIELD_LABELS.values(), *AREA_LABELS.values()):
+    for group in (*_KIND_NAMES.values(), *FIELD_LABELS.values(), *AREA_LABELS.values()):
         for phrase in [group] if isinstance(group, str) else group:
             words.update(phrase.lower().split())
     words.update(a.value for a in Area)
@@ -998,6 +1008,7 @@ def resolve(
     backstop_people: list[str] = []
     asks_newest = False
     copied = reading.words
+    said = reading.people
     stored: set[int] = set()
     if prompt:
         prompt_words = _words(prompt)
@@ -1005,6 +1016,7 @@ def resolve(
         asks_newest = _asks_newest(prompt_words, stored | _occupied(prompt_words, reading.place))
         if asks_newest:
             copied = _without_newest_words(copied)
+            said = [p for p in map(_without_newest_words, said) if p]  # "last" is no one's name
             if (
                 slot is not None
                 and _NEWEST_WORDS & set(_words(slot.phrase))
@@ -1012,9 +1024,9 @@ def resolve(
             ):
                 slot = None  # "last" is read here, so it is no date phrase left unread
         seen = _scan_people(prompt, household, _occupied(prompt_words, reading.place) | stored)
-        if not reading.people:
+        if not said:
             backstop_people = seen
-        elif seen and set(seen) != {_person(p, household)[0] for p in reading.people}:
+        elif seen and set(seen) != {_person(p, household)[0] for p in said}:
             conflicts += 1
         scanned = _scan_date(prompt, today, _occupied(prompt_words, reading.place) | stored)
         if scanned is not None and slot is None:
@@ -1116,7 +1128,7 @@ def resolve(
     unread: list[str] = []
     people: list[str] = list(backstop_people)
     place, words = reading.place, copied
-    for phrase in reading.people:
+    for phrase in said:
         pid, no_filter = _person(phrase, household)
         if pid is not None:
             if pid not in people:
@@ -1139,6 +1151,9 @@ def resolve(
                 elif not _inside(as_place, place):
                     words = f"{words} {as_place}".strip()
                 continue
+            besides, kinds = _without_type_words(phrase)
+            if kinds and set(_words(besides)) <= _VOCABULARY:
+                continue  # the model took the kind for a name: "passport" in "passport expiry"
             named, rest = _name_and_rest(phrase, household)
             rest_place = _place_of(rest, places, types, prompt) if rest else None
             if not named or (rest and rest_place is None):
@@ -1159,7 +1174,7 @@ def resolve(
             reading,
             household,
             _place_positions(_words(prompt), places),
-            reading.people,
+            said,
             getattr(places, "vault_words", ()),
         ):
             if phrase not in unread:
@@ -1181,7 +1196,8 @@ def resolve(
             span = DateRange(start=today, end=span.end)
         if span is None or (span.start and span.end and span.start > span.end):
             span = None  # never an inverted range
-            unread.append(f"date: {slot.phrase}")
+            if not set(_words(slot.phrase)) <= set(ROLE_NOUNS):  # "renewals" is the role itself
+                unread.append(f"date: {slot.phrase}")
     if asks_newest and intent != "list":
         prompt_words = _words(prompt)
         if not words.strip():
@@ -1191,7 +1207,9 @@ def resolve(
         if (
             field is not None
             and not (QUESTION_WORDS & set(prompt_words))
-            and not _has_field_label(prompt_words)
+            and not _has_field_label(
+                [w for i, w in enumerate(prompt_words) if i not in _match_types(prompt_words)[1]]
+            )
         ):
             field = None  # the model's guess: the prompt names a paper and no detail of it
     # With nothing else named any paper would do, so "the last one" stays a plain search.

@@ -7,6 +7,8 @@ import pytest
 from evals.search_set import EVAL_TODAY, STATUS_TYPES, status_of
 from household_vault.db import StoredLine
 from household_vault.doctypes import DocType
+from household_vault.schemas import SCHEMAS
+from household_vault.schemas._coerce import field_kind
 from household_vault.search import answer as answer_module
 from household_vault.search.answer import (
     Answer,
@@ -271,6 +273,27 @@ def test_a_no_claim_bonus_answer_reads_as_a_percent(store):
     answer = compose(query(field="ncb_percent"), rows, store, TODAY)
     assert answer.text == "20%" and answer.value == 20.0
     assert locate(Decimal(20), "percent", [stored_line("No Claim Bonus 20%")])
+
+
+@pytest.mark.parametrize(
+    ("kind", "field", "value", "line", "said"),
+    [
+        (
+            DocType.vehicle_service_record,
+            "odometer_km",
+            119185,
+            "Odometer: 1,19,185 km",
+            "1,19,185",
+        ),
+        (DocType.amc, "visits", 4, "Number of visits: 4", "4"),
+    ],
+)
+def test_a_count_is_never_written_as_money(store, kind, field, value, line, said):
+    # blind-8: the odometer of a car read "Rs 1,19,185"
+    assert field_kind(SCHEMAS[kind], field) == "number"
+    rows = make_rows(store, kind, {field: value}, [line])
+    got = compose(query(field=field), rows, store, TODAY)
+    assert got.text == said
 
 
 def test_an_amount_answer_and_a_list_answer(store):

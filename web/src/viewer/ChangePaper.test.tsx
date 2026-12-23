@@ -229,8 +229,14 @@ describe('another kind', () => {
     expect(
       await screen.findByText('It goes to Home, Purchases.', {}, { timeout: 4000 }),
     ).toBeInTheDocument()
+    // blind-4: the box had changed by itself, and nothing said so.
+    const hint =
+      "This was Kavita Rao's. As this kind it goes to Home, unless you choose someone else."
+    expect(screen.getByText(hint)).toBeInTheDocument()
+    expect(whose()).toHaveAccessibleDescription(hint)
     await user.selectOptions(whose(), 'p1')
     expect(screen.getByText('It goes to Ravi Kumar Rao, Purchases.')).toBeInTheDocument()
+    expect(screen.queryByText(hint)).toBeNull()
   })
 
   test('a person chosen before the reading stays chosen after it', async () => {

@@ -13,6 +13,11 @@ import { UnlockDialog } from './UnlockDialog.tsx'
 
 export type Focus = { id: number; n: number }
 
+// What went wrong with an answer. A sentence about one paper stays with that paper: once it has gone
+// from the list (the other phone settled it), it is said above the next one with the paper's name,
+// so it never reads as if the next one had failed. `about` is null for a sentence that names its own.
+type Problem = { about: Seen | null; message: string }
+
 const sameQuestion = (a: NeedsALookOut, b: NeedsALookOut): boolean =>
   a.question.answer_kind === b.question.answer_kind && a.question.text === b.question.text
 
@@ -73,7 +78,7 @@ export function NeedsALook({
   const [lastFocus, setLastFocus] = useState<Focus | null>(null)
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set())
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
   const [unlocking, setUnlocking] = useState(false)
   const wantFocus = useRef(false)
   const answeredIds = useRef<ReadonlySet<number>>(new Set())
@@ -102,11 +107,22 @@ export function NeedsALook({
     }
   })
 
+  const about = problem?.about ?? null
+  const gone = about !== null && !items.some((i) => i.id === about.id)
+  const above = problem !== null && (about === null || gone) && (
+    <p className="region-error inbox-problem" role="alert">
+      {about === null ? problem.message : `${about.name}: ${problem.message}`}
+    </p>
+  )
+
   if (item === undefined) {
     return (
-      <p className="region-empty" tabIndex={-1} ref={emptyRef}>
-        Nothing waiting. New files are read as they arrive.
-      </p>
+      <>
+        {above}
+        <p className="region-empty" tabIndex={-1} ref={emptyRef}>
+          Nothing waiting. New files are read as they arrive.
+        </p>
+      </>
     )
   }
   const others =
@@ -129,7 +145,7 @@ export function NeedsALook({
   function move(): void {
     const at = items.findIndex((i) => i.id === item?.id)
     setCurrentId(items[(at + 1) % items.length]?.id ?? null)
-    setError(null)
+    setProblem(null)
     refocus([])
   }
 
@@ -142,7 +158,7 @@ export function NeedsALook({
 
   async function send(path: string, body: unknown, answered: Seen[]): Promise<void> {
     setBusy(true)
-    setError(null)
+    setProblem(null)
     try {
       await api(path, { method: 'POST', body: JSON.stringify(body) })
       afterAnswer(answered)
@@ -152,9 +168,9 @@ export function NeedsALook({
       const partly = partlyAnswered(reason, items)
       if (partly !== null) {
         afterAnswer(partly.answered)
-        setError(partly.message)
+        setProblem({ about: null, message: partly.message })
       } else {
-        setError((reason as Error).message)
+        setProblem({ about: here, message: (reason as Error).message })
       }
     } finally {
       setBusy(false)
@@ -165,6 +181,7 @@ export function NeedsALook({
   const here: Seen = { id: item.id, name: item.name }
   return (
     <>
+      {above}
       {items.length > 1 && (
         <p className="hint inbox-place">
           Paper {items.indexOf(item) + 1} of {items.length}
@@ -185,7 +202,7 @@ export function NeedsALook({
               })
             }
             busy={busy}
-            error={error}
+            error={about?.id === item.id ? (problem?.message ?? null) : null}
             onAnswer={(answer: Answer) =>
               void send(`/v1/needs-a-look/${item.id}/answer`, answer, [here])
             }

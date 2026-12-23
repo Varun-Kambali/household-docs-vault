@@ -16,6 +16,11 @@ import { useActivity, type DayEntries } from './useActivity.ts'
 
 const ANSWERS = ['answer', 'unlock', 'keep_both']
 
+// What came of a button, said in the row it was tapped in: the top of the list is often off screen.
+type Note = { at: string; refused: boolean; words: string }
+const rowKey = (day: string, itemId: number): string => `${day}:${itemId}`
+const UNDONE = 'Undone. It is back in the Inbox: see the newest day above.'
+
 type PaperGroup = {
   key: string
   last: ActivityOut
@@ -34,23 +39,25 @@ export function Activity({
 }) {
   const today = useToday()
   const { days, error, hasMore, openDays, dayEntries, toggleDay, more } = useActivity(version)
-  const [refusal, setRefusal] = useState<string | null>(null)
+  const [note, setNote] = useState<Note | null>(null)
   const [pending, setPending] = useState<ReadonlySet<number>>(() => new Set())
   const inFlight = useRef(new Set<number>())
 
-  async function post(itemId: number, path: string, body?: unknown): Promise<void> {
+  async function post(day: string, itemId: number, path: string, body?: unknown): Promise<void> {
     if (inFlight.current.has(itemId)) return
     inFlight.current.add(itemId)
     setPending(new Set(inFlight.current))
-    setRefusal(null)
+    setNote(null)
     try {
       await api(path, {
         method: 'POST',
         ...(body !== undefined && { body: JSON.stringify(body) }),
       })
+      if (path.endsWith('/undo'))
+        setNote({ at: rowKey(day, itemId), refused: false, words: UNDONE })
       onChanged()
     } catch (reason) {
-      setRefusal((reason as Error).message)
+      setNote({ at: rowKey(day, itemId), refused: true, words: (reason as Error).message })
     } finally {
       inFlight.current.delete(itemId)
       setPending(new Set(inFlight.current))
@@ -69,9 +76,9 @@ export function Activity({
   return (
     <section aria-labelledby="activity-title" className="inbox-section">
       <h2 id="activity-title">Activity</h2>
-      {(refusal ?? (days !== null ? error : null)) !== null && (
+      {days !== null && error !== null && (
         <p className="region-error" role="alert">
-          {refusal ?? error}
+          {error}
         </p>
       )}
       <Region
@@ -90,7 +97,8 @@ export function Activity({
               data={dayEntries.get(day.day)}
               onToggle={() => toggleDay(day.day)}
               pending={pending}
-              post={post}
+              note={note}
+              post={(itemId, path, body) => post(day.day, itemId, path, body)}
               onShow={onShow}
             />
           ))}
@@ -114,6 +122,7 @@ function DaySection({
   data,
   onToggle,
   pending,
+  note,
   post,
   onShow,
 }: {
@@ -123,6 +132,7 @@ function DaySection({
   data: DayEntries | undefined
   onToggle: () => void
   pending: ReadonlySet<number>
+  note: Note | null
   post: (itemId: number, path: string, body?: unknown) => Promise<void>
   onShow: (itemId: number) => void
 }) {
@@ -189,6 +199,8 @@ function DaySection({
                   key={group.key}
                   group={group}
                   pending={pending}
+                  note={note}
+                  day={day.day}
                   post={post}
                   onShow={onShow}
                 />
@@ -229,12 +241,16 @@ function groupPapers(entries: ActivityOut[]): PaperGroup[] {
 
 function PaperRow({
   group,
+  day,
   pending,
+  note,
   post,
   onShow,
 }: {
   group: PaperGroup
+  day: string
   pending: ReadonlySet<number>
+  note: Note | null
   post: (itemId: number, path: string, body?: unknown) => Promise<void>
   onShow: (itemId: number) => void
 }) {
@@ -251,6 +267,8 @@ function PaperRow({
   const status = stepStatus(last.step)
   const busy = itemId !== null && pending.has(itemId)
   const asks = actions.some((a) => ANSWERS.includes(a))
+  const undone = last.step === 'undone'
+  const mine = note !== null && itemId !== null && note.at === rowKey(day, itemId) ? note : null
 
   useEffect(() => {
     if (confirming || !kept.current) return
@@ -350,7 +368,7 @@ function PaperRow({
               void post(itemId, `/v1/items/${itemId}/retry`)
             }}
           >
-            Retry
+            {undone ? 'File it again' : 'Retry'}
           </button>
         )}
         {/* A paper that asks something is thrown away from its question, where its page shows. */}
@@ -368,6 +386,15 @@ function PaperRow({
           </button>
         )}
       </div>
+      {mine?.refused === true && (
+        <p className="region-error activity-note" role="alert">
+          {mine.words}
+        </p>
+      )}
+      {/* Today's row turns into "Undone" itself; one from an earlier day stays "Filed". */}
+      {mine?.refused === false && !undone && (
+        <output className="activity-note hint">{mine.words}</output>
+      )}
       {itemId !== null && confirming && (
         <DiscardConfirm
           inDrive={last.file !== null}

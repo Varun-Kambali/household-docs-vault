@@ -7,6 +7,7 @@ from household_vault.schemas._coerce import (
     Gstin,
     Identifier,
     Name,
+    Number,
     Text,
 )
 
@@ -66,5 +67,5 @@ class Purchase(BaseModel):
     invoice_number: Identifier | None = None
     period_start: FlexDate | None = None
     period_end: FlexDate | None = None
-    visits: Amount | None = Field(default=None, description="the number of visits as printed")
+    visits: Number | None = Field(default=None, description="the number of visits as printed")
     service_helpline: Identifier | None = None

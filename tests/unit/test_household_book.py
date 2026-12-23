@@ -900,3 +900,13 @@ def test_home_is_never_tidied_away(world, book, papers):
     now = world.store.document(doc.id)
     assert now.rel_path.startswith(world.filer.household.by_id("p2").name + "/")
     assert world.vault.exists("Home") and world.store.old_folders() == {}
+
+
+def test_every_other_name_that_was_typed_is_kept(world, book, path):
+    """ctx-9 and blind-3: renaming Kavita dropped "Mrs Kavita Rao" without a word, because
+    "KAVITA RAO" reads the same. It costs nothing to keep, and it is what the person typed."""
+    typed = ["KAVITA RAO", "Kavita R Rao", "Mrs Kavita Rao"]
+    book.change("p2", "Kavita Sharma", typed)
+    assert world.filer.household.by_id("p2").aliases == typed and agree(world, path)
+    book.change("p2", "Kavita Sharma", [*typed, "KAVITA  RAO", " Kavita Sharma ", ""])
+    assert world.filer.household.by_id("p2").aliases == typed  # the very same line is one

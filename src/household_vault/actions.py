@@ -324,11 +324,12 @@ class Actions:
             original = secrets.attachment(secret_ref, names[0])
         except SecretsLocked:
             raise UndoError(
-                "Unlock the secrets store to undo a card. Nothing was changed."
+                'Unlock the secrets file first, with "Secrets file" at the top of the Inbox.'
+                " Nothing was changed."
             ) from None
         except KeyError:
             raise UndoError(
-                "The original photo is not in the secrets store. Nothing was changed."
+                "The original photo is not in the secrets file. Nothing was changed."
             ) from None
         try:
             return self.filer.undo_card(doc_id, original, names[0].rpartition(".")[2])

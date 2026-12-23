@@ -243,7 +243,8 @@ describe('an unknown person', () => {
     document.title = 'Coming up - Arca'
     show('nobody')
     await screen.findByText('That person is not in this household.')
-    expect(document.title).toBe('Not in this household - Arca')
+    // The title is set just after the words are drawn.
+    await waitFor(() => expect(document.title).toBe('Not in this household - Arca'))
   })
 
   test("does not show the read's 404 detail while the people list is still on its way", async () => {

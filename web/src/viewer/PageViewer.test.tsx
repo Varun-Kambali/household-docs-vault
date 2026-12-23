@@ -91,6 +91,23 @@ afterEach(() => {
 })
 
 describe('the page viewer', () => {
+  test('a field with nothing in it is left out, a list as much as a word (ctx-12)', async () => {
+    open('/doc/doc-a')
+    const fields = { insurer: 'Care Health', insured: [], nominee: '', dependants: ['Meera'] }
+    const field_kinds = {
+      insurer: 'text',
+      insured: 'list',
+      nominee: 'text',
+      dependants: 'list',
+    } as never
+    api({ doc: { body: document({ fields, field_kinds }) } })
+    render(<App />)
+    await flush()
+    const names = [...window.document.querySelectorAll('.fields dt')].map((dt) => dt.textContent)
+    expect(names).toHaveLength(2)
+    expect(names.join()).not.toMatch(/insured|nominee/i)
+  })
+
   test('shows the document, loads the open page and the others as they come into view', async () => {
     open('/doc/doc-a?page=1&lines=3')
     api()

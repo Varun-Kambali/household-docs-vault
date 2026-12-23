@@ -77,6 +77,25 @@ describe('person marks', () => {
     expect(container.textContent).toBe('Kavita')
   })
 
+  test('many owners are cut to the first three and a count, and all are named out loud (ctx-7)', () => {
+    const many = marksOf(
+      ['Kavita Rao', 'Ravi Rao', 'Kiran Rao', 'Meera Rao', 'Suresh Rao'].map((name, i) => ({
+        id: `p${i}`,
+        name,
+      })),
+    )
+    const people = [...many.values()].filter((m) => m.slot !== null)
+    const { container, rerender } = render(<Owners people={people} max={4} />)
+    expect(container.querySelectorAll('.own')).toHaveLength(3)
+    const more = container.querySelector('.own-more')!
+    expect(more).toHaveTextContent('+2')
+    expect(more).toHaveAttribute('aria-hidden', 'true')
+    expect(container.textContent).toBe('Kavita, Ravi, Kiran+2, Meera, Suresh')
+    rerender(<Owners people={people.slice(0, 4)} max={4} />)
+    expect(container.querySelectorAll('.own')).toHaveLength(4)
+    expect(container.querySelector('.own-more')).toBeNull()
+  })
+
   test('each owner after the first follows the hidden separator and is an own element', () => {
     const { container } = render(<Owners people={[kavita, ravi, kiran]} />)
     const kids = [...container.children]

@@ -18,7 +18,7 @@ from pydantic import JsonValue
 
 from household_vault.db import DocumentRow, Store, StoredLine
 from household_vault.doctypes import DATE_FIELD, DocType
-from household_vault.fieldkinds import FieldKind
+from household_vault.fieldkinds import NUMERIC, FieldKind
 from household_vault.people import normalise_name
 from household_vault.periods import part_end
 from household_vault.schemas import SCHEMAS
@@ -105,11 +105,15 @@ def _indian(digits: str) -> str:
     )
 
 
+def format_number(value: Decimal) -> str:
+    """A plain number with Indian grouping; two decimals only when there are some."""
+    whole, part = f"{value.quantize(Decimal('0.01'), ROUND_HALF_UP):f}".split(".")
+    return _indian(whole) + ("" if part == "00" else f".{part}")
+
+
 def format_amount(amount: Decimal) -> str:
     """Rupees with Indian grouping; paise only when there are some."""
-    text = f"{amount.quantize(Decimal('0.01'), ROUND_HALF_UP):f}"
-    whole, paise = text.split(".")
-    return f"Rs {_indian(whole)}" + ("" if paise == "00" else f".{paise}")
+    return f"Rs {format_number(amount)}"
 
 
 def format_percent(value: Decimal) -> str:
@@ -262,7 +266,7 @@ def _prints(value: object, kind: FieldKind, text: str, normalised: str | None = 
     if kind == "date":
         day = _as_date(value)
         return day is not None and _prints_date(day, text)
-    if kind in ("amount", "percent"):
+    if kind in NUMERIC:
         amount = _as_amount(value)
         return amount is not None and _prints_amount(amount, text)
     if kind in ("identifier", "aadhaar", "gstin"):
@@ -374,6 +378,9 @@ def _text_of(
     if kind == "amount":
         amount = _as_amount(value)
         return None if amount is None else format_amount(amount)
+    if kind == "number":
+        number = _as_amount(value)
+        return None if number is None else format_number(number)
     if kind == "percent":
         percent = _as_amount(value)
         return None if percent is None else format_percent(percent)

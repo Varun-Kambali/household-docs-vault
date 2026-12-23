@@ -207,6 +207,17 @@ class Activity:
             out.sort(key=lambda e: (e.time, e.id), reverse=True)
         return out
 
+    def asked_at(self) -> dict[int, datetime]:
+        """When each file was last put to the person. The row of an item also changes when its
+        question is written again for a changed family, which is no new question."""
+        with self.store.lock:
+            rows = self.store.conn.execute(
+                "select item_id, time, max(id) from activity"
+                " where step = ? and item_id is not null group by item_id",
+                (Step.needs_a_look.value,),
+            ).fetchall()
+        return {r["item_id"]: datetime.fromisoformat(r["time"]) for r in rows}
+
     def days(self, limit: int = 30, before: str | None = None) -> tuple[list[ActivityDay], bool]:
         """Newest local day first. Pass `before` (YYYY-MM-DD, exclusive) to page older days."""
         with self.store.lock:

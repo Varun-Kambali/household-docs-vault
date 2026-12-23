@@ -523,7 +523,7 @@ def _canon(kind: str, value: JsonValue) -> object:
     try:
         if kind == "date":
             return parse_date(value)
-        if kind == "amount":
+        if kind in ("amount", "number"):
             return parse_amount(value if isinstance(value, str) else Decimal(str(value)))
     except (ValueError, InvalidOperation):
         return ("unreadable", str(value))

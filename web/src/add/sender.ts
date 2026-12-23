@@ -129,9 +129,13 @@ function normalizeOutcome(outcome: SendResult): {
 
 const defaultProbe: ProbeFn = () => probeMac((...args) => fetch(...args))
 
-export async function discardHeldPaper(clientId: string): Promise<void> {
-  await withSendLock(async () => {
+// Whether the paper was still here to discard. The wait for the lock is where a paper on its way
+// arrives on the Mac, and one that has arrived was not discarded.
+export async function discardHeldPaper(clientId: string): Promise<boolean> {
+  return withSendLock(async () => {
+    if (!(await heldPapers()).some((paper) => paper.clientId === clientId)) return false
     await dropPaper(clientId)
+    return true
   })
 }
 

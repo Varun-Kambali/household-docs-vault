@@ -165,7 +165,9 @@ function Fields({
       block: 'nearest',
     })
   }, [chosen])
-  const entries = Object.entries(doc.fields).filter(([, value]) => value !== null && value !== '')
+  const entries = Object.entries(doc.fields).filter(
+    ([, value]) => value !== null && value !== '' && !(Array.isArray(value) && value.length === 0),
+  )
   if (entries.length === 0) return <p className="hint">No fields were read from this file.</p>
   const located = entries.some(([name]) => doc.field_lines[name] !== undefined)
   return (
