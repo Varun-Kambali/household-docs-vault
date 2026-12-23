@@ -7,12 +7,18 @@ hearing too much, because speech left out is lost without a word about it:
 - The sound is looked at in bands of 250 Hz, from 300 to 3800 Hz. In each, "quiet" is measured
   over the forty seconds around the moment, so a fan that stops does not hide what comes after,
   and steady noise of any pitch, a hum included, stands out from itself no more than hiss does.
-- A bang of a tenth of a second is taken out of this measure (the model still hears it).
+- A bang of a tenth of a second is taken out of a copy, which only says whether a stretch holds
+  anything real: a one-word answer is as short, so the ends of a stretch come from the sound as
+  it is.
 - Nothing stands out, or true silence: nothing is heard. `noisy` is true for a noisy room and
   false for true silence.
 - What stands out is not much above the noise: everything is heard, and `noisy` is true.
+- Even the quietest moments of a while are near the voices heard elsewhere: that part is heard,
+  and `noisy` is true.
 - Otherwise: everything but the silences of ten seconds or more. A recording shorter than that
   is heard whole.
+
+`left_out` lists what is not heard, so a wrong guess can be seen and played.
 
 The thresholds come from `evals/listener_eval.py`; its results are in `evals/results/`.
 Needs numpy only.
