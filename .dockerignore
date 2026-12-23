@@ -12,6 +12,7 @@ finetune/out
 finetune/data
 evals/datasets/visits-v0/audio
 spikes
+listener
 synth
 evals
 .pytest_cache

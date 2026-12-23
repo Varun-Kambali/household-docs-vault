@@ -1,0 +1,13 @@
+# The listener turns a recording into words. It has an environment of its own because
+# mlx-whisper brings torch (about 530 MB), which the app never needs.
+[project]
+name = "household-docs-vault-listener"
+version = "0.1.0"
+description = "Writes down what a recording says, with a speech model that runs on the Mac"
+requires-python = ">=3.12,<3.13"
+dependencies = ["mlx-whisper==0.4.3"]
+
+[tool.uv]
+package = false
+# The model runs on Apple's MLX, so this is locked for Apple-silicon Macs only.
+environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
