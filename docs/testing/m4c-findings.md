@@ -113,3 +113,26 @@ The fixes to search change code, not the model, so the recorded readings of the 
 |---|---|---|---|
 | own-1 | felt wrong | The question opened with the first name outlined, as if it were chosen, and an Enter would have picked it | Fixed (8884f31): it opens on its words (`WhosePhone.test.tsx`) |
 | own-2 | felt wrong | A day on which only a phone said whose it is would read "0 papers" | Fixed (8884f31): a day with no papers shows no count (`Activity.test.tsx`) |
+
+## Found by the review of the ownership rules
+
+An independent review read the whole change before it was merged. It found nothing critical. Each finding has a test that failed first.
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| rev-1 | broke | A laptop that signed in over the tailnet was taken for the Mac itself: it was never asked whose it is, and it could not be signed out | Fixed: the server says who asks, not the browser's name for itself |
+| rev-2 | broke | A paper sent before the phone said whose it is could not be answered by the one who sent it, and neither could a card | Fixed: the paper keeps the phone that sent it as well as the person |
+| rev-3 | broke | A file edited in Drive while a removal was stopped halfway lost its record | Fixed: the paper stays filed, and Activity says it was not removed and why |
+| rev-4 | felt wrong | "Remind me", "Not needed", and Save on two settings were offered where the Mac would refuse them | Fixed: they are not shown, and the settings can still be read |
+| rev-5 | missing | Adding a person, a new name, papers given to someone else and removing a person were not in Activity | Fixed: each is a step with the name of who did it |
+| rev-6 | broke | Drive going away in the middle of a removal gave an error with no words | Fixed: it says so, and Arca finishes the removal by itself |
+| rev-7 | broke | An id written another way ("012") was not looked up by the check, though the route read it as 12 | Fixed: a phone may use an id only as Arca writes it |
+| rev-8 | broke | One stored reading that no longer fits broke the whole list of waiting papers | Fixed: that paper is the Mac's to change, and the list is shown |
+| rev-9 | broke | An answer to "Whose phone is this?" was also kept as "Not now" | Fixed: a phone whose person is removed is asked again |
+| rev-10 | felt wrong | A phone the Mac gave to someone else kept its old buttons until the app was closed | Fixed: it reads whose it is again when it wakes |
+| rev-11 | felt wrong | "Keep it" closed the Remove sheet while the paper was already being removed | Fixed: the sheet stays until the Mac has answered |
+| rev-12 | broke | Any phone could change anyone's list of papers to have | Fixed: its own person's list, and Home's |
+| rev-13 | missing | Activity did not say who added a paper | Fixed: adding is a step |
+| rev-14 | broke | On Signed-in devices the names came after the rows and moved the buttons under a finger. The accessibility check found it too | Fixed: the rows wait for the names |
+| rev-15 | kept | The check and the change are two steps, so a paper that changes owner in the same instant could be changed once more | Kept: it needs two people and one paper in the same second, and Activity shows both |
+| rev-16 | kept | Notes, and reminders marked done or snoozed, are not in Activity | Kept: see ADR 0041 |

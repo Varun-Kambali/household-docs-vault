@@ -64,3 +64,11 @@ Written before that part was built. What it does and why is in [ADR 0041](../dec
 | 49 | Activity says who and from which phone, and Arca's own steps have no name | `test_activity_names_the_person_and_the_phone`, `test_activity_names_the_mac_and_leaves_arcas_own_steps_unnamed` | to do | passed |
 | 50 | A household with nobody in it | `test_with_nobody_in_the_household_a_phone_has_nothing_to_say` |  | passed |
 | 51 | 200% text, dark mode, and the keyboard only | `whose.spec.ts` "at 200% text...", pa11y in light and dark |  | passed |
+| 52 | A file edited in Drive while the Mac was stopped halfway through a Remove | `test_a_file_edited_in_drive_during_a_stop_is_kept_and_said` |  | passed |
+| 53 | Drive goes away in the middle of a Remove | `test_drive_going_away_in_the_middle_is_said_and_finished_later` |  | passed |
+| 54 | "Keep it" or a tap beside the sheet while the paper is being removed | `whose.spec.ts` "while the Mac is asked..." |  | passed |
+| 55 | A phone sends a paper first and says whose it is later | `test_a_phone_that_sent_a_paper_before_it_said_whose_it_is_may_answer_it` |  | passed |
+| 56 | Ravi opens Kavita's checklist, and tries to save it | `test_a_phone_changes_only_its_own_persons_checklist_and_homes`, `notYours.test.tsx` "someone else's list..." |  | passed |
+| 57 | The Mac changes whose phone it is while the app is in the background | `WhosePhone.test.tsx` "waking reads whose phone it is again..." |  | passed |
+| 58 | A laptop signs in over the tailnet | `test_a_browser_on_another_computer_is_asked_like_a_phone`, `useSession.test.ts` "a laptop that signs in..." |  | passed |
+| 59 | Someone is added, renamed or removed, or their papers are given to another person | `test_a_change_to_the_household_is_in_activity` |  | passed |

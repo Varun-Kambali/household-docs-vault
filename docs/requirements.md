@@ -78,7 +78,7 @@ One household. I keep the papers for my family, and family members appear as peo
 - [x] People are added, renamed and removed in the app, with the household password. A new name moves their papers, and a stop halfway goes on by itself ([ADR 0038](decisions/0038-people-in-the-app.md)).
 - [x] On Android, a photo or a PDF can be shared to Arca from another app, also with the Mac asleep ([ADR 0039](decisions/0039-share-to-arca.md)).
 - [x] A phone says whose it is and changes only that person's papers and the Home papers. Everyone can still see and use every paper, and the Mac can change anything ([ADR 0041](decisions/0041-who-may-change-a-paper.md)).
-- [x] The activity log says who did each step and from which phone, and everyone can read it.
+- [x] The activity log says who did each step and from which phone, and everyone can read it. Notes, and reminders marked done or snoozed, are not logged.
 - [x] A filed paper can be removed from its own page, after a confirm. Its file goes to Drive's trash.
 
 ### M5 Medical
