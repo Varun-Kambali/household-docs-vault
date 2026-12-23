@@ -43,6 +43,15 @@ test.describe('held papers with Mac away and session changes', () => {
     await expect(page.locator('.mac-away')).toContainText('1 paper is waiting on this phone')
     await expect(page.getByRole('link', { name: 'Add, 1 paper waiting' })).toBeVisible()
 
+    // The count sits beside the plus sign, never on it.
+    const gap = await page.locator('.bar-count').evaluate((count) => {
+      const lines = count.closest('.bar-icon')!.querySelectorAll('.ic path')
+      const ends = Array.from(lines, (line) => line.getBoundingClientRect().right)
+      const plus = Math.max(...ends)
+      return count.getBoundingClientRect().left - plus
+    })
+    expect(gap).toBeGreaterThanOrEqual(1)
+
     // Reopen while the Mac is STILL away (R17: GET /v1/session failing is not signed-out).
     await page.reload()
     await expect(page.getByRole('heading', { level: 1, name: 'Add' })).toBeVisible()
