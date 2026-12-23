@@ -140,11 +140,11 @@ test('See it in Activity goes there, and stays while the paper above it still lo
   // At the top of the screen, or as near to it as a short log lets the page scroll.
   const place = () =>
     title.evaluate((h) => {
-      let page = h.parentElement!
-      while (!/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement!
+      let box = h.parentElement!
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement!
       const top = Math.round(h.getBoundingClientRect().top)
-      const end = page.scrollTop + page.clientHeight >= page.scrollHeight - 2
-      return { seen: top >= 0 && (top < 120 || end), scrolled: Math.round(page.scrollTop) }
+      const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 2
+      return { seen: top >= 0 && (top < 120 || end), scrolled: Math.round(box.scrollTop) }
     })
   const before = await place()
   expect(before.seen).toBe(true)
