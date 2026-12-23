@@ -52,6 +52,7 @@ _STATE_MAP: dict[ItemState, PaperState] = {
     "reading": "reading",
     "filing": "reading",
     "undoing": "reading",
+    "removing": "filed",
     "moving": "reading",
     "filed_pending_clear": "filed",
     "filed": "filed",
@@ -230,6 +231,7 @@ class PaperIntake:
         client_id: UUID,
         pages: list[tuple[str, bytes]],
         device_id: str,
+        person: str | None = None,
     ) -> PaperReceipt:
         """Stage and queue a paper idempotently by `client_id`."""
         existing = self._find_upload(client_id)
@@ -263,9 +265,9 @@ class PaperIntake:
                     self.store.enqueue(item.id, "process")
                     self.store.conn.execute(
                         "insert into uploads"
-                        " (client_id, item_id, device_id, staged, pages, created_at)"
-                        " values (?, ?, ?, ?, ?, ?)",
-                        (name, item.id, device_id, name, len(typed), _utc_iso(now)),
+                        " (client_id, item_id, device_id, staged, pages, created_at, person)"
+                        " values (?, ?, ?, ?, ?, ?, ?)",
+                        (name, item.id, device_id, name, len(typed), _utc_iso(now), person),
                     )
                     # Last, inside the transaction: the worker cannot claim the job before the
                     # pages are in place, and a stop here leaves no row that would answer the

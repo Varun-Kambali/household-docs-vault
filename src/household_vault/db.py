@@ -25,7 +25,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 ItemState = Literal[
     "queued",
@@ -34,6 +34,7 @@ ItemState = Literal[
     "filed_pending_clear",
     "filed",
     "undoing",
+    "removing",
     "moving",
     "asked",
     "held",
@@ -284,6 +285,14 @@ create table moves (
     asked_at text not null
 );
 """
+# Schema 12: whose phone each one is, as its person said; who sent a paper; and who did each thing
+# in the activity log, by the names they had then.
+_SCHEMA_12 = """
+alter table devices add column person text;
+alter table uploads add column person text;
+alter table activity add column by_name text;
+alter table activity add column by_device text;
+"""
 _OLD_FOLDERS = "old_folders"
 log = logging.getLogger(__name__)
 
@@ -322,6 +331,7 @@ def migrate(conn: sqlite3.Connection) -> int:
                 + _SCHEMA_9
                 + _SCHEMA_10
                 + _SCHEMA_11
+                + _SCHEMA_12
                 + version_row
                 + "commit;"
             )
@@ -362,6 +372,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 10:
         _upgrade_10_to_11(conn)
         version = 11
+    if version == 11:
+        _upgrade_11_to_12(conn)
+        version = 12
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     return version
@@ -468,6 +481,16 @@ def _upgrade_10_to_11(conn: sqlite3.Connection) -> None:
             if statement.strip():
                 conn.execute(statement)
         conn.execute("update meta set value = '11' where key = 'schema_version'")
+
+
+def _upgrade_11_to_12(conn: sqlite3.Connection) -> None:
+    """Add who is asking to the devices, the uploads and the activity log, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_12.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '12' where key = 'schema_version'")
 
 
 class StateChanged(Exception):
@@ -1457,6 +1480,16 @@ class Store:
             (item_id,),
         ).fetchone()
         return None if row is None else str(row["staged"])
+
+    @_locked
+    def sent_by(self, item_id: int) -> str | None:
+        """The person whose phone sent this paper, or None: from Drive, or a phone that had not
+        said whose it is."""
+        row = self.conn.execute(
+            "select person from uploads where item_id = ? and person is not null limit 1",
+            (item_id,),
+        ).fetchone()
+        return None if row is None else str(row["person"])
 
     @_locked
     def clear_staged(self, item_id: int) -> None:

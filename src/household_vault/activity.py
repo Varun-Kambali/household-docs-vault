@@ -3,6 +3,9 @@
 The CSV sits in the vault (`_system/log/<YYYY-MM>.csv`) so it can be opened on a phone. Cells
 are made formula-safe because document text can reach them. An entry never carries a field
 value or a secret; `outcome` is a short code and `detail` the sentence a person reads.
+
+What a person asked for carries their name and their device's, as they were then. A step Arca
+took by itself carries neither.
 """
 
 import csv
@@ -15,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from household_vault.access.who import ASKING
 from household_vault.db import Store
 from household_vault.reasons import Reason
 from household_vault.schemas.parse import mask_card_numbers
@@ -43,6 +47,7 @@ class Step(StrEnum):
     gone = "gone"
     retried = "retried"
     error = "error"
+    phone = "phone"  # a phone said whose it is
 
 
 @dataclass(frozen=True)
@@ -54,6 +59,8 @@ class ActivityEntry:
     outcome: str
     file: str | None
     detail: str
+    by_name: str | None = None
+    by_device: str | None = None
 
 
 @dataclass(frozen=True)
@@ -75,6 +82,12 @@ def csv_cell(text: str) -> str:
     if text.lstrip(_BLANKS).startswith(_FORMULA_STARTS) or text.startswith(("\t", "\r")):
         return "'" + flat
     return flat
+
+
+def _with_who(detail: str, name: str | None, device: str | None) -> str:
+    """The CSV has no column for who: the months already written have their header."""
+    who = ", ".join(part for part in (name, device) if part)
+    return f"{detail} ({who})".lstrip() if who else detail
 
 
 class Activity:
@@ -103,11 +116,14 @@ class Activity:
         stamp = when.isoformat(timespec="seconds")
         detail = mask_card_numbers(detail)
         file = None if file is None else mask_card_numbers(file)
+        who = ASKING.get()
+        by_name, by_device = (None, None) if who is None else (who.name, who.device)
         with self.store.lock:
             cur = self.store.conn.execute(
-                "insert into activity (time, item_id, step, outcome, file, detail, csv_pending)"
-                " values (?, ?, ?, ?, ?, ?, 1)",
-                (stamp, item_id, step.value, outcome, file, detail),
+                "insert into activity"
+                " (time, item_id, step, outcome, file, detail, csv_pending, by_name, by_device)"
+                " values (?, ?, ?, ?, ?, ?, 1, ?, ?)",
+                (stamp, item_id, step.value, outcome, file, detail, by_name, by_device),
             )
             assert cur.lastrowid is not None
             inside = self.store.in_transaction
@@ -122,6 +138,8 @@ class Activity:
             outcome=outcome,
             file=file,
             detail=detail,
+            by_name=by_name,
+            by_device=by_device,
         )
 
     def backfill_csv(self) -> int:
@@ -142,7 +160,7 @@ class Activity:
                         Step(r["step"]),
                         r["outcome"],
                         r["file"],
-                        r["detail"],
+                        _with_who(r["detail"], r["by_name"], r["by_device"]),
                     )
                 except (OSError, VaultPathError) as exc:
                     log.warning(
@@ -200,6 +218,8 @@ class Activity:
                 outcome=r["outcome"],
                 file=r["file"],
                 detail=r["detail"],
+                by_name=r["by_name"],
+                by_device=r["by_device"],
             )
             for r in rows
         ]

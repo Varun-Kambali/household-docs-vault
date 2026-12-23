@@ -123,14 +123,23 @@ class Actions:
             raise AnswerError("That answer is not one I know")
         return self._requeue(item, overrides, "refile", Step.answered, kind)
 
-    def answer_many(self, item_ids: Sequence[int], value: str) -> list[Item]:
+    def answer_many(
+        self,
+        item_ids: Sequence[int],
+        value: str,
+        refusal: Callable[[Item], str | None] = lambda _: None,
+    ) -> list[Item]:
         """Say whose several files are (a person id, or `home`). A file that cannot be answered
-        (it changed meanwhile) does not stop the others: `PartlyAnswered` names those refused."""
+        (it changed meanwhile, or `refusal` says why this person may not) does not stop the others:
+        `PartlyAnswered` names those refused."""
         self._person(value)
         answered: list[Item] = []
         refused: dict[int, str] = {}
         for item_id in item_ids:
             try:
+                why = refusal(self._answerable(item_id))
+                if why is not None:
+                    raise AnswerError(why)
                 answered.append(self.answer(item_id, "person", value))
             except AnswerError as exc:
                 refused[item_id] = str(exc)

@@ -16,6 +16,7 @@ from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from household_vault.access.requests import classify, tailnet_login
+from household_vault.access.who import ASKING, MAC, Who
 
 if TYPE_CHECKING:
     from household_vault.app_state import AppState
@@ -49,8 +50,10 @@ class SignInGate:
         mine = scope.setdefault("state", {})
         mine["kind"] = kind
         mine["login"] = tailnet_login(headers)
+        who: Who | None = None
         if kind == "mac":
             mine["device_id"] = MAC_DEVICE
+            who = MAC
         elif _is_api(scope["path"]) and (kind is None or not _is_sign_in(scope)):
             # HTTP/2 may split the cookies over several headers.
             raw = cookie_parser("; ".join(headers.getlist("cookie"))).get(COOKIE, "")
@@ -61,7 +64,23 @@ class SignInGate:
                 await _unauthorised(send)
                 return
             mine["device_id"] = session.device_id
-        await self.app(scope, receive, send)
+            who = await run_in_threadpool(self._holder, session.device_id)
+        asking = ASKING.set(who)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            ASKING.reset(asking)
+
+    def _holder(self, device_id: str) -> Who | None:
+        """The phone and the person who said it is theirs, while they are in the household."""
+        device = self.state.sessions.device(device_id)
+        if device is None:  # signed out a moment ago
+            return None
+        people = self.state.store.household().people if device.person else []
+        person = next((p for p in people if p.id == device.person), None)
+        if person is None:
+            return Who(device.name)
+        return Who(device.name, person.id, person.name)
 
 
 async def _unauthorised(send: Send) -> None:

@@ -20,6 +20,7 @@ from household_vault.api.models import (
     RemindMeOut,
     SnoozeIn,
 )
+from household_vault.api.who_may import NotYours, Owners
 from household_vault.app_state import AppState
 from household_vault.periods import local_today
 from household_vault.reminders.calendar import calendar_link, custom_title
@@ -57,7 +58,7 @@ def settings_out(settings: ReminderSettings) -> ReminderSettingsOut:
     )
 
 
-def reminder_out(r: Reminder) -> ReminderOut:
+def reminder_out(r: Reminder, locked: str | None = None) -> ReminderOut:
     return ReminderOut(
         key=r.key,
         rule=r.rule,
@@ -69,11 +70,13 @@ def reminder_out(r: Reminder) -> ReminderOut:
         part=r.part,
         calendar_link=calendar_link(r),
         custom=r.custom,
+        locked=locked,
     )
 
 
 def add_reminder_routes(app: FastAPI, state: AppState) -> None:
     store = state.store
+    owners = Owners(state)
 
     def today() -> date:
         return local_today(state.worker.clock)
@@ -98,7 +101,7 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
         now = today()
         found, handled = scan(store, now, settings)
         return ComingUpOut(
-            reminders=[reminder_out(r) for r in found],
+            reminders=[reminder_out(r, owners.paper(r.document_id)) for r in found],
             count_due_now=sum(r.fire <= now for r in found),
             handled_documents=sorted(handled),
         )
@@ -126,6 +129,9 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
 
     @app.post("/v1/reminders")
     def remind_me(body: RemindMeIn) -> RemindMeOut:
+        why = owners.paper(body.document_id)
+        if why is not None:
+            raise NotYours(why)
         doc = store.document(body.document_id)
         if doc is None:
             raise HTTPException(404, NO_DOCUMENT)

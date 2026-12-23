@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
@@ -56,6 +56,7 @@ from household_vault.api.models import (
     OptionOut,
     ProgressOut,
     QuestionOut,
+    RemoveIn,
     SecretOut,
     SecretsStatusOut,
     UnlockIn,
@@ -70,6 +71,7 @@ from household_vault.api.search import add_search_routes, drive_path
 from household_vault.api.share import ShareFallback
 from household_vault.api.summary import add_summary_routes
 from household_vault.api.web import add_web_routes
+from household_vault.api.who_may import NotYours, Owners, who_may
 from household_vault.app_state import AppState
 from household_vault.checks import contains_card_number
 from household_vault.db import Item
@@ -77,7 +79,7 @@ from household_vault.doctypes import LABEL, DocType
 from household_vault.emergency import sheet_html
 from household_vault.fieldlines import field_lines_of
 from household_vault.filing.cardness import is_card_photo, shares_card_photo
-from household_vault.filing.filer import TargetGone, UndoError
+from household_vault.filing.filer import RemoveError, TargetGone, UndoError
 from household_vault.filing.questions import (
     OTHER_COPY_GONE,
     Option,
@@ -344,7 +346,9 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        dependencies=[Depends(who_may(state))],
     )
+    owners = Owners(state)
     # Starlette wraps the middleware added last outermost, so they are added innermost first. A
     # request meets them in this order: ShareFallback, BodyLimit, the host check, the sign-in gate,
     # SameOrigin, then the app (ADR 0029). A name that is not ours is refused as such, never
@@ -367,6 +371,10 @@ def create_app(
 
     # -- errors --------------------------------------------------------------------------------
 
+    @app.exception_handler(NotYours)
+    async def _not_yours(_: Request, exc: NotYours) -> JSONResponse:
+        return _detail(403, str(exc))
+
     @app.exception_handler(PartlyAnswered)
     async def _partly(_: Request, exc: PartlyAnswered) -> JSONResponse:
         return _detail(
@@ -382,6 +390,10 @@ def create_app(
 
     @app.exception_handler(UndoError)
     async def _undo_error(_: Request, exc: UndoError) -> JSONResponse:
+        return _detail(409, str(exc))
+
+    @app.exception_handler(RemoveError)
+    async def _remove_error(_: Request, exc: RemoveError) -> JSONResponse:
         return _detail(409, str(exc))
 
     @app.exception_handler(TooManyTries)
@@ -557,6 +569,8 @@ def create_app(
             try:
                 item = state.store.item(entry.item_id)
                 actions = actions_of(item)
+                if owners.waiting(item) is not None:  # this phone may look, and change nothing
+                    actions = [a for a in actions if a == "open"]
                 if "open" in actions and item.state == "filed":
                     document_id = item.document_id  # what the viewer opens
             except KeyError:
@@ -573,6 +587,8 @@ def create_app(
             actions=actions,
             document_id=document_id,
             undone_later=entry.step is Step.filed and undone > entry.id,
+            by_name=entry.by_name,
+            by_device=entry.by_device,
         )
 
     def opener(request: Request) -> Callable[[str], None]:
@@ -665,13 +681,17 @@ def create_app(
                     reasons=[r.value for r in item.reasons],
                     question=question_out(question),
                     since=asked.get(item.id, item.updated_at),
+                    locked=owners.waiting(item),
                 )
             )
         return out
 
     @app.post("/v1/needs-a-look/answer-many")
     def answer_many(body: AnswerManyIn) -> list[ItemOut]:
-        return [item_out(i) for i in state.actions.answer_many(body.item_ids, body.value)]
+        return [
+            item_out(i)
+            for i in state.actions.answer_many(body.item_ids, body.value, owners.waiting)
+        ]
 
     @app.post("/v1/needs-a-look/{item_id}/answer")
     def answer(item_id: int, body: AnswerIn) -> ItemOut:
@@ -708,6 +728,13 @@ def create_app(
         known_document(doc_id)
         return item_out(state.actions.undo_document(doc_id))
 
+    @app.post("/v1/documents/{doc_id}/remove")
+    def remove_document(doc_id: str, body: RemoveIn) -> ItemOut:
+        known_document(doc_id)
+        if not body.confirm:  # the screen has to have asked
+            raise RemoveError("Say that you want to remove this paper. Nothing was changed.")
+        return item_out(state.filer.remove(doc_id))
+
     @app.post("/v1/items/{item_id}/retry")
     def retry(item_id: int) -> ItemOut:
         known_item(item_id)
@@ -741,6 +768,7 @@ def create_app(
             field_lines={n: FieldLine(page=p, lines=ls) for n, (p, ls) in located.items()},
             has_secret=bool(doc.secret_ref),
             changing_to=change.doc_type.value if change else None,
+            locked=owners.paper(doc.id),
         )
 
     @app.get("/v1/documents/{doc_id}/notes")

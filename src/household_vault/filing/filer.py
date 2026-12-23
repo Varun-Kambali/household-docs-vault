@@ -1,13 +1,15 @@
 """The filer: copy a document into its folder, verify the copy, record it, then clear `Inbox`.
 
-Nothing here deletes or overwrites a file except one step: the `Inbox` copy is removed after the
+Nothing here overwrites a file, and two steps delete one. The `Inbox` copy is removed after the
 filed copy has been verified by its SHA-256 and the database knows about it, and only while it
-is still the file that was copied.
+is still the file that was copied. `remove` deletes a filed paper that a person asked to remove,
+and only while it is still the file that was filed.
 
 Every move of a file follows one pattern, so a stop at any point is finished or rolled back by
 `recover` from the database and the files alone:
 
-1. One commit writes the intent: the item's state (`filing`, `undoing` or `moving`), `target`
+1. One commit writes the intent: the item's state (`filing`, `undoing`, `removing` or
+   `moving`), `target`
    (where the file is going) and `pending` (what is needed to finish: the SHA-256, for a filing
    the decision, secret reference, extra fields and the new document's id and time, and for a
    filed paper that moves its whole new record).
@@ -38,6 +40,7 @@ from typing import Any, Literal
 from pydantic import JsonValue
 
 from household_vault import typed
+from household_vault.access.who import ASKING, Who
 from household_vault.activity import Activity, Step
 from household_vault.db import DocumentRow, Item, ItemState, Store
 from household_vault.doctypes import DocType
@@ -81,7 +84,7 @@ log = logging.getLogger(__name__)
 
 # A file in one of these states is being worked on or is done: the filer will not start on it.
 BUSY: frozenset[ItemState] = frozenset(
-    {"filing", "filed_pending_clear", "undoing", "moving", "filed"}
+    {"filing", "filed_pending_clear", "undoing", "removing", "moving", "filed"}
 )
 _FILING_KEYS = frozenset(
     {"doc_id", "created_at", "sha256", "decision", "secret_ref", "extra_fields"}
@@ -90,6 +93,10 @@ _FILING_KEYS = frozenset(
 
 class UndoError(Exception):
     """Undo was refused. The message is shown to the owner as it is."""
+
+
+class RemoveError(Exception):
+    """A filed paper was not removed. The message is shown to the owner as it is."""
 
 
 class RelocateError(Exception):
@@ -476,6 +483,94 @@ class Filer:
                     raise
             self._finish_move(item.id)
             return self.store.item(item.id)
+
+    def remove(self, doc_id: str) -> Item:
+        """Remove a filed paper: its file, which Drive keeps in its trash, its record, and all
+        that Arca knew about it. A file that was edited in Drive since is never deleted; one that
+        is already gone only has its entry cleared."""
+        with self.lock:
+            doc = self.store.document(doc_id)
+            if doc is None:
+                raise RemoveError("This paper is not in Arca any more.")
+            item = self.store.item(doc.item_id)
+            if item.state != "filed":
+                raise RemoveError(
+                    "This paper is being worked on. Nothing was changed. Try again in a moment."
+                )
+            if not self.vault.root.is_dir():  # or every file would look as if it were gone
+                raise OSError("the vault folder is away")
+            if self.vault.exists(doc.rel_path) and not self._ours(doc.rel_path, doc.sha256):
+                raise RemoveError(
+                    "The file was changed in Drive after it was filed, so nothing was removed."
+                    " Delete it in Drive first, then remove it here."
+                )
+            who = ASKING.get()
+            pending = {
+                "doc_id": doc_id,
+                "from": doc.rel_path,
+                "sha256": doc.sha256,
+                "by": None if who is None else [who.device, who.name],
+            }
+            self.store.update_item(item.id, state="removing", pending=pending)
+            try:
+                self._finish_remove(self.store.item(item.id))
+            except Exception:
+                if self._ours(doc.rel_path, doc.sha256):  # not deleted: it is filed as it was
+                    self.store.update_item(item.id, state="filed", pending=item.pending)
+                else:
+                    self.unfinished = True
+                raise
+            return self.store.item(item.id)
+
+    def _finish_remove(self, item: Item, *, after_a_stop: bool = False) -> bool:
+        """The rest of a removal, from the item row alone, so a restart runs the same code. After
+        a stop, a file that is not there may have been deleted by us or before, so nothing is said
+        about it."""
+        pending = item.pending or {}
+        doc_id, src, sha = pending["doc_id"], pending["from"], pending["sha256"]
+        doc = self.store.document(doc_id)
+        there = self._ours(src, sha)
+        if there:
+            self.vault.unlink(src)
+        with contextlib.suppress(VaultGone):
+            self.vault.unlink(record_path(doc_id))
+        if doc is not None and doc.secret_ref is not None and item.rel_path is not None:
+            # A card's photo that is still in Inbox would come back as a new paper.
+            with contextlib.suppress(VaultGone):
+                self._clear_card_photo(item)
+        what = doc.description if doc is not None else item.original_name
+        if there:
+            where = " Its file is in Drive's trash."
+        else:
+            where = "" if after_a_stop else " Its file was no longer in Drive."
+        with self.store.transaction():
+            KeywordIndex(self.store).remove(doc_id)
+            self.store.remove_document(doc_id)
+            self.store.enqueue_summary(item.id)
+            self.store.update_item(
+                item.id,
+                state="discarded",
+                rel_path=None,
+                target=None,
+                pending=None,
+                document_id=None,
+            )
+            for content in {item.sha256, sha}:
+                typed.drop(self.store, content)
+            self.activity.record(
+                item.id, Step.discarded, "removed", f"Removed {what}.{where}", file=src
+            )
+        self.activity.backfill_csv()
+        return True
+
+    def _recover_remove(self, item: Item) -> bool:
+        """Finish a removal that was stopped, in the name of the one who asked for it."""
+        by = (item.pending or {}).get("by")
+        asking = ASKING.set(None if by is None else Who(device=by[0], name=by[1]))
+        try:
+            return self._finish_remove(item, after_a_stop=True)
+        finally:
+            ASKING.reset(asking)
 
     def _restore(self, before: Item) -> None:
         self.store.update_item(
@@ -870,6 +965,9 @@ class Filer:
             for item in self.store.items(["undoing", "moving"]):
                 if self._guarded(item, self._recover_move):
                     touched.append(item.id)
+            for item in self.store.items(["removing"]):
+                if self._guarded(item, self._recover_remove):
+                    touched.append(item.id)
             for item in self._filed_card_items():
                 if self._guarded(item, self._clear_card_photo):
                     touched.append(item.id)
@@ -1057,4 +1155,4 @@ class Filer:
         return DocType(answer) if answer else reading.doc_type
 
 
-__all__ = ["BUSY", "Filer", "RelocateError", "TargetGone", "UndoError"]
+__all__ = ["BUSY", "Filer", "RelocateError", "RemoveError", "TargetGone", "UndoError"]

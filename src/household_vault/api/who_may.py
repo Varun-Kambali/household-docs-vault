@@ -1,0 +1,173 @@
+"""Who may change what: one table with every route that is not a plain read, and one check that
+reads it. A route that is missing from the table is refused, so none can be forgotten (ADR 0041).
+
+Seeing and using a paper are open to everyone who is signed in. Changing one is for the person it
+is filed under and for the Mac; a Home paper is for everyone who said whose phone they hold."""
+
+from collections.abc import Callable
+from typing import Final, Literal
+
+from fastapi import Request
+from starlette.concurrency import run_in_threadpool
+
+from household_vault.access.who import ASKING, SAY_WHOSE, Who
+from household_vault.app_state import AppState
+from household_vault.db import Item
+from household_vault.filing.decide import decide
+from household_vault.people import Household
+from household_vault.reading.pipeline import Reading
+from household_vault.reasons import Reason
+from household_vault.worker import overrides_of
+
+Rule = Literal[
+    "paper",  # the document named in the path
+    "waiting",  # the file in the Inbox named in the path
+    "reminder",  # the document a reminder's key starts with
+    "own reminder",  # the document a person's own reminder is on
+    "in the route",  # the paper is named in the body, so the route asks `Owners` itself
+    "said",  # nobody's paper, but the phone has to have said whose it is
+    "password",  # asks for the household's or the secrets file's password instead
+    "open",  # adds, looks or uses, or is about the phone itself
+]
+
+ROUTES: Final[dict[str, Rule]] = {
+    "PUT /v1/documents/{doc_id}/notes": "paper",
+    "POST /v1/documents/{doc_id}/undo": "paper",
+    "POST /v1/documents/{doc_id}/remove": "paper",
+    "POST /v1/documents/{doc_id}/retype": "paper",
+    "DELETE /v1/documents/{doc_id}/retype": "paper",
+    "POST /v1/documents/{doc_id}/move": "paper",
+    "POST /v1/needs-a-look/{item_id}/answer": "waiting",
+    "POST /v1/needs-a-look/{item_id}/unlock": "waiting",
+    "POST /v1/needs-a-look/{item_id}/undo": "waiting",
+    "POST /v1/items/{item_id}/retry": "waiting",
+    "POST /v1/needs-a-look/answer-many": "in the route",
+    "POST /v1/reminders": "in the route",
+    "POST /v1/reminders/{key}/done": "reminder",
+    "POST /v1/reminders/{key}/snooze": "reminder",
+    "DELETE /v1/reminders/{key}/state": "reminder",
+    "DELETE /v1/reminders/custom/{reminder_id}": "own reminder",
+    "PUT /v1/settings/reminders": "said",
+    "PUT /v1/settings/checklist": "said",
+    "PUT /v1/settings/summary": "said",
+    "POST /v1/people": "password",
+    "PATCH /v1/people/{person_id}": "password",
+    "DELETE /v1/people/{person_id}": "password",
+    "POST /v1/people/{person_id}/move-papers": "password",
+    "POST /v1/secrets/create": "password",
+    "POST /v1/secrets/unlock": "password",
+    "POST /v1/session": "password",
+    "DELETE /v1/session": "open",
+    "PUT /v1/devices/{device_id}/person": "in the route",
+    "PATCH /v1/devices/{device_id}": "open",
+    "DELETE /v1/devices/{device_id}": "open",  # a lost phone is signed out from any other
+    "POST /v1/calendar-links": "open",
+    "DELETE /v1/calendar-links/{token_hash}": "open",
+    "PUT /v1/push/subscription": "open",
+    "DELETE /v1/push/subscription": "open",
+    "POST /v1/papers": "open",
+    "POST /v1/cards": "open",
+    "POST /v1/documents/{doc_id}/secret": "open",
+    "POST /v1/documents/{doc_id}/reveal": "open",
+    "POST /v1/people/{person_id}/what-we-have/reveal": "open",
+    "POST /v1/search": "open",
+    "POST /v1/search/list": "open",
+}
+_READS = frozenset({"GET", "HEAD", "OPTIONS"})
+_WHOSE = frozenset({Reason.person_unknown, Reason.person_unsure})
+
+
+class NotYours(Exception):
+    """This phone may not make this change. The message is shown as it is."""
+
+
+def _refusal(who: Who | None, owner: str | None, household: Household) -> str | None:
+    if who is not None and who.mac:
+        return None
+    if who is None:
+        return SAY_WHOSE
+    if who.person is None:  # with nobody in the household, there is nobody to be
+        return SAY_WHOSE if household.people else None
+    if owner in (None, "home", who.person):
+        return None
+    name = next((p.name for p in household.people if p.id == owner), None)
+    if name is None:
+        return "This is someone else's paper. Only the Mac can change it."
+    return f"This is {name}'s paper. Only {name} or the Mac can change it."
+
+
+class Owners:
+    """Why the phone that is asking may not change a paper, or None when it may."""
+
+    def __init__(self, state: AppState) -> None:
+        self._state = state
+
+    def paper(self, doc_id: str) -> str | None:
+        """An unknown paper is refused here only to a phone that has not said whose it is; the
+        route has its own answer for one that is not there."""
+        doc = self._state.store.document(doc_id)
+        return _refusal(ASKING.get(), doc.owner if doc else None, self._state.store.household())
+
+    def waiting(self, item: Item) -> str | None:
+        """A file that waits is the person's it was read as, and also the one's who sent it. One
+        that nobody is known for yet can be answered by anyone who said whose phone they hold."""
+        who, household = ASKING.get(), self._state.store.household()
+        refusal = _refusal(who, self._read_as(item, household), household)
+        if refusal is None or who is None or who.person is None:
+            return refusal
+        return None if self._state.store.sent_by(item.id) == who.person else refusal
+
+    def said(self) -> str | None:
+        return _refusal(ASKING.get(), None, self._state.store.household())
+
+    def _read_as(self, item: Item, household: Household) -> str | None:
+        if item.document_id is not None:
+            doc = self._state.store.document(item.document_id)
+            if doc is not None:
+                return doc.owner
+        overrides = overrides_of(item)
+        if overrides.owner is not None:
+            return overrides.owner
+        if not item.reading:
+            return None
+        reading = Reading.model_validate(item.reading)
+        decision = decide(reading, household, self._state.clock().date(), [], overrides)
+        return None if _WHOSE & set(decision.reasons) else decision.owner
+
+
+def who_may(state: AppState) -> Callable[[Request], object]:
+    """The check every route of the app runs first."""
+    owners = Owners(state)
+
+    def refusal(rule: Rule, named: dict[str, str]) -> str | None:
+        store = state.store
+        if rule == "paper":
+            return owners.paper(named["doc_id"])
+        if rule == "said":
+            return owners.said()
+        if rule == "reminder":
+            return owners.paper(named["key"].partition(":")[0])
+        if rule == "own reminder":
+            on = (c.document_id for c in store.custom_reminders() if str(c.id) == named["id"])
+            return owners.paper(next(on, ""))
+        try:
+            return owners.waiting(store.item(int(named["item_id"])))
+        except (KeyError, ValueError, OverflowError):  # the route says that it is not there
+            return owners.said()
+
+    async def check(request: Request) -> None:
+        if request.method in _READS:
+            return
+        rule = ROUTES.get(f"{request.method} {request.scope['route'].path}")
+        if rule is None:
+            raise NotYours("Arca does not know who may do this, so nothing was changed.")
+        if rule in ("open", "password", "in the route"):
+            return
+        named = {k: str(v) for k, v in request.path_params.items()}
+        if "reminder_id" in named:
+            named["id"] = named["reminder_id"]
+        why = await run_in_threadpool(refusal, rule, named)
+        if why is not None:
+            raise NotYours(why)
+
+    return check

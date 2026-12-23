@@ -320,13 +320,24 @@ _ADDED = {
     9: ("kept_typing",),
     10: ("retypes", "type_corrections"),
     11: ("moves",),
+    12: (),
+}
+_ADDED_COLUMNS = {
+    12: (
+        ("devices", "person"),
+        ("uploads", "person"),
+        ("activity", "by_name"),
+        ("activity", "by_device"),
+    ),
 }
 
 
 def back_to_schema(store: Store, version: int) -> None:
-    """Make a database look the way that version left it: later tables gone, the number set."""
+    """Make a database look the way that version left it: what came later gone, the number set."""
     assert max(_ADDED) == SCHEMA_VERSION, "list the new version's tables in _ADDED"
     for added in sorted((v for v in _ADDED if v > version), reverse=True):
+        for table, column in _ADDED_COLUMNS.get(added, ()):
+            store.conn.execute(f"alter table {table} drop column {column}")
         for table in _ADDED[added]:
             store.conn.execute(f"drop table {table}")
     store.conn.execute("update meta set value = ? where key = 'schema_version'", (str(version),))
