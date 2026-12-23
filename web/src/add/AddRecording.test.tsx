@@ -1,13 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { ReachContext, type Reach, type ReachState } from '../app/reach.ts'
+import { announceMacBack, ReachContext, type Reach, type ReachState } from '../app/reach.ts'
 import { resetSession } from '../app/useSession.ts'
 import { stubApi } from '../test/api.ts'
 import { AddPage } from './AddPage.tsx'
-import { heldPapers, resetHeldStore } from './heldStore.ts'
+import { heldPages, heldPapers, resetHeldStore } from './heldStore.ts'
 import { keepShared } from './sharedStore.ts'
+import { senderIdle } from '../test/sender.ts'
 import { resetTrayStore } from './trayStore.ts'
 
 const PEOPLE = [
@@ -53,7 +54,8 @@ async function pick(container: HTMLElement, files: File[]) {
 
 const recording = () => new File([new Uint8Array(8)], 'Voice 001.m4a', { type: 'audio/mp4' })
 
-afterEach(() => {
+afterEach(async () => {
+  await senderIdle()
   resetTrayStore()
   resetHeldStore()
   resetSession()
@@ -127,8 +129,37 @@ describe('a recording in Add', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     // The Mac does not take it, so it is held on the phone, whole, like any paper.
     await userEvent.setup().click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(async () =>
-      expect((await heldPapers())[0]?.pages[0]?.bytes.byteLength).toBe(big.size),
+    await waitFor(async () => expect((await heldPapers())[0]?.pages[0]?.size).toBe(big.size))
+    const [paper] = await heldPapers()
+    expect((await heldPages(paper!.clientId))[0]!.bytes.byteLength).toBe(big.size)
+  })
+
+  test('with the Mac away a phone that has a person sends none, and says the Mac will ask', async () => {
+    serve('p2', 'away')
+    const { container } = renderAdd('mac-away')
+    const user = await pick(container, [recording()])
+    expect(await screen.findByText('The Mac will ask whose visit this was.')).toBeInTheDocument()
+    expect(screen.queryByText(/your own visit/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(async () => expect(await heldPapers()).toHaveLength(1))
+    expect((await heldPapers())[0]).not.toHaveProperty('person')
+  })
+
+  test("when the list comes back before Send, the phone's person is chosen as usual", async () => {
+    serve('p2', 'away')
+    const { container, rerender } = renderAdd('mac-away')
+    await pick(container, [recording()])
+    await screen.findByText('The Mac will ask whose visit this was.')
+    serve('p2')
+    rerender(
+      <ReachContext.Provider
+        value={{ reach: 'ok', retry: () => undefined, onGood: () => () => undefined }}
+      >
+        <AddPage />
+      </ReachContext.Provider>,
     )
+    act(() => announceMacBack())
+    const whose = await screen.findByRole('combobox', { name: 'Whose visit?' })
+    await waitFor(() => expect(whose).toHaveValue('p2'))
   })
 })

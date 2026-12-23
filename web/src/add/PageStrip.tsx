@@ -89,11 +89,7 @@ function RecordingRow({
         </div>
       )}
       {(visit.people === null ? visit.peopleMissing : visit.people.length === 0) && (
-        <p className="hint add-whose">
-          {visit.whose(paper) === ''
-            ? 'The Mac will ask whose visit this was.'
-            : 'It goes as your own visit.'}
-        </p>
+        <p className="hint add-whose">The Mac will ask whose visit this was.</p>
       )}
     </li>
   )

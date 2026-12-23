@@ -51,11 +51,12 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
   const { device } = useSession()
   const { people, error: noPeople } = usePeopleList()
   // The choice on the recording's row, else the phone's own person; a person no longer in the
-  // household is no choice. Without the list there is nothing to check against.
+  // household is no choice. Without the list to choose from, nobody is sent and the Mac asks: a
+  // phone's own person, sent unseen, would file another person's visit as theirs.
   const whoseVisit = useCallback(
     (paper: TrayPaper): string => {
       const id = paper.person ?? device?.person ?? ''
-      return !people?.length || people.some((p) => p.id === id) ? id : ''
+      return people?.some((p) => p.id === id) ? id : ''
     },
     [device, people],
   )

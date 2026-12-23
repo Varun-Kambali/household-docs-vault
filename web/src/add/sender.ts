@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react'
 import { ApiError, SignInNeeded } from '../api/client.ts'
 import { probeMac, type Reach } from '../app/reach.ts'
 import { setUpdateHold } from '../app/updates.ts'
-import { dropPaper, heldPapers, noteAttempt, type HeldPaper } from './heldStore.ts'
+import { dropPaper, heldPages, heldPapers, noteAttempt, type HeldPaper } from './heldStore.ts'
 import { sendPaper } from './send.ts'
 import { addSendRefusal, paperLabel } from './trayStore.ts'
 
@@ -95,7 +95,9 @@ async function withSendLock<T>(fn: () => Promise<T>): Promise<T> {
 
 export async function sendPaperOutcome(paper: HeldPaper): Promise<SendResult> {
   try {
-    await sendPaper(paper)
+    const { clientId, person } = paper
+    // The bytes are read here, for this one paper, and let go when it has been sent.
+    await sendPaper({ clientId, person, pages: await heldPages(clientId) })
     return 'sent'
   } catch (error) {
     if (error instanceof SignInNeeded || (error instanceof ApiError && error.status === 401)) {

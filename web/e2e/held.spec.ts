@@ -2,7 +2,7 @@
 // Held papers at both phone presets (scenarios 5, 6, 7, 10, 11, plus R17 and R53):
 // holding on the phone while the Mac is away, reopening with the Mac still away, resuming
 // after sign-in, idempotent resend with the same client_id, permanent 413 refusal, sign-out
-// check (Send first / Discard / Cancel), and opening the v1 store after an app update.
+// check (Send first / Discard / Cancel), and keeping held papers across an app update.
 import { FIXTURE_PORT } from './env.ts'
 import { expect, test } from './fixtures.ts'
 
@@ -19,6 +19,64 @@ const DEVICE = {
 test.describe('held papers with Mac away and session changes', () => {
   // Reach lines are hidden on loopback hosts, and WebKit routes cannot see requests through a SW.
   test.use({ serviceWorkers: 'block', baseURL: `http://phone.localhost:${FIXTURE_PORT}` })
+
+  test('papers held by the store before the bytes moved out are sent whole after the update', async ({
+    page,
+  }, testInfo) => {
+    const tag = testInfo.project.name
+    // Read in the page, at the call: WebKit does not show the harness a form's file contents.
+    await page.addInitScript(() => {
+      const sent: string[] = []
+      Object.assign(window, { sentPages: sent })
+      const real = window.fetch
+      window.fetch = async (input, init) => {
+        if (init?.body instanceof FormData) {
+          for (const file of init.body.getAll('page') as File[]) sent.push(await file.text())
+        }
+        return real(input, init)
+      }
+    })
+    // A page of the same origin that runs none of the app, to leave the store as it was.
+    await page.goto('/healthz')
+    await page.evaluate(
+      (name) =>
+        new Promise<void>((resolve, reject) => {
+          const request = indexedDB.open('arca', 1)
+          request.onupgradeneeded = () => {
+            request.result.createObjectStore('held', { keyPath: 'clientId' })
+          }
+          request.onerror = () => reject(request.error)
+          request.onsuccess = () => {
+            const tx = request.result.transaction('held', 'readwrite')
+            const bytes = (text: string) => new TextEncoder().encode(text).buffer
+            tx.objectStore('held').put({
+              v: 1,
+              clientId: crypto.randomUUID(),
+              pages: ['first', 'second'].map((page) => ({
+                name: `${page}-${name}.jpg`,
+                type: 'image/jpeg',
+                bytes: bytes(`bytes of the ${page} page`),
+              })),
+              addedAt: 1,
+              attempts: 0,
+              lastError: null,
+            })
+            tx.oncomplete = () => {
+              request.result.close()
+              resolve()
+            }
+            tx.onerror = () => reject(tx.error)
+          }
+        }),
+      tag,
+    )
+
+    await page.goto('/add')
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { sentPages: string[] }).sentPages))
+      .toEqual(['bytes of the first page', 'bytes of the second page'])
+    await expect(page.locator('.paper-row', { hasText: `first-${tag}.jpg` })).toContainText('Filed')
+  })
 
   test('scenario 5 & R17: held while Mac is away, survives reopen with Mac away, sent once when Mac returns', async ({
     page,
@@ -239,7 +297,7 @@ test.describe('held papers with Mac away and session changes', () => {
     const heldIds = await page.evaluate(
       () =>
         new Promise<string[]>((resolve, reject) => {
-          const req = indexedDB.open('arca', 1)
+          const req = indexedDB.open('arca')
           req.onerror = () => reject(req.error)
           req.onsuccess = () => {
             const db = req.result
@@ -452,9 +510,7 @@ test.describe('held papers with Mac away and session changes', () => {
 test.describe('scenario 11: app update opens version-1 held store and sends', () => {
   test.use({ baseURL: `http://phone.localhost:${FIXTURE_PORT}` })
 
-  test('held paper in version-1 store survives an app update and sends after Reload', async ({
-    page,
-  }, testInfo) => {
+  test('a held paper survives an app update and sends after Reload', async ({ page }, testInfo) => {
     const tag = testInfo.project.name
     await page.goto('/add')
     await expect
@@ -463,7 +519,7 @@ test.describe('scenario 11: app update opens version-1 held store and sends', ()
       })
       .toBe(true)
 
-    // Fail the next POST /v1/papers once so the paper stays held in the v1 IndexedDB store.
+    // Fail the next POST /v1/papers once so the paper stays held in IndexedDB.
     await page.request.post('/__papers/fail-once?status=503')
     await page
       .locator('input[type="file"][accept="image/*,.heic,.heif"]')
@@ -473,7 +529,7 @@ test.describe('scenario 11: app update opens version-1 held store and sends', ()
       'Waiting on this phone',
     )
 
-    // Deploy a new build, wait for Update ready, tap Reload -> new build opens v1 store and sends.
+    // Deploy a new build, wait for Update ready, tap Reload -> new build opens the store and sends.
     await page.request.post('/__sw/bump')
     await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.getRegistration()

@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { MAX_UPLOAD_BYTES } from './pick.ts'
-import { clearShared, dropShared, keepShared, sharedFiles } from './sharedStore.ts'
+import {
+  clearShared,
+  dropShared,
+  keepShared,
+  setSharedPerson,
+  sharedBytes,
+  sharedFiles,
+} from './sharedStore.ts'
 
 function file(name: string, text = 'img', type = 'image/jpeg'): File {
   return new File([text], name, { type })
@@ -21,7 +28,7 @@ describe('files shared from another app', () => {
     const rows = await sharedFiles()
     expect(rows.map((row) => row.name)).toEqual(['one.jpg', 'two.jpg', 'bill.pdf'])
     expect(rows[2]!.type).toBe('application/pdf')
-    expect(new TextDecoder().decode(rows[0]!.bytes!)).toBe('first')
+    expect(new TextDecoder().decode((await sharedBytes(rows[0]!.id))!)).toBe('first')
   })
 
   test('are kept until they are dropped, one by one or all at once', async () => {
@@ -40,7 +47,7 @@ describe('files shared from another app', () => {
     expect(await keepShared([big, file('ok.jpg')])).toBe('ok')
     expect(read).not.toHaveBeenCalled()
     const rows = await sharedFiles()
-    expect(rows.map((row) => [row.name, row.bytes === null])).toEqual([
+    expect(rows.map((row) => [row.name, row.tooLarge])).toEqual([
       ['film.jpg', true],
       ['ok.jpg', false],
     ])
@@ -67,5 +74,70 @@ describe('files shared from another app', () => {
       throw new DOMException('gone', 'InvalidStateError')
     })
     await expect(keepShared([file('one.jpg')])).rejects.toThrow('gone')
+  })
+
+  test('listing them reads no bytes, and naming a person writes none', async () => {
+    await clearShared()
+    await keepShared([file('one.jpg')])
+    const touched: string[] = []
+    for (const method of ['get', 'getAll', 'put'] as const) {
+      const real = IDBObjectStore.prototype[method] as (...args: unknown[]) => IDBRequest
+      vi.spyOn(IDBObjectStore.prototype, method).mockImplementation(function (
+        this: IDBObjectStore,
+        ...args: unknown[]
+      ) {
+        touched.push(this.name)
+        return real.apply(this, args) as never
+      })
+    }
+    const [row] = await sharedFiles()
+    await setSharedPerson([row!.id], 'p2')
+    expect((await sharedFiles())[0]!.person).toBe('p2')
+    expect(touched).not.toContain('bytes')
+  })
+
+  test('dropping a shared file drops its bytes', async () => {
+    await clearShared()
+    await keepShared([file('one.jpg'), file('two.jpg')])
+    const [one, two] = await sharedFiles()
+    await dropShared([one!.id])
+    expect(await sharedBytes(one!.id)).toBeUndefined()
+    expect(await sharedBytes(two!.id)).toBeDefined()
+  })
+
+  test('files shared to the older app are still there after the update, bytes and all', async () => {
+    await new Promise<void>((resolve) => {
+      indexedDB.deleteDatabase('arca-shared').onsuccess = () => resolve()
+    })
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('arca-shared', 1)
+      open.onupgradeneeded = () => {
+        open.result.createObjectStore('files', { keyPath: 'id', autoIncrement: true })
+      }
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const db = open.result
+        const tx = db.transaction('files', 'readwrite')
+        const bytes = new TextEncoder().encode('old share').buffer
+        tx.objectStore('files').add({ share: 's', name: 'a.pdf', type: 'application/pdf', bytes })
+        tx.objectStore('files').add({
+          share: 's',
+          name: 'film.jpg',
+          type: 'image/jpeg',
+          bytes: null,
+        })
+        tx.oncomplete = () => {
+          db.close()
+          resolve()
+        }
+      }
+    })
+    const rows = await sharedFiles()
+    expect(rows.map((row) => [row.name, row.share, row.tooLarge])).toEqual([
+      ['a.pdf', 's', false],
+      ['film.jpg', 's', true],
+    ])
+    expect(rows[0]).not.toHaveProperty('bytes')
+    expect(new TextDecoder().decode((await sharedBytes(rows[0]!.id))!)).toBe('old share')
   })
 })

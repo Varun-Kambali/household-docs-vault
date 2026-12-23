@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   addSendRefusal,
+  choosePerson,
   clearTray,
   paperLabel,
   pickFilesToTray,
@@ -92,6 +93,22 @@ describe('files shared from another app', () => {
     const { result } = renderHook(() => fresh.useTrayState())
     await act(fresh.takeShared)
     expect(inTray(result.current.tray)).toEqual([['one.jpg'], ['two.jpg']])
+  })
+
+  test('the person chosen for a shared recording is still chosen after a second share', async () => {
+    const recording = (name: string) => file(name, 'audio/mp4')
+    await keepShared([recording('first.m4a')])
+    const { result } = renderHook(() => useTrayState())
+    await act(takeShared)
+    act(() => choosePerson(result.current.tray[0]!.clientId, 'p2'))
+    await waitFor(async () => expect((await sharedFiles())[0]?.person).toBe('p2'))
+    // The page is replaced: what was only in memory is gone.
+    vi.resetModules()
+    const fresh = await import('./trayStore.ts')
+    await keepShared([recording('second.m4a')])
+    const next = renderHook(() => fresh.useTrayState())
+    await act(fresh.takeShared)
+    expect(next.result.current.tray.map((paper) => paper.person)).toEqual(['p2', undefined])
   })
 
   test('two shares never become one paper, and a page added after them joins the last', async () => {

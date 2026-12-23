@@ -1,16 +1,86 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { sendHeld } from './sender.ts'
 import {
   dropPaper,
+  heldPages,
   heldPapers,
   heldWaiting,
   holdPaper,
   noteAttempt,
   resetHeldStore,
   useHeldPapers,
-  type HeldPaper,
 } from './heldStore.ts'
+
+const bytesOf = async (clientId: string) => await heldPages(clientId)
+const decoded = (bytes: ArrayBuffer) => new TextDecoder().decode(bytes)
+
+/** What a store holds, read past the module under test. */
+function rowsIn(store: string): Promise<unknown[]> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('arca')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const request = db.transaction(store, 'readonly').objectStore(store).getAll()
+      request.onsuccess = () => {
+        db.close()
+        resolve(request.result as unknown[])
+      }
+      request.onerror = () => reject(request.error)
+    }
+  })
+}
+
+const encoded = (value: string) => new TextEncoder().encode(value).buffer
+
+/** The store as the live app left it: version 1, the bytes inside the list row. */
+function writeVersionOne(): Promise<void> {
+  const row = (clientId: string, addedAt: number, names: string[]) => ({
+    v: 1,
+    clientId,
+    pages: names.map((name) => ({ name, type: 'image/jpeg', bytes: encoded(`bytes of ${name}`) })),
+    person: 'p2',
+    addedAt,
+    attempts: 1,
+    lastError: 'The Mac was asleep.',
+  })
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('arca', 1)
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore('held', { keyPath: 'clientId' })
+    }
+    request.onsuccess = () => {
+      const db = request.result
+      const tx = db.transaction('held', 'readwrite')
+      tx.objectStore('held').put(row('c-one', 100, ['one.jpg']))
+      tx.objectStore('held').put(row('c-two', 200, ['a.jpg', 'b.jpg', 'c.jpg']))
+      tx.oncomplete = () => {
+        db.close()
+        resolve()
+      }
+      tx.onerror = () => reject(tx.error)
+    }
+    request.onerror = () => reject(request.error)
+  })
+}
+
+/** The stores that a call of these methods touched, from now on. */
+function watch(...methods: ('get' | 'getAll' | 'openCursor' | 'put' | 'add')[]): string[] {
+  const touched: string[] = []
+  for (const method of methods) {
+    const real = IDBObjectStore.prototype[method] as (...args: unknown[]) => IDBRequest
+    vi.spyOn(IDBObjectStore.prototype, method).mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: unknown[]
+    ) {
+      touched.push(this.name)
+      return real.apply(this, args) as never
+    })
+  }
+  return touched
+}
 
 function photo(name: string, text = 'img', type = 'image/jpeg'): File {
   return new File([text], name, { type })
@@ -24,6 +94,7 @@ afterEach(() => {
   resetHeldStore()
   vi.unstubAllGlobals()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 describe('heldStore', () => {
@@ -40,7 +111,7 @@ describe('heldStore', () => {
     const list = await heldPapers()
     expect(list).toHaveLength(1)
     expect(list[0]).toMatchObject({
-      v: 1,
+      v: 2,
       clientId: '11111111-1111-4111-8111-111111111111',
       addedAt: 1000,
       attempts: 0,
@@ -49,8 +120,11 @@ describe('heldStore', () => {
     expect(list[0]!.pages).toHaveLength(1)
     expect(list[0]!.pages[0]!.name).toBe('first.jpg')
     expect(list[0]!.pages[0]!.type).toBe('image/jpeg')
-    expect(Object.prototype.toString.call(list[0]!.pages[0]!.bytes)).toBe('[object ArrayBuffer]')
-    expect(new TextDecoder().decode(list[0]!.pages[0]!.bytes)).toBe('hello-bytes')
+    expect(list[0]!.pages[0]!.size).toBe('hello-bytes'.length)
+    expect(list[0]!.pages[0]).not.toHaveProperty('bytes')
+    const [page] = await bytesOf('11111111-1111-4111-8111-111111111111')
+    expect(Object.prototype.toString.call(page!.bytes)).toBe('[object ArrayBuffer]')
+    expect(decoded(page!.bytes)).toBe('hello-bytes')
   })
 
   test('papers come back oldest first', async () => {
@@ -90,10 +164,9 @@ describe('heldStore', () => {
               const store = origStore(storeName)
               const origPut = store.put.bind(store)
               store.put = ((value: unknown, key?: IDBValidKey) => {
-                const record = value as { pages: { bytes: unknown }[] }
-                for (const page of record.pages) {
-                  if (page instanceof Blob || page.bytes instanceof Blob)
-                    throw new DOMException('Blob refused', 'DataCloneError')
+                const record = value as { pages?: unknown[] }
+                for (const part of record.pages ?? [value]) {
+                  if (part instanceof Blob) throw new DOMException('Blob refused', 'DataCloneError')
                 }
                 storedRecords.push(value)
                 return origPut(value, key)
@@ -114,9 +187,10 @@ describe('heldStore', () => {
         pages: [photo('webkit.jpg', 'data')],
       }),
     ).toBe('ok')
-    expect(storedRecords).toHaveLength(1)
-    const firstPage = (storedRecords[0] as { pages: { bytes: unknown }[] }).pages[0]!
-    expect(Object.prototype.toString.call(firstPage.bytes)).toBe('[object ArrayBuffer]')
+    expect(storedRecords).toHaveLength(2)
+    expect(storedRecords.map((value) => Object.prototype.toString.call(value))).toContain(
+      '[object ArrayBuffer]',
+    )
     openSpy.mockRestore()
   })
 
@@ -275,45 +349,95 @@ describe('heldStore', () => {
     expect(persist).toHaveBeenCalledTimes(1)
   })
 
-  test('a store written by version 1 opens after an app update', async () => {
-    const bytes = new TextEncoder().encode('prior-build').buffer
-    const existing: HeldPaper = {
-      v: 1,
-      clientId: '88888888-8888-4888-8888-888888888888',
-      pages: [{ name: 'prior.jpg', type: 'image/jpeg', bytes }],
-      addedAt: 1234,
-      attempts: 1,
-      lastError: 'The Mac was asleep.',
-    }
-    await new Promise<void>((resolve, reject) => {
-      const req = indexedDB.open('arca', 1)
-      req.onupgradeneeded = () => {
-        req.result.createObjectStore('held', { keyPath: 'clientId' })
-      }
-      req.onsuccess = () => {
-        const db = req.result
-        const tx = db.transaction('held', 'readwrite')
-        tx.objectStore('held').put(existing)
-        tx.oncomplete = () => {
-          db.close()
-          resolve()
-        }
-        tx.onerror = () => reject(tx.error)
-      }
-      req.onerror = () => reject(req.error)
-    })
+  test('papers held by version 1 come through the update with every byte, and are sent', async () => {
+    await writeVersionOne()
 
     resetHeldStore()
     const list = await heldPapers()
-    expect(list).toHaveLength(1)
-    expect(list[0]).toMatchObject({
-      v: 1,
-      clientId: existing.clientId,
-      addedAt: 1234,
-      attempts: 1,
-      lastError: 'The Mac was asleep.',
+    expect(list.map((paper) => [paper.clientId, paper.person, paper.attempts])).toEqual([
+      ['c-one', 'p2', 1],
+      ['c-two', 'p2', 1],
+    ])
+    expect(list[1]!.pages).toEqual(
+      ['a.jpg', 'b.jpg', 'c.jpg'].map((name) => ({
+        name,
+        type: 'image/jpeg',
+        size: `bytes of ${name}`.length,
+      })),
+    )
+    expect(JSON.stringify(await rowsIn('held'))).not.toContain('"bytes"')
+    expect(await rowsIn('held-bytes')).toHaveLength(4)
+
+    const posted: File[][] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/healthz') return Promise.resolve(new Response('{}'))
+        posted.push((init!.body as FormData).getAll('page') as File[])
+        return Promise.resolve(Response.json({ client_id: 'x' }, { status: 201 }))
+      }),
+    )
+    expect(await sendHeld()).toEqual({ sent: 2, stopped: 'done' })
+    const sent = await Promise.all(
+      posted.map((files) => Promise.all(files.map((file) => file.text()))),
+    )
+    expect(sent).toEqual([
+      ['bytes of one.jpg'],
+      ['bytes of a.jpg', 'bytes of b.jpg', 'bytes of c.jpg'],
+    ])
+    expect(await rowsIn('held')).toEqual([])
+    expect(await rowsIn('held-bytes')).toEqual([])
+  })
+
+  test('a full phone during the update leaves the old store as it was', async () => {
+    await writeVersionOne()
+    resetHeldStore()
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError')
     })
-    expect(list[0]!.pages[0]!.name).toBe('prior.jpg')
+    await expect(heldPapers()).rejects.toBeDefined()
+    vi.restoreAllMocks()
+    resetHeldStore()
+    expect((await heldPapers()).map((paper) => paper.pages.length)).toEqual([1, 3])
+    expect(decoded((await bytesOf('c-two'))[2]!.bytes)).toBe('bytes of c.jpg')
+  })
+
+  test('reading the list reads no bytes, and another try writes none', async () => {
+    await holdPaper({ clientId: 'c-quiet', pages: [photo('a.jpg'), photo('b.jpg')] })
+    const read = watch('get', 'getAll', 'openCursor')
+    const written = watch('put', 'add')
+    await heldPapers()
+    await noteAttempt('c-quiet', 'Still offline.')
+    expect(read).not.toContain('held-bytes')
+    expect(written).toEqual(['held'])
+  })
+
+  test("dropping a paper removes its bytes and nobody else's", async () => {
+    await holdPaper({ clientId: 'c-go', pages: [photo('a.jpg'), photo('b.jpg')] })
+    await holdPaper({ clientId: 'c-stay', pages: [photo('c.jpg', 'kept')] })
+    await dropPaper('c-go')
+    expect(await rowsIn('held-bytes')).toHaveLength(1)
+    expect(decoded((await bytesOf('c-stay'))[0]!.bytes)).toBe('kept')
+  })
+
+  test('running out of space part way keeps no half of a paper', async () => {
+    await heldPapers()
+    const put = IDBObjectStore.prototype.put
+    let calls = 0
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      calls += 1
+      if (calls === 3) throw new DOMException('Quota exceeded', 'QuotaExceededError')
+      return put.call(this, value, key)
+    })
+    expect(await holdPaper({ clientId: 'c-full', pages: [photo('a.jpg'), photo('b.jpg')] })).toBe(
+      'no-space',
+    )
+    expect(await rowsIn('held')).toEqual([])
+    expect(await rowsIn('held-bytes')).toEqual([])
   })
 
   test('derives names from File/Blob when omitted, ignores missing noteAttempt, and updates useHeldPapers', async () => {

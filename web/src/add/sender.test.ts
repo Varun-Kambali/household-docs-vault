@@ -468,9 +468,11 @@ describe('sender', () => {
         }),
     )
     vi.stubGlobal('fetch', fetchMock)
-    vi.useFakeTimers()
+    // Only the upload's own timer is faked: the bytes are read from IndexedDB first, in real time.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       const outcomePromise = sendPaperOutcome(paper!)
+      while (fetchMock.mock.calls.length === 0) await new Promise((r) => setImmediate(r))
       // 60 s base + 2 s for 100 KB = 62 s.
       await vi.advanceTimersByTimeAsync(61_999)
       expect(fetchMock.mock.calls[0]![1]?.signal?.aborted).toBe(false)
