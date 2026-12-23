@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 // Wide-screen desktop checks (1440 x 900, fine pointer) for D2, D10, D12 and D14.
-import { expect, test } from './fixtures.ts'
+import { dayFromNow, expect, test } from './fixtures.ts'
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } })
 
@@ -92,7 +92,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 test('Home and a person name share one baseline in NamedDot on Coming up', async ({ page }) => {
-  const due = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  const due = dayFromNow(1)
   await page.route('**/v1/coming-up', (route) =>
     route.fulfill({
       status: 200,
@@ -137,7 +137,7 @@ for (const link of [null, 'https://calendar.google.com/calendar/render?action=TE
   test(`Coming up keeps ${link === null ? 'no room for' : 'a column for'} Add to calendar when ${link === null ? 'no row has it' : 'one row has it'}`, async ({
     page,
   }) => {
-    const due = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+    const due = dayFromNow(1)
     const row = {
       rule: 'rent_end',
       document_id: 'doc-photo',
