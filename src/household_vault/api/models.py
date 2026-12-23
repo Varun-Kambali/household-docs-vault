@@ -91,6 +91,8 @@ class ActivityOut(BaseModel):
     actions: list[str]
     # Set with `open` on a filed item: the document the viewer opens.
     document_id: str | None = None
+    # On a filing that was taken back afterwards, maybe on another day.
+    undone_later: bool = False
 
 
 class ActivityDayOut(BaseModel):

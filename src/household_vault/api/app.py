@@ -533,25 +533,27 @@ def create_app(
             out.append("answer")
         return [*out, "discard"]
 
-    def newest_entry_ids(entries: list[ActivityEntry]) -> dict[int, int]:
+    def newest_entry_ids(entries: list[ActivityEntry]) -> dict[int, tuple[int, int]]:
+        """For each item, its newest entry and its newest Undo (0 when there is none)."""
         ids = sorted({e.item_id for e in entries if e.item_id is not None})
         if not ids:
             return {}
         marks = ",".join("?" * len(ids))
         with state.store.lock:
             rows = state.store.conn.execute(
-                f"select item_id, max(id) from activity where item_id in ({marks}) "
-                "group by item_id",
-                ids,
+                "select item_id, max(id), max(case when step = ? then id else 0 end) "
+                f"from activity where item_id in ({marks}) group by item_id",
+                [Step.undone.value, *ids],
             ).fetchall()
-        return {r[0]: r[1] for r in rows}
+        return {r[0]: (r[1], r[2]) for r in rows}
 
     _READ_SECONDS = re.compile(r" in \d+(?:\.\d+)? s$")
 
-    def activity_out(entry: ActivityEntry, newest: dict[int, int]) -> ActivityOut:
+    def activity_out(entry: ActivityEntry, newest: dict[int, tuple[int, int]]) -> ActivityOut:
         actions: list[str] = []
         document_id: str | None = None
-        if entry.item_id is not None and newest.get(entry.item_id) == entry.id:
+        latest, undone = newest.get(entry.item_id, (0, 0)) if entry.item_id is not None else (0, 0)
+        if entry.item_id is not None and latest == entry.id:
             try:
                 item = state.store.item(entry.item_id)
                 actions = actions_of(item)
@@ -570,6 +572,7 @@ def create_app(
             detail=detail,
             actions=actions,
             document_id=document_id,
+            undone_later=entry.step is Step.filed and undone > entry.id,
         )
 
     def opener(request: Request) -> Callable[[str], None]:

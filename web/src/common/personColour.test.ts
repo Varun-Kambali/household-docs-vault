@@ -2,7 +2,14 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
 
 import { PEOPLE, stubApi } from '../test/api.ts'
-import { HOME_ID, marksOf, personSlot, shortNames, usePersonMarks } from './personColour.ts'
+import {
+  HOME_ID,
+  initials,
+  marksOf,
+  personSlot,
+  shortNames,
+  usePersonMarks,
+} from './personColour.ts'
 
 describe('person colours', () => {
   test('short names are first names unless two people share one', () => {
@@ -38,6 +45,43 @@ describe('person colours', () => {
       initial: 'H',
       slot: null,
     })
+  })
+
+  test.each([
+    // Sisters and brothers often start alike and share a surname.
+    [
+      ['Ramesh Rao', 'Rakesh Rao', 'Rajesh Rao'],
+      ['Rm', 'Rk', 'Rj'],
+    ],
+    [
+      ['Kavita Rao', 'Kavya Rao', 'Kiran Rao'],
+      ['Kt', 'Ky', 'Ki'],
+    ],
+    [
+      ['Arjun', 'Arun'],
+      ['Aj', 'Au'],
+    ],
+    // Two pairs whose first and last letters are the same as the other pair's.
+    [
+      ['Kavita Rao', 'Kavya Shah', 'Kiran Rao', 'Kishan Shah'],
+      ['Kt', 'Ky', 'Kr', 'Ks'],
+    ],
+    [
+      ['Ram Rao', 'Rama Rao'],
+      ['RR', 'Ra'],
+    ],
+    // One is the start of the other: there is no letter of its own to show.
+    [
+      ['Ram', 'Rama'],
+      ['Ra', 'Ra'],
+    ],
+    // They differ only in a vowel sign, which cannot stand alone in a circle.
+    [
+      ['सीता', 'सीतू'],
+      ['सी', 'सी'],
+    ],
+  ])('names that start alike, %j, show the first letter that tells them apart', (names, faces) => {
+    expect(initials(names)).toEqual(faces)
   })
 
   test('two people with one initial get two letters each, so a face is not only a colour', () => {

@@ -196,7 +196,7 @@ export function RemoveForm({
                     {other.name}
                   </option>
                 ))}
-              <option value={HOME_ID}>Home, the whole household</option>
+              <option value={HOME_ID}>Home (the whole household)</option>
             </select>
           </div>
         </EditForm>

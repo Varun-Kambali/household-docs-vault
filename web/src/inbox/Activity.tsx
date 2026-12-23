@@ -264,7 +264,7 @@ function PaperRow({
   const { actions, item_id: itemId, document_id: documentId } = last
   const open = actions.includes('open') && itemId !== null
   const doc = documentId ?? null
-  const status = stepStatus(last.step)
+  const status = stepStatus(last.step, last.undone_later)
   const busy = itemId !== null && pending.has(itemId)
   const asks = actions.some((a) => ANSWERS.includes(a))
   const undone = last.step === 'undone'

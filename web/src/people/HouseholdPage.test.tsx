@@ -255,7 +255,7 @@ describe('the household', () => {
     expect([...to.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
       'Choose who gets them',
       'Ravi Rao',
-      'Home, the whole household',
+      'Home (the whole household)',
     ])
     expect(to).toBeRequired()
     const move = within(form).getByRole('button', { name: 'Move 12 papers' })

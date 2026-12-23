@@ -491,6 +491,25 @@ describe('Activity', () => {
     expect(within(row).queryByRole('button', { name: 'Undo' })).toBeNull()
   })
 
+  test('a filing that was undone on a later day no longer wears the green Filed', async () => {
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return { body: activityDays([activityDay({ day: '2026-12-09' })]) }
+      if (call.path === '/v1/activity?day=2026-12-09')
+        return {
+          body: [
+            activityEntry({ id: 2, item_id: 7, step: 'filed', actions: [], undone_later: true }),
+            activityEntry({ id: 1, item_id: 9, step: 'filed', undone_later: false }),
+          ],
+        }
+      return undefined
+    })
+    render(<Activity version={0} onChanged={vi.fn<() => void>()} onShow={vi.fn<() => void>()} />)
+    const tag = await screen.findByText('Filed, then undone')
+    expect(tag).toHaveAttribute('data-status', 'missing')
+    expect(screen.getByText('Filed')).toHaveAttribute('data-status', 'done')
+  })
+
   test('an undone paper is filed again with a button that says so, a failed one is tried again', async () => {
     stubApi((call) => {
       if (call.path.startsWith('/v1/activity/days'))

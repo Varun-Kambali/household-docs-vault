@@ -1037,6 +1037,11 @@ export interface components {
        * Format: date-time
        */
       time: string
+      /**
+       * Undone Later
+       * @default false
+       */
+      undone_later: boolean
     }
     /** AnswerIn */
     AnswerIn: {
