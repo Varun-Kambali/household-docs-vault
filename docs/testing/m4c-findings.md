@@ -50,6 +50,25 @@ Kinds: broke, confusing, felt wrong. A fix names its commit and, in brackets, it
 | blind-11 | felt wrong | The picture sits below the question | Kept: recorded in the [design rationale](../design-rationale.md). The question comes first on a phone, because the picture alone fills the screen |
 | blind-12 | felt wrong | About 50 kinds in one list, with no groups | Kept: the list is grouped by area. The phone draws its own list, which a recording cannot show |
 
+## Judge 2, blind (12 findings)
+
+Eight recordings: four from the walk after the fixes, four from the testers before them.
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| agy-blind-1 | broke | On the iPhone the bottom bar cuts the Inbox buttons in half | Kept: the page scrolls and its end clears the bar. A row cut by the bar is how a longer page looks before a scroll |
+| agy-blind-2 | confusing | After a reading, "Move it" is below the screen with no sign of it | Fixed (4a3ac2d): the buttons stay at the bottom of the sheet, with the reason when they cannot be pressed (`change-paper.spec.ts`) |
+| agy-blind-3 | confusing | An undone paper's old row still says Filed | Kept: Activity is a log, and that row is what happened that day. The line under it says it was undone and where the paper is now |
+| agy-blind-4 | felt wrong | About 37 seconds of reading with no sign of how long | Fixed (4a3ac2d): "This can take a minute." (`ChangePaper.test.tsx`). Kept: no spinner, since the sheet can be closed meanwhile |
+| agy-blind-5 | broke | A rename drops one of the other names | Same as ctx-9; the recording is from before the fix |
+| agy-blind-6 | confusing | The line about the Mac pushes the title and the theme button down | Kept: it explains everything under it, so it comes first |
+| agy-blind-7 | felt wrong | At 200% text a file name breaks inside a word and the choices need a scroll | Kept: nothing is cut or runs off, and a file name has no spaces to break at |
+| agy-blind-8 | confusing | Filter chips are cut at the edge of their row | Kept: a chip cut in half shows that the row goes on, and the label stays (see M4b, ctx-12) |
+| agy-blind-9 | confusing | The menu and Household count differently | Same as blind-5; the recordings are from before the fix |
+| agy-blind-10 | confusing | सीता and सीतू both show सी | Kept: a circle has room for two letters. The colour differs, and the name is beside it or read out |
+| agy-blind-11 | confusing | Four empty circles beside "Whose is it?" on Home | Kept: they are the people it could belong to, not buttons. The names show when the ticket opens |
+| agy-blind-12 | felt wrong | The password is asked for twice, and "Too many tries" gives no time | Same as ctx-10. Kept: the button waits out the seconds the Mac asks for and then works again |
+
 ## Found while checking the fixes
 
 | Id | Kind | Finding | Outcome |
