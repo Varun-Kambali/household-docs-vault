@@ -28,3 +28,7 @@ The phone shell gives Add a permanent place on the bottom bar. Before this, uplo
 - **The check runs every 10 seconds** while the Mac is away, not 30. An exploratory test found 30 s too slow: the away line stayed up after the Mac was back. It is one small request, and only while the app is open.
 - **On the Mac, the photos go into place inside the transaction that saves the paper.** Before, the row was saved first and the photos were put in place just after. In that gap the worker could pick the paper up without its photos, and a stop would leave a row that answered the phone's next try as received. The phone would then drop the only copy. Now the row and the photos arrive together or not at all.
 - **An upload has a time limit:** 60 seconds plus one second for every 50 KB. A connection that stalls half way now ends as a retry, and does not hold the send lock until the app is closed. Sending again is safe, because the Mac knows the paper by its id.
+
+## Amended 2026-12-23
+- **Every waiting paper has Discard,** not only one that failed three times. A tester picked the wrong file with the Mac asleep and could not take it back: it was sent as soon as the Mac woke. A row that is being sent has no button.
+- **A discard that comes too late says so.** If the paper reached the Mac while the question was open, the phone says it was not discarded and where to find it.

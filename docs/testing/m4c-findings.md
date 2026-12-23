@@ -1,0 +1,58 @@
+# M4c findings: exploratory testers
+
+Household and corrections, used the way a family would on a fresh copy of the synthetic sample vault. It was served as a phone behind `tailscale serve` would see it (Galaxy S24 on Chromium, iPhone 15 on WebKit), with a short pass on the Mac at 1440 px:
+
+| Who | Knows |
+|---|---|
+| Tester 1 (`ctx`) | the requirements, the scenario list and the design system |
+| Tester 2, blind (`blind`) | only why the app was built: a family's papers are scattered; one app to find, ask and add them, from the Mac and two phones |
+| Judge 1 (`agy-ctx`) | the requirements and the design rationale |
+| Judge 2, blind (`agy-blind`) | the same as tester 2 |
+
+All four are automated. The testers drove the app themselves; the judges watched recordings of both testers and of the walk made after the fixes.
+
+Kinds: broke, confusing, felt wrong. A fix names its commit and, in brackets, its test. Reports and recordings stay in the local SDD folder.
+
+## Tester 1, with context (15 findings)
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| ctx-1 | broke | "last utility bill" and "last electricity bill" give no answer | Fixed (7deaf23, 54751d7): a kind is read by every name the app prints for it, and words that only name the kind are not looked for on the paper (`test_every_kind_is_read_by_the_names_the_app_gives_it`, `test_the_words_of_the_kind_itself_are_not_looked_for_on_the_paper`). Kept: "last electricity bill" answers "Not sure which is the newest" when a bill's date cannot be found on its page. It now says so in those words (f23e111), and puts the likeliest bill first |
+| ctx-2 | broke | "last passport" says no one called last is in the household | Fixed (7deaf23): the word for the newest, and the name of a kind, are never a person (`test_the_last_the_model_took_for_a_name_is_no_person`) |
+| ctx-3 | confusing | A paper waiting on the phone cannot be taken back | Fixed (f23e111): every waiting paper has Discard, and one that had already gone to the Mac is said to be not discarded (`PaperList.test.tsx`) |
+| ctx-4 | confusing | Discarded on both phones: the second phone's refusal sits on the next paper | Fixed (f23e111): it is said above the next question, with the name of the paper it is about (`NeedsALook.test.tsx`) |
+| ctx-5 | confusing | Arca stopped: "Something went wrong", and it stays | Fixed (f23e111): "Arca is not running on the Mac. Nothing was changed." (`client.test.ts`) |
+| ctx-6 | felt wrong | At 200% text the names run out of the card | Fixed (b67a6d2): a long name takes a second line inside the card. Measured on both phones |
+| ctx-7 | felt wrong | Nine people's dots leave no room for a title | Fixed (f23e111): three dots and a count, with every name read out (`Person.test.tsx`) |
+| ctx-8 | confusing | After Undo the only button says Retry | Fixed (b67a6d2): "File it again" (`Activity.test.tsx`) |
+| ctx-9 | confusing | A rename drops "Mrs Kavita Rao" from the other names | Fixed (b67a6d2): every name that was typed is kept (`test_every_other_name_that_was_typed_is_kept`). Kept: the old name is added with a tap, because a corrected spelling should not stay |
+| ctx-10 | felt wrong | Removing someone with papers asks for the password twice | Kept: they are two changes, the papers move in between, and the second cannot be taken back |
+| ctx-11 | felt wrong | Two wordings when something is discarded | Kept: both are true. A paper in Drive stays in its trash for 30 days; one sent from the app has no copy there |
+| ctx-12 | felt wrong | An empty label after a change of kind | Fixed (f23e111): an empty list is left out like an empty word (`PageViewer.test.tsx`) |
+| ctx-13 | felt wrong | "renewals" lists the right papers and says the word was not read | Fixed (7deaf23) (`test_a_noun_for_a_kind_of_date_is_no_date_left_unread`). "upcoming renewals" still says it of "upcoming" |
+| ctx-14 | felt wrong | "Waiting since" starts again when a person is added | Fixed (6db49f1): it is the time the question was first asked (`test_a_question_keeps_the_time_it_was_asked_when_the_family_changes`) |
+| ctx-15 | felt wrong | "A/B: .." is accepted as a name | Kept: the name is shown as typed, and its folder leaves out what a folder cannot have |
+
+## Tester 2, blind (12 findings)
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| blind-1 | broke | "last payslip" says no one called last is in the household | Same as ctx-2 |
+| blind-2 | broke | Answer on Home opens the first question, not the one tapped | Fixed (b67a6d2): it opens its own (`HomePage.test.tsx`) |
+| blind-3 | broke | A rename drops one of the other names | Same as ctx-9 |
+| blind-4 | confusing | A new kind also changes whose paper it is | Fixed (b67a6d2): a line under "Whose is it?" says whose it was and where it goes now (`ChangePaper.test.tsx`). Kept: a purchase belongs to Home |
+| blind-5 | confusing | The menu and Household count differently | Fixed (b67a6d2): Household says why (`HouseholdPage.test.tsx`). Kept: the menu counts every paper that names someone, Household only the ones in their folder, which are the ones a rename or a removal moves |
+| blind-6 | confusing | Undo on a card seems to do nothing | Fixed (b67a6d2): the answer comes in the row that was tapped and says where to unlock (`Activity.test.tsx`, `test_cards.py`) |
+| blind-7 | confusing | After Undo it is unclear what happened | Fixed (b67a6d2): the row says it is undone and where the paper is now, and the new row has "File it again" (`Activity.test.tsx`) |
+| blind-8 | felt wrong | An odometer reading is shown in rupees | Fixed (b67a6d2): a count is a kind of its own, on the page, in answers and in What we have. The number of visits on a maintenance contract had the same fault (`test_a_count_is_never_written_as_money`, `format.test.ts`) |
+| blind-9 | felt wrong | "Rao family" goes when one person is renamed | Kept: the family is named only when everyone has the surname; naming it by the most common one would be a guess |
+| blind-10 | felt wrong | Nothing says the papers have moved before a removal | Fixed (b67a6d2): "3 papers moved to Home. No paper is Suresh Rao's now." (`HouseholdPage.test.tsx`) |
+| blind-11 | felt wrong | The picture sits below the question | Kept: recorded in the [design rationale](../design-rationale.md). The question comes first on a phone, because the picture alone fills the screen |
+| blind-12 | felt wrong | About 50 kinds in one list, with no groups | Kept: the list is grouped by area. The phone draws its own list, which a recording cannot show |
+
+## Found while checking the fixes
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| walk-1 | broke | Two phones opened papers at the same moment and Arca stopped | Fixed (176f423): PDFium, which draws the pages, must never be entered by two threads, not even for two files. The app now lets in one at a time, for one page at most (`test_only_one_thread_is_ever_inside_pdfium`). Eight threads drawing the sample vault's PDFs stopped 10 of 10 runs before, and none of 10 after |
+| walk-2 | broke | "last lab report" answers with the name of the lab | Fixed (54751d7): a detail named only inside the kind is not asked for (`test_a_field_named_only_inside_the_kind_is_not_asked_for`) |

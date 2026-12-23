@@ -316,6 +316,7 @@ docs/                  requirements, architecture, case study, decisions
 - [0037](docs/decisions/0037-correcting-a-filed-paper.md) Correcting a filed paper in place: same id, read again before it moves.
 - [0038](docs/decisions/0038-people-in-the-app.md) People in the app: the file first, then papers one by one.
 - [0039](docs/decisions/0039-share-to-arca.md) Share to Arca: the phone takes the files in, and Send stays a tap.
+- [0040](docs/decisions/0040-one-pdf-page-at-a-time.md) One PDF page at a time, so two phones cannot stop the app.
 
 ## Limitations and next steps
 

@@ -1,6 +1,6 @@
 # M4c scenarios: results
 
-Household and corrections, tested as they are used at home. The list was written before the build. Each row names the test that covers it, and the rows that need a hand on a real phone say so. What each piece does and why is in [ADR 0037](../decisions/0037-correcting-a-filed-paper.md), [ADR 0038](../decisions/0038-people-in-the-app.md) and [ADR 0039](../decisions/0039-share-to-arca.md).
+Household and corrections, tested as they are used at home. The list was written before the build. Each row names the test that covers it, and the rows that need a hand on a real phone say so. What each piece does and why is in [ADR 0037](../decisions/0037-correcting-a-filed-paper.md), [ADR 0038](../decisions/0038-people-in-the-app.md) and [ADR 0039](../decisions/0039-share-to-arca.md). What the exploratory testers found is in [the findings](m4c-findings.md).
 
 | # | Scenario | Automated | Real phone | Result |
 |---|---|---|---|---|

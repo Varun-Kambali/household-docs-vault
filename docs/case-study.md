@@ -220,6 +220,8 @@ Then the code itself was reviewed. Of 35 findings, 30 led to a fix and 5 did not
 - The kind filter did nothing on the real server, though its tests passed. The list API reads a kind beside an area as "either", the page meant "both", and my stand-in for the server agreed with the page.
 - Two bills shared to Arca one after the other became two pages of one paper. Each share is its own paper now.
 - The last broadband bill could be an electricity bill that prints "pay by internet banking". A bill now counts as the kind it names first.
+- "Last passport" answered that no one called last is in the household. Both testers found it, one of whom knew nothing about the app. My own tests had not asked for every kind, and now they do ([findings](testing/m4c-findings.md)).
+- Two phones opening papers at the same moment stopped the app. The library that draws PDF pages must never be used by two threads at once, and nothing in the app made them take turns ([ADR 0040](decisions/0040-one-pdf-page-at-a-time.md)).
 
 **Limits that remain.**
 - A bank card cannot change its kind. It has to go through Undo.
