@@ -125,6 +125,7 @@ def test_a_recording_in_inbox_asks_whose_visit_and_is_filed_unchanged(state, mac
     assert not state.vault.exists(f"{INBOX}/Voice 001.m4a")
     out = mac.get(f"/v1/documents/{doc.id}").json()
     assert out["page_count"] == 0
+    assert out["field_kinds"] == {"patient": "text", "date": "date"}
     assert mac.get(f"/v1/documents/{doc.id}/pages/0.png").status_code == 404
 
 
@@ -142,7 +143,7 @@ def test_without_a_usable_recorded_day_it_is_the_day_it_arrived(state, mac, cloc
     state.actions.answer(item, "person", RAVI)
     state.worker.drain()
     doc = only_recording(state)
-    assert (doc.doc_date, doc.date_source) == (arrived, "received")
+    assert (doc.doc_date, doc.date_source) == (arrived, "document")
 
 
 def test_a_recording_sent_for_a_person_is_filed_with_no_question(state) -> None:

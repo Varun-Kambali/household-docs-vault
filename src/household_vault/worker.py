@@ -1040,8 +1040,9 @@ class Worker:
             fields={"patient": household.by_id(ov.owner).name, "date": day.isoformat()},
         )
         decision = decide(reading, household, day, [], Overrides(owner=ov.owner))
-        if recorded is not None and recorded.date() == day:
-            decision = dataclasses.replace(decision, date_source="document")
+        # The day of the visit is the recording's own date, wherever it was learnt: lists and
+        # search show and find a paper by the date it carries itself.
+        decision = dataclasses.replace(decision, date_source="document")
         self._step = "filing"
         if data is None:
             self.filer.file(item, reading, decision)

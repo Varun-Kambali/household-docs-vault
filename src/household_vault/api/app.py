@@ -474,6 +474,8 @@ def create_app(
         return doc
 
     def field_kinds_of(doc: Any) -> dict[str, str]:
+        if doc.doc_type is DocType.visit_recording:  # no schema: nothing was read from it
+            return {name: "date" if name == "date" else "text" for name in doc.fields}
         schema = SCHEMAS.get(doc.doc_type)
         return {
             name: field_kind(schema, name) if schema and name in schema.model_fields else "text"
