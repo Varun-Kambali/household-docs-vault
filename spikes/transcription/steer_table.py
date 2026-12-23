@@ -2,6 +2,8 @@
 
 python -m spikes.transcription.steer_table [--pair MODEL:LIST MODEL:LIST]
 
+WER is the middle clip's, since one clip where a model repeats itself without end can move the mean
+above 100%; "ran away" counts those clips.
 "right" is a name written exactly, or close to that one name only, so matching puts it right.
 --pair compares two runs name by name: how many more the first got right, with a 95% range from
 drawing the clips again 10,000 times.
@@ -10,11 +12,13 @@ drawing the clips again 10,000 times.
 import argparse
 import json
 import random
+import statistics
 from pathlib import Path
 from typing import Any
 
 RESULTS = Path(__file__).parent / "results"
 RIGHT = ("exact", "matchable")
+RUNAWAY = 2.0  # word errors above 200%: the model wrote far more than was said
 
 
 def runs() -> dict[str, dict[str, Any]]:
@@ -37,17 +41,20 @@ def compare(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> tuple[int, int,
 
 def table(which: str) -> list[str]:
     lines = [
-        "| Model | List | Exact | Right | Unsure | Swapped | Lost | Made up | WER | Seconds |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| Model | List | Exact | Right | Unsure | Swapped | Lost | Made up | WER | Ran away "
+        "| Seconds |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for name, run in runs().items():
         for arm, body in run["arms"].items():
             s = body["summary"][which]
             n = s["names"]
+            errors = [r["wer"] for r in body["rows"] if r["set"] == which]
+            ran = sum(e > RUNAWAY for e in errors)
             lines.append(
                 f"| {name} | {arm} | {s['exact']} | {s['exact'] + s['matchable']} of {n} "
                 f"| {s['unsure']} | {s['swapped']} | {s['lost']} | {s['invented_from_list']} "
-                f"| {s['mean_wer']:.1%} | {s['seconds']:.0f} |"
+                f"| {statistics.median(errors):.1%} | {ran} | {s['seconds']:.0f} |"
             )
     return lines
 
