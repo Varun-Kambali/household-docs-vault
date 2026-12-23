@@ -4,8 +4,9 @@
     python listener/listen.py --fetch    fetch the speech model, if it is not on this Mac yet
 
 A request is {"sound": a 16 kHz mono WAV, "names": [...], "between": [from, to] or null}. The
-answer is {"lines": [{"start", "end", "text", "past"}], "noisy": bool}, where `past` is there
-only when the model timed the line after the end of what it was given; or
+answer is {"lines": [{"start", "end", "text", "past"}], "noisy": bool, "left_out": [[from, to]]},
+where `past` is there only when the model timed the line after the end of what it was given, and
+`left_out` is every part of a second or more that the model did not hear; or
 {"error": "not_set_up"} when the model is missing. The names are a person's medicines, so they
 come in on standard input and
 never on the command line, where any program on the Mac could read them.
@@ -25,7 +26,7 @@ from typing import Any
 import numpy as np
 
 if __package__:
-    from .stretches import RATE, cut, stretches
+    from .stretches import RATE, cut, left_out, stretches
 else:  # run as a program: this folder is on the path
     from stretches import RATE, cut, stretches
 
@@ -93,14 +94,18 @@ def whisper(names: Sequence[str]) -> Write:
 
 def hear_lines(
     sound: Any, write: Write, between: Sequence[float] | None = None
-) -> tuple[list[dict[str, Any]], bool]:
-    """Every line the model writes, timed from the start of the recording, and whether the room
-    was loud. `between` asks for those seconds again, all of them, pauses included, unless the
-    recording holds nothing to hear."""
+) -> tuple[list[dict[str, Any]], bool, list[tuple[float, float]]]:
+    """Every line the model writes, timed from the start of the recording, whether the room was
+    loud, and the parts the model did not hear, so that nothing is lost without a sign. `between`
+    asks for those seconds again, all of them, pauses included, unless the recording holds nothing
+    to hear; what was not heard is then about those seconds only."""
     pieces, noisy = stretches(sound)
-    if between is not None and pieces:  # never anything from a recording with nothing to hear
-        start, end = max(0.0, between[0]), min(len(sound) / RATE, between[1])
-        pieces = cut(sound, start, end)
+    first, last = 0.0, len(sound) / RATE
+    if between is not None:
+        first, last = max(first, between[0]), min(last, between[1])
+        if pieces:  # never anything from a recording with nothing to hear
+            pieces = cut(sound, first, last)
+    unheard = [(round(a, 2), round(b, 2)) for a, b in left_out(pieces, first, last)]
     lines = []
     for a, b in pieces:  # the model is loaded by the first piece, so none means it never starts
         for start, end, text in write(sound[round(a * RATE) : round(b * RATE)]):
@@ -112,11 +117,12 @@ def hear_lines(
                 "end": round(float(min(a + end, b)), 2),
                 "text": text.strip(),
             }
-            # A line that begins where the piece has already ended was not heard in it.
-            if start >= b - a:
+            # A line that begins where the piece has already ended was not heard in it. Times are
+            # written to a hundredth, so the end is allowed that much.
+            if start >= b - a - 0.01:
                 line["past"] = True
             lines.append(line)
-    return lines, noisy
+    return lines, noisy, unheard
 
 
 def read_wav(path: Path) -> Any:
@@ -124,7 +130,9 @@ def read_wav(path: Path) -> Any:
         if (file.getframerate(), file.getnchannels(), file.getsampwidth()) != (RATE, 1, 2):
             raise ValueError("the sound is not a 16 kHz mono 16-bit WAV")
         raw = file.readframes(file.getnframes())
-    return np.frombuffer(raw, "<i2").astype("float32") / 32768
+    sound = np.frombuffer(raw, "<i2").astype("float32")
+    sound /= 32768  # in place: two hours is half a gigabyte
+    return sound
 
 
 def answer(
@@ -134,8 +142,9 @@ def answer(
         write = load(request["names"])
     except NotSetUp:
         return {"error": "not_set_up"}
-    lines, noisy = hear_lines(read_wav(Path(request["sound"])), write, request["between"])
-    return {"lines": lines, "noisy": noisy}
+    sound = read_wav(Path(request["sound"]))
+    lines, noisy, unheard = hear_lines(sound, write, request["between"])
+    return {"lines": lines, "noisy": noisy, "left_out": unheard}
 
 
 def main(argv: Sequence[str]) -> None:

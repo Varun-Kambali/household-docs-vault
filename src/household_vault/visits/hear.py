@@ -36,6 +36,8 @@ _RECITED = 6  # this many of the given names in their given order is the list re
 
 # A line as the listener gives it: start, end, text, and whether it is timed past what was heard.
 Line = tuple[float, float, str, bool]
+# The lines, whether the room was noisy, and the parts that were not heard.
+Answer = tuple[list[Line], bool, tuple[tuple[float, float], ...]]
 Why = Literal["cannot_open", "crashed", "too_long", "not_set_up"]
 
 
@@ -60,6 +62,7 @@ class Sentence:
 class Heard:
     sentences: tuple[Sentence, ...]
     noisy: bool  # the room was too loud to find the pauses: parts may be missing
+    left_out: tuple[tuple[float, float], ...]  # not heard by the model, a second or more each
     seconds: float  # the length of the whole recording
 
 
@@ -90,10 +93,11 @@ def hear(
             "names": list(names),
             "between": None if between is None else list(between),
         }
-        lines, noisy = _ask(python, script, request, time_limit(seconds))
+        lines, noisy, left_out = _ask(python, script, request, time_limit(seconds))
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    return Heard(sentences=_sentences(lines, names), noisy=noisy, seconds=seconds)
+    sentences = _sentences(lines, names)
+    return Heard(sentences=sentences, noisy=noisy, left_out=left_out, seconds=seconds)
 
 
 def program() -> Path | None:
@@ -153,9 +157,7 @@ def _length(wav: Path) -> float:
         raise HearingFailed("cannot_open") from None
 
 
-def _ask(
-    python: Path, script: Path, request: dict[str, Any], limit: float
-) -> tuple[list[Line], bool]:
+def _ask(python: Path, script: Path, request: dict[str, Any], limit: float) -> Answer:
     """Run the listener once. Its errors go nowhere, since they may quote the recording."""
     try:
         process = subprocess.Popen(
@@ -192,10 +194,8 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
                 pipe.close()
 
 
-def _read_answer(
-    output: bytes,
-) -> tuple[list[Line], bool] | Literal["not_set_up"] | None:
-    """The lines and the noisy flag, or None for an answer that makes no sense. Returning rather
+def _read_answer(output: bytes) -> Answer | Literal["not_set_up"] | None:
+    """What the listener answered, or None for an answer that makes no sense. Returning rather
     than raising keeps the parser's error, which holds the whole answer, out of the traceback."""
     try:
         data = json.loads(output)
@@ -205,7 +205,8 @@ def _read_answer(
             (float(x["start"]), float(x["end"]), str(x["text"]), bool(x.get("past", False)))
             for x in data["lines"]
         ]
-        return lines, bool(data["noisy"])
+        unheard = tuple((float(start), float(end)) for start, end in data["left_out"])
+        return lines, bool(data["noisy"]), unheard
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 

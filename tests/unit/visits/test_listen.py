@@ -4,6 +4,7 @@ The model is a function passed in, so none of this needs a Mac, mlx or the weigh
 """
 
 import sys
+import tracemalloc
 import types
 from itertools import pairwise
 from pathlib import Path
@@ -39,7 +40,7 @@ def test_a_long_pause_gives_no_words_and_the_times_after_it_are_right() -> None:
     pieces, noisy = stretches.stretches(sound)
     assert not noisy
     assert _covered(pieces) < 10
-    lines, noisy = listen.hear_lines(sound, _loud_part)
+    lines, noisy, _ = listen.hear_lines(sound, _loud_part)
     assert not noisy
     assert len(lines) == 2
     assert abs(lines[0]["start"] - 5) < 0.5
@@ -105,7 +106,7 @@ def test_between_hears_those_seconds_and_times_them_from_the_start() -> None:
         heard.append(len(piece) / RATE)
         return [(1.0, 99.0, " words ")]
 
-    lines, _ = listen.hear_lines(sound, write, between=(52.0, 58.0))
+    lines, _, _ = listen.hear_lines(sound, write, between=(52.0, 58.0))
     assert heard == [6.0]
     # A time past the end of what was heard is the model's own mistake and is cut back.
     assert lines == [{"start": 53.0, "end": 58.0, "text": "words"}]
@@ -229,8 +230,8 @@ def _never(piece: np.ndarray) -> list[tuple[float, float, str]]:
 def test_a_room_with_nothing_but_noise_is_never_given_to_the_model(seconds: int) -> None:
     sound = _sound((seconds, 0.02))
     assert stretches.stretches(sound) == ([], True)
-    assert listen.hear_lines(sound, _never) == ([], True)
-    assert listen.hear_lines(sound, _never, between=(1.0, 4.0)) == ([], True)
+    assert listen.hear_lines(sound, _never) == ([], True, [(0.0, float(seconds))])
+    assert listen.hear_lines(sound, _never, between=(1.0, 4.0)) == ([], True, [(1.0, 4.0)])
 
 
 def test_speech_5_db_under_the_noise_is_still_heard() -> None:
@@ -254,7 +255,7 @@ def test_true_silence_gives_nothing_and_is_not_called_loud(level: float) -> None
     sound = (rng.integers(-1, 2, size=30 * RATE) * level).astype("float32")
     with np.errstate(all="raise"):
         assert stretches.stretches(sound) == ([], False)
-        assert listen.hear_lines(sound, _never, between=(1.0, 4.0)) == ([], False)
+        assert listen.hear_lines(sound, _never, between=(1.0, 4.0)) == ([], False, [(1.0, 4.0)])
 
 
 def _is_covered(pieces: list[tuple[float, float]], start: float, end: float) -> bool:
@@ -321,13 +322,13 @@ def test_an_empty_room_of_any_pitch_with_taps_never_reaches_the_model(
     sound = ROOMS[room](60)
     if times:
         sound = _tapped(sound, ms, times)
-    assert listen.hear_lines(sound, _never) == ([], True)
+    assert listen.hear_lines(sound, _never) == ([], True, [(0.0, len(sound) / RATE)])
 
 
 @pytest.mark.parametrize("seed", [9, 102])
 def test_a_tap_beside_a_peak_of_the_noise_itself_is_still_a_tap(seed: int) -> None:
     sound = _tapped(_room(60, 2, seed=seed), 20, 1)
-    assert listen.hear_lines(sound, _never) == ([], True)
+    assert listen.hear_lines(sound, _never) == ([], True, [(0.0, len(sound) / RATE)])
 
 
 def _share(pieces: list[tuple[float, float]], truth: list[tuple[float, float]]) -> float:
@@ -398,5 +399,92 @@ def test_a_line_timed_past_the_end_of_what_was_heard_is_marked() -> None:
         length = len(piece) / RATE
         return [(0.5, 1.0, "said"), (length, length + 2, "made up")]
 
-    lines, _ = listen.hear_lines(sound, write)
+    lines, _, _ = listen.hear_lines(sound, write)
     assert [line.get("past", False) for line in lines] == [False, True]
+
+
+def _quiet_room(seconds: float, rms: float = 0.002, seed: int = 5) -> np.ndarray:
+    return _room(seconds, 0, rms, seed=seed)
+
+
+def _put(sound: np.ndarray, at: float, words: np.ndarray) -> None:
+    first = round(at * RATE)
+    sound[first : first + len(words)] += words
+
+
+@pytest.mark.parametrize("length", [0.12, 0.16, 0.24, 0.4])
+def test_a_short_answer_before_a_long_silence_is_not_taken_for_a_bang(length: float) -> None:
+    sound = _quiet_room(40)
+    _put(sound, 2, _talk(4, 0.1))
+    word = np.random.default_rng(8).normal(size=round(length * RATE))
+    _put(sound, 7, (word * np.hanning(len(word)) * 0.15).astype("float32"))
+    _put(sound, 25, _talk(8, 0.1, seed=2))
+    pieces, noisy = stretches.stretches(sound)
+    assert not noisy
+    assert any(a <= 7 and 7 + length <= b for a, b in pieces), pieces
+
+
+@pytest.mark.parametrize(("seconds", "over"), [(20, -5), (20, 10), (60, -5), (60, 10), (150, 10)])
+def test_noise_that_comes_up_for_a_while_is_flagged_and_its_speech_heard(
+    seconds: int, over: int
+) -> None:
+    sound = _quiet_room(360)
+    for n in range(12):
+        _put(sound, 2 + 30 * n, _talk(22, 0.1, seed=n))
+    start = 360 - seconds - 40
+    sound[start * RATE : (start + seconds) * RATE] += _room(seconds, 0, 0.1 * 10 ** (over / 20))
+    pieces, noisy = stretches.stretches(sound)
+    assert noisy
+    said = [(2 + 30 * n + t, 2 + 30 * n + t + 0.05) for n in range(12) for t in range(22)]
+    there = [(a, b) for a, b in said if start <= a < start + seconds]
+    assert _share(pieces, there) >= 0.98
+
+
+def test_a_minute_of_talk_and_then_next_to_digital_silence_leaves_the_silence_out() -> None:
+    rng = np.random.default_rng(1)
+    sound = (rng.normal(size=360 * RATE) * 0.2 / 32768).astype("float32")
+    _put(sound, 0, _talk(60, 0.1) + _quiet_room(60))
+    sound = (np.round(sound * 32768) / 32768).astype("float32")  # as a 16-bit file holds it
+    pieces, noisy = stretches.stretches(sound)
+    assert not noisy
+    assert pieces[-1][1] < 62
+
+
+def test_what_was_not_heard_is_listed_and_with_the_pieces_covers_the_recording() -> None:
+    sound = _quiet_room(100)
+    _put(sound, 20, _talk(8, 0.1))
+    _put(sound, 60, _talk(8, 0.1, seed=2))
+    pieces, _ = stretches.stretches(sound)
+    _, _, left = listen.hear_lines(sound, lambda piece: [])
+    assert len(left) == 3
+    parts = sorted(pieces + left)
+    assert parts[0][0] == 0 and parts[-1][1] == pytest.approx(100, abs=0.01)
+    for (_, end), (start, _) in pairwise(parts):
+        assert start == pytest.approx(end, abs=0.01)
+    assert listen.hear_lines(sound, lambda piece: [], between=(30.0, 50.0))[2] == []
+
+
+@pytest.mark.parametrize("edge", [0.4, 1.5])
+def test_only_a_part_of_a_second_or_more_is_listed(edge: float) -> None:
+    expected = [] if edge < 1 else [(0.0, edge)]
+    assert stretches.left_out([(edge, 10.0)], 0.0, 10.0) == expected
+
+
+def test_a_line_that_starts_at_the_end_to_two_decimals_is_marked() -> None:
+    sound = _sound((5, 0.01), (4, 0.2), (45, 0.01))
+
+    def write(piece: np.ndarray) -> list[tuple[float, float, str]]:
+        length = len(piece) / RATE
+        return [(length - 0.004, length + 2, "made up")]
+
+    lines, _, _ = listen.hear_lines(sound, write)
+    assert [line.get("past", False) for line in lines] == [True]
+
+
+def test_choosing_the_pieces_of_a_long_recording_needs_little_memory() -> None:
+    sound = np.tile(_sound((6, 0.2), (6, 0.005)), 50)  # ten minutes, 38 MB as it stands
+    tracemalloc.start()
+    stretches.stretches(sound)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak < 80e6

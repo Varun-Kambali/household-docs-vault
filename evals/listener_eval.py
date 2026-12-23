@@ -15,6 +15,7 @@ import argparse
 import json
 import resource
 import subprocess
+import sys
 import tempfile
 import time
 import wave
@@ -110,16 +111,45 @@ def above_noise(sound: Audio) -> float:
     return stretches.above_noise(levels, stretches.spans_of(standing))
 
 
+# l: for every case, the parts heard and the parts listed as not heard cover the recording.
+COVERING = {"cases": 0, "not_covered_or_twice": 0}
+
+
+def choose(sound: Audio) -> tuple[list[tuple[float, float]], bool]:
+    pieces, loud = stretches.stretches(sound)
+    end = len(sound) / RATE
+    parts = sorted([*pieces, *stretches.left_out(pieces, 0.0, end)])
+    edges = [0.0, *(t for part in parts for t in part), end]
+    COVERING["cases"] += 1
+    COVERING["not_covered_or_twice"] += (
+        any(abs(b - a) > 0.01 for a, b in zip(edges[::2], edges[1::2], strict=True))
+        if end >= stretches.SHORTEST_LEFT_OUT
+        else 0
+    )
+    return pieces, loud
+
+
+def near_talk(sound: Audio, start: int = 0, stop: int | None = None) -> float:
+    """The number the check for noise that came up is decided by, at its highest between two
+    moments of the recording."""
+    power = stretches._powers(sound)[1]
+    standing, _ = stretches.measure(sound)
+    firsts, ratios, width = stretches.noise_against_talk(power, standing)
+    inside = (firsts >= start) & (firsts + width <= (len(power) if stop is None else stop))
+    return float(ratios[inside].max())
+
+
 def as_they_are(sounds: list[Audio]) -> list[dict[str, Any]]:
     rows = []
     for n, sound in enumerate(sounds, 1):
-        pieces, loud = stretches.stretches(sound)
+        pieces, loud = choose(sound)
         rows.append(
             {
                 "visit": n,
                 "speech_given": given(pieces, speech(sound)),
                 "noisy": loud,
                 "above_noise": above_noise(sound),
+                "near_talk": near_talk(sound),
             }
         )
     return rows
@@ -144,10 +174,11 @@ def in_the_room(sounds: list[Audio]) -> list[dict[str, Any]]:
     rows = []
     for n, sound in enumerate(sounds, 1):
         mixed = room(sound, SEED + n)
-        pieces, loud = stretches.stretches(mixed)
+        pieces, loud = choose(mixed)
         rows.append(
             {
                 "above_noise": above_noise(mixed),
+                "near_talk": near_talk(mixed),
                 "visit": n,
                 "seconds_heard": sum(b - a for a, b in pieces),
                 "seconds": len(sound) / RATE + 2 * PAUSE_SECONDS,
@@ -170,7 +201,7 @@ def long_silences(sounds: list[Audio]) -> list[dict[str, Any]]:
             truth_all[4 * 50 : 12 * 50] = truth[: 8 * 50]
             truth_all[(12 + gap) * 50 : (20 + gap) * 50] = truth[8 * 50 : 16 * 50]
             noise = hiss(len(clean) / RATE, level(sound) / 10 ** (QUIET_ROOM_DB / 20), SEED + n)
-            pieces, loud = stretches.stretches(clean + noise[: len(clean)])
+            pieces, loud = choose(clean + noise[: len(clean)])
             inside = covered(pieces, len(truth_all))[
                 int((12 + EDGE_ALLOWED) * 50) : int((12 + gap - EDGE_ALLOWED) * 50)
             ]
@@ -190,7 +221,7 @@ def left_running(sounds: list[Audio], minutes: int = 30) -> list[dict[str, Any]]
     rows = []
     for n, sound in enumerate(sounds, 1):
         tail = hiss(minutes * 60, level(sound) / 10 ** (QUIET_ROOM_DB / 20), SEED + n)
-        pieces, loud = stretches.stretches(np.concatenate([sound, tail]))
+        pieces, loud = choose(np.concatenate([sound, tail]))
         rows.append(
             {
                 "visit": n,
@@ -234,7 +265,7 @@ def noise_changes(sounds: list[Audio]) -> list[dict[str, Any]]:
                 for seconds in (300, 600):
                     n += 1
                     sound, truths, _ = changed_noise(sounds, direction, fall, share, seconds, n)
-                    pieces, loud = stretches.stretches(sound)
+                    pieces, loud = choose(sound)
                     seen = covered(pieces, len(sound) // 320)
                     parts = [
                         float((seen[at : at + len(t)] & t[: len(seen) - at]).sum() / t.sum())
@@ -322,7 +353,7 @@ def quiet_speaker(sounds: list[Audio]) -> list[dict[str, Any]]:
         for drop in (6, 12, 18):
             for n, sound in enumerate(sounds, 1):
                 mixed, truths = quiet_speaker_sound(sound, lines[n - 1], drop, under, SEED + n)
-                pieces, loud = stretches.stretches(mixed)
+                pieces, loud = choose(mixed)
                 seen = covered(pieces, len(mixed) // 320 + 1)
                 left = {
                     quiet: 1
@@ -348,7 +379,7 @@ def steady_noise(sounds: list[Audio]) -> list[dict[str, Any]]:
     for under in (10, 5, 0, -5):
         for n, sound in enumerate(sounds, 1):
             mixed = noisy(sound, np.random.default_rng(SEED + n), level(sound) / 10 ** (under / 20))
-            pieces, loud = stretches.stretches(mixed)
+            pieces, loud = choose(mixed)
             rows.append(
                 {
                     "noise_under_db": under,
@@ -406,7 +437,7 @@ def empty_rooms() -> list[dict[str, Any]]:
                 sound = make(minutes * 60, seed)
                 for tap, ms, times in TAPS:
                     heard = tapped(sound, ms, times, seed) if times else sound
-                    pieces, loud = stretches.stretches(heard)
+                    pieces, loud = choose(heard)
                     standing, _ = stretches.measure(heard)
                     rows.append(
                         {
@@ -431,7 +462,7 @@ def noise_steps() -> list[dict[str, Any]]:
             quiet = 0.02 * 10 ** (-step / 20)
             noises = (quiet, 0.02) if direction == "starts" else (0.02, quiet)
             sound = np.concatenate([hiss(150, rms, SEED + n) for n, rms in enumerate(noises)])
-            pieces, loud = stretches.stretches(sound)
+            pieces, loud = choose(sound)
             rows.append(
                 {
                     "fan": direction,
@@ -450,7 +481,7 @@ def silences() -> list[dict[str, Any]]:
         ("zeros", np.zeros(60 * RATE, dtype="float32")),
         ("dither", (rng.integers(-1, 2, size=60 * RATE) / 32768).astype("float32")),
     ):
-        pieces, loud = stretches.stretches(sound)
+        pieces, loud = choose(sound)
         rows.append({"sound": name, "stretches": len(pieces), "noisy": loud})
     return rows
 
@@ -461,6 +492,172 @@ def two_hours() -> float:
     start = time.perf_counter()
     stretches.stretches(long)
     return time.perf_counter() - start
+
+
+# i: a one-word answer, then a long silence.
+
+QUESTION = "How many of these tablets do you take in a day?"
+ANSWERS = ("Two", "Ten", "Six", "No", "Yes", "Yep", "Up", "Bit", "Hot", "Eight")
+VOICES = ("Samantha", "Daniel", "Karen", "Moira", "Rishi", "Aman", "Fred")
+SPEEDS = (175, 260, 300)  # words a minute: normal and fast
+
+
+def said(folder: Path, voice: str, speed: int, text: str) -> Audio:
+    """`text` in a voice of the Mac, with the silence around it taken off."""
+    aiff, wav = folder / "said.aiff", folder / "said.wav"
+    subprocess.run(["/usr/bin/say", "-v", voice, "-r", str(speed), "-o", aiff, text], check=True)
+    convert(aiff, wav)
+    mix_to_mono(wav)
+    sound = _read(wav)
+    loud = stretches._loudness(sound)
+    at = np.flatnonzero(loud > loud.max() / 10)
+    return sound[at[0] * 320 : (at[-1] + 1) * 320]
+
+
+def weak_echo(sound: Audio) -> Audio:
+    """An echo that dies in 0.2 s, 10 dB under the voice."""
+    count = RATE // 2
+    time_ = np.arange(count) / RATE
+    tail = np.random.default_rng(SEED).normal(size=count) * np.exp(-6.9 * time_ / 0.2)
+    tail *= np.sqrt(0.1 / np.sum(tail**2))
+    tail[0] = 1
+    size = len(sound) + count
+    out = np.fft.irfft(np.fft.rfft(sound, size) * np.fft.rfft(tail, size), size)
+    return out[: len(sound)].astype("float32")
+
+
+def short_answers(sounds: list[Audio], folder: Path) -> list[dict[str, Any]]:
+    """A question, a second, one word, then 12 s or more of quiet."""
+    base = level(sounds[0])
+    before, after = sounds[0][20 * RATE : 35 * RATE], sounds[0][60 * RATE : 70 * RATE]
+    question = said(folder, "Samantha", 175, QUESTION)
+    question = question * (base / level(question))
+    words = []
+    for voice in VOICES:
+        for text in ANSWERS:
+            for speed in SPEEDS:
+                word = said(folder, voice, speed, text)
+                if 0.12 <= len(word) / RATE <= 0.4:
+                    words.append(word * (base / float(np.sqrt(np.mean(word**2)))))
+    quiet = np.zeros(RATE, "float32")
+    silence = np.zeros(14 * RATE, "float32")
+    rows = []
+    for under in (20, 30, 40):
+        for echo in (False, True):
+            for drop in (0, 6):
+                lost = 0
+                for n, word in enumerate(words):
+                    word = word * 10 ** (-drop / 20)
+                    sound = np.concatenate([before, quiet, question, quiet, word, silence, after])
+                    at = (len(before) + 2 * RATE + len(question)) / RATE
+                    if echo:
+                        sound = weak_echo(sound)
+                    noise = hiss(len(sound) / RATE, base * 10 ** (-under / 20), SEED + n)
+                    pieces, _ = choose(sound + noise[: len(sound)])
+                    middle = at + len(word) / RATE / 2
+                    lost += not any(a <= middle <= b for a, b in pieces)
+                rows.append(
+                    {
+                        "noise_under_db": under,
+                        "echo": echo,
+                        "answer_quieter_db": drop,
+                        "answers": len(words),
+                        "lost": lost,
+                    }
+                )
+    return rows
+
+
+def noise_comes_up(sounds: list[Audio], kind: str) -> list[dict[str, Any]]:
+    """j: the voice stays as it was and the noise rises for part of a visit. `hiss` is the
+    visits' own noise; `fan` has most of its power under the voices' bands."""
+    rows = []
+    for over in (-5, 0, 5, 10):
+        for seconds in (20, 60, 150):
+            for n, sound in enumerate(sounds, 1):
+                count = len(sound)
+                for where, first in (("middle", (count // RATE - seconds) // 2), ("end", -1)):
+                    start = count // RATE - seconds if first < 0 else first
+                    if kind == "hiss":
+                        risen = hiss(count / RATE, 1.0, SEED + 10 + n)[:count]
+                    else:
+                        risen = coloured(count / RATE, 5 / 3, SEED + 10 + n)[:count] / 0.02
+                    gate = np.zeros(count, "float32")
+                    gate[start * RATE : (start + seconds) * RATE] = 1
+                    room_noise = hiss(
+                        count / RATE, level(sound) / 10 ** (QUIET_ROOM_DB / 20), SEED + n
+                    )[:count]
+                    mixed = sound + room_noise + risen * level(sound) * 10 ** (over / 20) * gate
+                    pieces, loud = choose(mixed.astype("float32"))
+                    truth = speech(sound)
+                    part = np.zeros_like(truth)
+                    part[start * 50 : (start + seconds) * 50] = truth[
+                        start * 50 : (start + seconds) * 50
+                    ]
+                    rows.append(
+                        {
+                            "noise_over_db": over,
+                            "seconds": seconds,
+                            "where": where,
+                            "visit": n,
+                            "speech_given": given(pieces, part),
+                            "noisy": loud,
+                            "near_talk_in_the_loud_part": near_talk(
+                                mixed.astype("float32"), start * 50, (start + seconds) * 50
+                            ),
+                        }
+                    )
+    return rows
+
+
+def next_to_silence(sounds: list[Audio], folder: Path) -> list[dict[str, Any]]:
+    """k: a minute of talk, then five minutes of almost digital silence, as a file holds it and
+    through AAC."""
+    rows = []
+    for n, sound in enumerate(sounds, 1):
+        rng = np.random.default_rng(SEED + n)
+        whole_sound = (rng.normal(size=360 * RATE) * 0.2 / 32768).astype("float32")
+        whole_sound[: 60 * RATE] += sound[: 60 * RATE]
+        wav = _write(folder / "quiet.wav", whole_sound)
+        aac, back = folder / "quiet.m4a", folder / "back.wav"
+        subprocess.run(["/usr/bin/afconvert", "-f", "m4af", "-d", "aac", wav, aac], check=True)
+        convert(aac, back)
+        mix_to_mono(back)
+        for form, path in (("wav", wav), ("aac", back)):
+            pieces, loud = choose(_read(path))
+            rows.append(
+                {
+                    "visit": n,
+                    "form": form,
+                    "speech_given": given(pieces, speech(sound[: 60 * RATE])),
+                    "silence_seconds_heard": float(sum(max(0, b - max(a, 61)) for a, b in pieces)),
+                    "noisy": loud,
+                }
+            )
+    return rows
+
+
+def two_hour_memory(sounds: list[Audio], folder: Path) -> dict[str, float]:
+    """The largest a fresh process gets, reading a two hour recording and choosing its pieces."""
+    talk = np.concatenate(sounds)
+    count = 2 * 60 * 60 * RATE
+    path = _write(folder / "two_hours.wav", np.tile(talk, count // len(talk) + 1)[:count])
+    code = (
+        "import resource, sys; from pathlib import Path; "
+        "from listener import listen, stretches; "
+        "peak = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss; "
+        "sound = listen.read_wav(Path(sys.argv[1])); read = peak(); "
+        "stretches.stretches(sound); print(read, peak())"
+    )
+    asked = subprocess.run(
+        [sys.executable, "-c", code, str(path)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    read, chosen = (int(n) / 1024**3 for n in asked.stdout.split())  # bytes on macOS
+    return {"gib_after_reading": read, "gib_after_choosing": chosen}
 
 
 # With the model.
@@ -551,6 +748,15 @@ def with_the_model(sounds: list[Audio], folder: Path) -> dict[str, Any]:
             }
         )
         print("d", out["d"][-1], flush=True)
+    out["j"] = []
+    third, count = sounds[2], len(sounds[2])
+    for over in (0, 10):
+        gate = np.zeros(count, "float32")
+        gate[count - 150 * RATE :] = 1
+        risen = hiss(count / RATE, level(third) * 10 ** (over / 20), SEED + 13)[:count] * gate
+        heard, _ = run((third + risen).astype("float32"))
+        out["j"].append({"noise_over_db": over, **_score(truth[2], heard)})
+        print("j", out["j"][-1], flush=True)
     for name in EMPTY:
         heard, seconds = run(tapped(EMPTY[name](60, SEED), 50, 1, SEED))
         out["g"].append(
@@ -630,6 +836,31 @@ def summary(body: dict[str, Any]) -> None:
     highest = max(r["highest_standing"] for r in g)
     print(f"g: {len(g)} cases, with stretches {heard}, not noisy {quiet}, highest {highest:.3f}")
     print("h", body["h_silence"])
+    i = body["i_short_answers"]
+    print(f"i: {sum(r['answers'] for r in i)} answers, lost {sum(r['lost'] for r in i)}")
+    for kind in ("j_noise_comes_up", "fan_noise_comes_up"):
+        for over in (-5, 0, 5, 10):
+            rows = [r for r in body[kind] if r["noise_over_db"] == over]
+            print(
+                f"{kind} {over:+d} dB: {len(rows)} cases, not noisy "
+                f"{sum(not r['noisy'] for r in rows)}, speech given >= "
+                f"{min(r['speech_given'] for r in rows):.4f}"
+            )
+    for form in ("wav", "aac"):
+        rows = [r for r in body["k_next_to_silence"] if r["form"] == form]
+        print(
+            f"k {form}: silence heard <= {max(r['silence_seconds_heard'] for r in rows):.2f} s, "
+            f"speech given >= {min(r['speech_given'] for r in rows):.4f}, "
+            f"noisy {sum(r['noisy'] for r in rows)}"
+        )
+    print("l", body["l_covering"])
+    j = [r["near_talk_in_the_loud_part"] for r in body["j_noise_comes_up"]]
+    quiet_rows = [*body["a_as_they_are"], *body["b_room"]]
+    print(
+        f"near talk: clear and room <= {max(r['near_talk'] for r in quiet_rows):.3f}, "
+        f"loud part >= {min(j):.3f}"
+    )
+    print("two hours", body["two_hour_memory"])
     print("fan in an empty room", body["noise_steps_in_empty_rooms"])
 
     def above(rows: list[dict[str, Any]], under: Sequence[int] = ()) -> list[float]:
@@ -664,8 +895,14 @@ def main() -> None:
             "g_empty_rooms": empty_rooms(),
             "h_silence": silences(),
             "noise_steps_in_empty_rooms": noise_steps(),
+            "i_short_answers": short_answers(sounds, folder),
+            "j_noise_comes_up": noise_comes_up(sounds, "hiss"),
+            "fan_noise_comes_up": noise_comes_up(sounds, "fan"),
+            "k_next_to_silence": next_to_silence(sounds, folder),
             "two_hours_seconds": two_hours(),
+            "two_hour_memory": two_hour_memory(sounds, folder),
         }
+        body["l_covering"] = dict(COVERING)
         summary(body)
         if args.model:
             body["model"] = "mlx-community/whisper-large-v3-turbo@a4aaeec0636e"
@@ -676,6 +913,9 @@ def main() -> None:
         "pause_seconds": stretches._PAUSE,
         "edge_seconds": stretches._EDGE,
         "longest_piece_seconds": stretches.LONGEST,
+        "noise_window_seconds": stretches._NOISE_WINDOW,
+        "noise_near_talk": stretches._NEAR_TALK,
+        "shortest_left_out_seconds": stretches.SHORTEST_LEFT_OUT,
         "speech_db_in_the_truth": SPEECH_DB,
     }
     record = {

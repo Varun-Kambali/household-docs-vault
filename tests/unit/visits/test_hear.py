@@ -73,6 +73,7 @@ def program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Program:
 
 def _answers(program: Program, *lines: tuple[float, float, str], noisy: bool = False) -> None:
     answer = {"lines": [{"start": a, "end": b, "text": t} for a, b, t in lines], "noisy": noisy}
+    answer["left_out"] = [[8.5, 10.0]]
     program(f"sys.stdin.read()\nprint(json.dumps({answer!r}))")
 
 
@@ -86,6 +87,7 @@ def test_sentences_are_numbered_in_time_order(
             Sentence(2, 6.0, 8.0, "and at night.", True),
         ),
         noisy=True,
+        left_out=((8.5, 10.0),),
         seconds=10.0,
     )
 
@@ -98,7 +100,7 @@ def test_the_names_are_not_on_the_command_line(
         request = json.load(sys.stdin)
         with open({str(seen)!r}, "w") as out:
             json.dump({{"argv": sys.argv, "env": dict(os.environ), "request": request}}, out)
-        print(json.dumps({{"lines": [], "noisy": False}}))
+        print(json.dumps({{"lines": [], "noisy": False, "left_out": []}}))
     """)
     hear(sound, ["Telma", "Dolo"], (2.0, 6.0), settings=settings)
     got = json.loads(seen.read_text())
@@ -138,7 +140,15 @@ def test_a_program_that_dies_is_a_failure_and_not_a_crash(
 
 @pytest.mark.parametrize(
     "answer",
-    ["not json", "[]", '{"noisy": false}', '{"lines": [{"start": 1}], "noisy": false}', ""],
+    [
+        "not json",
+        "[]",
+        '{"noisy": false}',
+        '{"lines": [{"start": 1}], "noisy": false, "left_out": []}',
+        '{"lines": [], "noisy": false}',
+        '{"lines": [], "noisy": false, "left_out": [[1]]}',
+        "",
+    ],
 )
 def test_an_answer_that_makes_no_sense_is_a_failure(
     program: Program, converted: list[Path], sound: Path, settings: Settings, answer: str
@@ -250,7 +260,8 @@ def test_a_line_from_past_the_end_of_its_piece_is_marked_as_not_heard(
         {"start": 1.0, "end": 2.0, "text": "Said."},
         {"start": 4.0, "end": 4.0, "text": "Made up.", "past": True},
     ]
-    program(f"sys.stdin.read()\nprint(json.dumps({{'lines': {lines!r}, 'noisy': False}}))")
+    answer = {"lines": lines, "noisy": False, "left_out": []}
+    program(f"sys.stdin.read()\nprint(json.dumps({answer!r}))")
     assert [s.heard for s in hear(sound, settings=settings).sentences] == [True, False]
 
 
