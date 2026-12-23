@@ -1,7 +1,7 @@
 import hashlib
 import json
 import logging
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from starlette.formparsers import MultiPartParser
 from vault_synth.household import HOUSEHOLD
 
+from household_vault.access.password import PASSWORD_KEY, hash_password
 from household_vault.api.app import _MAX_BODY_BYTES, MAX_UPLOAD_BYTES, create_app
 from household_vault.app_state import AppState, build_app_state
 from household_vault.doctypes import DocType
@@ -356,6 +357,31 @@ def test_answering_through_the_api_files_it(client, state, outsider_prescription
     assert r.status_code == 200
     state.worker.drain()
     assert client.get("/v1/needs-a-look").json() == []
+
+
+def test_a_question_keeps_the_time_it_was_asked_when_the_family_changes(
+    client, state, clock, outsider_prescription
+):  # ctx-14: adding someone rewrites the choices, and the paper looked newly arrived
+    (before,) = client.get("/v1/needs-a-look").json()
+    clock.advance(15 * 86_400)
+    state.store.set_setting(PASSWORD_KEY, hash_password("correct horse battery"))
+    body = {"name": "Meera Rao", "aliases": [], "password": "correct horse battery"}
+    assert client.post("/v1/people", json=body).status_code == 201
+    (after,) = client.get("/v1/needs-a-look").json()
+    assert "Meera Rao" in [o["label"] for o in after["question"]["options"]]
+    assert after["since"] == before["since"]
+
+
+def test_a_paper_asked_about_again_waits_from_the_new_question(
+    client, state, clock, outsider_prescription
+):
+    (before,) = client.get("/v1/needs-a-look").json()
+    clock.advance(2 * 86_400)
+    state.store.requeue(before["id"], "refile", from_states=["asked"])
+    state.worker.drain()
+    (after,) = client.get("/v1/needs-a-look").json()
+    waited = datetime.fromisoformat(after["since"]) - datetime.fromisoformat(before["since"])
+    assert waited == timedelta(days=2)
 
 
 def test_answer_many_names_the_files_that_were_refused(client, state, outsider_prescription):
