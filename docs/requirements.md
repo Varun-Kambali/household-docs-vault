@@ -155,8 +155,8 @@ Targets are scored on the held-out synthetic set, and each milestone's "done whe
 | Seconds for a full search on the Mac with qwen3:4b | Median 4 or less, 95th percentile 5 or less | not measured | not measured | Median 3.24, 95th percentile 3.84 (209 searches) |
 | Medical checkup field accuracy | 90% or more | not measured | M5 | M5 |
 | Disagreement flags caught | 90% or more | not measured | M5 | M5 |
-| Medicines saved wrong without my OK | 0 | 16 of 22 medicines right in the raw transcript (ADR 0011) | M5 | M5 |
-| Transcript word error rate | 6% or less | 4.18% (ADR 0011) | M5 | M5 |
+| Medicines saved wrong without my OK | 0 | 15 of 22 medicine names right in the raw transcript, 21 after matching (ADR 0011) | M5 | M5 |
+| Transcript word error rate | 6% or less | 3.9% (ADR 0011) | M5 | M5 |
 | Seconds a document on the Mac, filing in the background | Median 60 or less, and no document over 2 minutes | 35.0 median, 46.8 at most on photos (ADR 0009) | 50.6 median, 112.0 at most (live run; 12 of 187 documents took over 60 s) | not re-run |
 | Cost per 1,000 documents | No API spend for the app; M6 reports the cloud model's cost beside the local ones | no API calls in M1 | no API calls | no API calls |
 
