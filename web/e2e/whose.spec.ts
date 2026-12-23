@@ -133,7 +133,8 @@ test('while the Mac is asked, the sheet stays, whatever is tapped', async ({ pag
   const ask = page.getByRole('dialog', { name: 'Remove this paper?' })
   await ask.getByRole('button', { name: 'Yes, remove it' }).tap()
   await expect(ask.getByRole('button', { name: 'Removing' })).toBeVisible()
-  await ask.getByRole('button', { name: 'Keep it' }).tap()
+  // It says it is not available, and Playwright would wait for it; a finger does not.
+  await ask.getByRole('button', { name: 'Keep it' }).tap({ force: true })
   await page.touchscreen.tap(20, 20) // the page behind it
   await expect(ask).toBeVisible()
   answer()

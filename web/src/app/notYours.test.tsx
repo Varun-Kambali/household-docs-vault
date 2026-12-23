@@ -122,7 +122,8 @@ describe('lists and settings', () => {
         row({ document_id: 'mine', date: '2026-12-20' }),
         row({ document_id: 'hers', date: '2026-12-21', locked: WHY }),
       ]
-      render(<ListResults rows={rows} role={null} people={new Map()} />)
+      const role: string | null = null // the date the list is about, not an ARIA role
+      render(<ListResults rows={rows} role={role} people={new Map()} />)
       expect(screen.getAllByRole('link')).toHaveLength(2)
       expect(buttons()).toEqual(['Remind me'])
     } finally {
