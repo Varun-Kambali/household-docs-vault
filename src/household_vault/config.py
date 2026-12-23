@@ -41,6 +41,7 @@ _ENV_NAMES = {
     "drive_prefix": "VAULT_DRIVE_PREFIX",
     "ts_host": "VAULT_TS_HOST",
     "tailscale_cli": "VAULT_TAILSCALE_CLI",
+    "listener_python": "VAULT_LISTENER_PYTHON",
     "push_key_path": "VAULT_PUSH_KEY",
     "gcal_path": "VAULT_GCAL",
     "push_subject": "VAULT_PUSH_SUBJECT",
@@ -56,6 +57,7 @@ _PATH_FIELDS = (
     "recordings_dir",
     "push_key_path",
     "gcal_path",
+    "listener_python",
 )
 # In app mode these come from the app's own folder, never from the environment.
 _APP_IGNORED = (
@@ -68,11 +70,17 @@ _APP_IGNORED = (
     "tailscale_cli",
     "push_key_path",
     "gcal_path",
+    "listener_python",
 )
 
 
 class ConfigError(ValueError):
     """The settings are missing, malformed or would send data off this Mac."""
+
+
+def _checkout_listener_python() -> Path:
+    """The Python `make listener-setup` makes, in this checkout."""
+    return (source_root() or Path(".")) / "listener" / ".venv" / "bin" / "python"
 
 
 class Settings(BaseSettings):
@@ -109,6 +117,9 @@ class Settings(BaseSettings):
     push_minute: int = Field(default=30, ge=0, le=59)
     # The Google Calendar script's address and secret, written by `vault calendar connect`.
     gcal_path: Path = Path("./var/gcal.json")
+    # The Python that runs the speech model (`make listener-setup`). Without it everything else
+    # works, and a recording says the listener is not set up.
+    listener_python: Path = Field(default_factory=_checkout_listener_python)
 
     @classmethod
     def settings_customise_sources(
@@ -204,6 +215,11 @@ def load_settings(
             gcal_path=folder / "gcal.json",
             reader="mac",
         )
+        if "listener_python" in data:
+            python = data["listener_python"]
+            if not isinstance(python, str) or not Path(python).expanduser().is_absolute():
+                raise ConfigError(f"{folder}/config.toml: listener_python must be an absolute path")
+            values["listener_python"] = Path(python).expanduser()
 
     try:
         settings = Settings(mode="app" if app else "dev", **values)
@@ -235,6 +251,10 @@ def _check_ollama_url(url: str) -> None:
         raise ConfigError(problem)
 
 
+# A virtual environment's python is a link to another one. Following it would lose the packages.
+_KEEP_LINKS = ("listener_python",)
+
+
 def _resolve_dev_paths(settings: Settings, src: Path | None) -> Settings:
     """Make dev paths absolute against the checkout and run each through the safety guard."""
     resolved: dict[str, Path] = {}
@@ -249,5 +269,6 @@ def _resolve_dev_paths(settings: Settings, src: Path | None) -> Settings:
                     f"{_ENV_NAMES[field]} must be an absolute path outside a source checkout"
                 )
             path = src / path
-        resolved[field] = assert_safe_path(path)
+        safe = assert_safe_path(path)
+        resolved[field] = path if field in _KEEP_LINKS else safe
     return settings.model_copy(update=resolved)
