@@ -122,7 +122,13 @@ describe('a recording in Add', () => {
     const big = new File([new Uint8Array(26 * 1024 * 1024)], 'visit.m4a', { type: 'audio/mp4' })
     await keepShared([big])
     renderAdd()
-    expect(await screen.findByRole('combobox', { name: 'Whose visit?' })).toBeInTheDocument()
+    const whose = await screen.findByRole('combobox', { name: 'Whose visit?' })
+    await waitFor(() => expect(whose).toHaveValue('p1'))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // The Mac does not take it, so it is held on the phone, whole, like any paper.
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(async () =>
+      expect((await heldPapers())[0]?.pages[0]?.bytes.byteLength).toBe(big.size),
+    )
   })
 })
