@@ -86,14 +86,15 @@ export function addFilesToTray(
       refused.push({ name: file.name, reason: EMPTY_FILE })
       continue
     }
+    // What it is comes before how large it is: only a known kind has a limit to name.
     const kind = fileKindOf(file)
+    if (kind === null) {
+      refused.push({ name: file.name, reason: UNSUPPORTED_PICK })
+      continue
+    }
     if (file.size > maxBytesOf(file)) {
       const reason = kind === 'recording' ? RECORDING_TOO_LARGE : TOO_LARGE
       refused.push({ name: file.name, reason })
-      continue
-    }
-    if (kind === null) {
-      refused.push({ name: file.name, reason: UNSUPPORTED_PICK })
       continue
     }
     // A PDF and a recording are each a paper of their own.

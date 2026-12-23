@@ -569,7 +569,10 @@ export function PageViewer({
                   )
                 }}
               />
-              <NotesEditor documentId={loaded.doc.id} readOnly={loaded.doc.locked != null} />
+              {/* a recording has no paper to put away and no login */}
+              {!sound && (
+                <NotesEditor documentId={loaded.doc.id} readOnly={loaded.doc.locked != null} />
+              )}
             </aside>
             {hasSecret && (
               <RevealSheet

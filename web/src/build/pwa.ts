@@ -39,6 +39,8 @@ export const MANIFEST: Partial<ManifestOptions> = {
             // A recorder may call its file a video (add/pick.ts tells them apart).
             ...[
               'audio/*',
+              'video/mp4',
+              'video/3gpp',
               '.m4a',
               '.3gp',
               '.3gpp',

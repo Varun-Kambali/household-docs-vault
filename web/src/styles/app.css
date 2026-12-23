@@ -473,4 +473,5 @@ a.button {
 .recording-player {
   display: block;
   width: 100%;
+  min-height: var(--hit-target);
 }

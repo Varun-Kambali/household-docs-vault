@@ -64,7 +64,8 @@ describe('the web app manifest', () => {
   test('a recording can be shared to it too', () => {
     const [files] = (MANIFEST.share_target as { params: { files: { accept: string[] }[] } }).params
       .files
-    for (const type of ['audio/*', '.m4a', '.3gp']) expect(files!.accept).toContain(type)
+    for (const type of ['audio/*', '.m4a', '.3gp', 'video/mp4', 'video/3gpp'])
+      expect(files!.accept).toContain(type)
   })
 
   test('every icon the manifest names is a committed file', () => {

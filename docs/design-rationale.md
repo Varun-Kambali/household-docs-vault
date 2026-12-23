@@ -671,11 +671,14 @@ When the Mac keeps a Google calendar, one line above the devices says so.
 ### Recordings of a visit (M5)
 
 - **A recording is a row in the tray, not a thumbnail.** It has nothing to show a picture of, and the one thing to decide about it, whose visit it was, belongs on the same row as its name. The row has the name, Remove, and "Whose visit?".
-- **The phone's own person is already chosen.** Most recordings are of the person holding the phone, so sending stays one tap. A phone that has not said whose it is has nothing chosen, and Send says beside it what is missing. A guess here would put one person's visit in another's history.
-- **With no list to choose from, it can still be sent.** When the Mac is away or the household is empty there is nothing to pick, so the row says the Mac will ask. Holding the recording back would risk losing it.
+- **The phone's own person is already chosen.** Most recordings are of the person holding the phone, so sending stays one tap. A phone that has not said whose it is has nothing chosen, and Send says beside it what is missing. A guess here would put one person's visit in another's history. The choice stays on a shared recording when a second share replaces the page.
+- **With no list to choose from, nobody is named.** When the Mac is away or the household is empty there is nothing to pick, so the row says the Mac will ask, and the phone sends no person, even its own. A name the person cannot see or change would file a parent's visit as theirs. If the list comes back before Send, the choice appears as usual. Holding the recording back would risk losing it.
+- **A refused recording says what is likely wrong.** "This recording is damaged or was cut short. Send it again from the recorder." A file of a kind Arca does not take is told that first, whatever its size, so nobody is sent off to make a video smaller.
+- **The list of held papers never carries their bytes.** A recording can be 200 MB. The phone reads one paper's bytes only while it is being sent, so a long recording does not slow or close the app.
 - **"Ask the doctor before you record." sits above Send,** in ordinary text. It is a reminder, not a gate, so it has no tick box.
 - **The browser's own player.** It already works with a keyboard and a screen reader, and on each phone it looks like the player the person knows. It loads only the length until Play is pressed, and stops when the page is left. A player of my own would be more to get wrong for no gain.
-- **What is not there.** No page number, page size or zoom for a recording, and no choice of kind: a recording stays a recording, so the button says "Change person".
+- **What is not there.** No page number, page size or zoom for a recording, and no choice of kind: a recording stays a recording, so the button says "Change person". There is no "Where the paper is" or "Where the login is" either, because there is no paper to put away.
+- **The player is at least as tall as anything else to be tapped.** A browser's own audio player can be thinner than a finger.
 
 ## Tried and rejected
 

@@ -84,6 +84,13 @@ describe('planPapers', () => {
     ])
   })
 
+  test('a large file of no known kind is told the kind, not the size', () => {
+    const film = makeFile('film.mkv', 'video/x-matroska', 300 * MB)
+    expect(planPapers([film]).refused).toEqual([
+      { name: 'film.mkv', reason: 'Arca can add photos, PDFs and recordings.' },
+    ])
+  })
+
   test('photos totalling over 100 MB are refused with the 100 MB paper sentence', () => {
     const photos = Array.from({ length: 5 }, (_, i) =>
       makeFile(`big${i + 1}.jpg`, 'image/jpeg', 22 * MB),

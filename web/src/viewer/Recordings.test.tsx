@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { Recording } from '../common/Recording.tsx'
 import { waitingItem, stubApi } from '../test/api.ts'
+import { loadStyles } from '../test/styles.ts'
 import { NeedsALook } from '../inbox/NeedsALook.tsx'
 import { PageViewer } from './PageViewer.tsx'
 
@@ -105,4 +106,23 @@ test('a recording waiting for its person can be listened to', () => {
   )
   expect(screen.getByLabelText('visit.m4a')).toHaveAttribute('src', `/v1/items/${item.id}/file`)
   expect(screen.queryByRole('img', { name: /First page/ })).not.toBeInTheDocument()
+})
+
+test("a recording's page asks neither where the paper is nor where the login is", async () => {
+  serve()
+  render(<PageViewer id="doc-visit" page={1} lines={null} />)
+  await screen.findByLabelText('Visit recording')
+  // The notes arrive after the paper, so give them the time they would take.
+  await expect(screen.findByText('Where the paper is', {}, { timeout: 500 })).rejects.toThrow(
+    'Unable to find',
+  )
+  expect(screen.queryByText('Where the login is')).not.toBeInTheDocument()
+})
+
+test('the player is tall enough to tap', () => {
+  loadStyles()
+  render(<Recording src="/a" label="Visit recording" />)
+  expect(getComputedStyle(screen.getByLabelText('Visit recording')).minHeight).toBe(
+    'var(--hit-target)',
+  )
 })
