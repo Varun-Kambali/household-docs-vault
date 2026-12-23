@@ -133,6 +133,53 @@ test('Home and a person name share one baseline in NamedDot on Coming up', async
   expect(diff).toBeLessThanOrEqual(0.5)
 })
 
+for (const link of [null, 'https://calendar.google.com/calendar/render?action=TEMPLATE'])
+  test(`Coming up keeps ${link === null ? 'no room for' : 'a column for'} Add to calendar when ${link === null ? 'no row has it' : 'one row has it'}`, async ({
+    page,
+  }) => {
+    const due = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+    const row = {
+      rule: 'rent_end',
+      document_id: 'doc-photo',
+      person_ids: ['p2'],
+      due,
+      fire: due,
+      part: null,
+      custom: false,
+    }
+    await page.route('**/v1/coming-up', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          reminders: [
+            { ...row, key: 'a:rent_end::1', title: 'Renew rent agreement', calendar_link: link },
+            { ...row, key: 'b:rent_end::1', title: 'Pay the premium', calendar_link: null },
+          ],
+          count_due_now: 2,
+          handled_documents: [],
+        }),
+      }),
+    )
+    await page.goto('/coming-up')
+    const rows = page.locator('.reminder')
+    await expect(rows).toHaveCount(2)
+    await expect(page.getByRole('link', { name: /Add to calendar/ })).toHaveCount(link ? 1 : 0)
+    // From the end of Snooze to the end of the row's actions, on the row without the button.
+    const gap = await rows.nth(1).evaluate((li) => {
+      const right = (selector: string) => li.querySelector(selector)!.getBoundingClientRect().right
+      return right('.reminder-actions') - right('.snooze')
+    })
+    // Snooze's own slot is a little wider than its button.
+    if (link === null) expect(gap).toBeLessThanOrEqual(4)
+    else expect(gap).toBeGreaterThan(100)
+    // Done and Snooze stay under each other either way.
+    const lefts = await rows.evaluateAll((all) =>
+      all.map((li) => li.querySelector('.snooze')!.getBoundingClientRect().left),
+    )
+    expect(Math.abs(lefts[0]! - lefts[1]!)).toBeLessThanOrEqual(1)
+  })
+
 test('Checklist ticks kinds already on file with an On file note even with no saved checklist', async ({
   page,
 }) => {
