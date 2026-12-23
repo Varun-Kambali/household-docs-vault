@@ -147,8 +147,10 @@ test('See it in Activity goes there, and stays while the paper above it still lo
       const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 2
       return { seen: top >= 16 && (top < 120 || end), scrolled: Math.round(box.scrollTop) }
     })
+  // The paper's question comes a moment after the log and pushes it down for one frame.
+  await expect(page.locator('.inbox-page')).toBeVisible()
+  await expect.poll(async () => (await place()).seen).toBe(true)
   const before = await place()
-  expect(before.seen).toBe(true)
   picture()
   const shown = page.locator('.inbox-page img')
   await expect
