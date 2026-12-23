@@ -269,11 +269,11 @@ export function PageViewer({
   const current = Math.min(Math.max(page, 1), total)
   // The page being read: the one the address names, then whichever is in the middle of the screen
   // as the reader scrolls. The page number, the zoom buttons and the arrow keys go by it.
-  const at = `${id}#${current}`
-  const [was, setWas] = useState(at)
+  const place = `${id}#${current}`
+  const [was, setWas] = useState(place)
   const [seen, setSeen] = useState(current)
-  if (was !== at) {
-    setWas(at)
+  if (was !== place) {
+    setWas(place)
     setSeen(current)
   }
   const reading = Math.min(seen, total)
@@ -290,6 +290,8 @@ export function PageViewer({
     for (const frame of root.current?.querySelectorAll('.viewer-page') ?? [])
       observer.observe(frame)
     return () => observer.disconnect()
+    // Another paper with as many pages has frames of its own.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [id, total])
   // `lines=` counts from 0 as the API does, while `page=` counts from 1.
   const outlined = parseLines(lines)
