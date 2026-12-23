@@ -383,8 +383,12 @@ describe('a request with no answer', () => {
 
   describe('a Mac that never answers, as a sleeping one does', () => {
     const NOT_SHOWN = 'The Mac did not answer. This cannot be shown until it is back.'
-    beforeEach(() => vi.stubGlobal('location', new URL('https://vault.test.ts.net/')))
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.stubGlobal('location', new URL('https://vault.test.ts.net/'))
+    })
     afterEach(() => {
+      vi.useRealTimers()
       setMacAway(false)
       releaseHeldRequests()
     })
@@ -394,10 +398,43 @@ describe('a request with no answer', () => {
       vi.stubGlobal('fetch', fetchMock)
       const board = failure(api('/v1/board'))
       const search = failure(api('/v1/search', { method: 'POST', body: '{}' }))
+      await vi.advanceTimersByTimeAsync(4000)
       setMacAway(true)
       expect((await board).message).toBe(NOT_SHOWN)
       expect((await search).message).toBe(NOT_SHOWN)
       for (const [, init] of fetchMock.mock.calls) expect(init?.signal?.aborted).toBe(true)
+    })
+
+    test('a read the Mac still answers is not lost to a check that came back empty', async () => {
+      let answer!: (response: Response) => void
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          (_url: string, init?: RequestInit) =>
+            new Promise<Response>((resolve, reject) => {
+              answer = resolve
+              init?.signal?.addEventListener('abort', () =>
+                reject(new DOMException('aborted', 'AbortError')),
+              )
+            }),
+        ),
+      )
+      const board = api('/v1/board')
+      setMacAway(true)
+      await vi.advanceTimersByTimeAsync(3900)
+      answer(reply(200, { tickets: [] }))
+      expect(await board).toEqual({ tickets: [] })
+    })
+
+    test('a Mac that comes back in time does not end the read later', async () => {
+      vi.stubGlobal('fetch', slowFetch())
+      const ended = vi.fn<() => void>()
+      void api('/v1/board').then(ended, ended)
+      setMacAway(true)
+      await vi.advanceTimersByTimeAsync(2000)
+      setMacAway(false)
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(ended).not.toHaveBeenCalled()
     })
 
     test('a change is left to finish: it may have reached the Mac', async () => {
@@ -405,8 +442,7 @@ describe('a request with no answer', () => {
       const ended = vi.fn<() => void>()
       void api('/v1/items/1/retry', { method: 'POST' }).then(ended, ended)
       setMacAway(true)
-      await Promise.resolve()
-      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(20_000)
       expect(ended).not.toHaveBeenCalled()
     })
 
@@ -415,6 +451,7 @@ describe('a request with no answer', () => {
       holdUntilSessionKnown(new Promise<boolean>(() => undefined))
       const board = failure(api('/v1/board'))
       setMacAway(true)
+      await vi.advanceTimersByTimeAsync(4000)
       expect((await board).message).toBe(NOT_SHOWN)
     })
 
@@ -426,6 +463,7 @@ describe('a request with no answer', () => {
       const board = failure(api('/v1/board'))
       expect(told).toHaveBeenCalledTimes(1)
       setMacAway(true) // the new look says the same
+      await vi.advanceTimersByTimeAsync(4000)
       expect((await board).message).toBe(NOT_SHOWN)
       expect(told).toHaveBeenCalledTimes(1) // ending a read is no reason to look again
       stop()
@@ -458,8 +496,7 @@ describe('a request with no answer', () => {
       const ended = vi.fn<() => void>()
       void api('/v1/board').then(ended, ended)
       setMacAway(true)
-      await Promise.resolve()
-      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(20_000)
       expect(ended).not.toHaveBeenCalled()
     })
   })

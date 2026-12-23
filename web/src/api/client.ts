@@ -77,6 +77,8 @@ function tellNoAnswer(): void {
 // A sleeping Mac refuses nothing and answers nothing, so a read sent to it would wait for ever. Only
 // the reach check has a time limit: when it finds the Mac away it says so here, and every read that
 // is out ends as a refused one does. The screens read again by themselves when the Mac is back.
+// Each read has as long as the check has, because a check can miss a Mac that is only slow.
+const READ_AT_LEAST_MS = 4000
 let macIsAway = false
 const readsOut = new Set<() => void>()
 
@@ -96,8 +98,18 @@ async function endedWhenAway<T>(
   const controller = new AbortController()
   const outer = init.signal
   const abort = (): void => controller.abort()
+  const begun = Date.now()
   let away = false
+  let timer: ReturnType<typeof setTimeout> | undefined
   const end = (): void => {
+    clearTimeout(timer)
+    const left = READ_AT_LEAST_MS - (Date.now() - begun)
+    if (left > 0) {
+      timer = setTimeout(() => {
+        if (macIsAway) end()
+      }, left)
+      return
+    }
     away = true
     abort()
   }
@@ -112,6 +124,7 @@ async function endedWhenAway<T>(
     if (away && isAbort(error)) throw new ApiError(unreachable(true), 0)
     throw error
   } finally {
+    clearTimeout(timer)
     readsOut.delete(end)
     outer?.removeEventListener('abort', abort)
   }
