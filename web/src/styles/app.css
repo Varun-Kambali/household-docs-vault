@@ -473,5 +473,6 @@ a.button {
 .recording-player {
   display: block;
   width: 100%;
-  min-height: var(--hit-target);
+  /* not min-height: WebKit on a phone keeps one of its own and ignores ours */
+  height: var(--hit-target);
 }

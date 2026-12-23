@@ -52,10 +52,10 @@ test.describe('held papers with Mac away and session changes', () => {
             tx.objectStore('held').put({
               v: 1,
               clientId: crypto.randomUUID(),
-              pages: ['first', 'second'].map((page) => ({
-                name: `${page}-${name}.jpg`,
+              pages: ['first', 'second'].map((which) => ({
+                name: `${which}-${name}.jpg`,
                 type: 'image/jpeg',
-                bytes: bytes(`bytes of the ${page} page`),
+                bytes: bytes(`bytes of the ${which} page`),
               })),
               addedAt: 1,
               attempts: 0,

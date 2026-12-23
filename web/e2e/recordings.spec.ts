@@ -29,6 +29,8 @@ test('a recording asks whose visit, is sent, and plays on its page', async ({ pa
   await page.goto('/doc/doc-visit')
   const player = page.locator('audio')
   await expect(player).toBeVisible()
+  // Measured here and not in the unit test: WebKit keeps a minimum height of its own.
+  expect((await player.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await expect
     .poll(() => player.evaluate((el: HTMLAudioElement) => Math.round(el.duration)))
     .toBe(1)

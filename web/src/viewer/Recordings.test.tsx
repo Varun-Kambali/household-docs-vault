@@ -122,7 +122,7 @@ test("a recording's page asks neither where the paper is nor where the login is"
 test('the player is tall enough to tap', () => {
   loadStyles()
   render(<Recording src="/a" label="Visit recording" />)
-  expect(getComputedStyle(screen.getByLabelText('Visit recording')).minHeight).toBe(
+  expect(getComputedStyle(screen.getByLabelText('Visit recording')).height).toBe(
     'var(--hit-target)',
   )
 })
