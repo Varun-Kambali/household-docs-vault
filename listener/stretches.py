@@ -1,14 +1,20 @@
 """Which seconds of a recording the speech model hears.
 
-Whisper fills a long pause by repeating a sentence, so pauses are left out and each stretch is
-heard on its own. Loudness is all there is to go by: a stretch is a run of moments louder than the
-recording's own quiet. In a loud room that rule throws speech away without a word, so when the
-loud and quiet moments are too close to tell apart, everything is heard. Needs numpy only.
+Whisper fills a long silence by repeating a sentence, so long silences are left out and each
+stretch is heard on its own. Loudness is all there is to go by, measured against the recording's
+own quiet level. The rule leans towards hearing too much, because speech left out is lost without
+a word about it, and in a real visit one person often sits further from the phone:
+
+- Nothing but steady noise, or true silence: nothing is heard, so no lines are made up.
+  `noisy` is true for steady noise and false for true silence, where no room was loud.
+- Loud and quiet moments too close to tell apart: everything is heard, and `noisy` is true.
+- Otherwise: everything but the silences of ten seconds or more.
+
+Needs numpy only.
 """
 
 from __future__ import annotations
 
-from itertools import pairwise
 from typing import Any
 
 import numpy as np
@@ -18,30 +24,47 @@ LONGEST = 15.0
 _STEPS_A_SECOND = 50
 _STEP = RATE // _STEPS_A_SECOND
 _EDGE = 0.2  # seconds kept on each side of a stretch, so a soft first or last sound stays
-_SPEECH = 1.6  # times the quiet level, above which a moment counts as somebody speaking
 
-# The loud moments (90th percentile) against the quiet ones (10th). Measured on the five made-up
-# visits with noise added: the ratio is about 3.8 with the noise 10 dB under the voices (0.2% of
-# the speech left out), 2.4 at 5 dB (1.3%), 2.0 at 3 dB (10%) and 1.6 at 0 dB (62%). The visits
-# with echo, long pauses and noise at 10 dB give 4.0 or more, and keep their pauses left out.
+# Measured on the five made-up visits and on noise made in code, in times the quiet level (the
+# 10th percentile of loudness).
+_SILENT = 1e-4  # no moment reaches this (-80 dB of full scale): there is nothing to measure
+# Something stands out when the loud moments (99th percentile) or the loudest second reach this.
+# Noise alone stays under 1.18 and 1.12, over an hour too; speech 5 dB under the noise gives 1.35
+# or more. The loudest second keeps a few words in a long recording, which a percentile misses.
+_STANDS_OUT = 1.25
+# A moment this loud may be somebody speaking. Noise alone reached 1.255 at most in an hour. At
+# 1.6 a speaker 12 dB quieter than the other, with noise 10 dB under the louder, lost 75% unsaid.
+_SOUND = 1.3
+# Only a silence this long is left out. A shorter one may hold a voice too quiet to measure.
+_PAUSE = 10.0
+# Loud moments (90th percentile) under this are too close to the quiet ones, and `noisy` is set.
+# The ratio is about 3.8 with noise 10 dB under the voices, 2.4 at 5 dB and 1.6 at 0 dB, and 4.0
+# or more for the visits with echo, long pauses and noise at 10 dB.
 TOO_CLOSE = 3.0
 
 Stretches = list[tuple[float, float]]
 
 
 def stretches(sound: Any) -> tuple[Stretches, bool]:
-    """The stretches to hear, in seconds, and whether the room was too loud to find pauses."""
+    """The stretches to hear, in seconds, and whether the room was too loud to trust the pauses."""
     loud = _loudness(sound)
     end = len(sound) / RATE
-    if not len(loud):
+    if not len(loud) or loud.max() < _SILENT:
         return [], False
-    quiet, high = np.percentile(loud, [10, 90])
+    quiet, high, peaks = np.percentile(loud, [10, 90, 99])
+    second = min(len(loud), _STEPS_A_SECOND)
+    loudest_second = np.convolve(loud, np.ones(second) / second, mode="valid").max()
+    if max(peaks, loudest_second) < _STANDS_OUT * quiet:
+        return [], True
     if high < TOO_CLOSE * quiet:
         return cut(sound, 0.0, end), True
+    on = loud > _SOUND * quiet
     found = [
-        piece
-        for a, b in _spoken(loud, _SPEECH * float(quiet))
-        for piece in cut(sound, max(0.0, a), min(end, b))
+        (a, b)
+        for start, stop in _spans(on)
+        for a, b in cut(sound, max(0.0, start), min(end, stop))
+        # A cut can leave a piece that is all pause, which only invites the model to fill it.
+        if on[int(a * _STEPS_A_SECOND) : int(np.ceil(b * _STEPS_A_SECOND))].any()
     ]
     return found, False
 
@@ -72,29 +95,15 @@ def _loudness(sound: Any) -> Any:
     return np.convolve(loud, np.ones(5) / 5, mode="same")[: len(loud)]
 
 
-def _spoken(loud: Any, level: float) -> Stretches:
-    """Runs of moments above `level`, joined over short pauses, with a little kept on each side."""
-    on = np.flatnonzero(loud > level)
-    if len(on) < 10:
+def _spans(on: Any) -> Stretches:
+    """The moments that are on, joined over every silence shorter than the pause, with a little
+    kept on each side."""
+    at = np.flatnonzero(on)
+    if not len(at):
         return []
-    runs = [[int(on[0]), int(on[0])]]
-    for i in on[1:]:
-        if i - runs[-1][1] <= 15:  # a gap of 0.3 seconds is inside a word or between two
-            runs[-1][1] = int(i)
-        else:
-            runs.append([int(i), int(i)])
-    pieces: list[list[float]] = []
-    for x, y in runs:
-        if y - x < 10:  # shorter than 0.2 seconds is a knock
-            continue
-        a, b = x / _STEPS_A_SECOND, y / _STEPS_A_SECOND
-        near = pieces and a - pieces[-1][1] < 2.0
-        if near and b - pieces[-1][0] <= LONGEST - 2 * _EDGE:
-            pieces[-1][1] = b
-        else:
-            pieces.append([a, b])
-    padded = [[a - _EDGE, b + _EDGE] for a, b in pieces]
-    for earlier, later in pairwise(padded):
-        if later[0] < earlier[1]:  # no moment is heard twice
-            earlier[1] = later[0] = (earlier[1] + later[0]) / 2
-    return [(a, b) for a, b in padded]
+    groups = np.split(at, np.flatnonzero(np.diff(at) > _PAUSE * _STEPS_A_SECOND) + 1)
+    return [
+        (g[0] / _STEPS_A_SECOND - _EDGE, (g[-1] + 1) / _STEPS_A_SECOND + _EDGE)
+        for g in groups
+        if len(g) >= 10  # under 0.2 seconds in all is a knock
+    ]

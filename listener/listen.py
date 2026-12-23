@@ -93,13 +93,14 @@ def hear_lines(
     sound: Any, write: Write, between: Sequence[float] | None = None
 ) -> tuple[list[dict[str, Any]], bool]:
     """Every line the model writes, timed from the start of the recording, and whether the room
-    was loud. `between` asks for those seconds again, all of them, pauses included."""
+    was loud. `between` asks for those seconds again, all of them, pauses included, unless the
+    recording holds nothing to hear."""
     pieces, noisy = stretches(sound)
-    if between is not None:
+    if between is not None and pieces:  # never anything from a recording with nothing to hear
         start, end = max(0.0, between[0]), min(len(sound) / RATE, between[1])
         pieces = cut(sound, start, end)
     lines = []
-    for a, b in pieces:
+    for a, b in pieces:  # the model is loaded by the first piece, so none means it never starts
         for start, end, text in write(sound[round(a * RATE) : round(b * RATE)]):
             if not text.strip():
                 continue

@@ -205,3 +205,74 @@ def test_the_program_keeps_what_a_library_prints_out_of_its_answer(
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"sound": "x"}'))
     listen.main([])
     assert capsys.readouterr().out == '{"lines": [], "noisy": false}'
+
+
+def _talk(seconds: float, rms: float, seed: int = 3) -> np.ndarray:
+    """Something like speech: a new loudness every fifth of a second, `rms` over the whole."""
+    rng = np.random.default_rng(seed)
+    levels = np.repeat(rng.lognormal(sigma=0.8, size=round(seconds * 5)), RATE // 5)
+    sound = rng.normal(size=len(levels)) * levels
+    return (sound * rms / np.sqrt((sound**2).mean())).astype("float32")
+
+
+def _never(piece: np.ndarray) -> list[tuple[float, float, str]]:
+    raise AssertionError("the model was given noise")
+
+
+@pytest.mark.parametrize("seconds", [5, 600])
+def test_a_room_with_nothing_but_noise_is_never_given_to_the_model(seconds: int) -> None:
+    sound = _sound((seconds, 0.02))
+    assert stretches.stretches(sound) == ([], True)
+    assert listen.hear_lines(sound, _never) == ([], True)
+    assert listen.hear_lines(sound, _never, between=(1.0, 4.0)) == ([], True)
+
+
+def test_speech_5_db_under_the_noise_is_still_heard() -> None:
+    sound = _sound((60, 0.1))
+    sound[20 * RATE : 40 * RATE] += _talk(20, 0.1 * 10 ** (-5 / 20))
+    pieces, noisy = stretches.stretches(sound)
+    assert noisy and _covered(pieces) == pytest.approx(60)
+
+
+def test_a_few_words_in_a_long_recording_are_not_taken_for_noise() -> None:
+    # Ten seconds in twenty minutes is under 1%, which a percentile of the moments does not see.
+    sound = _sound((1200, 0.02))
+    sound[600 * RATE : 610 * RATE] += _talk(10, 0.06)
+    pieces, _ = stretches.stretches(sound)
+    assert _is_covered(pieces, 600, 610)
+
+
+@pytest.mark.parametrize("level", [0.0, 1 / 32768])
+def test_true_silence_gives_nothing_and_is_not_called_loud(level: float) -> None:
+    rng = np.random.default_rng(1)
+    sound = (rng.integers(-1, 2, size=30 * RATE) * level).astype("float32")
+    with np.errstate(all="raise"):
+        assert stretches.stretches(sound) == ([], False)
+        assert listen.hear_lines(sound, _never, between=(1.0, 4.0)) == ([], False)
+
+
+def _is_covered(pieces: list[tuple[float, float]], start: float, end: float) -> bool:
+    return all(any(a <= t <= b for a, b in pieces) for t in np.arange(start, end, 0.05))
+
+
+def test_a_quiet_speaker_close_to_the_noise_is_kept() -> None:
+    sound = _sound((5, 0.02), (8, 0.2), (1, 0.02), (8, 0.02), (1, 0.02), (8, 0.2), (5, 0.02))
+    sound[14 * RATE : 22 * RATE] += _sound((8, 0.02), seed=5)  # as loud as the noise itself
+    pieces, noisy = stretches.stretches(sound)
+    assert not noisy
+    assert _is_covered(pieces, 14, 22)
+
+
+def test_only_a_silence_of_ten_seconds_or_more_is_left_out() -> None:
+    # Somebody too quiet to measure may be answering in a short gap.
+    kept, _ = stretches.stretches(_sound((4, 0.01), (6, 0.2), (9, 0.01), (6, 0.2), (4, 0.01)))
+    assert _is_covered(kept, 4, 25)
+    cut, _ = stretches.stretches(_sound((4, 0.01), (6, 0.2), (12, 0.01), (6, 0.2), (4, 0.01)))
+    assert not _is_covered(cut, 12, 20)
+
+
+def test_a_cut_piece_with_nothing_in_it_is_not_heard() -> None:
+    sound = _sound((1, 0.01), (10, 0.2), (9.9, 0.01), (10, 0.2), (1, 0.01))
+    pieces, _ = stretches.stretches(sound)
+    for a, b in pieces:
+        assert np.abs(sound[round(a * RATE) : round(b * RATE)]).max() > 0.2
