@@ -98,3 +98,18 @@ Eight recordings: four from the walk after the fixes, four from the testers befo
 ## The search set, replayed
 
 The fixes to search change code, not the model, so the recorded readings of the search set were replayed on the code before (c5bb09b) and after (54751d7). Every score is the same on validation. On test one more question is answered: "appraisal letter employer" was read as somebody's name. The published scores stay the ones from the single test run in `evals/results/`.
+
+## Found on the real phone
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| phone-1 | broke | With the Mac asleep, every list under the line about the Mac says "Loading" and never stops | Fixed (e315747): a read that is still out ends when the check finds the Mac away, and says so. Earlier tests had refused the connection, and a sleeping Mac answers nothing (`reach.spec.ts` leaves the requests hanging) |
+| phone-2 | missing | A filed paper has no button that removes it | Built: Remove on the paper's own page (ADR 0041) |
+| phone-3 | broke | Any phone could undo or discard anyone's paper | Built: a phone changes only its own person's papers and the Home papers, and Activity says who did what (ADR 0041) |
+
+## Found while walking the ownership rules
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| own-1 | felt wrong | The question opened with the first name outlined, as if it were chosen, and an Enter would have picked it | Fixed (8884f31): it opens on its words (`WhosePhone.test.tsx`) |
+| own-2 | felt wrong | A day on which only a phone said whose it is would read "0 papers" | Fixed (8884f31): a day with no papers shows no count (`Activity.test.tsx`) |
