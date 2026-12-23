@@ -112,9 +112,49 @@ test('their own paper: Keep it changes nothing, Yes removes it, and Back is not 
   const title = page.getByRole('heading', { level: 1, name: 'Paper removed' })
   await expect(title).toBeFocused()
   expect(at.removed).toBe(1)
-  await expect(page.getByText("stays in Drive's trash for 30 days", { exact: false })).toBeVisible()
+  await expect(
+    page.getByText("restore the file from Drive's trash", { exact: false }),
+  ).toBeVisible()
   await page.getByRole('link', { name: 'Go to Home' }).tap()
   await expect(page.locator('.home .tk').first()).toBeVisible()
+})
+
+test('See it in Activity goes there, and stays while the paper above it still loads', async ({
+  page,
+}) => {
+  await phone(page, 'p2')
+  let picture!: () => void
+  const held = new Promise<void>((done) => {
+    picture = done
+  })
+  await page.route('**/v1/items/*/pages/0.png*', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/doc/doc-photo')
+  await button(page, 'Remove this paper').tap()
+  await button(page, 'Yes, remove it').tap()
+  await page.getByRole('link', { name: 'See it in Activity' }).tap()
+  const title = page.getByRole('heading', { name: 'Activity', exact: true })
+  await expect(title).toBeFocused()
+  // At the top of the screen, or as near to it as a short log lets the page scroll.
+  const place = () =>
+    title.evaluate((h) => {
+      let page = h.parentElement!
+      while (!/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement!
+      const top = Math.round(h.getBoundingClientRect().top)
+      const end = page.scrollTop + page.clientHeight >= page.scrollHeight - 2
+      return { seen: top >= 0 && (top < 120 || end), scrolled: Math.round(page.scrollTop) }
+    })
+  const before = await place()
+  expect(before.seen).toBe(true)
+  picture()
+  const shown = page.locator('.inbox-page img')
+  await expect
+    .poll(() => shown.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0)
+  await expect.poll(async () => (await place()).scrolled).toBeGreaterThan(before.scrolled)
+  await expect.poll(async () => (await place()).seen).toBe(true)
 })
 
 test('while the Mac is asked, the sheet stays, whatever is tapped', async ({ page }) => {

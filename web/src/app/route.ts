@@ -13,7 +13,8 @@ export type Route =
   | { name: 'search'; q: string; list?: ListQuery }
   // `field` is the stored field an answer came from, marked in the viewer's list.
   | { name: 'doc'; id: string; page: number; lines: string | null; field?: string }
-  | { name: 'inbox'; item?: number }
+  // `item` is the question to open; `at` goes to the activity log under the questions.
+  | { name: 'inbox'; item?: number; at?: 'activity' }
   // Add a paper or a card.
   | { name: 'add' }
   | { name: 'coming' }
@@ -59,7 +60,8 @@ export function parseRoute(pathname: string, search: string): Route {
   if (parts.length === 1 && head === 'inbox') {
     const raw = params.get('item')
     const item = raw !== null ? Number(raw) : NaN
-    return Number.isInteger(item) && item > 0 ? { name: 'inbox', item } : { name: 'inbox' }
+    if (Number.isInteger(item) && item > 0) return { name: 'inbox', item }
+    return params.get('at') === 'activity' ? { name: 'inbox', at: 'activity' } : { name: 'inbox' }
   }
   if (parts.length === 1 && head === 'add') return { name: 'add' }
   if (parts.length === 1 && head === 'devices') return { name: 'devices' }
@@ -107,7 +109,8 @@ export function hrefFor(route: Route): string {
     case 'household':
       return '/people'
     case 'inbox':
-      return route.item !== undefined ? `/inbox?item=${route.item}` : '/inbox'
+      if (route.item !== undefined) return `/inbox?item=${route.item}`
+      return route.at !== undefined ? `/inbox?at=${route.at}` : '/inbox'
     case 'add':
       return '/add'
     case 'devices':

@@ -79,10 +79,10 @@ describe('the paper’s own page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Yes, remove it' }))
     const title = await screen.findByRole('heading', { level: 1, name: 'Paper removed' })
     await waitFor(() => expect(title).toHaveFocus())
-    expect(screen.getByText(/stays in Drive's trash for 30 days/)).toBeInTheDocument()
+    expect(screen.getByText(/restore the file from Drive's trash/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'See it in Activity' })).toHaveAttribute(
       'href',
-      '/inbox',
+      '/inbox?at=activity',
     )
     expect(calls.filter((c) => c.path.endsWith('/remove'))).toHaveLength(1)
   })
@@ -207,8 +207,11 @@ describe('lists and settings', () => {
       </ul>,
     )
     window.document.querySelector('details')!.open = true
-    expect(screen.getByText(LIST)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /^Add it/ })).toBeInTheDocument()
+    // Adding it is open to everyone, so the button comes before the words about the list.
+    const add = screen.getByRole('link', { name: /^Add it/ })
+    expect(add.compareDocumentPosition(screen.getByText(LIST))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
     expect(buttons()).toEqual([])
   })
 

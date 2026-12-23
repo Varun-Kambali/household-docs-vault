@@ -226,7 +226,7 @@ function Fields({
 }
 
 const HOME = hrefFor({ name: 'home' })
-const INBOX = hrefFor({ name: 'inbox' })
+const ACTIVITY = hrefFor({ name: 'inbox', at: 'activity' })
 
 export function PageViewer({
   id,
@@ -344,7 +344,7 @@ export function PageViewer({
             <a className="button button-primary" href={HOME} onClick={go(HOME)}>
               Go to Home
             </a>
-            <a className="button" href={INBOX} onClick={go(INBOX)}>
+            <a className="button" href={ACTIVITY} onClick={go(ACTIVITY)}>
               See it in Activity
             </a>
           </p>

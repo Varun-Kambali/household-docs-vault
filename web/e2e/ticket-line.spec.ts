@@ -39,3 +39,29 @@ test('owners on a ticket line are dots on a phone, and the title keeps its room'
   expect(lines.filter((line) => line.squeezed).map((line) => line.title)).toEqual([])
   expect(lines.filter((line) => line.dateCut).map((line) => line.title)).toEqual([])
 })
+
+test('the date in an open ticket is there to its last digit', async ({ page }) => {
+  // Far enough ahead for the longest words: "Runs out in 90 days · 23 Mar 2027".
+  const due = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10)
+  await page.route('**/v1/coming-up*', async (route) => {
+    const body = (await (await route.fetch()).json()) as { reminders: Record<string, unknown>[] }
+    const reminders = body.reminders.map((r) => ({ ...r, due }))
+    return route.fulfill({ json: { ...body, reminders } })
+  })
+  await page.goto('/people/p1')
+  await expect(page.locator('.pp-needs .tk').first()).toBeVisible()
+  const cut = await page.evaluate(() => {
+    document.querySelectorAll<HTMLDetailsElement>('.tk details').forEach((d) => (d.open = true))
+    return Array.from(document.querySelectorAll<HTMLElement>('.pp-needs .tk-status .tag')).map(
+      (tag) => ({
+        words: tag.textContent,
+        over: Math.round(
+          tag.getBoundingClientRect().right -
+            tag.closest('.pp-needs')!.getBoundingClientRect().right,
+        ),
+      }),
+    )
+  })
+  expect(cut.some((tag) => tag.words?.includes('90 days'))).toBe(true)
+  expect(cut.filter((tag) => tag.over > 0)).toEqual([])
+})

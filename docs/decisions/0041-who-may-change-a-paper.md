@@ -15,7 +15,7 @@ The risk is a mistake, not a thief. The people are one family, each with their o
 - **The rule is one table.** `api/who_may.py` lists every route that changes something with the rule it follows, and one check runs before every route. A route that is missing from the table is refused, and a test compares the table with the app's own routes.
 - **The screen hides what would be refused.** The API sends the reason with each paper (`locked`), and the app shows that sentence where the buttons would be. The Mac checks again when a request arrives.
 - **Activity says who.** Each step keeps the person's name and the phone's as they were at the time. Adding a paper, saying whose phone it is and changing the household are steps too. Everyone can read it.
-- **A filed paper can be removed from its own page**, after a question. The file goes to Drive's trash, where it stays for 30 days.
+- **A filed paper can be removed from its own page**, after a question. The file goes to Drive's trash, where it stays for 30 days. Arca looks for papers in `Inbox` only, so a file that is restored is moved there to be filed again, and its notes do not come back.
 
 ## Alternatives considered
 - **A password or PIN for each person.** It would stop a person who means to do it. Nobody here does, and it is one more thing to forget, on the screen people use least.

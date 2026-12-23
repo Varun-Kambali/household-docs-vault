@@ -345,7 +345,9 @@ function Shell({
                   screen starts again. The devices list says it itself and stays. */}
               <Fragment key={saidRound}>
                 {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
-                {route.name === 'inbox' && <InboxScreen onChanged={refresh} item={route.item} />}
+                {route.name === 'inbox' && (
+                  <InboxScreen onChanged={refresh} item={route.item} at={route.at} />
+                )}
                 {route.name === 'add' && <AddScreen onChanged={refresh} />}
                 {route.name === 'coming' && <ComingScreen onChanged={homeChanged} />}
                 {route.name === 'home' && <HomeScreen spot={spot} onChanged={homeChanged} />}

@@ -54,7 +54,7 @@ test('two quick taps on Yes send it once', async () => {
   await waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(1))
   expect(sent).toEqual([{ path: '/v1/documents/d1/remove', body: { confirm: true } }])
   expect(onRemoved).toHaveBeenCalledWith(
-    "Removed. If you need it back, its file stays in Drive's trash for 30 days.",
+    "Removed. To get it back within 30 days, restore the file from Drive's trash and move it to the Inbox folder there. Its notes and your own reminders do not come back.",
   )
 })
 

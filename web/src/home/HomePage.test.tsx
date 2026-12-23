@@ -519,7 +519,10 @@ describe('reads that fail', () => {
     expect(screen.queryByText('Loading what needs you.')).not.toBeInTheDocument()
     release({ body: [waitingItem()] })
     await waitFor(() => expect(within(answer).getAllByRole('listitem')).toHaveLength(1))
-    expect(within(answer).getByRole('heading', { name: 'Needs your answer' })).toHaveFocus()
+    // The focus moves just after the rows are drawn.
+    await waitFor(() =>
+      expect(within(answer).getByRole('heading', { name: 'Needs your answer' })).toHaveFocus(),
+    )
   })
 
   test('a household that cannot be read takes down the paper columns and nothing else', async () => {

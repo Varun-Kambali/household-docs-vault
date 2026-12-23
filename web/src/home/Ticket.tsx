@@ -269,7 +269,9 @@ export function Ticket({
                   </p>
                 )}
                 {ticket.open === true && <p className="tk-full">{ticket.full}</p>}
-                {ticket.notYours !== undefined && <Locked why={ticket.notYours} />}
+                {ticket.notYours !== undefined && ticket.column !== 'missing' && (
+                  <Locked why={ticket.notYours} />
+                )}
                 {ticket.open !== true && (ticket.column !== 'due' || remind) && (
                   <div className="act">
                     {ticket.column === 'answer' && (
@@ -338,6 +340,10 @@ export function Ticket({
                       </>
                     )}
                   </div>
+                )}
+                {/* Adding a missing paper is open to everyone: only the list is someone's. */}
+                {ticket.notYours !== undefined && ticket.column === 'missing' && (
+                  <Locked why={ticket.notYours} />
                 )}
               </div>
             </div>

@@ -9,6 +9,7 @@ import { navigate } from '../app/location.ts'
 import { Region } from '../app/Region.tsx'
 import { hrefFor } from '../app/route.ts'
 import { StatusIcon } from '../common/StatusIcon.tsx'
+import { useArriveAt } from '../common/useArriveAt.ts'
 import { useToday } from '../common/useToday.ts'
 import { DiscardConfirm } from './DiscardConfirm.tsx'
 import { byWords, formatClock, formatTimelineDay, stepLabel, stepStatus } from './steps.ts'
@@ -29,16 +30,20 @@ type PaperGroup = {
 
 export function Activity({
   version,
+  arrive = false,
   onChanged,
   onShow,
 }: {
   version: number
+  // The address asked for this part of the page.
+  arrive?: boolean
   onChanged: () => void
   // Show a file that still waits for an answer in the list above.
   onShow: (itemId: number) => void
 }) {
   const today = useToday()
   const { days, error, hasMore, openDays, dayEntries, toggleDay, more } = useActivity(version)
+  const title = useArriveAt<HTMLHeadingElement>(arrive, days !== null || error !== null)
   const [note, setNote] = useState<Note | null>(null)
   const [pending, setPending] = useState<ReadonlySet<number>>(() => new Set())
   const inFlight = useRef(new Set<number>())
@@ -75,7 +80,9 @@ export function Activity({
 
   return (
     <section aria-labelledby="activity-title" className="inbox-section">
-      <h2 id="activity-title">Activity</h2>
+      <h2 id="activity-title" ref={title} tabIndex={-1}>
+        Activity
+      </h2>
       {days !== null && error !== null && (
         <p className="region-error" role="alert">
           {error}

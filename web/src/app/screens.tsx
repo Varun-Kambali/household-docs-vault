@@ -11,8 +11,16 @@ export { SearchScreen }
 
 export { AddPage as AddScreen } from '../add/AddPage.tsx'
 
-export function InboxScreen({ onChanged, item }: { onChanged: () => void; item?: number }) {
-  return <InboxPage onChanged={onChanged} focusItem={item} />
+export function InboxScreen({
+  onChanged,
+  item,
+  at,
+}: {
+  onChanged: () => void
+  item?: number
+  at?: 'activity'
+}) {
+  return <InboxPage onChanged={onChanged} focusItem={item} toActivity={at === 'activity'} />
 }
 
 export { ComingUpPage as ComingScreen } from '../coming/ComingUpPage.tsx'

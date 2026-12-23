@@ -5,7 +5,10 @@ import { useRef, useState } from 'react'
 import { ApiError, api } from '../api/client.ts'
 import { Sheet } from '../common/Sheet.tsx'
 
-const REMOVED = "Removed. If you need it back, its file stays in Drive's trash for 30 days."
+// Arca looks for papers in Inbox only, so a file that is restored to its old folder is not seen.
+const REMOVED =
+  "Removed. To get it back within 30 days, restore the file from Drive's trash and move it to " +
+  'the Inbox folder there. Its notes and your own reminders do not come back.'
 const ALREADY = 'This paper was already removed.'
 
 export function RemovePaper({

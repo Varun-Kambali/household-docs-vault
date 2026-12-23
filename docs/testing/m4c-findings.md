@@ -8,8 +8,9 @@ Household and corrections, used the way a family would on a fresh copy of the sy
 | Tester 2, blind (`blind`) | only why the app was built: a family's papers are scattered; one app to find, ask and add them, from the Mac and two phones |
 | Judge 1 (`agy-ctx`) | the requirements and the design rationale |
 | Judge 2, blind (`agy-blind`) | the same as tester 2 |
+| Judge 3, blind (`agy-own`) | the same as tester 2; it watched the ownership rules |
 
-All four are automated. The testers drove the app themselves; the judges watched recordings of both testers and of the walk made after the fixes.
+All five are automated. The testers drove the app themselves; the first two judges watched recordings of both testers and of the walk made after the fixes, the third the walks of the ownership rules.
 
 Kinds: broke, confusing, felt wrong. A fix names its commit and, in brackets, its test. Reports and recordings stay in the local SDD folder.
 
@@ -116,6 +117,25 @@ The fixes to search change code, not the model, so the recorded readings of the 
 | own-3 | confusing | In a list that can only be read, the reason came after its 52 boxes | Fixed: it comes first (`notYours.test.tsx`) |
 | own-4 | confusing | "Remove" and "Add a reminder" still looked usable in reminder times that can only be read | Fixed: they are not shown |
 | own-5 | felt wrong | The note under the reminder times said "To change papers" | Fixed: "To change this, first say whose phone this is" |
+
+## Judge 3, blind, on the ownership rules (12 findings)
+
+Five recordings: two walks on each phone size and one on the Mac. From the recordings alone it said correctly who can change what, that the names are there to stop accidents and are no lock, and where a removed paper's file goes.
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| agy-own-1 | broke | On Android a list that can only be read does not say why | Same as own-3: the recording was made before that fix. Seen fixed in the later one |
+| agy-own-2 | broke | On Android the reminder times look usable, with no reason | Same as own-4, from the same recording |
+| agy-own-3 | broke | "See it in Activity" opens the top of the Inbox | Fixed: it goes to Activity and stays there while a page picture above it loads (`whose.spec.ts` "See it in Activity goes there...", `useArriveAt.test.tsx`) |
+| agy-own-4 | confusing | Any phone can rename or sign out another, and picks its own name with no PIN | Kept: a lost phone has to be signed out from whichever phone is at hand, and it asks first. The names guard against accidents (ADR 0041) |
+| agy-own-5 | confusing | "Add it" stands right under "Only Ravi can change it" | Fixed: the button comes first, since anyone may add a paper, then the words about the list (`notYours.test.tsx`) |
+| agy-own-6 | confusing | Nothing says how a removed paper comes back | Fixed: restore the file from Drive's trash and move it to Inbox, and its notes do not come back (`RemovePaper.test.tsx`, `test_the_same_paper_added_again_is_read_and_filed_as_new`). Kept: no Undo, because the sheet asks first and the file is in the trash |
+| agy-own-7 | confusing | A Terminal command stands on every screen of the Mac | Kept: it shows only on the Mac and only while phones cannot reach Arca, as on the sample copy, and the command is the fix |
+| agy-own-8 | felt wrong | In Search the line that says how the question was read pushes the results down | Kept for now: the results come at once and the model's reading a little later. Holding room for it would leave a gap in every plain search |
+| agy-own-9 | felt wrong | On the Mac's Home, "Recently filed" shows for half a second and is pushed down | Kept for now: how much needs an answer is not known before it is read |
+| agy-own-10 | felt wrong | "Needs attention" shows a green tick while it is still loading | Fixed: no colour and a bell until it is read (`PersonPage.test.tsx`) |
+| agy-own-11 | felt wrong | Filter chips are cut at the edge, and a date loses its last digit | Fixed for the date: the line wraps (`ticket-line.spec.ts`). Chips: same as agy-blind-8 |
+| agy-own-12 | felt wrong | Four empty rings beside "Whose is it?" | Same as agy-blind-11 |
 
 ## Found by the review of the ownership rules
 
