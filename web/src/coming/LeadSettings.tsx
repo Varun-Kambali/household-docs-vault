@@ -7,6 +7,7 @@ import { api, isAbort } from '../api/client.ts'
 import type { LeadIn, ReminderSettingsOut } from '../api/types.ts'
 import { Region } from '../app/Region.tsx'
 import { Dialog } from '../common/Dialog.tsx'
+import { Locked } from '../common/Locked.tsx'
 
 const RULE_LABELS: Record<string, string> = {
   policy_renewal: 'Insurance policy renewal',
@@ -55,6 +56,7 @@ export function LeadSettings({
 
 function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [read, setRead] = useState<{ rules: Record<string, Row[]>; horizon: string } | null>(null)
+  const [locked, setLocked] = useState<string | null>(null) // why this phone may only read them
   const [error, setError] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -65,6 +67,7 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
     api<ReminderSettingsOut>('/v1/settings/reminders', { signal: controller.signal })
       .then((s) => {
         setError(null)
+        setLocked(s.locked ?? null)
         setRead({
           horizon: String(s.horizon_days),
           rules: Object.fromEntries(
@@ -127,6 +130,7 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
       <Region state={state} what="the reminder times" error={error ?? undefined}>
         {read !== null && (
           <form className="dialog-form lead-form" onSubmit={(event) => void save(event)} noValidate>
+            {locked !== null && <Locked why={locked} />}
             <label className="field-row">
               <span>Show reminders for the next</span>
               <span className="lead-line">
@@ -138,6 +142,7 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
                   max={365}
                   aria-label="Show reminders for the next"
                   value={read.horizon}
+                  disabled={locked !== null}
                   onChange={(event) => {
                     setProblem(null)
                     setRead({ ...read, horizon: event.target.value })
@@ -147,7 +152,7 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
               </span>
             </label>
             {Object.entries(read.rules).map(([rule, rows]) => (
-              <fieldset key={rule} className="lead-rule">
+              <fieldset key={rule} className="lead-rule" disabled={locked !== null}>
                 <legend>{label(rule)}</legend>
                 {rows.map((row, at) => (
                   <div key={at} className="lead-line">
@@ -182,30 +187,32 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
                         <option value="days">days before</option>
                         <option value="months">months before</option>
                       </select>
-                      <button
-                        type="button"
-                        className="b s"
-                        disabled={rows.length === 1}
-                        aria-describedby={rows.length === 1 ? `${rule}-keep` : undefined}
-                        aria-label={`Remove reminder ${at + 1} of ${label(rule)}`}
-                        onClick={() =>
-                          change(
-                            rule,
-                            rows.filter((_, i) => i !== at),
-                          )
-                        }
-                      >
-                        Remove
-                      </button>
+                      {locked === null && (
+                        <button
+                          type="button"
+                          className="b s"
+                          disabled={rows.length === 1}
+                          aria-describedby={rows.length === 1 ? `${rule}-keep` : undefined}
+                          aria-label={`Remove reminder ${at + 1} of ${label(rule)}`}
+                          onClick={() =>
+                            change(
+                              rule,
+                              rows.filter((_, i) => i !== at),
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      )}
                     </span>
-                    {rows.length === 1 && (
+                    {locked === null && rows.length === 1 && (
                       <span className="lead-why" id={`${rule}-keep`}>
                         Keep at least one
                       </span>
                     )}
                   </div>
                 ))}
-                {rows.length < MAX_LEADS && (
+                {locked === null && rows.length < MAX_LEADS && (
                   <button
                     type="button"
                     className="b s lead-add"
@@ -230,11 +237,13 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
               </p>
             )}
             <div className="actions">
-              <button type="submit" className="button button-primary" disabled={busy}>
-                Save
-              </button>
+              {locked === null && (
+                <button type="submit" className="button button-primary" disabled={busy}>
+                  Save
+                </button>
+              )}
               <button type="button" className="button" onClick={onClose}>
-                Cancel
+                {locked === null ? 'Cancel' : 'Close'}
               </button>
             </div>
           </form>

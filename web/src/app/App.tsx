@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 
 import { HeldSignOutDialog } from '../add/HeldSignOutDialog.tsx'
 import { useHeldPapers } from '../add/heldStore.ts'
@@ -42,7 +42,8 @@ import { ReachContext, useReach } from './reach.ts'
 import { ServeWarning } from './ServeWarning.tsx'
 import { SignIn } from './SignIn.tsx'
 import { UpdateReady } from './UpdateReady.tsx'
-import { recheckSession, useSession } from './useSession.ts'
+import { recheckSession, refreshSession, useSession } from './useSession.ts'
+import { WhosePhone } from './WhosePhone.tsx'
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -59,10 +60,24 @@ export function App() {
     return listenForComingUp(worker)
   }, [])
   if (session.needsSignIn) return <SignIn ended={session.ended} onSignedIn={() => undefined} />
-  return <Shell showDevices={session.kind !== 'unknown'} onTheMac={session.kind === 'mac'} />
+  return (
+    <Shell
+      showDevices={session.kind !== 'unknown'}
+      onTheMac={session.kind === 'mac'}
+      saidRound={session.saidRound}
+    />
+  )
 }
 
-function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: boolean }) {
+function Shell({
+  showDevices,
+  onTheMac,
+  saidRound,
+}: {
+  showDevices: boolean
+  onTheMac: boolean
+  saidRound: number
+}) {
   const route = useRoute()
   const phone = usePhone()
   const held = useHeldPapers().length
@@ -124,7 +139,9 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
   }, [onTheMac])
   useEffect(() => {
     function onVisibility(): void {
-      if (document.visibilityState === 'visible') sendAndRefresh()
+      if (document.visibilityState !== 'visible') return
+      sendAndRefresh()
+      void refreshSession()
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
@@ -134,6 +151,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
     () =>
       onGood(() => {
         recheckSession()
+        void refreshSession()
         sendAndRefresh()
         homeChanged()
       }),
@@ -323,24 +341,31 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
               <MacAway reach={reach} heldCount={held} retry={retry} />
               <UpdateReady />
               <ServeWarning active={onTheMac} />
-              {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
-              {route.name === 'inbox' && <InboxScreen onChanged={refresh} item={route.item} />}
-              {route.name === 'add' && <AddScreen onChanged={refresh} />}
-              {route.name === 'coming' && <ComingScreen onChanged={homeChanged} />}
-              {route.name === 'home' && <HomeScreen spot={spot} onChanged={homeChanged} />}
-              {route.name === 'person' && <PersonScreen id={route.id} onChanged={homeChanged} />}
-              {route.name === 'area' && (
-                <AreaScreen area={route.area} list={route.list} sort={route.sort} />
-              )}
-              {route.name === 'doc' && (
-                <DocScreen
-                  id={route.id}
-                  page={route.page}
-                  lines={route.lines}
-                  field={route.field}
-                />
-              )}
-              {route.name === 'household' && <HouseholdScreen onChanged={homeChanged} />}
+              {/* A phone that has just said whose it is may change other papers than before, so the
+                  screen starts again. The devices list says it itself and stays. */}
+              <Fragment key={saidRound}>
+                {route.name === 'search' && <SearchScreen q={route.q} list={route.list} />}
+                {route.name === 'inbox' && (
+                  <InboxScreen onChanged={refresh} item={route.item} at={route.at} />
+                )}
+                {route.name === 'add' && <AddScreen onChanged={refresh} />}
+                {route.name === 'coming' && <ComingScreen onChanged={homeChanged} />}
+                {route.name === 'home' && <HomeScreen spot={spot} onChanged={homeChanged} />}
+                {route.name === 'person' && <PersonScreen id={route.id} onChanged={homeChanged} />}
+                {route.name === 'area' && (
+                  <AreaScreen area={route.area} list={route.list} sort={route.sort} />
+                )}
+                {route.name === 'doc' && (
+                  <DocScreen
+                    id={route.id}
+                    page={route.page}
+                    lines={route.lines}
+                    field={route.field}
+                    onChanged={homeChanged}
+                  />
+                )}
+                {route.name === 'household' && <HouseholdScreen onChanged={homeChanged} />}
+              </Fragment>
               {route.name === 'devices' && <DevicesScreen />}
               {route.name === 'notfound' && <NotFoundScreen />}
             </main>
@@ -359,6 +384,7 @@ function Shell({ showDevices, onTheMac }: { showDevices: boolean; onTheMac: bool
       )}
       <Palette open={paletteOpen} onClose={closePalette} origin={origin} counts={counts} />
       <HeldSignOutDialog />
+      <WhosePhone />
     </div>
   )
 }

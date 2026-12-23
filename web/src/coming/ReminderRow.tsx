@@ -139,7 +139,7 @@ export function ReminderRow({
           {r.custom && <span>Added by you</span>}
         </p>
       </div>
-      {phone ? (
+      {phone || r.locked != null ? (
         <button
           type="button"
           className="reminder-more"

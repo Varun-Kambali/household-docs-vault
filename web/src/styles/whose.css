@@ -1,0 +1,107 @@
+/* Whose phone and whose paper. The styles of the "Whose phone is this?" sheet, the note that
+   stands where a paper's controls would be, and what is left once a paper is removed. They show on
+   several screens, so they start at their own names. Every value is a token. */
+
+.locked-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-block-start: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.locked-note p {
+  display: flex;
+  flex: 1 1 14rem;
+  gap: var(--space-2);
+  align-items: flex-start;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.locked-note .ic {
+  flex: none;
+  margin-block-start: 0.15em;
+}
+
+/* The words start where the sheet's title starts. */
+.whose,
+.remove-paper {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding-inline: var(--space-1);
+}
+
+.whose > p:focus-visible {
+  outline: none;
+}
+
+.whose > p,
+.remove-paper > p {
+  margin: 0;
+}
+
+.remove-paper .actions {
+  margin-block-start: var(--space-2);
+}
+
+.whose-people {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--color-border);
+  list-style: none;
+}
+
+.whose-person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--hit-target);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-block-end: 1px solid var(--color-border);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.whose-person .whose-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.whose-person[aria-current='true'] {
+  background: var(--color-selected);
+  font-weight: var(--weight-strong);
+}
+
+.whose-person[aria-disabled='true'] {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
+.whose-person:focus-visible {
+  outline: var(--outline-width) solid var(--color-focus);
+  outline-offset: var(--outline-inset);
+}
+
+@media (hover: hover) {
+  .whose-person:hover {
+    background: var(--color-hover);
+  }
+}
+
+.whose-person:active {
+  background: var(--color-press);
+}
+
+.removed-paper {
+  max-width: 60ch;
+}

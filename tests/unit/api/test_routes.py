@@ -11,6 +11,7 @@ from vault_synth.household import HOUSEHOLD
 
 from household_vault.access.password import PASSWORD_KEY, hash_password
 from household_vault.api.app import _MAX_BODY_BYTES, MAX_UPLOAD_BYTES, create_app
+from household_vault.api.who_may import ROUTES
 from household_vault.app_state import AppState, build_app_state
 from household_vault.doctypes import DocType
 from household_vault.logging_setup import configure
@@ -711,7 +712,8 @@ def test_a_bad_request_does_not_echo_what_was_sent(client):
     assert r.status_code == 422 and "pw-echo-me" not in r.text
 
 
-def test_an_unexpected_failure_is_a_fixed_message(state):
+def test_an_unexpected_failure_is_a_fixed_message(state, monkeypatch):
+    monkeypatch.setitem(ROUTES, "POST /boom", "open")
     app = create_app(state, start_worker=False)
 
     @app.get("/boom")
@@ -1140,6 +1142,7 @@ _ROUTES_WITHOUT_BYTES = {
     ("PUT", "/v1/settings/summary"),
     ("POST", "/v1/session"), ("GET", "/v1/session"), ("DELETE", "/v1/session"),
     ("GET", "/v1/devices"), ("PATCH", "/v1/devices/{device_id}"),
+    ("PUT", "/v1/devices/{device_id}/person"), ("POST", "/v1/documents/{doc_id}/remove"),
     ("DELETE", "/v1/devices/{device_id}"), ("GET", "/v1/serve-check"),
     ("GET", "/v1/google-calendar"),
     ("POST", "/v1/documents/{doc_id}/retype"), ("GET", "/v1/documents/{doc_id}/retype"),
@@ -1167,6 +1170,7 @@ _FILER_ENTRIES = {
     "undo_needs_a_look": "moves a Needs a look file back to Inbox; a card photo is never there",
     "clear_card_photo": "removes the Inbox photo, writes nothing",
     "recover": "finishes interrupted moves of files already filed or asked",
+    "remove": "moves the filed file (a card's is the masked copy) and its Inbox photo to the trash",
 }
 
 

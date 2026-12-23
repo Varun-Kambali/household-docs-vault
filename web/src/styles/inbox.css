@@ -7,6 +7,8 @@
 
 .inbox-screen .inbox-section > h2 {
   margin-block-end: var(--space-3);
+  /* A jump to a section leaves its title clear of the toolbar, or of a phone's status bar. */
+  scroll-margin-block-start: calc(var(--toolbar-bottom) + var(--page-top));
   text-wrap: balance;
 }
 
@@ -464,6 +466,7 @@
   display: block;
 }
 
+.inbox-screen .activity-by,
 .inbox-screen .activity-file {
   display: block;
   margin-block-start: var(--space-1);

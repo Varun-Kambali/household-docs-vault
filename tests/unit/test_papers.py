@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 from PIL import Image
 
+from household_vault.activity import Activity
 from household_vault.db import ItemState
 from household_vault.intake.papers import (
     MAX_PAPER_BYTES,
@@ -40,6 +41,7 @@ def test_paper_states_map_to_the_phone_words(store) -> None:
         "filing": "reading",
         "undoing": "reading",
         "moving": "reading",
+        "removing": "filed",
         "filed_pending_clear": "filed",
         "filed": "filed",
         "asked": "needs-answer",
@@ -56,10 +58,10 @@ def test_paper_states_map_to_the_phone_words(store) -> None:
 
 
 def test_receive_rolls_back_partial_staging_on_db_failure(
-    store, tmp_path: Path, clock: AwareClock, monkeypatch: pytest.MonkeyPatch
+    store, vault, tmp_path: Path, clock: AwareClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     staging = Staging(tmp_path / "staging")
-    intake = PaperIntake(store, staging, clock)
+    intake = PaperIntake(store, staging, clock, Activity(store, vault, clock))
     cid = uuid4()
 
     def boom(*args: object, **kwargs: object) -> None:
@@ -76,10 +78,10 @@ def test_receive_rolls_back_partial_staging_on_db_failure(
 
 
 def test_receive_returns_existing_row_without_staging_again(
-    store, tmp_path: Path, clock: AwareClock
+    store, vault, tmp_path: Path, clock: AwareClock
 ) -> None:
     staging = Staging(tmp_path / "staging")
-    intake = PaperIntake(store, staging, clock)
+    intake = PaperIntake(store, staging, clock, Activity(store, vault, clock))
     cid = uuid4()
     jpeg = _jpeg_bytes()
 
@@ -97,10 +99,10 @@ def test_receive_returns_existing_row_without_staging_again(
 
 
 def test_receive_integrity_error_removes_partial_and_returns_winner(
-    store, tmp_path: Path, clock: AwareClock, monkeypatch: pytest.MonkeyPatch
+    store, vault, tmp_path: Path, clock: AwareClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     staging = Staging(tmp_path / "staging")
-    intake = PaperIntake(store, staging, clock)
+    intake = PaperIntake(store, staging, clock, Activity(store, vault, clock))
     cid = uuid4()
     jpeg = _jpeg_bytes()
 
@@ -134,10 +136,10 @@ def test_receive_integrity_error_removes_partial_and_returns_winner(
 
 
 def test_receive_rejects_mixed_pdf_and_photos_or_multiple_pdfs(
-    store, tmp_path: Path, clock: AwareClock, clean_pdf_bytes: bytes
+    store, vault, tmp_path: Path, clock: AwareClock, clean_pdf_bytes: bytes
 ) -> None:
     staging = Staging(tmp_path / "staging")
-    intake = PaperIntake(store, staging, clock)
+    intake = PaperIntake(store, staging, clock, Activity(store, vault, clock))
     jpeg = _jpeg_bytes()
 
     with pytest.raises(PaperValidationError):
@@ -153,10 +155,10 @@ def test_receive_rejects_mixed_pdf_and_photos_or_multiple_pdfs(
 
 
 def test_receive_rejects_unsupported_and_oversized_inputs(
-    store, tmp_path: Path, clock: AwareClock
+    store, vault, tmp_path: Path, clock: AwareClock
 ) -> None:
     staging = Staging(tmp_path / "staging")
-    intake = PaperIntake(store, staging, clock)
+    intake = PaperIntake(store, staging, clock, Activity(store, vault, clock))
 
     with pytest.raises(UnsupportedPageError):
         intake.receive(uuid4(), [("doc.docx", b"PK\x03\x04not-a-pdf")], "dev1")
@@ -172,9 +174,11 @@ def test_receive_rejects_unsupported_and_oversized_inputs(
         intake.receive(uuid4(), [(f"p{i}.jpg", chunk) for i in range(5)], "dev1")
 
 
-def test_status_returns_document_where_and_reason(store, tmp_path: Path, clock: AwareClock) -> None:
+def test_status_returns_document_where_and_reason(
+    store, vault, tmp_path: Path, clock: AwareClock
+) -> None:
     staging = Staging(tmp_path / "staging")
-    intake = PaperIntake(store, staging, clock)
+    intake = PaperIntake(store, staging, clock, Activity(store, vault, clock))
 
     filed_cid = uuid4()
     r1 = intake.receive(filed_cid, [("a.jpg", _jpeg_bytes((1, 2, 3)))], "dev1")
@@ -199,9 +203,11 @@ def test_status_returns_document_where_and_reason(store, tmp_path: Path, clock: 
     assert staging.pages(str(filed_cid))[0][0] == FileKind.jpeg
 
 
-def test_reason_of_contract_for_all_paper_states(store, tmp_path: Path, clock: AwareClock) -> None:
+def test_reason_of_contract_for_all_paper_states(
+    store, vault, tmp_path: Path, clock: AwareClock
+) -> None:
     staging = Staging(tmp_path / "staging")
-    intake = PaperIntake(store, staging, clock)
+    intake = PaperIntake(store, staging, clock, Activity(store, vault, clock))
 
     # 1. asked with question -> stored question text
     c_asked = uuid4()

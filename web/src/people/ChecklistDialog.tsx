@@ -9,6 +9,7 @@ import type { ChecklistOut, SummarySettingsIO } from '../api/types.ts'
 import { AREAS } from '../app/areas.ts'
 import { Region } from '../app/Region.tsx'
 import { Dialog } from '../common/Dialog.tsx'
+import { Locked } from '../common/Locked.tsx'
 import { typeLabel } from '../common/labels.ts'
 import { TYPES_BY_AREA } from '../common/typeAreas.ts'
 
@@ -22,6 +23,7 @@ export function ChecklistDialog({
   personId,
   personName,
   onFile = EMPTY_ON_FILE,
+  locked = null,
   onClose,
   onSaved,
 }: {
@@ -29,12 +31,19 @@ export function ChecklistDialog({
   personId: string
   personName: string
   onFile?: ReadonlySet<string>
+  locked?: string | null // why this phone may not change it; it can still be read
   onClose: () => void
   onSaved: () => void
 }) {
   return (
     <Dialog open={open} title={`Expected papers for ${personName}`} onClose={onClose}>
-      <Form personId={personId} onFile={onFile} onClose={onClose} onSaved={onSaved} />
+      <Form
+        personId={personId}
+        onFile={onFile}
+        locked={locked}
+        onClose={onClose}
+        onSaved={onSaved}
+      />
     </Dialog>
   )
 }
@@ -42,11 +51,13 @@ export function ChecklistDialog({
 function Form({
   personId,
   onFile,
+  locked,
   onClose,
   onSaved,
 }: {
   personId: string
   onFile: ReadonlySet<string>
+  locked: string | null
   onClose: () => void
   onSaved: () => void
 }) {
@@ -169,6 +180,7 @@ function Form({
             onSubmit={(event) => void save(event)}
             noValidate
           >
+            {locked !== null && <Locked why={locked} />}
             <div className="check-areas">
               {AREAS.map((area) => (
                 <fieldset key={area.id} className="check-area">
@@ -184,6 +196,7 @@ function Form({
                           checked={ticked.has(kind)}
                           aria-label={label}
                           aria-describedby={has ? noteId : undefined}
+                          disabled={locked !== null}
                           onChange={() => toggle(kind)}
                         />
                         <span>{label}</span>
@@ -209,6 +222,7 @@ function Form({
                 min={7}
                 max={365}
                 value={days}
+                disabled={locked !== null}
                 onChange={(event) => {
                   setProblem(null)
                   setDays(event.target.value)
@@ -222,11 +236,13 @@ function Form({
               </p>
             )}
             <div className="actions">
-              <button type="submit" className="button button-primary" disabled={busy}>
-                {busy ? 'Saving' : 'Save'}
-              </button>
+              {locked === null && (
+                <button type="submit" className="button button-primary" disabled={busy}>
+                  {busy ? 'Saving' : 'Save'}
+                </button>
+              )}
               <button type="button" className="button" onClick={onClose}>
-                Cancel
+                {locked === null ? 'Cancel' : 'Close'}
               </button>
             </div>
           </form>

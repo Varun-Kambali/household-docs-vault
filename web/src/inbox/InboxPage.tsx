@@ -15,7 +15,15 @@ import { SecretsDialog } from './SecretsDialog.tsx'
 import { useNeedsALook } from './useNeedsALook.ts'
 import { useProgress } from './useProgress.ts'
 
-export function InboxPage({ onChanged, focusItem }: { onChanged: () => void; focusItem?: number }) {
+export function InboxPage({
+  onChanged,
+  focusItem,
+  toActivity = false,
+}: {
+  onChanged: () => void
+  focusItem?: number
+  toActivity?: boolean
+}) {
   const { progress, version: worked, poke } = useProgress()
   const [mine, setMine] = useState(0)
   const version = worked + mine
@@ -88,6 +96,7 @@ export function InboxPage({ onChanged, focusItem }: { onChanged: () => void; foc
       </section>
       <Activity
         version={version}
+        arrive={toActivity}
         onChanged={changed}
         onShow={(id) => {
           setFocus((was) => ({ id, n: (was?.n ?? 0) + 1 }))

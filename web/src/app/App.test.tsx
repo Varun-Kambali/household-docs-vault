@@ -810,7 +810,7 @@ describe('signing in', () => {
     stubApi((call) => {
       if (call.method === 'POST' && call.path === '/v1/session') {
         signedIn = true
-        return { body: { device: PHONE } }
+        return { body: { kind: 'tailnet', device: PHONE } }
       }
       if (!signedIn) return { status: 401, body: { detail: 'Sign in to use Arca.' } }
       if (call.path === '/v1/session') return { body: { kind: 'tailnet', device: PHONE } }

@@ -25,7 +25,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 ItemState = Literal[
     "queued",
@@ -34,6 +34,7 @@ ItemState = Literal[
     "filed_pending_clear",
     "filed",
     "undoing",
+    "removing",
     "moving",
     "asked",
     "held",
@@ -284,6 +285,17 @@ create table moves (
     asked_at text not null
 );
 """
+# Schema 12: whose phone each one is, as its person said; who sent a paper; and who did each thing
+# in the activity log, by the names they had then.
+_SCHEMA_12 = """
+alter table devices add column person text;
+alter table items add column sent_person text;
+alter table items add column sent_device text;
+update items set sent_device =
+    (select device_id from uploads where item_id = items.id limit 1);
+alter table activity add column by_name text;
+alter table activity add column by_device text;
+"""
 _OLD_FOLDERS = "old_folders"
 log = logging.getLogger(__name__)
 
@@ -322,6 +334,7 @@ def migrate(conn: sqlite3.Connection) -> int:
                 + _SCHEMA_9
                 + _SCHEMA_10
                 + _SCHEMA_11
+                + _SCHEMA_12
                 + version_row
                 + "commit;"
             )
@@ -362,6 +375,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 10:
         _upgrade_10_to_11(conn)
         version = 11
+    if version == 11:
+        _upgrade_11_to_12(conn)
+        version = 12
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     return version
@@ -470,6 +486,16 @@ def _upgrade_10_to_11(conn: sqlite3.Connection) -> None:
         conn.execute("update meta set value = '11' where key = 'schema_version'")
 
 
+def _upgrade_11_to_12(conn: sqlite3.Connection) -> None:
+    """Add who is asking to the devices, the papers and the activity log, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_12.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '12' where key = 'schema_version'")
+
+
 class StateChanged(Exception):
     """An item was not in any of the states the caller expected, so nothing was changed."""
 
@@ -492,6 +518,8 @@ class Item:
     document_id: str | None
     created_at: datetime
     updated_at: datetime
+    sent_person: str | None = None  # whose phone sent it, when it had said
+    sent_device: str | None = None  # the phone that sent it; None from the Mac and from Drive
 
 
 @dataclass(frozen=True)
@@ -597,6 +625,8 @@ _ITEM_COLUMNS = frozenset(
         "reading",
         "overrides",
         "document_id",
+        "sent_person",
+        "sent_device",
     }
 )
 _JSON_COLUMNS = frozenset({"pending", "reasons", "question", "reading", "overrides"})
@@ -654,6 +684,8 @@ def _item(r: sqlite3.Row) -> Item:
         document_id=r["document_id"],
         created_at=datetime.fromisoformat(r["created_at"]),
         updated_at=datetime.fromisoformat(r["updated_at"]),
+        sent_person=r["sent_person"],
+        sent_device=r["sent_device"],
     )
 
 

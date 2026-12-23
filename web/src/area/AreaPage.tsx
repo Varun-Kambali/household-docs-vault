@@ -178,7 +178,7 @@ export function AreaPage({
   // The Remind me of one paper, for the row, the card or the pane it is shown in.
   function remindFor(item: RowOut, where: Where): Remind {
     return {
-      show: canRemind(item.date, today) || states.get(item.document_id)?.set != null,
+      show: canRemind(item, today) || states.get(item.document_id)?.set != null,
       state: states.get(item.document_id),
       busy: busy.has(item.document_id),
       onRemind: (doc, due) => {

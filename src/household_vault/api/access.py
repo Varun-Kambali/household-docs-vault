@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -21,6 +22,8 @@ from household_vault.access.gate import COOKIE, MAC_DEVICE, SIGN_IN
 from household_vault.access.links import CalendarLink, LinkKind
 from household_vault.access.password import PASSWORD_KEY, burn_verify, verify_password
 from household_vault.access.sessions import SESSION_DAYS, Device
+from household_vault.access.who import ASKING
+from household_vault.activity import Step
 from household_vault.app_state import AppState
 from household_vault.db import RevealEntry
 
@@ -30,6 +33,8 @@ WRONG_PASSWORD = "That is not the household password."
 NO_PASSWORD_YET = "The household password has not been set yet. Set it at the Mac."
 TOO_MANY = "Too many tries. Wait a moment, then try again."
 NO_DEVICE = "That device is not known."
+NO_PERSON = "That person is not in the household."
+NOT_THIS_PHONE = "Say whose phone it is on that phone, or on the Mac."
 NO_LINK = "That calendar link is not known."
 NO_LINK_ON_MAC = "Make a calendar link on the phone that will use it."
 _NAME_MAX = 60
@@ -78,11 +83,13 @@ class DeviceOut(BaseModel):
     platform: Literal["android", "iphone", "mac", "other"]
     last_used: datetime
     this_device: bool
+    person: str | None = None  # whose it is; None on the Mac and until it is said
     reveals: list[RevealOut] = []
     calendar_links: list[CalendarLinkOut] = []
 
 
 class SessionOut(BaseModel):
+    kind: Literal["mac", "tailnet"]
     device: DeviceOut
 
 
@@ -98,6 +105,10 @@ class ServeCheckOut(BaseModel):
 
 class SignInIn(BaseModel):
     password: str = Field(max_length=1024)
+
+
+class PersonOfIn(BaseModel):
+    person: str
 
 
 class RenameIn(BaseModel):
@@ -148,6 +159,7 @@ def _out(
     this: str,
     reveals: Sequence[RevealEntry] = (),
     links: Sequence[CalendarLink] = (),
+    people: Collection[str] = (),
 ) -> DeviceOut:
     return DeviceOut(
         id=device.id,
@@ -155,6 +167,7 @@ def _out(
         platform=device.platform,
         last_used=device.last_used_at,
         this_device=device.id == this,
+        person=device.person if device.person in people else None,
         reveals=[RevealOut(document_id=r.document_id, title=r.title, at=r.at) for r in reveals],
         calendar_links=[_link_out(lnk) for lnk in links],
     )
@@ -175,19 +188,23 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
     def here(request: Request) -> str:
         return getattr(request.state, "device_id", "")
 
+    def names() -> dict[str, str]:
+        return {p.id: p.name for p in state.store.household().people}
+
     @app.post("/v1/session", response_model=SessionOut)
     def sign_in(body: SignInIn, request: Request, response: Response) -> Response | SessionOut:
         kind = getattr(request.state, "kind", None)
         login = getattr(request.state, "login", None)
         if kind == "mac":  # the Mac needs no session, so none is made
             return SessionOut(
+                kind="mac",
                 device=DeviceOut(
                     id=MAC_DEVICE,
                     name="This Mac",
                     platform="mac",
                     last_used=datetime.now(UTC),
                     this_device=True,
-                )
+                ),
             )
         if kind != "tailnet" or login is None:  # the gate refuses these first
             return _detail(401, SIGN_IN)
@@ -208,7 +225,7 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
             samesite="strict",
         )
         log.info("a device signed in: %s", device.platform)
-        return SessionOut(device=_out(device, device.id))
+        return SessionOut(kind="tailnet", device=_out(device, device.id))
 
     @app.get("/v1/session")
     def session_status(request: Request) -> SessionStatusOut:
@@ -217,7 +234,7 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
         mine = next((d for d in state.sessions.devices() if d.id == this), None)
         return SessionStatusOut(
             kind=kind,
-            device=None if mine is None else _out(mine, this),
+            device=None if mine is None else _out(mine, this, people=names()),
             password_set=state.store.setting(PASSWORD_KEY) is not None,
         )
 
@@ -232,13 +249,14 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
 
     @app.get("/v1/devices")
     def devices(request: Request) -> list[DeviceOut]:
-        this = here(request)
+        this, people = here(request), names()
         return [
             _out(
                 d,
                 this,
                 state.store.reveals_for_device(d.id),
                 state.links.of_device(d.id),
+                people,
             )
             for d in state.sessions.devices()
         ]
@@ -254,6 +272,37 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
             here(request),
             state.store.reveals_for_device(device_id),
             state.links.of_device(device_id),
+            names(),
+        )
+
+    @app.put("/v1/devices/{device_id}/person", response_model=DeviceOut)
+    def whose(device_id: str, body: PersonOfIn, request: Request) -> Response | DeviceOut:
+        """Say whose phone it is: a phone for itself, the Mac for any. Activity keeps each change,
+        so a paper changed under the wrong name can be traced."""
+        if not from_the_mac(request) and device_id != here(request):
+            return _detail(403, NOT_THIS_PHONE)
+        people = names()
+        if body.person not in people:
+            return _detail(422, NO_PERSON)
+        with state.store.transaction():
+            try:
+                before = state.sessions.belongs_to(device_id, body.person)
+            except KeyError:
+                return _detail(404, NO_DEVICE)
+            if before.person != body.person:
+                said = f"{before.name} is now {people[body.person]}'s phone."
+                if before.person in people:
+                    said += f" It was {people[before.person]}'s."
+                who = ASKING.get()  # the phone is known, not which of the two held it just now
+                ASKING.set(who and replace(who, name=None))
+                state.activity.record(None, Step.phone, "whose_phone", said)
+        state.activity.backfill_csv()
+        return _out(
+            replace(before, person=body.person),
+            here(request),
+            state.store.reveals_for_device(device_id),
+            state.links.of_device(device_id),
+            people,
         )
 
     @app.delete("/v1/devices/{device_id}", status_code=204)

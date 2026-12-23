@@ -6,6 +6,7 @@ import { useEffect, useId, useRef } from 'react'
 
 import { Icon } from '../app/icons.tsx'
 import { hrefFor } from '../app/route.ts'
+import { Locked } from '../common/Locked.tsx'
 import { Owners, Pins } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
 import type { TicketData } from './board.ts'
@@ -113,7 +114,7 @@ export function Ticket({
 
   // Only a ticket with a reminder swipes, on its summary row. Right is Done, left is Snooze; an
   // expired paper offers Snooze only, so its swipe is left only and the keyboard has all of it.
-  const remind = ticket.reminderKey !== null
+  const remind = ticket.reminderKey !== null && ticket.notYours === undefined
   const canRight = remind && ticket.column === 'due'
   const canLeft = remind
   const card = useRef<HTMLDetailsElement>(null)
@@ -268,12 +269,21 @@ export function Ticket({
                   </p>
                 )}
                 {ticket.open === true && <p className="tk-full">{ticket.full}</p>}
-                {ticket.open !== true && (
+                {ticket.notYours !== undefined && ticket.column !== 'missing' && (
+                  <Locked why={ticket.notYours} />
+                )}
+                {ticket.open !== true && (ticket.column !== 'due' || remind) && (
                   <div className="act">
                     {ticket.column === 'answer' && (
-                      <Link href={question} primary label={locked ? 'Unlock' : 'Answer'} />
+                      <Link
+                        href={question}
+                        primary
+                        label={
+                          ticket.notYours !== undefined ? 'See it' : locked ? 'Unlock' : 'Answer'
+                        }
+                      />
                     )}
-                    {ticket.column === 'due' && (
+                    {ticket.column === 'due' && remind && (
                       <>
                         <Do
                           primary
@@ -318,16 +328,22 @@ export function Ticket({
                           label="Add it"
                           name={`Add it: ${ticket.title}`}
                         />
-                        <Do
-                          primary={false}
-                          label="Not needed"
-                          name={`Not needed: ${ticket.title}`}
-                          busy={busy}
-                          onClick={() => act('unneeded')}
-                        />
+                        {ticket.notYours === undefined && (
+                          <Do
+                            primary={false}
+                            label="Not needed"
+                            name={`Not needed: ${ticket.title}`}
+                            busy={busy}
+                            onClick={() => act('unneeded')}
+                          />
+                        )}
                       </>
                     )}
                   </div>
+                )}
+                {/* Adding a missing paper is open to everyone: only the list is someone's. */}
+                {ticket.notYours !== undefined && ticket.column === 'missing' && (
+                  <Locked why={ticket.notYours} />
                 )}
               </div>
             </div>

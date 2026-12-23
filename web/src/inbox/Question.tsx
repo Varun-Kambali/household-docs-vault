@@ -9,6 +9,7 @@ import { hrefFor } from '../app/route.ts'
 import { NamedDot } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
 import { go } from '../home/go.ts'
+import { Locked } from '../common/Locked.tsx'
 import { DiscardConfirm } from './DiscardConfirm.tsx'
 import { doubtOf } from './doubt.ts'
 import { formatWhen } from './steps.ts'
@@ -63,6 +64,23 @@ function Doubt({ what }: { what: string }) {
   )
 }
 
+function Facts({ item }: { item: NeedsALookOut }) {
+  return (
+    <dl className="read">
+      <div>
+        <dt>File</dt>
+        <dd>{item.name}</dd>
+      </div>
+      <div>
+        <dt>Waiting since</dt>
+        <dd>
+          <time dateTime={item.since}>{formatWhen(item.since)}</time>
+        </dd>
+      </div>
+    </dl>
+  )
+}
+
 const NO_MARKS: ReadonlyMap<string, PersonMark> = new Map()
 
 export function Question({
@@ -91,6 +109,7 @@ export function Question({
   onSkip: (() => void) | null
 }) {
   const { question } = item
+  const locked = item.locked ?? null
   const kind = question.answer_kind
   const groupName = useId()
   const fieldId = useId()
@@ -139,6 +158,10 @@ export function Question({
       if (document.querySelector('dialog[open]') !== null || confirming) return
       const target = event.target
       if (isTextEntry(target)) return
+      if (locked !== null) {
+        if ((event.key === 's' || event.key === 'S') && onSkip !== null) onSkip()
+        return
+      }
       const digit = Number(event.key)
       if (radios && Number.isInteger(digit) && digit >= 1 && digit <= 9) {
         const option = question.options[digit - 1]
@@ -154,6 +177,24 @@ export function Question({
     return () => document.removeEventListener('keydown', onKey)
   })
 
+  // Someone else's paper: what it is and what it asks, with nothing to answer.
+  if (locked !== null)
+    return (
+      <div className="question">
+        <h2 tabIndex={-1}>{question.text}</h2>
+        <Facts item={item} />
+        {doubt !== null && <Doubt what={doubt} />}
+        <Locked why={locked} />
+        {onSkip !== null && (
+          <div className="actions">
+            <button type="button" className="button" aria-keyshortcuts="S" onClick={onSkip}>
+              Next paper
+            </button>
+          </div>
+        )}
+      </div>
+    )
+
   return (
     <div className="question">
       <form
@@ -165,18 +206,7 @@ export function Question({
         <h2 id={`${groupName}-title`} tabIndex={-1}>
           {question.text}
         </h2>
-        <dl className="read">
-          <div>
-            <dt>File</dt>
-            <dd>{item.name}</dd>
-          </div>
-          <div>
-            <dt>Waiting since</dt>
-            <dd>
-              <time dateTime={item.since}>{formatWhen(item.since)}</time>
-            </dd>
-          </div>
-        </dl>
+        <Facts item={item} />
         {doubt !== null && <Doubt what={doubt} />}
         {radios && (
           <div role="radiogroup" aria-labelledby={`${groupName}-title`} className="choices">

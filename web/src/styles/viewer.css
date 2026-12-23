@@ -253,10 +253,16 @@
 
 /* A note's label is a muted caption, as a field's label is in the same panel. */
 
-.viewer .notes-field label {
+.viewer .notes-field label,
+.viewer .notes-field dt {
   color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: var(--text-caption-line);
+}
+
+.viewer .notes-field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .viewer .notes-field input[aria-invalid='true'] {

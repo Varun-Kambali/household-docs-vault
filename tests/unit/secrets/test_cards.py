@@ -20,7 +20,7 @@ from vault_synth.sets import SETS, locked_password
 from household_vault.actions import AnswerError
 from household_vault.db import Item
 from household_vault.doctypes import DocType
-from household_vault.filing.filer import UndoError
+from household_vault.filing.filer import RemoveError, UndoError
 from household_vault.filing.records import read_record
 from household_vault.leakscan import install_log_redaction, scan_outputs
 from household_vault.reading.engines import Engines
@@ -792,3 +792,37 @@ def test_a_heic_card_keeps_its_original_in_the_secrets_store(card_world, monkeyp
     store = card_world.gate.store()
     names = store.attachment_names(ref)
     assert names == ["front.heic"] and store.attachment(ref, names[0]) == original
+
+
+# -- removing a filed card ------------------------------------------------------------------------
+
+
+def test_removing_a_card_clears_its_photo_and_leaves_its_number_in_the_secrets_file(card_world):
+    """A photo still in Inbox would be read again as a new card. The secrets file is only ever
+    added to, so the number stays there, and the question on the screen says so."""
+    card = card_world.drop_card(base=5)
+    card_world.drain()
+    (doc,) = card_world.store.documents_of_type(DocType.card_front)
+    filed = card_world.vault.read_bytes(doc.rel_path)
+    assert card.data != filed  # what is filed is the masked copy
+    card_world.filer.remove(doc.id)
+    assert card_world.store.document(doc.id) is None
+    assert not card_world.vault.exists(doc.rel_path)
+    assert card_world.vault.list_dir("Inbox") == []
+    assert card_world.secrets().entry_fields(doc.secret_ref)["number"] == card.number
+    card_world.drain()  # nothing of it comes back
+    assert card_world.store.documents_of_type(DocType.card_front) == []
+
+
+def test_a_card_whose_photo_is_still_in_the_inbox_does_not_come_back(card_world):
+    card = card_world.drop_card(base=5)
+    card_world.drain()
+    (doc,) = card_world.store.documents_of_type(DocType.card_front)
+    item = card_world.store.item(doc.item_id)
+    card_world.vault.write_atomic("Inbox/card.jpg", card.data)  # as when clearing it had failed
+    with pytest.raises(RemoveError, match="being worked on"):  # the filing is not finished yet
+        card_world.store.update_item(item.id, state="filed_pending_clear")
+        card_world.filer.remove(doc.id)
+    card_world.store.update_item(item.id, state="filed", rel_path="Inbox/card.jpg")
+    card_world.filer.remove(doc.id)
+    assert card_world.vault.list_dir("Inbox") == []

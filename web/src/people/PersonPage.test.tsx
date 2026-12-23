@@ -208,6 +208,21 @@ describe('Needs attention', () => {
   test("says so in a person's words when nothing needs attention", async () => {
     show('p2')
     expect(await screen.findByText('Nothing needs attention.')).toBeInTheDocument()
+    const section = screen.getByRole('region', { name: 'Needs attention' })
+    expect(section).toHaveAttribute('data-status', 'done')
+  })
+
+  test('does not look done while it is still being read', async () => {
+    let answer!: (reply: { body: unknown }) => void
+    const held = new Promise<{ body: unknown }>((done) => {
+      answer = done
+    })
+    show('p2', { extra: (call) => (call.path === '/v1/needs-a-look' ? held : undefined) })
+    await screen.findByText('Loading what needs attention.')
+    const section = screen.getByRole('region', { name: 'Needs attention' })
+    expect(section).not.toHaveAttribute('data-status')
+    answer({ body: [] })
+    await waitFor(() => expect(section).toHaveAttribute('data-status', 'done'))
   })
 })
 

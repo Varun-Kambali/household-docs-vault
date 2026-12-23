@@ -344,6 +344,8 @@ def test_saving_a_pdf_password_counts_master_password_tries(app, state):
     state.worker.drain()
     (item,) = state.store.items(["asked"])
     a = phone(app, "a@x")
+    (device,) = a.get("/v1/devices").json()
+    a.put(f"/v1/devices/{device['id']}/person", json={"person": "p1"})
 
     def save(password: str, master_password: str):
         return a.post(

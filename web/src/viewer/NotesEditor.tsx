@@ -18,11 +18,17 @@ const LABELS: Record<Field, string> = {
   login: 'Where the login is',
 }
 
-export function NotesEditor({ documentId }: { documentId: string }) {
-  return <Editor key={documentId} documentId={documentId} />
+export function NotesEditor({
+  documentId,
+  readOnly = false,
+}: {
+  documentId: string
+  readOnly?: boolean // someone else's paper: the notes are there to read
+}) {
+  return <Editor key={documentId} documentId={documentId} readOnly={readOnly} />
 }
 
-function Editor({ documentId }: { documentId: string }) {
+function Editor({ documentId, readOnly }: { documentId: string; readOnly: boolean }) {
   const [draft, setDraft] = useState<NotesOut | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [refusals, setRefusals] = useState<Partial<Record<Field, string>>>({})
@@ -133,6 +139,17 @@ function Editor({ documentId }: { documentId: string }) {
     )
   }
   if (draft === null) return <p className="hint notes">Loading the notes</p>
+  if (readOnly)
+    return (
+      <dl className="notes notes-read">
+        {(['paper', 'login'] as const).map((field) => (
+          <div className="notes-field" key={field}>
+            <dt>{LABELS[field]}</dt>
+            <dd>{draft[field] === '' ? 'No note yet' : draft[field]}</dd>
+          </div>
+        ))}
+      </dl>
+    )
 
   return (
     <fieldset className="notes">

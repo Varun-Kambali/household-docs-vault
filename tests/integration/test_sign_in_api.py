@@ -235,6 +235,7 @@ def test_devices_list_and_sign_out_a_device(app):
         "this_device",
         "reveals",
         "calendar_links",
+        "person",
     }
     other = next(d for d in devices if not d["this_device"])
     assert a.delete(f"/v1/devices/{other['id']}").status_code == 204

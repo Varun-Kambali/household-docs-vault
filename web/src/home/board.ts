@@ -28,6 +28,7 @@ export type TicketData = {
   checklist: { personId: string; docType: string } | null
   detail: string | null // where a missing paper is listed
   locked?: boolean // a locked PDF keeps its lock picture
+  notYours?: string // why this phone may not change it, in the words of the Mac
   open?: boolean // the only action is to open the paper (a policy with no nominee found)
 }
 
@@ -72,6 +73,7 @@ function answerTicket(item: NeedsALookOut): TicketData {
     checklist: null,
     detail: null,
     locked: locked || undefined,
+    notYours: item.locked ?? undefined,
   }
 }
 
@@ -128,6 +130,7 @@ export function buildBoard(input: {
       reminderKey: r.key,
       checklist: null,
       detail: null,
+      notYours: r.locked ?? undefined,
     })
   }
 
@@ -150,6 +153,7 @@ export function buildBoard(input: {
           reminderKey: null,
           checklist: { personId, docType: row.doc_type },
           detail: where,
+          notYours: summary.locked ?? undefined,
         })
       } else if (row.status === 'expired' && row.document_id !== null) {
         if (reminded.has(row.document_id) || handled.has(row.document_id)) continue

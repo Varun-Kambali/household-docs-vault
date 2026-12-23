@@ -43,8 +43,10 @@
 //   signedout and limited answer every /v1 route but the sign-in with 401 "Sign in to use Arca."
 //   until the synthetic household password is posted (limited answers that post with 429 and
 //   Retry-After instead); tailnet is a phone already signed in; mac is the Mac itself, listing
-//   the phones that are signed in (macempty: none). Every other scenario answers GET /v1/session
-//   as the Mac does, {kind: mac, device: null}.
+//   the phones that are signed in (macempty: none); unsaid is a phone that has not said whose it
+//   is, and notyours one that belongs to someone the sample papers do not, so a paper says why it
+//   may not be changed. Every other scenario answers GET /v1/session as the Mac does, {kind: mac,
+//   device: null}.
 // - GET /v1/serve-check answers {state: ok} in every scenario; noserve answers {state: missing},
 //   which shows the Mac's one-line warning that the phones cannot reach Arca.
 // - The reach scenarios: GET /healthz never answers in macaway (the connection is cut, as for a Mac
@@ -121,6 +123,8 @@ type Scenario =
   | 'change'
   | 'nobody'
   | 'moving'
+  | 'unsaid'
+  | 'notyours'
 const SCENARIOS: Scenario[] = [
   'waiting',
   'one',
@@ -157,6 +161,8 @@ const SCENARIOS: Scenario[] = [
   'change',
   'nobody',
   'moving',
+  'unsaid',
+  'notyours',
 ]
 // Who is asking, for the session scenarios; any other scenario leaves it at 'none'.
 type Session = 'none' | 'out' | 'limited' | 'tailnet' | 'mac'
@@ -164,6 +170,8 @@ const SESSION_OF: Partial<Record<Scenario, Session>> = {
   signedout: 'out',
   limited: 'limited',
   tailnet: 'tailnet',
+  unsaid: 'tailnet',
+  notyours: 'tailnet',
   deviceslinks: 'tailnet',
   gcalok: 'tailnet',
   gcalfailed: 'tailnet',
@@ -194,6 +202,7 @@ const THIS_PHONE = {
   name: 'Android phone',
   platform: 'android',
   this_device: true,
+  person: 'p1' as string | null,
   reveals: [] as FixtureReveal[],
   calendar_links: [] as FixtureCalendarLink[],
 }
@@ -202,6 +211,7 @@ const OTHER_PHONE = {
   name: 'iPhone',
   platform: 'iphone',
   this_device: false,
+  person: null as string | null,
   reveals: [] as FixtureReveal[],
   calendar_links: [] as FixtureCalendarLink[],
 }
@@ -715,6 +725,17 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
   const json = (response: ServerResponse, status: number, value: unknown, more = {}): void =>
     send(response, status, TYPES['.json']!, JSON.stringify(value), more)
 
+  // Why this phone may not change a paper, in the Mac's own words (access/who.py, api/who_may.py).
+  function lockedFor(owner: unknown, what = 'paper'): string | null {
+    const mine = phones[0]?.person ?? null
+    if (session !== 'tailnet') return null
+    if (mine === null)
+      return 'Say whose phone this is first, under Signed-in devices. Nothing was changed.'
+    if (owner === 'home' || owner === mine) return null
+    const name = { p1: 'Ravi Kumar Rao', p2: 'Kavita Rao', p3: 'Kiran Rao' }[String(owner)]
+    return `This is ${name ?? 'Suresh Rao'}'s ${what}. Only ${name ?? 'Suresh Rao'} or the Mac can change it.`
+  }
+
   // What the sign-in gate and the device routes say. True when it answered; false leaves the path
   // to the rest of the fixture (a signed-in session behaves like no session).
   async function sessionAnswer(
@@ -748,7 +769,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         json(response, 403, { detail: 'That is not the household password.' })
       else {
         session = 'tailnet'
-        json(response, 200, { device: phones[0] })
+        json(response, 200, { kind: 'tailnet', device: phones[0] })
       }
       return true
     }
@@ -850,13 +871,14 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       }
       return true
     }
+    const said = /^\/v1\/devices\/([\w-]+)\/person$/.exec(pathname)?.[1]
     const device = /^\/v1\/devices(?:\/([\w-]+))?$/.exec(pathname)
-    if (device === null) return false
-    const id = device[1]
+    if (device === null && said === undefined) return false
+    const id = device?.[1]
     const listed = (): unknown[] =>
       // The Mac lists only the phones with a session, none of them this device.
       session === 'mac' ? phones.map((p) => ({ ...p, this_device: false })) : phones
-    if (id === undefined && method === 'GET') json(response, 200, listed())
+    if (id === undefined && said === undefined && method === 'GET') json(response, 200, listed())
     else if (id !== undefined && phones.some((p) => p.id === id) && method === 'PATCH') {
       const { name } = (await readBody(request)) as { name?: string }
       phones = phones.map((p) => (p.id === id && name !== undefined ? { ...p, name } : p))
@@ -864,6 +886,18 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
         ...phones.find((p) => p.id === id),
         this_device: id === 'd-this' && session !== 'mac',
       })
+    } else if (said !== undefined && method === 'PUT') {
+      const { person } = (await readBody(request)) as { person?: string }
+      // As the Mac does: a phone answers for itself, and the Mac for any phone.
+      if (session !== 'mac' && said !== 'd-this')
+        json(response, 403, { detail: 'Say whose phone it is on that phone, or on the Mac.' })
+      else {
+        phones = phones.map((p) => (p.id === said ? { ...p, person: person ?? null } : p))
+        json(response, 200, {
+          ...phones.find((p) => p.id === said),
+          this_device: said === 'd-this' && session !== 'mac',
+        })
+      }
     } else if (id !== undefined && method === 'DELETE') {
       if (!phones.some((p) => p.id === id))
         json(response, 404, { detail: 'That device is not known.' })
@@ -891,6 +925,8 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (pins === null) return send(response, 400, 'text/plain', 'pins must be kind:id pairs')
       session = SESSION_OF[picked] ?? 'none'
       phones = picked === 'macempty' ? [] : freshPhones()
+      if (picked === 'unsaid') phones[0]!.person = null
+      if (picked === 'notyours') phones[0]!.person = 'p4'
       calendarLinks = []
       googleCalendar = googleCalendarFor(picked)
       if (picked === 'deviceslinks') {
@@ -1097,7 +1133,8 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
     if (pathname === '/v1/settings/reminders') {
       if (scenario === 'comingdown') return send(response, 500, TYPES['.json']!, refusal)
       if (request.method === 'PUT') await readBody(request)
-      return send(response, 200, TYPES['.json']!, await recorded('reminder-settings.json'))
+      const settings = JSON.parse(await recorded('reminder-settings.json')) as object
+      return json(response, 200, { ...settings, locked: lockedFor('home') })
     }
     const person = /^\/v1\/people\/([\w-]+)\/what-we-have(\/reveal)?$/.exec(pathname)
     if (person !== null) {
@@ -1123,7 +1160,10 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
           TYPES['.json']!,
           JSON.stringify({ detail: 'That person is not in the household.' }),
         )
-      return send(response, 200, TYPES['.json']!, found)
+      return json(response, 200, {
+        ...(JSON.parse(found) as object),
+        locked: lockedFor(who, 'list'),
+      })
     }
     if (pathname === '/v1/settings/checklist' || pathname === '/v1/settings/summary') {
       const body = request.method === 'PUT' ? JSON.stringify(await readBody(request)) : null
@@ -1483,9 +1523,12 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
             : 'search-list.json'
       let recordedList = await recorded(file)
       if (plain) recordedList = await narrowed(recordedList, q)
-      if (scenario !== 'remind') return send(response, 200, TYPES['.json']!, recordedList)
+      const out = JSON.parse(recordedList) as {
+        rows: { date: string | null; owner: string; locked?: string | null }[]
+      }
+      for (const r of out.rows) r.locked = lockedFor(r.owner)
+      if (scenario !== 'remind') return json(response, 200, out)
       // Remind me needs a date to come, and a recorded date is past, so the rows are redated.
-      const out = JSON.parse(recordedList) as { rows: { date: string | null }[] }
       out.rows.forEach((r, i) => {
         r.date = new Date(Date.now() + (30 + 15 * i) * DAY_MS).toISOString().slice(0, 10)
       })
@@ -1512,12 +1555,13 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const [, id = '', rest = ''] = doc
       if (!DOCS.includes(id)) return send(response, 404, TYPES['.json']!, notFile)
       if (rest === '') {
-        if (id === 'doc-card') return json(response, 200, DOC_CARD)
+        if (id === 'doc-card') return json(response, 200, { ...DOC_CARD, locked: lockedFor('p1') })
         const recordedDoc = JSON.parse(await recorded(`${id}.json`)) as Record<string, unknown>
         return json(response, 200, {
           has_secret: false,
           ...recordedDoc,
           ...moves[id],
+          locked: lockedFor(moves[id]?.owner ?? recordedDoc['owner']),
           changing_to: changes[id]?.doc_type ?? null,
         })
       }

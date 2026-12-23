@@ -9,9 +9,10 @@ import { navigate } from '../app/location.ts'
 import { Region } from '../app/Region.tsx'
 import { hrefFor } from '../app/route.ts'
 import { StatusIcon } from '../common/StatusIcon.tsx'
+import { useArriveAt } from '../common/useArriveAt.ts'
 import { useToday } from '../common/useToday.ts'
 import { DiscardConfirm } from './DiscardConfirm.tsx'
-import { formatClock, formatTimelineDay, stepLabel, stepStatus } from './steps.ts'
+import { byWords, formatClock, formatTimelineDay, stepLabel, stepStatus } from './steps.ts'
 import { useActivity, type DayEntries } from './useActivity.ts'
 
 const ANSWERS = ['answer', 'unlock', 'keep_both']
@@ -29,16 +30,20 @@ type PaperGroup = {
 
 export function Activity({
   version,
+  arrive = false,
   onChanged,
   onShow,
 }: {
   version: number
+  // The address asked for this part of the page.
+  arrive?: boolean
   onChanged: () => void
   // Show a file that still waits for an answer in the list above.
   onShow: (itemId: number) => void
 }) {
   const today = useToday()
   const { days, error, hasMore, openDays, dayEntries, toggleDay, more } = useActivity(version)
+  const title = useArriveAt<HTMLHeadingElement>(arrive, days !== null || error !== null)
   const [note, setNote] = useState<Note | null>(null)
   const [pending, setPending] = useState<ReadonlySet<number>>(() => new Set())
   const inFlight = useRef(new Set<number>())
@@ -75,7 +80,9 @@ export function Activity({
 
   return (
     <section aria-labelledby="activity-title" className="inbox-section">
-      <h2 id="activity-title">Activity</h2>
+      <h2 id="activity-title" ref={title} tabIndex={-1}>
+        Activity
+      </h2>
       {days !== null && error !== null && (
         <p className="region-error" role="alert">
           {error}
@@ -165,9 +172,11 @@ function DaySection({
           <span className="timeline-day-main">
             <span className="timeline-day-label">{label}</span>
             <span className="timeline-day-counts">
-              <span className="timeline-count-papers">
-                {day.papers === 1 ? '1 paper' : `${day.papers} papers`}
-              </span>
+              {day.papers > 0 && (
+                <span className="timeline-count-papers">
+                  {day.papers === 1 ? '1 paper' : `${day.papers} papers`}
+                </span>
+              )}
               {day.needs_you > 0 && (
                 <span className="timeline-count-answer">
                   {day.needs_you === 1 ? '1 needs you' : `${day.needs_you} need you`}
@@ -264,7 +273,8 @@ function PaperRow({
   const { actions, item_id: itemId, document_id: documentId } = last
   const open = actions.includes('open') && itemId !== null
   const doc = documentId ?? null
-  const status = stepStatus(last.step, last.undone_later)
+  const status = stepStatus(last.step, last.undone_later, last.outcome)
+  const by = byWords(last)
   const busy = itemId !== null && pending.has(itemId)
   const asks = actions.some((a) => ANSWERS.includes(a))
   const undone = last.step === 'undone'
@@ -289,6 +299,7 @@ function PaperRow({
       </div>
       <div className="activity-detail" ref={detailRef} tabIndex={-1}>
         <span className="activity-sentence">{last.detail || status.label}</span>
+        {by !== null && <span className="activity-by hint">{by}</span>}
         {last.file !== null && <span className="activity-file hint">{last.file}</span>}
         {earlier.length > 0 && (
           <div className="activity-earlier">
@@ -310,6 +321,9 @@ function PaperRow({
                     </time>
                     <span className="activity-step-sentence">
                       {step.detail || stepLabel(step.step)}
+                      {byWords(step) !== null && (
+                        <span className="activity-by hint">{byWords(step)}</span>
+                      )}
                     </span>
                   </li>
                 ))}

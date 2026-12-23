@@ -228,12 +228,12 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
 
       <section
         className="pp-section group"
-        data-status={needing > 0 ? 'answer' : 'done'}
+        data-status={needing > 0 ? 'answer' : board === null ? undefined : 'done'}
         aria-labelledby="pp-attention"
       >
         <div className="group-head">
           <span className="group-tile" aria-hidden="true">
-            <Icon name={needing > 0 ? 'bell' : 'check'} />
+            <Icon name={needing > 0 || board === null ? 'bell' : 'check'} />
           </span>
           <h2 id="pp-attention" tabIndex={-1}>
             Needs attention
@@ -364,6 +364,7 @@ export function PersonPage({ id, onChanged }: { id: string; onChanged?: () => vo
           personId={id}
           personName={name}
           onFile={onFile}
+          locked={summary?.locked}
           onClose={() => setChecklist(false)}
           onSaved={() => {
             reload()

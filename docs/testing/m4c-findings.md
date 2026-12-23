@@ -8,8 +8,9 @@ Household and corrections, used the way a family would on a fresh copy of the sy
 | Tester 2, blind (`blind`) | only why the app was built: a family's papers are scattered; one app to find, ask and add them, from the Mac and two phones |
 | Judge 1 (`agy-ctx`) | the requirements and the design rationale |
 | Judge 2, blind (`agy-blind`) | the same as tester 2 |
+| Judge 3, blind (`agy-own`) | the same as tester 2; it watched the ownership rules |
 
-All four are automated. The testers drove the app themselves; the judges watched recordings of both testers and of the walk made after the fixes.
+All five are automated. The testers drove the app themselves; the first two judges watched recordings of both testers and of the walk made after the fixes, the third the walks of the ownership rules.
 
 Kinds: broke, confusing, felt wrong. A fix names its commit and, in brackets, its test. Reports and recordings stay in the local SDD folder.
 
@@ -98,3 +99,63 @@ Eight recordings: four from the walk after the fixes, four from the testers befo
 ## The search set, replayed
 
 The fixes to search change code, not the model, so the recorded readings of the search set were replayed on the code before (c5bb09b) and after (54751d7). Every score is the same on validation. On test one more question is answered: "appraisal letter employer" was read as somebody's name. The published scores stay the ones from the single test run in `evals/results/`.
+
+## Found on the real phone
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| phone-1 | broke | With the Mac asleep, every list under the line about the Mac says "Loading" and never stops | Fixed (e315747): a read that is still out ends when the check finds the Mac away, and says so. Earlier tests had refused the connection, and a sleeping Mac answers nothing (`reach.spec.ts` leaves the requests hanging) |
+| phone-2 | missing | A filed paper has no button that removes it | Built: Remove on the paper's own page (ADR 0041) |
+| phone-3 | broke | Any phone could undo or discard anyone's paper | Built: a phone changes only its own person's papers and the Home papers, and Activity says who did what (ADR 0041) |
+
+## Found while walking the ownership rules
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| own-1 | felt wrong | The question opened with the first name outlined, as if it were chosen, and an Enter would have picked it | Fixed (8884f31): it opens on its words (`WhosePhone.test.tsx`) |
+| own-2 | felt wrong | A day on which only a phone said whose it is would read "0 papers" | Fixed (8884f31): a day with no papers shows no count (`Activity.test.tsx`) |
+| own-3 | confusing | In a list that can only be read, the reason came after its 52 boxes | Fixed: it comes first (`notYours.test.tsx`) |
+| own-4 | confusing | "Remove" and "Add a reminder" still looked usable in reminder times that can only be read | Fixed: they are not shown |
+| own-5 | felt wrong | The note under the reminder times said "To change papers" | Fixed: "To change this, first say whose phone this is" |
+
+## Judge 3, blind, on the ownership rules (12 findings)
+
+Five recordings: two walks on each phone size and one on the Mac. From the recordings alone it said correctly who can change what, that the names are there to stop accidents and are no lock, and where a removed paper's file goes.
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| agy-own-1 | broke | On Android a list that can only be read does not say why | Same as own-3: the recording was made before that fix. Seen fixed in the later one |
+| agy-own-2 | broke | On Android the reminder times look usable, with no reason | Same as own-4, from the same recording |
+| agy-own-3 | broke | "See it in Activity" opens the top of the Inbox | Fixed: it goes to Activity and stays there while a page picture above it loads (`whose.spec.ts` "See it in Activity goes there...", `useArriveAt.test.tsx`) |
+| agy-own-4 | confusing | Any phone can rename or sign out another, and picks its own name with no PIN | Kept: a lost phone has to be signed out from whichever phone is at hand, and it asks first. The names guard against accidents (ADR 0041) |
+| agy-own-5 | confusing | "Add it" stands right under "Only Ravi can change it" | Fixed: the button comes first, since anyone may add a paper, then the words about the list (`notYours.test.tsx`) |
+| agy-own-6 | confusing | Nothing says how a removed paper comes back | Fixed: restore the file from Drive's trash and move it to Inbox, and its notes do not come back (`RemovePaper.test.tsx`, `test_the_same_paper_added_again_is_read_and_filed_as_new`). Kept: no Undo, because the sheet asks first and the file is in the trash |
+| agy-own-7 | confusing | A Terminal command stands on every screen of the Mac | Kept: it shows only on the Mac and only while phones cannot reach Arca, as on the sample copy, and the command is the fix |
+| agy-own-8 | felt wrong | In Search the line that says how the question was read pushes the results down | Kept for now: the results come at once and the model's reading a little later. Holding room for it would leave a gap in every plain search |
+| agy-own-9 | felt wrong | On the Mac's Home, "Recently filed" shows for half a second and is pushed down | Kept for now: how much needs an answer is not known before it is read |
+| agy-own-10 | felt wrong | "Needs attention" shows a green tick while it is still loading | Fixed: no colour and a bell until it is read (`PersonPage.test.tsx`) |
+| agy-own-11 | felt wrong | Filter chips are cut at the edge, and a date loses its last digit | Fixed for the date: the line wraps (`ticket-line.spec.ts`). Chips: same as agy-blind-8 |
+| agy-own-12 | felt wrong | Four empty rings beside "Whose is it?" | Same as agy-blind-11 |
+
+## Found by the review of the ownership rules
+
+An independent review read the whole change before it was merged. It found nothing critical. Each finding has a test that failed first.
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| rev-1 | broke | A laptop that signed in over the tailnet was taken for the Mac itself: it was never asked whose it is, and it could not be signed out | Fixed: the server says who asks, not the browser's name for itself |
+| rev-2 | broke | A paper sent before the phone said whose it is could not be answered by the one who sent it, and neither could a card | Fixed: the paper keeps the phone that sent it as well as the person |
+| rev-3 | broke | A file edited in Drive while a removal was stopped halfway lost its record | Fixed: the paper stays filed, and Activity says it was not removed and why |
+| rev-4 | felt wrong | "Remind me", "Not needed", and Save on two settings were offered where the Mac would refuse them | Fixed: they are not shown, and the settings can still be read |
+| rev-5 | missing | Adding a person, a new name, papers given to someone else and removing a person were not in Activity | Fixed: each is a step with the name of who did it |
+| rev-6 | broke | Drive going away in the middle of a removal gave an error with no words | Fixed: it says so, and Arca finishes the removal by itself |
+| rev-7 | broke | An id written another way ("012") was not looked up by the check, though the route read it as 12 | Fixed: a phone may use an id only as Arca writes it |
+| rev-8 | broke | One stored reading that no longer fits broke the whole list of waiting papers | Fixed: that paper is the Mac's to change, and the list is shown |
+| rev-9 | broke | An answer to "Whose phone is this?" was also kept as "Not now" | Fixed: a phone whose person is removed is asked again |
+| rev-10 | felt wrong | A phone the Mac gave to someone else kept its old buttons until the app was closed | Fixed: it reads whose it is again when it wakes |
+| rev-11 | felt wrong | "Keep it" closed the Remove sheet while the paper was already being removed | Fixed: the sheet stays until the Mac has answered |
+| rev-12 | broke | Any phone could change anyone's list of papers to have | Fixed: its own person's list, and Home's |
+| rev-13 | missing | Activity did not say who added a paper | Fixed: adding is a step |
+| rev-14 | broke | On Signed-in devices the names came after the rows and moved the buttons under a finger | Fixed: the rows wait for the names |
+| rev-15 | kept | The check and the change are two steps, so a paper that changes owner in the same instant could be changed once more | Kept: it needs two people and one paper in the same second, and Activity shows both |
+| rev-16 | kept | Notes, and reminders marked done or snoozed, are not in Activity | Kept: see ADR 0041 |

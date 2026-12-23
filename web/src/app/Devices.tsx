@@ -14,12 +14,14 @@ import type {
 import { Dialog } from '../common/Dialog.tsx'
 import { formatDate } from '../common/format.ts'
 import { isAndroid, isApple } from '../common/platform.ts'
+import { usePeopleList } from '../common/usePeopleList.ts'
 import { formatClock, formatWhen } from '../inbox/steps.ts'
 import { GoogleCalendarLine } from './GoogleCalendarLine.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { useReadAgainWhenBack } from './reach.ts'
 import { Region } from './Region.tsx'
-import { useSession } from './useSession.ts'
+import { saidWhose, useSession } from './useSession.ts'
+import { WhoseSheet } from './WhosePhone.tsx'
 
 const DAY_MS = 86_400_000
 
@@ -75,6 +77,10 @@ function cancelButtonLabel(link: Pick<CalendarLinkOut, 'kind' | 'created_at'>): 
     : `Cancel link: calendar, made ${when}`
 }
 
+// The Mac itself, which needs no session: it is never signed out and is nobody's phone. A laptop
+// that signed in over the tailnet has an id of its own.
+const THE_MAC = 'mac'
+
 type Phase = { name: 'loading' } | { name: 'error'; text: string } | { name: 'ready' }
 type CreatedLink = { deviceId: string; url: string; link: CalendarLinkOut }
 type CancelTarget = {
@@ -85,7 +91,12 @@ type CancelTarget = {
 }
 
 export function Devices() {
-  const { signOut } = useSession()
+  const { signOut, kind: sessionKind } = useSession()
+  const { people, error: peopleError } = usePeopleList()
+  // The rows wait for the names: a line that came later would move the buttons under a finger.
+  const named = people !== null || peopleError !== null
+  // The device whose person is being said. A phone says it for itself, the Mac for any phone.
+  const [saying, setSaying] = useState<DeviceOut | null>(null)
   const [phase, setPhase] = useState<Phase>({ name: 'loading' })
   const [devices, setDevices] = useState<DeviceOut[]>([])
   const [earlier, setEarlier] = useState<EarlierLinkOut[]>([])
@@ -179,6 +190,23 @@ export function Devices() {
       ;(makeCalButtonRef.current ?? devicesHeadingRef.current)?.focus()
     }
   }, [cancellingTarget, cancelFocus])
+
+  const nameOf = (id: string | null | undefined): string | null =>
+    people?.find((p) => p.id === id)?.name ?? null
+  const maySay = (device: DeviceOut): boolean =>
+    device.id !== THE_MAC &&
+    (device.this_device || sessionKind === 'mac') &&
+    people !== null &&
+    people.length > 0
+
+  function said(device: DeviceOut): void {
+    // The answer is the device itself; its lists stay as this screen has them.
+    setDevices((list) =>
+      list.map((d) => (d.id === device.id ? { ...d, person: device.person } : d)),
+    )
+    if (sessionKind !== 'mac' && device.this_device) saidWhose(device)
+    setStatusNote(`${device.name} is now ${nameOf(device.person) ?? 'someone else'}'s phone.`)
+  }
 
   async function endIt(device: DeviceOut): Promise<void> {
     if (signingOutRef.current) return
@@ -318,7 +346,15 @@ export function Devices() {
       </output>
       <GoogleCalendarLine />
       <Region
-        state={phase.name === 'ready' ? (devices.length === 0 ? 'empty' : 'full') : phase.name}
+        state={
+          phase.name !== 'ready'
+            ? phase.name
+            : !named
+              ? 'loading'
+              : devices.length === 0
+                ? 'empty'
+                : 'full'
+        }
         empty="No phone is signed in."
         what="devices"
         error={phase.name === 'error' ? phase.text : undefined}
@@ -361,6 +397,13 @@ export function Devices() {
                           </span>
                         )}
                       </div>
+                      {device.id !== THE_MAC && people !== null && people.length > 0 && (
+                        <div className="device-whose">
+                          {nameOf(device.person) === null
+                            ? 'Has not said whose it is'
+                            : `${nameOf(device.person)}'s phone`}
+                        </div>
+                      )}
                       <div className="device-meta">{lastUsedWords(device.last_used)}</div>
                       {((device.reveals ?? []).length > 0 ||
                         (device.calendar_links ?? []).length > 0) && (
@@ -547,6 +590,19 @@ export function Devices() {
                       )}
                     </div>
                     <div className="device-actions">
+                      {maySay(device) && (
+                        <button
+                          type="button"
+                          className="button"
+                          aria-label={`Change whose it is: ${device.name}`}
+                          onClick={(event) => {
+                            dialogOpener.current = event.currentTarget
+                            setSaying(device)
+                          }}
+                        >
+                          Whose it is
+                        </button>
+                      )}
                       <button
                         id={`rename-${device.id}`}
                         type="button"
@@ -556,7 +612,7 @@ export function Devices() {
                       >
                         Rename
                       </button>
-                      {device.platform !== 'mac' && (
+                      {device.id !== THE_MAC && (
                         <button
                           type="button"
                           className="button button-danger"
@@ -733,6 +789,16 @@ export function Devices() {
           </button>
         </div>
       </Dialog>
+      {saying !== null && people !== null && (
+        <WhoseSheet
+          device={saying}
+          people={people}
+          open
+          onClose={() => setSaying(null)}
+          onSaid={said}
+          opener={() => dialogOpener.current}
+        />
+      )}
     </div>
   )
 }

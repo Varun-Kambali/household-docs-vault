@@ -8,9 +8,11 @@ import { Icon } from '../app/icons.tsx'
 import { navigate } from '../app/location.ts'
 import { Region } from '../app/Region.tsx'
 import { hrefFor } from '../app/route.ts'
+import { go } from '../home/go.ts'
 import { fieldLabel } from '../common/fieldLabels.ts'
 import { CARD_NOTE, isCard, isMasked, typeLabel } from '../common/labels.ts'
 import { formatField } from '../common/format.ts'
+import { Locked } from '../common/Locked.tsx'
 import { Masked } from '../common/Masked.tsx'
 import { useMedia } from '../common/useMedia.ts'
 import { usePageTitle } from '../common/usePageTitle.ts'
@@ -20,6 +22,7 @@ import { revealLabel, useReveal } from '../common/useReveal.ts'
 import { ChangePaper } from './ChangePaper.tsx'
 import { NotesEditor } from './NotesEditor.tsx'
 import { Outlines } from './Outlines.tsx'
+import { RemovePaper } from './RemovePaper.tsx'
 import { RevealSheet } from './RevealSheet.tsx'
 import { ZoomLayer, type ZoomHandle } from './ZoomLayer.tsx'
 import { parseLines } from './lines.ts'
@@ -222,20 +225,27 @@ function Fields({
   )
 }
 
+const HOME = hrefFor({ name: 'home' })
+const ACTIVITY = hrefFor({ name: 'inbox', at: 'activity' })
+
 export function PageViewer({
   id,
   page,
   lines,
   field,
+  onChanged,
 }: {
   id: string
   page: number
   lines: string | null
   field?: string
+  onChanged?: () => void // a paper was removed: the counts around this screen follow
 }) {
   const { loaded, reload } = useDocument(id)
   // What a change of kind or person did, by paper: it is said until another paper is opened.
   const [moved, setMoved] = useState<{ id: string; words: string } | null>(null)
+  // What removing it said, by paper: the paper is gone, so this stands where it was.
+  const [removed, setRemoved] = useState<{ id: string; words: string } | null>(null)
   const { state: revealed, reveal } = useReveal()
   const [size, setSize] = useState<Size>('fit')
   const [scale, setScale] = useState(1)
@@ -279,7 +289,7 @@ export function PageViewer({
   }, [loaded.state, current, id])
 
   useEffect(() => {
-    function go(next: number): void {
+    function turn(next: number): void {
       const target = Math.min(Math.max(next, 1), total)
       if (target === current) return
       navigate(hrefFor({ name: 'doc', id, page: target, lines: null }), { replace: true })
@@ -294,8 +304,8 @@ export function PageViewer({
       ) {
         return
       }
-      if (event.key === 'ArrowRight' || event.key === 'j') go(current + 1)
-      else if (event.key === 'ArrowLeft' || event.key === 'k') go(current - 1)
+      if (event.key === 'ArrowRight' || event.key === 'j') turn(current + 1)
+      else if (event.key === 'ArrowLeft' || event.key === 'k') turn(current - 1)
       else if (event.key === 'Escape') {
         if (window.history.length > 1) window.history.back()
         else navigate(hrefFor({ name: 'search', q: '' }))
@@ -305,7 +315,12 @@ export function PageViewer({
     return () => document.removeEventListener('keydown', onKey)
   }, [current, total, id])
 
-  const title = loaded.state === 'full' ? typeLabel(loaded.doc.doc_type) : 'Document'
+  const gone = removed?.id === id
+  const title = gone
+    ? 'Paper removed'
+    : loaded.state === 'full'
+      ? typeLabel(loaded.doc.doc_type)
+      : 'Document'
   usePageTitle(title)
   const hasSecret =
     loaded.state === 'full' && loaded.doc.doc_type === 'card_front' && loaded.doc.has_secret
@@ -319,6 +334,23 @@ export function PageViewer({
       {REVEAL_TEXT.trigger}
     </button>
   )
+  if (gone)
+    return (
+      <>
+        <h1 tabIndex={-1}>{title}</h1>
+        <div className="removed-paper">
+          <output>{removed.words}</output>
+          <p className="actions">
+            <a className="button button-primary" href={HOME} onClick={go(HOME)}>
+              Go to Home
+            </a>
+            <a className="button" href={ACTIVITY} onClick={go(ACTIVITY)}>
+              See it in Activity
+            </a>
+          </p>
+        </div>
+      </>
+    )
   return (
     <>
       <h1 tabIndex={-1}>{title}</h1>
@@ -426,15 +458,28 @@ export function PageViewer({
                     Download original
                   </a>
                 )}
-                <ChangePaper
-                  key={loaded.doc.id}
-                  doc={loaded.doc}
-                  onMoved={(words) => {
-                    setMoved({ id: loaded.doc.id, words })
-                    reload()
-                  }}
-                />
+                {loaded.doc.locked == null && (
+                  <>
+                    <ChangePaper
+                      key={loaded.doc.id}
+                      doc={loaded.doc}
+                      onMoved={(words) => {
+                        setMoved({ id: loaded.doc.id, words })
+                        reload()
+                      }}
+                    />
+                    <RemovePaper
+                      id={loaded.doc.id}
+                      card={isCard(loaded.doc.doc_type)}
+                      onRemoved={(words) => {
+                        setRemoved({ id: loaded.doc.id, words })
+                        onChanged?.()
+                      }}
+                    />
+                  </>
+                )}
               </div>
+              {loaded.doc.locked != null && <Locked why={loaded.doc.locked} />}
               {moved?.id === loaded.doc.id && moved.words !== '' && (
                 <output className="reveal-note">{moved.words}</output>
               )}
@@ -463,7 +508,7 @@ export function PageViewer({
                   )
                 }}
               />
-              <NotesEditor documentId={loaded.doc.id} />
+              <NotesEditor documentId={loaded.doc.id} readOnly={loaded.doc.locked != null} />
             </aside>
             {hasSecret && (
               <RevealSheet

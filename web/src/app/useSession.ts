@@ -15,7 +15,7 @@ import {
   onSignInNeeded,
   releaseHeldRequests,
 } from '../api/client.ts'
-import type { DeviceOut, SessionStatusOut } from '../api/types.ts'
+import type { DeviceOut, SessionOut, SessionStatusOut } from '../api/types.ts'
 
 export type SessionKind = 'mac' | 'tailnet' | 'unknown'
 
@@ -28,6 +28,10 @@ type State = {
   ended: boolean
   // Whether the household has a password yet. Until it does, the Mac itself is asked for none.
   passwordSet: boolean
+  // "Whose phone is this?" is open.
+  askingWhose: boolean
+  // Goes up each time this phone says whose it is, so every screen reads again what it may change.
+  saidRound: number
 }
 
 const START: State = {
@@ -36,6 +40,8 @@ const START: State = {
   needsSignIn: false,
   ended: false,
   passwordSet: true,
+  askingWhose: false,
+  saidRound: 0,
 }
 let state: State = START
 let asked = false
@@ -58,13 +64,31 @@ onSignInNeeded(() => {
   if (!state.needsSignIn) set({ device: null, needsSignIn: true, ended: state.kind === 'tailnet' })
 })
 
+// A phone is asked whose it is once after a sign-in. "Not now" is remembered for that sign-in (each
+// one is a new device to the Mac), so opening the app again does not ask again.
+const NOT_NOW = 'arca-whose-not-now'
+
+function saidNotNow(device: DeviceOut): boolean {
+  try {
+    return window.localStorage.getItem(NOT_NOW) === device.id
+  } catch {
+    return false
+  }
+}
+
+function unsaid(kind: SessionKind, device: DeviceOut | null): device is DeviceOut {
+  return kind === 'tailnet' && device !== null && (device.person ?? null) === null
+}
+
 // What the status route answered, kept only if it has the shape of one.
 function readStatus(answer: unknown): void {
   const status = answer as Partial<SessionStatusOut> | null
   if (status?.kind === 'mac' || status?.kind === 'tailnet') {
+    const device = status.device ?? null
     set({
       kind: status.kind,
-      device: status.device ?? null,
+      device,
+      askingWhose: unsaid(status.kind, device) && !saidNotNow(device),
       needsSignIn: false,
       ended: false,
       passwordSet: status.password_set !== false,
@@ -98,6 +122,23 @@ export function recheckSession(): void {
   ask()
 }
 
+// Whose phone this is can change while the app is in the background: said on the Mac, or that
+// person taken out of the household. Read when the app wakes; only a change makes the screens read
+// again. The Mac being away is no news here, the screens say so themselves.
+export async function refreshSession(): Promise<void> {
+  const was = state.device
+  if (state.kind !== 'tailnet' || was === null) return
+  const now = await api<SessionStatusOut>('/v1/session').catch(() => null)
+  const device = now?.device ?? null
+  if (device === null || state.device !== was) return
+  if ((device.person ?? null) === (was.person ?? null)) return
+  set({
+    device,
+    askingWhose: unsaid(state.kind, device) && !saidNotNow(device),
+    saidRound: state.saidRound + 1,
+  })
+}
+
 const signOutChecks = new Set<() => Promise<boolean>>()
 
 // A screen that holds something the person would lose by signing out (papers waiting to be sent,
@@ -111,14 +152,15 @@ export function registerSignOutCheck(check: () => Promise<boolean>): () => void 
 }
 
 export async function signIn(password: string): Promise<void> {
-  const out = await api<{ device: DeviceOut }>('/v1/session', {
+  const out = await api<SessionOut>('/v1/session', {
     method: 'POST',
     body: JSON.stringify({ password }),
   })
   releaseHeldRequests()
   set({
-    kind: out.device.platform === 'mac' ? 'mac' : 'tailnet',
+    kind: out.kind,
     device: out.device,
+    askingWhose: unsaid(out.kind, out.device),
     needsSignIn: false,
     ended: false,
   })
@@ -131,7 +173,35 @@ export async function signOut(): Promise<void> {
   await api<void>('/v1/session', { method: 'DELETE' })
   resetTrayStore()
   await clearShared().catch(() => undefined) // shared to Arca, but never looked at in Add
-  set({ device: null, needsSignIn: true, ended: false })
+  set({ device: null, needsSignIn: true, ended: false, askingWhose: false })
+}
+
+export function askWhosePhone(): void {
+  set({ askingWhose: true })
+}
+
+export function closeWhosePhone(): void {
+  try {
+    if (unsaid(state.kind, state.device)) window.localStorage.setItem(NOT_NOW, state.device.id)
+  } catch {
+    // Without storage it is asked again the next time the app opens.
+  }
+  set({ askingWhose: false })
+}
+
+// Nobody is in the household yet, so there is nobody to be: the question goes away unanswered.
+export function dropWhosePhone(): void {
+  set({ askingWhose: false })
+}
+
+export function saidWhose(device: DeviceOut): void {
+  set({ device, askingWhose: false, saidRound: state.saidRound + 1 })
+}
+
+// This is a phone that has not said whose it is, so it may look and add papers only.
+export function usePhoneUnsaid(): boolean {
+  const current = useSyncExternalStore(subscribe, snapshot)
+  return unsaid(current.kind, current.device)
 }
 
 // For a test: back to the start, so the next hook reads the status again.

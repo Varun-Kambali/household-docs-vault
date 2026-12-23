@@ -810,6 +810,10 @@
   line-height: var(--text-sm-line);
 }
 
+.home .tk-status .tag {
+  white-space: normal; /* "Runs out in 90 days · 23 Mar 2027" is wider than a 360 px phone allows */
+}
+
 .home .act {
   display: flex;
   flex-wrap: wrap;

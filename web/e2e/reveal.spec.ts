@@ -17,6 +17,7 @@ test('card details reveal with master password, auto-hide and clear clipboard at
     id: 'd-reveal',
     name: 'Android phone',
     platform: 'android',
+    person: 'p1',
     last_used: '2026-12-10T09:00:00Z',
     this_device: true,
     reveals,

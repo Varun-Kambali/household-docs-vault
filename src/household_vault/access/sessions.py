@@ -31,6 +31,7 @@ class Device:
     platform: Platform
     created_at: datetime
     last_used_at: datetime
+    person: str | None = None  # whose it is, as they said; asked again after each sign-in
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,7 @@ def _device(r: sqlite3.Row) -> Device:
         platform=r["platform"],
         created_at=datetime.fromisoformat(r["created_at"]),
         last_used_at=datetime.fromisoformat(r["last_used_at"]),
+        person=r["person"],
     )
 
 
@@ -196,6 +198,24 @@ class SessionStore:
                 (_text(self._clock()),),
             ).fetchall()
         return [_device(r) for r in rows]
+
+    def device(self, device_id: str) -> Device | None:
+        with self._store.lock:
+            r = self._store.conn.execute(
+                "select * from devices where id = ?", (device_id,)
+            ).fetchone()
+        return None if r is None else _device(r)
+
+    def belongs_to(self, device_id: str, person: str) -> Device:
+        """Say whose device this is. Returns it as it was before."""
+        with self._store.transaction():
+            before = self.device(device_id)
+            if before is None:
+                raise KeyError(device_id)
+            self._store.conn.execute(
+                "update devices set person = ? where id = ?", (person, device_id)
+            )
+        return before
 
     def rename(self, device_id: str, name: str) -> Device:
         s = self._store

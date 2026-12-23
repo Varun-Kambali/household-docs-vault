@@ -6,6 +6,7 @@ const PHONE = {
   id: 'd-1',
   name: 'Android phone',
   platform: 'android',
+  person: 'p1',
   last_used: '2026-12-09T09:00:00Z',
   reveals: [],
   calendar_links: [],

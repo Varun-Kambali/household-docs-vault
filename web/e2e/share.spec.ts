@@ -21,6 +21,7 @@ const DEVICE = {
   platform: 'android',
   last_used: '2026-12-09T09:00:00Z',
   this_device: true,
+  person: 'p1', // it has said whose it is, so nothing asks (whose.spec.ts has the question)
 }
 
 async function ready(page: Page): Promise<void> {

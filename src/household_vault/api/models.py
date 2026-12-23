@@ -93,6 +93,9 @@ class ActivityOut(BaseModel):
     document_id: str | None = None
     # On a filing that was taken back afterwards, maybe on another day.
     undone_later: bool = False
+    # Who asked for it, by the names they had then. Neither on a step Arca took by itself.
+    by_name: str | None = None
+    by_device: str | None = None
 
 
 class ActivityDayOut(BaseModel):
@@ -127,6 +130,11 @@ class NeedsALookOut(BaseModel):
     reasons: list[str]
     question: QuestionOut
     since: datetime
+    locked: str | None = None  # why this phone may not answer it, in words, or None
+
+
+class RemoveIn(Strict):
+    confirm: bool = False
 
 
 class AnswerIn(Strict):
@@ -202,6 +210,7 @@ class DocumentOut(BaseModel):
     field_lines: dict[str, FieldLine]
     has_secret: bool = False
     changing_to: str | None = None  # a change of kind that waits to be confirmed
+    locked: str | None = None  # why this phone may not change it, in words, or None
 
 
 # -- search ---------------------------------------------------------------------------------------
@@ -246,6 +255,7 @@ class RowOut(BaseModel):
     date: date | None
     score: float
     lines: list[LineRefOut]
+    locked: str | None = None  # why this phone may not change it
 
 
 class QueryIn(Strict):
@@ -384,6 +394,7 @@ class ReminderOut(BaseModel):
     part: str | None
     calendar_link: str | None
     custom: bool
+    locked: str | None = None  # why this phone may not change it, in words, or None
 
 
 class RemindMeOut(ReminderOut):
@@ -433,6 +444,7 @@ class ReminderSettingsIn(Strict):
 class ReminderSettingsOut(BaseModel):
     leads: dict[str, list[LeadIn]]
     horizon_days: int
+    locked: str | None = None  # why this phone may not change them
 
 
 # -- what we have ------------------------------------------------------------------------------
@@ -473,6 +485,7 @@ class SummaryOut(BaseModel):
     generated: date
     pdf_path: str
     pdf_exists: bool
+    locked: str | None = None  # why this phone may not change the list of papers to have
 
 
 class ChecklistIO(Strict):
