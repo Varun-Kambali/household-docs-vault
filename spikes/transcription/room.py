@@ -4,8 +4,9 @@
 
 The five made-up visits are heard three ways: as they are; `room`, with echo, louder noise and two
 pauses of 45 seconds in which nobody speaks; and `empty`, one minute of the room's noise alone,
-where every word written is made up. Each model runs with its own settings and with settings meant
-to stop it repeating itself. No list is given. Nothing is timed, so both models may run at once.
+where every word written is made up. Each model runs with its own settings, with settings meant to
+stop it repeating itself, and with the quiet parts left out before it hears anything (`spoken`).
+No list is given. Nothing is timed, so both models may run at once.
 """
 
 from __future__ import annotations
@@ -62,6 +63,65 @@ def noisy(sound: Any, rng: Any, level: float | None = None) -> Any:
     return (out / max(1.0, float(np.abs(out).max()))).astype("float32")
 
 
+def spoken(sound: Any, longest: float = 15.0) -> list[tuple[float, float]]:
+    """The stretches in which somebody speaks, in seconds, cut at pauses. A stretch is a run of
+    moments louder than the recording's own quiet; one is only cut mid-speech past `longest`."""
+    import numpy as np
+
+    step = RATE // 50
+    loud = np.sqrt((sound[: len(sound) // step * step].reshape(-1, step) ** 2).mean(axis=1))
+    loud = np.convolve(loud, np.ones(5) / 5, mode="same")
+    on = np.flatnonzero(loud > 1.6 * np.percentile(loud, 10))
+    if len(on) < 10:
+        return []
+    runs = [[on[0], on[0]]]
+    for i in on[1:]:
+        if i - runs[-1][1] <= 15:  # a gap of 0.3 seconds is inside a word or between two
+            runs[-1][1] = i
+        else:
+            runs.append([i, i])
+    pieces: list[list[float]] = []
+    for a, b in ((x / 50, y / 50) for x, y in runs if y - x >= 10):  # shorter than 0.2 s is a knock
+        if pieces and a - pieces[-1][1] < 2.0 and b - pieces[-1][0] <= longest:
+            pieces[-1][1] = b
+            continue
+        while b - a > longest:
+            pieces.append([a, a + longest])
+            a += longest
+        pieces.append([a, b])
+    end = len(sound) / RATE
+    return [(max(0.0, a - 0.2), min(end, b + 0.2)) for a, b in pieces]
+
+
+def by_piece(write: Callable[[Any], str]) -> Callable[[Path], Lines]:
+    def each(audio: Path) -> Lines:
+        import soundfile
+
+        sound = soundfile.read(audio)[0].astype("float32")
+        return [(a, b, write(sound[int(a * RATE) : int(b * RATE)])) for a, b in spoken(sound)]
+
+    return each
+
+
+def whisper_spoken(options: dict[str, Any]) -> Callable[[Path], Lines]:
+    model = steer.CANDIDATES["whisper-large-v3-turbo"]()
+    model.load()
+
+    def write(piece: Any) -> str:
+        import mlx_whisper
+
+        out = mlx_whisper.transcribe(piece, path_or_hf_repo=model.path, language="en", **options)
+        return str(out["text"])
+
+    return by_piece(write)
+
+
+def qwen_spoken(options: dict[str, Any]) -> Callable[[Path], Lines]:
+    model = steer.CANDIDATES["qwen3-asr-1.7b-8bit"]()
+    model.load()
+    return by_piece(lambda piece: model.model.generate(piece, language="English", **options).text)
+
+
 def whisper(options: dict[str, Any]) -> Callable[[Path], Lines]:
     model = steer.CANDIDATES["whisper-large-v3-turbo"]()
     model.load()
@@ -92,10 +152,12 @@ VARIANTS: dict[str, dict[str, tuple[Callable[..., Any], dict[str, Any]]]] = {
     "whisper": {
         "as it comes": (whisper, {}),
         "each half minute on its own": (whisper, {"condition_on_previous_text": False}),
+        "only what is spoken": (whisper_spoken, {"condition_on_previous_text": False}),
     },
     "qwen": {
         "as it comes": (qwen, {}),
         "pieces of 20 seconds": (qwen, {"chunk_duration": 20.0, "max_tokens": 200}),
+        "only what is spoken": (qwen_spoken, {"max_tokens": 200}),
     },
 }
 
@@ -108,6 +170,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--clips", type=Path, required=True)
     ap.add_argument("--model", choices=list(VARIANTS), required=True)
+    ap.add_argument("--variant", action="append", help="default: all of the model's")
     args = ap.parse_args()
     folder = assert_safe_path(args.clips)
     everything, known = steer.items(folder)
@@ -124,6 +187,8 @@ def main() -> None:
         empty = Path(made) / "empty.wav"
         soundfile.write(empty, noisy(np.zeros(60 * RATE), np.random.default_rng(SEED), 0.02), RATE)
         for name, (build, options) in VARIANTS[args.model].items():
+            if args.variant and name not in args.variant:
+                continue
             write = build(options)
             write(steer.VISITS / "audio" / "warmup.flac")
             rows = []
@@ -141,7 +206,9 @@ def main() -> None:
                             "said_not_written": diff.deletions,
                             "outcomes": {n: judge(n, got, known) for n in v["names"]},
                             "lines": len(lines),
-                            "longest_line_seconds": round(max(e - s for s, e, _ in lines), 1),
+                            "longest_line_seconds": round(
+                                max((e - s for s, e, _ in lines), default=0), 1
+                            ),
                             "transcript": got,
                         }
                     )
