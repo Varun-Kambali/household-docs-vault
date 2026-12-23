@@ -243,6 +243,29 @@ describe('Activity', () => {
     expect(screen.getByText('Found rx.pdf in Inbox')).toBeInTheDocument()
   })
 
+  test('a day on which only a phone said whose it is does not count papers', async () => {
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return { body: activityDays([activityDay({ day: '2026-12-09', papers: 0, events: 1 })]) }
+      if (call.path === '/v1/activity?day=2026-12-09')
+        return {
+          body: [
+            activityEntry({
+              item_id: null,
+              step: 'phone',
+              detail: "Android phone is now Kavita Rao's phone.",
+              time: '2026-12-09T09:00:00+05:30',
+            }),
+          ],
+        }
+      return undefined
+    })
+    render(<Activity version={0} onChanged={vi.fn<() => void>()} onShow={vi.fn<() => void>()} />)
+    const today = await screen.findByRole('button', { name: /Today/ })
+    expect(await screen.findByText("Android phone is now Kavita Rao's phone.")).toBeVisible()
+    expect(today).not.toHaveTextContent('0 papers')
+  })
+
   test('Show older days pages older days and hides when more is false', async () => {
     const d1 = activityDay({ day: '2026-12-09' })
     const d2 = activityDay({ day: '2026-12-07' })

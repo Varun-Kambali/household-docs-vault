@@ -165,9 +165,11 @@ function DaySection({
           <span className="timeline-day-main">
             <span className="timeline-day-label">{label}</span>
             <span className="timeline-day-counts">
-              <span className="timeline-count-papers">
-                {day.papers === 1 ? '1 paper' : `${day.papers} papers`}
-              </span>
+              {day.papers > 0 && (
+                <span className="timeline-count-papers">
+                  {day.papers === 1 ? '1 paper' : `${day.papers} papers`}
+                </span>
+              )}
               {day.needs_you > 0 && (
                 <span className="timeline-count-answer">
                   {day.needs_you === 1 ? '1 needs you' : `${day.needs_you} need you`}

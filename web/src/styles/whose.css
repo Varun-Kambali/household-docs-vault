@@ -26,11 +26,17 @@
   margin-block-start: 0.15em;
 }
 
+/* The words start where the sheet's title starts. */
 .whose,
 .remove-paper {
   display: grid;
   gap: var(--space-3);
   justify-items: start;
+  padding-inline: var(--space-1);
+}
+
+.whose > p:focus-visible {
+  outline: none;
 }
 
 .whose > p,

@@ -94,6 +94,17 @@ describe('Whose phone is this?', () => {
     expect(screen.getByLabelText('round').textContent).toBe('1')
   })
 
+  test('it opens on its words, so the Enter that signed in cannot pick a name', async () => {
+    await open()
+    const box = await sheet()
+    expect(document.activeElement?.textContent).toMatch(/^This phone can then change/)
+    await userEvent.keyboard('{Enter}')
+    expect(puts).toEqual([])
+    expect(box).toBeVisible()
+    await userEvent.tab()
+    expect(within(box).getByRole('button', { name: 'Ravi Kumar Rao' })).toHaveFocus()
+  })
+
   test('Not now closes it, and a locked paper offers the question again', async () => {
     await open()
     await userEvent.click(within(await sheet()).getByRole('button', { name: 'Not now' }))

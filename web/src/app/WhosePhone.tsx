@@ -106,7 +106,8 @@ function Choices({
 
   return (
     <div className="whose">
-      <p>
+      {/* It opens by itself after a sign-in, so it never opens on a name: an Enter would pick it. */}
+      <p tabIndex={-1} data-autofocus>
         {device.this_device ? 'This phone' : 'It'} can then change that person&apos;s papers and
         Home papers. Everyone&apos;s papers stay open to read.
       </p>
