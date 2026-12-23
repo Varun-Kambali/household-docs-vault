@@ -146,6 +146,15 @@ APP_NAMES: dict[DocType, tuple[str, ...]] = {
     if t not in _NO_KIND
 }
 
+# Words inside a kind's name that say which one of its papers is meant: a bike's policy and a car's
+# are one kind, and so are a blood test and any other lab report. The other words of a name
+# ("salary" in "salary slip") only name the kind and need not be printed on the paper.
+NARROWING_WORDS: frozenset[str] = frozenset(
+    {"term", "lic", "car", "bike", "two", "wheeler", "phone", "mobile", "blood", "electricity"}
+    | {"water", "gas", "broadband", "bescom", "course", "80c", "x-ray", "mri", "ct", "ultrasound"}
+    | {"credit", "debit"}
+)
+
 # Words that go with a type name without naming a type ("policy", "documents"); they are
 # dropped from a phrase before it is tested as a person or a place.
 GENERIC_WORDS: frozenset[str] = frozenset(

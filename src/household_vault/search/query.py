@@ -31,6 +31,7 @@ from household_vault.search.vocab import (
     LIST_CUE_WORDS,
     LIST_OPENERS,
     LIST_QUANTIFIERS,
+    NARROWING_WORDS,
     NOUN_PHRASE_FILLER,
     PLURAL_GENERIC_WORDS,
     PLURAL_TYPE_GROUPS,
@@ -866,6 +867,10 @@ def _newest_words(words: str, types: Sequence[DocType], prompt_words: list[str])
     for a utility bill the kind the prompt names (each is the same type), or its sender. What
     the person calls it need not be what is printed ("internet bill" on a broadband bill)."""
     left = _without_type_words(words)[0] if types else words
+    kinds, taken = _match_types(prompt_words)
+    if set(kinds) & set(types):  # the model copied half of the kind's name ("salary")
+        name = {prompt_words[i] for i in taken} - NARROWING_WORDS
+        left = " ".join(w for w in left.split() if name.isdisjoint(_words(w)))
     if DocType.utility_bill in types:
         said = set(prompt_words)
         named = sorted(said & UTILITY_SENDERS) or [
@@ -1146,7 +1151,8 @@ def resolve(
                 elif not _inside(as_place, place):
                     words = f"{words} {as_place}".strip()
                 continue
-            if not _without_type_words(phrase)[0]:
+            besides, kinds = _without_type_words(phrase)
+            if kinds and set(_words(besides)) <= _VOCABULARY:
                 continue  # the model took the kind for a name: "passport" in "passport expiry"
             named, rest = _name_and_rest(phrase, household)
             rest_place = _place_of(rest, places, types, prompt) if rest else None
@@ -1201,7 +1207,9 @@ def resolve(
         if (
             field is not None
             and not (QUESTION_WORDS & set(prompt_words))
-            and not _has_field_label(prompt_words)
+            and not _has_field_label(
+                [w for i, w in enumerate(prompt_words) if i not in _match_types(prompt_words)[1]]
+            )
         ):
             field = None  # the model's guess: the prompt names a paper and no detail of it
     # With nothing else named any paper would do, so "the last one" stays a plain search.

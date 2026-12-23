@@ -1130,6 +1130,7 @@ def test_a_name_beside_the_last_the_model_took_for_one_is_still_read(household):
     [
         ("passport expiry", "passport"),
         ("voter id number", "Voter ID"),
+        ("voter id number", "voter id number"),
         ("last passport", "last passport"),
         ("what does the utility bill say", "the utility bill"),
     ],
@@ -1160,6 +1161,32 @@ def test_every_kind_is_read_by_the_names_the_app_gives_it(household, names, kind
     # ctx-1: "last utility bill" found nothing, and "Utility bill" is what the app prints on it
     q = resolve(reading(words=names[kind]), household, TODAY, f"last {names[kind]}")
     assert (q.newest, q.types, q.unread) == (True, [kind], [])
+
+
+@pytest.mark.parametrize(
+    ("prompt", "words", "kind", "kept"),
+    [
+        ("latest salary slip", "salary", DocType.payslip, ""),  # a payslip need not print "salary"
+        ("last rent agreement", "rent", DocType.rent_agreement, ""),
+        ("last salary slip Northstar", "salary Northstar", DocType.payslip, "Northstar"),
+        # these name one of several things under the same kind, so the paper has to say them
+        ("last bike insurance", "bike", DocType.vehicle_policy, "bike"),
+        ("last blood test", "blood", DocType.lab_report, "blood"),
+    ],
+)
+def test_the_words_of_the_kind_itself_are_not_looked_for_on_the_paper(
+    household, prompt, words, kind, kept
+):
+    q = resolve(reading(types=[kind], words=words), household, TODAY, prompt)
+    assert (q.newest, q.types, q.words) == (True, [kind], kept)
+
+
+def test_a_field_named_only_inside_the_kind_is_not_asked_for(household):
+    # "last lab report" answered with the name of the lab
+    lab = reading(intent="lookup", types=[DocType.lab_report], field="lab", words="")
+    assert resolve(lab, household, TODAY, "last lab report").field is None
+    assert resolve(lab, household, TODAY, "last lab report lab").field == "lab"
+    assert resolve(lab, household, TODAY, "which lab did the last lab report").field == "lab"
 
 
 def test_a_kind_of_utility_bill_still_needs_its_own_word(household):
