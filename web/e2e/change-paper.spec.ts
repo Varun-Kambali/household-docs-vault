@@ -116,6 +116,56 @@ test('another person moves it without a reading', async ({ page }) => {
   expect(at.polls).toBe(0)
 })
 
+test('with a long list of details the buttons stay in view, and cover no box', async ({ page }) => {
+  await paper(page)
+  const names = ['plan', 'nominee', 'agent', 'premium', 'branch', 'phone', 'email', 'office']
+  await page.route('**/v1/documents/doc-photo/retype', (route) =>
+    route.fulfill({
+      json: {
+        doc_type: 'life_policy',
+        state: 'ready',
+        waiting: 0,
+        needs: ['end_date'],
+        owner: 'p2',
+        fields: {
+          ...Object.fromEntries(names.map((name) => [name, 'As printed'])),
+          end_date: null,
+        },
+        field_kinds: { end_date: 'date' },
+        problem: null,
+      },
+    }),
+  )
+  await page.route('**/v1/documents/doc-photo', async (route) => {
+    const doc = (await (await route.fetch()).json()) as Record<string, unknown>
+    await route.fulfill({ json: { ...doc, changing_to: 'life_policy' } })
+  })
+  await page.goto('/doc/doc-photo')
+  await trigger(page, 'Finish the change').click()
+  const sheet = page.getByRole('dialog', { name: 'Change this paper' })
+  await expect(sheet.getByText('As printed').first()).toBeVisible()
+  const body = sheet.locator('.sheet-body')
+  expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100)
+  for (const name of ['Move it', 'Keep it as it is'])
+    await expect(sheet.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+  await expect(sheet.getByText('Fill in the end date first.')).toBeInViewport({ ratio: 1 })
+  // The row reaches the sheet's own end, at the top of the list and at its end: no line shows under it.
+  for (const top of [0, 10_000]) {
+    await body.evaluate((el, to) => el.scrollTo(0, to), top)
+    await expect(async () => {
+      const row = (await sheet.locator('.change-end').boundingBox())!
+      const end = (await body.boundingBox())!
+      expect(Math.abs(row.y + row.height - (end.y + end.height))).toBeLessThan(2) // .sheet-end is 1 px
+    }).toPass({ timeout: 2000 }) // the sheet may still be rising
+  }
+  // The keyboard brings the last box up above the buttons, not under them.
+  const date = sheet.getByLabel('End date')
+  await date.focus()
+  const box = (await date.boundingBox())!
+  const move = (await sheet.getByRole('button', { name: 'Move it' }).boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(move.y)
+})
+
 test('every control in the sheet is a full target and inside the screen', async ({ page }) => {
   const at = await paper(page)
   at.change = { doc_type: 'life_policy', state: 'ready', needs: ['end_date'] }
