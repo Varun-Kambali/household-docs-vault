@@ -45,6 +45,7 @@ CARD_IN = (
     "A bank card is kept in the secrets file, so it is added from a photo. Undo this paper,"
     " discard it, then add the card."
 )
+STAYS_A_RECORDING = "A visit recording stays a visit recording."
 CARD_OUT = "This is a bank card. Its type cannot be changed."
 NOT_FILED = "This paper is not filed any more."
 READ_AGAIN = "This paper has to be read again for that type first."
@@ -181,6 +182,8 @@ class Retypes:
         doc, item = self._filed(doc_id)
         if owner != "home" and all(p.id != owner for p in self.household.people):
             raise RetypeError("That person is not in the household")
+        if doc.doc_type is DocType.visit_recording and owner == "home":
+            raise RetypeError("Choose whose visit it was")
         if doc_type is doc.doc_type:
             if owner == doc.owner:
                 self.drop(doc_id)
@@ -243,6 +246,8 @@ class Retypes:
         return doc, self.store.item(doc.item_id)
 
     def _check_type(self, doc: DocumentRow, item: Item, doc_type: DocType) -> None:
+        if doc.doc_type is DocType.visit_recording:
+            raise RetypeError(STAYS_A_RECORDING)
         card = doc.secret_ref is not None or shares_card_photo(self.store, item)
         if card or doc.doc_type is DocType.card_front:
             raise RetypeError(CARD_OUT)

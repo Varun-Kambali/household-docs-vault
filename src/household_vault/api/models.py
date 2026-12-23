@@ -126,6 +126,7 @@ class NeedsALookOut(BaseModel):
     id: int
     name: str
     paper: str | None
+    recording: bool
     file: str | None
     reasons: list[str]
     question: QuestionOut

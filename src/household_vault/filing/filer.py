@@ -66,7 +66,7 @@ from household_vault.filing.records import (
     record_rows,
     stored_reading,
 )
-from household_vault.intake.sniff import EXTENSION, FileKind
+from household_vault.intake.sniff import EXTENSION, FileKind, recording_extension
 from household_vault.people import Household
 from household_vault.reading.pipeline import Reading
 from household_vault.reasons import Reason
@@ -703,9 +703,15 @@ class Filer:
             record = self._record_of(doc)
             if record is not None:
                 record = record.model_copy(
-                    update={"owner": decision.owner, "linked_people": linked}
+                    update={
+                        "fields": self._fields_for(record, decision.owner),
+                        "owner": decision.owner,
+                        "linked_people": linked,
+                    }
                 )
                 records.write_record(self.vault, record)
+            if record is not None:
+                row = dataclasses.replace(row, fields=record.fields)
             with self.store.transaction():
                 self.store.drop_move(doc.id)
                 people: list[tuple[str, Literal["owner", "linked"]]] = [(decision.owner, "owner")]
@@ -831,6 +837,7 @@ class Filer:
         assert decision.owner is not None and decision.area is not None
         return record.model_copy(
             update={
+                "fields": self._fields_for(record, decision.owner),
                 "owner": decision.owner,
                 "linked_people": [p for p in decision.linked if p != decision.owner],
                 "area": str(decision.area.value),
@@ -840,6 +847,12 @@ class Filer:
                 "description": decision.description,
             }
         )
+
+    def _fields_for(self, record: DocumentRecord, owner: str) -> dict[str, JsonValue]:
+        """A recording's patient is whoever it is filed under, not a name that was read from it."""
+        if record.doc_type is not DocType.visit_recording or owner == "home":
+            return record.fields
+        return {**record.fields, "patient": self.household.by_id(owner).name}
 
     def _finish_relocate(self, item: Item, pending: dict[str, Any], dest: str) -> None:
         """The last step of moving a filed paper, from the item row alone: the record file, then
@@ -1169,7 +1182,12 @@ class Filer:
         kind = FileKind(item.kind)
         if kind in EXTENSION:
             return EXTENSION[kind]
-        return PurePosixPath(item.original_name).suffix.lower().lstrip(".")  # audio
+        assert item.rel_path is not None
+        with self.vault.open_file(item.rel_path) as file:  # its own kind of sound file
+            ext = recording_extension(item.original_name, file)
+        if ext is None:
+            raise ValueError("the file is not a recording any more")
+        return ext
 
     @staticmethod
     def _effective_type(item: Item, reading: Reading) -> DocType | None:

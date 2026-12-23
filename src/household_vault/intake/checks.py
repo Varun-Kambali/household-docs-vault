@@ -16,8 +16,6 @@ from household_vault.vaultroot import VaultRoot
 
 Outcome = Literal["ok", "empty", "unsupported", "damaged", "locked", "duplicate"]
 
-_HEAD = 64
-
 
 @dataclass(frozen=True)
 class CheckResult:
@@ -107,10 +105,11 @@ def check_file(
     ) -> CheckResult:
         return CheckResult(outcome, kind, sha, size, pages, dup)
 
-    head, size = vault.head_and_size(rel, _HEAD)
+    with vault.open_file(rel) as file:
+        size = file.seek(0, 2)
+        kind = sniff(file) if size else None
     if size == 0:
         return result("empty", None, hashlib.sha256(b"").hexdigest(), 0)
-    kind = sniff(head)
     # A file that is opened is read once and hashed from those bytes, so the checked bytes
     # and the recorded hash cannot differ if the file changes underneath.
     data: bytes | None = None

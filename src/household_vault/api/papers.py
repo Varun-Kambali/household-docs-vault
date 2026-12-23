@@ -13,10 +13,6 @@ from household_vault.api.models import PaperOut
 from household_vault.app_state import AppState
 from household_vault.intake.papers import (
     MAX_PAGES_PER_PAPER,
-    MAX_PAPER_BYTES,
-    MAX_UPLOAD_BYTES,
-    PAPER_TOO_LARGE,
-    TOO_LARGE,
     TOO_MANY_PAGES,
     PaperError,
     PaperStatus,
@@ -53,7 +49,7 @@ def add_paper_routes(app: FastAPI, state: AppState) -> None:
             return _detail(401, "Sign in to use Arca.")
         form = await request.form(max_files=_MAX_FORM_FILES, max_fields=_MAX_FORM_FIELDS)
         try:
-            unknown = [k for k in form if k not in ("client_id", "page")]
+            unknown = [k for k in form if k not in ("client_id", "person", "page")]
             if unknown:
                 return _detail(400, "Unexpected fields in the upload.")
             raw_id = form.get("client_id")
@@ -68,23 +64,25 @@ def add_paper_routes(app: FastAPI, state: AppState) -> None:
             if not raw_pages:
                 return _detail(400, "Attach at least one page.")
 
+            person = form.get("person")
             pages: list[tuple[str, bytes]] = []
-            total = 0
             for idx, part in enumerate(raw_pages):
                 if not isinstance(part, UploadFile):
                     return _detail(400, "Each page must be a file.")
                 if idx >= MAX_PAGES_PER_PAPER:
                     return _detail(413, TOO_MANY_PAGES)
-                data = await part.read(MAX_UPLOAD_BYTES + 1)
-                if len(data) > MAX_UPLOAD_BYTES:
-                    return _detail(413, TOO_LARGE)
-                total += len(data)
-                if total > MAX_PAPER_BYTES:
-                    return _detail(413, PAPER_TOO_LARGE)
-                pages.append((part.filename or "", data))
+                # The size limits go by the kind of file, which is told from all of it; the body
+                # limit has already bounded what is here.
+                pages.append((part.filename or "", await part.read()))
 
             try:
-                receipt = await run_in_threadpool(state.papers.receive, client_id, pages, device_id)
+                receipt = await run_in_threadpool(
+                    state.papers.receive,
+                    client_id,
+                    pages,
+                    device_id,
+                    person if isinstance(person, str) else None,
+                )
             except PaperError as exc:
                 return _detail(exc.status, str(exc))
 

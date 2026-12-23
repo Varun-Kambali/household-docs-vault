@@ -210,13 +210,18 @@ def question_for(
             return Question(reason, text, "unlock", [Option("unlock", "Unlock")])
         case Reason.unsupported_type | Reason.empty_file | Reason.damaged:
             why = context.get("why", "it is damaged")
-            text = f"I cannot read this file ({why}). Discard it, or drop a PDF or a photo instead."
+            instead = "Discard it, or drop a PDF, a photo or a recording instead."
+            text = f"I cannot read this file ({why}). {instead}"
             return Question(reason, text, "discard", [Option("discard", "Discard")])
         case Reason.recording:
-            text = "I cannot read recordings yet. Leave it here for now."
-            return Question(reason, text, "retry", [Option("retry", "Leave it")])
+            # a visit is always somebody's, so Home is not offered
+            options = [Option(p.id, p.name) for p in household.people]
+            return Question(reason, "Whose visit was this?", "person", options)
         case Reason.copy_mismatch:
             text = "The copy I made of this file did not match it, twice. Try again?"
+            return Question(reason, text, "retry", [Option("retry", "Try again")])
+        case Reason.read_failed if context.get("what") == "recording":
+            text = "I could not file this recording. Try again."
             return Question(reason, text, "retry", [Option("retry", "Try again")])
         case Reason.read_failed:
             text = "I could not read this document. Try again, or tell me what it is."
@@ -248,7 +253,7 @@ _SHORT_BY_REASON: dict[Reason, str] = {
     Reason.unsupported_type: "Cannot read this file",
     Reason.empty_file: "Cannot read this file",
     Reason.damaged: "Cannot read this file",
-    Reason.recording: "Filed later",
+    Reason.recording: "Whose visit?",
     Reason.copy_mismatch: "The copy did not match",
     Reason.read_failed: "Could not read it",
     Reason.card_unreadable: "Needs a clearer photo",

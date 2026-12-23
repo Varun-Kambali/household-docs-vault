@@ -16,19 +16,22 @@ from household_vault.access.who import sender
 from household_vault.activity import Activity, Step
 from household_vault.db import Item, ItemState, Store
 from household_vault.filing.names import scrub_identifiers
-from household_vault.intake.sniff import EXTENSION, FileKind, sniff
+from household_vault.intake.sniff import EXTENSION, FileKind, recording_extension, sniff
 from household_vault.intake.staging import Staging
 from household_vault.reading.source import document_key
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_PAGES_PER_PAPER = 20
 MAX_PAPER_BYTES = 100 * 1024 * 1024
+MAX_RECORDING_BYTES = 200 * 1024 * 1024
 
 TOO_LARGE = "That file is too large. Files can be up to 25 MB."
 TOO_MANY_PAGES = f"A paper can have at most {MAX_PAGES_PER_PAPER} pages."
 PAPER_TOO_LARGE = "That paper is too large. Papers can be up to 100 MB."
-UNSUPPORTED_PAGE = "Only PDF, JPEG, PNG, or HEIC files can be added."
+RECORDING_TOO_LARGE = "Recordings can be up to 200 MB, about two hours."
+UNSUPPORTED_PAGE = "Arca can add photos, PDFs and recordings."
 ONE_PAPER_ONLY = "Send each PDF on its own, or send photos together as one paper."
+ONE_RECORDING = "Send each recording on its own."
 HELD_REASON = "Moved back to Inbox to be checked again."
 DISCARDED_REASON = "Discarded."
 GONE_REASON = "The file was removed before it could be filed."
@@ -45,7 +48,7 @@ _WAIT_REASONS: dict[str, str] = {
 }
 _WAIT_FALLBACK = "Waiting on the Mac. Arca tries again by itself."
 
-_ALLOWED_KINDS = frozenset({FileKind.pdf, FileKind.jpeg, FileKind.png, FileKind.heic})
+_ALLOWED_KINDS = frozenset(FileKind)
 
 PaperState = Literal["reading", "filed", "needs-answer", "waiting-secrets", "not-read"]
 
@@ -113,10 +116,21 @@ def _utc_iso(when: datetime) -> str:
     return when.astimezone(UTC).isoformat()
 
 
-def _safe_name(filename: str, kind: FileKind) -> str:
+def page_limit(kind: FileKind | None, size: int) -> str | None:
+    """Why one file of this kind and size is too large, or None when it is not."""
+    if kind is FileKind.audio:
+        return RECORDING_TOO_LARGE if size > MAX_RECORDING_BYTES else None
+    return TOO_LARGE if size > MAX_UPLOAD_BYTES else None
+
+
+def _safe_name(filename: str, kind: FileKind, first: bytes) -> str:
     base = PurePosixPath(filename.replace("\\", "/")).name
     scrubbed = scrub_identifiers(base) if base else ""
-    return scrubbed or f"paper.{EXTENSION[kind]}"
+    if scrubbed:
+        return scrubbed
+    if kind is FileKind.audio:
+        return f"recording.{recording_extension('', first)}"
+    return f"paper.{EXTENSION[kind]}"
 
 
 def _folder_of(rel_path: str | None) -> str | None:
@@ -215,19 +229,24 @@ class PaperIntake:
         total = 0
         typed: list[tuple[FileKind, bytes]] = []
         for _, data in pages:
-            if len(data) > MAX_UPLOAD_BYTES:
-                raise PaperTooLargeError(TOO_LARGE)
-            total += len(data)
-            if total > MAX_PAPER_BYTES:
-                raise PaperTooLargeError(PAPER_TOO_LARGE)
-            kind = sniff(data[:64])
+            kind = sniff(data)
+            too_large = page_limit(kind, len(data))
+            if too_large is not None:
+                raise PaperTooLargeError(too_large)
             if kind not in _ALLOWED_KINDS:
                 raise UnsupportedPageError(UNSUPPORTED_PAGE)
             assert kind is not None
+            if kind is not FileKind.audio:  # a recording is one paper, with a limit of its own
+                total += len(data)
+                if total > MAX_PAPER_BYTES:
+                    raise PaperTooLargeError(PAPER_TOO_LARGE)
             typed.append((kind, data))
 
-        if any(kind is FileKind.pdf for kind, _ in typed) and len(typed) > 1:
-            raise PaperValidationError(ONE_PAPER_ONLY)
+        if len(typed) > 1:
+            if any(kind is FileKind.audio for kind, _ in typed):
+                raise PaperValidationError(ONE_RECORDING)
+            if any(kind is FileKind.pdf for kind, _ in typed):
+                raise PaperValidationError(ONE_PAPER_ONLY)
         return typed
 
     def receive(
@@ -235,8 +254,11 @@ class PaperIntake:
         client_id: UUID,
         pages: list[tuple[str, bytes]],
         device_id: str,
+        person: str | None = None,
     ) -> PaperReceipt:
-        """Stage and queue a paper idempotently by `client_id`."""
+        """Stage and queue a paper idempotently by `client_id`. `person` is whose visit a
+        recording was; it means nothing for a paper, which is read. A person who is not in the
+        household is not an error: the Mac asks."""
         existing = self._find_upload(client_id)
         if existing is not None:
             return existing
@@ -260,11 +282,15 @@ class PaperIntake:
             saved = False
             try:
                 sha = document_key([data for _, data in typed])
-                original_name = _safe_name(pages[0][0], typed[0][0])
+                original_name = _safe_name(pages[0][0], *typed[0])
                 now = self.clock()
                 with self.store.transaction():
                     item = self.store.add_item(sha, original_name, None, now, origin="upload")
                     self.store.update_item(item.id, kind=typed[0][0].value, **sender())
+                    # Looked up here, inside the transaction a change of household also takes.
+                    people = {p.id for p in self.store.household().people}
+                    if typed[0][0] is FileKind.audio and person in people:
+                        self.store.update_item(item.id, overrides={"owner": person})
                     self.store.enqueue(item.id, "process")
                     self.store.conn.execute(
                         "insert into uploads"
