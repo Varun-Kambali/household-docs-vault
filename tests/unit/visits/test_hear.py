@@ -338,7 +338,7 @@ def test_a_file_with_two_channels_is_averaged_into_one(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="afconvert is part of macOS")
-@pytest.mark.parametrize(("channels", "rate"), [(1, 16_000), (1, 44_100), (2, 44_100)])
+@pytest.mark.parametrize(("channels", "rate"), [(1, 16_000), (1, 44_100), (2, 44_100), (4, 48_000)])
 def test_the_mac_converts_to_16_khz_and_keeps_every_channel(
     tmp_path: Path, channels: int, rate: int
 ) -> None:
