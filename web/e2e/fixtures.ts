@@ -10,6 +10,8 @@ type PageAction = (page: Page) => Promise<void>
 type Fixtures = {
   /** The Mac is asleep or away: the API and /healthz refuse the connection. */
   macAway: PageAction
+  /** The Mac is asleep as a real one is: it refuses nothing, and answers nothing. */
+  macSilent: PageAction
   /** The Mac is back: the routes macAway, appStopped and the like put in place are removed. */
   macBack: PageAction
   /** The Mac is on but the app is stopped: the API and /healthz answer 502, as serve does. */
@@ -28,6 +30,12 @@ export const test = base.extend<Fixtures>({
     await provide(async (page) => {
       for (const path of MAC_PATHS)
         await page.route(path, (route) => route.abort('connectionrefused'))
+    })
+  },
+  // oxlint-disable-next-line no-empty-pattern
+  macSilent: async ({}, provide) => {
+    await provide(async (page) => {
+      for (const path of MAC_PATHS) await page.route(path, () => undefined)
     })
   },
   // oxlint-disable-next-line no-empty-pattern

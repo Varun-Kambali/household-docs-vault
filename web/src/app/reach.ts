@@ -4,7 +4,7 @@
 // session, so the answer is the real network's.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-import { onNoAnswer } from '../api/client.ts'
+import { onNoAnswer, setMacAway } from '../api/client.ts'
 import { STOPPED_STATUSES } from '../swPolicy.ts'
 
 export type Reach = 'ok' | 'phone-offline' | 'mac-away' | 'app-stopped'
@@ -106,6 +106,7 @@ export function useReach(): ReachState {
       const before = was.current
       was.current = now
       setReach(now)
+      setMacAway(now === 'mac-away' || now === 'phone-offline')
       if (now === 'ok' && before !== 'ok') {
         for (const fn of [...listeners.current]) fn()
         announceMacBack()
@@ -134,6 +135,7 @@ export function useReach(): ReachState {
     document.addEventListener('visibilitychange', back)
     return () => {
       alive.current = false
+      setMacAway(false)
       window.removeEventListener('online', retry)
       window.removeEventListener('offline', retry)
       document.removeEventListener('visibilitychange', back)

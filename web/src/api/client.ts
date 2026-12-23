@@ -14,7 +14,7 @@ const READ_POSTS = new Set(['/v1/search', '/v1/search/list'])
 const UNREACHABLE = 'The vault is not answering. Check that it is running.'
 // A phone cannot check whether the app is running; the line at the top says why the Mac is not
 // answering, so a box on the screen only says what did not happen.
-const PHONE_UNREACHABLE_READ = 'The Mac did not answer, so this could not be read.'
+const PHONE_UNREACHABLE_READ = 'The Mac did not answer. This cannot be shown until it is back.'
 const PHONE_UNREACHABLE_WRITE = 'The Mac did not answer. Nothing was changed.'
 // The Mac is on and Arca is not running: serve answers 502 for it, with no sentence of its own.
 const STOPPED_READ = 'Arca is not running on the Mac, so this could not be read.'
@@ -72,6 +72,49 @@ export function onNoAnswer(listener: () => void): () => void {
 
 function tellNoAnswer(): void {
   for (const listener of [...noAnswerListeners]) listener()
+}
+
+// A sleeping Mac refuses nothing and answers nothing, so a read sent to it would wait for ever. Only
+// the reach check has a time limit: when it finds the Mac away it says so here, and every read that
+// is out ends as a refused one does. The screens read again by themselves when the Mac is back.
+let macIsAway = false
+const readsOut = new Set<() => void>()
+
+export function setMacAway(away: boolean): void {
+  if (isMacHost(window.location.hostname)) return
+  macIsAway = away
+  if (away) for (const end of [...readsOut]) end()
+}
+
+// A read that ends when the Mac is found away, with its connection: a browser keeps only a few to
+// one place, and those that hang would hold up the next ones. A change is never ended this way. It
+// may have reached the Mac, so nobody could say whether it was made.
+async function endedWhenAway<T>(
+  init: RequestInit,
+  go: (init: RequestInit) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController()
+  const outer = init.signal
+  const abort = (): void => controller.abort()
+  let away = false
+  const end = (): void => {
+    away = true
+    abort()
+  }
+  if (outer?.aborted) abort()
+  outer?.addEventListener('abort', abort, { once: true })
+  readsOut.add(end)
+  // It was away a moment ago: look again now, so this read goes on if the Mac has woken.
+  if (macIsAway) tellNoAnswer()
+  try {
+    return await go({ ...init, signal: controller.signal })
+  } catch (error) {
+    if (away && isAbort(error)) throw new ApiError(unreachable(true), 0)
+    throw error
+  } finally {
+    readsOut.delete(end)
+    outer?.removeEventListener('abort', abort)
+  }
 }
 
 // Told whenever any request is refused with the sign-in sentence, so the shell can ask for the
@@ -149,15 +192,20 @@ export function api<T>(path: string, init?: RequestInit & { signal?: AbortSignal
   if (init?.body !== undefined && !isForm && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
-  return request<T>(path, { ...init, headers })
+  const read = isRead(path, init)
+  const go = (sent: RequestInit): Promise<T> => request<T>(path, sent, read)
+  return read ? endedWhenAway({ ...init, headers }, go) : go({ ...init, headers })
 }
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+function isRead(path: string, init: RequestInit | undefined): boolean {
+  return (init?.method ?? 'GET').toUpperCase() === 'GET' || READ_POSTS.has(path.split('?')[0]!)
+}
+
+async function request<T>(path: string, init: RequestInit, read: boolean): Promise<T> {
   if (session !== null && isHeld(path) && !(await untilKnown(session, init.signal))) {
     for (const listener of [...signInListeners]) listener()
     throw new SignInNeeded(SIGN_IN)
   }
-  const read = (init.method ?? 'GET').toUpperCase() === 'GET' || READ_POSTS.has(path.split('?')[0]!)
   let response: Response
   try {
     response = await fetch(path, init)
