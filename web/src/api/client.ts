@@ -16,6 +16,9 @@ const UNREACHABLE = 'The vault is not answering. Check that it is running.'
 // answering, so a box on the screen only says what did not happen.
 const PHONE_UNREACHABLE_READ = 'The Mac did not answer, so this could not be read.'
 const PHONE_UNREACHABLE_WRITE = 'The Mac did not answer. Nothing was changed.'
+// The Mac is on and Arca is not running: serve answers 502 for it, with no sentence of its own.
+const STOPPED_READ = 'Arca is not running on the Mac, so this could not be read.'
+const STOPPED_WRITE = 'Arca is not running on the Mac. Nothing was changed.'
 
 function unreachable(read: boolean): string {
   if (isMacHost(window.location.hostname)) return UNREACHABLE
@@ -125,12 +128,13 @@ const isHeld = (path: string) => path.startsWith('/v1/') && !path.startsWith('/v
 type Detail = string | { msg?: unknown }[] | undefined
 
 // The API's `detail` is a sentence, or (for a request it could not read) a list of problems.
-function sentence(detail: Detail, read: boolean): string {
+function sentence(detail: Detail, read: boolean, status: number): string {
   if (typeof detail === 'string' && detail !== '') return detail
   if (Array.isArray(detail)) {
     const first = detail[0]?.msg
     if (typeof first === 'string' && first !== '') return first
   }
+  if (STOPPED_STATUSES.has(status)) return read ? STOPPED_READ : STOPPED_WRITE
   return read ? READ_FALLBACK : FALLBACK
 }
 
@@ -168,7 +172,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     const body = (await response.json().catch(() => null)) as
       ({ detail?: Detail } & Record<string, unknown>) | null
     const { detail, ...rest } = body ?? {}
-    const message = sentence(detail, read)
+    const message = sentence(detail, read, response.status)
     if (response.status === 401 && detail === SIGN_IN) {
       for (const listener of [...signInListeners]) listener()
       throw new SignInNeeded(message, rest)

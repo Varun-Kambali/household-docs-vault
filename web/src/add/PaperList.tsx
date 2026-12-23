@@ -1,6 +1,6 @@
 // Recent papers sent from this device: renders held papers on this phone above the Mac's
 // recent list through Region with honest loading, error, empty and full states, and lets the
-// person discard a paper that failed 3 or more times after confirming.
+// person discard one that is still waiting, after confirming.
 import { useState } from 'react'
 
 import type { PaperOut } from '../api/types.ts'
@@ -84,6 +84,7 @@ export function PaperList({
   const [discarding, setDiscarding] = useState<HeldPaper | null>(null)
   const [discardBusy, setDiscardBusy] = useState(false)
   const [discardError, setDiscardError] = useState<string | null>(null)
+  const [wasSent, setWasSent] = useState(false)
 
   const heldIds = new Set(held.map((p) => p.clientId))
   const macRecent = recent.filter((p) => !heldIds.has(p.client_id))
@@ -99,13 +100,17 @@ export function PaperList({
             ? 'empty'
             : 'full'
 
+  // The paper can reach the Mac while the question is open: what is asked about is then no longer
+  // on this phone, and saying "Discard" would promise something that cannot happen.
+  const sent = wasSent || (discarding !== null && !discardBusy && !heldIds.has(discarding.clientId))
+
   async function confirmDiscard(): Promise<void> {
     const target = discarding!
     setDiscardBusy(true)
     setDiscardError(null)
     try {
-      await discardHeldPaper(target.clientId)
-      setDiscarding(null)
+      if (await discardHeldPaper(target.clientId)) setDiscarding(null)
+      else setWasSent(true)
     } catch (reason) {
       setDiscardError(reason instanceof Error ? reason.message : 'Could not discard.')
     } finally {
@@ -161,13 +166,14 @@ export function PaperList({
                     </p>
                   )}
                 </div>
-                {stuck && (
+                {!isSending && (
                   <div className="paper-action">
                     <button
                       type="button"
                       className="b s"
                       onClick={() => {
                         setDiscardError(null)
+                        setWasSent(false)
                         setDiscarding(paper)
                       }}
                     >
@@ -224,36 +230,53 @@ export function PaperList({
       </Region>
       <Dialog
         open={discarding !== null}
-        title="Discard this paper?"
+        title={sent ? 'Not discarded' : 'Discard this paper?'}
         onClose={() => {
           if (!discardBusy) setDiscarding(null)
         }}
       >
-        <p>It stays in your Photos or Files, but a photo taken here with Take a photo is gone.</p>
-        {discardError !== null && (
-          <p className="region-error" role="alert">
-            {discardError}
-          </p>
+        {sent ? (
+          <>
+            <p role="alert">
+              It has already gone to the Mac, so it was not discarded. It shows under Recent.
+            </p>
+            <div className="actions">
+              <button type="button" className="button" onClick={() => setDiscarding(null)}>
+                Close
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>
+              It stays in your Photos or Files, but a photo taken here with Take a photo is gone.
+            </p>
+            {discardError !== null && (
+              <p className="region-error" role="alert">
+                {discardError}
+              </p>
+            )}
+            <div className="actions">
+              <button
+                type="button"
+                className="button button-danger"
+                disabled={discardBusy}
+                onClick={() => void confirmDiscard()}
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                className="button"
+                data-autofocus=""
+                disabled={discardBusy}
+                onClick={() => setDiscarding(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </>
         )}
-        <div className="actions">
-          <button
-            type="button"
-            className="button button-danger"
-            disabled={discardBusy}
-            onClick={() => void confirmDiscard()}
-          >
-            Discard
-          </button>
-          <button
-            type="button"
-            className="button"
-            data-autofocus=""
-            disabled={discardBusy}
-            onClick={() => setDiscarding(null)}
-          >
-            Cancel
-          </button>
-        </div>
       </Dialog>
     </section>
   )

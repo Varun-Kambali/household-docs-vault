@@ -534,6 +534,50 @@ describe('NeedsALook', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('being worked on')
   })
 
+  test('a refusal for a paper that has gone is said above the next one, by name (ctx-4)', async () => {
+    const detail = 'This paper is not waiting any more.'
+    stubApi(() => ({ status: 409, body: { detail } }))
+    const user = userEvent.setup()
+    const { rerender } = show([waitingItem(), SECOND])
+    await user.click(screen.getByRole('radio', { name: 'Home' }))
+    await user.click(screen.getByRole('button', { name: 'File it' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail)
+    expect(document.querySelector('.question [role="alert"]')).not.toBeNull()
+    const left = (items: NeedsALookOut[]) => (
+      <NeedsALook
+        items={items}
+        focus={null}
+        onChanged={vi.fn<() => void>()}
+        onAnswered={vi.fn<() => void>()}
+      />
+    )
+    rerender(left([SECOND]))
+    expect(document.querySelector('.question [role="alert"]')).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent(`prescription-1.pdf: ${detail}`)
+    // The last paper gone too: the sentence is still there to read.
+    rerender(left([]))
+    expect(screen.getByText(/^Nothing waiting\./)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(`prescription-1.pdf: ${detail}`)
+  })
+
+  test('a refusal stays with its own paper when another is picked', async () => {
+    stubApi(() => ({ status: 409, body: { detail: 'Being worked on.' } }))
+    const user = userEvent.setup()
+    const { rerender } = show([waitingItem(), SECOND])
+    await user.click(screen.getByRole('radio', { name: 'Home' }))
+    await user.click(screen.getByRole('button', { name: 'File it' }))
+    await screen.findByRole('alert')
+    rerender(
+      <NeedsALook
+        items={[waitingItem(), SECOND]}
+        focus={{ id: SECOND.id, n: 1 }}
+        onChanged={vi.fn<() => void>()}
+        onAnswered={vi.fn<() => void>()}
+      />,
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   test('the question comes before the page image, so the task is first', () => {
     stubApi(() => OK)
     show([waitingItem()])

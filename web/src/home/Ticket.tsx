@@ -69,6 +69,8 @@ function Do({
   )
 }
 
+const MAX_OWNERS = 4 // places for a person on a ticket's one line
+
 const FLING_SIDE: Record<Act, Side> = { done: 'right', snooze: 'left', unneeded: 'left' }
 
 export function Ticket({
@@ -216,7 +218,7 @@ export function Ticket({
               )}
               {owners.length > 0 && (
                 <span className="tk-owners">
-                  <Owners people={owners} maybe={ticket.maybe} />
+                  <Owners people={owners} max={MAX_OWNERS} maybe={ticket.maybe} />
                 </span>
               )}
             </summary>

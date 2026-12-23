@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { PaperOut } from '../api/types.ts'
-import { heldPapers, holdPaper } from './heldStore.ts'
+import { dropPaper, heldPapers, holdPaper } from './heldStore.ts'
 import { PaperList } from './PaperList.tsx'
 
 function photo(name: string): File {
@@ -55,7 +55,7 @@ describe('PaperList', () => {
     expect(rows[1]).toHaveTextContent('Waiting on this phone')
   })
 
-  test('PaperList shows Not sent yet and Discard after 3 attempts and not before', async () => {
+  test('every waiting paper can be discarded, and only a stuck one says why it is not sent (ctx-3)', async () => {
     const held = [
       {
         v: 1 as const,
@@ -87,11 +87,68 @@ describe('PaperList', () => {
     )
     const rows = screen.getAllByRole('listitem')
     expect(rows[0]).not.toHaveTextContent('Not sent yet')
-    expect(within(rows[0]!).queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument()
+    expect(within(rows[0]!).getByRole('button', { name: 'Discard' })).toBeInTheDocument()
 
     expect(rows[1]).toHaveTextContent('Not sent yet: Something went wrong. Nothing was changed.')
     const discard = within(rows[1]!).getByRole('button', { name: 'Discard' })
     expect(discard).toHaveClass('b', 's')
+  })
+
+  test('a paper on its way to the Mac has no Discard', () => {
+    const held = [
+      {
+        v: 1 as const,
+        clientId: 'c-going',
+        pages: [{ name: 'going.jpg', type: 'image/jpeg', bytes: new ArrayBuffer(1) }],
+        addedAt: 100,
+        attempts: 0,
+        lastError: null,
+      },
+    ]
+    render(
+      <PaperList
+        held={held}
+        sendingClientId="c-going"
+        recent={[]}
+        state="ready"
+        error={null}
+        onUnlock={() => undefined}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument()
+  })
+
+  test('a paper sent while Discard is asking is not called discarded', async () => {
+    await holdPaper({ clientId: 'c-sent', pages: [photo('sent.jpg')], addedAt: 100 })
+    const held = await heldPapers()
+    const user = userEvent.setup()
+    const list = (papers: typeof held) => (
+      <PaperList
+        held={papers}
+        sendingClientId={null}
+        recent={[]}
+        state="ready"
+        error={null}
+        onUnlock={() => undefined}
+      />
+    )
+    const said = 'It has already gone to the Mac, so it was not discarded. It shows under Recent.'
+    const view = render(list(held))
+
+    // It goes before Discard is pressed, and the list on screen has not caught up.
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await dropPaper('c-sent')
+    const dialog = screen.getByRole('dialog', { name: 'Discard this paper?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Discard' }))
+    expect(await within(dialog).findByText(said)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    // It goes while the question is open.
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    view.rerender(list([]))
+    expect(await screen.findByText(said)).toBeInTheDocument()
   })
 
   test('Discard asks first and drops only that paper', async () => {

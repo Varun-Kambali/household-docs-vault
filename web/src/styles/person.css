@@ -107,6 +107,12 @@
   margin-inline-start: var(--space-2);
 }
 
+/* How many more owners there are than a line has room for. */
+.own-more {
+  margin-inline-start: var(--space-2);
+  white-space: nowrap;
+}
+
 /* The dot and the house glyph share one box (--size-pin), so "Home" and a person's name sit on
  * one baseline everywhere NamedDot renders. Drawing the 8 px dot out of flow leaves both marks
  * with the same box height and baseline. */
