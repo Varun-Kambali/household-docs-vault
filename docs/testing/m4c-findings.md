@@ -50,6 +50,25 @@ Kinds: broke, confusing, felt wrong. A fix names its commit and, in brackets, it
 | blind-11 | felt wrong | The picture sits below the question | Kept: recorded in the [design rationale](../design-rationale.md). The question comes first on a phone, because the picture alone fills the screen |
 | blind-12 | felt wrong | About 50 kinds in one list, with no groups | Kept: the list is grouped by area. The phone draws its own list, which a recording cannot show |
 
+## Judge 1, with context (12 findings)
+
+Five of the recordings: four from the walk after the fixes and one from a tester before them.
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| agy-ctx-1 | broke | Kiran's papers move while Suresh is being removed | No fault: both phones were walked at the same time on one copy, and the other phone was removing Kiran. The screen kept up with it |
+| agy-ctx-2 | broke | The count of waiting papers touches the plus sign on Add | Fixed (6aad196): it starts past the arm of the plus (`held.spec.ts`) |
+| agy-ctx-3 | confusing | Long still stretches with no line about the Mac being away | No fault: Arca was made to look stopped in two recordings only, for one tap, and the row said "Arca is not running on the Mac. Nothing was changed." The brief wrongly said every recording had such a stretch |
+| agy-ctx-4 | confusing | An undone paper's old row still wears the green Filed | Fixed (c35c5f2): the row says "Filed, then undone", in grey, also on a later visit (`Activity.test.tsx`, `test_a_filing_that_was_undone_later_says_so`). Kept: no link to the paper's new row, which is at the top of the same page |
+| agy-ctx-5 | confusing | Discarding a duplicate asks for no second yes | Kept: the first copy stays filed, so nothing is lost. The second yes is for the only copy |
+| agy-ctx-6 | confusing | On Add the buttons go grey with no reason, and the text under Recent is cut by the bar | Kept: that is the tenth of a second while a paper is sent, and the page scrolls clear of the bar |
+| agy-ctx-7 | confusing | सीता and सीतू both show सी | Fixed in part (c35c5f2): names that start alike show the first letter that tells them apart, so Ramesh and Rakesh are Rm and Rk (`personColour.test.ts`). Kept for these two: they differ only in a vowel sign, which cannot stand alone in a circle |
+| agy-ctx-8 | felt wrong | About 36 seconds of reading with nothing moving | Same as agy-blind-4 |
+| agy-ctx-9 | felt wrong | "Move it" is below the screen, and Home has two wordings | Fixed (4a3ac2d, c35c5f2): the buttons stay in view, and both sheets say "Home (the whole household)" |
+| agy-ctx-10 | felt wrong | Filter chips are cut at the edge of their row | Same as agy-blind-8 |
+| agy-ctx-11 | felt wrong | "Too many tries" does not say how long | Same as agy-blind-12 |
+| agy-ctx-12 | felt wrong | At 200% text a file name breaks inside a word | Same as agy-blind-7 |
+
 ## Judge 2, blind (12 findings)
 
 Eight recordings: four from the walk after the fixes, four from the testers before them.
@@ -58,14 +77,14 @@ Eight recordings: four from the walk after the fixes, four from the testers befo
 |---|---|---|---|
 | agy-blind-1 | broke | On the iPhone the bottom bar cuts the Inbox buttons in half | Kept: the page scrolls and its end clears the bar. A row cut by the bar is how a longer page looks before a scroll |
 | agy-blind-2 | confusing | After a reading, "Move it" is below the screen with no sign of it | Fixed (4a3ac2d): the buttons stay at the bottom of the sheet, with the reason when they cannot be pressed (`change-paper.spec.ts`) |
-| agy-blind-3 | confusing | An undone paper's old row still says Filed | Kept: Activity is a log, and that row is what happened that day. The line under it says it was undone and where the paper is now |
+| agy-blind-3 | confusing | An undone paper's old row still says Filed | Fixed (c35c5f2): see agy-ctx-4 |
 | agy-blind-4 | felt wrong | About 37 seconds of reading with no sign of how long | Fixed (4a3ac2d): "This can take a minute." (`ChangePaper.test.tsx`). Kept: no spinner, since the sheet can be closed meanwhile |
 | agy-blind-5 | broke | A rename drops one of the other names | Same as ctx-9; the recording is from before the fix |
 | agy-blind-6 | confusing | The line about the Mac pushes the title and the theme button down | Kept: it explains everything under it, so it comes first |
 | agy-blind-7 | felt wrong | At 200% text a file name breaks inside a word and the choices need a scroll | Kept: nothing is cut or runs off, and a file name has no spaces to break at |
 | agy-blind-8 | confusing | Filter chips are cut at the edge of their row | Kept: a chip cut in half shows that the row goes on, and the label stays (see M4b, ctx-12) |
 | agy-blind-9 | confusing | The menu and Household count differently | Same as blind-5; the recordings are from before the fix |
-| agy-blind-10 | confusing | सीता and सीतू both show सी | Kept: a circle has room for two letters. The colour differs, and the name is beside it or read out |
+| agy-blind-10 | confusing | सीता and सीतू both show सी | Same as agy-ctx-7. The colour differs, and the name is beside the circle or read out |
 | agy-blind-11 | confusing | Four empty circles beside "Whose is it?" on Home | Kept: they are the people it could belong to, not buttons. The names show when the ticket opens |
 | agy-blind-12 | felt wrong | The password is asked for twice, and "Too many tries" gives no time | Same as ctx-10. Kept: the button waits out the seconds the Mac asks for and then works again |
 
