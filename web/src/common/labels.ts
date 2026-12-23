@@ -91,3 +91,7 @@ export function lastFour(value: string): string {
     ? `\u2022\u2022\u2022\u2022 ${compact.slice(-4)}`
     : '\u2022\u2022\u2022\u2022'
 }
+
+export function isRecording(docType: string): boolean {
+  return docType === 'visit_recording'
+}

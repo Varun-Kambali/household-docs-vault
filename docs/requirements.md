@@ -83,7 +83,7 @@ One household. I keep the papers for my family, and family members appear as peo
 
 ### M5 Medical
 
-- [ ] A recording of a doctor's visit, sent from a phone or dropped in `Inbox`, is filed under `<Person>/Medical/Recordings/` once Arca knows whose visit it was. The recording itself is never changed.
+- [x] A recording of a doctor's visit, sent from a phone or dropped in `Inbox`, is filed under `<Person>/Medical/Recordings/` once Arca knows whose visit it was. The recording itself is never changed.
 - [ ] The Mac transcribes it (English) with start times and drafts a checkup: reason for visit, findings, medicines (name, dose, timing, duration, new, continued or stopped), tests before the next visit, next appointment, hospital, department, doctor. The draft holds only words that are in the recording's sentences, and every line plays its own seconds.
 - [ ] The medicines are compared with the prescription of the same day and person, or one I attach. Differences are shown side by side. A prescription that arrives later is compared too.
 - [ ] Only a prescription or a person settles a medicine. One that was only heard, or whose name or dose differs from the paper, is asked before the checkup is saved, so none is saved on the transcript's word alone ([ADR 0011](decisions/0011-transcription-model.md)).

@@ -132,7 +132,9 @@ export function Question({
     kind === 'field'
       ? `Type the ${words(question.field ?? 'value').toLowerCase()}`
       : kind === 'person'
-        ? 'Choose who this belongs to'
+        ? item.recording
+          ? 'Choose whose visit it was'
+          : 'Choose who this belongs to'
         : 'Choose an answer'
   const reasonId = `${groupName}-why`
   // A question whose own answers include discarding needs no second button for it.

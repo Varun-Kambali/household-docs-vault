@@ -3,7 +3,7 @@
     "file": "Needs a look/health_policy-1-locked.pdf",
     "id": 3,
     "name": "health_policy-1-locked.pdf",
-    "paper": null,
+    "paper": null,     "recording": false,
     "question": {
       "answer_kind": "unlock",
       "field": null,
@@ -26,7 +26,7 @@
     "file": "Needs a look/health_policy-1-photo.jpg",
     "id": 4,
     "name": "health_policy-1-photo.jpg",
-    "paper": "Health policy",
+    "paper": "Health policy",     "recording": false,
     "question": {
       "answer_kind": "copy",
       "field": null,
@@ -53,7 +53,7 @@
     "file": "Needs a look/health_policy-1-scan.pdf",
     "id": 5,
     "name": "health_policy-1-scan.pdf",
-    "paper": "Health policy",
+    "paper": "Health policy",     "recording": false,
     "question": {
       "answer_kind": "copy",
       "field": null,

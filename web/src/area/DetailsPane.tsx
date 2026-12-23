@@ -9,9 +9,10 @@ import { go } from '../home/go.ts'
 import { hrefFor } from '../app/route.ts'
 import { fieldLabel } from '../common/fieldLabels.ts'
 import { formatDate } from '../common/format.ts'
-import { CARD_NOTE, isCard } from '../common/labels.ts'
+import { CARD_NOTE, isCard, isRecording } from '../common/labels.ts'
 import { Owners } from '../common/Person.tsx'
 import type { PersonMark } from '../common/personColour.ts'
+import { Recording } from '../common/Recording.tsx'
 import { openRow } from '../search/openAt.ts'
 import { RemindMe } from '../search/RemindMe.tsx'
 import { keyParts } from '../search/rowText.ts'
@@ -30,6 +31,10 @@ export type Remind = {
 function Page({ row, title }: { row: RowOut; title: string }) {
   const [failed, setFailed] = useState(false)
   if (isCard(row.doc_type)) return <p className="hint">{CARD_NOTE}</p>
+  if (isRecording(row.doc_type))
+    return (
+      <Recording src={`/v1/documents/${encodeURIComponent(row.document_id)}/file`} label={title} />
+    )
   if (failed) return <p className="region-empty">The page image is not available.</p>
   return (
     <img

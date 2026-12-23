@@ -154,7 +154,7 @@ describe('sender', () => {
       if (call.method === 'POST' && call.path === '/v1/papers') {
         callNum += 1
         if (callNum === 1) {
-          return { status: 415, body: { detail: 'Arca can add photos and PDFs.' } }
+          return { status: 415, body: { detail: 'Arca can add photos, PDFs and recordings.' } }
         }
         return {
           status: 201,
@@ -170,7 +170,7 @@ describe('sender', () => {
     expect(trayState.current.refused).toEqual([
       {
         name: 'weird.heif',
-        reason: 'Arca can add photos and PDFs.',
+        reason: 'Arca can add photos, PDFs and recordings.',
         paperClientId: 'c-415',
       },
     ])

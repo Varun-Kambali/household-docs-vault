@@ -3,8 +3,10 @@
 import { useSyncExternalStore } from 'react'
 
 import {
+  RECORDING_TOO_LARGE,
   TOO_LARGE,
   addFilesToTray,
+  fileKindOf,
   removeEntryFromTray,
   type RefusedPick,
   type TrayPaper,
@@ -84,7 +86,8 @@ export async function takeShared(): Promise<void> {
   for (const { id, share, name, type, bytes } of rows) {
     taken.add(id)
     if (bytes === null) {
-      refused.push({ name, reason: TOO_LARGE })
+      const recording = fileKindOf({ name, type }) === 'recording'
+      refused.push({ name, reason: recording ? RECORDING_TOO_LARGE : TOO_LARGE })
       continue
     }
     const file = new File([bytes], name, { type })
@@ -110,6 +113,10 @@ export function removeTrayEntry(entryId: string): void {
       (r) => r.paperClientId !== undefined && !next.changedClientIds.has(r.paperClientId),
     ),
   })
+}
+
+export function choosePerson(clientId: string, person: string): void {
+  setTray(state.tray.map((p) => (p.clientId === clientId ? { ...p, person } : p)))
 }
 
 export function setTray(tray: TrayPaper[]): void {

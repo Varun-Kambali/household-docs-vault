@@ -34,7 +34,22 @@ export const MANIFEST: Partial<ManifestOptions> = {
       files: [
         {
           name: SHARE_FIELD,
-          accept: ['image/*', '.jpg', '.jpeg', '.png', '.heic', '.heif', 'application/pdf', '.pdf'],
+          accept: [
+            ...['image/*', '.jpg', '.jpeg', '.png', '.heic', '.heif', 'application/pdf', '.pdf'],
+            // A recorder may call its file a video (add/pick.ts tells them apart).
+            ...[
+              'audio/*',
+              '.m4a',
+              '.3gp',
+              '.3gpp',
+              '.mp3',
+              '.aac',
+              '.wav',
+              '.ogg',
+              '.opus',
+              '.amr',
+            ],
+          ],
         },
       ],
     },

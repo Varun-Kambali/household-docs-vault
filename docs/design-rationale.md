@@ -668,6 +668,15 @@ When the Mac keeps a Google calendar, one line above the devices says so.
 - **A crowded row counts people.** With nine people, nine dots left no room for the title of a paper. A row shows three and "+6", and a screen reader hears every name.
 - **How I checked it:** Galaxy S24 (Chromium) and iPhone 15 (WebKit) sizes in light and dark, on their side, with reduced motion, with text at twice the size, on a connection where every answer takes three seconds, and with the Mac going away in the middle of each change. On the Mac at 1440 px I used only the keyboard: every control is reached, the focus is always visible, and Escape gives it back to the button that opened the sheet. I also took everyone out of a sample household: their 45 papers went to Home and every screen still made sense. The vibe-check scan passes with no blockers and no tells.
 
+### Recordings of a visit (M5)
+
+- **A recording is a row in the tray, not a thumbnail.** It has nothing to show a picture of, and the one thing to decide about it, whose visit it was, belongs on the same row as its name. The row has the name, Remove, and "Whose visit?".
+- **The phone's own person is already chosen.** Most recordings are of the person holding the phone, so sending stays one tap. A phone that has not said whose it is has nothing chosen, and Send says beside it what is missing. A guess here would put one person's visit in another's history.
+- **With no list to choose from, it can still be sent.** When the Mac is away or the household is empty there is nothing to pick, so the row says the Mac will ask. Holding the recording back would risk losing it.
+- **"Ask the doctor before you record." sits above Send,** in ordinary text. It is a reminder, not a gate, so it has no tick box.
+- **The browser's own player.** It already works with a keyboard and a screen reader, and on each phone it looks like the player the person knows. It loads only the length until Play is pressed, and stops when the page is left. A player of my own would be more to get wrong for no gain.
+- **What is not there.** No page number, page size or zoom for a recording, and no choice of kind: a recording stays a recording, so the button says "Change person".
+
 ## Tried and rejected
 
 - **A first draft of the design system:**

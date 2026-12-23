@@ -92,7 +92,7 @@ describe('AddPage', () => {
     expect(photosInput).toHaveAttribute('tabindex', '-1')
 
     const filesInput = container.querySelector(
-      'input[accept="application/pdf,image/*,.heic,.heif"]',
+      'input[accept="application/pdf,image/*,.heic,.heif,audio/*,.m4a,.3gp,.amr"]',
     ) as HTMLInputElement
     expect(filesInput).not.toBeNull()
     expect(filesInput).toHaveAttribute('type', 'file')
@@ -111,7 +111,7 @@ describe('AddPage', () => {
       'input[accept="image/*,.heic,.heif"]',
     ) as HTMLInputElement
     const filesInput = container.querySelector(
-      'input[accept="application/pdf,image/*,.heic,.heif"]',
+      'input[accept="application/pdf,image/*,.heic,.heif,audio/*,.m4a,.3gp,.amr"]',
     ) as HTMLInputElement
 
     expect(takeInput).toHaveAttribute('accept', 'image/*')
@@ -140,7 +140,7 @@ describe('AddPage', () => {
 
     const filesBtn = screen.getByRole('button', { name: 'Choose a file' })
     expect(filesBtn).toHaveAccessibleName('Choose a file')
-    expect(filesBtn).toHaveAccessibleDescription('PDFs and scans from Files or Drive')
+    expect(filesBtn).toHaveAccessibleDescription('PDFs, scans and recordings')
     expect(filesBtn).toHaveClass('add-picker', 'add-way')
     await user.click(filesBtn)
     expect(filesClick).toHaveBeenCalledTimes(1)
@@ -197,7 +197,7 @@ describe('AddPage', () => {
 
     await user.upload(
       container.querySelector(
-        'input[accept="application/pdf,image/*,.heic,.heif"]',
+        'input[accept="application/pdf,image/*,.heic,.heif,audio/*,.m4a,.3gp,.amr"]',
       ) as HTMLInputElement,
       [pdf1, pdf2, img1, img2, img3],
     )
@@ -248,7 +248,7 @@ describe('AddPage', () => {
 
     await user.upload(
       container.querySelector(
-        'input[accept="application/pdf,image/*,.heic,.heif"]',
+        'input[accept="application/pdf,image/*,.heic,.heif,audio/*,.m4a,.3gp,.amr"]',
       ) as HTMLInputElement,
       [
         makeFile('ok.pdf', 'application/pdf'),
@@ -454,7 +454,7 @@ describe('AddPage', () => {
     const user = userEvent.setup({ applyAccept: false })
     const { container } = renderAdd()
     const filesInput = container.querySelector(
-      'input[accept="application/pdf,image/*,.heic,.heif"]',
+      'input[accept="application/pdf,image/*,.heic,.heif,audio/*,.m4a,.3gp,.amr"]',
     ) as HTMLInputElement
 
     // Multi-page refused paper shows "<first> and N more" and is dropped from heldStore.
@@ -753,7 +753,7 @@ describe('AddPage', () => {
     const user = userEvent.setup({ applyAccept: false })
     const { container } = renderAdd({}, 'mac-away')
     const files = container.querySelector(
-      'input[accept="application/pdf,image/*,.heic,.heif"]',
+      'input[accept="application/pdf,image/*,.heic,.heif,audio/*,.m4a,.3gp,.amr"]',
     ) as HTMLInputElement
     await user.upload(files, makeFile('bill.pdf', 'application/pdf'))
     await user.click(screen.getByRole('button', { name: 'Send' }))
@@ -770,7 +770,7 @@ describe('AddPage', () => {
     const user = userEvent.setup({ applyAccept: false })
     const { container } = renderAdd()
     const files = container.querySelector(
-      'input[accept="application/pdf,image/*,.heic,.heif"]',
+      'input[accept="application/pdf,image/*,.heic,.heif,audio/*,.m4a,.3gp,.amr"]',
     ) as HTMLInputElement
     await user.upload(files, makeFile('bill.pdf', 'application/pdf'))
     await vi.waitFor(() => expect(seen).toContain('add-tray'))
@@ -782,10 +782,12 @@ describe('AddPage', () => {
     const user = userEvent.setup({ applyAccept: false })
     const { container } = renderAdd()
     const files = container.querySelector(
-      'input[accept="application/pdf,image/*,.heic,.heif"]',
+      'input[accept="application/pdf,image/*,.heic,.heif,audio/*,.m4a,.3gp,.amr"]',
     ) as HTMLInputElement
     await user.upload(files, makeFile('notes.txt', 'text/plain'))
-    expect(screen.getByRole('alert')).toHaveTextContent('notes.txt: Arca can add photos and PDFs.')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'notes.txt: Arca can add photos, PDFs and recordings.',
+    )
   })
 
   test('a paper shared from another app is waiting in Add, and sending it takes it off the phone', async () => {

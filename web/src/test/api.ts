@@ -250,6 +250,7 @@ export function waitingItem(over: Partial<NeedsALookOut> = {}): NeedsALookOut {
     id: 7,
     name: 'prescription-1.pdf',
     paper: 'Prescription',
+    recording: false,
     file: 'Needs a look/prescription-1.pdf',
     reasons: ['person_unknown'],
     question: {

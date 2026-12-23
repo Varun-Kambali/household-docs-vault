@@ -80,7 +80,7 @@ describe('planPapers', () => {
     const result = planPapers([doc])
     expect(result.papers).toEqual([])
     expect(result.refused).toEqual([
-      { name: 'notes.docx', reason: 'Arca can add photos and PDFs.' },
+      { name: 'notes.docx', reason: 'Arca can add photos, PDFs and recordings.' },
     ])
   })
 
@@ -141,4 +141,46 @@ test('a file with nothing in it is refused by its name, and the others are taken
     { name: 'scan.pdf', reason: 'That file is empty. Open it in its own app, then add it again.' },
   ])
   expect(tray.map((paper) => paper.kind)).toEqual(['photos'])
+})
+
+describe('recordings', () => {
+  test.each([
+    ['Voice 001.m4a', 'audio/mp4'],
+    ['Voice 001.m4a', 'audio/x-m4a'],
+    ['Voice 001.m4a', 'video/mp4'],
+    ['visit.3gp', 'video/3gpp'],
+    ['visit.m4a', 'video/quicktime'],
+    ['visit.m4a', ''],
+    ['visit.opus', 'application/octet-stream'],
+    ['visit.amr', ''],
+  ])('%s of type "%s" is a recording, a paper of its own', (name, type) => {
+    const photo = makeFile('bill.jpg', 'image/jpeg')
+    const result = planPapers([photo, makeFile(name, type), photo])
+    expect(result.refused).toEqual([])
+    expect(result.papers.map((p) => [p.kind, p.pages.length])).toEqual([
+      ['photos', 2],
+      ['recording', 1],
+    ])
+  })
+
+  test.each([
+    ['clip.mp4', 'video/mp4'],
+    ['clip.mov', 'video/quicktime'],
+    ['clip.webm', 'audio/webm'],
+    ['clip.mp4', ''],
+  ])('%s of type "%s" is not taken', (name, type) => {
+    expect(planPapers([makeFile(name, type)]).refused).toEqual([
+      { name, reason: 'Arca can add photos, PDFs and recordings.' },
+    ])
+  })
+
+  test('a recording can be far larger than a paper, up to its own limit', () => {
+    const big = makeFile('visit.m4a', 'audio/mp4', 26 * MB)
+    expect(planPapers([big]).refused).toEqual([])
+    const huge = makeFile('long.m4a', 'audio/mp4')
+    Object.defineProperty(huge, 'size', { value: 200 * MB + 1 })
+    expect(planPapers([huge]).refused).toEqual([
+      { name: 'long.m4a', reason: 'Recordings can be up to 200 MB, about two hours.' },
+    ])
+  })
 })

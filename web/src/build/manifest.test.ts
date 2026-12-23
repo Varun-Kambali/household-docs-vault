@@ -61,6 +61,12 @@ describe('the web app manifest', () => {
     expect(files!.accept).not.toContain('*/*')
   })
 
+  test('a recording can be shared to it too', () => {
+    const [files] = (MANIFEST.share_target as { params: { files: { accept: string[] }[] } }).params
+      .files
+    for (const type of ['audio/*', '.m4a', '.3gp']) expect(files!.accept).toContain(type)
+  })
+
   test('every icon the manifest names is a committed file', () => {
     for (const icon of MANIFEST.icons ?? [])
       expect(() => readFileSync(join(root, 'public', icon.src.replace(/^\//, '')))).not.toThrow()

@@ -10,10 +10,11 @@ import { Region } from '../app/Region.tsx'
 import { hrefFor } from '../app/route.ts'
 import { go } from '../home/go.ts'
 import { fieldLabel } from '../common/fieldLabels.ts'
-import { CARD_NOTE, isCard, isMasked, typeLabel } from '../common/labels.ts'
+import { CARD_NOTE, isCard, isMasked, typeLabel, isRecording } from '../common/labels.ts'
 import { formatField } from '../common/format.ts'
 import { Locked } from '../common/Locked.tsx'
 import { Masked } from '../common/Masked.tsx'
+import { Recording } from '../common/Recording.tsx'
 import { useMedia } from '../common/useMedia.ts'
 import { usePageTitle } from '../common/usePageTitle.ts'
 import { useInView } from '../common/useInView.ts'
@@ -266,6 +267,8 @@ export function PageViewer({
     else zoomRefs.current.set(index, handle)
   }, [])
   const total = loaded.state === 'full' ? Math.max(loaded.doc.page_count, 1) : 1
+  // A recording has no pages: a player stands where they would.
+  const sound = loaded.state === 'full' && isRecording(loaded.doc.doc_type)
   const current = Math.min(Math.max(page, 1), total)
   // The page being read: the one the address names, then whichever is in the middle of the screen
   // as the reader scrolls. The page number, the zoom buttons and the arrow keys go by it.
@@ -402,91 +405,102 @@ export function PageViewer({
                 would be a screen further down, so it goes above them. */}
             {stacked && secretButton && <div className="viewer-first">{secretButton}</div>}
             <div className="viewer-pages">
-              {Array.from({ length: total }, (_, index) => (
-                <Fragment key={`${id}:${index}`}>
-                  <Page
-                    id={id}
-                    index={index}
-                    total={total}
-                    size={size}
-                    current={index + 1 === current}
-                    outlined={index + 1 === current ? outlined : []}
-                    chosen={chosen}
-                    onZoomRef={bindZoom}
-                    onScale={setScale}
-                    onOutline={(idx) =>
-                      navigate(hrefFor({ name: 'doc', id, page: current, lines: String(idx) }), {
-                        replace: true,
-                      })
-                    }
-                  />
-                  {/* The panel is far below the page being read, so each page says its own number.
+              {sound ? (
+                <Recording
+                  src={`/v1/documents/${encodeURIComponent(id)}/file`}
+                  label={typeLabel(loaded.doc.doc_type)}
+                />
+              ) : (
+                Array.from({ length: total }, (_, index) => (
+                  <Fragment key={`${id}:${index}`}>
+                    <Page
+                      id={id}
+                      index={index}
+                      total={total}
+                      size={size}
+                      current={index + 1 === current}
+                      outlined={index + 1 === current ? outlined : []}
+                      chosen={chosen}
+                      onZoomRef={bindZoom}
+                      onScale={setScale}
+                      onOutline={(idx) =>
+                        navigate(hrefFor({ name: 'doc', id, page: current, lines: String(idx) }), {
+                          replace: true,
+                        })
+                      }
+                    />
+                    {/* The panel is far below the page being read, so each page says its own number.
                     The image's own words say it to a screen reader. */}
-                  {stacked && total > 1 && (
-                    <p className="hint viewer-page-number" aria-hidden="true">
-                      Page {index + 1} of {total}
-                    </p>
-                  )}
-                </Fragment>
-              ))}
+                    {stacked && total > 1 && (
+                      <p className="hint viewer-page-number" aria-hidden="true">
+                        Page {index + 1} of {total}
+                      </p>
+                    )}
+                  </Fragment>
+                ))
+              )}
             </div>
             <aside className="inspector" aria-label="About this file">
               <h2 className="inspector-title">{typeLabel(loaded.doc.doc_type)}</h2>
               <p className="inspector-path">{loaded.doc.rel_path}</p>
-              <p className="hint">
-                {stacked
-                  ? `${total} ${total === 1 ? 'page' : 'pages'}`
-                  : `Page ${reading} of ${total}`}
-              </p>
               {isCard(loaded.doc.doc_type) && <p className="hint">{CARD_NOTE}</p>}
-              <div className="size-control" role="radiogroup" aria-label="Page size">
-                {(
-                  [
-                    ['fit', 'Fit width'],
-                    ['actual', '100%'],
-                  ] as const
-                ).map(([value, text]) => (
-                  <label key={value} className="size-option">
-                    <input
-                      type="radio"
-                      name="size"
-                      checked={size === value}
-                      onChange={() => setSize(value)}
-                    />
-                    <span>{text}</span>
-                  </label>
-                ))}
-              </div>
-              {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
-              <div className="zoom-controls" role="group" aria-label="Zoom">
-                <button
-                  type="button"
-                  className="button zoom-button"
-                  aria-label="Zoom out"
-                  disabled={scale <= 1 + SCALE_EPSILON}
-                  onClick={() => zoomRefs.current.get(reading - 1)?.zoomOut()}
-                >
-                  <Icon name="zoomOut" />
-                </button>
-                <button
-                  type="button"
-                  className="button zoom-button"
-                  aria-label="Reset zoom"
-                  disabled={scale <= 1 + SCALE_EPSILON}
-                  onClick={() => zoomRefs.current.get(reading - 1)?.reset()}
-                >
-                  <Icon name="zoomReset" />
-                </button>
-                <button
-                  type="button"
-                  className="button zoom-button"
-                  aria-label="Zoom in"
-                  disabled={scale >= 4 - SCALE_EPSILON}
-                  onClick={() => zoomRefs.current.get(reading - 1)?.zoomIn()}
-                >
-                  <Icon name="zoomIn" />
-                </button>
-              </div>
+              {!sound && (
+                <>
+                  <p className="hint">
+                    {stacked
+                      ? `${total} ${total === 1 ? 'page' : 'pages'}`
+                      : `Page ${reading} of ${total}`}
+                  </p>
+                  <div className="size-control" role="radiogroup" aria-label="Page size">
+                    {(
+                      [
+                        ['fit', 'Fit width'],
+                        ['actual', '100%'],
+                      ] as const
+                    ).map(([value, text]) => (
+                      <label key={value} className="size-option">
+                        <input
+                          type="radio"
+                          name="size"
+                          checked={size === value}
+                          onChange={() => setSize(value)}
+                        />
+                        <span>{text}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+                  <div className="zoom-controls" role="group" aria-label="Zoom">
+                    <button
+                      type="button"
+                      className="button zoom-button"
+                      aria-label="Zoom out"
+                      disabled={scale <= 1 + SCALE_EPSILON}
+                      onClick={() => zoomRefs.current.get(reading - 1)?.zoomOut()}
+                    >
+                      <Icon name="zoomOut" />
+                    </button>
+                    <button
+                      type="button"
+                      className="button zoom-button"
+                      aria-label="Reset zoom"
+                      disabled={scale <= 1 + SCALE_EPSILON}
+                      onClick={() => zoomRefs.current.get(reading - 1)?.reset()}
+                    >
+                      <Icon name="zoomReset" />
+                    </button>
+                    <button
+                      type="button"
+                      className="button zoom-button"
+                      aria-label="Zoom in"
+                      disabled={scale >= 4 - SCALE_EPSILON}
+                      onClick={() => zoomRefs.current.get(reading - 1)?.zoomIn()}
+                    >
+                      <Icon name="zoomIn" />
+                    </button>
+                  </div>
+                </>
+              )}
               <div className="actions">
                 <button
                   type="button"

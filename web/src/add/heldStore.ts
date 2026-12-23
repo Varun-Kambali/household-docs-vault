@@ -15,6 +15,8 @@ export type HeldPaper = {
   v: 1
   clientId: string
   pages: HeldPage[]
+  /** Whose visit a recording was. */
+  person?: string
   addedAt: number
   attempts: number
   lastError: string | null
@@ -24,6 +26,7 @@ export type HoldInput = {
   clientId: string
   pages: readonly Blob[]
   names?: readonly string[]
+  person?: string
   addedAt?: number
 }
 
@@ -131,6 +134,7 @@ export async function holdPaper(input: HoldInput): Promise<'ok' | 'no-space'> {
     v: 1,
     clientId: input.clientId,
     pages,
+    ...(input.person === undefined ? {} : { person: input.person }),
     addedAt,
     attempts: 0,
     lastError: null,

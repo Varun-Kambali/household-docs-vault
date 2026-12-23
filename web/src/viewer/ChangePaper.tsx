@@ -9,7 +9,7 @@ import type { DocumentOut, RetypeOut } from '../api/types.ts'
 import { AREAS } from '../app/areas.ts'
 import { fieldLabel } from '../common/fieldLabels.ts'
 import { formatField } from '../common/format.ts'
-import { isMasked, typeLabel } from '../common/labels.ts'
+import { isMasked, typeLabel, isRecording } from '../common/labels.ts'
 import { Masked } from '../common/Masked.tsx'
 import { HOME_ID } from '../common/personColour.ts'
 import { Sheet } from '../common/Sheet.tsx'
@@ -50,11 +50,15 @@ export function ChangePaper({
         className="button change-trigger"
         onClick={() => setOpen(true)}
       >
-        {retype.waiting ? 'Finish the change' : 'Change kind or person'}
+        {retype.waiting
+          ? 'Finish the change'
+          : isRecording(doc.doc_type)
+            ? 'Change person'
+            : 'Change kind or person'}
       </button>
       <Sheet
         open={open}
-        title="Change this paper"
+        title={isRecording(doc.doc_type) ? 'Change person' : 'Change this paper'}
         onClose={() => setOpen(false)}
         opener={() => trigger.current}
       >
@@ -106,6 +110,7 @@ function ChangeForm({
   const id = useId()
 
   const isCard = doc.doc_type === 'card_front'
+  const sound = isRecording(doc.doc_type)
   const toKind = kind ?? proposal?.doc_type ?? doc.doc_type
   const changing = toKind !== doc.doc_type
   const now = changing && proposal?.doc_type === toKind ? proposal : null
@@ -124,7 +129,9 @@ function ChangeForm({
   const ownerMoved = ready && owner === null && toOwner !== doc.owner
   const why = changing
     ? `Fill in the ${fieldLabel(missing[0] ?? '').toLowerCase()} first.`
-    : 'Choose another kind or another person.'
+    : sound
+      ? 'Choose another person.'
+      : 'Choose another kind or another person.'
 
   // The sheet opened before the names were here, so its focus went to Close. The form's first
   // choice takes it over, unless the person has moved on.
@@ -214,7 +221,7 @@ function ChangeForm({
 
   return (
     <form className="change-paper" ref={form} onSubmit={submit}>
-      {isCard ? (
+      {sound ? null : isCard ? (
         <p className="hint">
           This is a bank card, so its kind stays. Its number is in the secrets file, not in the
           paper.
@@ -245,7 +252,7 @@ function ChangeForm({
         </div>
       )}
       <div className="field-row">
-        <label htmlFor={`${id}-owner`}>Whose is it?</label>
+        <label htmlFor={`${id}-owner`}>{sound ? 'Whose visit?' : 'Whose is it?'}</label>
         <select
           id={`${id}-owner`}
           className="sentence-select"
@@ -261,7 +268,7 @@ function ChangeForm({
               {person.name}
             </option>
           ))}
-          <option value={HOME_ID}>Home (the whole household)</option>
+          {!sound && <option value={HOME_ID}>Home (the whole household)</option>}
         </select>
         {ownerMoved && (
           <p className="hint" id={`${id}-owner-hint`}>

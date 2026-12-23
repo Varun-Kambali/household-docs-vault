@@ -3,7 +3,7 @@
 // Android the next share replaces the open page, and with it everything held only in memory. A
 // database of its own, so the worker and the page never wait for each other over the held papers.
 import { isQuotaError, waitForTx } from './idb.ts'
-import { MAX_UPLOAD_BYTES } from './pick.ts'
+import { maxBytesOf } from './pick.ts'
 
 export type SharedFile = {
   id: number
@@ -52,7 +52,7 @@ export async function keepShared(files: readonly File[]): Promise<'ok' | 'no-spa
       share,
       name: file.name,
       type: file.type,
-      bytes: file.size > MAX_UPLOAD_BYTES ? null : await file.arrayBuffer(),
+      bytes: file.size > maxBytesOf(file) ? null : await file.arrayBuffer(),
     })),
   )
   try {
