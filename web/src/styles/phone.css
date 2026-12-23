@@ -197,7 +197,8 @@
   .bar-count {
     position: absolute;
     inset-block-start: 0;
-    inset-inline-start: calc(50% + var(--space-1));
+    /* Past the right arm of the plus sign, which ends about 7 px from the middle. */
+    inset-inline-start: calc(50% + var(--space-2));
     min-width: var(--space-4);
     height: var(--space-4);
     padding: 0 var(--space-1);

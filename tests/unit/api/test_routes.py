@@ -94,6 +94,25 @@ def test_activity_names_the_document_an_open_action_opens(client, filed_doc, dup
     assert all(e["document_id"] is None for e in entries if "open" not in e["actions"])
 
 
+def test_a_filing_that_was_undone_later_says_so(client, state, filed_doc, duplicate_item):
+    """The row of an older day kept saying Filed after the paper had gone back to the Inbox."""
+
+    def filings():
+        rows = client.get("/v1/activity").json()
+        return [
+            (e["step"], e["undone_later"])
+            for e in rows
+            if e["item_id"] == filed_doc.item_id and e["step"] in ("filed", "undone")
+        ]
+
+    assert filings() == [("filed", False)]
+    assert client.post(f"/v1/documents/{filed_doc.id}/undo").status_code < 300
+    assert filings() == [("undone", False), ("filed", True)]
+    assert client.post(f"/v1/items/{filed_doc.item_id}/retry").status_code < 300
+    state.worker.drain()
+    assert filings() == [("filed", False), ("undone", False), ("filed", True)]
+
+
 def test_activity_offers_unlock_and_retry(client, state, locked_item, filed_doc):
     state.actions.undo_document(filed_doc.id)
     entries = client.get("/v1/activity").json()

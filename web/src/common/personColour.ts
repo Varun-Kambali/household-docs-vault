@@ -36,7 +36,8 @@ export function shortNames(names: string[]): string[] {
 const HOME_MARK: PersonMark = { id: HOME_ID, name: 'Home', short: 'Home', initial: 'H', slot: null }
 
 // The first letter of each name. Where two people share it, two: the first two letters of the first
-// name, or the first letters of the first and last name when the first names start alike too.
+// name, or the first letters of the first and last name when the first names start alike too. Ramesh
+// and Rakesh Rao share even those: they get the first letter that tells them apart, Rm and Rk.
 export function initials(names: string[]): string[] {
   const up = (text: string): string => text.charAt(0).toUpperCase()
   const words = names.map((name) => name.trim().split(/\s+/))
@@ -44,10 +45,26 @@ export function initials(names: string[]): string[] {
   const two = words.map((w) => one[words.indexOf(w)]! + (w[0] ?? '').charAt(1).toLowerCase())
   const alone = (list: string[], i: number): boolean =>
     list.filter((text) => text === list[i]).length === 1
-  return words.map((w, i) => {
+  const ends = words.map((w, i) => (w.length === 1 ? two[i]! : one[i]! + up(w[w.length - 1]!)))
+  const settled = words.map((_, i) => {
     if (alone(one, i)) return one[i]!
-    if (alone(two, i) || w.length === 1) return two[i]!
-    return one[i]! + up(w[w.length - 1]!)
+    if (alone(two, i)) return two[i]!
+    const rivals = ends.filter((end, j) => end === ends[i] && !alone(one, j) && !alone(two, j))
+    return words[i]!.length > 1 && rivals.length === 1 ? ends[i]! : null
+  })
+  const taken = new Set(settled)
+  return words.map((w, i) => {
+    if (settled[i] !== null) return settled[i]!
+    const alike = words.filter((_, j) => j !== i && settled[j] === null && two[j] === two[i])
+    for (const [at, letter] of [...(w[0] ?? '').toLowerCase()].entries()) {
+      const face = one[i]! + letter
+      const own = alike.every((other) => [...(other[0] ?? '').toLowerCase()][at] !== letter)
+      const theirs = taken.has(face) || (face !== two[i] && two.includes(face)) // Kiran's "Ki"
+      if (at < 2 || !own || theirs || !/\p{L}/u.test(letter)) continue
+      taken.add(face)
+      return face
+    }
+    return ends[i]!
   })
 }
 

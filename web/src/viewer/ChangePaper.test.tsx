@@ -142,6 +142,7 @@ describe('another kind', () => {
     await user.click(button('Read it again'))
     expect(sent(RETYPE)[0]?.body).toEqual({ doc_type: 'lab_report' })
     expect(await screen.findByText('Reading it again as Lab report.')).toBeInTheDocument()
+    expect(screen.getByText(/^This can take a minute\. You can close this/)).toBeInTheDocument()
     expect(sent(MOVE)).toEqual([])
 
     at.now = proposal()

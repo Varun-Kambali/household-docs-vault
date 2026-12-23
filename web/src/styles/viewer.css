@@ -318,6 +318,35 @@
   font-weight: var(--weight-strong);
 }
 
+/* As in a dialog's long form (app.css): "Move it", and why it cannot be pressed yet, are in view
+   while the details are read. The row takes in the sheet's own end, so nothing shows under it. A
+   phone in landscape has no room to spare. */
+@media (height > 32rem) {
+  .viewer .change-end {
+    position: sticky;
+    /* Browsers pin the row above the sheet's padding; this takes it down to the edge. */
+    inset-block-end: calc(-1 * (var(--space-4) + var(--safe-bottom)));
+    margin-block: var(--space-3) calc(-1 * (var(--space-4) + var(--safe-bottom)));
+    padding-block: var(--space-3) calc(var(--space-4) + var(--safe-bottom));
+    background: var(--color-raised);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .viewer .change-end > * {
+    margin-block: 0;
+  }
+
+  .viewer .change-why {
+    margin-block-start: var(--space-2);
+  }
+
+  /* A box that takes the focus stops above the row, not under it. */
+  .viewer .change-paper input,
+  .viewer .change-paper select {
+    scroll-margin-block-end: calc(var(--space-8) * 3);
+  }
+}
+
 /* The card details sheet: password step matching sign-in, and revealed values in mono tabular figures. */
 
 .viewer .card-secret-form {

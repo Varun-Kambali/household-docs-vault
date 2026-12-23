@@ -324,49 +324,51 @@ function ChangeForm({
           {problem.words}
         </p>
       )}
-      <div className="actions">
-        {(!changing || ready) && (
-          <button
-            type="submit"
-            className="button button-primary"
-            disabled={!canMove}
-            aria-disabled={busy !== null || undefined}
-            aria-describedby={canMove ? undefined : `${id}-why`}
-          >
-            {busy === 'moving' ? 'Moving it' : 'Move it'}
-          </button>
-        )}
-        {changing && !ready && now?.state !== 'reading' && (
-          <button
-            type="submit"
-            className="button button-primary"
-            disabled={locked && password === '' && busy === null}
-            aria-disabled={busy !== null || undefined}
-          >
-            Read it again
-          </button>
-        )}
-        {proposal !== null && (
-          <button
-            type="button"
-            className="button"
-            aria-disabled={busy !== null || undefined}
-            onClick={() =>
-              void run('dropping', async () => {
-                await retype.drop()
-                onClose()
-              })
-            }
-          >
-            Keep it as it is
-          </button>
+      <div className="change-end">
+        <div className="actions">
+          {(!changing || ready) && (
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={!canMove}
+              aria-disabled={busy !== null || undefined}
+              aria-describedby={canMove ? undefined : `${id}-why`}
+            >
+              {busy === 'moving' ? 'Moving it' : 'Move it'}
+            </button>
+          )}
+          {changing && !ready && now?.state !== 'reading' && (
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={locked && password === '' && busy === null}
+              aria-disabled={busy !== null || undefined}
+            >
+              Read it again
+            </button>
+          )}
+          {proposal !== null && (
+            <button
+              type="button"
+              className="button"
+              aria-disabled={busy !== null || undefined}
+              onClick={() =>
+                void run('dropping', async () => {
+                  await retype.drop()
+                  onClose()
+                })
+              }
+            >
+              Keep it as it is
+            </button>
+          )}
+        </div>
+        {(!changing || ready) && !canMove && (
+          <p className="hint change-why" id={`${id}-why`}>
+            {why}
+          </p>
         )}
       </div>
-      {(!changing || ready) && !canMove && (
-        <p className="hint change-why" id={`${id}-why`}>
-          {why}
-        </p>
-      )}
     </form>
   )
 }
@@ -400,7 +402,7 @@ function Progress({ now, changing }: { now: RetypeOut | null; changing: boolean 
       )}
       {now.problem !== null && <span>{now.problem}</span>}
       <span className="hint">
-        You can close this and come back. Nothing moves until you say so.
+        This can take a minute. You can close this and come back. Nothing moves until you say so.
       </span>
     </>
   )

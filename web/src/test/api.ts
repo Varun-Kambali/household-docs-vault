@@ -299,6 +299,7 @@ export function activityEntry(over: Partial<ActivityOut> = {}): ActivityOut {
     detail: 'Filed as Prescription',
     actions: ['open', 'undo'],
     document_id: 'doc-a',
+    undone_later: false,
     ...over,
   }
 }

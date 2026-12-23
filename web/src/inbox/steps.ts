@@ -50,7 +50,15 @@ const STEP_STATUS: Record<string, StepStatus> = {
   retried: { label: 'Tried again', tone: 'missing', icon: 'refresh-ccw' },
 }
 
-export function stepStatus(step: string): StepStatus {
+// A filing that was taken back on a later day: its row is history, not where the paper is now.
+const TAKEN_BACK: StepStatus = {
+  label: 'Filed, then undone',
+  tone: 'missing',
+  icon: 'refresh-ccw',
+}
+
+export function stepStatus(step: string, undoneLater = false): StepStatus {
+  if (step === 'filed' && undoneLater) return TAKEN_BACK
   return STEP_STATUS[step] ?? { label: stepLabel(step), tone: 'missing', icon: 'circle-dashed' }
 }
 
