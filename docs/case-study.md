@@ -157,7 +157,7 @@ Everyday views (M4a), what I built and why:
 
 **Limits that remain.**
 - Pins are stored per browser, so each phone and the Mac keep their own.
-- A seventh person reuses the first person's colour, until household editing lets me choose one (M4c).
+- A seventh person reuses the first person's colour. Choosing one is not built.
 
 ### The glass and motion refresh
 
@@ -199,6 +199,37 @@ Then the code itself was reviewed. Of 35 findings, 30 led to a fix and 5 did not
 - The Google calendar gets new or changed reminders only while the Mac is on, and ticking one off there does nothing in the app.
 - Push on a real iPhone is not checked yet.
 
+### Household and corrections (M4c)
+
+**Why.** The app files papers by itself, so it is sometimes wrong. Until now I could only fix what it asked me about. A paper filed as the wrong kind stayed wrong, a photo sent by mistake could only be thrown away in Drive, and Undo threw away the notes and reminders I had typed. The people of the household were a file I edited by hand.
+
+**What.**
+- **Every question can end in Discard.** It says first whether the file is the only copy.
+- **A filed paper can change its kind or its person.** For a new kind the Mac reads it again and shows what it found, and nothing moves until I agree. Notes and reminders stay with it ([ADR 0037](decisions/0037-correcting-a-filed-paper.md)).
+- **People are managed in the app.** A new name moves all of that person's papers to a new folder, one at a time ([ADR 0038](decisions/0038-people-in-the-app.md)).
+- **A kind filter on area pages, and "last" in search.** "Last electricity bill" answers with the newest one, and a list puts the newest first.
+- **Share to Arca on Android.** A photo or a PDF from WhatsApp or Photos lands in Add, also with the Mac asleep ([ADR 0039](decisions/0039-share-to-arca.md)).
+
+**The hard part was stopping anywhere.** A rename can touch hundreds of files in a folder that Drive is syncing, on a laptop that can close at any moment. So every move saves its whole result before it touches the file, each paper has its own row in a list of moves, and a start finishes whatever is left. The tests stop the app after each step and check that every paper ends in one place with one record.
+
+**What went wrong first, and what I changed.**
+- Two people added at the same moment, from two phones, got the same id. A change to the household is now one step from reading the list to saving it.
+- A person could never be removed once one of their papers had been edited in Drive, because that file is never moved. The paper now changes hands and its file stays where it is.
+- A rename that gave up on a paper could not be tried again. Saving the name again does it now, and so does every start.
+- Giving all of someone's papers away while a rename was still moving them left one paper behind, without a word. A finished move now settles only what it was asked to do.
+- The kind filter did nothing on the real server, though its tests passed. The list API reads a kind beside an area as "either", the page meant "both", and my stand-in for the server agreed with the page.
+- Two bills shared to Arca one after the other became two pages of one paper. Each share is its own paper now.
+- The last broadband bill could be an electricity bill that prints "pay by internet banking". A bill now counts as the kind it names first.
+- "Last passport" answered that no one called last is in the household. Both testers found it, one of whom knew nothing about the app. My own tests had not asked for every kind, and now they do ([findings](testing/m4c-findings.md)).
+- Two phones opening papers at the same moment stopped the app. The library that draws PDF pages must never be used by two threads at once, and nothing in the app made them take turns ([ADR 0040](decisions/0040-one-pdf-page-at-a-time.md)).
+
+**Limits that remain.**
+- A bank card cannot change its kind. It has to go through Undo.
+- Someone removed from `household.json` by hand while they have papers leaves papers that can only be moved one by one.
+- Search by meaning keeps an old name for papers that only mention a renamed person, until they are indexed again.
+- "Last blood test" cannot tell a blood report from another lab report.
+- iPhone cannot share to a web app. On Android, photos taken in Add but not sent yet are lost when another app shares to Arca.
+
 Documents are read in English only. Files in Drive are not encrypted, so someone who gets into my Google account can read them; only the secrets file is protected. The local models have to fit a 16 GB Mac, which caps how large a model the reader can use. Filing a photo takes a median of 51.1 s on my Mac and up to 112 s, because the vision model is slow on a full page. That is fine in the background but means a batch of papers takes minutes. Visits and medicine names (M5) are still measured on five synthetic recordings that are cleaner than a real clinic. A larger model or more real layouts would help, and the model can be swapped without touching the rest.
 
 ## What I learned
@@ -208,4 +239,5 @@ Documents are read in English only. Files in Drive are not encrypted, so someone
 - **An eval has to read what the person sees.** The first search eval scored a find about an unknown person as declined while the screen showed other members' files. Each eval now reads what the route returns, not an internal flag.
 - **On a 16 GB Mac, memory sets the size of a fine-tune.** At full page size the LoRA run went past the RAM (a 17.6 GiB peak) and slowed to 129 s a step before it stopped. At about 768 image tokens it finished, still slowing as memory filled. Running the whole path at 20 steps first (train, merge, convert, load in Ollama, read a held-out page) showed this before any real training depended on it.
 - **Two phone engines are two products.** WebKit in a private context will not store a Blob in IndexedDB, so a paper held on an iPhone is kept as plain bytes. Only the WebKit runs of the phone tests showed it, so every phone check here runs on Chromium and WebKit.
+- **A stand-in that agrees with the page proves nothing.** The kind filter passed its unit tests and its browser test, because both ran against copies of the server that I had written with the same wrong idea. The rule now has a test on the real route, and the copies follow it.
 - **A review that imagines a year of use finds what unit tests miss.** In the first reminders each document stood alone, and the end-of-milestone review showed last year's policy Expired for ever and ten paid bills as ten Expired rows. A newer paper of the same kind now retires the older one.

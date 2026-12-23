@@ -1,0 +1,100 @@
+# M4c findings: exploratory testers
+
+Household and corrections, used the way a family would on a fresh copy of the synthetic sample vault. It was served as a phone behind `tailscale serve` would see it (Galaxy S24 on Chromium, iPhone 15 on WebKit), with a short pass on the Mac at 1440 px:
+
+| Who | Knows |
+|---|---|
+| Tester 1 (`ctx`) | the requirements, the scenario list and the design system |
+| Tester 2, blind (`blind`) | only why the app was built: a family's papers are scattered; one app to find, ask and add them, from the Mac and two phones |
+| Judge 1 (`agy-ctx`) | the requirements and the design rationale |
+| Judge 2, blind (`agy-blind`) | the same as tester 2 |
+
+All four are automated. The testers drove the app themselves; the judges watched recordings of both testers and of the walk made after the fixes.
+
+Kinds: broke, confusing, felt wrong. A fix names its commit and, in brackets, its test. Reports and recordings stay in the local SDD folder.
+
+## Tester 1, with context (15 findings)
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| ctx-1 | broke | "last utility bill" and "last electricity bill" give no answer | Fixed (7deaf23, 54751d7): a kind is read by every name the app prints for it, and words that only name the kind are not looked for on the paper (`test_every_kind_is_read_by_the_names_the_app_gives_it`, `test_the_words_of_the_kind_itself_are_not_looked_for_on_the_paper`). Kept: "last electricity bill" answers "Not sure which is the newest" when a bill's date cannot be found on its page. It now says so in those words (f23e111), and puts the likeliest bill first |
+| ctx-2 | broke | "last passport" says no one called last is in the household | Fixed (7deaf23): the word for the newest, and the name of a kind, are never a person (`test_the_last_the_model_took_for_a_name_is_no_person`) |
+| ctx-3 | confusing | A paper waiting on the phone cannot be taken back | Fixed (f23e111): every waiting paper has Discard, and one that had already gone to the Mac is said to be not discarded (`PaperList.test.tsx`) |
+| ctx-4 | confusing | Discarded on both phones: the second phone's refusal sits on the next paper | Fixed (f23e111): it is said above the next question, with the name of the paper it is about (`NeedsALook.test.tsx`) |
+| ctx-5 | confusing | Arca stopped: "Something went wrong", and it stays | Fixed (f23e111): "Arca is not running on the Mac. Nothing was changed." (`client.test.ts`) |
+| ctx-6 | felt wrong | At 200% text the names run out of the card | Fixed (b67a6d2): a long name takes a second line inside the card. Measured on both phones |
+| ctx-7 | felt wrong | Nine people's dots leave no room for a title | Fixed (f23e111): three dots and a count, with every name read out (`Person.test.tsx`) |
+| ctx-8 | confusing | After Undo the only button says Retry | Fixed (b67a6d2): "File it again" (`Activity.test.tsx`) |
+| ctx-9 | confusing | A rename drops "Mrs Kavita Rao" from the other names | Fixed (b67a6d2): every name that was typed is kept (`test_every_other_name_that_was_typed_is_kept`). Kept: the old name is added with a tap, because a corrected spelling should not stay |
+| ctx-10 | felt wrong | Removing someone with papers asks for the password twice | Kept: they are two changes, the papers move in between, and the second cannot be taken back |
+| ctx-11 | felt wrong | Two wordings when something is discarded | Kept: both are true. A paper in Drive stays in its trash for 30 days; one sent from the app has no copy there |
+| ctx-12 | felt wrong | An empty label after a change of kind | Fixed (f23e111): an empty list is left out like an empty word (`PageViewer.test.tsx`) |
+| ctx-13 | felt wrong | "renewals" lists the right papers and says the word was not read | Fixed (7deaf23) (`test_a_noun_for_a_kind_of_date_is_no_date_left_unread`). "upcoming renewals" still says it of "upcoming" |
+| ctx-14 | felt wrong | "Waiting since" starts again when a person is added | Fixed (6db49f1): it is the time the question was first asked (`test_a_question_keeps_the_time_it_was_asked_when_the_family_changes`) |
+| ctx-15 | felt wrong | "A/B: .." is accepted as a name | Kept: the name is shown as typed, and its folder leaves out what a folder cannot have |
+
+## Tester 2, blind (12 findings)
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| blind-1 | broke | "last payslip" says no one called last is in the household | Same as ctx-2 |
+| blind-2 | broke | Answer on Home opens the first question, not the one tapped | Fixed (b67a6d2): it opens its own (`HomePage.test.tsx`) |
+| blind-3 | broke | A rename drops one of the other names | Same as ctx-9 |
+| blind-4 | confusing | A new kind also changes whose paper it is | Fixed (b67a6d2): a line under "Whose is it?" says whose it was and where it goes now (`ChangePaper.test.tsx`). Kept: a purchase belongs to Home |
+| blind-5 | confusing | The menu and Household count differently | Fixed (b67a6d2): Household says why (`HouseholdPage.test.tsx`). Kept: the menu counts every paper that names someone, Household only the ones in their folder, which are the ones a rename or a removal moves |
+| blind-6 | confusing | Undo on a card seems to do nothing | Fixed (b67a6d2): the answer comes in the row that was tapped and says where to unlock (`Activity.test.tsx`, `test_cards.py`) |
+| blind-7 | confusing | After Undo it is unclear what happened | Fixed (b67a6d2): the row says it is undone and where the paper is now, and the new row has "File it again" (`Activity.test.tsx`) |
+| blind-8 | felt wrong | An odometer reading is shown in rupees | Fixed (b67a6d2): a count is a kind of its own, on the page, in answers and in What we have. The number of visits on a maintenance contract had the same fault (`test_a_count_is_never_written_as_money`, `format.test.ts`) |
+| blind-9 | felt wrong | "Rao family" goes when one person is renamed | Kept: the family is named only when everyone has the surname; naming it by the most common one would be a guess |
+| blind-10 | felt wrong | Nothing says the papers have moved before a removal | Fixed (b67a6d2): "3 papers moved to Home. No paper is Suresh Rao's now." (`HouseholdPage.test.tsx`) |
+| blind-11 | felt wrong | The picture sits below the question | Kept: recorded in the [design rationale](../design-rationale.md). The question comes first on a phone, because the picture alone fills the screen |
+| blind-12 | felt wrong | About 50 kinds in one list, with no groups | Kept: the list is grouped by area. The phone draws its own list, which a recording cannot show |
+
+## Judge 1, with context (12 findings)
+
+Five of the recordings: four from the walk after the fixes and one from a tester before them.
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| agy-ctx-1 | broke | Kiran's papers move while Suresh is being removed | No fault: both phones were walked at the same time on one copy, and the other phone was removing Kiran. The screen kept up with it |
+| agy-ctx-2 | broke | The count of waiting papers touches the plus sign on Add | Fixed (6aad196): it starts past the arm of the plus (`held.spec.ts`) |
+| agy-ctx-3 | confusing | Long still stretches with no line about the Mac being away | No fault: Arca was made to look stopped in two recordings only, for one tap, and the row said "Arca is not running on the Mac. Nothing was changed." The brief wrongly said every recording had such a stretch |
+| agy-ctx-4 | confusing | An undone paper's old row still wears the green Filed | Fixed (c35c5f2): the row says "Filed, then undone", in grey, also on a later visit (`Activity.test.tsx`, `test_a_filing_that_was_undone_later_says_so`). Kept: no link to the paper's new row, which is at the top of the same page |
+| agy-ctx-5 | confusing | Discarding a duplicate asks for no second yes | Kept: the first copy stays filed, so nothing is lost. The second yes is for the only copy |
+| agy-ctx-6 | confusing | On Add the buttons go grey with no reason, and the text under Recent is cut by the bar | Kept: that is the tenth of a second while a paper is sent, and the page scrolls clear of the bar |
+| agy-ctx-7 | confusing | सीता and सीतू both show सी | Fixed in part (c35c5f2): names that start alike show the first letter that tells them apart, so Ramesh and Rakesh are Rm and Rk (`personColour.test.ts`). Kept for these two: they differ only in a vowel sign, which cannot stand alone in a circle |
+| agy-ctx-8 | felt wrong | About 36 seconds of reading with nothing moving | Same as agy-blind-4 |
+| agy-ctx-9 | felt wrong | "Move it" is below the screen, and Home has two wordings | Fixed (4a3ac2d, c35c5f2): the buttons stay in view, and both sheets say "Home (the whole household)" |
+| agy-ctx-10 | felt wrong | Filter chips are cut at the edge of their row | Same as agy-blind-8 |
+| agy-ctx-11 | felt wrong | "Too many tries" does not say how long | Same as agy-blind-12 |
+| agy-ctx-12 | felt wrong | At 200% text a file name breaks inside a word | Same as agy-blind-7 |
+
+## Judge 2, blind (12 findings)
+
+Eight recordings: four from the walk after the fixes, four from the testers before them.
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| agy-blind-1 | broke | On the iPhone the bottom bar cuts the Inbox buttons in half | Kept: the page scrolls and its end clears the bar. A row cut by the bar is how a longer page looks before a scroll |
+| agy-blind-2 | confusing | After a reading, "Move it" is below the screen with no sign of it | Fixed (4a3ac2d): the buttons stay at the bottom of the sheet, with the reason when they cannot be pressed (`change-paper.spec.ts`) |
+| agy-blind-3 | confusing | An undone paper's old row still says Filed | Fixed (c35c5f2): see agy-ctx-4 |
+| agy-blind-4 | felt wrong | About 37 seconds of reading with no sign of how long | Fixed (4a3ac2d): "This can take a minute." (`ChangePaper.test.tsx`). Kept: no spinner, since the sheet can be closed meanwhile |
+| agy-blind-5 | broke | A rename drops one of the other names | Same as ctx-9; the recording is from before the fix |
+| agy-blind-6 | confusing | The line about the Mac pushes the title and the theme button down | Kept: it explains everything under it, so it comes first |
+| agy-blind-7 | felt wrong | At 200% text a file name breaks inside a word and the choices need a scroll | Kept: nothing is cut or runs off, and a file name has no spaces to break at |
+| agy-blind-8 | confusing | Filter chips are cut at the edge of their row | Kept: a chip cut in half shows that the row goes on, and the label stays (see M4b, ctx-12) |
+| agy-blind-9 | confusing | The menu and Household count differently | Same as blind-5; the recordings are from before the fix |
+| agy-blind-10 | confusing | सीता and सीतू both show सी | Same as agy-ctx-7. The colour differs, and the name is beside the circle or read out |
+| agy-blind-11 | confusing | Four empty circles beside "Whose is it?" on Home | Kept: they are the people it could belong to, not buttons. The names show when the ticket opens |
+| agy-blind-12 | felt wrong | The password is asked for twice, and "Too many tries" gives no time | Same as ctx-10. Kept: the button waits out the seconds the Mac asks for and then works again |
+
+## Found while checking the fixes
+
+| Id | Kind | Finding | Outcome |
+|---|---|---|---|
+| walk-1 | broke | Two phones opened papers at the same moment and Arca stopped | Fixed (176f423): PDFium, which draws the pages, must never be entered by two threads, not even for two files. The app now lets in one at a time, for one page at most (`test_only_one_thread_is_ever_inside_pdfium`). Eight threads drawing the sample vault's PDFs stopped 10 of 10 runs before, and none of 10 after |
+| walk-2 | broke | "last lab report" answers with the name of the lab | Fixed (54751d7): a detail named only inside the kind is not asked for (`test_a_field_named_only_inside_the_kind_is_not_asked_for`) |
+
+## The search set, replayed
+
+The fixes to search change code, not the model, so the recorded readings of the search set were replayed on the code before (c5bb09b) and after (54751d7). Every score is the same on validation. On test one more question is answered: "appraisal letter employer" was read as somebody's name. The published scores stay the ones from the single test run in `evals/results/`.

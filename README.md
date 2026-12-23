@@ -37,7 +37,7 @@ Every feature is in [docs/requirements.md](docs/requirements.md). The design is 
 
 ## Results
 
-Intake and reading (M2) and search (M3), each scored on the test split of a synthetic set. Reminders, the What we have pages (M4a) and the phone app (M4b) have no scores of their own; medical notes are a later milestone.
+Intake and reading (M2) and search (M3), each scored on the test split of a synthetic set. Reminders, the What we have pages (M4a), the phone app (M4b) and corrections (M4c) have no scores of their own; medical notes are a later milestone.
 
 ### Intake and reading (M2)
 
@@ -116,6 +116,14 @@ An answer is built by code from the document's stored fields and is shown only w
 
 **Coming up** lists what is due, grouped as Overdue, This week and then one heading per month, out to a window of 60 days that I can change (the line says how many are in the window and how many need me now). A reminder can be marked done, snoozed to a date, or added to Google Calendar through a link that carries a short title and nothing else. The lead times for each kind of date are editable. **Remind me** on a list result sets a reminder for that document's date. The reminders are worked out from the stored fields each time, not stored ([ADR 0023](docs/decisions/0023-reminders-are-worked-out-not-stored.md)).
 
+## Putting a mistake right
+
+- **Not a paper to keep:** every question in the Inbox has Discard, which says first whether the file is the only copy.
+- **The wrong kind or person:** "Change kind or person" on the paper's page. For a new kind the Mac reads it again and shows what it found before anything moves. Notes and reminders stay with the paper ([ADR 0037](docs/decisions/0037-correcting-a-filed-paper.md)).
+- **Filed by mistake:** Undo puts it back, and what I typed on it returns when the same file is filed again.
+- **A person's name:** Household in the menu adds, renames and removes people, with the household password. A new name moves their papers to a new folder one by one, and a Mac that stops halfway goes on at the next start ([ADR 0038](docs/decisions/0038-people-in-the-app.md)).
+- **On Android**, a photo or a PDF in another app can be shared straight to Arca. It waits in Add until I tap Send ([ADR 0039](docs/decisions/0039-share-to-arca.md)).
+
 ## Architecture
 
 See [docs/architecture.md](docs/architecture.md) for the diagram, the data flow for one document and the threat table.
@@ -184,7 +192,7 @@ vault_root = "/Users/you/Library/CloudStorage/GoogleDrive-you@example.com/My Dri
 
 Optional keys: `vision_model`, `fallback_model`, `embed_model`, `query_model`, `port` and `drive_prefix` (the vault's path in Google Drive on the web, shown beside a file). The defaults are the models in `.env.example` and port 8710. `tailscale_cli` is also optional: the app finds the Tailscale command on its own (on the PATH, then `/usr/local/bin`, `/opt/homebrew/bin` and inside `/Applications/Tailscale.app`). Set it to the full path only if your Tailscale command is somewhere else.
 
-`household.json` lists the people the documents belong to, with the other ways their names are printed. Each person needs a unique `id` and a `name`; `aliases` is optional:
+People are added, renamed and removed under **Household** in the app's menu. They are kept in `household.json`, which can also be written by hand before the first start: it lists the people the documents belong to, with the other ways their names are printed. Each person needs a unique `id` and a `name`; `aliases` is optional:
 
 ```json
 {
@@ -305,6 +313,10 @@ docs/                  requirements, architecture, case study, decisions
 - [0034](docs/decisions/0034-calendar-feed.md) Calendar feed: a private link per device, with the alarms in the feed.
 - [0035](docs/decisions/0035-push-reminders.md) Push reminders: one count a day, never a paper's name.
 - [0036](docs/decisions/0036-reminders-in-a-google-calendar.md) Reminders in a separate Google calendar, kept by a small script.
+- [0037](docs/decisions/0037-correcting-a-filed-paper.md) Correcting a filed paper in place: same id, read again before it moves.
+- [0038](docs/decisions/0038-people-in-the-app.md) People in the app: the file first, then papers one by one.
+- [0039](docs/decisions/0039-share-to-arca.md) Share to Arca: the phone takes the files in, and Send stays a tap.
+- [0040](docs/decisions/0040-one-pdf-page-at-a-time.md) One PDF page at a time, so two phones cannot stop the app.
 
 ## Limitations and next steps
 
@@ -317,8 +329,9 @@ docs/                  requirements, architecture, case study, decisions
 - Search (M3) limits: a bare outsider's name with no possessive is not caught; place, area and date range are soft filters, so a shop the vault does not hold can be answered from another shop's invoice; a card number typed into the box is masked only once it is complete; list prompts that are only a place name can be read as a find. Details in the [case study](docs/case-study.md) and [ADR 0020](docs/decisions/0020-answers-from-fields-with-a-located-line.md).
 - Search scores are on synthetic documents and template-made questions.
 - Everyday views (M4a) limits: the What we have PDF uses Helvetica, which holds Latin-1 only, so a name or note in another script prints as "?". Notes and reminders come back after an Undo only when the same file is filed again; a new scan of the same paper is a different file and starts empty. The M4a screens have no scores of their own.
-- Arca (the redesign) limits: pins are stored per browser, so each phone and the Mac keep their own. A seventh person reuses the first person's colour, and choosing a colour waits for household editing in M4c. The screens have no scores of their own; they are checked with an accessibility run on every screen, a keyboard walk and a measured contrast table ([design rationale](docs/design-rationale.md)).
+- Arca (the redesign) limits: pins are stored per browser, so each phone and the Mac keep their own. A seventh person reuses the first person's colour, and choosing a colour is not built. The screens have no scores of their own; they are checked with an accessibility run on every screen, a keyboard walk and a measured contrast table ([design rationale](docs/design-rationale.md)).
 - The phone app (M4b) limits: a card photo needs the Mac awake, and photos picked together become one paper. A cancelled calendar link stops at the phone's next refresh. The Google calendar gets new reminders only while the Mac is on. What four automated testers found, and what was done about each point, is in [m4b-findings.md](docs/testing/m4b-findings.md).
+- Corrections and the household (M4c) limits: a bank card cannot change its kind, only go through Undo. A paper whose file was edited or removed in Drive is never moved, so it stays in its old folder when its person changes. Sharing to Arca works on Android only, for photos and PDFs, when the app was installed from Chrome.
 - Medical notes and the fine-tune are not built yet.
 
 ## What I learned

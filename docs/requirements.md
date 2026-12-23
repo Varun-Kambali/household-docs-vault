@@ -67,6 +67,17 @@ One household. I keep the papers for my family, and family members appear as peo
 - [x] The real install, a log-out and log-in, and `status` saying running. Checked on my Mac on 2026-12-02: after logging back in, the agent had started the app by itself and the app opened.
 - [x] The nightly copy of the app's database goes to `_system/backup/`.
 
+### M4c Household and corrections
+
+- [x] Any question about a paper can be answered with Discard, after a confirm that says whether it is the only copy. An undone paper can be discarded too.
+- [x] Undo keeps the notes, my own reminders and the Done and Snooze marks. They come back when the same file is filed again ([ADR 0037](decisions/0037-correcting-a-filed-paper.md)).
+- [x] A filed paper's kind can be changed: the Mac reads it again as the new kind and shows what it found before anything moves. Its person can be changed without reading it again. The paper keeps its notes and reminders.
+- [x] What I corrected is stored on this Mac only and is not used for training.
+- [x] An area page can be narrowed to one kind of paper.
+- [x] "Last" and "latest" in a search mean the newest paper of that kind, or a list with the newest first.
+- [x] People are added, renamed and removed in the app, with the household password. A new name moves their papers, and a stop halfway goes on by itself ([ADR 0038](decisions/0038-people-in-the-app.md)).
+- [x] On Android, a photo or a PDF can be shared to Arca from another app, also with the Mac asleep ([ADR 0039](decisions/0039-share-to-arca.md)).
+
 ### M5 Medical
 
 - [ ] A recording of a doctor visit dropped in `Inbox` is filed under `<Person>/Medical/Recordings/`.
