@@ -155,6 +155,11 @@
   --status-ink: var(--color-brand);
 }
 
+.devices .device-whose {
+  margin-block-start: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
 .devices .device-meta {
   margin-block-start: var(--space-1);
   color: var(--color-text-muted);

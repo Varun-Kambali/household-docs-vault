@@ -11,7 +11,7 @@ import { hrefFor } from '../app/route.ts'
 import { StatusIcon } from '../common/StatusIcon.tsx'
 import { useToday } from '../common/useToday.ts'
 import { DiscardConfirm } from './DiscardConfirm.tsx'
-import { formatClock, formatTimelineDay, stepLabel, stepStatus } from './steps.ts'
+import { byWords, formatClock, formatTimelineDay, stepLabel, stepStatus } from './steps.ts'
 import { useActivity, type DayEntries } from './useActivity.ts'
 
 const ANSWERS = ['answer', 'unlock', 'keep_both']
@@ -264,7 +264,8 @@ function PaperRow({
   const { actions, item_id: itemId, document_id: documentId } = last
   const open = actions.includes('open') && itemId !== null
   const doc = documentId ?? null
-  const status = stepStatus(last.step, last.undone_later)
+  const status = stepStatus(last.step, last.undone_later, last.outcome)
+  const by = byWords(last)
   const busy = itemId !== null && pending.has(itemId)
   const asks = actions.some((a) => ANSWERS.includes(a))
   const undone = last.step === 'undone'
@@ -289,6 +290,7 @@ function PaperRow({
       </div>
       <div className="activity-detail" ref={detailRef} tabIndex={-1}>
         <span className="activity-sentence">{last.detail || status.label}</span>
+        {by !== null && <span className="activity-by hint">{by}</span>}
         {last.file !== null && <span className="activity-file hint">{last.file}</span>}
         {earlier.length > 0 && (
           <div className="activity-earlier">
@@ -310,6 +312,9 @@ function PaperRow({
                     </time>
                     <span className="activity-step-sentence">
                       {step.detail || stepLabel(step.step)}
+                      {byWords(step) !== null && (
+                        <span className="activity-by hint">{byWords(step)}</span>
+                      )}
                     </span>
                   </li>
                 ))}

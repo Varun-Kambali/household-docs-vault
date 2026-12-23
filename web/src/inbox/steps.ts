@@ -1,4 +1,5 @@
 // The words and status marks for each step the activity log records, and day/clock formats.
+import type { ActivityOut } from '../api/types.ts'
 import { daysBetween } from '../common/days.ts'
 import type { IconName } from '../common/StatusIcon.tsx'
 
@@ -18,6 +19,7 @@ const STEPS: Record<string, string> = {
   gone: 'Gone',
   retried: 'Tried again',
   error: 'Problem',
+  phone: 'Phone',
 }
 
 export function stepLabel(step: string): string {
@@ -48,6 +50,7 @@ const STEP_STATUS: Record<string, StepStatus> = {
   secrets: { label: 'Secrets', tone: 'missing', icon: 'circle-dashed' },
   gone: { label: 'Gone', tone: 'missing', icon: 'circle-dashed' },
   retried: { label: 'Tried again', tone: 'missing', icon: 'refresh-ccw' },
+  phone: { label: 'Phone', tone: 'missing', icon: 'circle-check' },
 }
 
 // A filing that was taken back on a later day: its row is history, not where the paper is now.
@@ -57,9 +60,20 @@ const TAKEN_BACK: StepStatus = {
   icon: 'refresh-ccw',
 }
 
-export function stepStatus(step: string, undoneLater = false): StepStatus {
+// A filed paper that someone removed, which is not the same as a file nobody wanted filed.
+const REMOVED: StepStatus = { label: 'Removed', tone: 'missing', icon: 'circle-x' }
+
+export function stepStatus(step: string, undoneLater = false, outcome = ''): StepStatus {
+  if (step === 'discarded' && outcome === 'removed') return REMOVED
   if (step === 'filed' && undoneLater) return TAKEN_BACK
   return STEP_STATUS[step] ?? { label: stepLabel(step), tone: 'missing', icon: 'circle-dashed' }
+}
+
+// Who did it and from where: "Ravi Kumar Rao, Android phone". Arca's own steps have no name.
+export function byWords(entry: Pick<ActivityOut, 'by_name' | 'by_device'>): string | null {
+  const parts = [entry.by_name, entry.by_device].filter((part) => part != null && part !== '')
+  if (parts.length === 0) return null
+  return entry.by_name == null ? `From ${parts[0]}` : `By ${parts.join(', ')}`
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']

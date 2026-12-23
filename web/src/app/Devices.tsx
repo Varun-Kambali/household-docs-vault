@@ -14,12 +14,14 @@ import type {
 import { Dialog } from '../common/Dialog.tsx'
 import { formatDate } from '../common/format.ts'
 import { isAndroid, isApple } from '../common/platform.ts'
+import { usePeopleList } from '../common/usePeopleList.ts'
 import { formatClock, formatWhen } from '../inbox/steps.ts'
 import { GoogleCalendarLine } from './GoogleCalendarLine.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { useReadAgainWhenBack } from './reach.ts'
 import { Region } from './Region.tsx'
-import { useSession } from './useSession.ts'
+import { saidWhose, useSession } from './useSession.ts'
+import { WhoseSheet } from './WhosePhone.tsx'
 
 const DAY_MS = 86_400_000
 
@@ -85,7 +87,10 @@ type CancelTarget = {
 }
 
 export function Devices() {
-  const { signOut } = useSession()
+  const { signOut, kind } = useSession()
+  const { people } = usePeopleList()
+  // The device whose person is being said. A phone says it for itself, the Mac for any phone.
+  const [saying, setSaying] = useState<DeviceOut | null>(null)
   const [phase, setPhase] = useState<Phase>({ name: 'loading' })
   const [devices, setDevices] = useState<DeviceOut[]>([])
   const [earlier, setEarlier] = useState<EarlierLinkOut[]>([])
@@ -179,6 +184,23 @@ export function Devices() {
       ;(makeCalButtonRef.current ?? devicesHeadingRef.current)?.focus()
     }
   }, [cancellingTarget, cancelFocus])
+
+  const nameOf = (id: string | null | undefined): string | null =>
+    people?.find((p) => p.id === id)?.name ?? null
+  const maySay = (device: DeviceOut): boolean =>
+    device.platform !== 'mac' &&
+    (device.this_device || kind === 'mac') &&
+    people !== null &&
+    people.length > 0
+
+  function said(device: DeviceOut): void {
+    // The answer is the device itself; its lists stay as this screen has them.
+    setDevices((list) =>
+      list.map((d) => (d.id === device.id ? { ...d, person: device.person } : d)),
+    )
+    if (kind !== 'mac' && device.this_device) saidWhose(device)
+    setStatusNote(`${device.name} is now ${nameOf(device.person) ?? 'someone else'}'s phone.`)
+  }
 
   async function endIt(device: DeviceOut): Promise<void> {
     if (signingOutRef.current) return
@@ -361,6 +383,13 @@ export function Devices() {
                           </span>
                         )}
                       </div>
+                      {device.platform !== 'mac' && people !== null && people.length > 0 && (
+                        <div className="device-whose">
+                          {nameOf(device.person) === null
+                            ? 'Has not said whose it is'
+                            : `${nameOf(device.person)}'s phone`}
+                        </div>
+                      )}
                       <div className="device-meta">{lastUsedWords(device.last_used)}</div>
                       {((device.reveals ?? []).length > 0 ||
                         (device.calendar_links ?? []).length > 0) && (
@@ -547,6 +576,19 @@ export function Devices() {
                       )}
                     </div>
                     <div className="device-actions">
+                      {maySay(device) && (
+                        <button
+                          type="button"
+                          className="button"
+                          aria-label={`Change whose it is: ${device.name}`}
+                          onClick={(event) => {
+                            dialogOpener.current = event.currentTarget
+                            setSaying(device)
+                          }}
+                        >
+                          Whose it is
+                        </button>
+                      )}
                       <button
                         id={`rename-${device.id}`}
                         type="button"
@@ -733,6 +775,16 @@ export function Devices() {
           </button>
         </div>
       </Dialog>
+      {saying !== null && people !== null && (
+        <WhoseSheet
+          device={saying}
+          people={people}
+          open
+          onClose={() => setSaying(null)}
+          onSaid={said}
+          opener={() => dialogOpener.current}
+        />
+      )}
     </div>
   )
 }

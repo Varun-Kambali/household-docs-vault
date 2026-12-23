@@ -7,6 +7,7 @@ import { useId, useState } from 'react'
 
 import type { ReminderOut } from '../api/types.ts'
 import { formatDate } from '../common/format.ts'
+import { Locked } from '../common/Locked.tsx'
 import { Sheet } from '../common/Sheet.tsx'
 import { addDays, addMonths } from './dates.ts'
 import type { Kind } from './ReminderRow.tsx'
@@ -64,6 +65,25 @@ function Body({
     else onAct(kind, r, date)
   }
 
+  const calendar = r.calendar_link !== null && (
+    <a
+      className="b s"
+      href={r.calendar_link}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={onClose}
+    >
+      Add to calendar <span className="visually-hidden">(opens in a new tab)</span>
+    </a>
+  )
+  if (r.locked != null)
+    return (
+      <div className="reminder-sheet">
+        <Locked why={r.locked} />
+        {calendar}
+      </div>
+    )
+
   return (
     <div className="reminder-sheet">
       <button
@@ -120,17 +140,7 @@ function Body({
           Snooze to this date
         </button>
       </fieldset>
-      {r.calendar_link !== null && (
-        <a
-          className="b s"
-          href={r.calendar_link}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={onClose}
-        >
-          Add to calendar <span className="visually-hidden">(opens in a new tab)</span>
-        </a>
-      )}
+      {calendar}
     </div>
   )
 }

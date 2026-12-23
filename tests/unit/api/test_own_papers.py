@@ -255,16 +255,31 @@ def test_a_waiting_paper_read_as_someone_elses_is_refused(world):
     assert world.state.store.item(item).state == "held"
 
 
-def test_the_one_who_sent_a_paper_may_answer_it_too(world):
-    item = waiting(world, KAVITA)
+def sent(world: World, item: int, person: str) -> None:
+    """That person's phone sent this paper."""
     with world.state.store.lock:
         world.state.store.conn.execute(
             "insert into uploads (client_id, item_id, device_id, pages, created_at, person)"
             " values ('c1', ?, 'gone', 1, '2026-12-23', ?)",
-            (item, RAVI),
+            (item, person),
         )
+
+
+def test_the_one_who_sent_a_paper_may_answer_it_too(world):
+    item = waiting(world, KAVITA)
+    sent(world, item, RAVI)
     r = world.phone(RAVI).post(f"/v1/items/{item}/retry")
     assert r.status_code == 200, r.text
+
+
+def test_once_filed_the_sender_cannot_undo_a_paper_that_is_not_theirs(world):
+    doc = world.paper_of(KAVITA)
+    item = next(i for i in world.state.store.items(["filed"]) if i.document_id == doc)
+    sent(world, item.id, RAVI)
+    phone = world.phone(RAVI)
+    for path in (f"/v1/documents/{doc}/undo", f"/v1/needs-a-look/{item.id}/undo"):
+        r = phone.post(path)
+        assert (r.status_code, r.json()["detail"]) == (403, KAVITAS)
 
 
 def test_a_paper_that_is_nobodys_yet_can_be_answered_by_anyone_who_said_who_they_are(world):

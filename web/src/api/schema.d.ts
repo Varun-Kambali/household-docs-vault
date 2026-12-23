@@ -190,6 +190,27 @@ export interface paths {
     patch: operations['rename_v1_devices__device_id__patch']
     trace?: never
   }
+  '/v1/devices/{device_id}/person': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Whose
+     * @description Say whose phone it is: a phone for itself, the Mac for any. Activity keeps each change,
+     *     so a paper changed under the wrong name can be traced.
+     */
+    put: operations['whose_v1_devices__device_id__person_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/documents/{doc_id}': {
     parameters: {
       query?: never
@@ -287,6 +308,23 @@ export interface paths {
     get: operations['document_lines_v1_documents__doc_id__pages__page__lines_get']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/documents/{doc_id}/remove': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Remove Document */
+    post: operations['remove_document_v1_documents__doc_id__remove_post']
     delete?: never
     options?: never
     head?: never
@@ -1018,6 +1056,10 @@ export interface components {
     ActivityOut: {
       /** Actions */
       actions: string[]
+      /** By Device */
+      by_device?: string | null
+      /** By Name */
+      by_name?: string | null
       /** Detail */
       detail: string
       /** Document Id */
@@ -1220,6 +1262,8 @@ export interface components {
       last_used: string
       /** Name */
       name: string
+      /** Person */
+      person?: string | null
       /**
        * Platform
        * @enum {string}
@@ -1339,6 +1383,8 @@ export interface components {
       }
       /** Item Id */
       item_id: number
+      /** Locked */
+      locked?: string | null
       /** Owner */
       owner: string
       /** Page Count */
@@ -1511,6 +1557,8 @@ export interface components {
       file: string | null
       /** Id */
       id: number
+      /** Locked */
+      locked?: string | null
       /** Name */
       name: string
       /** Paper */
@@ -1631,6 +1679,11 @@ export interface components {
        * @default
        */
       password: string
+    }
+    /** PersonOfIn */
+    PersonOfIn: {
+      /** Person */
+      person: string
     }
     /** PersonOut */
     PersonOut: {
@@ -1832,6 +1885,8 @@ export interface components {
       id: number
       /** Key */
       key: string
+      /** Locked */
+      locked?: string | null
       /** Part */
       part: string | null
       /** Person Ids */
@@ -1861,6 +1916,8 @@ export interface components {
       fire: string
       /** Key */
       key: string
+      /** Locked */
+      locked?: string | null
       /** Part */
       part: string | null
       /** Person Ids */
@@ -1887,6 +1944,14 @@ export interface components {
       leads: {
         [key: string]: components['schemas']['LeadIn'][]
       }
+    }
+    /** RemoveIn */
+    RemoveIn: {
+      /**
+       * Confirm
+       * @default false
+       */
+      confirm: boolean
     }
     /** RenameIn */
     RenameIn: {
@@ -2534,6 +2599,41 @@ export interface operations {
       }
     }
   }
+  whose_v1_devices__device_id__person_put: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        device_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PersonOfIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DeviceOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   document_v1_documents__doc_id__get: {
     parameters: {
       query?: never
@@ -2750,6 +2850,41 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['PageLinesOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  remove_document_v1_documents__doc_id__remove_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RemoveIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ItemOut']
         }
       }
       /** @description Validation Error */

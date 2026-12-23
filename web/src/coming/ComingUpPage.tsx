@@ -253,11 +253,12 @@ export function ComingUpPage({ onChanged }: { onChanged: () => void }) {
         titles[next]?.focus()
       } else if (event.key.toLowerCase() === 'd') {
         event.preventDefault()
-        void act(r.custom ? 'removed' : 'done', r)
+        if (r.locked != null) openActions(r.key, false)
+        else void act(r.custom ? 'removed' : 'done', r)
       } else if (event.key.toLowerCase() === 's') {
         event.preventDefault()
         // On the Mac the row's Snooze button opens its menu; on a phone S opens the actions sheet.
-        if (phone) openActions(r.key, false)
+        if (phone || r.locked != null) openActions(r.key, false)
         else row.querySelector<HTMLElement>('.snooze > button')?.click()
       }
     }

@@ -127,7 +127,7 @@ export function NeedsALook({
   }
   const others =
     item.question.answer_kind === 'person'
-      ? items.filter((i) => i.id !== item.id && sameQuestion(i, item))
+      ? items.filter((i) => i.id !== item.id && i.locked == null && sameQuestion(i, item))
       : []
   const ticked = others.filter((o) => chosen.has(o.id))
 

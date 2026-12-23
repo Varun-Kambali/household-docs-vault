@@ -112,6 +112,8 @@ class Owners:
         """A file that waits is the person's it was read as, and also the one's who sent it. One
         that nobody is known for yet can be answered by anyone who said whose phone they hold."""
         who, household = ASKING.get(), self._state.store.household()
+        if item.document_id is not None and self._state.store.document(item.document_id):
+            return self.paper(item.document_id)  # filed: from here on it is only its owner's
         refusal = _refusal(who, self._read_as(item, household), household)
         if refusal is None or who is None or who.person is None:
             return refusal
@@ -121,10 +123,6 @@ class Owners:
         return _refusal(ASKING.get(), None, self._state.store.household())
 
     def _read_as(self, item: Item, household: Household) -> str | None:
-        if item.document_id is not None:
-            doc = self._state.store.document(item.document_id)
-            if doc is not None:
-                return doc.owner
         overrides = overrides_of(item)
         if overrides.owner is not None:
             return overrides.owner

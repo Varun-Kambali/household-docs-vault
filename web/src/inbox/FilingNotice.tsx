@@ -16,6 +16,7 @@ const SKEW_MS = 5000
 
 type Note =
   | { kind: 'filing' }
+  // `documentId` is there while this phone may take the filing back.
   | { kind: 'filed'; where: string | null; documentId: string | null }
   | { kind: 'ended'; text: string }
   | { kind: 'again' }
@@ -26,7 +27,11 @@ function noteFor(pending: Pending, entries: ActivityOut[]): Note {
     .sort((a, b) => b.id - a.id)[0]
   if (mine === undefined) return { kind: 'filing' }
   if (mine.step === 'filed')
-    return { kind: 'filed', where: whereFiled(mine.file), documentId: mine.document_id ?? null }
+    return {
+      kind: 'filed',
+      where: whereFiled(mine.file),
+      documentId: mine.actions.includes('undo') ? (mine.document_id ?? null) : null,
+    }
   if (mine.step === 'needs_a_look') return { kind: 'again' }
   if (['discarded', 'gone', 'error', 'kept_both'].includes(mine.step)) {
     return { kind: 'ended', text: `${stepLabel(mine.step)} ${pending.name}` }

@@ -58,6 +58,48 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('whose phone each one is', () => {
+  const HOUSE = [
+    { id: 'p1', name: 'Ravi Kumar Rao', aliases: [], papers: 2, moving: 0 },
+    { id: 'p2', name: 'Kavita Rao', aliases: [], papers: 1, moving: 0 },
+  ]
+  function house(kind: 'mac' | 'tailnet') {
+    const mine = { ...THIS, person: 'p1', this_device: kind !== 'mac' }
+    return stubApi((call: Call) => {
+      if (call.path === '/v1/session')
+        return { body: { kind, device: kind === 'mac' ? null : mine } }
+      if (call.path === '/v1/people') return { body: HOUSE }
+      if (call.method === 'PUT') return { body: { ...OTHER, person: 'p2' } }
+      if (call.path === '/v1/devices') return { body: [mine, OTHER] }
+      if (call.path === '/v1/calendar-links/earlier') return { body: [] }
+      return undefined
+    })
+  }
+  const offers = () =>
+    screen.queryAllByRole('button', { name: /^Change whose it is/ }).map((b) => b.ariaLabel)
+
+  test('a phone shows whose each one is, and changes only its own', async () => {
+    house('tailnet')
+    render(<Devices />)
+    expect(await screen.findByText("Ravi Kumar Rao's phone")).toBeVisible()
+    expect(screen.getByText('Has not said whose it is')).toBeVisible()
+    await waitFor(() => expect(offers()).toEqual(['Change whose it is: Android phone']))
+  })
+
+  test('the Mac changes any', async () => {
+    const { calls } = house('mac')
+    render(<Devices />)
+    await waitFor(() => expect(offers()).toHaveLength(2))
+    await userEvent.click(screen.getByRole('button', { name: 'Change whose it is: iPhone' }))
+    const sheet = within(await screen.findByRole('dialog', { name: 'Whose phone is iPhone?' }))
+    await userEvent.click(sheet.getByRole('button', { name: 'Kavita Rao' }))
+    expect(await screen.findByText("Kavita Rao's phone")).toBeVisible()
+    expect(screen.getByText("iPhone is now Kavita Rao's phone.")).toBeInTheDocument()
+    const put = calls.find((c) => c.method === 'PUT')
+    expect([put?.path, put?.body]).toEqual(['/v1/devices/d-other/person', { person: 'p2' }])
+  })
+})
+
 describe('the signed-in devices list', () => {
   test('lists devices with last use, marks this device, signs another out after a confirm', async () => {
     const user = userEvent.setup()
