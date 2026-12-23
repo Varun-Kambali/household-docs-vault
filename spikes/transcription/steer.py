@@ -27,7 +27,14 @@ from typing import Any
 
 from household_vault.results import run_meta
 from household_vault.safety import assert_safe_path
-from spikes.transcription.names import base_name, invented, judge, short_list
+from spikes.transcription.names import (
+    base_name,
+    correct_text,
+    invented,
+    judge,
+    short_list,
+    spoken_names,
+)
 from spikes.transcription.score import score_visit
 
 RESULTS = Path(__file__).parent / "results"
@@ -138,13 +145,15 @@ def prepare(folder: Path, count: int) -> None:
     columns = ["md5_audio", "audio", "duration", "text", "recording_context", "medical_entities"]
     pool: dict[str, list[tuple[Path, int, dict]]] = {}
     known: Counter[str] = Counter()
+    taken: set[str] = set()  # the set holds some clips twice
     for path in sorted((folder / "en").glob("*.parquet")):
         table = pq.read_table(path, columns=[c for c in columns if c != "audio"]).to_pylist()
         for i, row in enumerate(table):
             spoken = [e[0] for e in json.loads(row["medical_entities"] or "[]") if e[1] == "drugs"]
-            names = list(dict.fromkeys(n for n in map(base_name, spoken) if n))
-            known.update(names)
-            if names and row["duration"] >= 1.5:
+            known.update({n for n in map(base_name, spoken) if n})
+            names = spoken_names(spoken, row["text"])
+            if names and row["duration"] >= 1.5 and row["md5_audio"] not in taken:
+                taken.add(row["md5_audio"])
                 pool.setdefault(row["recording_context"], []).append(
                     (path, i, {**row, "names": names})
                 )
@@ -165,7 +174,7 @@ def prepare(folder: Path, count: int) -> None:
                 "id": row["md5_audio"],
                 "context": row["recording_context"],
                 "seconds": round(row["duration"], 2),
-                "text": row["text"],
+                "text": correct_text(row["text"]),
                 "names": row["names"],
             }
         )

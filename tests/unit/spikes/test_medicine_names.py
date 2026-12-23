@@ -2,7 +2,14 @@
 
 import pytest
 
-from spikes.transcription.names import base_name, invented, judge, short_list
+from spikes.transcription.names import (
+    base_name,
+    correct_text,
+    invented,
+    judge,
+    short_list,
+    spoken_names,
+)
 
 KNOWN = ["Atorvastatin", "Rosuvastatin", "Cefixime", "Cefuroxime", "Telma", "Dolo", "Zyrcold"]
 
@@ -15,6 +22,7 @@ KNOWN = ["Atorvastatin", "Rosuvastatin", "Cefixime", "Cefuroxime", "Telma", "Dol
         ("Gelusil tablet", "gelusil"),
         ("Pantop DSR 40", "pantop dsr"),
         ("500 mg", ""),
+        ("100 mLs", ""),
         ("antibiotic", ""),
         ("Cipla Limited", ""),
         ("Triolmezest 40mg", "triolmezest"),
@@ -24,6 +32,16 @@ KNOWN = ["Atorvastatin", "Rosuvastatin", "Cefixime", "Cefuroxime", "Telma", "Dol
         ("anti-diabetic drugs", ""),
         ("alpha glucosidase inhibitors", ""),
         ("monitor temperature every 6 hours and record it", ""),
+        ("Abbott", ""),
+        ("ankle exercise", ""),
+        ("flu shot", ""),
+        ("one", ""),
+        ("three cycles", ""),
+        ("quinolone antibiotic", ""),
+        ("eye", ""),
+        ("Pataday eye drops", "pataday"),
+        ("Amlodopine 5 mg", "amlodipine"),
+        ("Cetrizine", "cetirizine"),
     ],
 )
 def test_the_name_is_kept_without_its_dose_form_or_company(spoken: str, base: str) -> None:
@@ -76,3 +94,18 @@ def test_a_short_list_holds_the_right_names_and_the_same_fillers_every_time() ->
 
 def test_a_list_can_leave_the_right_names_out() -> None:
     assert "Telma" not in short_list(["telma"], KNOWN, size=6, seed="x", with_right=False)
+
+
+def test_the_labels_misspellings_are_put_right_in_the_text_too() -> None:
+    assert correct_text("Amlodopine, then cetrizine.") == "amlodipine, then cetirizine."
+    assert correct_text("Telma in the morning") == "Telma in the morning"
+
+
+def test_two_spellings_of_one_medicine_count_once() -> None:
+    text = "Amlodopine, amlodipine, 1 tablet daily"
+    assert spoken_names(["Amlodopine", "amlodipine"], text) == ["amlodipine"]
+
+
+def test_a_name_its_own_text_does_not_hold_is_left_out() -> None:
+    text = "T-98 Paediatric Drops with Telma 40"
+    assert spoken_names(["T-98 Paediatric Drops", "Telma 40"], text) == ["telma"]
