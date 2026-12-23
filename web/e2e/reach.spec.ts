@@ -70,3 +70,38 @@ test('the line fits the phone with no sideways scroll', async ({ page, macAway }
   })
   expect(fits).toBe(true)
 })
+
+// A sleeping Mac refuses nothing and answers nothing. The line said so after four seconds, and
+// every list under it went on loading for ever, because only the check had a time limit.
+for (const place of [
+  '/',
+  '/inbox',
+  '/add',
+  '/coming-up',
+  '/people',
+  '/people/p1',
+  '/area/insurance',
+  '/search?q=policy',
+])
+  test(`opened with the Mac asleep, ${place} stops loading, and fills by itself when it is back`, async ({
+    page,
+    macSilent,
+    macBack,
+  }) => {
+    await macSilent(page)
+    await page.goto(place)
+    await expect(line(page)).toContainText('The Mac is asleep or out of reach', { timeout: 10_000 })
+    const main = page.locator('#main')
+    await expect(main.getByText(/^Loading/)).toHaveCount(0, { timeout: 3000 })
+    await expect(main.locator('.skeleton')).toHaveCount(0)
+    // Add can still be used, so its list has words of its own.
+    const missing = main.getByText(
+      place === '/add'
+        ? 'Papers you add show here once the Mac answers.'
+        : 'The Mac did not answer. This cannot be shown until it is back.',
+    )
+    await expect(missing.first()).toBeVisible()
+    await macBack(page)
+    await expect(line(page)).toHaveCount(0, { timeout: 20_000 })
+    await expect(missing).toHaveCount(0)
+  })
