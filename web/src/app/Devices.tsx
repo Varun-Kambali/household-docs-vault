@@ -20,7 +20,7 @@ import { GoogleCalendarLine } from './GoogleCalendarLine.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { useReadAgainWhenBack } from './reach.ts'
 import { Region } from './Region.tsx'
-import { saidWhose, useSession } from './useSession.ts'
+import { refreshSession, saidWhose, useSession } from './useSession.ts'
 import { WhoseSheet } from './WhosePhone.tsx'
 
 const DAY_MS = 86_400_000
@@ -57,14 +57,10 @@ function subscribeWindowMinutes(
   return minutes > 0 ? minutes : null
 }
 
-// The address as a subscribe link, where one opens a calendar app. iPhone Calendar opens webcal:
-// links with the address filled in; ICSx5 on Android reads webcal: as plain http, which the tailnet
-// port does not answer, so it gets webcals:, which it reads as https. Elsewhere there is only Copy.
-function subscribeLink(url: string): { href: string; label: string } | null {
-  if (!url.startsWith('https:')) return null
-  if (isApple()) return { href: url.replace(/^https:/, 'webcal:'), label: 'Add to Calendar' }
-  if (isAndroid()) return { href: url.replace(/^https:/, 'webcals:'), label: 'Add to ICSx⁵' }
-  return null
+// The address as a subscribe link: Apple's Calendar opens webcal: links with the address filled in.
+// Elsewhere there is only Copy.
+function subscribeLink(url: string): string | null {
+  return isApple() && url.startsWith('https:') ? url.replace(/^https:/, 'webcal:') : null
 }
 
 // The longest delay setTimeout keeps; a longer one would fire at once.
@@ -91,7 +87,7 @@ type CancelTarget = {
 }
 
 export function Devices() {
-  const { signOut, kind: sessionKind } = useSession()
+  const { signOut, kind: sessionKind, device: me } = useSession()
   const { people, error: peopleError } = usePeopleList()
   // The rows wait for the names: a line that came later would move the buttons under a finger.
   const named = people !== null || peopleError !== null
@@ -154,6 +150,7 @@ export function Devices() {
         }
         setDevices(list)
         setPhase({ name: 'ready' })
+        void refreshSession() // the Mac may have said whose phone this is since the app opened
       })
       .catch((error: unknown) => {
         if (isAbort(error)) return
@@ -193,6 +190,10 @@ export function Devices() {
 
   const nameOf = (id: string | null | undefined): string | null =>
     people?.find((p) => p.id === id)?.name ?? null
+  // This phone's own answer is the session's: the question after a sign-in opens over this screen,
+  // so what the list was read with can be older.
+  const personOf = (device: DeviceOut): string | null =>
+    (device.this_device && me?.id === device.id ? me.person : device.person) ?? null
   const maySay = (device: DeviceOut): boolean =>
     device.id !== THE_MAC &&
     (device.this_device || sessionKind === 'mac') &&
@@ -399,9 +400,9 @@ export function Devices() {
                       </div>
                       {device.id !== THE_MAC && people !== null && people.length > 0 && (
                         <div className="device-whose">
-                          {nameOf(device.person) === null
+                          {nameOf(personOf(device)) === null
                             ? 'Has not said whose it is'
-                            : `${nameOf(device.person)}'s phone`}
+                            : `${nameOf(personOf(device))}'s phone`}
                         </div>
                       )}
                       <div className="device-meta">{lastUsedWords(device.last_used)}</div>
@@ -485,7 +486,9 @@ export function Devices() {
                           )}
                         </div>
                       )}
-                      {device.this_device && (
+                      {/* Not on Android: no calendar there follows a private link by itself. Its
+                          reminders come through Google Calendar and the daily note. */}
+                      {device.this_device && !isAndroid() && (
                         <div className="device-calendar">
                           {created !== null && created.deviceId === device.id && (
                             <div
@@ -499,8 +502,8 @@ export function Devices() {
                               <div className="device-link-address-row">
                                 <code className="device-link-url">{created.url}</code>
                                 {createdLink !== null && (
-                                  <a className="button" href={createdLink.href}>
-                                    {createdLink.label}
+                                  <a className="button" href={createdLink}>
+                                    Add to Calendar
                                   </a>
                                 )}
                                 <button
@@ -573,19 +576,6 @@ export function Devices() {
                             An alarm test link rings once, soon after you make it, to check that the
                             alarms work.
                           </p>
-                          {isAndroid() && (
-                            <p className="device-link-note">
-                              On Android, a calendar link needs one more app,{' '}
-                              <a
-                                href="https://f-droid.org/packages/at.bitfire.icsdroid/"
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                ICSx⁵
-                              </a>
-                              . It is free on F-Droid.
-                            </p>
-                          )}
                         </div>
                       )}
                     </div>
@@ -597,7 +587,7 @@ export function Devices() {
                           aria-label={`Change whose it is: ${device.name}`}
                           onClick={(event) => {
                             dialogOpener.current = event.currentTarget
-                            setSaying(device)
+                            setSaying({ ...device, person: personOf(device) })
                           }}
                         >
                           Whose it is

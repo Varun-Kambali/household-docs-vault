@@ -7,7 +7,7 @@ import type { DeviceOut } from '../api/types.ts'
 import { stubApi, type Call, type Reply } from '../test/api.ts'
 import { Devices } from './Devices.tsx'
 import { announceMacBack } from './reach.ts'
-import { resetSession } from './useSession.ts'
+import { resetSession, saidWhose } from './useSession.ts'
 
 const NOW = new Date('2026-12-07T12:00:00Z')
 const THIS: DeviceOut = {
@@ -107,6 +107,21 @@ describe('whose phone each one is', () => {
     expect(await screen.findByText("Ravi Kumar Rao's phone")).toBeVisible()
     expect(screen.getByText('Has not said whose it is')).toBeVisible()
     await waitFor(() => expect(offers()).toEqual(['Change whose it is: Android phone']))
+  })
+
+  test('an answer given in the question after a sign-in shows on the row under it', async () => {
+    stubApi((call: Call) => {
+      if (call.path === '/v1/session') return { body: { kind: 'tailnet', device: THIS } }
+      if (call.path === '/v1/people') return { body: HOUSE }
+      if (call.path === '/v1/devices') return { body: [THIS, OTHER] }
+      if (call.path === '/v1/calendar-links/earlier') return { body: [] }
+      return undefined
+    })
+    render(<Devices />)
+    expect(await screen.findAllByText('Has not said whose it is')).toHaveLength(2)
+    act(() => saidWhose({ ...THIS, person: 'p1' }))
+    expect(screen.getByText("Ravi Kumar Rao's phone")).toBeVisible()
+    expect(screen.getAllByText('Has not said whose it is')).toHaveLength(1)
   })
 
   test('the Mac changes any', async () => {
@@ -854,24 +869,7 @@ describe('subscribing from the new address', () => {
     return within(thisRow).findByRole('group', { name: 'New calendar address' })
   }
 
-  test('an Android phone gets an ICSx5 link over https, and the status names the alarm test', async () => {
-    vi.stubGlobal('navigator', {
-      userAgent: 'Mozilla/5.0 (Linux; Android 16; SM-S928B) AppleWebKit/537.36',
-      platform: 'Linux armv81',
-      clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
-    })
-    serveAlarm()
-    const block = await makeAlarm(userEvent.setup())
-    // ICSx5 reads webcal: as plain http, which the tailnet port does not answer.
-    expect(within(block).getByRole('link', { name: 'Add to ICSx⁵' })).toHaveAttribute(
-      'href',
-      'webcals://arca.example.ts.net/cal/synthetic-alarm-2.ics',
-    )
-    expect(screen.getByRole('status')).toHaveTextContent('Alarm test link made.')
-    expect(block).not.toHaveTextContent('Remove Alerts')
-  })
-
-  test('an Android phone is told which app a link needs before it makes one', async () => {
+  test('an Android phone is offered no calendar link, because no calendar there follows one', async () => {
     vi.stubGlobal('navigator', {
       userAgent: 'Mozilla/5.0 (Linux; Android 16; SM-S928B) AppleWebKit/537.36',
       platform: 'Linux armv81',
@@ -880,25 +878,36 @@ describe('subscribing from the new address', () => {
     serveAlarm()
     render(<Devices />)
     const thisRow = (await screen.findByText('Android phone')).closest('li') as HTMLElement
-    expect(within(thisRow).queryByRole('group', { name: 'New calendar address' })).toBeNull()
-    expect(thisRow).toHaveTextContent(
-      'On Android, a calendar link needs one more app, ICSx⁵. It is free on F-Droid.',
-    )
-    expect(within(thisRow).getByRole('link', { name: 'ICSx⁵' })).toHaveAttribute(
-      'href',
-      'https://f-droid.org/packages/at.bitfire.icsdroid/',
-    )
+    expect(within(thisRow).queryByRole('button', { name: /^Make/ })).toBeNull()
+    expect(thisRow).not.toHaveTextContent(/calendar|alarm|ICSx/i)
+    expect(within(thisRow).queryByRole('link')).toBeNull()
+    expect(within(thisRow).getByRole('button', { name: /^Sign out/ })).toBeVisible()
   })
 
-  test('an iPhone is not told about the Android app', async () => {
+  test('an Android phone can still cancel a link it made before', async () => {
     vi.stubGlobal('navigator', {
-      platform: 'iPhone',
+      userAgent: 'Mozilla/5.0 (Linux; Android 16; SM-S928B) AppleWebKit/537.36',
+      platform: 'Linux armv81',
       clipboard: { writeText: vi.fn<(text: string) => Promise<void>>() },
     })
-    serveAlarm()
+    const old = {
+      token_hash: 'old-1',
+      kind: 'feed' as const,
+      created_at: '2026-12-01T09:00:00Z',
+      rings_at: null,
+      expires_at: null,
+    }
+    stubApi((call: Call) => {
+      if (call.path === '/v1/session') return { body: { kind: 'tailnet', device: THIS } }
+      if (call.method === 'DELETE') return { status: 204 }
+      if (call.path === '/v1/devices') return { body: [{ ...THIS, calendar_links: [old] }] }
+      if (call.path === '/v1/calendar-links/earlier') return { body: [] }
+      return undefined
+    })
     render(<Devices />)
-    await screen.findByText('Android phone')
-    expect(screen.queryByText(/ICSx⁵/)).toBeNull()
+    await userEvent.click(await screen.findByRole('button', { name: /^Cancel link: calendar/ }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Cancel link/ })).toBeNull())
+    expect(screen.getByRole('heading', { level: 2, name: 'Signed-in devices' })).toHaveFocus()
   })
 
   test('an iPhone gets a link that opens Calendar with the address filled in', async () => {

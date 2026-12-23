@@ -1196,10 +1196,9 @@ describe('held papers, reach and sign-in', () => {
     await screen.findByRole('heading', { level: 1, name: 'Add' })
 
     const file = new File([new Uint8Array([1, 2, 3])], 'photo.jpg', { type: 'image/jpeg' })
-    await user.upload(
-      container.querySelector('input[accept="image/*,.heic,.heif"]') as HTMLInputElement,
-      [file],
-    )
+    const picker = () => container.querySelector('input[accept="image/*,.heic,.heif"]')
+    await vi.waitFor(() => expect(picker()).not.toBeNull()) // the screen's own code loads after its title
+    await user.upload(picker() as HTMLInputElement, [file])
     await user.click(screen.getByRole('button', { name: 'Send' }))
 
     // Session ended mid-send -> sign-in screen appears, paper stays held in IndexedDB.

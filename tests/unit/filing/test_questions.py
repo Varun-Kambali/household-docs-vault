@@ -104,8 +104,7 @@ def test_copy_questions():
         (Reason.locked, "This PDF is locked. Unlock it with its password to read it.", "unlock"),
         (
             Reason.recording,
-            "Visit recordings are filed by the medical step, which comes later. "
-            "Leave it here for now.",
+            "I cannot read recordings yet. Leave it here for now.",
             "retry",
         ),
         (

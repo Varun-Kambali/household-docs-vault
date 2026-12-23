@@ -222,7 +222,7 @@ tailscale serve status                         # the address to open on the phon
 
 Open the address on the phone, add it to the Home Screen, open it from there and sign in. A phone stays signed in for 30 days. Photos and files sent from Add go to the Mac; while the Mac is asleep they wait on the phone and send themselves when it is back.
 
-For reminders, open Menu, then Signed-in devices, and make a calendar link. On an iPhone, turn **Remove Alerts** off under Subscription Details while subscribing, or nothing rings. Android has no calendar that follows a private link by itself, so it needs one more app, [ICSx⁵](https://f-droid.org/packages/at.bitfire.icsdroid/) (free on F-Droid), or the Google calendar below.
+For reminders on an iPhone, open Menu, then Signed-in devices, and make a calendar link. Turn **Remove Alerts** off under Subscription Details while subscribing, or nothing rings. Android has no calendar that follows a private link by itself, so an Android phone is not offered one: it uses the Google calendar below.
 
 ### Reminders on an Android phone
 

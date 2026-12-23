@@ -63,6 +63,38 @@ test('a phone that has not said is asked once, and one tap answers it', async ({
   await expect(question(page)).toBeHidden()
 })
 
+test('an answer given over Signed-in devices shows there at once', async ({
+  page,
+  isMobile,
+}, info) => {
+  const at = await phone(page, null)
+  await page.route('**/v1/devices', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'd-test',
+          name: 'Android phone',
+          platform: 'android',
+          last_used: '2026-12-23T09:00:00Z',
+          this_device: true,
+          person: at.person,
+        },
+      ],
+    }),
+  )
+  await page.route('**/v1/calendar-links/earlier', (route) => route.fulfill({ json: [] }))
+  await page.goto('/devices')
+  await expect(page.getByText('Has not said whose it is')).toBeAttached()
+  await question(page).getByRole('button', { name: NAMES['p1'] }).tap()
+  await expect(page.getByText("Ravi Kumar Rao's phone", { exact: true })).toBeVisible()
+  await expect(page.getByText('Has not said whose it is')).toHaveCount(0)
+  // Only an iPhone's own calendar follows a private link, so an Android phone is offered none.
+  const links = info.project.name === 'iphone-15' ? 1 : 0
+  await expect(button(page, 'Make a calendar link')).toHaveCount(links)
+  await expect(page.getByText(/ICSx/)).toHaveCount(0)
+  expect(isMobile).toBe(true)
+})
+
 test('Not now lets a paper be read, and the paper asks when it is to be changed', async ({
   page,
 }) => {

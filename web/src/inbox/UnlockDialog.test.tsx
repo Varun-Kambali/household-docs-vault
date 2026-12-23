@@ -155,9 +155,7 @@ describe('UnlockDialog', () => {
   test('the dialog says in a sentence what the password is for and that it is not kept', () => {
     open()
     expect(
-      screen.getByText(
-        /^Type the password for .+\. The app on this Mac reads it once and does not keep it\.$/,
-      ),
+      screen.getByText(/^Type the password for .+\. The Mac reads it once and does not keep it\.$/),
     ).toBeInTheDocument()
   })
 })
