@@ -609,6 +609,67 @@ describe('the page viewer', () => {
     expect(reset).toBeDisabled()
   })
 
+  test('the page number and the zoom buttons follow the page on the screen', async () => {
+    open('/doc/doc-a')
+    api()
+    render(<App />)
+    await flush()
+    const group = screen.getByRole('group', { name: 'Zoom' })
+    const zoomIn = within(group).getByRole('button', { name: 'Zoom in' })
+    const zoomOut = within(group).getByRole('button', { name: 'Zoom out' })
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+    fireEvent.click(zoomIn)
+    expect(zoomOut).toBeEnabled()
+    scrollTo(2)
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+    expect(window.location.search).toBe('') // scrolling is reading, not a move to another address
+    expect(zoomOut).toBeDisabled() // page 2 is not zoomed yet
+    fireEvent.click(zoomIn)
+    expect(zoomOut).toBeEnabled()
+    fireEvent.click(zoomIn)
+    scrollTo(1)
+    fireEvent.click(zoomOut) // page 1 was one step in, page 2 is two
+    expect(zoomOut).toBeDisabled()
+    scrollTo(2)
+    fireEvent.click(zoomOut)
+    expect(zoomOut).toBeEnabled()
+  })
+
+  test('the arrow keys go on from the page on the screen', async () => {
+    open('/doc/doc-a')
+    api({ doc: { body: document({ page_count: 4 }) } })
+    render(<App />)
+    await flush()
+    scrollTo(3)
+    fireEvent.keyDown(pageBody(), { key: 'ArrowRight' })
+    expect(window.location.search).toBe('?page=4')
+    expect(screen.getByText('Page 4 of 4')).toBeInTheDocument()
+    scrollTo(3)
+    const seen = vi.fn<() => void>()
+    screen.getByTestId('page-4').scrollIntoView = seen
+    fireEvent.keyDown(pageBody(), { key: 'ArrowRight' }) // the address says page 4 already
+    expect(seen).toHaveBeenCalled()
+    expect(screen.getByText('Page 4 of 4')).toBeInTheDocument()
+  })
+
+  test('with the panel under the pages, each page carries its own number and the panel the total', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 60rem)',
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    open('/doc/doc-a')
+    api()
+    render(<App />)
+    await flush()
+    const captions = [...window.document.querySelectorAll('.viewer-page-number')]
+    expect(captions.map((c) => c.textContent)).toEqual(['Page 1 of 2', 'Page 2 of 2'])
+    expect(
+      within(screen.getByRole('complementary', { name: 'About this file' })).getByText('2 pages'),
+    ).toBeInTheDocument()
+  })
+
   test('changing page or page size resets the zoom', async () => {
     open('/doc/doc-a?page=1')
     api()

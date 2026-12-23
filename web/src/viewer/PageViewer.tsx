@@ -1,7 +1,7 @@
 // The viewer: the pages of one document as images, stacked and centred, with the cited lines
 // outlined, and the stored fields beside them. Pages load as they come into view. The address is
 // the state: /doc/:id?page=2&lines=3,4 (the page from 1, the lines as the API counts them).
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import type { DocumentOut } from '../api/types.ts'
 import { Icon } from '../app/icons.tsx'
@@ -61,7 +61,7 @@ function Page({
   chosen,
   onOutline,
   onZoomRef,
-  onScaleChange,
+  onScale,
 }: {
   id: string
   index: number
@@ -72,7 +72,7 @@ function Page({
   chosen: number
   onOutline: (idx: number) => void
   onZoomRef: (index: number, handle: ZoomHandle | null) => void
-  onScaleChange?: (scale: number) => void
+  onScale: (index: number, scale: number) => void
 }) {
   const { ref, seen } = useInView<HTMLDivElement>()
   const [failed, setFailed] = useState(false)
@@ -107,13 +107,14 @@ function Page({
       ref={ref}
       className="page-frame viewer-page"
       data-testid={`page-${index + 1}`}
+      data-page={index + 1}
       data-size={size}
       data-current={current}
     >
       {!load ? null : failed ? (
         <p className="region-empty">This page cannot be shown.</p>
       ) : (
-        <ZoomLayer ref={setZoomRef} min={1} max={4} onScaleChange={onScaleChange}>
+        <ZoomLayer ref={setZoomRef} min={1} max={4} onScaleChange={(to) => onScale(index, to)}>
           <img
             src={`/v1/documents/${encodeURIComponent(id)}/pages/${index}.png?width=${size === 'fit' ? 1200 : 1600}`}
             alt={`Page ${index + 1} of ${total}`}
@@ -248,7 +249,11 @@ export function PageViewer({
   const [removed, setRemoved] = useState<{ id: string; words: string } | null>(null)
   const { state: revealed, reveal } = useReveal()
   const [size, setSize] = useState<Size>('fit')
-  const [scale, setScale] = useState(1)
+  const [scales, setScales] = useState<Record<number, number>>({})
+  const setScale = useCallback(
+    (index: number, to: number) => setScales((have) => ({ ...have, [index]: to })),
+    [],
+  )
   const [chosen, setChosen] = useState(0)
   const [revealDocId, setRevealDocId] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -262,6 +267,30 @@ export function PageViewer({
   }, [])
   const total = loaded.state === 'full' ? Math.max(loaded.doc.page_count, 1) : 1
   const current = Math.min(Math.max(page, 1), total)
+  // The page being read: the one the address names, then whichever is in the middle of the screen
+  // as the reader scrolls. The page number, the zoom buttons and the arrow keys go by it.
+  const at = `${id}#${current}`
+  const [was, setWas] = useState(at)
+  const [seen, setSeen] = useState(current)
+  if (was !== at) {
+    setWas(at)
+    setSeen(current)
+  }
+  const reading = Math.min(seen, total)
+  const scale = scales[reading - 1] ?? 1
+  useEffect(() => {
+    if (total < 2 || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const now = entries.find((entry) => entry.isIntersecting)?.target
+        if (now instanceof HTMLElement) setSeen(Number(now.dataset.page))
+      },
+      { rootMargin: '-50% 0px -50% 0px' }, // a line across the middle of the screen
+    )
+    for (const frame of root.current?.querySelectorAll('.viewer-page') ?? [])
+      observer.observe(frame)
+    return () => observer.disconnect()
+  }, [id, total])
   // `lines=` counts from 0 as the API does, while `page=` counts from 1.
   const outlined = parseLines(lines)
 
@@ -271,7 +300,7 @@ export function PageViewer({
     if (prevZoomKey.current === zoomKey) return
     prevZoomKey.current = zoomKey
     for (const handle of zoomRefs.current.values()) handle.snap()
-    setScale(1)
+    setScales({})
   }, [zoomKey])
 
   // On opening, and on a move to another page, the page (or the first cited line) comes into view.
@@ -291,7 +320,13 @@ export function PageViewer({
   useEffect(() => {
     function turn(next: number): void {
       const target = Math.min(Math.max(next, 1), total)
-      if (target === current) return
+      if (target === reading) return
+      if (target === current) {
+        // Scrolled away from the page the address names: the address stays, the page comes back.
+        setSeen(target)
+        bringIntoView(root.current?.querySelector(`[data-testid="page-${target}"]`))
+        return
+      }
       navigate(hrefFor({ name: 'doc', id, page: target, lines: null }), { replace: true })
     }
     function onKey(event: KeyboardEvent): void {
@@ -304,8 +339,8 @@ export function PageViewer({
       ) {
         return
       }
-      if (event.key === 'ArrowRight' || event.key === 'j') turn(current + 1)
-      else if (event.key === 'ArrowLeft' || event.key === 'k') turn(current - 1)
+      if (event.key === 'ArrowRight' || event.key === 'j') turn(reading + 1)
+      else if (event.key === 'ArrowLeft' || event.key === 'k') turn(reading - 1)
       else if (event.key === 'Escape') {
         if (window.history.length > 1) window.history.back()
         else navigate(hrefFor({ name: 'search', q: '' }))
@@ -313,7 +348,7 @@ export function PageViewer({
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [current, total, id])
+  }, [current, reading, total, id])
 
   const gone = removed?.id === id
   const title = gone
@@ -366,30 +401,40 @@ export function PageViewer({
             {stacked && secretButton && <div className="viewer-first">{secretButton}</div>}
             <div className="viewer-pages">
               {Array.from({ length: total }, (_, index) => (
-                <Page
-                  key={`${id}:${index}`}
-                  id={id}
-                  index={index}
-                  total={total}
-                  size={size}
-                  current={index + 1 === current}
-                  outlined={index + 1 === current ? outlined : []}
-                  chosen={chosen}
-                  onZoomRef={bindZoom}
-                  onScaleChange={index + 1 === current ? setScale : undefined}
-                  onOutline={(idx) =>
-                    navigate(hrefFor({ name: 'doc', id, page: current, lines: String(idx) }), {
-                      replace: true,
-                    })
-                  }
-                />
+                <Fragment key={`${id}:${index}`}>
+                  <Page
+                    id={id}
+                    index={index}
+                    total={total}
+                    size={size}
+                    current={index + 1 === current}
+                    outlined={index + 1 === current ? outlined : []}
+                    chosen={chosen}
+                    onZoomRef={bindZoom}
+                    onScale={setScale}
+                    onOutline={(idx) =>
+                      navigate(hrefFor({ name: 'doc', id, page: current, lines: String(idx) }), {
+                        replace: true,
+                      })
+                    }
+                  />
+                  {/* The panel is far below the page being read, so each page says its own number.
+                    The image's own words say it to a screen reader. */}
+                  {stacked && total > 1 && (
+                    <p className="hint viewer-page-number" aria-hidden="true">
+                      Page {index + 1} of {total}
+                    </p>
+                  )}
+                </Fragment>
               ))}
             </div>
             <aside className="inspector" aria-label="About this file">
               <h2 className="inspector-title">{typeLabel(loaded.doc.doc_type)}</h2>
               <p className="inspector-path">{loaded.doc.rel_path}</p>
               <p className="hint">
-                Page {current} of {total}
+                {stacked
+                  ? `${total} ${total === 1 ? 'page' : 'pages'}`
+                  : `Page ${reading} of ${total}`}
               </p>
               {isCard(loaded.doc.doc_type) && <p className="hint">{CARD_NOTE}</p>}
               <div className="size-control" role="radiogroup" aria-label="Page size">
@@ -417,7 +462,7 @@ export function PageViewer({
                   className="button zoom-button"
                   aria-label="Zoom out"
                   disabled={scale <= 1 + SCALE_EPSILON}
-                  onClick={() => zoomRefs.current.get(current - 1)?.zoomOut()}
+                  onClick={() => zoomRefs.current.get(reading - 1)?.zoomOut()}
                 >
                   <Icon name="zoomOut" />
                 </button>
@@ -426,7 +471,7 @@ export function PageViewer({
                   className="button zoom-button"
                   aria-label="Reset zoom"
                   disabled={scale <= 1 + SCALE_EPSILON}
-                  onClick={() => zoomRefs.current.get(current - 1)?.reset()}
+                  onClick={() => zoomRefs.current.get(reading - 1)?.reset()}
                 >
                   <Icon name="zoomReset" />
                 </button>
@@ -435,7 +480,7 @@ export function PageViewer({
                   className="button zoom-button"
                   aria-label="Zoom in"
                   disabled={scale >= 4 - SCALE_EPSILON}
-                  onClick={() => zoomRefs.current.get(current - 1)?.zoomIn()}
+                  onClick={() => zoomRefs.current.get(reading - 1)?.zoomIn()}
                 >
                   <Icon name="zoomIn" />
                 </button>
@@ -493,8 +538,8 @@ export function PageViewer({
                 doc={loaded.doc}
                 chosen={field}
                 onChoose={(name, at) => {
-                  zoomRefs.current.get(current - 1)?.snap()
-                  setScale(1)
+                  for (const handle of zoomRefs.current.values()) handle.snap()
+                  setScales({})
                   setChosen((count) => count + 1)
                   navigate(
                     hrefFor({

@@ -1018,6 +1018,14 @@ class Store:
         return None if r is None else _document(r)
 
     @_locked
+    def pages_of(self, doc_id: str) -> int:
+        """How many pages the file had when it was read, a page without words included."""
+        row = self.conn.execute(
+            "select max(page) + 1 from pages where document_id = ?", (doc_id,)
+        ).fetchone()
+        return int(row[0] or 0)
+
+    @_locked
     def lines_of(self, doc_id: str, page: int | None = None) -> list[StoredLine]:
         """The stored, masked lines of a document in page and line order."""
         sql = "select page, idx, text, box from lines where document_id = ?"

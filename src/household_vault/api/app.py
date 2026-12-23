@@ -747,6 +747,9 @@ def create_app(
         # A card document, or a file that was ever a card photo, never gets a line to point at.
         card = doc.doc_type is DocType.card_front or is_card_photo(state.store, doc.sha256)
         located = {} if card else field_lines_of(doc, stored)
+        # A card keeps to its pages with words: another one is its back, with the security code.
+        worded = max([ln.page for ln in stored], default=0) + 1
+        pages = worded if card else max(worded, state.store.pages_of(doc.id))
         change = state.store.retype(doc.id)
         return DocumentOut(
             id=doc.id,
@@ -764,7 +767,7 @@ def create_app(
             drive_path=drive_path(settings.drive_prefix, doc.rel_path),
             people=[p for p, _ in state.store.people_of(doc.id)],
             field_kinds=field_kinds_of(doc),
-            page_count=max([ln.page for ln in stored], default=0) + 1,
+            page_count=pages,
             field_lines={n: FieldLine(page=p, lines=ls) for n, (p, ls) in located.items()},
             has_secret=bool(doc.secret_ref),
             changing_to=change.doc_type.value if change else None,

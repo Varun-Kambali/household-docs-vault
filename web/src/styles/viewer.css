@@ -24,6 +24,12 @@
   aspect-ratio: 1 / 1.414;
 }
 
+/* On a phone each page carries its number, close under it: the gap below belongs to the next page. */
+
+.viewer .viewer-page-number {
+  margin-block: calc(-1 * var(--space-2)) 0;
+}
+
 .viewer .viewer-page[data-size='actual'] {
   /* Until its image loads the frame still has a width, so its height (from the ratio) is real
      and the pages not yet near the screen stay unloaded. */
