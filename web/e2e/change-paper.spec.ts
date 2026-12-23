@@ -146,9 +146,11 @@ test('with a long list of details the buttons stay in view, and cover no box', a
   await expect(sheet.getByText('As printed').first()).toBeVisible()
   const body = sheet.locator('.sheet-body')
   expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100)
+  // Not 1: WebKit can count 1/64 px less than the whole of a line that is fully on screen.
+  const whole = { ratio: 0.99 }
   for (const name of ['Move it', 'Keep it as it is'])
-    await expect(sheet.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
-  await expect(sheet.getByText('Fill in the end date first.')).toBeInViewport({ ratio: 1 })
+    await expect(sheet.getByRole('button', { name })).toBeInViewport(whole)
+  await expect(sheet.getByText('Fill in the end date first.')).toBeInViewport(whole)
   // The row reaches the sheet's own end, at the top of the list and at its end: no line shows under it.
   for (const top of [0, 10_000]) {
     await body.evaluate((el, to) => el.scrollTo(0, to), top)
