@@ -56,3 +56,7 @@ Kinds: broke, confusing, felt wrong. A fix names its commit and, in brackets, it
 |---|---|---|---|
 | walk-1 | broke | Two phones opened papers at the same moment and Arca stopped | Fixed (176f423): PDFium, which draws the pages, must never be entered by two threads, not even for two files. The app now lets in one at a time, for one page at most (`test_only_one_thread_is_ever_inside_pdfium`). Eight threads drawing the sample vault's PDFs stopped 10 of 10 runs before, and none of 10 after |
 | walk-2 | broke | "last lab report" answers with the name of the lab | Fixed (54751d7): a detail named only inside the kind is not asked for (`test_a_field_named_only_inside_the_kind_is_not_asked_for`) |
+
+## The search set, replayed
+
+The fixes to search change code, not the model, so the recorded readings of the search set were replayed on the code before (c5bb09b) and after (54751d7). Every score is the same on validation. On test one more question is answered: "appraisal letter employer" was read as somebody's name. The published scores stay the ones from the single test run in `evals/results/`.
