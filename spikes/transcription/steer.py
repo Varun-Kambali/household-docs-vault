@@ -41,7 +41,37 @@ RESULTS = Path(__file__).parent / "results"
 VISITS = Path("evals/datasets/visits-v0")
 ARMS = {"none": 0, "short": 12, "absent": 12, "long": 200}
 SEED = 20261223
-PIECE_SECONDS = 60.0  # Granite asks for pieces of two minutes at most
+PIECE_SECONDS = 60.0  # Granite asks for two minutes at most, and longer pieces take more memory
+
+
+# The exact version of each model, so the test can be run again on the same weights.
+REVISIONS = {
+    "mlx-community/parakeet-tdt-0.6b-v2": "8ae155301e23d820d82aa60d24817c900e69e487",
+    "mlx-community/parakeet-tdt-0.6b-v3": "ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15",
+    "mlx-community/whisper-large-v3-turbo": "a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb",
+    "ibm-granite/granite-speech-5.0-2b": "cf467f6cc2698739019113bc71739c4663b81d80",
+    "mlx-community/Qwen3-ASR-1.7B-8bit": "a8379a2e2f9e313c9292cdf1af4055ab56d50d55",
+}
+
+
+# Granite is published at full precision (4.6 GB). This is an 8-bit copy (2.9 GB) made on this Mac
+# with mlx_audio.convert, group size 64: on a few clips it wrote the same names in half the time.
+MADE_HERE = {"ibm-granite/granite-speech-5.0-2b": "granite-speech-5.0-2b-8bit"}
+models_folder = Path()
+
+
+def weights(repo: str) -> str:
+    """Where the model is on this Mac. Never downloads: a missing model is an error."""
+    from huggingface_hub import snapshot_download
+
+    if repo in MADE_HERE:
+        return str((models_folder / MADE_HERE[repo]).resolve(strict=True))
+    needed = ["*.json", "*.safetensors", "*.jinja", "*.txt", "*.model"]
+    return str(
+        snapshot_download(
+            repo, revision=REVISIONS[repo], allow_patterns=needed, local_files_only=True
+        )
+    )
 
 
 class Parakeet:
@@ -53,7 +83,7 @@ class Parakeet:
     def load(self) -> None:
         from parakeet_mlx import from_pretrained
 
-        self.model: Any = from_pretrained(self.repo)
+        self.model: Any = from_pretrained(weights(self.repo))
 
     def write(self, audio: Path, names: list[str]) -> str:
         return str(self.model.transcribe(audio, chunk_duration=120.0, overlap_duration=15.0).text)
@@ -70,8 +100,9 @@ class Whisper:
 
         import mlx.core as mx
 
+        self.path = weights(self.repo)
         importlib.import_module("mlx_whisper.transcribe").ModelHolder.get_model(
-            self.repo, mx.float16
+            self.path, mx.float16
         )
 
     def write(self, audio: Path, names: list[str]) -> str:
@@ -79,7 +110,7 @@ class Whisper:
 
         prompt = f"A visit to the doctor. Medicines: {', '.join(names)}." if names else None
         out = mlx_whisper.transcribe(
-            str(audio), path_or_hf_repo=self.repo, language="en", initial_prompt=prompt
+            str(audio), path_or_hf_repo=self.path, language="en", initial_prompt=prompt
         )
         return str(out["text"])
 
@@ -93,7 +124,7 @@ class MlxAudio:
     def load(self) -> None:
         from mlx_audio.stt import load
 
-        self.model: Any = load(self.repo)
+        self.model: Any = load(weights(self.repo))
 
     def write(self, audio: Path, names: list[str]) -> str:
         import soundfile
@@ -111,7 +142,7 @@ CANDIDATES: dict[str, Any] = {
     "parakeet-tdt-0.6b-v2": lambda: Parakeet("mlx-community/parakeet-tdt-0.6b-v2"),
     "parakeet-tdt-0.6b-v3": lambda: Parakeet("mlx-community/parakeet-tdt-0.6b-v3"),
     "whisper-large-v3-turbo": lambda: Whisper("mlx-community/whisper-large-v3-turbo"),
-    "granite-speech-5.0-2b": lambda: MlxAudio(
+    "granite-speech-5.0-2b-8bit": lambda: MlxAudio(
         "ibm-granite/granite-speech-5.0-2b", pieces=True, options={"punctuate": True}
     ),
     "qwen3-asr-1.7b-8bit": lambda: MlxAudio(
@@ -223,11 +254,14 @@ def tally(rows: list[dict]) -> dict[str, Any]:
 
 
 def worker(name: str, folder: Path, limit: int | None) -> dict[str, Any]:
+    global models_folder
+    models_folder = folder.parent / "models"
     from importlib.metadata import version
 
     import mlx.core as mx
     import psutil
 
+    mx.set_cache_limit(512 * 1024 * 1024)  # give freed memory back: the app's models need it
     model = CANDIDATES[name]()
     everything, known = items(folder)
     if limit:
@@ -268,7 +302,8 @@ def worker(name: str, folder: Path, limit: int | None) -> dict[str, Any]:
         }
         print(name, arm, json.dumps(arms[arm]["summary"]), flush=True)
     return {
-        "model": model.repo,
+        "model": f"{model.repo}@{REVISIONS[model.repo][:12]}",
+        "made_here": MADE_HERE.get(model.repo),
         "package": f"{model.package} {version(model.package)}",
         "load_seconds": round(load_seconds, 1),
         "peak_mlx_mb": round(mx.get_peak_memory() / 1024 / 1024),
