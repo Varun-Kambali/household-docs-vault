@@ -16,6 +16,7 @@ from household_vault.api.models import (
     SummaryRowOut,
     SummarySettingsIO,
 )
+from household_vault.api.who_may import NotYours, Owners
 from household_vault.app_state import AppState
 from household_vault.doctypes import AREA, DocType
 from household_vault.periods import local_today
@@ -65,7 +66,7 @@ def _row(r: Row) -> SummaryRowOut:
     )
 
 
-def summary_out(s: Summary, pdf_path: str, pdf_exists: bool) -> SummaryOut:
+def summary_out(s: Summary, pdf_path: str, pdf_exists: bool, locked: str | None) -> SummaryOut:
     return SummaryOut(
         person_id=s.person_id,
         name=s.name,
@@ -75,11 +76,13 @@ def summary_out(s: Summary, pdf_path: str, pdf_exists: bool) -> SummaryOut:
         generated=s.generated,
         pdf_path=pdf_path,
         pdf_exists=pdf_exists,
+        locked=locked,
     )
 
 
 def add_summary_routes(app: FastAPI, state: AppState) -> None:
     store = state.store
+    owners = Owners(state)
 
     def today() -> date:
         return local_today(state.worker.clock)
@@ -94,7 +97,7 @@ def add_summary_routes(app: FastAPI, state: AppState) -> None:
             exists = state.vault.exists(rel)
         except VaultPathError:
             exists = False
-        return summary_out(summary, rel, exists)
+        return summary_out(summary, rel, exists, owners.checklist(person_id))
 
     @app.post("/v1/people/{person_id}/what-we-have/reveal", response_model=None)
     def reveal_what_we_have(person_id: str, request: Request) -> Response:
@@ -139,6 +142,12 @@ def add_summary_routes(app: FastAPI, state: AppState) -> None:
                 if kind not in kinds:
                     kinds.append(kind)
             parsed[person] = kinds
+        now = load_checklist(store)
+        for person in sorted(now.keys() | parsed.keys()):
+            if set(now.get(person, [])) != set(parsed.get(person, [])):
+                why = owners.checklist(person)
+                if why is not None:
+                    raise NotYours(why)
         save_checklist(store, parsed)
         return ChecklistOut(checklist={p: [t.value for t in ts] for p, ts in parsed.items()})
 

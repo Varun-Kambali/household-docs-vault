@@ -51,10 +51,11 @@ def lead_text(lead: LeadIn) -> str:
     return f"{lead.days}d" if lead.days is not None else f"{lead.months}m"
 
 
-def settings_out(settings: ReminderSettings) -> ReminderSettingsOut:
+def settings_out(settings: ReminderSettings, locked: str | None) -> ReminderSettingsOut:
     return ReminderSettingsOut(
         leads={r.name: [lead_out(x) for x in settings.leads_for(r.name)] for r in RULES},
         horizon_days=settings.horizon_days,
+        locked=locked,
     )
 
 
@@ -179,7 +180,7 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
 
     @app.get("/v1/settings/reminders", response_model_exclude_none=True)
     def get_settings() -> ReminderSettingsOut:
-        return settings_out(load_settings(store))
+        return settings_out(load_settings(store), owners.said())
 
     @app.put("/v1/settings/reminders", response_model_exclude_none=True)
     def put_settings(body: ReminderSettingsIn) -> ReminderSettingsOut:
@@ -191,4 +192,4 @@ def add_reminder_routes(app: FastAPI, state: AppState) -> None:
         stored = {name: [lead_text(x) for x in leads] for name, leads in body.leads.items()}
         store.set_setting(LEADS_KEY, json.dumps(stored))
         store.set_setting(HORIZON_KEY, str(body.horizon_days))
-        return settings_out(load_settings(store))
+        return settings_out(load_settings(store), owners.said())

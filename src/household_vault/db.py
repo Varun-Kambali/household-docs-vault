@@ -289,7 +289,10 @@ create table moves (
 # in the activity log, by the names they had then.
 _SCHEMA_12 = """
 alter table devices add column person text;
-alter table uploads add column person text;
+alter table items add column sent_person text;
+alter table items add column sent_device text;
+update items set sent_device =
+    (select device_id from uploads where item_id = items.id limit 1);
 alter table activity add column by_name text;
 alter table activity add column by_device text;
 """
@@ -484,7 +487,7 @@ def _upgrade_10_to_11(conn: sqlite3.Connection) -> None:
 
 
 def _upgrade_11_to_12(conn: sqlite3.Connection) -> None:
-    """Add who is asking to the devices, the uploads and the activity log, all or nothing."""
+    """Add who is asking to the devices, the papers and the activity log, all or nothing."""
     store = Store(conn)
     with store.transaction():
         for statement in _SCHEMA_12.split(";\n"):
@@ -515,6 +518,8 @@ class Item:
     document_id: str | None
     created_at: datetime
     updated_at: datetime
+    sent_person: str | None = None  # whose phone sent it, when it had said
+    sent_device: str | None = None  # the phone that sent it; None from the Mac and from Drive
 
 
 @dataclass(frozen=True)
@@ -620,6 +625,8 @@ _ITEM_COLUMNS = frozenset(
         "reading",
         "overrides",
         "document_id",
+        "sent_person",
+        "sent_device",
     }
 )
 _JSON_COLUMNS = frozenset({"pending", "reasons", "question", "reading", "overrides"})
@@ -677,6 +684,8 @@ def _item(r: sqlite3.Row) -> Item:
         document_id=r["document_id"],
         created_at=datetime.fromisoformat(r["created_at"]),
         updated_at=datetime.fromisoformat(r["updated_at"]),
+        sent_person=r["sent_person"],
+        sent_device=r["sent_device"],
     )
 
 
@@ -1480,16 +1489,6 @@ class Store:
             (item_id,),
         ).fetchone()
         return None if row is None else str(row["staged"])
-
-    @_locked
-    def sent_by(self, item_id: int) -> str | None:
-        """The person whose phone sent this paper, or None: from Drive, or a phone that had not
-        said whose it is."""
-        row = self.conn.execute(
-            "select person from uploads where item_id = ? and person is not null limit 1",
-            (item_id,),
-        ).fetchone()
-        return None if row is None else str(row["person"])
 
     @_locked
     def clear_staged(self, item_id: int) -> None:

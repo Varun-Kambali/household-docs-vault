@@ -163,7 +163,7 @@ def build_app_state(
     book = HouseholdBook(filer, store, household, settings.household_path, now)
     book.read_file()
     activity.backfill_csv()  # rows a failed CSV write left behind reach the vault log
-    papers = PaperIntake(store, staging, now)
+    papers = PaperIntake(store, staging, now, activity)
     return AppState(
         settings,
         vault,

@@ -27,6 +27,7 @@ from typing import Literal
 
 from PIL import Image
 
+from household_vault.access.who import sender
 from household_vault.activity import Activity, Step
 from household_vault.checks import luhn_valid
 from household_vault.db import Item, Store
@@ -146,7 +147,7 @@ class CardIntake:
         (open_store or self.gate.unlock)(master_password)
         key = document_key(files)
         item = self.store.add_item(key, "card upload", None, self.filer.clock(), origin="upload")
-        self.store.update_item(item.id, state="reading", kind=kind.value)
+        self.store.update_item(item.id, state="reading", kind=kind.value, **sender())
         try:
             source = DocumentSource(kind, images=files)
             reading = read_document(

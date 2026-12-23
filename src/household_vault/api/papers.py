@@ -9,7 +9,6 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from household_vault.access.who import ASKING
 from household_vault.api.models import PaperOut
 from household_vault.app_state import AppState
 from household_vault.intake.papers import (
@@ -85,10 +84,7 @@ def add_paper_routes(app: FastAPI, state: AppState) -> None:
                 pages.append((part.filename or "", data))
 
             try:
-                who = ASKING.get()
-                receipt = await run_in_threadpool(
-                    state.papers.receive, client_id, pages, device_id, who.person if who else None
-                )
+                receipt = await run_in_threadpool(state.papers.receive, client_id, pages, device_id)
             except PaperError as exc:
                 return _detail(exc.status, str(exc))
 

@@ -22,6 +22,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
+from household_vault.activity import Step
 from household_vault.db import Item, StateChanged, Store
 from household_vault.filing.decide import decide
 from household_vault.filing.filer import Filer
@@ -130,6 +131,7 @@ class HouseholdBook:
             entry = PersonEntry(id=self.store.next_person_id(), name=name, aliases=list(aliases))
             entry = self._checked(entry, people)
             self._save([*people, entry])
+            self._say("added", f"Added {entry.name} to the household.")
             return entry
 
     def change(
@@ -152,21 +154,26 @@ class HouseholdBook:
             entry = self._checked(entry, [p for p in people if p.id != person_id])
             self._save([entry if p.id == person_id else p for p in people])
             self.filer.queue_out_of_place(person_id)
+            if entry.name != now.name:
+                self._say("renamed", f"{now.name} is now called {entry.name}.")
+            elif entry.aliases != now.aliases:
+                self._say("renamed", f"Changed the other names of {entry.name}.")
             return entry
 
     def move_papers(self, person_id: str, to: str) -> int:
         """Give every paper of one person to another, or to Home. Returns how many will move."""
         with self._turn:
             people = self._current()
-            self._known(person_id, people)
+            name = self._known(person_id, people).name
             if to == person_id:
                 raise PeopleError("Choose another person, or Home.")
-            if to != HOME:
-                self._known(to, people)
+            new = "Home" if to == HOME else self._known(to, people).name
             with self.filer.lock, self.store.transaction():
                 docs = self.store.documents_of_owner(person_id)
                 for doc in docs:
                     self.store.queue_move(doc, to)
+            if docs:
+                self._say("given", f"Gave the {_papers(len(docs))} of {name} to {new}.")
             return len(docs)
 
     def remove(self, person_id: str) -> None:
@@ -186,8 +193,12 @@ class HouseholdBook:
                     " there."
                 )
             self._save([p for p in people if p.id != person_id])
+            self._say("removed", f"Removed {name} from the household.")
 
     # -- parts ---------------------------------------------------------------------------------
+
+    def _say(self, outcome: str, detail: str) -> None:
+        self.filer.activity.record(None, Step.household, outcome, detail)
 
     def _current(self) -> list[PersonEntry]:
         try:

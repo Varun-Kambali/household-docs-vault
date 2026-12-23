@@ -89,6 +89,7 @@ class DeviceOut(BaseModel):
 
 
 class SessionOut(BaseModel):
+    kind: Literal["mac", "tailnet"]
     device: DeviceOut
 
 
@@ -196,13 +197,14 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
         login = getattr(request.state, "login", None)
         if kind == "mac":  # the Mac needs no session, so none is made
             return SessionOut(
+                kind="mac",
                 device=DeviceOut(
                     id=MAC_DEVICE,
                     name="This Mac",
                     platform="mac",
                     last_used=datetime.now(UTC),
                     this_device=True,
-                )
+                ),
             )
         if kind != "tailnet" or login is None:  # the gate refuses these first
             return _detail(401, SIGN_IN)
@@ -223,7 +225,7 @@ def add_access_routes(app: FastAPI, state: AppState) -> None:
             samesite="strict",
         )
         log.info("a device signed in: %s", device.platform)
-        return SessionOut(device=_out(device, device.id))
+        return SessionOut(kind="tailnet", device=_out(device, device.id))
 
     @app.get("/v1/session")
     def session_status(request: Request) -> SessionStatusOut:

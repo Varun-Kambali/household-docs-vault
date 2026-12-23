@@ -12,6 +12,8 @@ from pathlib import PurePosixPath
 from typing import Literal, cast
 from uuid import UUID
 
+from household_vault.access.who import sender
+from household_vault.activity import Activity, Step
 from household_vault.db import Item, ItemState, Store
 from household_vault.filing.names import scrub_identifiers
 from household_vault.intake.sniff import EXTENSION, FileKind, sniff
@@ -155,10 +157,12 @@ class PaperIntake:
         store: Store,
         staging: Staging,
         clock: Callable[[], datetime],
+        activity: Activity,
     ) -> None:
         self.store = store
         self.staging = staging
         self.clock = clock
+        self.activity = activity
         self._inflight_guard = threading.Lock()
         self._inflight: dict[str, tuple[threading.Lock, int]] = {}
 
@@ -231,7 +235,6 @@ class PaperIntake:
         client_id: UUID,
         pages: list[tuple[str, bytes]],
         device_id: str,
-        person: str | None = None,
     ) -> PaperReceipt:
         """Stage and queue a paper idempotently by `client_id`."""
         existing = self._find_upload(client_id)
@@ -261,14 +264,15 @@ class PaperIntake:
                 now = self.clock()
                 with self.store.transaction():
                     item = self.store.add_item(sha, original_name, None, now, origin="upload")
-                    self.store.update_item(item.id, kind=typed[0][0].value)
+                    self.store.update_item(item.id, kind=typed[0][0].value, **sender())
                     self.store.enqueue(item.id, "process")
                     self.store.conn.execute(
                         "insert into uploads"
-                        " (client_id, item_id, device_id, staged, pages, created_at, person)"
-                        " values (?, ?, ?, ?, ?, ?, ?)",
-                        (name, item.id, device_id, name, len(typed), _utc_iso(now), person),
+                        " (client_id, item_id, device_id, staged, pages, created_at)"
+                        " values (?, ?, ?, ?, ?, ?)",
+                        (name, item.id, device_id, name, len(typed), _utc_iso(now)),
                     )
+                    self.activity.record(item.id, Step.added, "added", f"Added {original_name}")
                     # Last, inside the transaction: the worker cannot claim the job before the
                     # pages are in place, and a stop here leaves no row that would answer the
                     # phone's resend as received. A folder without a row is swept at the start.

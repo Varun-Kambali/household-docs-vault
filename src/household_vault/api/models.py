@@ -255,6 +255,7 @@ class RowOut(BaseModel):
     date: date | None
     score: float
     lines: list[LineRefOut]
+    locked: str | None = None  # why this phone may not change it
 
 
 class QueryIn(Strict):
@@ -443,6 +444,7 @@ class ReminderSettingsIn(Strict):
 class ReminderSettingsOut(BaseModel):
     leads: dict[str, list[LeadIn]]
     horizon_days: int
+    locked: str | None = None  # why this phone may not change them
 
 
 # -- what we have ------------------------------------------------------------------------------
@@ -483,6 +485,7 @@ class SummaryOut(BaseModel):
     generated: date
     pdf_path: str
     pdf_exists: bool
+    locked: str | None = None  # why this phone may not change the list of papers to have
 
 
 class ChecklistIO(Strict):

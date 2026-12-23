@@ -79,8 +79,8 @@ class SignInGate:
         people = self.state.store.household().people if device.person else []
         person = next((p for p in people if p.id == device.person), None)
         if person is None:
-            return Who(device.name)
-        return Who(device.name, person.id, person.name)
+            return Who(device.name, device_id=device.id)
+        return Who(device.name, person.id, person.name, device_id=device.id)
 
 
 async def _unauthorised(send: Send) -> None:

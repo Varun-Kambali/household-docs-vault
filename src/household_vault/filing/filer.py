@@ -95,6 +95,12 @@ class UndoError(Exception):
     """Undo was refused. The message is shown to the owner as it is."""
 
 
+CHANGED_IN_DRIVE = (
+    "The file was changed in Drive after it was filed, so nothing was removed."
+    " Delete it in Drive first, then remove it here."
+)
+
+
 class RemoveError(Exception):
     """A filed paper was not removed. The message is shown to the owner as it is."""
 
@@ -500,36 +506,53 @@ class Filer:
             if not self.vault.root.is_dir():  # or every file would look as if it were gone
                 raise OSError("the vault folder is away")
             if self.vault.exists(doc.rel_path) and not self._ours(doc.rel_path, doc.sha256):
-                raise RemoveError(
-                    "The file was changed in Drive after it was filed, so nothing was removed."
-                    " Delete it in Drive first, then remove it here."
-                )
+                raise RemoveError(CHANGED_IN_DRIVE)
             who = ASKING.get()
             pending = {
                 "doc_id": doc_id,
                 "from": doc.rel_path,
                 "sha256": doc.sha256,
                 "by": None if who is None else [who.device, who.name],
+                "before": item.pending,
             }
             self.store.update_item(item.id, state="removing", pending=pending)
             try:
                 self._finish_remove(self.store.item(item.id))
-            except Exception:
-                if self._ours(doc.rel_path, doc.sha256):  # not deleted: it is filed as it was
+            except Exception as exc:
+                try:
+                    there = self._ours(doc.rel_path, doc.sha256)
+                except OSError:  # Drive does not answer, so nobody can say
+                    there = False
+                if there:  # not deleted: it is filed as it was
                     self.store.update_item(item.id, state="filed", pending=item.pending)
-                else:
-                    self.unfinished = True
-                raise
+                    raise
+                self.unfinished = True
+                raise RemoveError(
+                    "Drive stopped answering in the middle. Arca finishes removing this paper by"
+                    " itself."
+                ) from exc
+            if self.store.item(item.id).state == "filed":  # edited since the look above
+                raise RemoveError(CHANGED_IN_DRIVE)
             return self.store.item(item.id)
 
     def _finish_remove(self, item: Item, *, after_a_stop: bool = False) -> bool:
         """The rest of a removal, from the item row alone, so a restart runs the same code. After
         a stop, a file that is not there may have been deleted by us or before, so nothing is said
-        about it."""
+        about it, and one that was edited in Drive meanwhile is kept, and its paper with it."""
         pending = item.pending or {}
         doc_id, src, sha = pending["doc_id"], pending["from"], pending["sha256"]
         doc = self.store.document(doc_id)
         there = self._ours(src, sha)
+        if not there and doc is not None and self.vault.exists(src):
+            self.store.update_item(item.id, state="filed", pending=pending.get("before"))
+            self.activity.record(
+                item.id,
+                Step.error,
+                "not_removed",
+                f"{doc.description} was not removed: its file was changed in Drive.",
+                file=src,
+            )
+            return True
         if there:
             self.vault.unlink(src)
         with contextlib.suppress(VaultGone):

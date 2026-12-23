@@ -24,6 +24,7 @@ from household_vault.api.models import (
     SearchOut,
     SentenceOut,
 )
+from household_vault.api.who_may import Owners
 from household_vault.app_state import AppState
 from household_vault.checks import CARD_RUN, card_shaped
 from household_vault.doctypes import DocType
@@ -67,7 +68,7 @@ def kinds_of(doc_type: DocType, names: Iterable[str]) -> dict[str, str]:
     }
 
 
-def row_out(row: Row, prefix: str) -> RowOut:
+def row_out(row: Row, prefix: str, locked: str | None) -> RowOut:
     return RowOut(
         document_id=row.document_id,
         doc_type=row.doc_type.value,
@@ -82,6 +83,7 @@ def row_out(row: Row, prefix: str) -> RowOut:
         date=row.date,
         score=row.score,
         lines=[line_out(r) for r in row.lines],
+        locked=locked,
     )
 
 
@@ -116,6 +118,8 @@ def answer_out(answer: Answer) -> AnswerOut:
 def add_search_routes(app: FastAPI, state: AppState) -> None:
     prefix = state.settings.drive_prefix
 
+    owners = Owners(state)
+
     def today() -> date:
         return local_today(state.worker.clock)
 
@@ -125,7 +129,7 @@ def add_search_routes(app: FastAPI, state: AppState) -> None:
         return "stale" if state.vectors.stale() else "on"
 
     def rows_out(rows: list[Row]) -> list[RowOut]:
-        return [row_out(r, prefix) for r in rows]
+        return [row_out(r, prefix, owners.of(r.owner)) for r in rows]
 
     def found(query: Query, prompt: str) -> tuple[list[Row], Answer | NoAnswer | None]:
         rows = state.searcher.newest(query, MIN_VECTOR) if query.newest else []

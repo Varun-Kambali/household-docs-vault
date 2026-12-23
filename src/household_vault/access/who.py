@@ -18,6 +18,7 @@ class Who:
     person: str | None = None
     name: str | None = None
     mac: bool = False
+    device_id: str = ""  # empty on the Mac
 
 
 MAC = Who(device=THE_MAC, mac=True)
@@ -25,3 +26,12 @@ MAC = Who(device=THE_MAC, mac=True)
 # Set for one request by the sign-in gate. A step Arca takes by itself, in the worker or at night,
 # has nobody here, so nobody is named for it.
 ASKING: ContextVar[Who | None] = ContextVar("asking", default=None)
+
+
+def sender() -> dict[str, str | None]:
+    """Who is sending this paper, for the item it becomes: the person if the phone has said, and the
+    phone itself, which may say so later. Both None for the Mac, and for a file from Drive."""
+    who = ASKING.get()
+    if who is None or who.mac:
+        return {}
+    return {"sent_person": who.person, "sent_device": who.device_id or None}

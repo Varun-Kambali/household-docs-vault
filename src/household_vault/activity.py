@@ -33,6 +33,7 @@ _BLANKS = " \t\r\n\u3000\u00a0"
 
 class Step(StrEnum):
     noticed = "noticed"
+    added = "added"  # sent from a phone or from the Add screen
     checked = "checked"
     read = "read"
     filed = "filed"
@@ -48,6 +49,7 @@ class Step(StrEnum):
     retried = "retried"
     error = "error"
     phone = "phone"  # a phone said whose it is
+    household = "household"  # who is in the household, and whose papers went to whom
 
 
 @dataclass(frozen=True)

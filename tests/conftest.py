@@ -325,7 +325,8 @@ _ADDED = {
 _ADDED_COLUMNS = {
     12: (
         ("devices", "person"),
-        ("uploads", "person"),
+        ("items", "sent_person"),
+        ("items", "sent_device"),
         ("activity", "by_name"),
         ("activity", "by_device"),
     ),

@@ -154,6 +154,65 @@ def test_a_stop_halfway_is_finished_at_the_next_start_and_still_says_who(
     )
 
 
+def test_a_file_edited_in_drive_during_a_stop_is_kept_and_said(world, monkeypatch):
+    doc = world.paper_of(KAVITA)
+    file, filer = path_of(world, doc), world.state.filer
+
+    def stopped(*_args):
+        raise SystemExit
+
+    with monkeypatch.context() as m:
+        m.setattr(filer, "_finish_remove", stopped)
+        with pytest.raises(SystemExit):
+            filer.remove(doc)
+    file.write_bytes(b"%PDF-1.4 my own changes")
+    filer.recover()
+    assert file.read_bytes() == b"%PDF-1.4 my own changes"
+    kept = world.state.store.document(doc)
+    assert kept is not None
+    assert world.state.store.item(kept.item_id).state == "filed"
+    assert world.newest()["outcome"] == "not_removed"
+    assert "was changed in Drive" in world.newest()["detail"]
+
+
+@pytest.mark.parametrize("unlinked", [False, True])
+def test_drive_going_away_in_the_middle_is_said_and_finished_later(world, monkeypatch, unlinked):
+    doc, vault = world.paper_of(KAVITA), world.state.vault
+    file, real, away = path_of(world, doc), vault.unlink, []
+
+    def unlink(rel):
+        if unlinked:
+            real(rel)
+        away.append(rel)
+        raise OSError(5, "io")
+
+    def sha256(rel, _sha=vault.sha256):
+        if away:
+            raise OSError(5, "io")
+        return _sha(rel)
+
+    with monkeypatch.context() as m:
+        m.setattr(vault, "unlink", unlink)
+        m.setattr(vault, "sha256", sha256)
+        r = world.mac.post(f"/v1/documents/{doc}/remove", json=YES)
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"] == (
+        "Drive stopped answering in the middle. Arca finishes removing this paper by itself."
+    )
+    assert world.state.filer.unfinished  # the worker goes on with it, with no restart
+    world.state.filer.recover()
+    assert not file.exists() and world.state.store.document(doc) is None
+
+
+def test_a_removed_paper_is_not_found_by_its_words(world):
+    doc = world.paper_of(KAVITA)
+    store = world.state.store
+    count = "select count(*) from search_text where document_id = ?"
+    assert store.conn.execute(count, (doc,)).fetchone()[0] > 0
+    world.mac.post(f"/v1/documents/{doc}/remove", json=YES)
+    assert store.conn.execute(count, (doc,)).fetchone()[0] == 0
+
+
 def test_the_same_paper_added_again_is_read_and_filed_as_new(world):
     doc = world.paper_of(KAVITA)
     world.mac.put(f"/v1/documents/{doc}/notes", json={"paper": "In the blue file", "login": ""})
