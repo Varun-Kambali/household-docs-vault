@@ -487,3 +487,22 @@ def test_a_backup_copy_that_cannot_be_read_is_a_hit(world):
     world.vault.write_atomic("_system/backup/vault-2026-11-21.db", b"not a database at all" * 50)
     hits = scan_outputs(world.vault, world.db_dir / "vault.db", world.db_dir / "nologs")
     assert "_system/backup/vault-2026-11-21.db: backup copy could not be read" in hits
+
+
+def test_three_digits_inside_a_hash_are_not_the_cvv(vault, settings, store):
+    """About one hash in seventy holds the three digits of a given CVV by chance."""
+    store.conn.execute("create table scratch (id integer primary key, hash text, body text)")
+    row = ("ab737" + "c0" * 29 + "d", "ab737c0d" * 2)  # a session's hash, and a device's id
+    assert [len(value) for value in row] == [64, 16]
+    store.conn.execute("insert into scratch (hash, body) values (?, ?)", row)
+
+    def hits(*secrets: str) -> set[str]:
+        found = scan_outputs(vault, settings.db_path, settings.log_dir, known_secrets=secrets)
+        return {h.partition(": ")[0] for h in found}
+
+    assert hits("737") == set()
+    # A longer secret is looked for everywhere, and the CVV everywhere but in such a token.
+    assert "vault.db:scratch.hash" in hits("737c0c0c0")
+    for leak in ("737", "09/29 737", "7 3 7", "the back says 737.", "bad737", f"{row[0]} 737"):
+        store.conn.execute("update scratch set body = ?", (leak,))
+        assert "vault.db:scratch.body" in hits("737"), leak

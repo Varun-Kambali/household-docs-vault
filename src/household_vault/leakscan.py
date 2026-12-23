@@ -224,6 +224,12 @@ _HEX_TOKEN = re.compile(
 )
 
 
+# The same tokens where they sit side by side in the bytes of the database, and a device's shorter
+# id: 16 or more lowercase hex characters in a row, holding at least one letter.
+_HEX_RUN = re.compile(r"(?=[0-9]*[a-f])[0-9a-f]{16,}")
+_SHORT = 4  # a CVV or a PIN has no more digits than this
+
+
 def _is_card_record(text: str) -> bool:
     return '"doc_type": "card_front"' in text
 
@@ -232,12 +238,19 @@ def _squeeze(text: str) -> str:
     return _SEPARATORS.sub("", text)
 
 
+def _outside_ids(secret: str, text: str) -> str:
+    """The text to look for this secret in. Three or four digits turn up in a hash by chance, so
+    for those the app's own ids and hashes are left out."""
+    if len(secret) <= _SHORT and secret.isdigit():
+        return _HEX_RUN.sub(" ", text)
+    return text
+
+
 def _secret_hits(where: str, text: str, secrets: Collection[str]) -> list[str]:
-    flat = _squeeze(text)
     hits: list[str] = []
     for secret in secrets:
         needle = _squeeze(secret)
-        if needle and needle in flat:
+        if needle and needle in _squeeze(_outside_ids(needle, text)):
             if needle.isdigit() and len(needle) > 4:
                 hits.append(f"{where}: known secret ending {needle[-4:]}")
             else:
@@ -261,7 +274,8 @@ def _forms(secret: str) -> set[str]:
 def _exact_secret_hits(where: str, text: str, secrets: Collection[str]) -> list[str]:
     hits: list[str] = []
     for secret in secrets:
-        if any(form in text for form in _forms(secret)):
+        within = _outside_ids(secret, text)
+        if any(form in within for form in _forms(secret)):
             digits = "".join(c for c in secret if c.isdigit())
             if len(digits) > 4 and digits and all(c.isdigit() or c in " -" for c in secret):
                 hits.append(f"{where}: known secret ending {digits[-4:]}")
