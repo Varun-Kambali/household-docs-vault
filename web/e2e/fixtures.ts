@@ -5,6 +5,15 @@ import { test as base, type BrowserContext, type Clock, type Page } from '@playw
 // The app's own address space: every API path and the health check.
 const MAC_PATHS = ['**/v1/**', '**/healthz']
 
+/** The day this many days from now, as the page counts it: in local time. In UTC it is still
+ * yesterday in India until 05:30. */
+export function dayFromNow(days: number): string {
+  const day = new Date()
+  day.setDate(day.getDate() + days)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`
+}
+
 type PageAction = (page: Page) => Promise<void>
 
 type Fixtures = {
