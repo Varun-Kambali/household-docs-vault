@@ -3,6 +3,7 @@
 The model is a function passed in, so none of this needs a Mac, mlx or the weights.
 """
 
+import runpy
 import sys
 import tracemalloc
 import types
@@ -488,3 +489,12 @@ def test_choosing_the_pieces_of_a_long_recording_needs_little_memory() -> None:
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     assert peak < 80e6
+
+
+def test_the_program_run_as_a_script_has_all_it_uses(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Run by its path, it imports its neighbour by another route than the tests above.
+    folder = Path(listen.__file__).parent
+    monkeypatch.syspath_prepend(str(folder))
+    monkeypatch.delitem(sys.modules, "stretches", raising=False)
+    program = runpy.run_path(str(folder / "listen.py"), run_name="not_main")
+    assert program["hear_lines"](np.zeros(2 * RATE, "float32"), _never) == ([], False, [(0.0, 2.0)])

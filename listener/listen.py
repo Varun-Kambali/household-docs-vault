@@ -28,7 +28,7 @@ import numpy as np
 if __package__:
     from .stretches import RATE, cut, left_out, stretches
 else:  # run as a program: this folder is on the path
-    from stretches import RATE, cut, stretches
+    from stretches import RATE, cut, left_out, stretches
 
 MODEL = "mlx-community/whisper-large-v3-turbo"
 REVISION = "a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb"
