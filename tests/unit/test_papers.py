@@ -40,6 +40,7 @@ def test_paper_states_map_to_the_phone_words(store) -> None:
         "filing": "reading",
         "undoing": "reading",
         "moving": "reading",
+        "removing": "filed",
         "filed_pending_clear": "filed",
         "filed": "filed",
         "asked": "needs-answer",

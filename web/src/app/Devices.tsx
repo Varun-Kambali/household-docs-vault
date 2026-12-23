@@ -87,7 +87,7 @@ type CancelTarget = {
 }
 
 export function Devices() {
-  const { signOut, kind } = useSession()
+  const { signOut, kind: sessionKind } = useSession()
   const { people } = usePeopleList()
   // The device whose person is being said. A phone says it for itself, the Mac for any phone.
   const [saying, setSaying] = useState<DeviceOut | null>(null)
@@ -189,7 +189,7 @@ export function Devices() {
     people?.find((p) => p.id === id)?.name ?? null
   const maySay = (device: DeviceOut): boolean =>
     device.platform !== 'mac' &&
-    (device.this_device || kind === 'mac') &&
+    (device.this_device || sessionKind === 'mac') &&
     people !== null &&
     people.length > 0
 
@@ -198,7 +198,7 @@ export function Devices() {
     setDevices((list) =>
       list.map((d) => (d.id === device.id ? { ...d, person: device.person } : d)),
     )
-    if (kind !== 'mac' && device.this_device) saidWhose(device)
+    if (sessionKind !== 'mac' && device.this_device) saidWhose(device)
     setStatusNote(`${device.name} is now ${nameOf(device.person) ?? 'someone else'}'s phone.`)
   }
 

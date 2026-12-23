@@ -2031,6 +2031,71 @@
         "click element button[aria-label='Remove Kavita Rao']",
         "wait for element .household-form select to be visible"
       ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/unsaid?to=%2F&view=desktop&screen=whose-phone",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": ["wait for element .whose-person to be visible"]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/notyours?to=%2Fdoc%2Fdoc-photo&view=desktop&screen=viewer-not-yours",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element .locked-note to be visible",
+        "wait for element .notes-read to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fdoc%2Fdoc-photo&view=desktop&screen=remove-ask",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "actions": [
+        "wait for element .remove-trigger to be visible",
+        "click element .remove-trigger",
+        "wait for element .remove-paper to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/unsaid?to=%2F&view=phone&screen=whose-phone",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": ["wait for element .whose-person to be visible"]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/notyours?to=%2Fdoc%2Fdoc-photo&view=phone&screen=viewer-not-yours",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element .locked-note to be visible",
+        "wait for element .notes-read to be visible"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:4173/__scenario/waiting?to=%2Fdoc%2Fdoc-photo&view=phone&screen=remove-ask",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "isMobile": true
+      },
+      "actions": [
+        "wait for element .remove-trigger to be visible",
+        "click element .remove-trigger",
+        "wait for element .remove-paper to be visible"
+      ]
     }
   ]
 }

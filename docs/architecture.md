@@ -113,6 +113,8 @@ Built in M4c:
 - **Correcting a filed paper.** `Filer.relocate` moves a filed paper under the same id. The complete new record is saved in the item's row before the file moves, so a stop is finished from that row alone. A change of kind first runs a reading job whose result waits in `retypes` until it is confirmed ([ADR 0037](decisions/0037-correcting-a-filed-paper.md)).
 - **What was typed.** Notes, own reminders and marks are kept in `kept_typing` by the file's SHA-256 when a filing is undone, put back when that content is filed again, and dropped when it is discarded.
 - **People.** `HouseholdBook` changes the household one step at a time: `household.json` first, then the database in one transaction with a row in `moves` for each paper that has to go, then the shared list. The worker moves one paper per job, removes an old folder once it is empty, and tries papers that are outside their person's folder again at each start ([ADR 0038](decisions/0038-people-in-the-app.md)).
+- **Who may change a paper.** The sign-in gate puts the phone and its person in a context variable for the request. One check on the whole app looks the route up in the table in `api/who_may.py` and compares the paper's owner. The activity log reads the same variable, so a step is stored with the name and the phone ([ADR 0041](decisions/0041-who-may-change-a-paper.md)).
+- **Removing a filed paper.** `Filer.remove` saves that it is removing before it moves the file to the trash, so a stop is finished at the next start.
 - **Share to Arca.** On Android the service worker answers a share, keeps the files in IndexedDB and opens Add. The Mac answers the same address only when no worker is running, and keeps nothing ([ADR 0039](decisions/0039-share-to-arca.md)).
 
 Planned:

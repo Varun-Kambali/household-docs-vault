@@ -184,11 +184,18 @@ def make_pipeline(
         s.store.conn.close()
 
 
-def _phone(app: Any, login: str = "a@x", ua: str = ANDROID) -> TestClient:
+def _phone(
+    app: Any, login: str = "a@x", ua: str = ANDROID, person: str | None = None
+) -> TestClient:
+    """A signed-in phone, which has said that it is `person`'s when one is given."""
     client = TestClient(
         app, base_url=f"https://{TS}", headers={"Tailscale-User-Login": login, "User-Agent": ua}
     )
-    assert client.post("/v1/session", json={"password": HOUSEHOLD_PASSWORD}).status_code == 200
+    signed_in = client.post("/v1/session", json={"password": HOUSEHOLD_PASSWORD})
+    assert signed_in.status_code == 200
+    if person is not None:
+        said = f"/v1/devices/{signed_in.json()['device']['id']}/person"
+        assert client.put(said, json={"person": person}).status_code == 200
     return client
 
 
@@ -686,7 +693,7 @@ def test_undo_of_an_app_paper_goes_to_inbox_and_card_undo_is_refused(
     paper_sha = paper_doc.sha256
 
     # Non-card paper Undo puts the filed PDF back in Drive's Inbox as a waiting (held) item.
-    r_undo = dev.post(f"/v1/documents/{paper_doc.id}/undo")
+    r_undo = _phone(app, person=paper_doc.owner).post(f"/v1/documents/{paper_doc.id}/undo")
     assert r_undo.status_code == 200
     held = s.store.item(paper_doc.item_id)
     assert held.state == "held"
@@ -696,7 +703,7 @@ def test_undo_of_an_app_paper_goes_to_inbox_and_card_undo_is_refused(
     assert s.store.document(paper_doc.id) is None
 
     # Card paper Undo is refused, leaving the masked copy filed and Inbox untouched.
-    r_card_undo = dev.post(f"/v1/documents/{card_filed.id}/undo")
+    r_card_undo = _phone(app, person=card_filed.owner).post(f"/v1/documents/{card_filed.id}/undo")
     assert r_card_undo.status_code == 409
     with pytest.raises(UndoError):
         s.actions.undo_document(card_filed.id)
@@ -710,7 +717,7 @@ def test_waiting_answer_keeps_staging_until_answered_or_discarded(
 ) -> None:
     s = make_pipeline(models=TruthModels(patch={"patient": "Anita Sharma"}))
     app = create_app(s, start_worker=False)
-    dev = _phone(app)
+    dev = _phone(app, person="p1")
 
     # 1. Asked for missing/unknown person -> keeps staging until answered, then files and removes.
     rx = fileable(DocType.prescription, variant="photo")
@@ -772,7 +779,7 @@ def test_discarding_a_paper_from_the_phone_needs_the_confirm_flag(
     make_pipeline: Callable[..., AppState],
 ) -> None:
     s = make_pipeline(models=TruthModels(patch={"patient": "Anita Sharma"}))
-    dev = _phone(create_app(s, start_worker=False))
+    dev = _phone(create_app(s, start_worker=False), person="p1")
     rx = fileable(DocType.prescription, variant="photo")
     cid = str(uuid4())
     assert _post_paper(dev, cid, [("rx.jpg", rx.data)]).status_code == 201

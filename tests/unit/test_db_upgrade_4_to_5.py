@@ -42,6 +42,7 @@ def test_upgrade_from_4_keeps_data_and_adds_uploads(store):
         ("staged", "text", 0, 0),
         ("pages", "integer", 1, 0),
         ("created_at", "text", 1, 0),
+        ("person", "text", 0, 0),  # schema 12
     ]
     assert store.conn.execute("select id from documents").fetchone()[0] == "d1"
     assert store.setting("keep") == "me"
@@ -76,6 +77,7 @@ def test_a_new_database_matches_schema_version_and_has_uploads(tmp_path):
         "staged",
         "pages",
         "created_at",
+        "person",  # schema 12
     ]
 
 

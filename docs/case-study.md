@@ -209,6 +209,7 @@ Then the code itself was reviewed. Of 35 findings, 30 led to a fix and 5 did not
 - **People are managed in the app.** A new name moves all of that person's papers to a new folder, one at a time ([ADR 0038](decisions/0038-people-in-the-app.md)).
 - **A kind filter on area pages, and "last" in search.** "Last electricity bill" answers with the newest one, and a list puts the newest first.
 - **Share to Arca on Android.** A photo or a PDF from WhatsApp or Photos lands in Add, also with the Mac asleep ([ADR 0039](decisions/0039-share-to-arca.md)).
+- **A phone changes only its own person's papers.** It asks once whose phone it is. Everyone can still open and use everything, the Activity list says who did what, and a filed paper can be removed by its owner ([ADR 0041](decisions/0041-who-may-change-a-paper.md)).
 
 **The hard part was stopping anywhere.** A rename can touch hundreds of files in a folder that Drive is syncing, on a laptop that can close at any moment. So every move saves its whole result before it touches the file, each paper has its own row in a list of moves, and a start finishes whatever is left. The tests stop the app after each step and check that every paper ends in one place with one record.
 
@@ -221,10 +222,14 @@ Then the code itself was reviewed. Of 35 findings, 30 led to a fix and 5 did not
 - Two bills shared to Arca one after the other became two pages of one paper. Each share is its own paper now.
 - The last broadband bill could be an electricity bill that prints "pay by internet banking". A bill now counts as the kind it names first.
 - "Last passport" answered that no one called last is in the household. Both testers found it, one of whom knew nothing about the app. My own tests had not asked for every kind, and now they do ([findings](testing/m4c-findings.md)).
+- With the Mac asleep, every list on the phone said "Loading" and never stopped. My tests had made the Mac refuse the connection, and a sleeping Mac answers nothing at all. I found it on my own phone.
+- Anyone signed in could undo or discard anyone's paper. I had built for people who can see everything and had not asked who may change it. I noticed while asking for a Remove button.
 - Two phones opening papers at the same moment stopped the app. The library that draws PDF pages must never be used by two threads at once, and nothing in the app made them take turns ([ADR 0040](decisions/0040-one-pdf-page-at-a-time.md)).
 
 **Limits that remain.**
 - A bank card cannot change its kind. It has to go through Undo.
+- Whose phone it is is what the phone says. That stops an accident and not a person who means to do it.
+- Removing a card leaves its number in the secrets file, where it is deleted by hand.
 - Someone removed from `household.json` by hand while they have papers leaves papers that can only be moved one by one.
 - Search by meaning keeps an old name for papers that only mention a renamed person, until they are indexed again.
 - "Last blood test" cannot tell a blood report from another lab report.

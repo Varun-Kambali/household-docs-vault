@@ -73,6 +73,7 @@ ROUTES: Final[dict[str, Rule]] = {
     "POST /v1/search": "open",
     "POST /v1/search/list": "open",
 }
+_NO_SUCH_ROUTE: Final = "/{path:path}"  # what api/web.py answers 404 with, on any address
 _READS = frozenset({"GET", "HEAD", "OPTIONS"})
 _WHOSE = frozenset({Reason.person_unknown, Reason.person_unsure})
 
@@ -154,9 +155,10 @@ def who_may(state: AppState) -> Callable[[Request], object]:
             return owners.said()
 
     async def check(request: Request) -> None:
-        if request.method in _READS:
+        path = request.scope["route"].path
+        if request.method in _READS or path == _NO_SUCH_ROUTE:
             return
-        rule = ROUTES.get(f"{request.method} {request.scope['route'].path}")
+        rule = ROUTES.get(f"{request.method} {path}")
         if rule is None:
             raise NotYours("Arca does not know who may do this, so nothing was changed.")
         if rule in ("open", "password", "in the route"):
