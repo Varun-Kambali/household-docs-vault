@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -443,8 +443,11 @@ describe('sign-out check', () => {
       await screen.findByRole('dialog', { name: '1 paper waiting on this phone' }),
     ).toBeInTheDocument()
 
-    // Discarding again now drops c-new and signs out.
-    await user.click(within(dialog).getByRole('button', { name: 'Discard' }))
+    // Discarding again now drops c-new and signs out. The title stays the same while the first
+    // discard finishes, so wait for the button: a click on a disabled one does nothing.
+    const discard = within(dialog).getByRole('button', { name: 'Discard' })
+    await waitFor(() => expect(discard).toBeEnabled())
+    await user.click(discard)
     await pending
     expect(discardSpy).toHaveBeenCalledWith('c-new')
     expect(await heldPapers()).toEqual([])
