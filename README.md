@@ -141,7 +141,7 @@ See [docs/architecture.md](docs/architecture.md) for the diagram, the data flow 
 | Search index | SQLite FTS5 and exact vectors in memory (`qwen3-embedding:0.6b`), fused by reciprocal rank | [ADR 0018](docs/decisions/0018-the-search-index-in-sqlite.md) |
 | Prompt reading | qwen3:4b fills slots; code resolves people, dates and types | [ADR 0019](docs/decisions/0019-the-model-reads-the-prompt-code-does-the-rest.md) |
 | Field filling | qwen3-vl:4b through Ollama, on the page image | [ADR 0009](docs/decisions/0009-extraction-model-and-runtime.md) |
-| Visit transcripts | Parakeet TDT 0.6B v2 (`parakeet-mlx`), medicine names checked | [ADR 0011](docs/decisions/0011-transcription-model.md) |
+| Visit transcripts (not built yet) | Whisper large-v3-turbo (`mlx-whisper`), medicines settled by the prescription or a person | [ADR 0011](docs/decisions/0011-transcription-model.md) |
 | Fine-tune | PyTorch, Transformers, PEFT; merged and converted to GGUF for Ollama | [ADR 0007](docs/decisions/0007-fine-tune-in-pytorch.md), [ADR 0010](docs/decisions/0010-fine-tune-path.md) |
 | What we have PDF | reportlab, in invariant mode, from the masked summary | [ADR 0024](docs/decisions/0024-what-we-have-and-its-pdf.md) |
 | Frontend | React, TypeScript, Vite; types generated from the API's own description; Arca's type is Geist and Geist Mono | Served by the API from one origin, with the fonts bundled and no scripts from anywhere else; the page is drawn by the server ([ADR 0022](docs/decisions/0022-the-apps-own-page-viewer.md)) |
@@ -289,7 +289,7 @@ docs/                  requirements, architecture, case study, decisions
 - [0008](docs/decisions/0008-reading-engine.md) Pages are read with Apple's built-in text recognition.
 - [0009](docs/decisions/0009-extraction-model-and-runtime.md) Fields are filled by a small vision model reading the page image.
 - [0010](docs/decisions/0010-fine-tune-path.md) The fine-tune path: LoRA in PyTorch, merged and converted to GGUF for Ollama.
-- [0011](docs/decisions/0011-transcription-model.md) Visits are transcribed with Parakeet, and medicine names are checked before a note is saved.
+- [0011](docs/decisions/0011-transcription-model.md) Visits are transcribed on the Mac, and no medicine is saved on the transcript's word alone.
 - [0012](docs/decisions/0012-record-json-and-database.md) One record file per document, and a database on the Mac that the records can rebuild.
 - [0013](docs/decisions/0013-who-owns-a-document-and-when-to-ask.md) Who owns a document, where it goes, and when the app asks instead.
 - [0014](docs/decisions/0014-secrets-in-the-filing-pipeline.md) How secrets are kept out of everything the filing pipeline writes.

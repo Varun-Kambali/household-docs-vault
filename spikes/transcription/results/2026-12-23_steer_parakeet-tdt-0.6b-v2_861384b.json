@@ -1,0 +1,1936 @@
+{
+ "date": "2026-12-23",
+ "candidate": "parakeet-tdt-0.6b-v2",
+ "commit": "861384b",
+ "code_dirty": false,
+ "machine": "Apple M5, 16 GB",
+ "os": "macOS 27.3",
+ "clips": "ekacare/eka-medical-asr-evaluation-dataset 433e66037c8a (MIT)",
+ "model": "mlx-community/parakeet-tdt-0.6b-v2@8ae155301e23",
+ "made_here": null,
+ "package": "parakeet-mlx 0.8.2",
+ "load_seconds": 0.3,
+ "peak_mlx_mb": 2892,
+ "rss_mb": 265,
+ "arms": {
+  "none": {
+   "summary": {
+    "clips": {
+     "names": 209,
+     "exact": 79,
+     "matchable": 68,
+     "unsure": 19,
+     "swapped": 2,
+     "lost": 41,
+     "invented_from_list": 0,
+     "mean_wer": 0.4596,
+     "seconds": 31.9
+    },
+    "visits": {
+     "names": 22,
+     "exact": 14,
+     "matchable": 5,
+     "unsure": 0,
+     "swapped": 0,
+     "lost": 3,
+     "invented_from_list": 0,
+     "mean_wer": 0.045,
+     "seconds": 15.4
+    }
+   },
+   "rows": [
+    {
+     "id": "016e70582c11dafef4e862834edc3b3f",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "azithromycin": "exact"
+     },
+     "invented": [],
+     "wer": 0.2727,
+     "seconds": 0.25
+    },
+    {
+     "id": "0509f273ec8334a87e86172503e4f3a1",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "zincovit": "exact"
+     },
+     "invented": [],
+     "wer": 0.2308,
+     "seconds": 0.18
+    },
+    {
+     "id": "239379bf43674064ebec2b62ae0f904a",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "matchable",
+      "pantop dsr": "exact",
+      "thyroxine": "exact"
+     },
+     "invented": [],
+     "wer": 0.1765,
+     "seconds": 0.29
+    },
+    {
+     "id": "c72c2477df91dfbc1d79501125091246",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "gelusil": "lost"
+     },
+     "invented": [],
+     "wer": 0.2727,
+     "seconds": 0.13
+    },
+    {
+     "id": "bb4abc6dea3e9c9d0408eb08544df0b8",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "lost",
+      "pantop dsr": "unsure"
+     },
+     "invented": [],
+     "wer": 0.381,
+     "seconds": 0.31
+    },
+    {
+     "id": "c0f6c3fbb1766be8cbd6ea60bbf6cc99",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "pantop dsr": "matchable",
+      "eno": "exact"
+     },
+     "invented": [],
+     "wer": 0.3448,
+     "seconds": 0.22
+    },
+    {
+     "id": "cf5ff5bc68c9f33e08b658e3a3e803e2",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "matchable"
+     },
+     "invented": [],
+     "wer": 0.4,
+     "seconds": 0.2
+    },
+    {
+     "id": "a5470e85b8a7495f62c7b29864262482",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "thyroxine": "exact",
+      "dolo": "exact"
+     },
+     "invented": [],
+     "wer": 0.3226,
+     "seconds": 0.26
+    },
+    {
+     "id": "ac88e44ad75cd049dee81f17434fcd97",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "digene": "matchable"
+     },
+     "invented": [],
+     "wer": 0.1786,
+     "seconds": 0.22
+    },
+    {
+     "id": "719e7d511b65b9be8f5782cbbbd0678f",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "cetirizine": "lost"
+     },
+     "invented": [],
+     "wer": 0.1282,
+     "seconds": 0.24
+    },
+    {
+     "id": "8816ff9a978e279692f099c9d2fbfca5",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "thyroxine": "exact"
+     },
+     "invented": [],
+     "wer": 0.1053,
+     "seconds": 0.24
+    },
+    {
+     "id": "ff7df5564b60fce222be80024164ac7d",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "thyroxine": "exact",
+      "thyronorm": "lost"
+     },
+     "invented": [],
+     "wer": 0.1786,
+     "seconds": 0.23
+    },
+    {
+     "id": "63ce1659405fbaeef316c29c8969dc63",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "pantop": "unsure"
+     },
+     "invented": [],
+     "wer": 0.3636,
+     "seconds": 0.17
+    },
+    {
+     "id": "3a7ceda97e04542335a14a55522409d1",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "allegra": "exact",
+      "zincovit": "matchable"
+     },
+     "invented": [],
+     "wer": 0.2174,
+     "seconds": 0.21
+    },
+    {
+     "id": "1964393b9579387a0a3791c47470b609",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "azithromycin": "exact",
+      "allegra": "exact"
+     },
+     "invented": [],
+     "wer": 0.1333,
+     "seconds": 0.25
+    },
+    {
+     "id": "124307cbb97eb57b308583d5d5d2c857",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "pataday": "matchable",
+      "volitra": "lost"
+     },
+     "invented": [],
+     "wer": 0.3448,
+     "seconds": 0.2
+    },
+    {
+     "id": "122b5d7ee9f969d08f101e57cef32402",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "zerodol": "exact",
+      "calpol": "matchable"
+     },
+     "invented": [],
+     "wer": 0.6667,
+     "seconds": 0.25
+    },
+    {
+     "id": "2864a17cdb9ddd08a22a87b90935a9c0",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact",
+      "pantop dsr": "unsure",
+      "pantoprazole": "matchable",
+      "glimepiride": "unsure",
+      "metformin": "exact",
+      "thyroxine": "exact",
+      "gelusil": "exact",
+      "eno": "exact",
+      "volini": "matchable"
+     },
+     "invented": [],
+     "wer": 0.4,
+     "seconds": 0.36
+    },
+    {
+     "id": "e02f494082de33e72688c3e977d5d7ff",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "volini": "lost"
+     },
+     "invented": [],
+     "wer": 0.5263,
+     "seconds": 0.2
+    },
+    {
+     "id": "35b20b0805468649a60881b20461c9cb",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact"
+     },
+     "invented": [],
+     "wer": 0.2045,
+     "seconds": 0.35
+    },
+    {
+     "id": "ec3af98c56c8f478962b6c6b05532f01",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "lost",
+      "allegra": "exact",
+      "vomistop": "exact",
+      "eno": "exact"
+     },
+     "invented": [],
+     "wer": 0.1818,
+     "seconds": 0.4
+    },
+    {
+     "id": "fde8f874f6d1a8629b5b5f14e0458574",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "metformin": "exact",
+      "thyroxine": "exact"
+     },
+     "invented": [],
+     "wer": 0.1111,
+     "seconds": 0.22
+    },
+    {
+     "id": "1ad73000377e29656dc44f476eb50934",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "zincovit": "matchable",
+      "pataday": "matchable"
+     },
+     "invented": [],
+     "wer": 0.3529,
+     "seconds": 0.22
+    },
+    {
+     "id": "f14e29d77695092cbdc3596323c3c2f3",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact",
+      "allegra": "exact"
+     },
+     "invented": [],
+     "wer": 0.1176,
+     "seconds": 0.2
+    },
+    {
+     "id": "105dabb70799b04f09e7e29c9fa56cf1",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact",
+      "crocin": "matchable"
+     },
+     "invented": [],
+     "wer": 0.3333,
+     "seconds": 0.26
+    },
+    {
+     "id": "970636ad728ef4619f1e504d93e8ded0",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact",
+      "panto dsr": "swapped",
+      "gelusil": "matchable",
+      "eno": "exact",
+      "calpol": "exact",
+      "glimepiride": "lost"
+     },
+     "invented": [],
+     "wer": 0.5429,
+     "seconds": 0.37
+    },
+    {
+     "id": "6bc1e34f4d75c22121aa63f1c8c6d3d8",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "zecuf cough": "lost",
+      "allegra": "exact",
+      "vitamin d": "exact"
+     },
+     "invented": [],
+     "wer": 0.3438,
+     "seconds": 0.23
+    },
+    {
+     "id": "57a1276d72c5a870d37ec1b5752e012a",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "vitamin b12": "swapped"
+     },
+     "invented": [],
+     "wer": 0.5217,
+     "seconds": 0.17
+    },
+    {
+     "id": "ba9ac7908da55b9e305d9b4dc6fafb22",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact",
+      "crocin": "unsure"
+     },
+     "invented": [],
+     "wer": 0.2973,
+     "seconds": 0.25
+    },
+    {
+     "id": "3831e674db327412a5868f4219dc6699",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "lost"
+     },
+     "invented": [],
+     "wer": 0.2273,
+     "seconds": 0.17
+    },
+    {
+     "id": "e5d206e2b51d63febd60a7792cf6d8e7",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact"
+     },
+     "invented": [],
+     "wer": 0.3913,
+     "seconds": 0.2
+    },
+    {
+     "id": "0d5f8e9a2ce0f2e50edc0ee7e46a5f76",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "volitra": "matchable"
+     },
+     "invented": [],
+     "wer": 0.0385,
+     "seconds": 0.17
+    },
+    {
+     "id": "60af716e958f17359a6360da343d9cb2",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "azithromycin": "exact"
+     },
+     "invented": [],
+     "wer": 0.1304,
+     "seconds": 0.23
+    },
+    {
+     "id": "6e951fc92477ecea85a353285d9db75c",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "allegra": "exact"
+     },
+     "invented": [],
+     "wer": 0.2353,
+     "seconds": 0.16
+    },
+    {
+     "id": "9ad9021852685fd8046d5e9395e5d591",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact",
+      "pantz": "unsure",
+      "telma": "exact"
+     },
+     "invented": [],
+     "wer": 0.1707,
+     "seconds": 0.26
+    },
+    {
+     "id": "41ce34333a713981d908b6a32c36ac2b",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "thyroxine sodium": "exact",
+      "thyronorm": "matchable"
+     },
+     "invented": [],
+     "wer": 0.4688,
+     "seconds": 0.33
+    },
+    {
+     "id": "d59130e3644bedd8f597d44e04a857be",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "ultracet": "unsure",
+      "pantop": "matchable"
+     },
+     "invented": [],
+     "wer": 0.56,
+     "seconds": 0.23
+    },
+    {
+     "id": "ff0010b7af21c0f463f0fe33aaef5e2f",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "hifenac p": "lost"
+     },
+     "invented": [],
+     "wer": 0.3111,
+     "seconds": 0.3
+    },
+    {
+     "id": "7397ff8be1fa4e6a9915a0b822c1b1f9",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact"
+     },
+     "invented": [],
+     "wer": 0.2105,
+     "seconds": 0.35
+    },
+    {
+     "id": "c84338a5367c41a1ce3d4759ff6951a4",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "grenil": "exact"
+     },
+     "invented": [],
+     "wer": 0.25,
+     "seconds": 0.2
+    },
+    {
+     "id": "20487beddbdf9eb47e94dc7dd6102c81",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact",
+      "allegra": "exact"
+     },
+     "invented": [],
+     "wer": 0.1667,
+     "seconds": 0.29
+    },
+    {
+     "id": "6a329a864d0001fa6197271da9739a28",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "eno": "exact",
+      "gasofast": "matchable"
+     },
+     "invented": [],
+     "wer": 0.3636,
+     "seconds": 0.2
+    },
+    {
+     "id": "cf53c7f046e9d2bfb7553a43e263595f",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact"
+     },
+     "invented": [],
+     "wer": 0.3333,
+     "seconds": 0.19
+    },
+    {
+     "id": "f45bcf6e58bf73d4cbc65e2777b1b837",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "thyronorm": "matchable"
+     },
+     "invented": [],
+     "wer": 0.3704,
+     "seconds": 0.21
+    },
+    {
+     "id": "8b39dde4f81ad5d67616879276b2315d",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "lost",
+      "pantop dsr": "exact",
+      "telmisartan": "matchable"
+     },
+     "invented": [],
+     "wer": 0.1268,
+     "seconds": 0.42
+    },
+    {
+     "id": "c5e3f09a475ec5ff3db5ec349dbbd01f",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "azithromycin": "exact",
+      "pataday": "exact"
+     },
+     "invented": [],
+     "wer": 0.2759,
+     "seconds": 0.24
+    },
+    {
+     "id": "ad7198d5acb5ba7d835d906078d2d675",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "amlodipine": "matchable",
+      "amlovas": "unsure"
+     },
+     "invented": [],
+     "wer": 0.2708,
+     "seconds": 0.36
+    },
+    {
+     "id": "e667aedadca19996dc09546f9cd6d78c",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "tendolife": "matchable"
+     },
+     "invented": [],
+     "wer": 0.2791,
+     "seconds": 0.33
+    },
+    {
+     "id": "bb2581c99e20f188a0126ccb9a0b7ef4",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "dolo": "exact",
+      "pantop dsr": "exact"
+     },
+     "invented": [],
+     "wer": 0.25,
+     "seconds": 0.32
+    },
+    {
+     "id": "2446616eb41686396e6edf3a897268e3",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "crocin": "exact",
+      "benadryl": "matchable"
+     },
+     "invented": [],
+     "wer": 0.0606,
+     "seconds": 0.25
+    },
+    {
+     "id": "6216a94712544c4bf38671e21edad338",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "neurobion forte": "matchable"
+     },
+     "invented": [],
+     "wer": 0.2821,
+     "seconds": 0.28
+    },
+    {
+     "id": "d26dd168206cc55f9eed2f2454f3346d",
+     "set": "clips",
+     "context": "conversation",
+     "outcomes": {
+      "foracort": "lost",
+      "synchro breathe": "exact"
+     },
+     "invented": [],
+     "wer": 0.3488,
+     "seconds": 0.29
+    },
+    {
+     "id": "db441fdcafdaaddc92f9a917cd884e9b",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "tazloc beta": "matchable"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.11
+    },
+    {
+     "id": "b5b9b4ff07e36891ad010babec2adff6",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "lamivudine": "lost"
+     },
+     "invented": [],
+     "wer": 2.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "a8228403eb7d74f5518ad0666e49a470",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "forxiga": "matchable"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.11
+    },
+    {
+     "id": "daa903d760ddf995f8f6d5cd00b75613",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "dispersible aspirin": "matchable"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.12
+    },
+    {
+     "id": "157218c0ddfd98c89d14b45caaca1f3f",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "colostrum": "exact"
+     },
+     "invented": [],
+     "wer": 0.0,
+     "seconds": 0.11
+    },
+    {
+     "id": "b7d3480c78e7baefbb19e9668c2a2cc2",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "cetil": "lost"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "f0672d068d5e9e4fe6cbf09ab2d4530f",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "galvus": "matchable"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.11
+    },
+    {
+     "id": "22b17c1308cfbcfe4efe54375e5c9936",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "glimisave mv": "lost"
+     },
+     "invented": [],
+     "wer": 1.75,
+     "seconds": 0.11
+    },
+    {
+     "id": "210835acfa954702b572350dbf55a847",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "claribid": "matchable"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.11
+    },
+    {
+     "id": "27665307ea3ef7c94bd372ca65f86098",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "prolomet xl": "unsure"
+     },
+     "invented": [],
+     "wer": 0.6667,
+     "seconds": 0.1
+    },
+    {
+     "id": "3a29db3c889bb1c2150beaa1d61b2c0d",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "combutol": "exact"
+     },
+     "invented": [],
+     "wer": 0.6667,
+     "seconds": 0.1
+    },
+    {
+     "id": "b6c28925b0d7f318eb105e92f8d9fb23",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "zuclopenthixol": "matchable"
+     },
+     "invented": [],
+     "wer": 2.0,
+     "seconds": 0.11
+    },
+    {
+     "id": "d58b2f6bdbdfa1020cda6e7ffc865e0b",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "dextropropoxyphene": "matchable"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "5a8ddf99863c39a312656e498fd6a42b",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "ritodrine": "matchable"
+     },
+     "invented": [],
+     "wer": 2.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "a9df946e7f3bd2da569c1e3d7febfa8d",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "haemocoagulase": "matchable"
+     },
+     "invented": [],
+     "wer": 2.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "07c592496c3e35bb9228213e7e2ec0c1",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "oxytocin": "exact"
+     },
+     "invented": [],
+     "wer": 0.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "e66139aeb871f378c8de9f6d4f5fd879",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "carnitor": "exact"
+     },
+     "invented": [],
+     "wer": 0.6667,
+     "seconds": 0.12
+    },
+    {
+     "id": "724bf7c7bd5cbf601c39f3989b73b680",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "ciprotab": "matchable"
+     },
+     "invented": [],
+     "wer": 1.3333,
+     "seconds": 0.11
+    },
+    {
+     "id": "0dd08d1ddb92160a3532a4f2c026ffaf",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "amaryl mv": "exact"
+     },
+     "invented": [],
+     "wer": 0.25,
+     "seconds": 0.12
+    },
+    {
+     "id": "d44dc2825b845edb9015a48480406345",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "esoz": "lost"
+     },
+     "invented": [],
+     "wer": 1.3333,
+     "seconds": 0.1
+    },
+    {
+     "id": "634c321ebf335c72ac415faa519f44bb",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "calcimax forte": "exact"
+     },
+     "invented": [],
+     "wer": 0.3333,
+     "seconds": 0.12
+    },
+    {
+     "id": "a8454ea2803cf518998fac68726dd267",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "enzomac plus": "matchable"
+     },
+     "invented": [],
+     "wer": 0.6667,
+     "seconds": 0.1
+    },
+    {
+     "id": "0a15a1d73ceaf497e786070495a7b0d4",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "neugaba m": "matchable"
+     },
+     "invented": [],
+     "wer": 0.75,
+     "seconds": 0.11
+    },
+    {
+     "id": "17fc43f7993eb0638f9c12e9a27d94ea",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "zincovit": "exact"
+     },
+     "invented": [],
+     "wer": 0.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "a318eb5e2dd8e8ad4851c93bdad4a550",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "relent": "exact"
+     },
+     "invented": [],
+     "wer": 0.8,
+     "seconds": 0.12
+    },
+    {
+     "id": "abccac9933a076c3c3a033cedf2ba011",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "gudcef cv": "lost"
+     },
+     "invented": [],
+     "wer": 1.25,
+     "seconds": 0.11
+    },
+    {
+     "id": "aaeb8866e82fd3aed330abce87f67196",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "itchless soap": "matchable"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "b1507d58ba3f84d803b0307865cb50cb",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "veloz": "lost"
+     },
+     "invented": [],
+     "wer": 0.6667,
+     "seconds": 0.28
+    },
+    {
+     "id": "0849d10f7e53513ec486f54b35ed86c0",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "aten": "matchable"
+     },
+     "invented": [],
+     "wer": 1.3333,
+     "seconds": 0.1
+    },
+    {
+     "id": "cf134541058f602d49005c22624f2d9c",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "shelcal m": "unsure"
+     },
+     "invented": [],
+     "wer": 0.3333,
+     "seconds": 0.11
+    },
+    {
+     "id": "5f552f06ce28e2a95c98149ffb72dd52",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "pantop dsr": "lost"
+     },
+     "invented": [],
+     "wer": 1.2,
+     "seconds": 0.13
+    },
+    {
+     "id": "729199eb1e7e97d287cc1f6167960742",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "rednisol": "matchable"
+     },
+     "invented": [],
+     "wer": 0.6667,
+     "seconds": 0.11
+    },
+    {
+     "id": "f44fc29a8f05c7da98d8a278f8244828",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "aflapin": "lost"
+     },
+     "invented": [],
+     "wer": 2.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "17a8fe2e298d724cb303331a2ef1c27e",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "biosone p": "matchable"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "e8c284d68012b82d3b569ea16c835896",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "telmisartan": "unsure"
+     },
+     "invented": [],
+     "wer": 0.5,
+     "seconds": 0.12
+    },
+    {
+     "id": "f0e9b797f8e1c9d7857223eac40519de",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "rivotril": "unsure"
+     },
+     "invented": [],
+     "wer": 0.75,
+     "seconds": 0.11
+    },
+    {
+     "id": "3ca7f9aafb0b2b1a2c507d91ecbb1d2b",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "forcef": "matchable"
+     },
+     "invented": [],
+     "wer": 1.6667,
+     "seconds": 0.11
+    },
+    {
+     "id": "5412513ddf57f9d74fce789417f6d1c8",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "dfo": "lost"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.09
+    },
+    {
+     "id": "dfb0068b197ae748d7b13c065839ed49",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "rabez d": "exact"
+     },
+     "invented": [],
+     "wer": 0.2857,
+     "seconds": 0.13
+    },
+    {
+     "id": "905d5660337e68be0ad737381930f03b",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "amaryl": "unsure"
+     },
+     "invented": [],
+     "wer": 1.3333,
+     "seconds": 0.11
+    },
+    {
+     "id": "65864c9fec44f24e6592fb5f9d2fdbd7",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "caladryl": "exact"
+     },
+     "invented": [],
+     "wer": 0.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "06bb6c6d5f001508719c79ebae5ce341",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "rejunex od": "lost"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.11
+    },
+    {
+     "id": "1efc3f0e4f1f7347ded5a842490ee2b0",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "permethrin": "matchable"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "d38f1b106345f5a0720c74f8e825ffad",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "rozalet": "unsure"
+     },
+     "invented": [],
+     "wer": 0.6667,
+     "seconds": 0.11
+    },
+    {
+     "id": "f37681011becf4e289874be5fa05ad1a",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "glycomet trio": "matchable"
+     },
+     "invented": [],
+     "wer": 0.6667,
+     "seconds": 0.1
+    },
+    {
+     "id": "a34dbb7eb4896f387e16ed401b1db094",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "budetrol": "lost"
+     },
+     "invented": [],
+     "wer": 2.5,
+     "seconds": 0.1
+    },
+    {
+     "id": "cd1c4ba4c2f12d1259320970435ef342",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "triptamin pr": "lost"
+     },
+     "invented": [],
+     "wer": 0.8333,
+     "seconds": 0.12
+    },
+    {
+     "id": "9bbccf22c51c6780c386cbd1ee9e8538",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "herbodil": "lost"
+     },
+     "invented": [],
+     "wer": 2.0,
+     "seconds": 0.1
+    },
+    {
+     "id": "011908f833f42c1eea09ae92941a712e",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "donepezil": "lost"
+     },
+     "invented": [],
+     "wer": 1.0,
+     "seconds": 0.11
+    },
+    {
+     "id": "07ebb9b267dafe930d8c947c5fb8aa35",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "rosuvas f": "lost"
+     },
+     "invented": [],
+     "wer": 0.5,
+     "seconds": 0.11
+    },
+    {
+     "id": "995aaef9f98116261ec3a5306e09dddd",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "montek bl": "matchable"
+     },
+     "invented": [],
+     "wer": 1.1667,
+     "seconds": 0.16
+    },
+    {
+     "id": "46f8d00c819ab0debdd9a17fa6c5ea74",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "marrowcal": "matchable"
+     },
+     "invented": [],
+     "wer": 0.5,
+     "seconds": 0.1
+    },
+    {
+     "id": "bdb5d2dceb71e6734e3844a46326c43d",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "ecosprin av": "matchable"
+     },
+     "invented": [],
+     "wer": 0.8333,
+     "seconds": 0.12
+    },
+    {
+     "id": "77748b3dc6e96762e3915211b5695bc0",
+     "set": "clips",
+     "context": "narration_entity",
+     "outcomes": {
+      "carryl": "lost"
+     },
+     "invented": [],
+     "wer": 1.5,
+     "seconds": 0.11
+    },
+    {
+     "id": "f519542ca63b21dd710815e6f30f8d7a",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "ambrican": "matchable"
+     },
+     "invented": [],
+     "wer": 0.1429,
+     "seconds": 0.19
+    },
+    {
+     "id": "9c5b4b4e9db9a6a76436a927144f2823",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "vobrryl trio": "matchable"
+     },
+     "invented": [],
+     "wer": 0.186,
+     "seconds": 0.32
+    },
+    {
+     "id": "748af9e11ee534c31f9796096deb9628",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "nucort": "lost"
+     },
+     "invented": [],
+     "wer": 0.0667,
+     "seconds": 0.21
+    },
+    {
+     "id": "eaae33b8f135293b72d52cbe2bfdd165",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "cetrazyl": "matchable"
+     },
+     "invented": [],
+     "wer": 0.027,
+     "seconds": 0.26
+    },
+    {
+     "id": "642507fa34d1dd0b91f0a807fc670a9c",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "omez": "lost"
+     },
+     "invented": [],
+     "wer": 0.0556,
+     "seconds": 0.23
+    },
+    {
+     "id": "25ed8071867130d8228c121d864eda1a",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "almox": "exact",
+      "penicillin": "exact"
+     },
+     "invented": [],
+     "wer": 0.0476,
+     "seconds": 0.27
+    },
+    {
+     "id": "16d81f0725e4c387bca800bc6c3bc93b",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "esitor": "lost"
+     },
+     "invented": [],
+     "wer": 0.1111,
+     "seconds": 0.27
+    },
+    {
+     "id": "0887279c75defb7ef0c10a9a74b5be38",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "rivastigmine": "matchable"
+     },
+     "invented": [],
+     "wer": 0.1538,
+     "seconds": 0.29
+    },
+    {
+     "id": "dec38298ca2ee60c96791df1c2c64d23",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "liam": "exact"
+     },
+     "invented": [],
+     "wer": 0.0811,
+     "seconds": 0.23
+    },
+    {
+     "id": "761d26f929c6ee82bd9b1f2bf59cbf1c",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "itbor": "exact"
+     },
+     "invented": [],
+     "wer": 0.0,
+     "seconds": 0.24
+    },
+    {
+     "id": "1fd348c8b9423c4d5c3b19769203bdfd",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "zootex": "lost"
+     },
+     "invented": [],
+     "wer": 0.1351,
+     "seconds": 0.24
+    },
+    {
+     "id": "c152fdff050c132a8ce95b810ca95b42",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "penicillin": "exact"
+     },
+     "invented": [],
+     "wer": 0.1389,
+     "seconds": 0.25
+    },
+    {
+     "id": "d5f52725c30b3acbd8773d69fc88abac",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "covatil": "exact"
+     },
+     "invented": [],
+     "wer": 0.2632,
+     "seconds": 0.25
+    },
+    {
+     "id": "2ad2f771e8b4e396889c9d4841b0512e",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "lacoptal": "matchable"
+     },
+     "invented": [],
+     "wer": 0.0303,
+     "seconds": 0.23
+    },
+    {
+     "id": "d57f2d73c45150165256c49ec0bc624c",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "losartar": "matchable"
+     },
+     "invented": [],
+     "wer": 0.0513,
+     "seconds": 0.23
+    },
+    {
+     "id": "e36bf32a0b6e5cbcf81182cc4ef56b17",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "proprazolam": "matchable"
+     },
+     "invented": [],
+     "wer": 0.0667,
+     "seconds": 0.21
+    },
+    {
+     "id": "2b71708d7c0a1cfdfac5f584243d16ee",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "phexin bd": "lost"
+     },
+     "invented": [],
+     "wer": 0.0882,
+     "seconds": 0.26
+    },
+    {
+     "id": "a102eeca5b08ed95d02a502f1d4c604b",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "jalra": "exact"
+     },
+     "invented": [],
+     "wer": 0.1724,
+     "seconds": 0.21
+    },
+    {
+     "id": "969d01bd3b6c82ba1057d2a788bbfe6b",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "seplix": "lost"
+     },
+     "invented": [],
+     "wer": 0.2647,
+     "seconds": 0.27
+    },
+    {
+     "id": "af37a780dd62134161ab489e4cbc7262",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "azithral": "unsure"
+     },
+     "invented": [],
+     "wer": 0.0345,
+     "seconds": 0.26
+    },
+    {
+     "id": "ce56e0ee90e37ef1995739380e5f4d71",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "nucoril od": "matchable"
+     },
+     "invented": [],
+     "wer": 0.125,
+     "seconds": 0.24
+    },
+    {
+     "id": "5c66d217e8773d935cabba576f0b650f",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "zepovan": "lost"
+     },
+     "invented": [],
+     "wer": 0.1333,
+     "seconds": 0.23
+    },
+    {
+     "id": "9499fe82c77aa9feecf90ea2287aaa94",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "etowin mr": "lost"
+     },
+     "invented": [],
+     "wer": 0.1579,
+     "seconds": 0.24
+    },
+    {
+     "id": "9874cbfeaf677c38cc000c27591f2fa9",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "asa": "exact"
+     },
+     "invented": [],
+     "wer": 0.08,
+     "seconds": 0.21
+    },
+    {
+     "id": "3a3496b3ce347ba6db6231fc6068907c",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "cardimol cp": "matchable"
+     },
+     "invented": [],
+     "wer": 0.0968,
+     "seconds": 0.21
+    },
+    {
+     "id": "6f07bdcd8b1087035be8fc226a26dfa3",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "dolostat r": "unsure"
+     },
+     "invented": [],
+     "wer": 0.1071,
+     "seconds": 0.25
+    },
+    {
+     "id": "6265ac0b435a6647f7bd73684e4c2a79",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "ultravist": "exact"
+     },
+     "invented": [],
+     "wer": 0.2162,
+     "seconds": 0.25
+    },
+    {
+     "id": "e56b305d798e7aa89138cd37541602c2",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "cepazine": "matchable"
+     },
+     "invented": [],
+     "wer": 0.1579,
+     "seconds": 0.29
+    },
+    {
+     "id": "b21b6ac67e08449e369787ade9c15fc7",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "nolvadex": "matchable"
+     },
+     "invented": [],
+     "wer": 0.1111,
+     "seconds": 0.22
+    },
+    {
+     "id": "f34aa653dae7b6a27e0e7f443b84e1e0",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "relmisart c": "exact"
+     },
+     "invented": [],
+     "wer": 0.0811,
+     "seconds": 0.23
+    },
+    {
+     "id": "3887b7db1c1cb04d78c17be1c7471685",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "levesam": "unsure"
+     },
+     "invented": [],
+     "wer": 0.0256,
+     "seconds": 0.22
+    },
+    {
+     "id": "9e312b38a0c6b2d1144b3189bd6cae0a",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "telnyle": "matchable"
+     },
+     "invented": [],
+     "wer": 0.1026,
+     "seconds": 0.25
+    },
+    {
+     "id": "7bf0f9238789a97e62db8ea9547758a6",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "telsartan": "matchable"
+     },
+     "invented": [],
+     "wer": 0.0513,
+     "seconds": 0.24
+    },
+    {
+     "id": "cb2b7daea724417d4408d6c6937bb64e",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "atoril": "unsure"
+     },
+     "invented": [],
+     "wer": 0.08,
+     "seconds": 0.18
+    },
+    {
+     "id": "0426aaee1aefaf4de4743606b5deafc5",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "esium l": "lost"
+     },
+     "invented": [],
+     "wer": 0.1765,
+     "seconds": 0.26
+    },
+    {
+     "id": "fda0dee8cbec33723feda8600f373902",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "vildaspec": "matchable"
+     },
+     "invented": [],
+     "wer": 0.1724,
+     "seconds": 0.23
+    },
+    {
+     "id": "6386b2b00c492d0d0b0de64428569bb6",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "elamin": "lost"
+     },
+     "invented": [],
+     "wer": 0.1316,
+     "seconds": 0.23
+    },
+    {
+     "id": "9e45d9d2c8221105eb1dee17b9c03c1d",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "viklot": "lost"
+     },
+     "invented": [],
+     "wer": 0.0312,
+     "seconds": 0.2
+    },
+    {
+     "id": "5a0405c6c83026d3b4032b250420ce47",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "thyrocab": "matchable"
+     },
+     "invented": [],
+     "wer": 0.1515,
+     "seconds": 0.23
+    },
+    {
+     "id": "12939e114c3787df6349ef5da67374b9",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "dapanorm": "matchable"
+     },
+     "invented": [],
+     "wer": 0.069,
+     "seconds": 0.22
+    },
+    {
+     "id": "a1b8ff5c0ab173df294823cbc34a83f0",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "rabegard dsr": "matchable"
+     },
+     "invented": [],
+     "wer": 0.0556,
+     "seconds": 0.3
+    },
+    {
+     "id": "32ecb9ed08f0abdda48d39c93f1e24e0",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "metformin": "exact"
+     },
+     "invented": [],
+     "wer": 0.027,
+     "seconds": 0.26
+    },
+    {
+     "id": "17e0dc27feb8c6639e1e14b35f59fff3",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "bilefix": "exact"
+     },
+     "invented": [],
+     "wer": 0.0,
+     "seconds": 0.2
+    },
+    {
+     "id": "0c070a733e4ad888c5291092af3f65fb",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "vasopressin": "exact"
+     },
+     "invented": [],
+     "wer": 0.125,
+     "seconds": 0.25
+    },
+    {
+     "id": "32de7203d5104bb0449732169c0912b0",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "sildura": "matchable"
+     },
+     "invented": [],
+     "wer": 0.025,
+     "seconds": 0.23
+    },
+    {
+     "id": "b58591bb669c109bd6ed64c5509320cf",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "arpimune me": "lost"
+     },
+     "invented": [],
+     "wer": 0.0769,
+     "seconds": 0.21
+    },
+    {
+     "id": "398c1e9193452f80441fb51c7ea6baa4",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "oliza": "exact"
+     },
+     "invented": [],
+     "wer": 0.027,
+     "seconds": 0.22
+    },
+    {
+     "id": "617b99d37a0840dcda79e2c49da2d9d0",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "rosat": "exact"
+     },
+     "invented": [],
+     "wer": 0.04,
+     "seconds": 0.17
+    },
+    {
+     "id": "387bd28db196ea03b6c6c707d87db85d",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "piopar mf": "exact"
+     },
+     "invented": [],
+     "wer": 0.1667,
+     "seconds": 0.27
+    },
+    {
+     "id": "bae1726323c24eee02ac58536191eb08",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "amlodipine": "matchable"
+     },
+     "invented": [],
+     "wer": 0.0333,
+     "seconds": 0.21
+    },
+    {
+     "id": "fc7cd2041a64b1849af27e3c620a6693",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "rosuson": "matchable"
+     },
+     "invented": [],
+     "wer": 0.08,
+     "seconds": 0.19
+    },
+    {
+     "id": "7c782bc3325f0b0c80b7d9db2e738edd",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "metformin": "matchable",
+      "amlodipine": "matchable",
+      "azoran": "unsure"
+     },
+     "invented": [],
+     "wer": 0.1081,
+     "seconds": 0.27
+    },
+    {
+     "id": "0225c3a86e74f8251e9ae72d6dd9fbfe",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "esopen dsr": "exact"
+     },
+     "invented": [],
+     "wer": 0.0,
+     "seconds": 0.22
+    },
+    {
+     "id": "a11d154afcff34ca3e474b219d28277b",
+     "set": "clips",
+     "context": "narration_sentence",
+     "outcomes": {
+      "bvert": "matchable"
+     },
+     "invented": [],
+     "wer": 0.25,
+     "seconds": 0.25
+    },
+    {
+     "id": "visit_1",
+     "set": "visits",
+     "context": "visit",
+     "outcomes": {
+      "telma": "exact",
+      "amlodipine": "exact",
+      "ecosprin": "exact",
+      "atorvastatin": "matchable"
+     },
+     "invented": [],
+     "wer": 0.0365,
+     "seconds": 3.31,
+     "with_dose": 3,
+     "transcript": "Good morning, Mr. Venkatesh. Please sit down. How have you been since the last visit? Good morning, doctor. I have been fine mostly but I get lower K say mild headache in the mornings maybe 3 days in a week. I see. Are you checking your blood pressure at home, as I had asked? Yes doctor, my son bought a machine. Every morning before tea I check it. The reading is around 150 over 94 on most days. That is still higher than where we want it. Today in the clinic it is 148 over 92. Your pulse is 78 and regular. I was afraid it would be high. I had pickles and papa at my cousin's wedding last week. Salt is a big part of this, so please keep that down. Tell me, are you taking Telma 40 milligrams every day without missing? Yes, one tablet every morning after breakfast. Maybe I missed it twice this month when we traveled. Okay, any swelling in the feet, cough, or dizziness when you stand up? No swelling, no cough. Sometimes a little dizzy if I get up fast from the sofa. That is good to know. Since the pressure is still high on one medicine, I am going to add a second one. I am starting amlodipine 5 milligrams, 1 tablet at night. At night, after dinner? Yes, after dinner is fine. It can cause a little ankle swelling in some people. So tell me if you notice that. Okay, doctor, and the Telmont continues as before. Continue Telma 40 milligrams in the morning. Do not stop it on your own even if the readings look good. Understood. Should I continue the aspirin also? The one my cardiologist gave. You mean ecosprint 75 milligrams? Yes, continue that once a day after lunch. It protects your heart. And the stomach upset you had earlier has settled, so we do not need to change it. And the cholesterol tablet, Atovastatin? Continue atovastatin 10 milligrams at bedtime. I want to check your numbers, so I am ordering a fasting lipid profile. Please do it after 10 to 12 hours of fasting. Can I take my medicines on the morning of the test? Yes, take the telma with a sip of water. Only skip your break fast and tea until the blood is drawn. Okay, what should my home readings be? Aim for below 130 over 80. Write down the morning and evening readings for one week and bring the diary with you. I will ask my wife to write it in the notebook. She is more regular than I am. That is a good idea. Also walk for 30 minutes daily and reduce papad, pickle and packet snacks. I walk in the park near the lake. I will try to go every day, not only on Sundays. Good. If you ever get chaste pain, severe headache, or sudden weakness on one side, do not wait for the appointment. Go to the emergency room immediately. Yes, doctor, I understand. Let me also check your kidney function in the same sample. Since two blood pressure medicines can affect it, I will add a serum creatinine to the form. Fine. When should I come back? Come back in 4 weeks with the lipid report and the diary. If the pressure is controlled, we will not add anything more. Thank you, doctor. Shall I take the new tablet from today? Yes, from tonight. Amlodipine 5 mg after dinner. Telma 40 milligrams in the morning. Ecosprin 75 milligrams after lunch. And atovastatin 10 milligrams at bedtime. Is that clear? Yes, 4 tablets at 4 different times. I will keep the pill box ready. Perfect, the pharmacy downstairs has everything. Take care, Mr. Venkatesh, and see you in 4 weeks. Thank you, doctor. Goodbye."
+    },
+    {
+     "id": "visit_2",
+     "set": "visits",
+     "context": "visit",
+     "outcomes": {
+      "metformin": "exact",
+      "glimepiride": "exact",
+      "januvia": "exact",
+      "rosuvastatin": "exact",
+      "becosules": "lost"
+     },
+     "invented": [],
+     "wer": 0.0418,
+     "seconds": 3.31,
+     "with_dose": 4,
+     "transcript": "Good afternoon, Miss Ace Lakshmi, please come in. Your reports came this morning, so let us go through them. Good afternoon, doctor. I was a bit nervous about the sugar levels this time. Your HBA1C is 8.2%, 3 months ago it was 7.4, so it has gone up, and we need to understand why. Doctor, there were many festivals, sweets at home every day for 2 weeks, and I stopped my walks because of the rain. That explains a part of it. Your fasting sugar today is 146 and the after meal reading is 228. Are you taking your tablets regularly? Mostly yes, metformin I take twice a day. The small one glimepiride, I sometimes skip if I am not eating on time. Please do not skip it without telling me, but you are right to be careful. Have you had any episodes of sweating, shaking, or sudden hunger? Twice last month in the afternoon. I felt shaky and I ate a bisque and it passed. That is a low sugar episode, and glimepiride can cause it if you delay meals, so I am going to change the plan a little. Will I have to take insulin? No, not at all. We are not there. We will first adjust the tablets. Continue metformin 500 milligrams twice a day, after break fast and after dinner. Okay, same as now. Yes, now the glimepiride 1 milligram. I want you to take only with the break fast, never on an empty stomach, and only if you are going to eat within half an hour. Okay, I will remember that. And I am adding Januvia 50 milligrams, 1 tablet once a day in the morning, it lowers the sugar without causing lows, so it is a safer partner for the metformin. Is it expensive, doctor? My son pays for the medicines now. It costs more than the older tablets, yes, a generic of the same salt, citagliptin, is available at a lower price. I will write the salt name so the pharmacist can give you the cheaper one. That will help, thank you. Your cholesterol was also on the higher side, LDL is 118. Are you still taking the Rasuvastatin? Yes, one at night. Continue Rosuvastatin 10 milligrams at night. For the tingling in your feet that you mentioned last time, I will give Bikajules one capsule daily after lunch for one month. The tingling is worse at night. Is it because of the sugar? It can be. Let me examine your feet. Please take off your sandals. I am checking the pulses and sensation with this small monofilament. Tell me when you feel it. Yes, yes, I feel it on the left. On the right picture, it is less. Slightly reduced sensation on the right. No wounds or cracks, which is good. Please check your feet every night and never walk barefoot at home. I always walk barefarefoot in the puja room. Wear soft cha pulse even there. Now about food. Reduce white rice to one small bowl. Add more dull and vegetables and no sweets except once a week. My daughter-in-law will help me plan the meals. Good. Walk for 30 minutes after dinner. Even inside the house if it rains. I will also send your urine for microalbumin, to check that the kidneys are not affected. When should I do the blood test again? Repeat the HBA1C after 3 months. Come to see me after 1 month with a log of fasting and after-meal sugars. 2 days a week is enough. Okay, doctor. So metformin twice a day, blimeperide with breakfast, genuvia in the morning, rosuvastatin at night, and Bicosols after lunch. That is exactly right. Well done. If your sugar goes below 70 or you feel shaky, eat something sweet at once and call the clinic. I will. Thank you very much, Doctor."
+    },
+    {
+     "id": "visit_3",
+     "set": "visits",
+     "context": "visit",
+     "outcomes": {
+      "paracetamol": "matchable",
+      "ondansetron": "matchable",
+      "amoxicillin": "exact",
+      "ors": "exact",
+      "zinc": "exact"
+     },
+     "invented": [],
+     "wer": 0.0587,
+     "seconds": 2.89,
+     "with_dose": 3,
+     "transcript": "Hello, please come in and sit. This is Arif right? He is how old now? Yes, doctor. He is 5 years old. He has had fever for 3 days and he is not eating anything. 3 days. What is the highest temperature you have measured? Yesterday night it was 100 to 0.5. In the mornings it comes down to 100, but by evening it goes up again. Any cough, running nose, ear pain or loose motion? A little cough and he vomited twice yesterday. No loose motion. He complains that his throat hurts when he swallows. Okay, is he fasting urine normally? When did he last fast urine? About 4 hours ago. He is drinking very little water, doctor only some juice. Let me examine him. Arif open your mouth and say ah, the throat is red and the tonsils are swollen with a few white spots. His temperature right now is 101.4 and his weight is 18 kilograms. Is it a viral fever or an infection? The white spots on the tonsils and the high fever suggest a bacterial throat infection. Lungs are clear ears are normal and the belly is soft. There is no ration no neck stiffness. That is a relief. What should we give him? For fever give faracetamol 250 milligrams which is 5 milliliters of the syrup every 6 hours only if the temperature is above 100. Do you not give more than 4 doses in a day? I gave him crocin drops yesterday. Is it the same? Same medicine but the drops are more concentrated. Please use the syrup I am writing so that the dose is correct for his weight. Okay, doctor. For the vomiting I am giving Andansitron 2 milligrams, half a tablet dissolved on the tongue, only when he feels like vomiting, up to twice a day for 2 days. And an antibiotic? Yes, amoxicillin 250 milligrams, 1 dose 3 times a day for 5 days. Please complete the full course even if the fever goes away by the second day. Before food or after food? After food or with a few biscuits, so that the stomach does not get upset. Shake the bottle well each time. Understood, he refuses to drink water. What can I do? Dehydration is the main worry. Give ORS one small cup after every vomit or every hour in small sits. Coconut water, rice kengi, and dilute buttermilk are also fine. Also give zinc 20 milligrams, one tablet dissolved in a spoon of water once a day for 10 days. It helps his appetite and his gut recover after the illness. Okay doctor zinc once a day for 10 days. Should I do a cold sponge when the fever is high? Use a lukewarm cloth, not cold water, and dress him in light cotton clothes. Please do not cover him with blankets. Because he has had three days of fever, I would like to send a complete blood count just to be sure that there is no other infection. Can we do it today? Yes, the lab is on the ground floor. The report will be ready in two hours and you can show me on the phone. Okay, when do we bring him back if he does not improve? If the fever continues beyond tomorrow evening, come back. Come at once if he becomes very sleepy, refuses all fluids, fastes no urine for 8 hours has fits or develops a rash. Yes doctor, can he go to school? Not for 3 days. He should be fever free for a full day before he goes back. I will write a certificate for the school. Thank you, Dr. Arav, say thank you. Bye, Arav. Rest well, drink plenty, and I will see you after the blood test."
+    },
+    {
+     "id": "visit_4",
+     "set": "visits",
+     "context": "visit",
+     "outcomes": {
+      "cefixime": "lost",
+      "pantoprazole": "exact",
+      "tramadol": "exact",
+      "dolo": "exact"
+     },
+     "invented": [],
+     "wer": 0.0388,
+     "seconds": 2.87,
+     "with_dose": 3,
+     "transcript": "Good morning, Mr. Prakash. It is 10 days since your gallbladder surgery. How are you feeling? Good morning, doctor. Much better. The pain has reduced a lot, but the right side of the belly still pulls when I bend. That is normal at this stage. Let me see the wound. Please lie down and lift your shirt. The three small cuts are clean and dry. There is no redness and no discharge. The stitches are dissolving on their own. The one near the navel was a little wet for two days, but now it is dry. Yes, it has healed. Any fever since you went home? No fever. I checked every evening as the nurse told me. Good. How is your appetite, and are your motions normal? Appetite is better. I had some moose motions for two days after the surgery, but it is regular now. That can happen after the gallbladder is removed, and it usually settles. Are you still taking the antibiotic? Yes, suffixine 200 milligrams twice a day. Today is the last day, I think. That is right. Finish suffixine 200 milligrams today, and then stop. No further antibiotic is needed. And the pain tablet, Tramadol, I took it only at night. Let us stop Tramadol 50 milligrams now. It makes you drowsy and constipated, and your pain is mild. If you need something, take Dolo 650 milligrams, one tablet up to three times a day after food. Okay, can I take Dolo on an empty stomach? It is better after food. Also, continue Pantoprazole 40 milligrams every morning 30 minutes before break fast for two more weeks to protect the stomach. Should I continue my diabetes tablets also? Yes, continue everything else as before. I have reviewed the list in your discharge summary and there is no clash with the new medicines. When can I start eating normally? My wife is asking about the gien fried food. For the first month, keep the food light and low in oil, small meals 4 or 5 times a day instead of 2 big meals. Fried items and sweets can come back slowly after that. What about lifting weights? I have to carry the water cans at home. Please do not lift anything heavier than 3 or 4 kilograms for 6 weeks. Ask someone to help you with the cans. Walking is good and you can climb stairs slowly. When can I go back to the office? It is a desk job. Since it is a desk job, you can resume A after 2 more weeks. Start with half days if you feel tired. Driving is fine once you can press the brake hard without any pain. Understood, is there anything I should watch for? Come at once if you have fever above 101, yellow color of the eyes or urine, severe pain, vomiting that will not stop or pass from any of the wounds. I will remember that. The pathology report on the gallbladder is normal, which is good news. Just one more thing: I want an ultrasound of the abdomen after a month to confirm that everything inside has healed well. Do I need to be fasting for the ultrasound? Yes, 6 hours of fasting and come with a full bladder. The radiology desk will give you a slot. Thank you, Doctor. So, to summarize, finish suffix sign today, stop tramadol, dolo 650 if there is pain, and pantoprazole 40 for two more weeks. Perfect summary. See me again in a month with the ultrasound report. Take care. Thank you, doctor. Goodbye."
+    },
+    {
+     "id": "visit_5",
+     "set": "visits",
+     "context": "visit",
+     "outcomes": {
+      "timolol": "exact",
+      "latanoprost": "lost",
+      "carboxymethylcellulose": "matchable",
+      "moxifloxacin": "matchable"
+     },
+     "invented": [],
+     "wer": 0.0492,
+     "seconds": 3.0,
+     "with_dose": 1,
+     "transcript": "Good evening, Mr. Srinivasan. Please sit here and keep your chin on the rest. What brings you in today? Good evening, doctor. My eyes feel dry and gritty, especially in the evenings, and I have blurred vision while reading the newspaper. How many hours do you spend on the computer or the phone in a day? Nearly 9 hours at work, and then another 2 at home. I rarely take breaks. That explains the dryness. Do you remember your last eye pressure reading? You were told about glaucoma in the family. My father had glaucoma. My own pressure was borderline 2 years ago. I did not follow up. I am sorry. Let us check it today then. Look straight ahead. I will use the AirPuff device. Right eye is 21 and left eye is 23. These are at the upper limit of normal. Is that dangerous? Not by itself, but with your family history, I do not want to ignore it. I will dilate your eyes and look at the optic nerve. The drops will blur your vision for 4 to 5 hours, so please do not drive afterwards. My driver is waiting outside, so it is fine. Good. Look up now, and down. The optic nerve cup looks slightly enlarged in the left eye. The retina is healthy, and there is no diabetic change. What does that mean for me? It means you are a glaucoma suspect. We should confirm it with a visual field test and a scan of the nerve fiber layer, which I will book for this week. Will I need drops every day? Possibly. For now, I am starting Timolol 0.5% eye drops, one drop in both eyes twice a day, morning and evening. Press the corner of the eye for a minute after putting the drop. Why do I need to press the corner? So that less of the medicine drains into your nose and body. Timalol can slow the heart, so tell me if you feel breathless or your pulse becomes very slow. Do you have asthma? No asthma. Pulse is usually around 70. Good. If the field test confirms glaucoma, we will switch to latenocross 0.005% one drop at bedtime, which is stronger. I will decide that at the next visit. Okay, and the dryness? For that use carboxymethylcellulus 0.5% lubricating drops, 1 drop in each eye 4 times a day. Wait 5 minutes between this and the Timolol. I used to take some red eye whitening drops from the shop. Should I stop them? Please stop those. They can raise the pressure in some people and make dryness worse. Also follow the 2020-20 rule. Every 20 minutes look at something 20 feet away for 20 seconds. I will set a reminder on my phone. Your left eyelid margin is also slightly inflamed with some crusting. I am giving a short course of moxifluxacin 0.5% drops, 1 drop in the left eye 3 times a day for 5 days, and a warm compress for 10 minutes each morning. Is that an infection? It is mild blepharitis which is common with dry eyes. The warm compress is as important as the drops. What about my reading glasses? I feel that the number has changed. Your near vision needs plus 1.75 now, up from plus 1.25. I will give you a new prescription after the dilation wears off and I suggest an anti-glare coating. Fine, when should I come back? Come on Friday for the visual field test and the nerve scan and then to see me again. Do not miss it this time. Glaucoma damage is silent and permanent. I will be there. Thank you, doctor. Good. Timolol twice a day, lubricating drops 4 times a day, and moxifluxacin in the left eye for 5 days. See you on Friday."
+    }
+   ]
+  }
+ }
+}

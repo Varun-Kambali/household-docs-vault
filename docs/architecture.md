@@ -119,7 +119,7 @@ Built in M4c:
 
 Planned:
 
-- **Transcriber (M5).** On the Mac only. Parakeet TDT 0.6B v2, through `parakeet-mlx`, turns a visit recording into a timestamped transcript. Each medicine name in the draft checkup is matched against that visit's prescription and a list of known medicine names, and a name that matches neither waits for my confirmation ([ADR 0011](decisions/0011-transcription-model.md)).
+- **Transcriber (M5).** On the Mac only, in a process of its own that never runs beside the page reader. Whisper large-v3-turbo, through `mlx-whisper`, turns a visit recording into numbered sentences with their start times, with the silences left out first. The draft checkup only points at those sentences. Its medicines are compared with the visit's prescription, and one that the paper does not settle waits for my confirmation ([ADR 0011](decisions/0011-transcription-model.md)).
 - **PDF writer for checkups and medical histories (M5).** The What we have PDF and the emergency sheet exist already.
 - **Tracing.** Local tracing of each pipeline run and search, with IDs masked and secrets never recorded.
 
@@ -193,7 +193,7 @@ The reasoning behind the main choices is in `docs/decisions/`:
 - 0008 Pages are read with Apple's built-in text recognition
 - 0009 Fields are filled by a small vision model reading the page image
 - 0010 The fine-tune path: LoRA in PyTorch, merged and converted to GGUF for Ollama
-- 0011 Visits are transcribed with Parakeet, and medicine names are checked before a note is saved
+- 0011 Visits are transcribed on the Mac, and no medicine is saved on the transcript's word alone
 - 0012 One record file per document, and a database on the Mac that the records can rebuild
 - 0013 Who owns a document, where it goes, and when the app asks instead
 - 0014 How secrets are kept out of everything the filing pipeline writes

@@ -1,5 +1,5 @@
 {
-  "os": "macOS 26.7.1",
+  "os": "macOS 27.3",
   "say_rate_wpm": 160,
   "pause_seconds": 0.45,
   "edge_silence_seconds": 0.5,
@@ -16,7 +16,7 @@
         "patient": "Aman"
       },
       "words": 631,
-      "duration_seconds": 240.8,
+      "duration_seconds": 239.7,
       "measured_snr_db": 25.0
     },
     "visit_2": {
@@ -26,7 +26,7 @@
         "patient": "Tara"
       },
       "words": 644,
-      "duration_seconds": 247.7,
+      "duration_seconds": 247.5,
       "measured_snr_db": 25.0
     },
     "visit_3": {
@@ -36,7 +36,7 @@
         "parent": "Aman"
       },
       "words": 628,
-      "duration_seconds": 222.6,
+      "duration_seconds": 208.6,
       "measured_snr_db": 25.0
     },
     "visit_4": {
@@ -46,7 +46,7 @@
         "patient": "Aman"
       },
       "words": 593,
-      "duration_seconds": 219.7,
+      "duration_seconds": 220.4,
       "measured_snr_db": 25.0
     },
     "visit_5": {
@@ -56,7 +56,7 @@
         "patient": "Rishi"
       },
       "words": 645,
-      "duration_seconds": 232.4,
+      "duration_seconds": 225.0,
       "measured_snr_db": 25.0
     }
   }

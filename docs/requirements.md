@@ -83,14 +83,14 @@ One household. I keep the papers for my family, and family members appear as peo
 
 ### M5 Medical
 
-- [ ] A recording of a doctor visit dropped in `Inbox` is filed under `<Person>/Medical/Recordings/`.
-- [ ] The Mac transcribes it (English) with timestamps and writes a draft checkup: reason for visit, findings, medicines (name, dose, timing, duration, new or continued), tests before the next visit, next appointment, hospital, department, doctor. Every line links to its moment in the recording.
-- [ ] If a prescription or report from the same day and person is filed, the app flags disagreements between it and the recording.
-- [ ] Each medicine name in the draft is matched against that visit's prescription, when one is filed, and against a list of known medicine names. A name that matches neither is shown to me to confirm or correct before the checkup is saved, so no medicine is saved on the transcript's word alone (ADR 0011).
-- [ ] I confirm or edit the draft. Only then is `Checkups/<date> <hospital> - <doctor>.pdf` written.
+- [ ] A recording of a doctor's visit, sent from a phone or dropped in `Inbox`, is filed under `<Person>/Medical/Recordings/` once Arca knows whose visit it was. The recording itself is never changed.
+- [ ] The Mac transcribes it (English) with start times and drafts a checkup: reason for visit, findings, medicines (name, dose, timing, duration, new, continued or stopped), tests before the next visit, next appointment, hospital, department, doctor. The draft holds only words that are in the recording's sentences, and every line plays its own seconds.
+- [ ] The medicines are compared with the prescription of the same day and person, or one I attach. Differences are shown side by side. A prescription that arrives later is compared too.
+- [ ] Only a prescription or a person settles a medicine. One that was only heard, or whose name or dose differs from the paper, is asked before the checkup is saved, so none is saved on the transcript's word alone ([ADR 0011](decisions/0011-transcription-model.md)).
+- [ ] I confirm or edit the draft. Only then is `Checkups/<date> <hospital> - <doctor>.pdf` written and the next visit set as a reminder.
 - [ ] `<Person> - Medical history.pdf` opens with allergies, ongoing conditions and medicines now, then every event oldest to newest with pictures of the report pages and the file path. It is rebuilt when a checkup is confirmed or a medical document is filed, and only from confirmed checkups and filed documents.
 - [ ] The app never suggests a diagnosis, a dose or a treatment.
-- [ ] Medical scores are committed.
+- [ ] Medical scores are committed: medicines nobody settled in a saved note (0), planted differences shown (all), questions per visit, fields right, word errors.
 
 ### M6 Fine-tune
 
@@ -155,8 +155,8 @@ Targets are scored on the held-out synthetic set, and each milestone's "done whe
 | Seconds for a full search on the Mac with qwen3:4b | Median 4 or less, 95th percentile 5 or less | not measured | not measured | Median 3.24, 95th percentile 3.84 (209 searches) |
 | Medical checkup field accuracy | 90% or more | not measured | M5 | M5 |
 | Disagreement flags caught | 90% or more | not measured | M5 | M5 |
-| Medicines saved wrong without my OK | 0 | 16 of 22 medicines right in the raw transcript (ADR 0011) | M5 | M5 |
-| Transcript word error rate | 6% or less | 4.18% (ADR 0011) | M5 | M5 |
+| Medicines saved wrong without my OK | 0 | 15 of 22 medicine names right in the raw transcript, 21 after matching (ADR 0011) | M5 | M5 |
+| Transcript word error rate | 6% or less | 3.9% (ADR 0011) | M5 | M5 |
 | Seconds a document on the Mac, filing in the background | Median 60 or less, and no document over 2 minutes | 35.0 median, 46.8 at most on photos (ADR 0009) | 50.6 median, 112.0 at most (live run; 12 of 187 documents took over 60 s) | not re-run |
 | Cost per 1,000 documents | No API spend for the app; M6 reports the cloud model's cost beside the local ones | no API calls in M1 | no API calls | no API calls |
 

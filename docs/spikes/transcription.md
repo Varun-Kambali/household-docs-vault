@@ -1,8 +1,12 @@
 # Transcription spike: which speech-to-text model writes a doctor's visit down
 
+There were two tests. The first (November 2026) compared two models and ended without a pick by
+its own rule. The second (December 2026, at the end of this page) compared five and chose Whisper
+large-v3-turbo.
+
 ## Question
 
-In v1 the owner records a doctor's visit (always in English) and the app writes the checkup
+The owner records a doctor's visit (always in English) and the app writes the checkup
 note from the transcript, so the transcriber has to get medicine names and doses right. This
 spike measures two local models on five synthetic visits and applies the pick rule: the lowest
 word error rate (WER) among candidates that find every medicine in at least 4 of 5 visits, with
@@ -147,3 +151,102 @@ is relied on.
   would matter.
 - The medicine check is a text match on the script's spelling and digit doses; a correct
   brand-to-generic swap or a dose spoken as words would count as a miss.
+
+## Second test: five models, word lists and a harder room
+
+Run on 2026-12-23. Three questions the first test left open: do newer models do better, does giving
+the model a list of medicine names help, and what happens in a room that is not quiet.
+
+### Method
+
+- **Clips.** 160 clips of Indian speakers from Eka Care's open medical speech set (MIT licence),
+  32.0 minutes, holding 209 medicine names: 52 clips of conversation, 54 read sentences and 54
+  single names. They are real voices, so neither the clips nor their transcripts are in this repo.
+  The results files hold only what became of each name.
+- **Visits.** The five made-up visits of the first test, 19.0 minutes and 22 medicines, rendered
+  again on macOS 27.3.
+- **Models,** all on the Mac: Parakeet TDT 0.6B v2 and v3, Whisper large-v3-turbo, Qwen3-ASR 1.7B
+  at 8 bits, and Granite Speech 5.0 2B at 8 bits, which I converted because the full one does not
+  fit beside the app's other models. Versions are pinned in `spikes/transcription/steer.py`.
+- **Lists.** None; short (12 names, the right ones among them); absent (12 names, the right ones
+  left out); long (200 names, the right ones among them). Parakeet takes no list. Whisper keeps
+  only the last 223 pieces of text it is given, so most of the long list never reaches it.
+- **What became of a name.** Exact; right (exact, or close enough that matching finds it and no
+  other); unsure; swapped for a different medicine; lost. A made-up name is one on the list that
+  the transcript has and nobody said.
+- **Differences between two models** are given with a 95% range from resampling the clips.
+- Commands: `python -m spikes.transcription.steer`, `python -m spikes.transcription.steer_table`
+  and `python -m spikes.transcription.room`. Results: `spikes/transcription/results/2026-12-23_*`.
+
+### Real voices: 160 clips, 209 names
+
+| Model | List | Exact | Right | Unsure | Swapped | Lost | Made up | Word errors, middle clip | Seconds |
+|---|---|---|---|---|---|---|---|---|---|
+| Whisper large-v3-turbo | none | 96 | 159 | 12 | 1 | 37 | 0 | 10.3% | 106 |
+| Qwen3-ASR 1.7B | none | 90 | 150 | 16 | 1 | 42 | 0 | 12.3% | 263 |
+| Parakeet v2 | none | 79 | 147 | 19 | 2 | 41 | 0 | 25.7% | 32 |
+| Parakeet v3 | none | 72 | 144 | 19 | 2 | 44 | 0 | 20.3% | 34 |
+| Granite Speech 2B | none | 79 | 136 | 21 | 1 | 51 | 0 | 15.5% | 163 |
+| Whisper large-v3-turbo | short | 177 | 193 | 3 | 2 | 11 | 0 | 5.4% | 106 |
+| Qwen3-ASR 1.7B | short | 176 | 194 | 4 | 2 | 9 | 11 | 6.7% | 301 |
+| Granite Speech 2B | short | 181 | 189 | 5 | 1 | 14 | 1 | 9.1% | 162 |
+| Whisper large-v3-turbo | absent | 97 | 161 | 13 | 1 | 34 | 0 | 13.1% | 110 |
+| Qwen3-ASR 1.7B | absent | 102 | 159 | 14 | 1 | 35 | 13 | 9.1% | 338 |
+| Granite Speech 2B | absent | 70 | 128 | 25 | 3 | 53 | 3 | 15.3% | 182 |
+| Whisper large-v3-turbo | long | 113 | 166 | 9 | 2 | 32 | 0 | 11.6% | 105 |
+| Qwen3-ASR 1.7B | long | 126 | 166 | 13 | 1 | 29 | 196 | 9.1% | 233 |
+| Granite Speech 2B | long | 156 | 173 | 10 | 2 | 24 | 0 | 10.7% | 266 |
+
+- Without a list, Whisper is ahead of Qwen by 9 names, but the range is -6 to +24, so that is not
+  settled. It is ahead of Granite by 24 (+11 to +37) and of Parakeet v3 by 17 (+1 to +33).
+- A short list with the right names in it adds 34 names for Whisper (+22 to +48).
+- Peak memory: Parakeet 2.8 GB, Whisper 2.1 GB, Qwen 4.8 GB, Granite 9.9 GB.
+- Qwen's made-up names come almost all from one clip for each list, in which it recites the list.
+  With the absent list it also wrote "mianserin" for "telmisartan", which it hears correctly without
+  a list.
+
+### Computer voices: five visits, 22 medicines, no list
+
+| Model | Exact | Right | Word errors, mean | Seconds for 19 minutes |
+|---|---|---|---|---|
+| Qwen3-ASR 1.7B | 21 | 21 | 1.4% | 92 |
+| Whisper large-v3-turbo | 15 | 21 | 4.1% | 45 |
+| Granite Speech 2B | 14 | 20 | 4.2% | 106 |
+| Parakeet v2 | 14 | 19 | 4.5% | 15 |
+| Parakeet v3 | 11 | 19 | 5.2% | 18 |
+
+### A harder room: Whisper and Qwen
+
+The same five visits with echo, louder noise (10 dB instead of 25) and two pauses of 45 seconds
+each, and one minute of an empty room. Three settings each, no list.
+
+| Model | Setting | Right, as recorded | Right, room | Word errors, room | Extra words, room | Empty room |
+|---|---|---|---|---|---|---|
+| Whisper | its own | 21 | 19 | 34.4% | 929 | "So, let's go. So, let's go." |
+| Whisper | each half minute on its own | 21 | 18 | 6.0% | 28 | "So, let's go. So, let's go." |
+| Whisper | silences left out | 21 | 18 | 6.0% | 25 | nothing |
+| Qwen | its own | 21 | 17 | 4.2% | 39 | "The wind is blowing." |
+| Qwen | pieces of 20 seconds | 21 | 21 | 6.0% | 99 | "Okay. Okay. Okay. Oh." |
+| Qwen | silences left out | 19 | 18 | 4.4% | 41 | nothing |
+
+On its own settings Whisper fills a long pause by repeating a sentence, and once that sentence was
+an instruction about a medicine. Leaving the silences out, and starting each stretch fresh, ends it.
+
+### Pick
+
+Whisper large-v3-turbo, with the silences left out and each stretch heard on its own. It is level
+with Qwen or ahead on real voices, never wrote a listed name nobody said, and takes half the time
+and less than half the memory. Qwen is better on the computer voices and holds up as well in the
+room. What decides against it is that a list, which the second listen depends on, can make it
+write medicines that were never mentioned. How the app uses this is in
+[ADR 0011](../decisions/0011-transcription-model.md).
+
+### Limits
+
+- The clips are short, mostly read aloud, and from one company's set. A visit is longer, and two
+  people talk over each other.
+- The echo, noise and pauses are made in code. The silences are found by loudness alone, and a
+  steady loud noise such as a fan next to the phone was not tried.
+- 37 of 209 names are lost without a list, so a transcript alone is never enough for a medicine.
+- In visit 1 the computer voice says a word that is not in the script ("lowercase"), and both
+  models write it down, which counts as their mistake.
