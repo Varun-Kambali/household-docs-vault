@@ -141,7 +141,7 @@ See [docs/architecture.md](docs/architecture.md) for the diagram, the data flow 
 | Search index | SQLite FTS5 and exact vectors in memory (`qwen3-embedding:0.6b`), fused by reciprocal rank | [ADR 0018](docs/decisions/0018-the-search-index-in-sqlite.md) |
 | Prompt reading | qwen3:4b fills slots; code resolves people, dates and types | [ADR 0019](docs/decisions/0019-the-model-reads-the-prompt-code-does-the-rest.md) |
 | Field filling | qwen3-vl:4b through Ollama, on the page image | [ADR 0009](docs/decisions/0009-extraction-model-and-runtime.md) |
-| Visit transcripts (not built yet) | Whisper large-v3-turbo (`mlx-whisper`), medicines settled by the prescription or a person | [ADR 0011](docs/decisions/0011-transcription-model.md) |
+| Visit transcripts (the listener only; nothing in the app uses it yet) | Whisper large-v3-turbo (`mlx-whisper`) in a program of its own, medicines settled by the prescription or a person | [ADR 0011](docs/decisions/0011-transcription-model.md), [ADR 0042](docs/decisions/0042-a-listener-of-its-own.md) |
 | Fine-tune | PyTorch, Transformers, PEFT; merged and converted to GGUF for Ollama | [ADR 0007](docs/decisions/0007-fine-tune-in-pytorch.md), [ADR 0010](docs/decisions/0010-fine-tune-path.md) |
 | What we have PDF | reportlab, in invariant mode, from the masked summary | [ADR 0024](docs/decisions/0024-what-we-have-and-its-pdf.md) |
 | Frontend | React, TypeScript, Vite; types generated from the API's own description; Arca's type is Geist and Geist Mono | Served by the API from one origin, with the fonts bundled and no scripts from anywhere else; the page is drawn by the server ([ADR 0022](docs/decisions/0022-the-apps-own-page-viewer.md)) |
@@ -207,6 +207,8 @@ People are added, renamed and removed under **Household** in the app's menu. The
 
 The vault folder needs an `Inbox` folder inside it. The worker files whatever is in `Inbox` using the local models, so Ollama must be running with the models in `.env.example` (`ollama pull` each one). Your real documents stay on the Mac: nothing is sent to a web service, unless you connect a Google calendar for reminders (see [Reminders on an Android phone](#reminders-on-an-android-phone)).
 
+The listener, which writes down what a recorded visit says, is set up on its own with `make listener-setup` (Apple silicon; about 1 GB of packages and a 1.6 GB model). Nothing in the app calls it yet, and everything else works without it. If its Python is not in the checkout's `listener/.venv`, set `listener_python` in `config.toml` to the full path.
+
 For a first check, keep `Inbox` empty, run `uv run vault agent install`, log out and in, run `uv run vault agent status` (it must say `running`), and open http://127.0.0.1:8710. Then drop one document into `Inbox`.
 
 ## Use it on a phone
@@ -270,6 +272,7 @@ The app is not deployed anywhere. It runs on one Mac, and the phone reaches it o
 
 ```
 src/household_vault/   application code
+listener/              the program that runs the speech model, with its own environment
 web/                   the web app (Vite, React, TypeScript)
 tests/                 fast tests, all model calls mocked
 evals/                 eval-v1, recordings, results, thresholds
@@ -320,6 +323,7 @@ docs/                  requirements, architecture, case study, decisions
 - [0039](docs/decisions/0039-share-to-arca.md) Share to Arca: the phone takes the files in, and Send stays a tap.
 - [0040](docs/decisions/0040-one-pdf-page-at-a-time.md) One PDF page at a time, so two phones cannot stop the app.
 - [0041](docs/decisions/0041-who-may-change-a-paper.md) A phone changes only its own person's papers, and Activity says who did what.
+- [0042](docs/decisions/0042-a-listener-of-its-own.md) The speech model runs in a program of its own.
 
 ## Limitations and next steps
 
