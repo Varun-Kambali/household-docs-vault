@@ -110,7 +110,7 @@ describe('Whose phone is this?', () => {
     await userEvent.click(within(await sheet()).getByRole('button', { name: 'Not now' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(puts).toEqual([])
-    expect(screen.getByText('To change papers, first say whose phone this is.')).toBeTruthy()
+    expect(screen.getByText('To change this, first say whose phone this is.')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Say whose phone this is' }))
     expect(await sheet()).toBeTruthy()
   })
@@ -120,7 +120,7 @@ describe('Whose phone is this?', () => {
     await userEvent.click(within(await sheet()).getByRole('button', { name: 'Not now' }))
     act(() => resetSession())
     act(() => ask())
-    await screen.findByText('To change papers, first say whose phone this is.')
+    await screen.findByText('To change this, first say whose phone this is.')
     expect(screen.queryByRole('dialog')).toBeNull()
     login = 'd2'
     act(() => resetSession())

@@ -69,7 +69,7 @@ test('Not now lets a paper be read, and the paper asks when it is to be changed'
   await phone(page, null)
   await page.goto('/doc/doc-photo')
   await question(page).getByRole('button', { name: 'Not now' }).tap()
-  await expect(page.getByText('To change papers, first say whose phone this is.')).toBeVisible()
+  await expect(page.getByText('To change this, first say whose phone this is.')).toBeVisible()
   await expect(button(page, 'Remove this paper')).toBeHidden()
   await page.reload()
   await expect(button(page, 'Say whose phone this is')).toBeVisible()

@@ -130,6 +130,7 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
       <Region state={state} what="the reminder times" error={error ?? undefined}>
         {read !== null && (
           <form className="dialog-form lead-form" onSubmit={(event) => void save(event)} noValidate>
+            {locked !== null && <Locked why={locked} />}
             <label className="field-row">
               <span>Show reminders for the next</span>
               <span className="lead-line">
@@ -186,30 +187,32 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
                         <option value="days">days before</option>
                         <option value="months">months before</option>
                       </select>
-                      <button
-                        type="button"
-                        className="b s"
-                        disabled={rows.length === 1}
-                        aria-describedby={rows.length === 1 ? `${rule}-keep` : undefined}
-                        aria-label={`Remove reminder ${at + 1} of ${label(rule)}`}
-                        onClick={() =>
-                          change(
-                            rule,
-                            rows.filter((_, i) => i !== at),
-                          )
-                        }
-                      >
-                        Remove
-                      </button>
+                      {locked === null && (
+                        <button
+                          type="button"
+                          className="b s"
+                          disabled={rows.length === 1}
+                          aria-describedby={rows.length === 1 ? `${rule}-keep` : undefined}
+                          aria-label={`Remove reminder ${at + 1} of ${label(rule)}`}
+                          onClick={() =>
+                            change(
+                              rule,
+                              rows.filter((_, i) => i !== at),
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      )}
                     </span>
-                    {rows.length === 1 && (
+                    {locked === null && rows.length === 1 && (
                       <span className="lead-why" id={`${rule}-keep`}>
                         Keep at least one
                       </span>
                     )}
                   </div>
                 ))}
-                {rows.length < MAX_LEADS && (
+                {locked === null && rows.length < MAX_LEADS && (
                   <button
                     type="button"
                     className="b s lead-add"
@@ -233,7 +236,6 @@ function Form({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }
                 {problem}
               </p>
             )}
-            {locked !== null && <Locked why={locked} />}
             <div className="actions">
               {locked === null && (
                 <button type="submit" className="button button-primary" disabled={busy}>

@@ -129,7 +129,8 @@ def add_search_routes(app: FastAPI, state: AppState) -> None:
         return "stale" if state.vectors.stale() else "on"
 
     def rows_out(rows: list[Row]) -> list[RowOut]:
-        return [row_out(r, prefix, owners.of(r.owner)) for r in rows]
+        locked = {owner: owners.of(owner) for owner in {r.owner for r in rows}}
+        return [row_out(r, prefix, locked[r.owner]) for r in rows]
 
     def found(query: Query, prompt: str) -> tuple[list[Row], Answer | NoAnswer | None]:
         rows = state.searcher.newest(query, MIN_VECTOR) if query.newest else []

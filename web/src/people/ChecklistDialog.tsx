@@ -180,6 +180,7 @@ function Form({
             onSubmit={(event) => void save(event)}
             noValidate
           >
+            {locked !== null && <Locked why={locked} />}
             <div className="check-areas">
               {AREAS.map((area) => (
                 <fieldset key={area.id} className="check-area">
@@ -234,7 +235,6 @@ function Form({
                 {problem}
               </p>
             )}
-            {locked !== null && <Locked why={locked} />}
             <div className="actions">
               {locked === null && (
                 <button type="submit" className="button button-primary" disabled={busy}>

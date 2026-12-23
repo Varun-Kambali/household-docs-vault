@@ -10,7 +10,7 @@ export function Locked({ why }: { why: string }) {
     <div className="locked-note">
       <p>
         <Icon name="lock" />
-        <span>{unsaid ? 'To change papers, first say whose phone this is.' : why}</span>
+        <span>{unsaid ? 'To change this, first say whose phone this is.' : why}</span>
       </p>
       {unsaid && (
         <button type="button" className="b s" onClick={askWhosePhone}>

@@ -113,6 +113,9 @@ The fixes to search change code, not the model, so the recorded readings of the 
 |---|---|---|---|
 | own-1 | felt wrong | The question opened with the first name outlined, as if it were chosen, and an Enter would have picked it | Fixed (8884f31): it opens on its words (`WhosePhone.test.tsx`) |
 | own-2 | felt wrong | A day on which only a phone said whose it is would read "0 papers" | Fixed (8884f31): a day with no papers shows no count (`Activity.test.tsx`) |
+| own-3 | confusing | In a list that can only be read, the reason came after its 52 boxes | Fixed: it comes first (`notYours.test.tsx`) |
+| own-4 | confusing | "Remove" and "Add a reminder" still looked usable in reminder times that can only be read | Fixed: they are not shown |
+| own-5 | felt wrong | The note under the reminder times said "To change papers" | Fixed: "To change this, first say whose phone this is" |
 
 ## Found by the review of the ownership rules
 
@@ -133,6 +136,6 @@ An independent review read the whole change before it was merged. It found nothi
 | rev-11 | felt wrong | "Keep it" closed the Remove sheet while the paper was already being removed | Fixed: the sheet stays until the Mac has answered |
 | rev-12 | broke | Any phone could change anyone's list of papers to have | Fixed: its own person's list, and Home's |
 | rev-13 | missing | Activity did not say who added a paper | Fixed: adding is a step |
-| rev-14 | broke | On Signed-in devices the names came after the rows and moved the buttons under a finger. The accessibility check found it too | Fixed: the rows wait for the names |
+| rev-14 | broke | On Signed-in devices the names came after the rows and moved the buttons under a finger | Fixed: the rows wait for the names |
 | rev-15 | kept | The check and the change are two steps, so a paper that changes owner in the same instant could be changed once more | Kept: it needs two people and one paper in the same second, and Activity shows both |
 | rev-16 | kept | Notes, and reminders marked done or snoozed, are not in Activity | Kept: see ADR 0041 |

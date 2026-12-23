@@ -1336,7 +1336,7 @@
       "url": "http://127.0.0.1:4173/__scenario/tailnet?to=%2Fdevices&view=phone&screen=devices-confirm",
       "viewport": {
         "width": 375,
-        "height": 812,
+        "height": 1000,
         "isMobile": true
       },
       "actions": [

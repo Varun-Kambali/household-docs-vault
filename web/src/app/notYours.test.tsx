@@ -150,7 +150,10 @@ describe('lists and settings', () => {
     const pan = await screen.findByRole('checkbox', { name: 'PAN card' })
     expect(pan).toBeChecked()
     expect(pan).toBeDisabled()
-    expect(screen.getByText(LIST)).toBeInTheDocument()
+    // The reason is read before the 52 boxes it is about, not after them.
+    expect(screen.getByText(LIST).compareDocumentPosition(pan)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
   })
 
@@ -212,10 +215,12 @@ describe('lists and settings', () => {
   test('a phone that has not said may read the reminder times, not save them', async () => {
     stubApi(() => ({ body: reminderSettings({ locked: 'Say whose phone this is first.' }) }))
     render(<LeadSettings open onClose={nothing} onSaved={nothing} />)
-    expect(await screen.findByLabelText('Show reminders for the next')).toBeDisabled()
-    expect(screen.getByText('Say whose phone this is first.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled()
+    const ahead = await screen.findByLabelText('Show reminders for the next')
+    expect(ahead).toBeDisabled()
+    expect(screen.getByText('Say whose phone this is first.').compareDocumentPosition(ahead)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(buttons()).toEqual(['Close'])
   })
 })
 
