@@ -1214,7 +1214,7 @@ class Worker:
         if reason in _WHY:
             context["why"] = _WHY[reason]
         if reason is Reason.damaged and names_a_recording(item.original_name):
-            context["why"] = "it is damaged or was cut short"
+            context["why"] = "it is damaged, or of a kind Arca cannot open"
         self._ask(item, [reason], None, context)
 
     def _ask(

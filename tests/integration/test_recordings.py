@@ -333,7 +333,10 @@ def test_a_recording_left_waiting_by_an_earlier_version_is_asked_again(state, ma
     assert question_of(mac)["question"]["text"] == QUESTION
 
 
-DAMAGED = "This recording is damaged or was cut short. Send it again from the recorder."
+DAMAGED = (
+    "This recording is damaged, or is of a kind Arca cannot open. "
+    "Send it again from the recorder, or as an M4A or MP3."
+)
 
 
 @pytest.mark.parametrize("size", [120_000, 30 * 1024 * 1024], ids=["small", "over 25 MB"])
@@ -361,7 +364,7 @@ def test_a_recording_cut_short_in_inbox_is_said_to_be_damaged(state, mac) -> Non
     state.worker.drain()
     question = question_of(mac)["question"]
     assert question["reason"] == "damaged"
-    assert "it is damaged or was cut short" in question["text"]
+    assert "it is damaged, or of a kind Arca cannot open" in question["text"]
 
 
 def test_a_type_that_says_sound_is_enough_to_call_it_a_damaged_recording(mac) -> None:

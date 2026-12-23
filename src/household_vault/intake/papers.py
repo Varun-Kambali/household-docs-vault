@@ -36,7 +36,12 @@ TOO_MANY_PAGES = f"A paper can have at most {MAX_PAGES_PER_PAPER} pages."
 PAPER_TOO_LARGE = "That paper is too large. Papers can be up to 100 MB."
 RECORDING_TOO_LARGE = "Recordings can be up to 200 MB, about two hours."
 UNSUPPORTED_PAGE = "Arca can add photos, PDFs and recordings."
-DAMAGED_RECORDING = "This recording is damaged or was cut short. Send it again from the recorder."
+# Both causes, because the bytes do not tell them apart: a whole file of a kind the Mac cannot
+# open reads the same as one that was cut short.
+DAMAGED_RECORDING = (
+    "This recording is damaged, or is of a kind Arca cannot open. "
+    "Send it again from the recorder, or as an M4A or MP3."
+)
 ONE_PAPER_ONLY = "Send each PDF on its own, or send photos together as one paper."
 ONE_RECORDING = "Send each recording on its own."
 HELD_REASON = "Moved back to Inbox to be checked again."
