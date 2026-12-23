@@ -27,7 +27,7 @@ Household and corrections, tested as they are used at home. The list was written
 | 21 | Add someone while "Whose is it?" waits | `test_the_question_of_a_waiting_paper_names_the_people_of_now`, `test_a_paper_that_prints_a_new_persons_name_files_itself` | to do | passed |
 | 22 | Remove someone who has papers | `test_a_person_with_papers_is_not_removed_until_they_have_moved`, `test_a_person_with_papers_goes_in_two_steps` | to do | passed |
 | 23 | Remove someone named in an answer that is still waiting | `test_an_answer_that_names_a_removed_person_is_asked_again` |  | passed |
-| 24 | Remove the last person | `test_removing_everyone_leaves_home` | to do | passed |
+| 24 | Remove the last person | `test_removing_everyone_leaves_home` | not run: it would empty a real household. Walked at phone size on the sample vault | passed |
 | 25 | A wrong household password on a rename, again and again | `test_a_wrong_password_changes_nothing_and_is_slowed_down` |  | passed |
 | 26 | "Last electricity bill": one, two of the same date, none, one with no date | `test_the_last_of_a_kind_answers_with_its_date`, `test_two_of_the_same_date_take_the_later_filed_and_say_so`, `test_no_paper_of_the_kind_gives_no_answer`, `test_a_paper_with_no_date_is_never_the_last`, `test_a_newest_paper_whose_date_was_misread_is_offered_and_not_called_missing` |  | passed |
 | 27 | "Bills from last month", "last year's payslips" | `test_last_month_is_still_a_range` |  | passed |
