@@ -8,7 +8,7 @@ the fixed vocabulary it can ask for.
 from collections.abc import Collection
 from typing import Literal, cast
 
-from household_vault.doctypes import AREA, Area, DocType
+from household_vault.doctypes import AREA, LABEL, Area, DocType
 
 _D = DocType
 
@@ -126,6 +126,24 @@ TYPE_WORDS: dict[DocType, tuple[str, ...]] = {
     _D.discharge_summary: ("discharge summary", "discharge papers"),
     _D.hospital_bill: ("hospital bill", "hospital invoice", "medical bill"),
     _D.visit_recording: ("doctor recording", "visit recording"),
+}
+
+# "Scan" is any scan of a paper and "Unsorted document" is any paper, so neither names one kind.
+_NO_KIND = frozenset({_D.scan_photo, _D.other})
+# The kinds by the names the app itself prints ("Utility bill", "vehicle insurance policy"), which
+# a person types back, where TYPE_WORDS has no such words. Code reads them; the model's prompt is
+# built from TYPE_WORDS alone, so its recorded readings stay good. A policy's short name ("Vehicle
+# policy") is left to `query._policy_named`, which weighs it against the area the model read.
+APP_NAMES: dict[DocType, tuple[str, ...]] = {
+    t: tuple(
+        name
+        for name in dict.fromkeys(
+            (TYPE_LABELS[t].lower(), *(() if AREA[t] is Area.insurance else (LABEL[t].lower(),)))
+        )
+        if name not in TYPE_WORDS.get(t, ())
+    )
+    for t in _D
+    if t not in _NO_KIND
 }
 
 # Words that go with a type name without naming a type ("policy", "documents"); they are
