@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import resource
+import subprocess
 import tempfile
 import time
 import wave
@@ -556,6 +557,18 @@ def with_the_model(sounds: list[Audio], folder: Path) -> dict[str, Any]:
             {"noise": name, "lines": len(heard.sentences), "noisy": heard.noisy, "seconds": seconds}
         )
         print("g", out["g"][-1], flush=True)
+    size = (
+        "from listen import model_path; from pathlib import Path; "
+        "print(sum(f.stat().st_size for f in Path(model_path()).rglob('*') if f.is_file()))"
+    )
+    asked = subprocess.run(
+        [str(settings.listener_python), "-c", size],
+        cwd=ROOT / "listener",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out["model_gb"] = int(asked.stdout) / 1e9
     # The largest of the listener processes; in bytes on macOS.
     out["peak_resident_mb"] = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024**2
     return out
@@ -657,7 +670,16 @@ def main() -> None:
         if args.model:
             body["model"] = "mlx-community/whisper-large-v3-turbo@a4aaeec0636e"
             body["with_the_model"] = with_the_model(sounds, folder)
+    rule = {
+        "stands_out": stretches._STANDS_OUT,
+        "too_close": stretches._TOO_CLOSE,
+        "pause_seconds": stretches._PAUSE,
+        "edge_seconds": stretches._EDGE,
+        "longest_piece_seconds": stretches.LONGEST,
+        "speech_db_in_the_truth": SPEECH_DB,
+    }
     record = {
+        "rule": rule,
         "date": meta.date,
         "commit": meta.commit,
         "code_dirty": meta.code_dirty,
