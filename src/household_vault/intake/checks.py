@@ -9,7 +9,7 @@ from typing import Literal
 from PIL import Image
 
 from household_vault.db import Store
-from household_vault.intake.sniff import FileKind, sniff
+from household_vault.intake.sniff import FileKind, broken_recording, sniff
 from household_vault.reading.render import DamagedFileError, LockedPdfError, page_count
 from household_vault.reasons import Reason
 from household_vault.vaultroot import VaultRoot
@@ -120,7 +120,9 @@ def check_file(
     else:
         sha, size = vault.hash_and_size(rel)
     if kind is None:
-        return result("unsupported", None, sha, size)
+        with vault.open_file(rel) as file:
+            broken = broken_recording(rel, file)
+        return result("damaged" if broken else "unsupported", None, sha, size)
     if not skip_duplicate:
         dup = _duplicate_of(store, sha, rel, seen_in_pass, item_id)
         if dup is not None:

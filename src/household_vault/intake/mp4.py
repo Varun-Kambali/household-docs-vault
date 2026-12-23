@@ -6,10 +6,15 @@ from __future__ import annotations
 
 import struct
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import BinaryIO
 
-_MAX_BOXES = 4096  # far more than a real file has; a made one cannot keep Arca busy
+# A made file cannot keep Arca busy. Inside the index there are a few dozen boxes. At the top a
+# recording written in pieces has two for each piece: 14,400 for two hours at one piece a second.
+_MAX_TOP_BOXES = 50_000
+_MAX_BOXES = 4096
+# A day before this is a clock that was never set.
+_EARLIEST = date(2000, 1, 1)
 _EPOCH = datetime(1904, 1, 1, tzinfo=UTC)
 _PICTURE = frozenset({b"vide", b"auxv", b"pict"})
 
@@ -22,6 +27,7 @@ class _Walk:
     def __init__(self, file: BinaryIO) -> None:
         self.file = file
         self.size = file.seek(0, 2)
+        self.top = 0
         self.boxes = 0
 
     def read(self, at: int, n: int) -> bytes:
@@ -32,8 +38,11 @@ class _Walk:
         """(type, start of its content, end) of each box between start and end."""
         at = start
         while end - at >= 8:
-            self.boxes += 1
-            if self.boxes > _MAX_BOXES:
+            if start == 0:
+                self.top += 1
+            else:
+                self.boxes += 1
+            if self.top > _MAX_TOP_BOXES or self.boxes > _MAX_BOXES:
                 raise _Broken
             size, kind = struct.unpack(">I4s", self.read(at, 8))
             head = 8
@@ -64,13 +73,13 @@ class _Walk:
         return found
 
 
-def sound_only(file: BinaryIO) -> bool:
-    """True when the file has a sound track and no picture track."""
+def _handlers(file: BinaryIO) -> set[bytes] | None:
+    """What the file's tracks hold, or None for a file that is broken or cut short."""
     try:
         walk = _Walk(file)
         index = walk.index()
         if index is None:
-            return False
+            return None
         handlers: set[bytes] = set()
         for trak in walk.inside(*index, b"trak"):
             for media in walk.inside(*trak, b"mdia"):
@@ -80,8 +89,20 @@ def sound_only(file: BinaryIO) -> bool:
                         raise _Broken
                     handlers.add(walk.read(start + 8, 4))
     except (_Broken, struct.error):
-        return False
-    return b"soun" in handlers and not handlers & _PICTURE
+        return None
+    return handlers
+
+
+def sound_only(file: BinaryIO) -> bool:
+    """True when the file has a sound track and no picture track."""
+    handlers = _handlers(file)
+    return handlers is not None and b"soun" in handlers and not handlers & _PICTURE
+
+
+def has_picture(file: BinaryIO) -> bool:
+    """True when the file is whole and has a picture track: a video."""
+    handlers = _handlers(file)
+    return handlers is not None and bool(handlers & _PICTURE)
 
 
 def recorded_at(file: BinaryIO) -> datetime | None:
@@ -101,3 +122,12 @@ def recorded_at(file: BinaryIO) -> datetime | None:
     except (_Broken, struct.error, OverflowError):
         return None
     return None
+
+
+def recorded_day(file: BinaryIO, today: date) -> date | None:
+    """The day of the recording as the file has it, or None when it has none that a recorder
+    could have written. The file is never changed, so this can be asked again at any time."""
+    recorded = recorded_at(file)
+    if recorded is None or not _EARLIEST <= recorded.date() <= today:
+        return None
+    return recorded.date()

@@ -12,6 +12,7 @@ from household_vault.intake.sniff import FileKind
 from household_vault.reasons import Reason
 from household_vault.vaultroot import VaultRoot
 from tests.conftest import item_id, row
+from tests.sound import mp4
 
 JPEG_HEAD = b"\xff\xd8\xff\xe0\x00\x10JFIF"
 
@@ -74,7 +75,7 @@ def test_images_pass_pillow_verify(
 
 
 def test_heic_and_audio_are_taken_by_signature(vault: VaultRoot, store: Store) -> None:
-    vault.write_atomic("Inbox/a.m4a", b"\x00\x00\x00\x20ftypM4A " + b"\x00" * 20)
+    vault.write_atomic("Inbox/a.m4a", mp4(b"M4A "))
     vault.write_atomic("Inbox/b.heic", b"\x00\x00\x00\x18ftypheic" + b"\x00" * 20)
     assert check_file(vault, "Inbox/a.m4a", store, {}, item_id=None).kind is FileKind.audio
     assert check_file(vault, "Inbox/b.heic", store, {}, item_id=None).outcome == "ok"

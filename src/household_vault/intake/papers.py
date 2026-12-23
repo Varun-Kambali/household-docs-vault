@@ -16,7 +16,13 @@ from household_vault.access.who import sender
 from household_vault.activity import Activity, Step
 from household_vault.db import Item, ItemState, Store
 from household_vault.filing.names import scrub_identifiers
-from household_vault.intake.sniff import EXTENSION, FileKind, recording_extension, sniff
+from household_vault.intake.sniff import (
+    EXTENSION,
+    FileKind,
+    broken_recording,
+    recording_extension,
+    sniff,
+)
 from household_vault.intake.staging import Staging
 from household_vault.reading.source import document_key
 
@@ -30,6 +36,7 @@ TOO_MANY_PAGES = f"A paper can have at most {MAX_PAGES_PER_PAPER} pages."
 PAPER_TOO_LARGE = "That paper is too large. Papers can be up to 100 MB."
 RECORDING_TOO_LARGE = "Recordings can be up to 200 MB, about two hours."
 UNSUPPORTED_PAGE = "Arca can add photos, PDFs and recordings."
+DAMAGED_RECORDING = "This recording is damaged or was cut short. Send it again from the recorder."
 ONE_PAPER_ONLY = "Send each PDF on its own, or send photos together as one paper."
 ONE_RECORDING = "Send each recording on its own."
 HELD_REASON = "Moved back to Inbox to be checked again."
@@ -48,7 +55,6 @@ _WAIT_REASONS: dict[str, str] = {
 }
 _WAIT_FALLBACK = "Waiting on the Mac. Arca tries again by itself."
 
-_ALLOWED_KINDS = frozenset(FileKind)
 
 PaperState = Literal["reading", "filed", "needs-answer", "waiting-secrets", "not-read"]
 
@@ -116,7 +122,7 @@ def _utc_iso(when: datetime) -> str:
     return when.astimezone(UTC).isoformat()
 
 
-def page_limit(kind: FileKind | None, size: int) -> str | None:
+def page_limit(kind: FileKind, size: int) -> str | None:
     """Why one file of this kind and size is too large, or None when it is not."""
     if kind is FileKind.audio:
         return RECORDING_TOO_LARGE if size > MAX_RECORDING_BYTES else None
@@ -220,7 +226,9 @@ class PaperIntake:
         )
 
     @staticmethod
-    def _validate_pages(pages: Sequence[tuple[str, bytes]]) -> list[tuple[FileKind, bytes]]:
+    def _validate_pages(
+        pages: Sequence[tuple[str, bytes]], types: Sequence[str]
+    ) -> list[tuple[FileKind, bytes]]:
         if not pages:
             raise PaperValidationError("Attach at least one page.")
         if len(pages) > MAX_PAGES_PER_PAPER:
@@ -228,14 +236,17 @@ class PaperIntake:
 
         total = 0
         typed: list[tuple[FileKind, bytes]] = []
-        for _, data in pages:
+        for index, (name, data) in enumerate(pages):
             kind = sniff(data)
+            # What it is comes before how large it is: only a known kind has a limit to name.
+            if kind is None:
+                said = types[index] if index < len(types) else ""
+                if broken_recording(name, data, said):
+                    raise UnsupportedPageError(DAMAGED_RECORDING)
+                raise UnsupportedPageError(UNSUPPORTED_PAGE)
             too_large = page_limit(kind, len(data))
             if too_large is not None:
                 raise PaperTooLargeError(too_large)
-            if kind not in _ALLOWED_KINDS:
-                raise UnsupportedPageError(UNSUPPORTED_PAGE)
-            assert kind is not None
             if kind is not FileKind.audio:  # a recording is one paper, with a limit of its own
                 total += len(data)
                 if total > MAX_PAPER_BYTES:
@@ -255,15 +266,17 @@ class PaperIntake:
         pages: list[tuple[str, bytes]],
         device_id: str,
         person: str | None = None,
+        types: Sequence[str] = (),
     ) -> PaperReceipt:
         """Stage and queue a paper idempotently by `client_id`. `person` is whose visit a
         recording was; it means nothing for a paper, which is read. A person who is not in the
-        household is not an error: the Mac asks."""
+        household is not an error: the Mac asks. `types` is what the sender called each page; it
+        is only used to word a refusal."""
         existing = self._find_upload(client_id)
         if existing is not None:
             return existing
 
-        typed = self._validate_pages(pages)
+        typed = self._validate_pages(pages, types)
 
         with self._lock_for(client_id):
             existing = self._find_upload(client_id)

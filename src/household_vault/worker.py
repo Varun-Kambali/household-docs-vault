@@ -17,7 +17,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 from typing import Any, Literal, Protocol
 
@@ -46,8 +46,13 @@ from household_vault.filing.records import stored_reading
 from household_vault.gcal.sync import GcalSync
 from household_vault.intake.checks import CheckResult, check_file, check_staged
 from household_vault.intake.join import join_photos
-from household_vault.intake.mp4 import recorded_at
-from household_vault.intake.sniff import EXTENSION, FileKind, recording_extension
+from household_vault.intake.mp4 import recorded_day
+from household_vault.intake.sniff import (
+    EXTENSION,
+    FileKind,
+    names_a_recording,
+    recording_extension,
+)
 from household_vault.intake.staging import Staging
 from household_vault.intake.watcher import Settler, inbox_listing
 from household_vault.periods import local_today
@@ -72,8 +77,6 @@ from household_vault.vaultroot import (
 
 log = logging.getLogger(__name__)
 
-# A day a recorder could not have written: a clock that was never set.
-EARLIEST_RECORDING = date(2000, 1, 1)
 # Items are added before their file is read, so their hash is not known yet.
 UNKNOWN_SHA = "0" * 64
 FIRST_WAIT_SECONDS = 30
@@ -1021,18 +1024,14 @@ class Worker:
             self._ask(item, [Reason.recording], None, {})
             return
         assert ov.owner is not None
+        today = local_today(self.clock)
         if data is None:
             assert item.rel_path is not None
             with self.vault.open_file(item.rel_path) as file:
-                recorded = recorded_at(file)
+                recorded = recorded_day(file, today)
         else:
-            recorded = recorded_at(BytesIO(data))
-        arrived = local_today(item.created_at)
-        day = arrived
-        if recorded is not None:
-            today = local_today(self.clock)
-            if EARLIEST_RECORDING <= recorded.date() <= today:
-                day = recorded.date()
+            recorded = recorded_day(BytesIO(data), today)
+        day = recorded or local_today(item.created_at)
         reading = Reading(
             pages=[],
             english_letters=0,
@@ -1214,6 +1213,8 @@ class Worker:
             context["path"] = result.duplicate_of
         if reason in _WHY:
             context["why"] = _WHY[reason]
+        if reason is Reason.damaged and names_a_recording(item.original_name):
+            context["why"] = "it is damaged or was cut short"
         self._ask(item, [reason], None, context)
 
     def _ask(

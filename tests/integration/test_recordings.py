@@ -331,3 +331,43 @@ def test_a_recording_left_waiting_by_an_earlier_version_is_asked_again(state, ma
     state.worker.start_up()
     state.worker.drain()
     assert question_of(mac)["question"]["text"] == QUESTION
+
+
+DAMAGED = "This recording is damaged or was cut short. Send it again from the recorder."
+
+
+@pytest.mark.parametrize("size", [120_000, 30 * 1024 * 1024], ids=["small", "over 25 MB"])
+@pytest.mark.parametrize("brand", [b"M4A ", b"mp42"])
+def test_a_recording_cut_short_is_refused_and_says_why(state, mac, brand, size) -> None:
+    cut = mp4(brand, sound=bytes(size))[: size - 20]
+    refused = send(mac, [("visit.m4a", cut)], person=RAVI)
+    assert (refused.status_code, refused.json()) == (415, {"detail": DAMAGED})
+    assert state.store.items(["queued"]) == []
+
+
+def test_a_large_file_of_no_known_kind_is_told_so_and_not_its_size(mac) -> None:
+    video = mp4(tracks=(b"vide", b"soun"), sound=bytes(30 * 1024 * 1024))
+    for name, data in (
+        ("clip.mp4", video),
+        ("clip.m4a", video),
+        ("a.bin", bytes(30 * 1024 * 1024)),
+    ):
+        refused = send(mac, [(name, data)])
+        assert (refused.status_code, refused.json()) == (415, {"detail": papers.UNSUPPORTED_PAGE})
+
+
+def test_a_recording_cut_short_in_inbox_is_said_to_be_damaged(state, mac) -> None:
+    drop(state.vault, "visit.m4a", mp4(b"M4A ", sound=bytes(1000))[:500])
+    state.worker.drain()
+    question = question_of(mac)["question"]
+    assert question["reason"] == "damaged"
+    assert "it is damaged or was cut short" in question["text"]
+
+
+def test_a_type_that_says_sound_is_enough_to_call_it_a_damaged_recording(mac) -> None:
+    refused = mac.post(
+        "/v1/papers",
+        data={"client_id": str(uuid4())},
+        files=[("page", ("visit", b"cut off", "audio/mp4"))],
+    )
+    assert (refused.status_code, refused.json()) == (415, {"detail": DAMAGED})

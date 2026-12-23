@@ -10,7 +10,7 @@ JPEG_HEAD = b"\xff\xd8\xff\xe0\x00\x10JFIF"
     [
         (JPEG_HEAD, FileKind.jpeg),
         (b"PK\x03\x04", None),
-        (b"\x00\x00\x00\x20ftypM4A ", FileKind.audio),
+        (b"\x00\x00\x00\x20ftypM4A ", None),  # a brand with no index behind it
         (b"\x00\x00\x00\x18ftypheic", FileKind.heic),
         (b"\x00\x00\x00\x18ftypmif1", FileKind.heic),
         (b"%PDF-1.7", FileKind.pdf),

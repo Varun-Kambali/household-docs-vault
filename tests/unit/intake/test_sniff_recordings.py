@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import struct
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -12,7 +12,7 @@ from household_vault.intake.sniff import FileKind, recording_extension, sniff
 from tests.sound import box, mp4, track
 
 
-@pytest.mark.parametrize("brand", [b"mp42", b"isom", b"3gp4", b"3gp5", b"qt  "])
+@pytest.mark.parametrize("brand", [b"M4A ", b"M4B ", b"mp42", b"isom", b"3gp4", b"3gp5", b"qt  "])
 def test_sound_in_a_phone_wrapper_is_recognised(brand: bytes) -> None:
     for moov_first in (False, True):
         data = mp4(brand, moov_first=moov_first)
@@ -20,7 +20,7 @@ def test_sound_in_a_phone_wrapper_is_recognised(brand: bytes) -> None:
         assert sniff(io.BytesIO(data)) is FileKind.audio
 
 
-@pytest.mark.parametrize("brand", [b"mp42", b"isom", b"3gp4", b"qt  "])
+@pytest.mark.parametrize("brand", [b"M4A ", b"M4B ", b"mp42", b"isom", b"3gp4", b"qt  "])
 def test_a_video_is_still_refused(brand: bytes) -> None:
     assert sniff(mp4(brand, tracks=(b"vide", b"soun"))) is None
     assert sniff(mp4(brand, tracks=(b"vide",))) is None
@@ -37,6 +37,12 @@ def test_other_sound_files_are_recognised(head: bytes) -> None:
 
 def test_webm_is_not_taken() -> None:
     assert sniff(b"\x1a\x45\xdf\xa3" + bytes(64)) is None
+
+
+@pytest.mark.parametrize("brand", [b"M4A ", b"M4B ", b"mp42"])
+def test_a_recording_cut_short_is_not_a_recording(brand: bytes) -> None:
+    whole = mp4(brand, sound=bytes(200_000))
+    assert sniff(whole[:120_000]) is None
 
 
 _FTYP = box(b"ftyp", b"mp42" + bytes(4))
@@ -101,6 +107,11 @@ def test_the_index_after_gigabytes_of_sound_is_found_by_its_box_sizes() -> None:
     assert huge.read_bytes < 1000
 
 
+def test_two_hours_written_in_one_second_pieces_is_taken() -> None:
+    pieces = (box(b"moof", bytes(8)) + box(b"mdat", bytes(8))) * 7200
+    assert sniff(_FTYP + _MOOV + pieces) is FileKind.audio
+
+
 def test_a_file_of_endless_tiny_boxes_ends() -> None:
     assert sniff(_FTYP + box(b"free") * 100_000 + _MOOV) is None
 
@@ -123,6 +134,15 @@ def test_a_file_of_endless_tiny_boxes_ends() -> None:
         ("", b"caff\x00\x01", "caf"),
         ("", b"#!AMR\n", "amr"),
         ("visit.mp3", b"not a sound", None),
+        # the name's own ending is kept only when it fits what the bytes are
+        ("visit.mp3", mp4(), "m4a"),
+        ("visit.m4a", b"ID3\x04", "mp3"),
+        ("visit.m4a", b"RIFF\x00\x00\x00\x00WAVEfmt ", "wav"),
+        ("visit.wav", mp4(b"3gp4"), "3gp"),
+        ("visit.m4a", mp4(b"qt  "), "mov"),
+        ("visit.mp4", mp4(), "mp4"),
+        ("visit.3gpp", mp4(b"3gp4"), "3gpp"),
+        ("visit.oga", b"OggS\x00", "oga"),
     ],
 )
 def test_the_extension_of_a_filed_recording(name: str, data: bytes, extension: str | None) -> None:
@@ -138,3 +158,14 @@ def test_a_recorded_time_is_read_from_the_file() -> None:
         assert recorded_at(io.BytesIO(data)) == when
     assert recorded_at(io.BytesIO(mp4(created=None))) is None
     assert recorded_at(io.BytesIO(b"ID3\x04" + bytes(64))) is None
+
+
+def test_the_recorded_day_counts_only_when_a_recorder_could_have_written_it() -> None:
+    from household_vault.intake.mp4 import recorded_day
+
+    today = date(2026, 11, 20)
+    when = datetime(2026, 11, 18, 14, 0).astimezone()
+    assert recorded_day(io.BytesIO(mp4(created=when)), today) == when.date()
+    for wrong in (None, datetime(1999, 12, 31, 12), datetime(2027, 1, 1)):
+        made = None if wrong is None else wrong.astimezone()
+        assert recorded_day(io.BytesIO(mp4(created=made)), today) is None

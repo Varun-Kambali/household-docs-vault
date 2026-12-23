@@ -66,6 +66,7 @@ def add_paper_routes(app: FastAPI, state: AppState) -> None:
 
             person = form.get("person")
             pages: list[tuple[str, bytes]] = []
+            types: list[str] = []
             for idx, part in enumerate(raw_pages):
                 if not isinstance(part, UploadFile):
                     return _detail(400, "Each page must be a file.")
@@ -74,6 +75,7 @@ def add_paper_routes(app: FastAPI, state: AppState) -> None:
                 # The size limits go by the kind of file, which is told from all of it; the body
                 # limit has already bounded what is here.
                 pages.append((part.filename or "", await part.read()))
+                types.append(part.content_type or "")
 
             try:
                 receipt = await run_in_threadpool(
@@ -82,6 +84,7 @@ def add_paper_routes(app: FastAPI, state: AppState) -> None:
                     pages,
                     device_id,
                     person if isinstance(person, str) else None,
+                    types,
                 )
             except PaperError as exc:
                 return _detail(exc.status, str(exc))
