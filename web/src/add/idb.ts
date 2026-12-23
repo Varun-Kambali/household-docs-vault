@@ -5,6 +5,11 @@ export function isQuotaError(error: unknown): boolean {
   return err?.name === 'QuotaExceededError' || err?.code === 22
 }
 
+// A phone with no room to make or grow a database often says only that it gave up.
+export function isOutOfSpace(error: unknown): boolean {
+  return isQuotaError(error) || (error as { name?: string } | null)?.name === 'AbortError'
+}
+
 export function waitForTx(
   tx: IDBTransaction,
   setup?: (fail: (error: unknown) => void) => void,

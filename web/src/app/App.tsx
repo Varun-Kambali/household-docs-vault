@@ -144,7 +144,13 @@ function Shell({
       void refreshSession()
     }
     document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
+    // A window can be come back to without ever having been hidden: an old tab may have held a
+    // paper in the meantime.
+    window.addEventListener('focus', sendAndRefresh)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('focus', sendAndRefresh)
+    }
   }, [sendAndRefresh])
   useEffect(() => onRunStalled(retry), [retry])
   useEffect(

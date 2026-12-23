@@ -591,7 +591,10 @@ describe('AddPage', () => {
     const { container } = renderAdd()
     await screen.findByText('Papers you add show here.')
     resetHeldStore()
-    const openSpy = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
+    const open = indexedDB.open.bind(indexedDB)
+    // Only the store of held papers is broken: Add also opens the shared files when looked at.
+    const openSpy = vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
+      if (name !== 'arca-held') return open(name, version)
       const request = {
         error: new DOMException('IDB blocked', 'UnknownError'),
         onsuccess: null as (() => void) | null,

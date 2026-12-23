@@ -7,7 +7,15 @@ import { useSyncExternalStore } from 'react'
 import { ApiError, SignInNeeded } from '../api/client.ts'
 import { probeMac, type Reach } from '../app/reach.ts'
 import { setUpdateHold } from '../app/updates.ts'
-import { dropPaper, heldPages, heldPapers, noteAttempt, type HeldPaper } from './heldStore.ts'
+import {
+  dropPaper,
+  heldPages,
+  heldPapers,
+  noteAttempt,
+  UNREADABLE,
+  type HeldPage,
+  type HeldPaper,
+} from './heldStore.ts'
 import { sendPaper } from './send.ts'
 import { addSendRefusal, paperLabel } from './trayStore.ts'
 
@@ -16,8 +24,9 @@ export type SendResult =
   | 'retry'
   | 'sign-in'
   | 'refused'
+  | 'gone'
   | { status: 'refused'; reason: string }
-  | { status: 'retry'; reason?: string; kind?: 'network' | 'server' }
+  | { status: 'retry'; reason?: string; kind?: 'network' | 'server' | 'unreadable' }
 
 export type SendFn = (paper: HeldPaper) => Promise<SendResult>
 export type ProbeFn = () => Promise<Reach>
@@ -94,10 +103,17 @@ async function withSendLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export async function sendPaperOutcome(paper: HeldPaper): Promise<SendResult> {
+  const { clientId, person } = paper
+  // The bytes are read here, for this one paper, and let go when it has been sent.
+  let pages: HeldPage[] | null
   try {
-    const { clientId, person } = paper
-    // The bytes are read here, for this one paper, and let go when it has been sent.
-    await sendPaper({ clientId, person, pages: await heldPages(clientId) })
+    pages = await heldPages(clientId)
+  } catch {
+    return { status: 'retry', reason: UNREADABLE, kind: 'unreadable' }
+  }
+  if (pages === null) return 'gone'
+  try {
+    await sendPaper({ clientId, person, pages })
     return 'sent'
   } catch (error) {
     if (error instanceof SignInNeeded || (error instanceof ApiError && error.status === 401)) {
@@ -121,9 +137,9 @@ export async function sendPaperOutcome(paper: HeldPaper): Promise<SendResult> {
 }
 
 function normalizeOutcome(outcome: SendResult): {
-  status: 'sent' | 'retry' | 'sign-in' | 'refused'
+  status: 'sent' | 'retry' | 'sign-in' | 'refused' | 'gone'
   reason?: string
-  kind?: 'network' | 'server'
+  kind?: 'network' | 'server' | 'unreadable'
 } {
   if (typeof outcome === 'string') return { status: outcome }
   return outcome
@@ -175,6 +191,7 @@ export async function sendHeld(
           setActiveClientId(null)
         }
         const normalized = normalizeOutcome(outcome)
+        if (normalized.status === 'gone') continue
         if (normalized.status === 'sent') {
           await dropPaper(paper.clientId)
           sent += 1
@@ -198,6 +215,8 @@ export async function sendHeld(
         } catch {
           return { sent, stopped: 'retry' }
         }
+        // Nothing is wrong with the Mac: the ones behind it go now.
+        if (normalized.kind === 'unreadable') continue
         if (normalized.kind === 'server' && (updated?.attempts ?? 0) >= MOVE_ON_ATTEMPTS) {
           continue
         }

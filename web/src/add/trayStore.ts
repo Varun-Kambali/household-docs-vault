@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 
 import {
   RECORDING_TOO_LARGE,
+  UNSUPPORTED_PICK,
   TOO_LARGE,
   addFilesToTray,
   fileKindOf,
@@ -81,12 +82,15 @@ export function pickFilesToTray(files: File[], apart = false): void {
   })
 }
 
+const SHARE_UNREADABLE = 'This phone could not read it. Share it again.'
+
 /** Bring in what other apps shared since this page was opened. */
 export async function takeShared(): Promise<void> {
   const found = (await sharedFiles()).filter((row) => !taken.has(row.id))
   const loaded: [SharedFile, ArrayBuffer | undefined][] = []
   for (const row of found) {
-    loaded.push([row, row.tooLarge ? undefined : await sharedBytes(row.id)])
+    const read = row.tooLarge ? undefined : sharedBytes(row.id).catch(() => undefined)
+    loaded.push([row, await read])
   }
   // Another call may have taken some of these while the bytes were read.
   const fresh = loaded.filter(([row]) => !taken.has(row.id))
@@ -97,11 +101,20 @@ export async function takeShared(): Promise<void> {
   const shares = new Map<string, File[]>()
   const refused: RefusedPick[] = []
   const chosen = new Map<File, string>()
-  for (const [{ id, share, name, type, person }, bytes] of fresh) {
+  for (const [{ id, share, name, type, tooLarge, person }, bytes] of fresh) {
     taken.add(id)
+    // What it is comes before how large it is, as for a picked file.
+    const kind = fileKindOf({ name, type })
+    if (kind === null) {
+      refused.push({ name, reason: UNSUPPORTED_PICK })
+      continue
+    }
+    if (tooLarge) {
+      refused.push({ name, reason: kind === 'recording' ? RECORDING_TOO_LARGE : TOO_LARGE })
+      continue
+    }
     if (bytes === undefined) {
-      const recording = fileKindOf({ name, type }) === 'recording'
-      refused.push({ name, reason: recording ? RECORDING_TOO_LARGE : TOO_LARGE })
+      refused.push({ name, reason: SHARE_UNREADABLE })
       continue
     }
     const file = new File([bytes], name, { type })

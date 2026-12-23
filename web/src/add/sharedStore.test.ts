@@ -14,6 +14,27 @@ function file(name: string, text = 'img', type = 'image/jpeg'): File {
   return new File([text], name, { type })
 }
 
+/** The live app's own calls: version 1 of `arca-shared`, the bytes inside the row. */
+function liveShare(name: string, type: string, text: string | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('arca-shared', 1)
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore('files', { keyPath: 'id', autoIncrement: true })
+    }
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('files', 'readwrite')
+      const bytes = text === null ? null : new TextEncoder().encode(text).buffer
+      tx.objectStore('files').add({ share: name, name, type, bytes })
+      tx.oncomplete = () => {
+        db.close()
+        resolve()
+      }
+    }
+  })
+}
+
 const names = async () => (await sharedFiles()).map((row) => row.name)
 
 afterEach(() => {
@@ -105,39 +126,36 @@ describe('files shared from another app', () => {
     expect(await sharedBytes(two!.id)).toBeDefined()
   })
 
-  test('files shared to the older app are still there after the update, bytes and all', async () => {
-    await new Promise<void>((resolve) => {
-      indexedDB.deleteDatabase('arca-shared').onsuccess = () => resolve()
-    })
-    await new Promise<void>((resolve, reject) => {
-      const open = indexedDB.open('arca-shared', 1)
-      open.onupgradeneeded = () => {
-        open.result.createObjectStore('files', { keyPath: 'id', autoIncrement: true })
-      }
-      open.onerror = () => reject(open.error)
-      open.onsuccess = () => {
-        const db = open.result
-        const tx = db.transaction('files', 'readwrite')
-        const bytes = new TextEncoder().encode('old share').buffer
-        tx.objectStore('files').add({ share: 's', name: 'a.pdf', type: 'application/pdf', bytes })
-        tx.objectStore('files').add({
-          share: 's',
-          name: 'film.jpg',
-          type: 'image/jpeg',
-          bytes: null,
-        })
-        tx.oncomplete = () => {
-          db.close()
-          resolve()
-        }
-      }
-    })
+  test("what the live app's worker kept is taken from where it is, then removed", async () => {
+    await liveShare('a.pdf', 'application/pdf', 'old share')
+    await liveShare('film.jpg', 'image/jpeg', null)
+    await keepShared([file('new.jpg')])
+
     const rows = await sharedFiles()
-    expect(rows.map((row) => [row.name, row.share, row.tooLarge])).toEqual([
-      ['a.pdf', 's', false],
-      ['film.jpg', 's', true],
+    expect(rows.map((row) => [row.name, row.tooLarge])).toEqual([
+      ['a.pdf', false],
+      ['film.jpg', true],
+      ['new.jpg', false],
     ])
+    expect(new Set(rows.map((row) => row.id)).size).toBe(3)
     expect(rows[0]).not.toHaveProperty('bytes')
     expect(new TextDecoder().decode((await sharedBytes(rows[0]!.id))!)).toBe('old share')
+
+    await setSharedPerson([rows[0]!.id], 'p2')
+    expect((await sharedFiles())[0]!.person).toBe('p2')
+    await dropShared([rows[0]!.id])
+    expect(await names()).toEqual(['film.jpg', 'new.jpg'])
+    // The live app's worker still opens its own store, at its own version.
+    await liveShare('late.pdf', 'application/pdf', 'late')
+    expect(await names()).toEqual(['film.jpg', 'late.pdf', 'new.jpg'])
+    await clearShared()
+    expect(await names()).toEqual([])
+  })
+
+  test('a browser that only says it gave up is out of space too', async () => {
+    vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(() => {
+      throw new DOMException('gave up', 'AbortError')
+    })
+    expect(await keepShared([file('one.jpg')])).toBe('no-space')
   })
 })

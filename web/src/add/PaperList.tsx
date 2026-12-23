@@ -9,7 +9,7 @@ import { hrefFor } from '../app/route.ts'
 import { Dialog } from '../common/Dialog.tsx'
 import { StatusIcon, type IconName } from '../common/StatusIcon.tsx'
 import { go } from '../home/go.ts'
-import type { HeldPaper } from './heldStore.ts'
+import { UNREADABLE, type HeldPaper } from './heldStore.ts'
 import { discardHeldPaper } from './sender.ts'
 import { paperLabel } from './trayStore.ts'
 import type { PapersState } from './usePapers.ts'
@@ -147,7 +147,8 @@ export function PaperList({
         <ul className="paper-list">
           {held.map((paper) => {
             const isSending = sendingClientId === paper.clientId
-            const stuck = paper.attempts >= STUCK_ATTEMPTS
+            // One the phone cannot read will not mend by waiting, so it says so at once.
+            const stuck = paper.attempts >= STUCK_ATTEMPTS || paper.lastError === UNREADABLE
             return (
               <li
                 key={paper.clientId}

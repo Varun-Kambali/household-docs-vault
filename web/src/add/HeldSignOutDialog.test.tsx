@@ -437,7 +437,7 @@ describe('sign-out check', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Discard' }))
     expect(discardSpy).toHaveBeenCalledWith('c-old')
     expect(discardSpy).not.toHaveBeenCalledWith('c-new')
-    expect(await heldPapers()).toMatchObject([{ clientId: 'c-new' }])
+    await waitFor(async () => expect(await heldPapers()).toMatchObject([{ clientId: 'c-new' }]))
     expect(calls.some((c) => c.method === 'DELETE' && c.path === '/v1/session')).toBe(false)
     expect(
       await screen.findByRole('dialog', { name: '1 paper waiting on this phone' }),

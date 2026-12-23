@@ -66,11 +66,20 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
   useEffect(() => {
     const problem = shareProblem(window.location.search)
     if (problem !== null) navigate('/add', { replace: true })
-    void takeShared()
-      .catch(() => undefined)
-      .then(() => {
-        if (problem !== null) addSendRefusal(problem)
-      })
+    const take = (): Promise<void> => takeShared().catch(() => undefined)
+    void take().then(() => {
+      if (problem !== null) addSendRefusal(problem)
+    })
+    // The worker before this one, in charge until Reload, writes where only a new look finds it.
+    const lookAgain = (): void => {
+      if (document.visibilityState === 'visible') void take()
+    }
+    window.addEventListener('focus', lookAgain)
+    document.addEventListener('visibilitychange', lookAgain)
+    return () => {
+      window.removeEventListener('focus', lookAgain)
+      document.removeEventListener('visibilitychange', lookAgain)
+    }
   }, [])
 
   // The paper just sent is the answer to Send. On a short phone, with the Mac away, the reach line

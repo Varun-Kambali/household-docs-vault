@@ -111,6 +111,15 @@ describe('files shared from another app', () => {
     expect(next.result.current.tray.map((paper) => paper.person)).toEqual(['p2', undefined])
   })
 
+  test('a shared video is told what it is before how large it is', async () => {
+    const clip = file('clip.mp4', 'video/mp4')
+    Object.defineProperty(clip, 'size', { value: 30 * 1024 * 1024 })
+    await keepShared([clip])
+    const { result } = renderHook(() => useTrayState())
+    await act(takeShared)
+    expect(result.current.refused).toEqual([{ name: 'clip.mp4', reason: UNSUPPORTED_PICK }])
+  })
+
   test('two shares never become one paper, and a page added after them joins the last', async () => {
     const { result } = renderHook(() => useTrayState())
     act(() => pickFilesToTray([file('taken-in-add.jpg')]))

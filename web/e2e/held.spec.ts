@@ -20,9 +20,7 @@ test.describe('held papers with Mac away and session changes', () => {
   // Reach lines are hidden on loopback hosts, and WebKit routes cannot see requests through a SW.
   test.use({ serviceWorkers: 'block', baseURL: `http://phone.localhost:${FIXTURE_PORT}` })
 
-  test('papers held by the store before the bytes moved out are sent whole after the update', async ({
-    page,
-  }, testInfo) => {
+  test('a paper the old app holds is sent whole from where it is', async ({ page }, testInfo) => {
     const tag = testInfo.project.name
     // Read in the page, at the call: WebKit does not show the harness a form's file contents.
     await page.addInitScript(() => {
@@ -36,7 +34,7 @@ test.describe('held papers with Mac away and session changes', () => {
         return real(input, init)
       }
     })
-    // A page of the same origin that runs none of the app, to leave the store as it was.
+    // A page of the same origin that runs none of the app, to hold as the old app did.
     await page.goto('/healthz')
     await page.evaluate(
       (name) =>
@@ -297,12 +295,12 @@ test.describe('held papers with Mac away and session changes', () => {
     const heldIds = await page.evaluate(
       () =>
         new Promise<string[]>((resolve, reject) => {
-          const req = indexedDB.open('arca')
+          const req = indexedDB.open('arca-held')
           req.onerror = () => reject(req.error)
           req.onsuccess = () => {
             const db = req.result
-            const tx = db.transaction('held', 'readonly')
-            const all = tx.objectStore('held').getAll()
+            const tx = db.transaction('papers', 'readonly')
+            const all = tx.objectStore('papers').getAll()
             all.onerror = () => reject(all.error)
             all.onsuccess = () => {
               const rows = (all.result as { clientId: string; addedAt: number }[]).toSorted(

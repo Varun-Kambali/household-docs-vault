@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { PaperOut } from '../api/types.ts'
-import { dropPaper, heldPapers, holdPaper } from './heldStore.ts'
+import { dropPaper, heldPapers, holdPaper, UNREADABLE } from './heldStore.ts'
 import { PaperList } from './PaperList.tsx'
 
 function photo(name: string): File {
@@ -92,6 +92,29 @@ describe('PaperList', () => {
     expect(rows[1]).toHaveTextContent('Not sent yet: Something went wrong. Nothing was changed.')
     const discard = within(rows[1]!).getByRole('button', { name: 'Discard' })
     expect(discard).toHaveClass('b', 's')
+  })
+
+  test('a paper the phone cannot read says so at once', () => {
+    render(
+      <PaperList
+        held={[
+          {
+            v: 2,
+            clientId: 'c-bad',
+            pages: [{ name: 'bad.jpg', type: 'image/jpeg', size: 1 }],
+            addedAt: 100,
+            attempts: 1,
+            lastError: UNREADABLE,
+          },
+        ]}
+        sendingClientId={null}
+        recent={[]}
+        state="ready"
+        error={null}
+        onUnlock={() => undefined}
+      />,
+    )
+    expect(screen.getByRole('listitem')).toHaveTextContent(`Not sent yet: ${UNREADABLE}`)
   })
 
   test('a paper on its way to the Mac has no Discard', () => {

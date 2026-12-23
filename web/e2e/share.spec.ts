@@ -61,7 +61,7 @@ const keptCount = (page: Page): Promise<number> =>
   page.evaluate(
     () =>
       new Promise<number>((resolve, reject) => {
-        const open = indexedDB.open('arca-shared')
+        const open = indexedDB.open('arca-shared-files')
         open.onerror = () => reject(open.error)
         open.onsuccess = () => {
           const count = open.result.transaction('files').objectStore('files').count()

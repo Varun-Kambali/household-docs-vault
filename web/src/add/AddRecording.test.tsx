@@ -131,7 +131,7 @@ describe('a recording in Add', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(async () => expect((await heldPapers())[0]?.pages[0]?.size).toBe(big.size))
     const [paper] = await heldPapers()
-    expect((await heldPages(paper!.clientId))[0]!.bytes.byteLength).toBe(big.size)
+    expect((await heldPages(paper!.clientId))![0]!.bytes.byteLength).toBe(big.size)
   })
 
   test('with the Mac away a phone that has a person sends none, and says the Mac will ask', async () => {
@@ -161,5 +161,14 @@ describe('a recording in Add', () => {
     act(() => announceMacBack())
     const whose = await screen.findByRole('combobox', { name: 'Whose visit?' })
     await waitFor(() => expect(whose).toHaveValue('p2'))
+  })
+
+  test('what is shared while Add is open is taken when the app is looked at again', async () => {
+    serve('p1')
+    renderAdd()
+    await screen.findByRole('heading', { level: 1, name: 'Add' })
+    await keepShared([recording()])
+    act(() => window.dispatchEvent(new Event('focus')))
+    expect(await screen.findByText('Voice 001.m4a')).toBeInTheDocument()
   })
 })
