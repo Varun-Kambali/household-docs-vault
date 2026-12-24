@@ -20,7 +20,7 @@ from household_vault.schemas.medical import Medicine
 from household_vault.visits.draft import Pick, SpokenMedicine
 from household_vault.visits.evidence import UNIT
 from household_vault.visits.hear import Sentence
-from household_vault.visits.words import tokens
+from household_vault.visits.words import Token, tokens
 
 NEAR = 0.75  # how alike two names must be to be shown as one, and asked
 LEAD = 0.08  # how far the closest known name must be ahead of the next one to be offered
@@ -49,6 +49,9 @@ _FORM_WORDS = (
     "ointment oint suspension susp spray inhaler solution lotion powder sachet"
 )
 _FORMS = frozenset(_FORM_WORDS.split())
+# what makes it another medicine when it is said after a name; so does a single letter
+_AFTER_WORDS = "cv am la lc duo plus forte sr xr av dsr xl od sp ds cd er mr th mf gm hd ct ls trio"
+_AFTER = frozenset(_AFTER_WORDS.split())
 _UNITS = {**UNIT, "gm": "g", "\u00b5g": "mcg", "\u03bcg": "mcg"}
 _IN_MG = {"g": Decimal(1000), "mcg": Decimal("0.001")}
 
@@ -151,15 +154,46 @@ def offer(name: str, known: Sequence[str]) -> str | None:
     return ranked[0][1]
 
 
+def _stream(sentences: Sequence[Sentence]) -> list[Token]:
+    """All the words as one row. A line that ends without a mark runs on into the next."""
+    out: list[Token] = []
+    ended = False
+    for s in sorted(sentences, key=lambda s: s.idx):
+        words = tokens(s.text, s.idx)
+        if words:
+            words[0] = replace(words[0], stop=ended)
+            ended = s.text.rstrip().endswith((".", ",", ";", ":", "?", "!"))
+        out += words
+    return out
+
+
+def _goes_on(place: range, said: list[Token]) -> bool:
+    """Whether a suffix follows the name, or its strength, with no mark between."""
+    at = place.stop
+    if at < len(said) and said[at].number:
+        at += 1
+        if at < len(said) and said[at].canon in _UNITS:  # after a number, a unit is a unit
+            at += 1
+    if at >= len(said) or said[at].stop:
+        return False
+    word = said[at].canon
+    return word in _AFTER or (len(word) == 1 and word.isalpha() and word not in "ai")
+
+
 def _places(
-    name: str, said: list[tuple[str, int]], least: float, short: float | None = None
+    name: str,
+    said: list[Token],
+    least: float,
+    short: float | None = None,
+    *,
+    leading: bool = True,
 ) -> list[range]:
     """The stretches of words that are at least `least` like the name, or `short` for a name of
     up to six letters."""
     out: list[range] = []
     used: set[int] = set()
     longest = len(_words(name)) + 1
-    for key in (_key(name), *(_leading(name) if least < 1 else ())):
+    for key in (_key(name), *(_leading(name) if leading and least < 1 else ())):
         near = short if short and len(key) <= 6 else least
         for bar in dict.fromkeys((1.0, near)):  # the name itself before what is like it
             for size in range(1, longest + 1):
@@ -168,17 +202,15 @@ def _places(
                     # a longer stretch around a match adds only its neighbours
                     if used.intersection(here):
                         continue
-                    if _alike(key, "".join(said[n][0] for n in here)) >= bar:
+                    if _alike(key, "".join(said[n].canon for n in here)) >= bar:
                         used.update(here)
                         out.append(here)
     return out
 
 
-def _naming(
-    name: str, said: list[tuple[str, int]], least: float, short: float | None = None
-) -> set[int]:
+def _naming(name: str, said: list[Token], least: float, short: float | None = None) -> set[int]:
     """The sentences that hold such a stretch."""
-    return {said[n][1] for here in _places(name, said, least, short) for n in here}
+    return {said[n].idx for here in _places(name, said, least, short) for n in here}
 
 
 def _split(
@@ -211,12 +243,11 @@ def compare(
     """The rows as heard, then the paper's own that were not heard, in its order. Every printed
     medicine and every heard strength is in exactly one row. `sentences` are all of them, the
     marked ones too."""
-    said = [
-        (t.canon, s.idx) for s in sorted(sentences, key=lambda s: s.idx) for t in tokens(s.text)
-    ]
+    said = _stream(sentences)
     printed = list(paper or ())
     keys = [_key(m.name) for m in heard]
-    exact = {_key(m.name): _naming(m.name, said, 1.0) for m in heard}
+    own_places = {_key(m.name): _places(m.name, said, 1.0) for m in heard}
+    exact = {key: {said[n].idx for here in ps for n in here} for key, ps in own_places.items()}
 
     def open_lines(medicine: SpokenMedicine) -> set[int]:
         """Unplaced lines that name it, or follow one of its own before another is named."""
@@ -228,6 +259,17 @@ def compare(
             u
             for u in (i for pick in unplaced for i in pick.sentences)
             if any(s <= u and not any(s < o < u for o in others) for s in own)
+        }
+
+    def cut_short(medicine: SpokenMedicine) -> set[int]:
+        """Lines where the name goes on: the model may have left the end of it off."""
+        key = _key(medicine.name)
+        others = [here for k, ps in own_places.items() if k != key for here in ps]
+        return {
+            said[here.stop - 1].idx
+            for here in _places(medicine.name, said, NEAR, leading=False)
+            if not any(o.start <= here.start and here.stop <= o.stop for o in others)
+            and _goes_on(here, said)
         }
 
     def row(
@@ -245,6 +287,9 @@ def compare(
             why.append("change")
         if lines:
             why.append("unplaced")
+        if longer := cut_short(medicine):
+            why += [] if "name" in why else ["name"]
+            lines |= longer
         if on_paper and not same_day:
             why.append("another_day")
         state: State = "close" if why else "same"

@@ -584,3 +584,49 @@ def test_the_careful_search_keeps_the_near_spelling_of_a_short_name() -> None:
     lines = said("Telma 40 daily.", "Walk.", "Telna from tomorrow.")
     (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines, unplaced=(2,))
     assert row.why == ("unplaced",)
+
+
+@pytest.mark.parametrize(
+    ("line", "heard", "strength", "names"),
+    [
+        ("Take Telma H forty once a day.", "Telma", "forty", ["Telma H"]),
+        ("Take Telma forty H once a day.", "Telma", "forty", ["Telma"]),
+        ("Take Dolo six fifty plus twice a day.", "Dolo", "six fifty", ["Dolo"]),
+        ("Take Pan-D forty before breakfast.", "Pan", "forty", ["Pan-D"]),
+        ("Give Moxikind CV four ml twice a day.", "Moxikind", "four ml", ["Moxikind CV"]),
+        ("Take Ecosprin AV seventy five at night.", "Ecosprin", "seventy five", ["Ecosprin AV"]),
+        ("Then Taxim O two hundred, twice a day.", "Taxim", "two hundred", ["Taxim"]),
+        ("Take Telma forty mg H daily.", "Telma", "forty mg", ["Telma"]),
+    ],
+)
+def test_a_suffix_the_model_left_off_is_asked(
+    line: str, heard: str, strength: str, names: list[str]
+) -> None:
+    paper = [printed(heard, str(number_said(strength.removesuffix(" mg").removesuffix(" ml"))))]
+    (row,) = through([line], [one_med(heard, strength)], paper, names=names)
+    assert (row.state, row.why, row.sentences) == ("close", ("name",), (0,))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Take Telma forty a day.",
+        "Take Telma forty, H is for the other one.",
+        "Take Telma forty. H comes later.",
+        "Take Telma 40 g daily.",
+        "Take Telma 1 gm daily.",
+    ],
+)
+def test_what_is_no_suffix(line: str) -> None:
+    found = re.search(r"forty|40|1", line)
+    assert found
+    number = found[0]
+    (row,) = run([spoken("Telma", number)], [printed("Telma", number)], sentences=said(line))
+    assert row.why == ()
+
+
+def test_the_suffix_of_another_heard_medicine_is_its_own() -> None:
+    lines = said("Pan forty in the morning.", "Pan D forty at night.")
+    heard = [spoken("Pan", "40"), spoken("Pan D", "40", at=1)]
+    rows = run(heard, [printed("Pan", "40"), printed("Pan-D", "40")], sentences=lines)
+    assert [r.why for r in rows] == [(), ()]
