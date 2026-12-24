@@ -1,6 +1,7 @@
 """What the sentences of a visit bear out of a model's answers. A word is kept only when it
 is in the sentences the answer names, and it is copied from them. Where they do not bear an answer
-out, the doubt goes to a person: it is listed, left empty or called only "mentioned".
+out, the doubt goes to a person: a strength is listed or marked doubtful, a change is shown
+beside what the model claimed, and nothing is settled here.
 """
 
 from __future__ import annotations
@@ -8,6 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from itertools import pairwise
 from typing import TYPE_CHECKING, Literal
 
@@ -28,12 +30,20 @@ class Pick:
 
 
 @dataclass(frozen=True)
+class Dose:
+    words: str
+    sentence: int  # where the number stands, so that it can be played
+    doubt: bool  # False only when the model gave it, a named sentence says it, and order agrees
+
+
+@dataclass(frozen=True)
 class SpokenMedicine:
     name: str
-    doses: tuple[str, ...]  # in the order said; more than one is for a person to settle
+    doses: tuple[Dose, ...]  # in the order said; more than one is for a person to settle
     timing: str | None
     duration: str | None
     change: Change
+    claimed: Change  # the model's word for it
     sentences: tuple[int, ...]
 
 
@@ -48,7 +58,13 @@ _UNIT = {
 _LOOSE_STRENGTH = {"mg", "mcg", "ml"}  # units that mean a medicine wherever they are said
 _TIME = {f"{w}{s}" for w in ("day", "week", "month", "year", "hour", "minute") for s in ("", "s")}
 _TIME |= {"times"}
-_COUNTED = {f"{w}{s}" for w in ("tablet", "capsule", "drop", "spoon", "cup") for s in ("", "s")}
+_COUNTED = {
+    f"{w}{s}"
+    for w in ("tablet", "capsule", "drop", "spoon", "cup", "dose", "puff", "sachet")
+    for s in ("", "s")
+}
+_BETWEEN = {"a", "an", "small", "big", "full", "more", "whole"}  # "one small cup"
+_ARTICLES = {"a", "an", "the", "your", "my", "this", "that"}
 _GENERIC_WORDS = (
     "the a an your my this that these those new old small big one two other same second third "
     "tablet tablets capsule capsules pill pills medicine medicines medication medications syrup "
@@ -60,21 +76,26 @@ _CLAUSE_WORDS = {"and", "but", "then"}
 _STOP = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
     r"discontinued)\b|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
+    r"|\b(not|cannot|cant|wont|no need to|need not)( to)? continue\b"
 )
-_OF_IT = re.compile(r"$|(taking |using )?(it|that|this|them|these|those)\b")
-_CONTINUE = re.compile(r"\bcontinue\b")
+_COURSE_END = re.compile(  # a stop after a length of time ends a course
+    r"\b((for|after) (\d+|a) (day|week|month|fortnight)s?|until|till)\b.*\bstop\b"
+)
 _RELATIVE = r"(wife|husband|son|daughter|mother|father|brother|sister|mum|mom|dad)"
 _NOT_NOW = re.compile(
     # in the past
     r"\bused to\b|\b(years?|months?) ago\b|\blast year\b|\bpreviously\b|\bin the past\b"
-    r"|\bno longer\b|\bnot any ?more\b|\bstopped taking\b"
     # not to be taken
-    r"|\bavoid\b|\bnever take\b|\ballergic\b|\b(dont|do not) take\b"
+    r"|\bavoid\b|\bnever take\b|\ballergic\b"
     # someone else's
     rf"|\b(your|his|her|my) {_RELATIVE}\b.*\b(takes|taking|is on|was on)\b"
-    rf"|\b(for|to) (your|my|his|her) {_RELATIVE}\b"
     # perhaps later
     r"|\bif\b.*\b(will|would|may|might)\b|\b(will|would|may|might)\b.*\bif\b"
+)
+_CHANGED = re.compile(  # after these, a number is a new strength
+    r"\b(sorry|no|i mean|actually)\b"
+    r"|\b(increase|increasing|increased|reduce|reducing|reduced|go up|goes up|going up|go down|"
+    r"goes down)\b.*\bto\b"
 )
 
 
@@ -133,35 +154,53 @@ class Speech:
         return t.start > 0 and self.text[t.idx][t.start - 1].isalpha()
 
 
+def _next_word(speech: Speech, at: int) -> str:
+    """The word after `at` that says what the number counts."""
+    after = at + 1
+    while speech.canon(after) in _BETWEEN:
+        after += 1
+    return speech.canon(after)
+
+
 def _strength(speech: Speech, at: int) -> _Span | None:
-    """The number at `at` with its unit, unless it counts days or the like."""
-    after = speech.canon(at + 1)
-    if after in _TIME or speech.glued(at):
+    """The number at `at` with its unit, unless it counts days, tablets or the like."""
+    word = speech.canon(at)
+    if not (speech.token(at).number or word in ("half", "quarter")) or speech.glued(at):
         return None
-    return _Span(at, at + 2 if after in _UNIT.values() else at + 1)
+    counted = _next_word(speech, at)
+    small = word in ("1", "0.5", "half", "quarter")
+    if small and counted in _COUNTED:
+        return None
+    if counted in _TIME and (small or Decimal(word) < 100):
+        return None
+    unit = speech.canon(at + 1)
+    return _Span(at, at + 2 if unit in _UNIT.values() or unit in _COUNTED else at + 1)
 
 
-def _owned(speech: Speech, span: _Span, own: list[_Span], others: list[_Span]) -> bool:
-    """Whether words belong to the medicine at `own`: the last medicine named before them, or,
-    when none was, the first named after."""
-    near = speech.token(span.start).idx
-    names = [
-        (hit, mine)
-        for hits, mine in ((own, True), (others, False))
-        for hit in hits
-        if abs(speech.token(hit.start).idx - near) <= 2
-    ]
-    before = [n for n in names if n[0].start <= span.start]
+def _goes_to(speech: Speech, span: _Span, names: list[tuple[_Span, str]]) -> str | None:
+    """Whose strength the order of words says this is. "Of" and a name straight after it say
+    what follows; otherwise the last name before it, or else the first after."""
+    at, idx = span.end, speech.token(span.start).idx
+    starts = {hit.start: key for hit, key in sorted(names, key=lambda n: n[0].end)}
+    if at < len(speech.stream) and speech.token(at).idx == idx:
+        if speech.canon(at) == "of":
+            at += 1
+            while speech.canon(at) in _ARTICLES:
+                at += 1
+            return starts.get(at)
+        if at in starts and not speech.token(at).stop:
+            return starts[at]
+    near = [n for n in names if abs(speech.token(n[0].start).idx - idx) <= 2]
+    before = [n for n in near if n[0].start <= span.start]
     if before:
-        return max(before, key=lambda n: n[0].start)[1]
-    return bool(names) and min(names, key=lambda n: n[0].start)[1]
+        return max(before, key=lambda n: (n[0].start, n[0].end))[1]
+    return min(near, key=lambda n: n[0].start)[1] if near else None
 
 
 def _said_after(speech: Speech, own: list[_Span], others: list[_Span]) -> list[_Span]:
     """Strengths code itself finds after a medicine's name, to the end of the next sentence: one
     straight after the name, one with a unit in the name's own clause or opening the next
-    sentence, and one that corrects ("make it eighty"). Further off, it may be the strength of
-    a medicine the model did not list."""
+    sentence, and one that corrects ("make it eighty")."""
     starts = {hit.start for hit in others}
     found: list[_Span] = []
     for hit in own:
@@ -169,97 +208,66 @@ def _said_after(speech: Speech, own: list[_Span], others: list[_Span]) -> list[_
         for at in range(hit.end, len(speech.stream)):
             if speech.token(at).idx > last or at in starts:
                 break
-            if not speech.token(at).number or (span := _strength(speech, at)) is None:
+            if (span := _strength(speech, at)) is None or speech.canon(at + 1) in _COUNTED:
                 continue
             with_unit = span.end - span.start == 2
             straight = at == hit.end and not speech.token(at).stop
             before = f"{speech.canon(at - 2)} {speech.canon(at - 1)}"
             corrects = before in ("make it", "make that") or speech.canon(at + 1) == "instead"
-            between = range(hit.end, at + 1)
             beside = with_unit and (
                 at == hit.end
-                or not any(speech.token(n).stop for n in between)
+                or not any(speech.token(n).stop for n in range(hit.end, at + 1))
                 or speech.token(at - 1).idx != speech.token(at).idx
             )
-            a_count = speech.canon(at + 1) in _COUNTED or speech.canon(at) in ("1", "0.5", "half")
-            if beside or corrects or (straight and not a_count):
+            if beside or corrects or straight:
                 found.append(span)
     return found
 
 
-def _doses(
-    speech: Speech, said: list[str], within: set[int], own: list[_Span], others: list[_Span]
-) -> list[_Span] | None:
-    """Where the model's doses were said, or None when one of them was not said for this
-    medicine."""
-    out: list[_Span] = []
-    for words in [amount for whole in said for amount in _units_in(whole)]:
-        parts = tokens(words)
-        canon = {t.canon for t in parts}
-        if not any(t.number for t in parts) and not canon & {"half", "quarter"}:
-            continue  # how often or when, not a strength
-        hits = speech.find(words, within)
-        if not hits:
-            return None
-        strengths = [h for h in hits if speech.canon(h.end) not in _TIME]
-        if not strengths:
-            continue  # a number of days
-        mine = [h for h in strengths if _owned(speech, h, own, others)]
-        if not mine:
-            return None
-        hit = mine[0]
-        if canon & {"1", "half"} and (canon | {speech.canon(hit.end)}) & _COUNTED:
-            continue  # "one tablet" is not a strength; "two tablets" may change one
-        out += _amounts(speech, hit)
-    return out
+def _numbers(given: list[str]) -> list[tuple[str, str]]:
+    """The strengths in what the model gave: each number, with its unit or "". Numbers of days,
+    and "one tablet", are how long and how often."""
+    out: dict[tuple[str, str], None] = {}
+    for words in given:
+        speech = Speech([Sentence(0, 0, 0, words, True)])
+        for at in range(len(speech.stream)):
+            if _strength(speech, at) is None:
+                continue
+            unit = speech.canon(at + 1)
+            out[speech.canon(at), unit if unit in _UNIT.values() else ""] = None
+    return list(out)
 
 
-def _units_in(words: str) -> list[str]:
-    """The numbers with units in a model's dose, or all of it when it has none: a model adds "eye
-    drops, one drop twice a day" to a strength, and only the strength is checked."""
-    parts = tokens(words)
-    out = [
-        words[number.start : unit.end]
-        for number, unit in pairwise(parts)
-        if number.number and unit.canon in _UNIT
-    ]
-    return out or [words]
+def _unit_of(speech: Speech, span: _Span) -> str:
+    return next(
+        (w for n in range(span.start, span.end) if (w := speech.canon(n)) in _UNIT.values()), ""
+    )
 
 
-def _amounts(speech: Speech, said: _Span) -> list[_Span]:
-    """The amounts in what the model gave as a dose: each number with its unit. Without a unit
-    only a few words can be one ("forty", "two tablets"), so "one small cup every hour" is not."""
-    out = [
-        _Span(at, at + 2)
-        for at in range(said.start, said.end)
-        if speech.token(at).number and speech.canon(at + 1) in _UNIT.values()
-    ]
-    if out:
-        return out
-    if speech.canon(said.end) in _UNIT.values():
-        return [_Span(said.start, said.end + 1)]
-    bare = said.end - said.start == 1 and speech.canon(said.start) in ("1", "0.5", "half")
-    return [said] if said.end - said.start <= 2 and not bare else []
-
-
-def _each_dose_once(speech: Speech, spans: list[_Span]) -> tuple[str, ...]:
-    """In the order first said. The same number said again is the same dose, kept in its fullest
-    words, unless it is said with another unit."""
-    doses: list[tuple[str, str, _Span]] = []  # number, unit or "", where
-    for span in sorted(spans, key=lambda s: (s.start, s.end)):
-        parts = range(span.start, span.end)
-        number = next(
-            (speech.canon(n) for n in parts if speech.token(n).number), speech.canon(span.start)
-        )
-        unit = next((w for n in parts if (w := speech.canon(n)) in _UNIT.values()), "")
-        for at, (other, its_unit, kept) in enumerate(doses):
-            if number == other and (not unit or not its_unit or unit == its_unit):
-                if span.end - span.start > kept.end - kept.start:
-                    doses[at] = (number, unit, span)
+def _each_dose_once(speech: Speech, spans: list[tuple[_Span, bool]]) -> tuple[Dose, ...]:
+    """In the order first said. The same number said again is the same dose, kept where it is
+    not doubted and in its fullest words, unless it is said with another unit."""
+    kept: list[tuple[_Span, bool]] = []
+    for span, doubt in sorted(spans, key=lambda s: (s[0].start, s[0].end)):
+        for at, (other, doubted) in enumerate(kept):
+            units = {_unit_of(speech, span), _unit_of(speech, other)} - {""}
+            if speech.canon(span.start) == speech.canon(other.start) and len(units) < 2:
+                better = (not doubt, span.end - span.start)
+                if better > (not doubted, other.end - other.start):
+                    kept[at] = (span, doubt)
                 break
         else:
-            doses.append((number, unit, span))
-    return tuple(speech.copy(span) for _, _, span in doses)
+            kept.append((span, doubt))
+    return tuple(
+        Dose(speech.copy(span), speech.token(span.start).idx, doubt) for span, doubt in kept
+    )
+
+
+def _owned(speech: Speech, span: _Span, own: list[_Span], others: list[_Span]) -> bool:
+    """Whether a timing belongs to the medicine at `own`: the last medicine named before it,
+    or, when none was, the first named after."""
+    names = [(hit, "own") for hit in own] + [(hit, "other") for hit in others]
+    return _goes_to(speech, span, names) == "own"
 
 
 def _piece(speech: Speech, at: int, ends: Callable[[int], bool]) -> _Span:
@@ -298,58 +306,24 @@ def _plain(speech: Speech, span: _Span) -> str:
     return " ".join(speech.canon(n) for n in range(span.start, span.end))
 
 
-def _borne_out(
-    speech: Speech, claimed: Change, within: set[int], own: list[_Span], others: list[_Span]
-) -> Change:
-    """The change the model claims, or only "mentioned" when the words do not bear it out."""
-
-    def names_other(span: _Span) -> bool:
-        return any(span.overlaps(hit) for hit in others) and not any(
-            span.overlaps(hit) for hit in own
-        )
-
-    if claimed == "mentioned":
+def _borne_out(speech: Speech, claimed: Change, own: list[_Span]) -> Change:
+    """What the words say beside what the model claims. A claimed stop stays: a person is asked
+    about every stop. "New" or "continued" becomes "stopped" where the medicine's own clause says
+    so, and "mentioned" only where no place that names it is about this patient now."""
+    if claimed in ("stopped", "mentioned"):
         return claimed
-    if claimed == "stopped":
-        for at, token in enumerate(speech.stream):
-            if token.idx not in within:
-                continue
-            clause = _clause(speech, at)
-            said = _plain(speech, clause)
-            stop = _STOP.search(said)
-            if (
-                stop
-                and (
-                    any(clause.overlaps(hit) for hit in own)  # "stop Telma"
-                    or _OF_IT.match(said[stop.end() :].strip())  # "stop it", "and then stop"
-                )
-                and not names_other(clause)
-                and not _is_question(speech, clause)
-            ):
-                return claimed
-        return "mentioned"
-    asked = 0
+    now = stopped = False
     for hit in own:
         sentence = _sentence_of(speech, hit.start)
-        if _is_question(speech, sentence):
-            asked += 1
+        said = _plain(speech, sentence)
+        if _is_question(speech, sentence) or _NOT_NOW.search(said):
             continue
-        if _NOT_NOW.search(_plain(speech, sentence)):
-            return "mentioned"
-        # its own clause, and the ones after that name no medicine ("and then stop")
-        clause = _clause(speech, hit.start)
-        while True:
-            if _STOP.search(_plain(speech, clause)):
-                return "mentioned"
-            if clause.end >= sentence.end:
-                break
-            clause = _clause(speech, clause.end)
-            if names_other(clause):
-                break
-    if asked == len(own):
-        return "mentioned"
-    told = any(_CONTINUE.search(_plain(speech, _clause(speech, hit.start))) for hit in own)
-    return "continued" if told else claimed
+        now = True
+        if _STOP.search(_plain(speech, _clause(speech, hit.start))):
+            stopped = stopped or not _COURSE_END.search(said)
+    if stopped:
+        return "stopped"
+    return claimed if now else "mentioned"
 
 
 def _name(words: str) -> tuple[str, list[str]]:
@@ -385,10 +359,64 @@ class _Found:
 
     own: list[_Span]
     within: set[int]
-    doses: list[_Span]
+    given: list[str]  # the strengths, as the model wrote them
     claimed: set[Change]
-    timing: str | None = None
-    duration: str | None = None
+    timing: list[str]
+    duration: list[str]
+
+
+def _strengths(
+    speech: Speech, key: str, one: _Found, names: list[tuple[_Span, str]], given_to: set[str]
+) -> tuple[list[tuple[_Span, bool]], list[_Span], set[int]]:
+    """A medicine's strengths, each with its doubt; every place one of them was said; and the
+    sentences to list because a strength the model gave could not be kept. `given_to` holds the
+    numbers the model gave to other medicines."""
+    out: list[tuple[_Span, bool]] = []
+    places: list[_Span] = []
+    listed: set[int] = set()
+    named_at = {i for hit in one.own for i in speech.ids(hit)}
+    everywhere = [s for at in range(len(speech.stream)) if (s := _strength(speech, at))]
+    for number, unit in _numbers(one.given):
+        same = [s for s in everywhere if speech.canon(s.start) == number]
+        hits = [s for s in same if not unit or _unit_of(speech, s) in ("", unit)]
+        mine = [s for s in hits if _goes_to(speech, s, names) == key]
+        in_named = [s for s in mine if speech.token(s.start).idx in one.within]
+        out += [(s, False) for s in in_named] or [(s, True) for s in mine]
+        places += mine
+        if not mine:
+            listed |= {speech.token(s.start).idx for s in same}
+            unsaid = all(speech.canon(at) != number for at in range(len(speech.stream)))
+            if unsaid or (same and not hits):  # made up, or said with another unit
+                listed |= named_at
+    held = {speech.canon(s.start) for s, _ in out}
+    for span in _said_after(speech, one.own, [hit for hit, other in names if other != key]):
+        number = speech.canon(span.start)
+        if _goes_to(speech, span, names) == key and (number in held or number not in given_to):
+            out.append((span, True))
+            places.append(span)
+    return out, places, listed
+
+
+def _beside(
+    speech: Speech,
+    wanted: list[str],
+    within: set[int],
+    strengths: set[str],
+    own: list[_Span],
+    others: list[_Span],
+) -> str | None:
+    """The model's timing or duration where it was said for this medicine. It never holds a
+    strength: a number with a unit, or one that is some medicine's dose."""
+    for words in wanted:
+        for span in speech.find(words, within):
+            parts = range(span.start, span.end)
+            said = {speech.canon(n) for n in parts}
+            numbers = {speech.canon(n) for n in parts if _strength(speech, n)}
+            if said & set(_UNIT.values()) or numbers & strengths:
+                continue
+            if _owned(speech, span, own, others):
+                return speech.copy(span)
+    return None
 
 
 def medicines_from(
@@ -398,69 +426,66 @@ def medicines_from(
     for entry in entries:
         name, extra = _name(entry.name)
         if name:  # a word for any medicine is not one
-            read.append((entry, name, extra, speech.find(name)))
+            key = " ".join(t.canon for t in tokens(name))
+            read.append((entry, key, name, entry.doses + extra, speech.find(name)))
+    names = [(hit, key) for _, key, _, _, hits in read for hit in hits]
     found: dict[str, _Found] = {}
     refused: set[int] = set()
-    for entry, name, extra, hits in read:
+    for entry, key, name, given, hits in read:
         named = set(entry.sentences)
-        within = named & speech.text.keys()
-        key = " ".join(t.canon for t in tokens(name))
-        others = [
-            hit
-            for _, _, _, places in read
-            for hit in places
-            if not any(hit.overlaps(mine) for mine in hits)
-        ]
-        doses = None
-        if within == named and speech.find(name, within):
-            doses = _doses(speech, entry.doses + extra, within, hits, others)
-        if doses is None:
-            # not every sentence the model named: it may name the whole visit
+        if not (named <= speech.text.keys() and speech.find(name, named)):
             here = {i for hit in hits for i in speech.ids(hit)}
-            strong = {
-                t.idx
-                for at, t in enumerate(speech.stream)
-                if t.number and speech.canon(at + 1) in _LOOSE_STRENGTH
-            }
-            refused |= (within & (here | strong)) or here
+            numbers = {number for number, _ in _numbers(given)}
+            for at, t in enumerate(speech.stream):
+                loose = not hits and t.number and speech.canon(at + 1) in _LOOSE_STRENGTH
+                if t.idx in named and (t.canon in numbers or loose):
+                    refused.add(t.idx)
+            refused |= here
             continue
-        one = found.setdefault(key, _Found(hits, set(), [], set()))
-        one.within |= within
-        one.doses += doses
+        one = found.setdefault(key, _Found(hits, set(), [], set(), [], []))
+        one.within |= named
+        one.given += given
         one.claimed.add(entry.change)
-        for field, words in (("timing", entry.timing), ("duration", entry.duration)):
-            if getattr(one, field) is None and words:
-                places = [h for h in speech.find(words, within) if _owned(speech, h, hits, others)]
-                if places:
-                    setattr(one, field, speech.copy(places[0]))
+        one.timing += [entry.timing] if entry.timing else []
+        one.duration += [entry.duration] if entry.duration else []
+
+    used: set[int] = set()  # positions of the numbers a medicine holds
+    spans: dict[str, list[tuple[_Span, bool]]] = {}
+    for key, one in found.items():
+        given_to = {
+            number
+            for other, its in found.items()
+            if other != key
+            for number, _ in _numbers(its.given)
+        }
+        spans[key], places, listed = _strengths(speech, key, one, names, given_to)
+        used |= {at for span in places for at in range(span.start, span.end)}
+        refused |= listed
+    strengths = {speech.canon(span.start) for some in spans.values() for span, _ in some}
+    strengths |= {number for one in found.values() for number, _ in _numbers(one.given)}
     out: list[tuple[int, SpokenMedicine]] = []
-    for one in found.values():
-        others = [
-            hit
-            for other in found.values()
-            if other is not one
-            for hit in other.own
-            if not any(hit.overlaps(mine) for mine in one.own)
-        ]
-        more = _said_after(speech, one.own, others)
-        doses = one.doses + more
-        within = one.within | {i for span in doses for i in speech.ids(span)}
+    for key, one in found.items():
+        within = one.within | {speech.token(span.start).idx for span, _ in spans[key]}
+        others = [hit for hit, other in names if other != key]
         claimed = next(c for c in _PRECEDENCE if c in one.claimed)
         first = min((h for h in one.own if speech.ids(h) & within), key=lambda h: h.start)
         medicine = SpokenMedicine(
             speech.copy(first),
-            _each_dose_once(speech, doses),
-            one.timing,
-            one.duration,
-            _borne_out(speech, claimed, within, one.own, others),
+            _each_dose_once(speech, spans[key]),
+            _beside(speech, one.timing, within, strengths, one.own, others),
+            _beside(speech, one.duration, within, strengths, one.own, others),
+            _borne_out(speech, claimed, one.own),
+            claimed,
             tuple(sorted(within)),
         )
         out.append((first.start, medicine))
     medicines = [m for _, m in sorted(out, key=lambda pair: pair[0])]
-    # a strength said where no medicine was listed is not lost
-    held = {i for m in medicines for i in m.sentences}
+    # a strength that no medicine holds is not lost: one with a unit, or one that corrects
     for at, token in enumerate(speech.stream):
-        if token.number and speech.canon(at + 1) in _LOOSE_STRENGTH and token.idx not in held:
+        if at in used or _strength(speech, at) is None:
+            continue
+        before = " ".join(speech.canon(n) for n in range(at) if speech.token(n).idx == token.idx)
+        if speech.canon(at + 1) in _LOOSE_STRENGTH or _CHANGED.search(before):
             refused.add(token.idx)
     return medicines, [Pick("medicines", (i,), speech.text[i]) for i in sorted(refused)]
 

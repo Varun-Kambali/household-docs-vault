@@ -18,6 +18,7 @@ from typing import Any
 
 from household_vault.visits.evidence import (
     Change,
+    Dose,
     Pick,
     Speech,
     SpokenMedicine,
@@ -36,7 +37,17 @@ from household_vault.visits.questions import (
     parts_of,
 )
 
-__all__ = ["WINDOW_CHARS", "Ask", "Change", "Draft", "Pick", "SpokenMedicine", "draft", "to_data"]
+__all__ = [
+    "WINDOW_CHARS",
+    "Ask",
+    "Change",
+    "Dose",
+    "Draft",
+    "Pick",
+    "SpokenMedicine",
+    "draft",
+    "to_data",
+]
 
 VERSION = 1  # of the stored form
 
