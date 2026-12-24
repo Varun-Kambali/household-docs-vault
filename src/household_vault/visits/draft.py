@@ -25,6 +25,7 @@ from household_vault.visits.evidence import (
     is_visit,
     medicines_from,
     picks_from,
+    with_its_condition,
 )
 from household_vault.visits.hear import Sentence
 from household_vault.visits.questions import (
@@ -84,11 +85,19 @@ def draft(sentences: Sequence[Sentence], ask: Ask) -> Draft:
             new = picks_from(speech, field, [w for a in texts for w in a.found])
             if field == "next_visit":
                 tests = [p for p in picks if p.field == "tests"]
-                new = [p for p in new if is_visit(speech, p, tests)]
+                new = [with_its_condition(speech, p) for p in new if is_visit(speech, p, tests)]
             if field == "tests":
                 taken = {m.name.lower() for m in medicines}
                 new = [p for p in new if p.words.lower() not in taken]
             picks += new
         if broken:
             failed.append(field)
+    # a line about a listed medicine is no reason and no finding
+    listed = [speech.find(m.name) for m in medicines]
+    picks = [
+        p
+        for p in picks
+        if p.field not in ("reason", "findings")
+        or not any(speech.holds(p, hits) for hits in listed)
+    ]
     return Draft(picks, medicines, unplaced, tuple(failed))

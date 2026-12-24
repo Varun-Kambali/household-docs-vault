@@ -142,6 +142,14 @@ class Speech:
         head = self.text[first.idx][first.start :]
         return f"{head.rstrip()} {self.text[last.idx][: last.end]}"
 
+    def holds(self, pick: Pick, places: list[_Span]) -> bool:
+        """Whether the words of a pick take in one of these places."""
+        return any(
+            words.overlaps(place)
+            for words in self.find(pick.words, set(pick.sentences))
+            for place in places
+        )
+
     def ids(self, span: _Span) -> set[int]:
         return {t.idx for t in self.stream[span.start : span.end]}
 
@@ -505,14 +513,15 @@ _PLACE_WORDS = {"hospital", "hospitals", "clinic", "centre", "center", "institut
 _SPECIALITY = re.compile(
     r"(ology|iatry|iatrics|paedics|pedics|dentistry|physiotherapy)$|^(ent|dental|ortho)$"
 )
-_NOT_IN_A_NAME = {"is", "are", "am", "be", "was", "as", "it", "you", "i", "we", "my", "your"}
+_PERSON_WORDS = "is are am be was as it you i we my your he she they me him her"  # talk, no name
+_NOT_IN_A_NAME = set(_PERSON_WORDS.split())
 _LONGEST = {  # words
     "reason": 40,
     "findings": 40,
     "hospital": 6,
     "department": 4,
     "doctor": 5,
-    "tests": 8,
+    "tests": 25,  # "lipid profile, TSH, vitamin D and B12": several in one answer
     "next_visit": 25,
 }
 
@@ -584,3 +593,16 @@ def is_visit(speech: Speech, pick: Pick, tests: list[Pick]) -> bool:
         return True
     named = (" ".join(t.canon for t in tokens(test.words)) for test in tests)
     return not _OF_A_TEST.search(said) and not any(name in words for name in named)
+
+
+_CONDITION = re.compile(r"\b(if|unless|maybe|perhaps|in case|may be)\b")
+
+
+def with_its_condition(speech: Speech, pick: Pick) -> Pick:
+    """The next visit's words, or the whole sentence when it hangs on a condition or a doubt:
+    no date is worked out from it then, and the condition is there to read."""
+    for span in speech.find(pick.words, set(pick.sentences)):
+        sentence = _sentence_of(speech, span.start)
+        if _CONDITION.search(_plain(speech, sentence)):
+            return Pick(pick.field, pick.sentences, speech.copy(sentence))
+    return pick

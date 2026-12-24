@@ -1,11 +1,13 @@
 """The draft keeps only what the named sentences say. No model: the answers are written here."""
 
 import re
+from datetime import date
 
 import pytest
 
 from household_vault.visits import draft as drafting
 from household_vault.visits.draft import Dose, Pick, SpokenMedicine, draft
+from household_vault.visits.when import day_said
 from household_vault.visits.words import tokens
 from tests.draft_answers import Model, doses, medicine, names, one, pick, said
 
@@ -624,3 +626,45 @@ def test_a_stop_in_the_medicines_own_clause_is_a_stop_beside_the_claim(words, cl
 def test_a_course_that_ends_or_another_persons_line_changes_nothing(lines):
     result = one(said(*lines), medicine("Telma", *range(1, len(lines) + 1)))
     assert [m.change for m in result.medicines] == ["new"]
+
+
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("Come back only if the burning is not gone in three days.", "in three days"),
+        ("If the fever is not down in two days come back.", "in two days"),
+        ("Unless it settles, see me after a week.", "after a week"),
+        ("Maybe come after two weeks.", "after two weeks"),
+    ],
+)
+def test_a_condition_in_the_sentence_is_kept_with_the_words_and_gives_no_date(line, words):
+    result = draft(said("Rest well. " + line), Model(next_visit=[pick(words, 1)]))
+    assert [p.words for p in result.picks] == [line.rstrip(".")]
+    assert day_said(result.picks[0].words, date(2026, 12, 28)) is None
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Repeat the lipid profile and get an echo done",
+        "Get a HbA1c, creatinine, lipid profile, TSH, vitamin D and B12 done",
+    ],
+)
+def test_a_longer_list_of_tests_is_not_lost(words):
+    result = draft(said(words + "."), Model(tests=[pick(words, 1)]))
+    assert [p.words for p in result.picks] == [words]
+
+
+@pytest.mark.parametrize("words", ["Yes, water he takes", "See me after one month"])
+def test_a_line_of_talk_is_not_a_test(words):
+    assert draft(said(words + "."), Model(tests=[pick(words, 1)])).picks == []
+
+
+@pytest.mark.parametrize("field", ["reason", "findings"])
+@pytest.mark.parametrize(
+    "line", ["Stop the Amlong five from today.", "Uprise sixty thousand weekly."]
+)
+def test_a_medicines_line_is_no_reason_or_finding(field, line):
+    name = "Amlong" if "Amlong" in line else "Uprise"
+    model = Model(medicines=[medicine(name, 1)], **{field: [pick(line.rstrip("."), 1)]})
+    assert draft(said(line), model).picks == []
