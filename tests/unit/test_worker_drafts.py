@@ -234,6 +234,33 @@ def test_a_visit_heard_again_while_it_is_drafted_is_not_given_the_old_draft(worl
     assert _words(visit) == []  # "zyxadrine" is in sentence 2 now, and the answer says 1
 
 
+def test_a_recording_moved_while_it_is_drafted_keeps_its_draft(world, listener, model):
+    drop(world.vault, "visit.m4a", mp4(b"M4A ", created=RECORDED))
+    world.drain()
+    (item,) = world.store.items(["asked"])
+    world.actions.answer(item.id, "person", "p1")
+
+    def move():
+        if len(model.asked) == 2:
+            visits._give(world, world.store.item(item.id).document_id, "p2")
+
+    model.during = move
+    world.drain()
+    visit = _visit(world, world.store.item(item.id))
+    assert (visit.state, visit.owner, _words(visit)) == ("to_check", "p2", ["zyxadrine"])
+
+
+def test_a_visit_heard_again_after_it_was_drafted_is_drafted_again(world, listener, model):
+    item = _file(world)
+    listener.says(MORE, WORDS)
+    Visits(world.store).save(replace(_visit(world, item), state="waiting"))
+    world.worker.start_up()
+    world.drain()
+    visit = _visit(world, item)
+    assert visit.state == "to_check" and _words(visit) == []  # the word is in sentence 2 now
+    assert _drafts(world) == ["done", "done"]
+
+
 def test_the_draft_model_is_a_setting_and_is_asked_for_json(monkeypatch):
     sent = []
 

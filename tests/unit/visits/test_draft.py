@@ -249,6 +249,11 @@ def test_a_stop_said_in_the_next_sentence_counts():
     assert result.medicines[0].change == "stopped"
 
 
+def test_a_medicine_taken_years_ago_is_only_mentioned():  # S18
+    result = one(said("You took Telma years ago."), medicine("Telma", 1, change="continued"))
+    assert result.medicines[0].change == "mentioned"
+
+
 @pytest.mark.parametrize(
     ("words", "claimed"),
     [
@@ -257,6 +262,8 @@ def test_a_stop_said_in_the_next_sentence_counts():
         ("Are you taking Telma 40?", "continued"),
         ("Your wife takes Telma.", "new"),
         ("Please avoid Telma.", "new"),
+        ("Do not continue Telma.", "new"),
+        ("Do not continue Telma.", "continued"),
         ("Do not take Telma.", "new"),
         ("Stop Telma from today.", "new"),
         ("Stop Telma from today.", "continued"),

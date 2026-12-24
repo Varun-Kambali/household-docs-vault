@@ -221,7 +221,7 @@ _GENERIC = set(_GENERIC_WORDS.split())
 _CLAUSE_WORDS = {"and", "but", "then"}
 _STOP = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
-    r"discontinued)\b|\bno longer\b|\bnot any ?more\b|\b(dont|do not) take\b"
+    r"discontinued)\b|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
 )
 _CONTINUE = re.compile(r"\bcontinue\b")
 _RELATIVE = r"(wife|husband|son|daughter|mother|father|brother|sister|mum|mom|dad)"
