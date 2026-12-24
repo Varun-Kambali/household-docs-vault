@@ -285,7 +285,7 @@ def test_an_unplaced_line_that_names_the_medicine_counts_wherever_it_is() -> Non
     (row,) = run(
         [spoken("Telma", "40", at=2)], [printed("Telma", "40")], sentences=lines, unplaced=(0,)
     )
-    assert (row.why, row.sentences) == (("unplaced",), (0, 2))
+    assert (row.why, row.sentences) == (("unplaced", "other_line"), (0, 2))
 
 
 def test_an_unplaced_line_before_the_medicine_that_does_not_name_it_is_not_its_own() -> None:
@@ -683,7 +683,7 @@ def test_another_number_after_the_name_is_asked_wherever_it_is(
 ) -> None:  # the model gives only the first strength
     lines = ["Take Telma forty once a day.", *_FILLER, last]
     (row,) = through(lines, [one_med("Telma", "forty")], [printed("Telma", "40")], unheard=unheard)
-    assert (row.why, row.sentences) == (("other_number",), (0, 4))
+    assert (row.why, row.sentences) == (("other_line",), (0, 4))
 
 
 def test_the_old_row_is_asked_when_both_spellings_are_listed() -> None:
@@ -776,3 +776,19 @@ def test_a_word_of_change_between_the_medicines_lines_is_seen(own: tuple[int, ..
     rows = through(lines, meds, [printed("Telma", "40 mg"), printed("Telma", "80 mg")])
     assert [r.state for r in rows] == ["close", "close"]
     assert all("doses" in r.why for r in rows)
+
+
+@pytest.mark.parametrize(
+    "last",
+    ["And stop the Telmaa.", "No, not the Telmaa any longer.", "Actually, about that Telmaa."],
+)
+def test_a_line_that_is_not_its_own_and_stops_or_changes_it_is_asked(last: str) -> None:
+    lines = ["Take Telma forty once a day.", "Eat less salt.", last]
+    (row,) = through(lines, [one_med("Telma", "forty")], [printed("Telma", "40")])
+    assert (row.why, row.sentences) == (("other_line",), (0, 2))
+
+
+def test_a_line_that_only_names_it_again_asks_nothing() -> None:
+    lines = ["Take Telma forty once a day.", "Eat less salt.", "Is the Telmaa with you?"]
+    (row,) = through(lines, [one_med("Telma", "forty")], [printed("Telma", "40")])
+    assert row.why == ()

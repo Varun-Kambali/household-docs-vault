@@ -20,7 +20,7 @@ from household_vault.schemas.medical import Medicine
 from household_vault.visits.draft import Pick, SpokenMedicine
 from household_vault.visits.evidence import UNIT
 from household_vault.visits.hear import Sentence
-from household_vault.visits.strengths import CHANGED
+from household_vault.visits.strengths import CHANGED, STOP
 from household_vault.visits.words import Token, tokens
 
 NEAR = 0.75  # how alike two names must be to be shown as one, and asked
@@ -42,7 +42,7 @@ Why = Literal[
     "strength",
     "doubt",
     "change",  # stopped, or only mentioned
-    "other_number",  # a line says another number straight after the name
+    "other_line",  # a line says another number after the name, or stops or changes it
     "unplaced",  # a line that was heard and not placed may be about it
     "another_day",  # the prescription is not of the day of the visit
 ]
@@ -288,22 +288,31 @@ def compare(
             and _goes_on(here, said)
         }
 
-    def other_numbers(medicine: SpokenMedicine) -> set[int]:
-        """Lines with a number straight after the name that is none of its strengths."""
+    def words_of(idx: int) -> str:
+        return " ".join(t.canon for t in said if t.idx == idx)
+
+    def other_lines(medicine: SpokenMedicine) -> set[int]:
+        """Lines with a number straight after the name that is none of its strengths, and lines
+        that name it, are not its own, and hold a stop or a word of change."""
         words = [tokens(d.words) for d in medicine.doses]
         mine = [_figure(w, at) for w in words for at, t in enumerate(w) if t.number]
-        return {
+        numbered = {
             said[here.stop].idx
             for here in _places(medicine.name, said, NEAR)
             if here.stop < len(said)
             and said[here.stop].number
             and not any(_equal(_figure(said, here.stop), one) for one in mine)
         }
+        return numbered | {
+            idx
+            for idx in _naming(medicine.name, said, NEAR) - set(medicine.sentences)
+            if STOP.search(words_of(idx)) or CHANGED.search(words_of(idx))
+        }
 
     def changed(medicine: SpokenMedicine) -> bool:
         """Two strengths and a word of change: one of them may be the old one."""
         return len(medicine.doses) > 1 and any(
-            CHANGED.search(" ".join(t.canon for t in said if t.idx == idx))
+            CHANGED.search(words_of(idx))
             for idx in range(min(medicine.sentences), max(medicine.sentences) + 1)
         )
 
@@ -329,8 +338,8 @@ def compare(
         if longer := cut_short(medicine):
             why += [] if "name" in why else ["name"]
             lines |= longer
-        if others := other_numbers(medicine):
-            why.append("other_number")
+        if others := other_lines(medicine):
+            why.append("other_line")
             lines |= others
         if on_paper and not same_day:
             why.append("another_day")
