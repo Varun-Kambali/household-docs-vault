@@ -141,3 +141,36 @@ def test_the_image_names_a_place_for_every_file_the_app_keeps(
     settings = load_settings(env=env)
     for path in (settings.db_path, settings.push_key_path, settings.gcal_path):
         assert path.is_absolute()
+
+
+def test_the_listener_python_is_the_checkouts_own_and_a_link_is_not_followed(
+    tmp_path: Path,
+) -> None:
+    src = source_root()
+    assert src is not None
+    default = src / "listener" / ".venv" / "bin" / "python"
+    assert load_settings(env={}).listener_python == default
+    # A virtual environment's python is a link; the program it points to has none of the packages.
+    link = tmp_path / "python"
+    link.symlink_to("/usr/bin/true")
+    assert load_settings(env={"VAULT_LISTENER_PYTHON": str(link)}).listener_python == link
+
+
+def test_app_mode_takes_the_listener_python_from_its_config_file_only(tmp_path: Path) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text('vault_root = "/Volumes/x/Family Vault"\n')
+    env = {"VAULT_LISTENER_PYTHON": "/tmp/other/python"}
+    src = source_root()
+    assert src is not None
+    assert load_settings(app=True, env=env, config_dir=tmp_path).listener_python == (
+        src / "listener" / ".venv" / "bin" / "python"
+    )
+    with config_file.open("a") as out:
+        out.write('listener_python = "/opt/listener/bin/python"\n')
+    app = load_settings(app=True, env=env, config_dir=tmp_path)
+    assert app.listener_python == Path("/opt/listener/bin/python")
+    config_file.write_text(
+        'vault_root = "/Volumes/x/Family Vault"\nlistener_python = "bin/python"\n'
+    )
+    with pytest.raises(ConfigError, match="listener_python"):
+        load_settings(app=True, env=env, config_dir=tmp_path)

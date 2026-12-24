@@ -112,6 +112,11 @@ strict = true
 plugins = ["pydantic.mypy"]
 files = ["src", "synth", "evals"]
 
+# evals borrows the room and noise recipes; the spikes keep their own, optional packages.
+[[tool.mypy.overrides]]
+module = ["spikes.*"]
+follow_imports = "silent"
+
 [[tool.mypy.overrides]]
 module = [
     "reportlab", "reportlab.*", "pypdfium2", "pypdfium2.*", "ocrmac", "ocrmac.*",

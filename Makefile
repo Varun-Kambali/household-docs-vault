@@ -1,6 +1,6 @@
 COV_MIN ?= 80
 
-.PHONY: web web-build web-test web-e2e eval-search-val eval-search search-set setup visits spikes-setup finetune-setup lint test script-test eval eval-val eval-smoke run vault docker
+.PHONY: web web-build web-test web-e2e listener-setup eval-search-val eval-search search-set setup visits spikes-setup finetune-setup lint test script-test eval eval-val eval-smoke run vault docker
 
 setup: web/node_modules
 	uv sync
@@ -14,6 +14,13 @@ visits:
 # OCR engines for the reading spike. Needs macOS and `brew install tesseract`.
 spikes-setup:
 	uv sync --group spikes
+
+# The speech model that hears a doctor's visit, in an environment of its own because it brings
+# torch (about 1 GB of packages), and the model at its pinned version (1.6 GB) when this Mac does
+# not have it yet. Apple silicon only; never part of `make setup` or CI.
+listener-setup:
+	cd listener && uv sync --frozen
+	listener/.venv/bin/python listener/listen.py --fetch
 
 # torch, transformers and peft for the fine-tune path spike. Never part of `make setup` or CI.
 finetune-setup:
