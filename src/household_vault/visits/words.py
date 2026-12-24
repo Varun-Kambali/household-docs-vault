@@ -9,7 +9,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from itertools import pairwise
 
 _TOKEN = re.compile(
     r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+/\d+|\d+(?:\.\d+)?|(?<![\w.])\.\d+"
@@ -123,19 +122,3 @@ def tokens(text: str, idx: int = 0) -> list[Token]:
         out.append(replace(plain[at], canon=_figures(value), end=end, number=True))
         at += used
     return out
-
-
-def side_by_side(text: str) -> bool:
-    """Whether two numbers stand next to each other that are not one ("twenty one" is): "seven
-    ten days" is a range."""
-
-    def numberish(word: str) -> bool:
-        return word[0].isdigit() or word in _UNITS or word in _TENS
-
-    return any(
-        numberish(a.canon)
-        and numberish(b.canon)
-        and not b.stop
-        and not (a.canon in _TENS and 0 < _UNITS.get(b.canon, 0) < 10)
-        for a, b in pairwise(_plain(text, 0))
-    )
