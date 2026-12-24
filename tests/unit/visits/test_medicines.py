@@ -651,3 +651,43 @@ def test_a_plus_sign_is_part_of_the_name(heard: str, paper: str) -> None:
 def test_a_printed_name_of_signs_only_is_asked(name: str) -> None:
     (row,) = run([], [printed(name, "20 mg")])
     assert (row.state, row.ask, row.why) == ("only_paper", True, ("no_name",))
+
+
+_FILLER = ("Walk half an hour every day.", "Eat less salt.", "Sleep on time.")
+
+
+@pytest.mark.parametrize(
+    ("last", "unheard"),
+    [
+        ("So from tomorrow the Telmaa eighty.", ()),
+        ("Telma eighty from tomorrow.", (4,)),
+        ("Telma, eighty from tomorrow.", (4,)),
+    ],
+)
+def test_another_number_after_the_name_is_asked_wherever_it_is(
+    last: str, unheard: tuple[int, ...]
+) -> None:  # the model gives only the first strength
+    lines = ["Take Telma forty once a day.", *_FILLER, last]
+    (row,) = through(lines, [one_med("Telma", "forty")], [printed("Telma", "40")], unheard=unheard)
+    assert (row.why, row.sentences) == (("other_number",), (0, 4))
+
+
+def test_the_old_row_is_asked_when_both_spellings_are_listed() -> None:
+    lines = ["Take Telma forty once a day.", *_FILLER, "So from tomorrow the Telmaa eighty."]
+    meds = [one_med("Telma", "forty"), one_med("Telmaa", "eighty", at=(4,))]
+    rows = through(lines, meds, [printed("Telma", "40")])
+    assert [r.ask for r in rows] == [True, True]
+
+
+def test_the_same_number_said_again_is_not_another() -> None:
+    lines = said("Telma 40 daily.", "Yes, the Telma forty.")
+    (row,) = run([spoken("Telma", "40 mg")], [printed("Telma", "40")], sentences=lines)
+    assert row.why == ()
+
+
+def test_a_number_in_the_name_is_not_another_strength() -> None:
+    lines = said("Uprise D3 sixty thousand weekly.")
+    (row,) = run(
+        [spoken("Uprise D3", "60000")], [printed("Uprise D3", "60000 IU")], sentences=lines
+    )
+    assert row.why == ()

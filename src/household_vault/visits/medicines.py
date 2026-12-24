@@ -40,6 +40,7 @@ Why = Literal[
     "strength",
     "doubt",
     "change",  # stopped, or only mentioned
+    "other_number",  # a line says another number straight after the name
     "unplaced",  # a line that was heard and not placed may be about it
     "another_day",  # the prescription is not of the day of the visit
 ]
@@ -106,6 +107,12 @@ def _strength(text: str, *, joined: bool = False) -> _Strength | None:
         else:
             return None
     return tuple(out) or None
+
+
+def _figure(said: list[Token], at: int) -> _Strength | None:
+    """The number at `at` with the unit said after it."""
+    unit = said[at + 1].canon if at + 1 < len(said) else ""
+    return _strength(f"{said[at].canon} {unit if unit in _UNITS else ''}", joined=True)
 
 
 def _equal(a: _Strength | None, b: _Strength | None) -> bool:
@@ -278,6 +285,18 @@ def compare(
             and _goes_on(here, said)
         }
 
+    def other_numbers(medicine: SpokenMedicine) -> set[int]:
+        """Lines with a number straight after the name that is none of its strengths."""
+        words = [tokens(d.words) for d in medicine.doses]
+        mine = [_figure(w, at) for w in words for at, t in enumerate(w) if t.number]
+        return {
+            said[here.stop].idx
+            for here in _places(medicine.name, said, NEAR)
+            if here.stop < len(said)
+            and said[here.stop].number
+            and not any(_equal(_figure(said, here.stop), one) for one in mine)
+        }
+
     def row(
         medicine: SpokenMedicine,
         on_paper: Medicine | None,
@@ -296,6 +315,9 @@ def compare(
         if longer := cut_short(medicine):
             why += [] if "name" in why else ["name"]
             lines |= longer
+        if others := other_numbers(medicine):
+            why.append("other_number")
+            lines |= others
         if on_paper and not same_day:
             why.append("another_day")
         state: State = "close" if why else "same"
