@@ -203,7 +203,16 @@ def test_an_empty_prescription_is_not_no_prescription() -> None:
         ("120/10", "10/120 mg", False),
         ("500 mg", None, False),
         ("500 mg", "500 mg twice", False),
-        ("one forty", "140 mg", False),
+        ("one forty", "140 mg", True),  # the paper settles which of the two was said
+        ("one twenty", "120 mg", True),
+        ("one twenty", "20 mg", False),
+        ("one forty", "40 mg", False),
+        ("650 tablet", "650 mg", True),
+        ("six fifty tablet", "650 mg", True),
+        ("500 capsules", "500 mg", True),
+        ("five drops", "5 ml", False),
+        ("two puffs", "2", False),
+        ("500 tablet daily", "500 mg", False),
     ],
 )
 def test_strengths(heard: str, paper: str | None, same: bool) -> None:
@@ -630,3 +639,15 @@ def test_the_suffix_of_another_heard_medicine_is_its_own() -> None:
     heard = [spoken("Pan", "40"), spoken("Pan D", "40", at=1)]
     rows = run(heard, [printed("Pan", "40"), printed("Pan-D", "40")], sentences=lines)
     assert [r.why for r in rows] == [(), ()]
+
+
+@pytest.mark.parametrize(("heard", "paper"), [("Dolo+", "Dolo"), ("Dolo", "Dolo+")])
+def test_a_plus_sign_is_part_of_the_name(heard: str, paper: str) -> None:
+    (row,) = run([spoken(heard, "650")], [printed(paper, "650")])
+    assert (row.state, row.why) == ("close", ("name",))
+
+
+@pytest.mark.parametrize("name", ["-", "?", "...", ""])
+def test_a_printed_name_of_signs_only_is_asked(name: str) -> None:
+    (row,) = run([], [printed(name, "20 mg")])
+    assert (row.state, row.ask, row.why) == ("only_paper", True, ("no_name",))

@@ -52,6 +52,8 @@ _FORMS = frozenset(_FORM_WORDS.split())
 # what makes it another medicine when it is said after a name; so does a single letter
 _AFTER_WORDS = "cv am la lc duo plus forte sr xr av dsr xl od sp ds cd er mr th mf gm hd ct ls trio"
 _AFTER = frozenset(_AFTER_WORDS.split())
+_SOLID_WORDS = "tab tablet tablets cap capsule capsules"  # may follow a strength
+_SOLIDS = frozenset(_SOLID_WORDS.split())
 _UNITS = {**UNIT, "gm": "g", "\u00b5g": "mcg", "\u03bcg": "mcg"}
 _IN_MG = {"g": Decimal(1000), "mcg": Decimal("0.001")}
 
@@ -81,8 +83,9 @@ def number_said(words: str) -> Decimal | None:
 _Strength = tuple[tuple[Decimal, str], ...]
 
 
-def _strength(text: str) -> _Strength | None:
-    """The numbers of a strength, or None when the text holds anything but numbers and units."""
+def _strength(text: str, *, joined: bool = False) -> _Strength | None:
+    """The numbers of a strength, or None when the text holds anything but numbers, units and a
+    last "tablet" or "capsule". `joined` reads "one twenty" as 120, for the paper to settle."""
     out: list[tuple[Decimal, str]] = []
     said = tokens(text)
     for token in said:
@@ -91,12 +94,15 @@ def _strength(text: str) -> _Strength | None:
             if "/" in raw:
                 out += [(Decimal(n), "") for n in raw.split("/")]
                 continue
-            value = Decimal(token.canon) if raw[0] in "0123456789." else number_said(raw)
+            figure = joined or raw[0] in "0123456789."
+            value = Decimal(token.canon) if figure else number_said(raw)
             if value is None:
                 return None
             out.append((value, ""))
         elif token.canon in _UNITS and out and not out[-1][1]:
             out[-1] = (out[-1][0], _UNITS[token.canon])
+        elif token.canon in _SOLIDS and out and token is said[-1]:
+            continue
         else:
             return None
     return tuple(out) or None
@@ -118,7 +124,7 @@ def _equal(a: _Strength | None, b: _Strength | None) -> bool:
 
 
 def _words(name: str) -> list[str]:
-    every = [t.canon for t in tokens(name)]
+    every = [t.canon for t in tokens(name.replace("+", " plus "))]
     return [w for w in every if w not in _FORMS] or every
 
 
@@ -159,7 +165,7 @@ def _stream(sentences: Sequence[Sentence]) -> list[Token]:
     out: list[Token] = []
     ended = False
     for s in sorted(sentences, key=lambda s: s.idx):
-        words = tokens(s.text, s.idx)
+        words = tokens(s.text.replace("+", " plus "), s.idx)
         if words:
             words[0] = replace(words[0], stop=ended)
             ended = s.text.rstrip().endswith((".", ",", ";", ":", "?", "!"))
@@ -223,7 +229,7 @@ def _split(
     left = list(paper)
     pairs = []
     for dose in heard[0].doses:
-        said = _strength(dose.words)
+        said = _strength(dose.words, joined=True)
         row = next((p for p in left if _equal(said, _strength(p.dose or ""))), None)
         if row is None:
             return None
@@ -314,7 +320,7 @@ def compare(
         (named[n] != keys[h], -_likeness(m.name, p.name), h, n)
         for h, m in enumerate(heard)
         for n, p in enumerate(printed)
-        if p.name and keys[h] not in split
+        if p.name and named[n] and keys[h] not in split
     )
     for _, unlikeness, h, n in closest:
         if -unlikeness >= NEAR and h not in partner and n not in taken:
@@ -349,10 +355,10 @@ def compare(
         state: State = "only_paper"
         why = []
         lines: set[int] = set()
-        if not on_paper.name:
+        if not _key(on_paper.name or ""):
             why.append("no_name")
         else:
-            lines = _naming(on_paper.name, said, NEAR, _SHORT_NEAR)
+            lines = _naming(on_paper.name or "", said, NEAR, _SHORT_NEAR)
             if named[n] in keys:  # another strength of a name that was heard
                 state = "close"
                 why.append("strength")
