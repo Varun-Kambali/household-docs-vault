@@ -691,3 +691,19 @@ def test_a_number_in_the_name_is_not_another_strength() -> None:
         [spoken("Uprise D3", "60000")], [printed("Uprise D3", "60000 IU")], sentences=lines
     )
     assert row.why == ()
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["Take Telma forty.", "No, make it eighty."],
+        ["Take Telma forty. No, make it eighty, once a day."],
+        ["You are on Telma forty, we go up to Telma eighty from Monday."],
+        ["Telma forty stays, but we increase it to eighty from Monday."],
+    ],
+)
+def test_an_old_and_a_new_strength_both_printed_are_asked(lines: list[str]) -> None:  # S17
+    meds = [one_med("Telma", "forty", "eighty", at=tuple(range(len(lines))))]
+    rows = through(lines, meds, [printed("Telma", "40 mg"), printed("Telma", "80 mg")])
+    assert [(r.state, r.ask) for r in rows] == [("close", True)] * 2
+    assert all("doses" in r.why for r in rows)

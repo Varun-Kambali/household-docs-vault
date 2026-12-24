@@ -20,6 +20,7 @@ from household_vault.schemas.medical import Medicine
 from household_vault.visits.draft import Pick, SpokenMedicine
 from household_vault.visits.evidence import UNIT
 from household_vault.visits.hear import Sentence
+from household_vault.visits.strengths import CHANGED
 from household_vault.visits.words import Token, tokens
 
 NEAR = 0.75  # how alike two names must be to be shown as one, and asked
@@ -297,6 +298,13 @@ def compare(
             and not any(_equal(_figure(said, here.stop), one) for one in mine)
         }
 
+    def changed(medicine: SpokenMedicine) -> bool:
+        """Two strengths and a word of change: one of them may be the old one."""
+        return len(medicine.doses) > 1 and any(
+            CHANGED.search(" ".join(t.canon for t in said if t.idx == idx))
+            for idx in medicine.sentences
+        )
+
     def row(
         medicine: SpokenMedicine,
         on_paper: Medicine | None,
@@ -306,6 +314,8 @@ def compare(
         """`medicine` is all that was heard under this name; `shown`, the part in this row."""
         shown = shown or medicine
         lines = open_lines(medicine)
+        if changed(medicine) and "doses" not in why:
+            why.append("doses")
         if any(d.doubt for d in medicine.doses):
             why.append("doubt")
         if medicine.change not in ("new", "continued"):
