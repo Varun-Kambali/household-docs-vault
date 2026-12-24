@@ -83,8 +83,17 @@ _COURSE_END = re.compile(  # a stop after a length of time ends a course
 # past the name's own clause, a stop is the medicine's only when nothing else is its object:
 # "now stop it" is, "stop smoking" is not
 _ITS_OBJECT = re.compile(
-    r"$| (it|that|this|them|now|today|from|for|taking|using|completely"
+    r"$| (it|that|this|them|both|now|today|from|for|taking|using|completely"
+    r"|all (of )?(them|these|those)"
+    r"|the (first|second|third|other|last)"
     r"|the (tablet|tablets|capsule|capsules|medicine|syrup|drops))\b"
+)
+_EVERY_ONE = re.compile(r"\b(both|all|them)\b")  # a stop for each medicine of a line
+# said straight before a name that does not come again in its line: that one is stopped
+_PUT_ASIDE = re.compile(
+    r"(?<!not )(?<!dont )(?<!never )(?<!cant )(?<!not to )"
+    r"\b(in place of|instead of|replace|leave out|skip|no more|do not need|dont need)"
+    r"( (a|an|the|your|my|this|that))?$"
 )
 _UNDER_WAY = re.compile(r"\bnow\b|\b(been|had)\b")  # a course already run: "stop" means now
 _RELATIVE = r"(wife|husband|son|daughter|mother|father|brother|sister|mum|mom|dad)"
@@ -182,16 +191,40 @@ def _said_after(speech: Speech, own: list[Span], others: list[Span]) -> list[Spa
 
 def _near(speech: Speech, own: list[Span], others: list[Span]) -> set[int]:
     """What is said after a medicine's name: to the end of the second sentence after it, or
-    until another medicine is named."""
+    until another medicine is named. Another name in the name's own line ends the rest of that
+    line only: which of the two the next sentences speak of is for a person to say."""
     starts = {hit.start for hit in others}
     out: set[int] = set()
     for hit in own:
-        last = speech.token(hit.end - 1).idx + 2
+        line = speech.token(hit.end - 1).idx
+        cut = False
         for at in range(hit.end, len(speech.stream)):
-            if speech.token(at).idx > last or at in starts:
+            here = speech.token(at).idx
+            if here > line + 2 or (at in starts and here != line):
                 break
-            out.add(at)
+            cut = cut or at in starts
+            if not (cut and here == line):
+                out.add(at)
     return out
+
+
+def _before_in_line(speech: Speech, own: list[Span]) -> set[int]:
+    """What is said in a medicine's own line before its name."""
+    return {
+        at
+        for hit in own
+        for at in range(hit.start)
+        if speech.token(at).idx == speech.token(hit.start).idx
+    }
+
+
+def _put_aside(speech: Speech, hit: Span, own: list[Span]) -> bool:
+    """ "In place of Amlong": the name is stopped, unless the line says it again."""
+    line = speech.token(hit.start).idx
+    if any(o != hit and speech.token(o.start).idx == line for o in own):
+        return False
+    before = [n for n in _before_in_line(speech, [hit]) if n >= hit.start - 5]
+    return bool(before) and bool(_PUT_ASIDE.search(plain(speech, Span(min(before), hit.start))))
 
 
 def _is_loose(speech: Speech, at: int) -> bool:
@@ -213,10 +246,14 @@ def _ends_course(said: str) -> bool:
     return bool(_COURSE_END.search(said)) and not _UNDER_WAY.search(said)
 
 
-def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> set[int]:
-    """The sentences that stop a medicine after naming it."""
+def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[set[int], set[int]]:
+    """The sentences that stop a medicine after naming it, and those that may: a later line's
+    stop after a line of several medicines names none of them, and says not which it means."""
     out: set[int] = set()
+    unsure: set[int] = set()
     for hit in own:
+        line = speech.token(hit.start).idx
+        together = [o for o in others if speech.token(o.start).idx == line]
         near = sorted(_near(speech, [hit], others))
         for at in near:
             sentence = sentence_of(speech, at)
@@ -224,9 +261,14 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> set[int]
             said = plain(speech, Span(here[0], here[-1] + 1))
             since = plain(speech, Span(hit.start, here[-1] + 1))
             its = any(_ITS_OBJECT.match(said, m.end()) for m in _STOP.finditer(said))
-            if its and _for_now(speech, at) and not _ends_course(since):
+            if not (its and _for_now(speech, at) and not _ends_course(since)):
+                continue
+            later = speech.token(at).idx != line
+            if not (later and together) or _EVERY_ONE.search(plain(speech, sentence)):
                 out.add(speech.token(at).idx)
-    return out
+            elif not any(sentence.start <= o.start < sentence.end for o in others):
+                unsure.add(speech.token(at).idx)
+    return out, unsure
 
 
 def _numbers(given: list[str]) -> list[tuple[str, str]]:
@@ -291,6 +333,7 @@ def _borne_out(speech: Speech, claimed: Change, own: list[Span], stopped: bool) 
         if not _for_now(speech, hit.start):
             continue
         now = True
+        stopped = stopped or _put_aside(speech, hit, own)
         if _STOP.search(plain(speech, _clause(speech, hit.start))):
             said = plain(speech, sentence_of(speech, hit.start))
             stopped = stopped or not _ends_course(said)
@@ -383,13 +426,12 @@ def _strengths(
     return out, places, listed, dropped
 
 
-# when, how often or how long: a number, a part of the day, a meal, or one of these words
-_SAYS_WHEN = re.compile(
-    r"\d|\b(morning|afternoon|evening|night|nightly|tonight|noon|bedtime|sleep)\b"
-    r"|\b(breakfast|lunch|dinner|supper|meal|meals|food|tea|stomach)\b"
-    r"|\b(daily|weekly|monthly|hourly|alternate|needed|required|sos|when|before|after|once|twice"
-    r"|thrice|every|day|week|month|fortnight|hour)s?\b"
+# a "timing" or "duration" made of these alone says neither when, how often nor how long
+_NO_TIME_WORDS = (
+    "stay stays stop stopped stopping continue continued continues continuing avoid same keep "
+    "kept on going ongoing carry it that this them the as to is not specified none unchanged"
 )
+_NO_TIME = set(_NO_TIME_WORDS.split())
 
 
 def _beside(
@@ -407,7 +449,7 @@ def _beside(
             parts = range(span.start, span.end)
             said = {speech.canon(n) for n in parts}
             numbers = {speech.canon(n) for n in parts if _strength(speech, n)}
-            if not _SAYS_WHEN.search(plain(speech, span)):
+            if said <= _NO_TIME:
                 continue
             if said & set(UNIT.values()) or numbers & strengths:
                 continue
@@ -468,13 +510,14 @@ def medicines_from(
         claimed = next(c for c in _PRECEDENCE if c in one.claimed)
         first = min((h for h in one.own if speech.ids(h) & within), key=lambda h: h.start)
         # doubt goes onto the medicine, and the lines that raise it go with it
-        near = _near(speech, one.own, others)
+        near = _near(speech, one.own, others) | _before_in_line(speech, one.own)
         loose = {at for at in near - used if _is_loose(speech, at)}
         attributed |= {at for at in loose if speech.canon(at + 1) not in LOOSE_STRENGTH}
-        stops = _stops_near(speech, one.own, others)
-        doubted = bool(loose) or unkept[key] is not None
+        stops, may_stop = _stops_near(speech, one.own, others)
+        doubted = bool(loose or may_stop) or unkept[key] is not None
         kept = [(span, doubt or doubted) for span, doubt in spans[key]]
-        raised = {speech.token(at).idx for at in loose} | stops | (unkept[key] or set())
+        raised = {speech.token(at).idx for at in loose} | stops | may_stop
+        raised |= unkept[key] or set()
         medicine = SpokenMedicine(
             speech.copy(first),
             _each_dose_once(speech, kept),

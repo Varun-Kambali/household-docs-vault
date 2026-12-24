@@ -377,3 +377,170 @@ def test_a_timing_that_says_when_or_how_often_is_kept(words):
     lines = said(f"Telma {words}.")
     (only,) = one(lines, medicine("Telma", 1, timing=words)).medicines
     assert only.timing == words
+
+
+BOTH = "You take Telma forty and Ecosprin seventy five."
+PAIR = [m("Telma", 1, dose="forty"), m("Ecosprin", 1, dose="seventy five")]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "The pressure tablet we will increase to eighty.",
+        "We will increase the first one to eighty.",
+        "From tomorrow eighty for the pressure.",
+    ],
+)
+def test_a_number_after_a_line_of_two_medicines_doubts_both(line):
+    result, ask = run([BOTH, line], *PAIR)
+    assert ask == [True, True]
+    assert [x.sentences for x in result.medicines] == [(1, 2), (1, 2)]
+
+
+@pytest.mark.parametrize("line", ["Stop them both from today.", "Stop both of these."])
+def test_a_stop_for_them_all_stops_every_medicine_of_the_line(line):
+    result, ask = run([BOTH, line], *PAIR)
+    assert [x.change for x in result.medicines] == ["stopped", "stopped"]
+    assert ask == [True, True]
+
+
+@pytest.mark.parametrize("line", ["The pressure tablet you can stop now.", "Stop the first one."])
+def test_a_stop_that_names_none_of_two_doubts_both_and_stops_neither(line):
+    result, ask = run([BOTH, line], *PAIR)
+    assert [x.change for x in result.medicines] == ["continued", "continued"]
+    assert [x.doses[0].doubt for x in result.medicines] == [True, True]
+    assert [x.sentences for x in result.medicines] == [(1, 2), (1, 2)]
+    assert ask == [True, True]
+
+
+def test_a_stop_that_names_one_of_two_is_not_the_others():
+    result, _ = run(
+        [BOTH, "Stop Telma."], m("Telma", 1, 2, dose="forty", change="stopped"), PAIR[1]
+    )
+    ecosprin = result.medicines[1]
+    assert (ecosprin.change, ecosprin.doses[0].doubt) == ("continued", False)
+
+
+def test_another_name_in_the_same_line_ends_the_rest_of_that_line():
+    lines = ["Take Telma forty and Ecosprin, then eighty."]
+    result, ask = run(lines, m("Telma", 1, dose="forty"), m("Ecosprin", 1))
+    telma = result.medicines[0]
+    assert (telma.doses[0].doubt, ask[0]) == (False, False)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["Take Cilacar ten in place of Amlong five."],
+        ["Take Cilacar ten instead of Amlong five."],
+        ["We will replace Amlong five with Cilacar ten."],
+        ["Leave out the Amlong five from today.", "Cilacar ten."],
+        ["No more Amlong five.", "Cilacar ten."],
+        ["Skip the Amlong five.", "Cilacar ten."],
+        ["You do not need the Amlong five.", "Cilacar ten."],
+    ],
+)
+def test_a_medicine_said_to_be_replaced_or_left_out_is_stopped(lines):
+    every = range(1, len(lines) + 1)
+    result, _ = run(lines, m("Amlong", *every, dose="five"), m("Cilacar", *every, dose="ten"))
+    changes = {x.name: x.change for x in result.medicines}
+    assert changes == {"Amlong": "stopped", "Cilacar": "continued"}
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Do not skip the Amlong five.",
+        "Never skip Amlong five.",
+        "Take Amlong five instead of Amlong ten.",
+    ],
+)
+def test_a_medicine_not_to_be_skipped_is_not_stopped(line):
+    result, _ = run([line], m("Amlong", 1, dose="five"))
+    assert result.medicines[0].change == "continued"
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["From tomorrow eighty, the Telma forty is not enough.", "Take eighty instead of Telma forty."],
+)
+def test_a_number_before_the_name_in_its_own_line_is_near(line):
+    _, ask = run([line], m("Telma", 1, dose="forty"))
+    assert ask == [True]
+
+
+# what still comes out settled, and is said in ADR 0044
+@pytest.mark.parametrize(
+    ("lines", "name", "dose"),
+    [
+        (["You take Telma forty.", "From tomorrow double it."], "Telma", "forty"),
+        (["Earlier it was Telma eighty.", "Continue the Telma."], "Telma", "eighty"),
+        (["My friend takes Dolo six fifty.", "You can take Dolo also."], "Dolo", "six fifty"),
+    ],
+)
+def test_what_is_still_settled(lines, name, dose):
+    result, ask = run(lines, m(name, 1, 2, dose=dose))
+    assert doses(result.medicines[0]) == (dose,) and ask == [False]
+
+
+def test_a_stop_of_two_in_one_breath_stops_only_the_first():
+    result, ask = run(["Stop Telma forty and Ecosprin seventy five."], *PAIR)
+    assert [x.change for x in result.medicines] == ["stopped", "continued"]
+    assert ask == [True, False]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "on Sundays",
+        "Monday and Thursday",
+        "BD",
+        "TDS",
+        "OD",
+        "with milk",
+        "lifelong",
+        "long term",
+        "till the next visit",
+        "during the fever",
+    ],
+)
+def test_a_timing_in_any_other_words_is_kept(words):
+    lines = said(f"Telma {words}.")
+    (only,) = one(lines, medicine("Telma", 1, timing=words)).medicines
+    assert only.timing == words
+
+
+@pytest.mark.parametrize("words", ["stay", "keep the same", "stopped", "continue it"])
+def test_words_that_say_no_time_are_no_timing(words):
+    lines = said(f"Telma {words}.")
+    (only,) = one(lines, medicine("Telma", 1, timing=words)).medicines
+    assert only.timing is None
+
+
+def test_the_line_of_a_strength_that_was_not_kept_goes_with_the_medicine():
+    lines = ["Take Telma forty.", "Telma for 10 days."]
+    result, _ = run(lines, medicine("Telma", 1, doses=["forty", "10"]))
+    assert result.medicines[0].sentences == (1, 2)
+
+
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("Do not come on Friday, I am away.", "come on Friday"),
+        ("Come before Friday.", "Friday"),
+        ("Come by Friday.", "Friday"),
+    ],
+)
+def test_a_next_visit_with_not_before_or_by_keeps_its_sentence(line, words):
+    result = draft(said(line), Model(next_visit=[pick(words, 1)]))
+    assert [p.words for p in result.picks] == [line.rstrip(".")]
+
+
+@pytest.mark.parametrize(
+    "words", ["on the fifteenth", "on the twenty first", "Come on the fifteenth"]
+)
+def test_a_day_said_in_words_is_a_next_visit(words):
+    result = draft(
+        said("Come on the fifteenth, on the twenty first."), Model(next_visit=[pick(words, 1)])
+    )
+    assert len(result.picks) == 1

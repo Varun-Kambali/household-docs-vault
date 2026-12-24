@@ -136,6 +136,9 @@ _WHEN = re.compile(
     r"|\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"
     r"|\b(january|february|march|april|may|june|july|august|september|october|november|december)\b"
     r"|\b\d+ ?(st|nd|rd|th)\b"
+    # a day said in words: "the fifteenth", "twenty first"
+    r"|\b(the|20|30) (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh"
+    r"|twelfth|\w+teenth|twentieth|thirtieth)\b"
 )
 _NO_PLACE_WORDS = (
     "the a our this that clinic hospital lab laboratory pharmacy desk department radiology "
@@ -239,7 +242,7 @@ def is_visit(speech: Speech, pick: Pick, tests: list[Pick]) -> bool:
     return not _OF_A_TEST.search(said) and not any(name in words for name in named)
 
 
-_CONDITION = re.compile(r"\b(if|unless|maybe|perhaps|in case|may be)\b")
+_CONDITION = re.compile(r"\b(if|unless|maybe|perhaps|in case|may be|not|before|by)\b")
 
 
 def with_its_condition(speech: Speech, pick: Pick) -> Pick:
