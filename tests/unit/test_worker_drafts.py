@@ -11,6 +11,7 @@ from household_vault.config import load_settings
 from household_vault.db import Store
 from household_vault.reading import engines as reading_engines
 from household_vault.reading.ollama import ModelError, ModelUnavailable
+from household_vault.visits.job import TRIES
 from household_vault.visits.store import Visits
 from tests.conftest import drop, everything_written
 from tests.sound import mp4
@@ -94,39 +95,57 @@ def test_a_recording_with_no_visit_is_not_drafted(world, listener, model):
     assert _drafts(world) == [] and model.asked == []
 
 
-@pytest.mark.parametrize(
-    "error",
-    [ModelUnavailable("Ollama is not running"), ModelError("the model took too long")],
-)
-def test_a_model_that_is_off_or_slow_is_waited_for(world, listener, model, error):
-    model.fail = error
-    item = _file(world)
-    for _ in range(12):  # more tries than a hearing gets
+def _rounds(world, count):
+    for _ in range(count):
         world.clock.advance(seconds=601)
         world.drain()
+
+
+def test_a_model_that_is_off_is_waited_for_and_uses_up_no_tries(world, listener, model):
+    model.fail = ModelUnavailable("Ollama is not running")
+    item = _file(world)
+    _rounds(world, 3 * TRIES)
     visit = _visit(world, item)
     assert (visit.state, visit.trouble, visit.draft) == ("drafting", None, {})
     assert _drafts(world) == ["queued"]
+    model.fail = ModelError("the model took too long")  # the tries are all still there
+    _rounds(world, TRIES - 2)
+    assert _visit(world, item).state == "drafting"
     model.fail = None
-    world.clock.advance(seconds=601)
-    world.drain()
-    assert _visit(world, item).state == "to_check"
+    _rounds(world, 1)
+    assert (_visit(world, item).state, _visit(world, item).trouble) == ("to_check", None)
 
 
-def test_an_error_of_the_drafts_own_is_given_up_until_the_next_start(
-    world, listener, model, caplog
-):
+def test_a_model_that_never_answers_leaves_the_visit_to_be_read(world, listener, model):
+    model.fail = ModelError("the model took too long")
+    item = _file(world)
+    _rounds(world, 3 * TRIES)
+    visit = _visit(world, item)
+    assert (visit.state, visit.trouble, _drafts(world)) == ("to_check", "no_answer", ["done"])
+    assert len(visit.draft["failed"]) == 8
+    assert len(model.asked) == 2 * TRIES  # two questions a run, then it is left
+
+
+def test_one_question_that_always_times_out_does_not_hold_the_draft(world, listener, model):
+    def during():
+        if model.asked[-1] == "findings":
+            raise ModelError("the model took too long")
+
+    model.during = during
+    item = _file(world)
+    visit = _visit(world, item)
+    assert (visit.state, visit.trouble, visit.draft["failed"]) == ("to_check", None, ["findings"])
+    assert _words(visit) == ["zyxadrine"] and len(model.asked) == 8
+
+
+def test_an_error_of_the_drafts_own_ends_with_the_visit_to_be_read(world, listener, model, caplog):
     model.fail = KeyError("zyxadrine was said")
     item = _file(world)
-    for _ in range(12):
-        world.clock.advance(seconds=601)
-        world.drain()
-    assert _visit(world, item).state == "drafting" and _drafts(world) == ["done"]
+    _rounds(world, 3 * TRIES)
+    visit = _visit(world, item)
+    assert (visit.state, visit.trouble, _drafts(world)) == ("to_check", "draft_failed", ["done"])
+    assert len(visit.draft["failed"]) == 8
     assert "zyxadrine" not in caplog.text
-    model.fail = None
-    world.worker.start_up()
-    world.drain()
-    assert _visit(world, item).state == "to_check"
 
 
 def test_an_answer_that_never_fits_leaves_the_field_empty_and_counted(world, listener):
@@ -270,6 +289,7 @@ def test_the_draft_model_is_a_setting_and_is_asked_for_json(monkeypatch):
         return json.dumps({"found": []})
 
     monkeypatch.setattr(reading_engines.OllamaClient, "chat_json", chat_json)
+    monkeypatch.setattr(reading_engines, "AppleVisionOcr", lambda: None)  # Linux has no ocrmac
     settings = load_settings(env={"VAULT_DRAFT_MODEL": "some-model:4b"})
     assert settings.draft_model == "some-model:4b"
     ask = reading_engines.make_engines(settings.model_copy(update={"reader": "mac"})).ask
@@ -299,3 +319,18 @@ def test_a_visit_is_never_saved_as_drafting_without_its_job(world, listener, mod
     monkeypatch.setattr(Store, "enqueue", broken)
     item = _file(world)
     assert (_visit(world, item).state, _drafts(world)) == ("waiting", [])
+
+
+def test_a_question_is_given_three_minutes(monkeypatch):
+    limits = []
+
+    def chat_json(self, *args, **kwargs):
+        limits.append(self._http.timeout.read)
+        return json.dumps({"found": []})
+
+    monkeypatch.setattr(reading_engines.OllamaClient, "chat_json", chat_json)
+    monkeypatch.setattr(reading_engines, "AppleVisionOcr", lambda: None)
+    settings = load_settings(env={})
+    ask = reading_engines.make_engines(settings.model_copy(update={"reader": "mac"})).ask
+    ask("system", "user", {})
+    assert limits == [180.0]

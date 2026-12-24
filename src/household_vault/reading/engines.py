@@ -18,7 +18,7 @@ from household_vault.reading.cues import best_cue_match
 from household_vault.reading.heic import heic_to_png
 from household_vault.reading.lines import PageText
 from household_vault.reading.ocr import AppleVisionOcr, OcrEngine
-from household_vault.reading.ollama import UNLOAD_SECONDS, ModelUnavailable, OllamaClient
+from household_vault.reading.ollama import UNLOAD_SECONDS, Ask, ModelUnavailable, OllamaClient
 from household_vault.reading.prompt import (
     CLASSIFY_SYSTEM,
     PROMPT_V4,
@@ -30,9 +30,9 @@ from household_vault.reading.prompt import (
 from household_vault.reading.render import DamagedFileError, page_count, render_page, text_layer
 from household_vault.reading.source import DocumentSource
 from household_vault.schemas import SCHEMAS
-from household_vault.visits.draft import Ask
 
 MIN_TEXT_LAYER_CHARS = 20
+DRAFT_SECONDS = 180.0
 
 
 class PageReader(Protocol):
@@ -203,13 +203,15 @@ class StandInModels:
 def make_engines(settings: Settings) -> Engines:
     if settings.reader == "mac":
         client = OllamaClient(settings.ollama_url)
+        # a question of a draft that has no answer by then is not waited for any longer
+        drafter = OllamaClient(settings.ollama_url, timeout_s=DRAFT_SECONDS)
         models = OllamaModels(client, settings.vision_model, settings.fallback_model)
 
         def ask(system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
             model = settings.draft_model
             # not recorded and not traced: what is asked about is what was said at a visit
             answer: dict[str, Any] = json.loads(
-                client.chat_json(
+                drafter.chat_json(
                     model, system, user, [], schema, prefill_for(model), {"num_predict": 3000}
                 )
             )

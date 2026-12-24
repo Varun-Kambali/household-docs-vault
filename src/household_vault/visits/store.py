@@ -58,8 +58,8 @@ class Visit:
     note: str | None
     confirmed_by: str | None
     confirmed_at: datetime | None
-    # Why hearing failed or has to wait: one of the reasons of `HearingFailed`, never an error's
-    # own words.
+    # Why hearing failed or has to wait: one of the reasons of `HearingFailed`. For a visit to
+    # check, why its draft is not whole: "no_answer" or "draft_failed". Never an error's words.
     trouble: str | None = None
     listener_ended: bool = False  # once, so it has had its one more go
 

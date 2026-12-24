@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Callable
 from contextlib import suppress
 from typing import Any
 
@@ -17,6 +18,7 @@ class ModelError(Exception):
     """Ollama answered with an error, or took too long."""
 
 
+Ask = Callable[[str, str, dict[str, Any]], dict[str, Any]]  # system, user, schema: one answer
 UNLOAD_SECONDS = 5.0
 EMPTY_THINK = "<think>\n\n</think>\n\n"
 

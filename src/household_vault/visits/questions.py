@@ -4,15 +4,14 @@ sentences, with the shape its answer must have. What it answers is checked in `v
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from typing import Annotated, Any
 
 from pydantic import BaseModel, Field
 
+from household_vault.reading.ollama import Ask
 from household_vault.visits.evidence import Change
 from household_vault.visits.hear import Sentence
-
-Ask = Callable[[str, str, dict[str, Any]], dict[str, Any]]  # system, user, schema
 
 FIELDS = (
     "reason",

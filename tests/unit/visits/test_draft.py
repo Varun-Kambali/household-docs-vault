@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from household_vault.reading.ollama import ModelError
 from household_vault.visits import draft as drafting
 from household_vault.visits.draft import Dose, Pick, SpokenMedicine, draft
 from household_vault.visits.when import day_said
@@ -668,3 +669,26 @@ def test_a_medicines_line_is_no_reason_or_finding(field, line):
     name = "Amlong" if "Amlong" in line else "Uprise"
     model = Model(medicines=[medicine(name, 1)], **{field: [pick(line.rstrip("."), 1)]})
     assert draft(said(line), model).picks == []
+
+
+def failing(*fields):
+    def ask(system, user, schema):
+        if schema["title"] in fields:
+            raise ModelError("the model took too long")
+        return {"found": []}
+
+    return ask
+
+
+def test_one_question_with_no_answer_is_counted_and_the_draft_goes_on():
+    result = draft(said("Take Telma 40 milligrams."), failing("medicines"))
+    assert result.failed == ("medicines",)
+    assert [p.sentences for p in result.unplaced] == [(1,)]
+
+
+def test_a_second_question_with_no_answer_ends_the_run():
+    with pytest.raises(drafting.Unfinished) as ended:
+        draft(said("Hello."), failing("findings", "tests"))
+    assert ended.value.draft.failed[:2] == ("findings", "tests")
+    assert set(ended.value.draft.failed) >= {"next_visit", "doctor"}
+    assert "reason" not in ended.value.draft.failed

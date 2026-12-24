@@ -19,10 +19,10 @@ from household_vault.config import Settings
 from household_vault.db import DocumentRow, Store
 from household_vault.intake.mp4 import recorded_day
 from household_vault.periods import local_today
-from household_vault.reading.ollama import ModelError, ModelUnavailable
+from household_vault.reading.ollama import Ask, ModelUnavailable
 from household_vault.vaultroot import VaultRoot
 from household_vault.visits import hear as hearing
-from household_vault.visits.draft import Ask, draft, to_data
+from household_vault.visits.draft import FIELDS, Draft, Unfinished, draft, to_data
 from household_vault.visits.store import Visit, Visits
 
 log = logging.getLogger(__name__)
@@ -31,6 +31,7 @@ FEWEST_WORDS = 20  # under this many words that were heard, there was no visit
 TRIES = 8  # about half an hour of growing waits
 _FIRST_WAIT, _LONGEST_WAIT = 30, 600
 _SOON = timedelta(seconds=5)  # after a card, or a move, has had its turn
+_AWAY = timedelta(seconds=120)  # until Ollama is asked for again
 _WHY: dict[hearing.Why, str] = {
     "cannot_open": "Arca cannot open it",
     "too_long": "it is longer than two hours",
@@ -250,21 +251,29 @@ class Drafting:
                 raise _Interrupted
             return ask(system, user, schema)
 
+        trouble = None
         try:
             result = draft(sentences, asked)
         except _Interrupted:
             if not still_wanted():
                 return None  # removed, or to be heard again, which queues its own draft
             return Later(timedelta(0) if self.stopping() else _SOON, tried=False)
-        except (ModelUnavailable, ModelError) as exc:
+        except ModelUnavailable as exc:  # waited for as long as it takes: not a try
             log.warning("drafting item %s has to wait: %s", item_id, type(exc).__name__)
-            return Later(wait_after(attempts))
+            return Later(_AWAY, tried=False)
+        except Unfinished as exc:
+            if attempts + 1 < TRIES:
+                return Later(wait_after(attempts))
+            log.warning("drafting item %s got no answer %s times", item_id, TRIES)
+            result, trouble = exc.draft, "no_answer"
         except Exception as exc:  # the type is all that is logged
             log.warning("drafting item %s failed: %s", item_id, type(exc).__name__)
-            # given up until the next start, which queues it again
-            return Later(wait_after(attempts)) if attempts + 1 < TRIES else None
+            if attempts + 1 < TRIES:
+                return Later(wait_after(attempts))
+            result, trouble = Draft([], [], [], FIELDS), "draft_failed"
         with self.store.transaction():
             now = self.visits.get(visit.id)
             if now is not None and still_wanted():
-                self.visits.save(replace(now, state="to_check", draft=to_data(result)))
+                data = to_data(result)
+                self.visits.save(replace(now, state="to_check", draft=data, trouble=trouble))
         return None

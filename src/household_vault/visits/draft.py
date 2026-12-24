@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from household_vault.reading.ollama import Ask, ModelError
 from household_vault.visits.evidence import (
     Change,
     Dose,
@@ -31,7 +32,6 @@ from household_vault.visits.hear import Sentence
 from household_vault.visits.questions import (
     FIELDS,
     WINDOW_CHARS,
-    Ask,
     Medicines,
     Texts,
     answers,
@@ -39,6 +39,7 @@ from household_vault.visits.questions import (
 )
 
 __all__ = [
+    "FIELDS",
     "WINDOW_CHARS",
     "Ask",
     "Change",
@@ -46,6 +47,7 @@ __all__ = [
     "Draft",
     "Pick",
     "SpokenMedicine",
+    "Unfinished",
     "draft",
     "to_data",
 ]
@@ -59,6 +61,15 @@ class Draft:
     medicines: list[SpokenMedicine]
     unplaced: list[Pick]  # heard, about a medicine, and not in the list above
     failed: tuple[str, ...] = ()  # fields the model gave no usable answer for
+
+
+class Unfinished(Exception):
+    """Two questions of one run got no answer. `draft` is what there is, with the fields that
+    were not answered in `failed`."""
+
+    def __init__(self, draft: Draft) -> None:
+        super().__init__("the model did not answer")
+        self.draft = draft
 
 
 def to_data(result: Draft) -> dict[str, Any]:
@@ -76,20 +87,32 @@ def draft(sentences: Sequence[Sentence], ask: Ask) -> Draft:
     medicines: list[SpokenMedicine] = []
     unplaced: list[Pick] = []
     failed: list[str] = []
-    for field in FIELDS if shown else ():
-        if field == "medicines":
-            read, broken = answers(ask, field, Medicines, parts)
-            medicines, unplaced = medicines_from(speech, [m for a in read for m in a.found])
-        else:
-            texts, broken = answers(ask, field, Texts, parts)
-            new = picks_from(speech, field, [w for a in texts for w in a.found])
-            if field == "next_visit":
-                tests = [p for p in picks if p.field == "tests"]
-                new = [with_its_condition(speech, p) for p in new if is_visit(speech, p, tests)]
-            if field == "tests":
-                taken = {m.name.lower() for m in medicines}
-                new = [p for p in new if p.words.lower() not in taken]
-            picks += new
+    silent = 0  # questions that got no answer
+    fields = FIELDS if shown else ()
+    for at, field in enumerate(fields):
+        try:
+            if field == "medicines":
+                read, broken = answers(ask, field, Medicines, parts)
+                medicines, unplaced = medicines_from(speech, [m for a in read for m in a.found])
+            else:
+                texts, broken = answers(ask, field, Texts, parts)
+                new = picks_from(speech, field, [w for a in texts for w in a.found])
+                if field == "next_visit":
+                    tests = [p for p in picks if p.field == "tests"]
+                    new = [with_its_condition(speech, p) for p in new if is_visit(speech, p, tests)]
+                if field == "tests":
+                    taken = {m.name.lower() for m in medicines}
+                    new = [p for p in new if p.words.lower() not in taken]
+                picks += new
+        except ModelError:
+            silent += 1
+            if field == "medicines":  # a strength that was said is still listed
+                medicines, unplaced = medicines_from(speech, [])
+            failed.append(field)
+            if silent > 1:
+                failed += fields[at + 1 :]
+                raise Unfinished(Draft(picks, medicines, unplaced, tuple(failed))) from None
+            continue
         if broken:
             failed.append(field)
     # a line about a listed medicine is no reason and no finding
