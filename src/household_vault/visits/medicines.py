@@ -31,6 +31,7 @@ _SHORT_NEAR = math.nextafter(0.81, 1)
 
 State = Literal["same", "close", "only_heard", "only_paper", "no_paper"]
 Why = Literal[
+    "not_all_read",  # the model left part of the visit unanswered
     "no_paper",  # no prescription is filed
     "not_on_paper",
     "not_listed",  # printed, and a line seems to name it, but the draft does not list it
@@ -253,10 +254,11 @@ def compare(
     sentences: Sequence[Sentence],
     unplaced: Sequence[Pick],
     same_day: bool,
+    complete: bool,
 ) -> list[Compared]:
     """The rows as heard, then the paper's own that were not heard, in its order. Every printed
     medicine and every heard strength is in exactly one row. `sentences` are all of them, the
-    marked ones too."""
+    marked ones too. `complete` is False when "medicines" or "names" is in `Draft.failed`."""
     said = _stream(sentences)
     printed = list(paper or ())
     keys = [_key(m.name) for m in heard]
@@ -313,6 +315,8 @@ def compare(
     ) -> Compared:
         """`medicine` is all that was heard under this name; `shown`, the part in this row."""
         shown = shown or medicine
+        if not complete:
+            why.append("not_all_read")
         lines = open_lines(medicine)
         if changed(medicine) and "doses" not in why:
             why.append("doses")
@@ -400,5 +404,7 @@ def compare(
                 why.append("not_listed")
         if not same_day:
             why.append("another_day")
+        if not complete:
+            why.append("not_all_read")
         out.append(Compared(state, None, on_paper, bool(why), tuple(sorted(lines)), tuple(why)))
     return out

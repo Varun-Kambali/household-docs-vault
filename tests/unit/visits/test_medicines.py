@@ -52,6 +52,7 @@ def run(
     sentences: list[Sentence] | None = None,
     unplaced: tuple[int, ...] = (),
     same_day: bool = True,
+    complete: bool = True,
 ) -> list[Compared]:
     if sentences is None:
         heard = [
@@ -68,7 +69,14 @@ def run(
         ]
         sentences = lines_for(heard)
     picks = [Pick("medicines", (i,), sentences[i].text) for i in unplaced]
-    return compare(heard, paper, sentences=sentences, unplaced=picks, same_day=same_day)
+    return compare(
+        heard,
+        paper,
+        sentences=sentences,
+        unplaced=picks,
+        same_day=same_day,
+        complete=complete,
+    )
 
 
 def shown(rows: list[Compared]) -> list[tuple[str, str | None, str | None, bool]]:
@@ -539,7 +547,12 @@ def through(
         sentences, lambda system, user, schema: {"found": answers.get(schema["title"], [])}
     )
     return compare(
-        result.medicines, paper, sentences=sentences, unplaced=result.unplaced, same_day=True
+        result.medicines,
+        paper,
+        sentences=sentences,
+        unplaced=result.unplaced,
+        same_day=True,
+        complete=not {"medicines", "names"} & set(result.failed),
     )
 
 
@@ -707,3 +720,16 @@ def test_an_old_and_a_new_strength_both_printed_are_asked(lines: list[str]) -> N
     rows = through(lines, meds, [printed("Telma", "40 mg"), printed("Telma", "80 mg")])
     assert [(r.state, r.ask) for r in rows] == [("close", True)] * 2
     assert all("doses" in r.why for r in rows)
+
+
+def test_an_unfinished_draft_asks_every_row() -> None:
+    heard = [spoken("Telma", "40"), spoken("Zita", "20")]
+    paper = [printed("Telma", "40"), printed("Shelcal", "500")]
+    rows = run(heard, paper, complete=False)
+    assert [(r.state, r.ask) for r in rows] == [
+        ("close", True),
+        ("only_heard", True),
+        ("only_paper", True),
+    ]
+    assert all("not_all_read" in r.why for r in rows)
+    assert all("not_all_read" in r.why for r in run(heard, None, complete=False))
