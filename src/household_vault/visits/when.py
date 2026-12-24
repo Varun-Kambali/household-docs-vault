@@ -1,7 +1,9 @@
 """The day that was meant by words such as "after two weeks", counted from the day of a visit.
 
-A day comes back only when every word of the phrase is known: the words of one form that gives a
-day, a time of day, and a few words that change nothing. Anything else gives none ("next month",
+A day comes back only from a phrase with one form that gives a day, a time of day, and nothing
+unknown around them: before the form, a few words that change nothing; after it, those or a part
+of the day, and then what the visit is for, as long as that says no other time and nothing that
+makes this one unsure. Anything else gives none ("next month",
 "two or three weeks", "the last Friday of January"), and a person is asked instead.
 """
 
@@ -38,9 +40,30 @@ _FORM = re.compile(  # the longer of two that start at one place stands first
     r"|the \d{1,2} ?(?:st|nd|rd|th))\b"
 )
 _AT_A_TIME = re.compile(r"\bat \d{1,2}(?:\.\d+| \d{1,2})?(?: (?:am|pm|a m|p m|oclock))?(?![\w.])")
-_FILLERS = set(
-    "come back see me on again with the report reports please for a review".split()  # noqa: SIM905
+_NEXT_VISIT = re.compile(r"\bnext (?:visit|review|appointment)\b(?: is| will be)?")
+_FILLERS = set(  # words that change nothing about when
+    (  # noqa: SIM905
+        "come back see me us on again with the report reports please for a review and then so ok "
+        "okay you can i we will ll shall bring him her them it this coming return meet visit "
+        "follow up followup let show just my your"
+    ).split()
 )
+_PARTS_OF_DAY = {"morning", "afternoon", "evening", "night"}
+_PURPOSE = {"to", "with", "for", "so", "and"}  # what the visit is for starts with one of these
+_NOT_IN_A_PURPOSE = re.compile(  # another time, or a word that makes this one unsure
+    rf"\d|\b(?:{_MONTH}|(?:day|week|fortnight|month|year)s?|half|or|within|before|by|about"
+    r"|around|every|ago|since|until|till|onwards|sooner|earlier|latest|some|few|couple|only|then"
+    r"|but|not|no|never|dont|if|when|unless|maybe|perhaps|case)\b"
+)
+
+
+def _nothing_unknown(before: str, after: str) -> bool:
+    if set(before.split()) - _FILLERS:
+        return False
+    rest = after.split()
+    while rest and rest[0] in (_FILLERS | _PARTS_OF_DAY) - _PURPOSE:
+        rest.pop(0)
+    return not rest or (rest[0] in _PURPOSE and not _NOT_IN_A_PURPOSE.search(" ".join(rest)))
 
 
 def _text(words: str) -> str:
@@ -105,12 +128,12 @@ def _day(form: str, visit_day: date) -> date | None:
 
 
 def day_said(words: str, visit_day: date) -> date | None:
-    text = _AT_A_TIME.sub(" ", _text(words), count=1)
+    text = _NEXT_VISIT.sub(" ", _AT_A_TIME.sub(" ", _text(words), count=1))
     forms = list(_FORM.finditer(text))
     if len(forms) != 1:
         return None
     form = forms[0]
-    if set((text[: form.start()] + " " + text[form.end() :]).split()) - _FILLERS:
+    if not _nothing_unknown(text[: form.start()], text[form.end() :]):
         return None
     try:
         day = _day(form[0], visit_day)
