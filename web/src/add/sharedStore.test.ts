@@ -42,6 +42,27 @@ afterEach(() => {
 })
 
 describe('files shared from another app', () => {
+  test('a row that cannot be read hides none of the others', async () => {
+    await keepShared([file('one.jpg'), file('two.jpg')])
+    const get = IDBObjectStore.prototype.get
+    let first = true
+    vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (
+      this: IDBObjectStore,
+      key: IDBValidKey | IDBKeyRange,
+    ) {
+      if (this.transaction.db.name === 'arca-shared' && first) {
+        first = false
+        throw new DOMException('cannot read', 'NotReadableError')
+      }
+      return get.call(this, key)
+    })
+    const rows = await sharedFiles()
+    expect(rows.map((row) => [row.name, row.unreadable === true])).toEqual([
+      ['A shared file', true],
+      ['two.jpg', false],
+    ])
+  })
+
   test('are kept in the order they came, with their bytes, and a second share adds to them', async () => {
     expect(await keepShared([file('one.jpg', 'first'), file('two.jpg')])).toBe('ok')
     expect(await keepShared([file('bill.pdf', '%PDF', 'application/pdf')])).toBe('ok')
@@ -97,24 +118,41 @@ describe('files shared from another app', () => {
     await expect(keepShared([file('one.jpg')])).rejects.toThrow('gone')
   })
 
-  test('listing them reads no bytes, and naming a person writes none', async () => {
-    await clearShared()
+  test('a row is read once to be listed, and naming a person writes no bytes', async () => {
     await keepShared([file('one.jpg')])
     const touched: string[] = []
-    for (const method of ['get', 'getAll', 'put'] as const) {
+    for (const method of ['get', 'put'] as const) {
       const real = IDBObjectStore.prototype[method] as (...args: unknown[]) => IDBRequest
       vi.spyOn(IDBObjectStore.prototype, method).mockImplementation(function (
         this: IDBObjectStore,
         ...args: unknown[]
       ) {
-        touched.push(this.name)
+        touched.push(`${method} ${this.transaction.db.name}`)
         return real.apply(this, args) as never
       })
     }
     const [row] = await sharedFiles()
     await setSharedPerson([row!.id], 'p2')
     expect((await sharedFiles())[0]!.person).toBe('p2')
-    expect(touched).not.toContain('bytes')
+    expect((await sharedFiles())[0]).not.toHaveProperty('bytes')
+    expect(touched.filter((call) => call === 'get arca-shared')).toHaveLength(1)
+    expect(touched).not.toContain('put arca-shared')
+  })
+
+  test("what is shared is kept where the live app looks, in its worker's row shape", async () => {
+    await keepShared([file('one.jpg', 'first')])
+    const rows = await new Promise<{ name: string; bytes: ArrayBuffer }[]>((resolve) => {
+      const open = indexedDB.open('arca-shared', 1)
+      open.onsuccess = () => {
+        const all = open.result.transaction('files').objectStore('files').getAll()
+        all.onsuccess = () => {
+          open.result.close()
+          resolve(all.result as { name: string; bytes: ArrayBuffer }[])
+        }
+      }
+    })
+    expect(rows).toMatchObject([{ name: 'one.jpg', type: 'image/jpeg' }])
+    expect(new TextDecoder().decode(rows[0]!.bytes)).toBe('first')
   })
 
   test('dropping a shared file drops its bytes', async () => {
@@ -147,7 +185,7 @@ describe('files shared from another app', () => {
     expect(await names()).toEqual(['film.jpg', 'new.jpg'])
     // The live app's worker still opens its own store, at its own version.
     await liveShare('late.pdf', 'application/pdf', 'late')
-    expect(await names()).toEqual(['film.jpg', 'late.pdf', 'new.jpg'])
+    expect(await names()).toEqual(['film.jpg', 'new.jpg', 'late.pdf'])
     await clearShared()
     expect(await names()).toEqual([])
   })

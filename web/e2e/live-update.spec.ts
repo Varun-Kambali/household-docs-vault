@@ -2,7 +2,7 @@
 // The first opening after an update: the new page is served while the old service worker, and the
 // old app it keeps for when the Mac is away, are still in charge until Reload is tapped. Building
 // the old app here would need its source, so it is stood in for by its own calls on the two
-// databases it uses, copied as they are: version 1, bytes inside the row.
+// databases both apps use: version 1, bytes inside the row.
 import type { Page } from '@playwright/test'
 
 import { FIXTURE_PORT } from './env.ts'
@@ -86,6 +86,69 @@ const oldShare = (page: Page, name: string): Promise<void> =>
     name,
   )
 
+/** The old app: Discard on a held paper. */
+const oldDiscard = (page: Page, name: string): Promise<void> =>
+  page.evaluate(
+    (file) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('arca', 1)
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          const tx = request.result.transaction('held', 'readwrite')
+          const walk = tx.objectStore('held').openCursor()
+          walk.onsuccess = () => {
+            const cursor = walk.result
+            if (cursor === null) return
+            if ((cursor.value as { pages: { name: string }[] }).pages[0]!.name === file)
+              cursor.delete()
+            cursor.continue()
+          }
+          tx.oncomplete = () => {
+            request.result.close()
+            resolve()
+          }
+        }
+      }),
+    name,
+  )
+
+/** The old app's sender: every held row as it is, with no person, deleted once the Mac has it.
+ * Returns the fields it posted. */
+const oldSend = (page: Page): Promise<string[][]> =>
+  page.evaluate(async () => {
+    type Row = { clientId: string; pages: { name: string; type: string; bytes: ArrayBuffer }[] }
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('arca', 1)
+      request.onsuccess = () => resolve(request.result)
+    })
+    const rows = await new Promise<Row[]>((resolve) => {
+      const all = db.transaction('held').objectStore('held').getAll()
+      all.onsuccess = () => resolve(all.result as Row[])
+    })
+    const posted: string[][] = []
+    for (const row of rows) {
+      const form = new FormData()
+      form.append('client_id', row.clientId)
+      for (const { name, type, bytes } of row.pages)
+        form.append('page', new File([bytes], name, { type }))
+      const answer = await fetch('/v1/papers', { method: 'POST', body: form })
+      if (!answer.ok) continue
+      const fields: string[] = []
+      form.forEach((_, field) => fields.push(field))
+      posted.push(fields)
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction('held', 'readwrite')
+        tx.objectStore('held').delete(row.clientId)
+        tx.oncomplete = () => resolve()
+      })
+    }
+    db.close()
+    return posted
+  })
+
+const wake = (page: Page): Promise<boolean> =>
+  page.evaluate(() => window.dispatchEvent(new Event('focus')))
+
 const sentPages = (page: Page): Promise<string[]> =>
   page.evaluate(() => (window as unknown as { sentPages: string[] }).sentPages)
 
@@ -145,4 +208,70 @@ test('the old app and worker go on working beside the new page, which sends what
   expect(await oldList(oldTab)).toEqual([])
   await oldHold(oldTab, first, 3)
   expect(await oldList(oldTab)).toEqual([first])
+})
+
+test("a paper the new page holds is the old app's too: listed, counted and discarded there", async ({
+  page,
+  context,
+  macAway,
+  macBack,
+}, testInfo) => {
+  const name = `new-held-${testInfo.project.name}.jpg`
+  let posts = 0
+  context.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/v1/papers')) posts += 1
+  })
+  const oldTab = await context.newPage()
+  await oldTab.goto('/healthz')
+
+  await macAway(page)
+  await page.goto('/add')
+  await page
+    .locator('input[type="file"][accept="image/*,.heic,.heif"]')
+    .setInputFiles([{ name, mimeType: 'image/jpeg', buffer: Buffer.from(name) }])
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.locator('.paper-row', { hasText: name })).toContainText('Waiting')
+
+  // The old sign-out asks about as many papers as this list has.
+  expect(await oldList(oldTab)).toEqual([name])
+  await oldDiscard(oldTab, name)
+  await wake(page)
+  await expect(page.locator('.paper-row', { hasText: name })).toHaveCount(0)
+  await macBack(page)
+  await page.locator('.mac-away').getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('.mac-away')).toHaveCount(0)
+  expect(posts).toBe(0)
+})
+
+test('a recording the new page holds and the old app sends arrives once', async ({
+  page,
+  context,
+  macAway,
+  macBack,
+}, testInfo) => {
+  const name = `new-visit-${testInfo.project.name}.m4a`
+  let posts = 0
+  context.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/v1/papers')) posts += 1
+  })
+  const oldTab = await context.newPage()
+  await oldTab.goto('/healthz')
+
+  await macAway(page)
+  await page.goto('/add')
+  await page
+    .locator('input[type="file"][accept^="application/pdf"]')
+    .setInputFiles([{ name, mimeType: 'audio/mp4', buffer: Buffer.from('ID3 sound') }])
+  await expect(page.getByText('The Mac will ask whose visit this was.')).toBeVisible()
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.locator('.paper-row', { hasText: name })).toContainText('Waiting')
+
+  // No person goes with it, so the Mac asks whose visit it was.
+  expect(await oldSend(oldTab)).toEqual([['client_id', 'page']])
+  await macBack(page)
+  await wake(page)
+  await page.locator('.mac-away').getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('.mac-away')).toHaveCount(0)
+  await expect(page.getByText('Waiting on this phone')).toHaveCount(0)
+  expect(posts).toBe(1)
 })

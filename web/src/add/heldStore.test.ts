@@ -69,6 +69,45 @@ function liveHold(clientId: string, addedAt: number, names: string[]): Promise<v
   })
 }
 
+type LiveRow = {
+  v: number
+  clientId: string
+  person?: string
+  pages: { name: string; type: string; bytes: ArrayBuffer }[]
+}
+
+const liveRows = async () => (await rowsIn('arca', 'held')) as LiveRow[]
+
+/** The live app's Discard, and its sender once the Mac has a paper. */
+function liveDrop(clientId: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('arca', 1)
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const tx = open.result.transaction('held', 'readwrite')
+      tx.objectStore('held').delete(clientId)
+      tx.oncomplete = () => {
+        open.result.close()
+        resolve()
+      }
+    }
+  })
+}
+
+/** Make reads of one paper's row fail, as a browser does when it cannot read what it wrote. */
+function unreadable(clientId: string): void {
+  const get = IDBObjectStore.prototype.get
+  vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (
+    this: IDBObjectStore,
+    key: IDBValidKey | IDBKeyRange,
+  ) {
+    if (this.name === 'held' && key === clientId) {
+      throw new DOMException('cannot read', 'NotReadableError')
+    }
+    return get.call(this, key)
+  })
+}
+
 async function writeLivePapers(): Promise<void> {
   await liveHold('c-one', 100, ['one.jpg'])
   await liveHold('c-two', 200, ['a.jpg', 'b.jpg', 'c.jpg'])
@@ -135,7 +174,6 @@ describe('heldStore', () => {
     const list = await heldPapers()
     expect(list).toHaveLength(1)
     expect(list[0]).toMatchObject({
-      v: 2,
       clientId: '11111111-1111-4111-8111-111111111111',
       addedAt: 1000,
       attempts: 0,
@@ -211,10 +249,8 @@ describe('heldStore', () => {
         pages: [photo('webkit.jpg', 'data')],
       }),
     ).toBe('ok')
-    expect(storedRecords).toHaveLength(2)
-    expect(storedRecords.map((value) => Object.prototype.toString.call(value))).toContain(
-      '[object ArrayBuffer]',
-    )
+    const [row] = storedRecords as LiveRow[]
+    expect(Object.prototype.toString.call(row!.pages[0]!.bytes)).toBe('[object ArrayBuffer]')
     openSpy.mockRestore()
   })
 
@@ -309,11 +345,11 @@ describe('heldStore', () => {
     const openSpy = vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
       const req = origOpen(name, version)
       req.addEventListener('success', () => {
-        if (name === 'arca-held') closedDb = req.result
+        if (name === 'arca') closedDb = req.result
       })
       return req
     })
-    const opens = () => openSpy.mock.calls.filter(([name]) => name === 'arca-held').length
+    const opens = () => openSpy.mock.calls.filter(([name]) => name === 'arca').length
 
     await holdPaper({ clientId: 'c-open-1', pages: [photo('a.jpg')], addedAt: 100 })
     expect(opens()).toBe(1)
@@ -409,38 +445,60 @@ describe('heldStore', () => {
     await holdPaper({ clientId: 'c-new', pages: [photo('new.jpg')], addedAt: 100 })
     await liveHold('c-late', 200, ['late.jpg'])
     expect((await heldPapers()).map((paper) => paper.clientId)).toEqual(['c-new', 'c-late'])
-    expect(await rowsIn('arca', 'held')).toHaveLength(1)
-  })
-
-  test('nothing is moved or rewritten in the old store, whatever happens to its papers', async () => {
-    await writeLivePapers()
-    const written = watch('put', 'add')
-    await heldPapers()
-    await noteAttempt('c-two', 'Still offline.')
-    expect(written).toEqual(['arca-held/notes'])
-    resetHeldStore()
-    expect((await heldPapers())[1]).toMatchObject({ attempts: 2, lastError: 'Still offline.' })
     expect(await rowsIn('arca', 'held')).toHaveLength(2)
   })
 
-  test("an old row is read once, a new paper's bytes never, and another try writes none", async () => {
-    await writeLivePapers()
-    await holdPaper({ clientId: 'c-quiet', pages: [photo('a.jpg'), photo('b.jpg')] })
-    const read = watch('get', 'getAll', 'openCursor')
-    await heldPapers()
-    await noteAttempt('c-quiet', 'Still offline.')
-    expect(read).not.toContain('arca-held/pages')
-    expect(read).not.toContain('arca/held')
+  test('a paper is held where the live app looks, in its row shape, with the person', async () => {
+    await holdPaper({ clientId: 'c-new', pages: [photo('a.jpg', 'new')], person: 'p2', addedAt: 5 })
+    const [row] = await liveRows()
+    expect(row).toMatchObject({
+      v: 1,
+      clientId: 'c-new',
+      person: 'p2',
+      addedAt: 5,
+      attempts: 0,
+      lastError: null,
+    })
+    expect(row!.pages).toMatchObject([{ name: 'a.jpg', type: 'image/jpeg' }])
+    expect(decoded(row!.pages[0]!.bytes)).toBe('new')
   })
 
-  test('a paper in both stores is listed once', async () => {
-    await holdPaper({ clientId: 'c-twice', pages: [photo('a.jpg')], addedAt: 100 })
-    await liveHold('c-twice', 100, ['a.jpg'])
-    expect(await heldPapers()).toHaveLength(1)
-    const mac = takingMac()
-    await sendHeld()
-    expect(mac.ids).toEqual(['c-twice'])
+  test('a paper the live app drops is no longer listed, and nothing of it is left', async () => {
+    await holdPaper({ clientId: 'c-gone', pages: [photo('a.jpg')] })
+    await liveDrop('c-gone')
     expect(await heldPapers()).toEqual([])
+    expect(await rowsIn('arca-list', 'papers')).toEqual([])
+    expect(await heldPages('c-gone')).toBeNull()
+  })
+
+  test('a retry writes what is known of a paper, never its row', async () => {
+    await writeLivePapers()
+    await heldPapers()
+    const written = watch('put', 'add')
+    await noteAttempt('c-two', 'Still offline.')
+    expect(written).toEqual(['arca-list/papers'])
+    resetHeldStore()
+    expect((await heldPapers())[1]).toMatchObject({ attempts: 2, lastError: 'Still offline.' })
+  })
+
+  test("a row's bytes are read once however many ask, and never again", async () => {
+    await writeLivePapers()
+    const read = watch('get', 'getAll', 'openCursor')
+    const rows = () => read.filter((store) => store === 'arca/held').length
+    const lists = await Promise.all([heldPapers(), heldPapers(), heldPapers()])
+    expect(rows()).toBe(2)
+    expect(JSON.stringify(lists)).not.toContain('"bytes"')
+    resetHeldStore()
+    await heldPapers()
+    await noteAttempt('c-two', 'Still offline.')
+    expect(rows()).toBe(2)
+  })
+
+  test("a new paper's bytes are not read to list it", async () => {
+    const read = watch('get', 'getAll', 'openCursor')
+    await holdPaper({ clientId: 'c-quiet', pages: [photo('a.jpg'), photo('b.jpg')] })
+    await heldPapers()
+    expect(read).not.toContain('arca/held')
   })
 
   test('on a full phone, papers already held stay listed and are sent', async () => {
@@ -448,8 +506,8 @@ describe('heldStore', () => {
     resetHeldStore()
     const open = indexedDB.open.bind(indexedDB)
     vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
-      if (name !== 'arca-held') return open(name, version)
-      // No room even to make the new database: the browser says only that it gave up.
+      if (name !== 'arca-list') return open(name, version)
+      // No room even to make the database beside: the browser says only that it gave up.
       const request = {
         error: new DOMException('gave up', 'AbortError'),
         onerror: null as (() => void) | null,
@@ -462,58 +520,64 @@ describe('heldStore', () => {
     })
     expect(await holdPaper({ clientId: 'c-no', pages: [photo('no.jpg')] })).toBe('no-space')
     expect((await heldPapers()).map((paper) => paper.clientId)).toEqual(['c-one', 'c-two'])
+    await noteAttempt('c-two', 'Still offline.')
+    expect((await heldPapers())[1]).toMatchObject({ attempts: 2, lastError: 'Still offline.' })
     const mac = takingMac()
     expect(await sendHeld()).toEqual({ sent: 2, stopped: 'done' })
     expect(mac.ids).toEqual(['c-one', 'c-two'])
     expect(await rowsIn('arca', 'held')).toEqual([])
   })
 
-  test("dropping a paper removes its bytes and nobody else's", async () => {
+  test("dropping a paper removes it and nobody else's", async () => {
     await holdPaper({ clientId: 'c-go', pages: [photo('a.jpg'), photo('b.jpg')] })
     await holdPaper({ clientId: 'c-stay', pages: [photo('c.jpg', 'kept')] })
     await dropPaper('c-go')
-    expect(await rowsIn('arca-held', 'pages')).toHaveLength(1)
+    expect((await liveRows()).map((row) => row.clientId)).toEqual(['c-stay'])
+    expect(await rowsIn('arca-list', 'papers')).toHaveLength(1)
     expect(decoded((await bytesOf('c-stay'))![0]!.bytes)).toBe('kept')
   })
 
-  test('running out of space part way keeps no half of a paper', async () => {
-    await heldPapers()
-    const put = IDBObjectStore.prototype.put
-    let calls = 0
-    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
-      this: IDBObjectStore,
-      value: unknown,
-      key?: IDBValidKey,
-    ) {
-      calls += 1
-      if (calls === 3) throw new DOMException('Quota exceeded', 'QuotaExceededError')
-      return put.call(this, value, key)
-    })
-    expect(await holdPaper({ clientId: 'c-full', pages: [photo('a.jpg'), photo('b.jpg')] })).toBe(
-      'no-space',
-    )
-    expect(await rowsIn('arca-held', 'papers')).toEqual([])
-    expect(await rowsIn('arca-held', 'pages')).toEqual([])
+  test('a row that cannot be read is listed with its reason and holds nothing up', async () => {
+    await liveHold('c-bad', 100, ['a.jpg'])
+    await liveHold('c-good', 200, ['b.jpg'])
+    unreadable('c-bad')
+    const mac = takingMac()
+    expect(await sendHeld()).toEqual({ sent: 1, stopped: 'done' })
+    expect(mac.ids).toEqual(['c-good'])
+    expect(await heldPapers()).toMatchObject([{ clientId: 'c-bad', lastError: UNREADABLE }])
   })
 
-  test('a paper whose bytes cannot be read says so and does not stop the ones behind it', async () => {
+  test('a paper that becomes unreadable after it was listed gets its reason', async () => {
     await holdPaper({ clientId: 'c-bad', pages: [photo('a.jpg')], addedAt: 100 })
-    await holdPaper({ clientId: 'c-good', pages: [photo('b.jpg', 'good')], addedAt: 200 })
-    await new Promise<void>((resolve) => {
-      const open = indexedDB.open('arca-held')
-      open.onsuccess = () => {
-        const tx = open.result.transaction('pages', 'readwrite')
-        tx.objectStore('pages').delete(['c-bad', 0])
-        tx.oncomplete = () => {
-          open.result.close()
-          resolve()
-        }
-      }
+    await heldPapers()
+    unreadable('c-bad')
+    takingMac()
+    expect(await sendHeld()).toEqual({ sent: 0, stopped: 'done' })
+    expect(await heldPapers()).toMatchObject([{ attempts: 1, lastError: UNREADABLE }])
+  })
+
+  test('an unreadable paper holds nothing up when nothing can be written about it', async () => {
+    await holdPaper({ clientId: 'c-bad', pages: [photo('a.jpg')], addedAt: 100 })
+    await holdPaper({ clientId: 'c-good', pages: [photo('b.jpg')], addedAt: 200 })
+    unreadable('c-bad')
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError')
     })
     const mac = takingMac()
     expect(await sendHeld()).toEqual({ sent: 1, stopped: 'done' })
     expect(mac.ids).toEqual(['c-good'])
     expect(await heldPapers()).toMatchObject([{ clientId: 'c-bad', lastError: UNREADABLE }])
+  })
+
+  test('running out of space keeps no part of a paper', async () => {
+    await heldPapers()
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError')
+    })
+    expect(await holdPaper({ clientId: 'c-full', pages: [photo('a.jpg'), photo('b.jpg')] })).toBe(
+      'no-space',
+    )
+    expect(await rowsIn('arca', 'held')).toEqual([])
   })
 
   test('derives names from File/Blob when omitted, ignores missing noteAttempt, and updates useHeldPapers', async () => {
@@ -529,16 +593,14 @@ describe('heldStore', () => {
     expect(heldWaiting(3)).toBe('3 papers waiting')
   })
 
-  test('a failed read, drop or note is told to the caller', async () => {
+  test('a failed read or drop is told to the caller', async () => {
     await holdPaper({ clientId: 'c-abort', pages: [photo('a.jpg')] })
     const fail = () => {
       throw new DOMException('gone', 'InvalidStateError')
     }
-    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(fail)
-    await expect(noteAttempt('c-abort', 'err')).rejects.toThrow('gone')
     vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(fail)
     await expect(dropPaper('c-abort')).rejects.toThrow('gone')
-    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(fail)
+    vi.spyOn(IDBObjectStore.prototype, 'getAllKeys').mockImplementation(fail)
     await expect(heldPapers()).rejects.toThrow('gone')
   })
 })

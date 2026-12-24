@@ -454,6 +454,44 @@ describe('sign-out check', () => {
     expect(calls.some((c) => c.method === 'DELETE' && c.path === '/v1/session')).toBe(true)
   })
 
+  test('if what is held cannot be read, it asks instead of signing out in silence', async () => {
+    await holdPaper({ clientId: 'c-1', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
+    const { calls } = stubApi((call) => {
+      if (call.path === '/v1/session' && call.method === 'GET') {
+        return { body: { kind: 'tailnet', device: PHONE } }
+      }
+      if (call.path === '/v1/session' && call.method === 'DELETE') return { status: 204 }
+      return undefined
+    })
+    vi.spyOn(heldStore, 'heldPapers').mockRejectedValue(new DOMException('gone', 'UnknownError'))
+    const signedOut = () => calls.some((c) => c.method === 'DELETE')
+    const user = userEvent.setup()
+    render(<Host />)
+
+    let pending!: Promise<void>
+    act(() => {
+      pending = signOut()
+    })
+    let dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Papers may be waiting on this phone')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await act(async () => {
+      await pending
+    })
+    expect(signedOut()).toBe(false)
+
+    act(() => {
+      pending = signOut()
+    })
+    dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Sign out anyway' }))
+    await act(async () => {
+      await pending
+    })
+    expect(signedOut()).toBe(true)
+  })
+
   test('Discard after a failed Send first drops only the remaining papers', async () => {
     await holdPaper({ clientId: 'c-1', pages: [blob('a')], names: ['a.jpg'], addedAt: 100 })
     await holdPaper({ clientId: 'c-2', pages: [blob('b')], names: ['b.jpg'], addedAt: 200 })

@@ -58,7 +58,6 @@ describe('PaperList', () => {
   test('every waiting paper can be discarded, and only a stuck one says why it is not sent (ctx-3)', async () => {
     const held = [
       {
-        v: 2 as const,
         clientId: 'c-two',
         pages: [{ name: 'two.jpg', type: 'image/jpeg', size: 1 }],
         addedAt: 100,
@@ -66,7 +65,6 @@ describe('PaperList', () => {
         lastError: 'Server busy.',
       },
       {
-        v: 2 as const,
         clientId: 'c-three',
         pages: [{ name: 'three.jpg', type: 'image/jpeg', size: 1 }],
         addedAt: 200,
@@ -99,7 +97,6 @@ describe('PaperList', () => {
       <PaperList
         held={[
           {
-            v: 2,
             clientId: 'c-bad',
             pages: [{ name: 'bad.jpg', type: 'image/jpeg', size: 1 }],
             addedAt: 100,
@@ -120,7 +117,6 @@ describe('PaperList', () => {
   test('a paper on its way to the Mac has no Discard', () => {
     const held = [
       {
-        v: 2 as const,
         clientId: 'c-going',
         pages: [{ name: 'going.jpg', type: 'image/jpeg', size: 1 }],
         addedAt: 100,

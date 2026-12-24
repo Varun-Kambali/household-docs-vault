@@ -210,13 +210,17 @@ export async function sendHeld(
           return { sent, stopped: 'sign-in' }
         }
         let updated: HeldPaper | undefined
+        // Nothing is wrong with the Mac: the ones behind it go now, whether or not the reason
+        // could be written down.
+        if (normalized.kind === 'unreadable') {
+          await noteAttempt(paper.clientId, UNREADABLE).catch(() => undefined)
+          continue
+        }
         try {
           updated = await noteAttempt(paper.clientId, normalized.reason ?? 'Will try again.')
         } catch {
           return { sent, stopped: 'retry' }
         }
-        // Nothing is wrong with the Mac: the ones behind it go now.
-        if (normalized.kind === 'unreadable') continue
         if (normalized.kind === 'server' && (updated?.attempts ?? 0) >= MOVE_ON_ATTEMPTS) {
           continue
         }

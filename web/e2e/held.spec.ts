@@ -295,12 +295,12 @@ test.describe('held papers with Mac away and session changes', () => {
     const heldIds = await page.evaluate(
       () =>
         new Promise<string[]>((resolve, reject) => {
-          const req = indexedDB.open('arca-held')
+          const req = indexedDB.open('arca')
           req.onerror = () => reject(req.error)
           req.onsuccess = () => {
             const db = req.result
-            const tx = db.transaction('papers', 'readonly')
-            const all = tx.objectStore('papers').getAll()
+            const tx = db.transaction('held', 'readonly')
+            const all = tx.objectStore('held').getAll()
             all.onerror = () => reject(all.error)
             all.onsuccess = () => {
               const rows = (all.result as { clientId: string; addedAt: number }[]).toSorted(

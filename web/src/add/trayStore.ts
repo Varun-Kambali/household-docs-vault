@@ -89,7 +89,8 @@ export async function takeShared(): Promise<void> {
   const found = (await sharedFiles()).filter((row) => !taken.has(row.id))
   const loaded: [SharedFile, ArrayBuffer | undefined][] = []
   for (const row of found) {
-    const read = row.tooLarge ? undefined : sharedBytes(row.id).catch(() => undefined)
+    const read =
+      row.tooLarge || row.unreadable ? undefined : sharedBytes(row.id).catch(() => undefined)
     loaded.push([row, await read])
   }
   // Another call may have taken some of these while the bytes were read.
@@ -101,8 +102,12 @@ export async function takeShared(): Promise<void> {
   const shares = new Map<string, File[]>()
   const refused: RefusedPick[] = []
   const chosen = new Map<File, string>()
-  for (const [{ id, share, name, type, tooLarge, person }, bytes] of fresh) {
+  for (const [{ id, share, name, type, tooLarge, person, unreadable }, bytes] of fresh) {
     taken.add(id)
+    if (unreadable) {
+      refused.push({ name, reason: SHARE_UNREADABLE })
+      continue
+    }
     // What it is comes before how large it is, as for a picked file.
     const kind = fileKindOf({ name, type })
     if (kind === null) {

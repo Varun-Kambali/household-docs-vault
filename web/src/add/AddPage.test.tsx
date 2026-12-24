@@ -529,31 +529,8 @@ describe('AddPage', () => {
     // QuotaExceededError keeps the tray and shows the storage-full sentence.
     resetHeldStore()
     const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError')
-    const openSpy = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
-      const request = {
-        result: {
-          objectStoreNames: { contains: () => true },
-          onversionchange: null,
-          close: vi.fn<() => void>(),
-          transaction: () => ({
-            error: quotaError,
-            oncomplete: null,
-            onabort: null,
-            onerror: null,
-            abort: vi.fn<() => void>(),
-            objectStore: () => ({
-              put: () => {
-                throw quotaError
-              },
-            }),
-          }),
-        },
-        onsuccess: null as (() => void) | null,
-        onerror: null as (() => void) | null,
-        onupgradeneeded: null as (() => void) | null,
-      }
-      queueMicrotask(() => request.onsuccess?.())
-      return request as unknown as IDBOpenDBRequest
+    const fullSpy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw quotaError
     })
     const user = userEvent.setup({ applyAccept: false })
     const { container } = renderAdd()
@@ -568,8 +545,7 @@ describe('AddPage', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Remove full.jpg' })).toBeInTheDocument()
-    openSpy.mockRestore()
-    resetHeldStore()
+    fullSpy.mockRestore()
   })
 
   test('indexedDB.open rejecting resets holding, keeps the tray, and shows the try-again sentence so Send works again', async () => {
@@ -594,7 +570,7 @@ describe('AddPage', () => {
     const open = indexedDB.open.bind(indexedDB)
     // Only the store of held papers is broken: Add also opens the shared files when looked at.
     const openSpy = vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
-      if (name !== 'arca-held') return open(name, version)
+      if (name !== 'arca') return open(name, version)
       const request = {
         error: new DOMException('IDB blocked', 'UnknownError'),
         onsuccess: null as (() => void) | null,
