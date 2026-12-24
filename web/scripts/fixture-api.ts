@@ -220,7 +220,45 @@ const SIX_EXTRA = [
   { id: 'p5', name: 'Meera Rao', aliases: [], papers: 0, moving: 0 },
   { id: 'p6', name: 'Arjun Rao', aliases: [], papers: 0, moving: 0 },
 ]
-const DOCS = ['doc-photo', 'doc-pdf', 'doc-card']
+const DOCS = ['doc-photo', 'doc-pdf', 'doc-card', 'doc-visit']
+// A recording of a visit: a second of silence, made here. The long name is on purpose.
+const DOC_VISIT = {
+  id: 'doc-visit',
+  item_id: 98,
+  doc_type: 'visit_recording',
+  owner: 'p1',
+  area: 'medical',
+  rel_path: 'Ravi Kumar Rao/Medical/Recordings/2026-11-18 Visit recording.m4a',
+  doc_date: '2026-11-18',
+  date_source: 'document',
+  description: 'Visit recording',
+  fields: { patient: 'Ravi Kumar Rao', date: '2026-11-18' },
+  issues: {},
+  linked_people: [],
+  drive_path: 'Ravi Kumar Rao/Medical/Recordings/2026-11-18 Visit recording.m4a',
+  field_kinds: { patient: 'text', date: 'date' },
+  field_lines: {},
+  page_count: 0,
+  has_secret: false,
+}
+
+function silence(seconds = 1, rate = 8000): Buffer {
+  const data = rate * seconds
+  const wav = Buffer.alloc(44 + data, 128)
+  wav.write('RIFF', 0)
+  wav.writeUInt32LE(36 + data, 4)
+  wav.write('WAVEfmt ', 8)
+  wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20) // plain samples
+  wav.writeUInt16LE(1, 22) // one channel
+  wav.writeUInt32LE(rate, 24)
+  wav.writeUInt32LE(rate, 28)
+  wav.writeUInt16LE(1, 32)
+  wav.writeUInt16LE(8, 34)
+  wav.write('data', 36)
+  wav.writeUInt32LE(data, 40)
+  return wav
+}
 const DOC_CARD = {
   id: 'doc-card',
   item_id: 99,
@@ -1556,13 +1594,28 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (!DOCS.includes(id)) return send(response, 404, TYPES['.json']!, notFile)
       if (rest === '') {
         if (id === 'doc-card') return json(response, 200, { ...DOC_CARD, locked: lockedFor('p1') })
-        const recordedDoc = JSON.parse(await recorded(`${id}.json`)) as Record<string, unknown>
+        const recordedDoc =
+          id === 'doc-visit'
+            ? (DOC_VISIT as Record<string, unknown>)
+            : (JSON.parse(await recorded(`${id}.json`)) as Record<string, unknown>)
         return json(response, 200, {
           has_secret: false,
           ...recordedDoc,
           ...moves[id],
           locked: lockedFor(moves[id]?.owner ?? recordedDoc['owner']),
           changing_to: changes[id]?.doc_type ?? null,
+        })
+      }
+      if (rest === 'file' && id === 'doc-visit') {
+        const sound = silence()
+        const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '')
+        const start = range === null ? 0 : Number(range[1])
+        const end = range?.[2] ? Math.min(Number(range[2]), sound.length - 1) : sound.length - 1
+        const part = sound.subarray(start, end + 1)
+        return send(response, range === null ? 200 : 206, 'audio/wav', part, {
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(part.length),
+          ...(range === null ? {} : { 'Content-Range': `bytes ${start}-${end}/${sound.length}` }),
         })
       }
       if (rest === 'retype') {
@@ -1598,7 +1651,8 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (rest === 'notes') {
         if (request.method === 'PUT')
           return send(response, 200, TYPES['.json']!, JSON.stringify(await readBody(request)))
-        if (id === 'doc-card') return json(response, 200, { paper: '', login: '' })
+        if (id === 'doc-card' || id === 'doc-visit')
+          return json(response, 200, { paper: '', login: '' })
         return send(response, 200, TYPES['.json']!, await recorded(`notes-${id}.json`))
       }
       if (rest === 'secret' && request.method === 'POST') {

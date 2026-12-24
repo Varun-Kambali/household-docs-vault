@@ -17,6 +17,7 @@ from household_vault.filing.records import decision_to_json, read_record
 from household_vault.reasons import Reason
 from household_vault.vaultroot import INBOX, NEEDS_A_LOOK, CopyMismatch, VaultRoot
 from tests.conftest import raise_
+from tests.sound import mp4
 from tests.unit.filing.samples import (
     DECISION,
     NOW,
@@ -472,5 +473,5 @@ def test_a_decision_that_asks_is_not_filed(filer, vault, store, inbox_item):
 def test_file_names_follow_the_kind(filer, vault, store):
     photo = make_item(vault, store, "IMG_1.jpeg", b"\xff\xd8\xff photo", kind="jpeg")
     assert filer.file(photo, READING, DECISION).rel_path.endswith(".jpg")
-    audio = make_item(vault, store, "visit.M4A", b"ID3 audio", kind="audio")
+    audio = make_item(vault, store, "visit.M4A", mp4(b"M4A "), kind="audio")
     assert filer.file(audio, READING, DECISION).rel_path.endswith("Star Health.m4a")

@@ -20,6 +20,7 @@ function count(...papers: TrayPaper[]): string | null | undefined {
   const { container, unmount } = render(
     <PageStrip
       papers={papers}
+      visit={null}
       refused={[]}
       sending={false}
       onRemove={() => {}}

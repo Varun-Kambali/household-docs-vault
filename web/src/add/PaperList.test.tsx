@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { PaperOut } from '../api/types.ts'
-import { dropPaper, heldPapers, holdPaper } from './heldStore.ts'
+import { dropPaper, heldPapers, holdPaper, UNREADABLE } from './heldStore.ts'
 import { PaperList } from './PaperList.tsx'
 
 function photo(name: string): File {
@@ -58,17 +58,15 @@ describe('PaperList', () => {
   test('every waiting paper can be discarded, and only a stuck one says why it is not sent (ctx-3)', async () => {
     const held = [
       {
-        v: 1 as const,
         clientId: 'c-two',
-        pages: [{ name: 'two.jpg', type: 'image/jpeg', bytes: new ArrayBuffer(1) }],
+        pages: [{ name: 'two.jpg', type: 'image/jpeg', size: 1 }],
         addedAt: 100,
         attempts: 2,
         lastError: 'Server busy.',
       },
       {
-        v: 1 as const,
         clientId: 'c-three',
-        pages: [{ name: 'three.jpg', type: 'image/jpeg', bytes: new ArrayBuffer(1) }],
+        pages: [{ name: 'three.jpg', type: 'image/jpeg', size: 1 }],
         addedAt: 200,
         attempts: 3,
         lastError: 'Something went wrong. Nothing was changed.',
@@ -94,12 +92,33 @@ describe('PaperList', () => {
     expect(discard).toHaveClass('b', 's')
   })
 
+  test('a paper the phone cannot read says so at once', () => {
+    render(
+      <PaperList
+        held={[
+          {
+            clientId: 'c-bad',
+            pages: [{ name: 'bad.jpg', type: 'image/jpeg', size: 1 }],
+            addedAt: 100,
+            attempts: 1,
+            lastError: UNREADABLE,
+          },
+        ]}
+        sendingClientId={null}
+        recent={[]}
+        state="ready"
+        error={null}
+        onUnlock={() => undefined}
+      />,
+    )
+    expect(screen.getByRole('listitem')).toHaveTextContent(`Not sent yet: ${UNREADABLE}`)
+  })
+
   test('a paper on its way to the Mac has no Discard', () => {
     const held = [
       {
-        v: 1 as const,
         clientId: 'c-going',
-        pages: [{ name: 'going.jpg', type: 'image/jpeg', bytes: new ArrayBuffer(1) }],
+        pages: [{ name: 'going.jpg', type: 'image/jpeg', size: 1 }],
         addedAt: 100,
         attempts: 0,
         lastError: null,

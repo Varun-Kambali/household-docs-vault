@@ -6,6 +6,7 @@ import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 
 import { resetHeldStore } from '../add/heldStore.ts'
+import { resetSharedStore } from '../add/sharedStore.ts'
 import { resetTrayStore } from '../add/trayStore.ts'
 
 // Tell React it runs under a test runner, so updates outside act() are reported.
@@ -17,6 +18,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory())
   resetHeldStore()
+  resetSharedStore()
   resetTrayStore()
 })
 
@@ -24,5 +26,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   resetHeldStore()
+  resetSharedStore()
   resetTrayStore()
 })

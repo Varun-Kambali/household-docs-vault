@@ -1,9 +1,12 @@
-// Holds papers in IndexedDB (`arca`, store `held`, version 1) when Send is pressed, storing
-// plain ArrayBuffer pages (`{ name, type, bytes }`) so WebKit Private Browsing and Safari store
-// them reliably across reloads, Mac sleeps and sign-ins until the Mac confirms them.
+// Holds papers in IndexedDB when Send is pressed, until the Mac confirms them: `arca`, store
+// `held`, version 1, one row a paper with its pages' bytes (plain ArrayBuffers, which WebKit Private
+// Browsing and Safari keep reliably) inside it. The app before an update goes on using this store
+// until Reload is tapped, so the database is never upgraded and a row keeps that shape, with
+// `person` added: then it lists, sends and asks about every paper held here, and this app about
+// every paper it holds. What each row holds, without the bytes, is kept beside it (see idb.ts).
 import { useEffect, useSyncExternalStore } from 'react'
 
-import { isQuotaError, waitForTx } from './idb.ts'
+import { beside, database, inTable, isOutOfSpace, type Table } from './idb.ts'
 
 export type HeldPage = {
   name: string
@@ -11,10 +14,17 @@ export type HeldPage = {
   bytes: ArrayBuffer
 }
 
+export type HeldPageInfo = {
+  name: string
+  type: string
+  size: number
+}
+
 export type HeldPaper = {
-  v: 1
   clientId: string
-  pages: HeldPage[]
+  pages: HeldPageInfo[]
+  /** Whose visit a recording was. */
+  person?: string
   addedAt: number
   attempts: number
   lastError: string | null
@@ -24,15 +34,59 @@ export type HoldInput = {
   clientId: string
   pages: readonly Blob[]
   names?: readonly string[]
+  person?: string
   addedAt?: number
 }
 
-const DB_NAME = 'arca'
-const DB_VERSION = 1
-const STORE_NAME = 'held'
+export const UNREADABLE =
+  'This phone could not read this paper. If it stays, discard it and add it again.'
 
-let dbPromise: Promise<IDBDatabase> | null = null
-let cachedDb: IDBDatabase | null = null
+const ROWS: Table = {
+  // Exactly as the app before this one makes it.
+  db: database('arca', (db) => {
+    if (!db.objectStoreNames.contains('held')) {
+      db.createObjectStore('held', { keyPath: 'clientId' })
+    }
+  }),
+  store: 'held',
+}
+
+/** A row of `held`, bytes and all. */
+type Row = Omit<HeldPaper, 'pages'> & { v: 1; pages: HeldPage[] }
+
+const describePage = ({ name, type, bytes }: HeldPage): HeldPageInfo => ({
+  name,
+  type,
+  size: bytes.byteLength,
+})
+
+// Without the row's own `v`, which says nothing here.
+const describe = ({ clientId, pages, person, addedAt, attempts, lastError }: Row): HeldPaper => ({
+  clientId,
+  pages: pages.map(describePage),
+  ...(person === undefined ? {} : { person }),
+  addedAt,
+  attempts,
+  lastError,
+})
+
+const held = beside<string, HeldPaper>({
+  rows: ROWS,
+  list: {
+    db: database('arca-list', (db) => db.createObjectStore('papers', { keyPath: 'clientId' })),
+    store: 'papers',
+  },
+  keyOf: (paper) => paper.clientId,
+  describe: (row) => describe(row as Row),
+  unreadable: (clientId) => ({
+    clientId,
+    pages: [{ name: 'A paper', type: '', size: 0 }],
+    addedAt: 0,
+    attempts: 0,
+    lastError: UNREADABLE,
+  }),
+})
+
 let persistAsked = false
 let lastAddedAt = 0
 let snapshot: HeldPaper[] = []
@@ -54,58 +108,12 @@ function getSnapshot(): HeldPaper[] {
   return snapshot
 }
 
-function openDb(): Promise<IDBDatabase> {
-  if (dbPromise !== null) return dbPromise
-  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION)
-    request.onupgradeneeded = () => {
-      const db = request.result
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'clientId' })
-      }
-    }
-    request.onsuccess = () => {
-      const db = request.result
-      cachedDb = db
-      const clear = (): void => {
-        if (cachedDb === db) cachedDb = null
-        dbPromise = null
-      }
-      db.onclose = clear
-      db.onversionchange = () => {
-        db.close()
-        clear()
-      }
-      resolve(db)
-    }
-    request.onerror = () => {
-      dbPromise = null
-      reject(request.error)
-    }
-  })
-  return dbPromise
-}
-
-async function readAllFromDb(db: IDBDatabase): Promise<HeldPaper[]> {
-  const tx = db.transaction(STORE_NAME, 'readonly')
-  let rows: HeldPaper[] = []
-  await waitForTx(tx, (fail) => {
-    const req = tx.objectStore(STORE_NAME).getAll()
-    req.onsuccess = () => {
-      rows = (req.result as HeldPaper[]).slice().sort((a, b) => a.addedAt - b.addedAt)
-    }
-    req.onerror = () => fail(req.error)
-  })
-  return rows
-}
-
 async function refreshSnapshot(): Promise<HeldPaper[]> {
-  const db = await openDb()
-  const rows = await readAllFromDb(db)
-  snapshot = rows
+  const papers = (await held.list()).sort((a, b) => a.addedAt - b.addedAt)
+  snapshot = papers
   loadedOnce = true
   notify()
-  return rows
+  return papers
 }
 
 function askPersistOnce(): void {
@@ -124,46 +132,45 @@ export async function holdPaper(input: HoldInput): Promise<'ok' | 'no-space'> {
     })),
   )
 
-  const db = await openDb()
   const addedAt = input.addedAt ?? Math.max(Date.now(), lastAddedAt + 1)
   if (addedAt > lastAddedAt) lastAddedAt = addedAt
-  const record: HeldPaper = {
+  const row: Row = {
     v: 1,
     clientId: input.clientId,
     pages,
+    ...(input.person === undefined ? {} : { person: input.person }),
     addedAt,
     attempts: 0,
     lastError: null,
   }
 
-  const tx = db.transaction(STORE_NAME, 'readwrite')
-  let outcome: 'ok' | 'no-space' = 'ok'
   try {
-    await waitForTx(tx, () => {
-      tx.objectStore(STORE_NAME).put(record)
-    })
+    await held.add(describe(row), row)
   } catch (error) {
-    if (isQuotaError(error)) outcome = 'no-space'
-    else throw error
+    if (isOutOfSpace(error)) return 'no-space'
+    throw error
   }
 
-  if (outcome === 'ok') {
-    askPersistOnce()
-    await refreshSnapshot()
-  }
-  return outcome
+  askPersistOnce()
+  await refreshSnapshot()
+  return 'ok'
 }
 
 export async function heldPapers(): Promise<HeldPaper[]> {
   return refreshSnapshot()
 }
 
+/** One paper's pages with their bytes, and its person, for sending it. Null when it is no longer
+ * held; throws when it is held and cannot be read. */
+export async function heldRow(
+  clientId: string,
+): Promise<{ pages: HeldPage[]; person?: string } | null> {
+  const row = await inTable<Row | undefined>(ROWS, 'readonly', (store) => store.get(clientId))
+  return row ?? null
+}
+
 export async function dropPaper(clientId: string): Promise<void> {
-  const db = await openDb()
-  const tx = db.transaction(STORE_NAME, 'readwrite')
-  await waitForTx(tx, () => {
-    tx.objectStore(STORE_NAME).delete(clientId)
-  })
+  await held.remove([clientId])
   await refreshSnapshot()
 }
 
@@ -171,30 +178,12 @@ export async function noteAttempt(
   clientId: string,
   error: string | null,
 ): Promise<HeldPaper | undefined> {
-  const db = await openDb()
-  const tx = db.transaction(STORE_NAME, 'readwrite')
-  let updated: HeldPaper | undefined
-  await waitForTx(tx, (fail) => {
-    const store = tx.objectStore(STORE_NAME)
-    const getReq = store.get(clientId)
-    getReq.onsuccess = () => {
-      const existing = getReq.result as HeldPaper | undefined
-      if (existing !== undefined) {
-        updated = {
-          ...existing,
-          attempts: existing.attempts + 1,
-          lastError: error,
-        }
-        try {
-          store.put(updated)
-        } catch (putError) {
-          fail(putError)
-        }
-      }
-    }
-  })
-  await refreshSnapshot()
-  return updated
+  await held.change(clientId, (paper) => ({
+    ...paper,
+    attempts: paper.attempts + 1,
+    lastError: error,
+  }))
+  return (await refreshSnapshot()).find((paper) => paper.clientId === clientId)
 }
 
 export function useHeldPapers(): HeldPaper[] {
@@ -212,11 +201,7 @@ export function heldWaiting(count: number): string {
 }
 
 export function resetHeldStore(): void {
-  if (cachedDb !== null) {
-    cachedDb.close()
-    cachedDb = null
-  }
-  dbPromise = null
+  held.reset()
   persistAsked = false
   lastAddedAt = 0
   snapshot = []

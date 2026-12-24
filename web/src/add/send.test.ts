@@ -92,3 +92,17 @@ describe('sendPaper', () => {
     expect(sentFile.type).toBe('application/pdf')
   })
 })
+
+describe('sendPaper with a recording', () => {
+  test('says whose visit it was, also after the paper was held on the phone', async () => {
+    const { fetchMock } = stubApi(() => ({ status: 201, body: {} }))
+    await sendPaper({
+      clientId: '22222222-2222-4222-8222-222222222222',
+      pages: [{ name: 'visit.m4a', type: 'audio/mp4', bytes: new ArrayBuffer(4) }],
+      person: 'p2',
+    })
+    expect((fetchMock.mock.calls[0]![1]!.body as FormData).get('person')).toBe('p2')
+    await sendPaper({ clientId: '33333333-3333-4333-8333-333333333333', pages: [photo('a.jpg')] })
+    expect((fetchMock.mock.calls[1]![1]!.body as FormData).has('person')).toBe(false)
+  })
+})

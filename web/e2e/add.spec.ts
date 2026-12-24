@@ -28,7 +28,9 @@ test('one photo, three photos, a PDF, a 26 MB file and an unsupported file', asy
   await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible()
 
   const photos = page.locator('input[type="file"][accept="image/*,.heic,.heif"]')
-  const files = page.locator('input[type="file"][accept="application/pdf,image/*,.heic,.heif"]')
+  const files = page.locator(
+    'input[type="file"][accept="application/pdf,image/*,.heic,.heif,audio/*,.m4a,.3gp,.amr"]',
+  )
 
   // One photo -> tray count, Send, Reading then Filed with Open.
   await photos.setInputFiles([{ name: `one-${tag}.jpg`, mimeType: 'image/jpeg', buffer: JPEG }])
@@ -82,7 +84,9 @@ test('one photo, three photos, a PDF, a 26 MB file and an unsupported file', asy
     },
   ])
   await expect(page.locator('.add-refusals')).toContainText('notes.docx')
-  await expect(page.locator('.add-refusals')).toContainText('Arca can add photos and PDFs.')
+  await expect(page.locator('.add-refusals')).toContainText(
+    'Arca can add photos, PDFs and recordings.',
+  )
   await expect(page.locator('.add-tray')).toHaveCount(0)
 })
 

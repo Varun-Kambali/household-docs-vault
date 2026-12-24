@@ -155,9 +155,13 @@ jobs:
   # against the fixture API and the dev app on a synthetic vault with the stand-in reader.
   e2e:
     runs-on: ubuntu-latest
-    # The tests take about 5 minutes. WebKit also needs 140 MB of system packages, which take
-    # half a minute on a good day and have taken 12 when Ubuntu's mirror was slow.
-    timeout-minutes: 30
+    # Playwright's own image has the browsers and the 140 MB of system packages WebKit needs.
+    # Ubuntu's package mirror took from 12 to over 30 minutes to send them, three times in two days.
+    # The version must be the one of @playwright/test in web/package-lock.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-resolute
+      options: --user 1001 --ipc=host
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -176,7 +180,6 @@ jobs:
       - run: npm ci
         env:
           PUPPETEER_SKIP_DOWNLOAD: "true"
-      - run: npx playwright install --with-deps --only-shell chromium webkit
       - run: npm run e2e
         env:
           CI: "true"

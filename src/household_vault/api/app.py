@@ -38,6 +38,7 @@ from household_vault.actions import AnswerError, PartlyAnswered, item_doc_type
 from household_vault.activity import ActivityEntry, Step
 from household_vault.api.access import TOO_MANY, add_access_routes, from_the_mac
 from household_vault.api.calendar import add_calendar_routes
+from household_vault.api.files import file_response
 from household_vault.api.models import (
     ActivityDayOut,
     ActivityDaysOut,
@@ -91,10 +92,12 @@ from household_vault.filing.questions import (
 from household_vault.filing.records import DocumentRecord
 from household_vault.intake.papers import (
     MAX_PAPER_BYTES,
+    MAX_RECORDING_BYTES,
     MAX_UPLOAD_BYTES,
-    PAPER_TOO_LARGE,
+    RECORDING_TOO_LARGE,
     TOO_LARGE,
 )
+from household_vault.intake.sniff import FileKind
 from household_vault.logging_setup import configure
 from household_vault.reading.ollama import ModelUnavailable
 from household_vault.reasons import Reason
@@ -109,7 +112,8 @@ from household_vault.vaultroot import SECRETS_FILE, VaultGone, VaultPathError, V
 log = logging.getLogger(__name__)
 
 _MAX_BODY_BYTES = 2 * MAX_UPLOAD_BYTES + 1024 * 1024  # two files and the form around them
-_PAPER_BODY_BYTES = MAX_PAPER_BYTES + 1024 * 1024  # up to 100 MB of pages plus the form around them
+# The largest thing `/v1/papers` takes (a recording, or the pages of one paper) and the form
+_PAPER_BODY_BYTES = max(MAX_PAPER_BYTES, MAX_RECORDING_BYTES) + 1024 * 1024
 _LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]", "::1")
 _MEDIA = {
     ".pdf": "application/pdf",
@@ -117,6 +121,15 @@ _MEDIA = {
     ".jpeg": "image/jpeg",
     ".png": "image/png",
     ".heic": "image/heic",
+    **dict.fromkeys((".m4a", ".m4b", ".mp4", ".mov"), "audio/mp4"),
+    **dict.fromkeys((".3gp", ".3gpp"), "audio/3gpp"),
+    **dict.fromkeys((".ogg", ".oga", ".opus"), "audio/ogg"),
+    ".mp3": "audio/mpeg",
+    ".aac": "audio/aac",
+    ".wav": "audio/wav",
+    ".flac": "audio/flac",
+    ".caf": "audio/x-caf",
+    ".amr": "audio/amr",
 }
 _COPY_REASONS = (Reason.duplicate, Reason.possible_copy)
 
@@ -365,7 +378,8 @@ def create_app(
         BodyLimit,
         limit=_MAX_BODY_BYTES,
         path_limits={"/v1/papers": _PAPER_BODY_BYTES},
-        path_messages={"/v1/papers": PAPER_TOO_LARGE},
+        # Only a recording can be this large: pages over their own limit are refused above.
+        path_messages={"/v1/papers": RECORDING_TOO_LARGE},
     )
     app.add_middleware(ShareFallback)
 
@@ -460,29 +474,39 @@ def create_app(
         return doc
 
     def field_kinds_of(doc: Any) -> dict[str, str]:
+        if doc.doc_type is DocType.visit_recording:  # no schema: nothing was read from it
+            return {name: "date" if name == "date" else "text" for name in doc.fields}
         schema = SCHEMAS.get(doc.doc_type)
         return {
             name: field_kind(schema, name) if schema and name in schema.model_fields else "text"
             for name in doc.fields
         }
 
-    def serve(rel: str | None) -> Response:
+    def media_of(name: str) -> str:
+        return _MEDIA.get(PurePosixPath(name).suffix.lower(), "application/octet-stream")
+
+    def serve(rel: str | None, request: Request) -> Response:
         if rel is None or _is_private(rel):
             raise HTTPException(404, "That file is not available.")
         try:
-            data = state.vault.read_bytes(rel)
+            file = state.vault.open_file(rel)
         except VaultPathError:  # outside the vault, a link, gone: all the same to the caller
             raise HTTPException(404, "That file is not available.") from None
-        media = _MEDIA.get(PurePosixPath(rel).suffix.lower(), "application/octet-stream")
-        return Response(
-            data,
-            media_type=media,
-            headers={
-                "X-Content-Type-Options": "nosniff",
-                "Content-Disposition": "inline",
-                "Content-Security-Policy": "sandbox; default-src 'none'",
-            },
-        )
+        return file_response(file, media_of(rel), request.headers.get("range"))
+
+    def serve_staged_recording(item: Item, request: Request) -> Response:
+        """A recording sent from a phone waits on this Mac, not in the vault: it is played from
+        there while Arca asks whose visit it was."""
+        staged = state.store.staged_name(item.id)
+        if staged is not None and item.kind == FileKind.audio.value:
+            try:
+                ((_, path),) = state.staging.files(staged)
+                file = path.open("rb")
+            except (FileNotFoundError, ValueError):
+                pass
+            else:
+                return file_response(file, media_of(path.name), request.headers.get("range"))
+        raise HTTPException(404, "That file is not available.")
 
     def live_question(item: Item) -> Question | None:
         """The item's question. A copy question is rebuilt from a live check, so it names where
@@ -677,6 +701,7 @@ def create_app(
                     # A type question has no paper yet: a guessed type beside "What kind of paper?"
                     # would read as decided, so the title falls back to the file's name.
                     paper=None if question.answer_kind == "type" else _paper_label(item),
+                    recording=item.kind == FileKind.audio.value,
                     file=item.rel_path,
                     reasons=[r.value for r in item.reasons],
                     question=question_out(question),
@@ -750,6 +775,8 @@ def create_app(
         # A card keeps to its pages with words: another one is its back, with the security code.
         worded = max([ln.page for ln in stored], default=0) + 1
         pages = worded if card else max(worded, state.store.pages_of(doc.id))
+        if doc.doc_type is DocType.visit_recording:
+            pages = 0  # it has no pages: the screen plays it
         change = state.store.retype(doc.id)
         return DocumentOut(
             id=doc.id,
@@ -795,18 +822,20 @@ def create_app(
         return NotesOut(paper=n.paper, login=n.login)
 
     @app.get("/v1/documents/{doc_id}/file")
-    def document_file(doc_id: str) -> Response:
+    def document_file(doc_id: str, request: Request) -> Response:
         doc = known_document(doc_id)
         if is_card_photo(state.store, doc.sha256):  # raw card bytes filed as something else
             return _detail(423, CARD_PHOTO_PRIVATE)
-        return serve(doc.rel_path)
+        return serve(doc.rel_path, request)
 
     @app.get("/v1/items/{item_id}/file")
-    def item_file(item_id: int) -> Response:
+    def item_file(item_id: int, request: Request) -> Response:
         item = known_item(item_id)
         if shares_card_photo(state.store, item):
             return _detail(423, CARD_PHOTO_PRIVATE)
-        return serve(item.rel_path)
+        if item.rel_path is None:
+            return serve_staged_recording(item, request)
+        return serve(item.rel_path, request)
 
     @app.post("/v1/cards")
     async def upload_card(request: Request) -> CardOut:

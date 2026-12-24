@@ -24,6 +24,7 @@ from household_vault.filing.names import DEFAULT_NAME, scrub_identifiers
 from household_vault.filing.questions import AnswerKind
 from household_vault.filing.typed_value import ValueRefused, typed_value
 from household_vault.intake.checks import staged_label
+from household_vault.intake.sniff import FileKind
 from household_vault.people import Household
 from household_vault.reading.render import DamagedFileError, LockedPdfError, page_count
 from household_vault.reasons import Reason
@@ -32,6 +33,7 @@ from household_vault.secrets.store import SecretsLocked
 from household_vault.vaultroot import VaultGone, VaultPathError
 from household_vault.worker import Worker
 
+NOT_RETYPED_RECORDING = "A recording has no kind to choose."
 CARD_NOT_RETYPED = "This was read as a bank card. Discard it, or upload the card in the app."
 _ANSWERABLE: frozenset[ItemState] = frozenset({"asked", "held"})
 _WAITING: frozenset[ItemState] = _ANSWERABLE | {"queued", "waiting_secrets"}
@@ -102,8 +104,12 @@ class Actions:
             return self._discard(item, only_if_copied=True)
         overrides: dict[str, Any] = dict(item.overrides)
         if kind == "person":
+            if Reason.recording in item.reasons and value == "home":
+                raise AnswerError("Choose whose visit it was")
             overrides["owner"] = self._person(value)
         elif kind == "type":
+            if item.kind == FileKind.audio.value:
+                raise AnswerError(NOT_RETYPED_RECORDING)
             doc_type = self._doc_type(value)
             if shares_card_photo(self.store, item) and doc_type is not DocType.card_front:
                 raise AnswerError(CARD_NOT_RETYPED)

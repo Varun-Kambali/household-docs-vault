@@ -1566,6 +1566,8 @@ export interface components {
       question: components['schemas']['QuestionOut']
       /** Reasons */
       reasons: string[]
+      /** Recording */
+      recording: boolean
       /**
        * Since
        * Format: date-time

@@ -19,7 +19,12 @@ from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
 from household_vault import config
-from household_vault.intake.sniff import EXTENSION, FileKind
+from household_vault.intake.sniff import (
+    EXTENSION,
+    RECORDING_EXTENSIONS,
+    FileKind,
+    recording_extension,
+)
 from household_vault.safety import (
     BLOCKED_CLOUD_STORAGE,
     UnsafePathError,
@@ -34,7 +39,10 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 _PARTIAL_SUFFIX = ".partial"
-_KIND_BY_EXT: dict[str, FileKind] = {ext: kind for kind, ext in EXTENSION.items()}
+_KIND_BY_EXT: dict[str, FileKind] = {
+    **{ext: kind for kind, ext in EXTENSION.items()},
+    **dict.fromkeys(RECORDING_EXTENSIONS, FileKind.audio),
+}
 
 
 def _validate_root(root: Path, vault_root: Path | None, mode: Literal["dev", "app"]) -> Path:
@@ -91,9 +99,12 @@ class Staging:
         """
         if not pages:
             raise ValueError("at least one page is required")
-        for kind, _ in pages:
-            if kind not in EXTENSION:
+        endings: list[str] = []
+        for kind, data in pages:
+            ext = recording_extension("", data) if kind is FileKind.audio else EXTENSION.get(kind)
+            if ext is None:
                 raise ValueError(f"unsupported page kind for staging: {kind}")
+            endings.append(ext)
 
         name = str(client_id)
         final = self.root / name
@@ -109,8 +120,7 @@ class Staging:
         partial.mkdir(mode=0o700)
 
         try:
-            for index, (kind, data) in enumerate(pages):
-                ext = EXTENSION[kind]
+            for index, ((_, data), ext) in enumerate(zip(pages, endings, strict=True)):
                 page_path = partial / f"{index:04d}.{ext}"
                 page_path.write_bytes(data)
         except BaseException:
