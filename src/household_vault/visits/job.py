@@ -165,7 +165,8 @@ class Hearing:
             if visit is None or doc is None:  # it went while it was heard
                 return
             self.visits.set_sentences(visit_id, heard.sentences)
-            if words >= FEWEST_WORDS:
+            # one draft job for a visit: one that waits from before reads the new sentences
+            if words >= FEWEST_WORDS and not self.store.has_open_job(doc.item_id, "draft"):
                 self.store.enqueue(doc.item_id, "draft")
             self.visits.save(
                 replace(
@@ -191,7 +192,9 @@ class Hearing:
             if visit is None or doc is None:
                 return
             # A later "Try again" starts with its one more go.
-            self.visits.save(replace(visit, state="failed", trouble=why, listener_ended=False))
+            self.visits.save(
+                replace(visit, state="failed", trouble=why, listener_ended=False, draft={})
+            )
             self._say(doc, "not_heard", f"Could not hear {doc.description}: {words}")
         self.activity.backfill_csv()
 
@@ -213,6 +216,11 @@ class Hearing:
 
 class _Interrupted(Exception):
     """Between two questions: the draft is no longer wanted now."""
+
+
+def _fuller(before: dict[str, Any] | None, latest: dict[str, Any]) -> dict[str, Any]:
+    """The later of two partial drafts, unless only the earlier one has medicines."""
+    return before if before and before["medicines"] and not latest["medicines"] else latest
 
 
 @dataclass(frozen=True)
@@ -267,7 +275,7 @@ class Drafting:
             if runs < TRIES:
                 return self._later(visit.id, "no_answer", runs, to_data(exc.draft))
             log.warning("drafting item %s got no answer %s times", item_id, TRIES)
-            data, trouble = to_data(exc.draft), "no_answer"
+            data, trouble = _fuller(visit.draft.get("partial"), to_data(exc.draft)), "no_answer"
         except Exception as exc:  # the type is all that is logged
             log.warning("drafting item %s failed: %s", item_id, type(exc).__name__)
             runs = visit.draft.get("errors", 0) + 1
@@ -291,6 +299,6 @@ class Drafting:
             if now is not None and now.state == "drafting":
                 kept = {**now.draft, count: runs}
                 if partial:
-                    kept["partial"] = partial
+                    kept["partial"] = _fuller(now.draft.get("partial"), partial)
                 self.visits.save(replace(now, draft=kept))
         return Later(wait_after(runs - 1))

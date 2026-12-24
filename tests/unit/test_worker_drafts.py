@@ -15,6 +15,7 @@ from household_vault.visits.job import TRIES
 from household_vault.visits.store import Visits
 from tests import visit_world
 from tests.conftest import drop, everything_written
+from tests.draft_answers import medicine
 from tests.sound import mp4
 from tests.visit_world import MORE, RECORDED, WORDS, Uploading, file_visit, give, ready, visit_of
 
@@ -383,4 +384,53 @@ def test_a_visit_heard_again_starts_its_counts_again(world, listener, model):
     Visits(world.store).save(replace(visit, state="waiting"))
     world.store.enqueue(item.id, "hear")
     world.drain()
+    _rounds(world, 1)  # the draft job that waited is the one that reads them
     assert visit_of(world, item).draft["no_answer"] == 1
+
+
+def test_a_visit_heard_again_has_one_draft_job(world, listener, model):
+    model.fail = ModelError("the model took too long")
+    item = file_visit(world)
+    Visits(world.store).save(replace(visit_of(world, item), state="waiting"))
+    world.store.enqueue(item.id, "hear")
+    world.drain()
+    assert _drafts(world).count("queued") == 1
+
+
+def _with_medicine(model, lines_of_failure):
+    def ask(system, user, schema):
+        model.asked.append(schema["title"])
+        if schema["title"] in lines_of_failure:
+            raise ModelError("the model took too long")
+        if schema["title"] == "medicines":
+            return {"found": [medicine("zyxadrine", 1)]}
+        return {"found": []}
+
+    return ask
+
+
+def test_a_partial_draft_with_medicines_is_not_replaced_by_one_without(world, listener, model):
+    failing = ["tests", "next_visit"]  # the first run has its medicines by then
+    world.worker.engines = replace(world.worker.engines, ask=_with_medicine(model, failing))
+    listener.says("zyxadrine " + " ".join(f"w{n}" for n in range(20)))
+    item = file_visit(world)
+    assert visit_of(world, item).draft["partial"]["medicines"]
+    failing[:] = ["reason", "findings"]  # every later run ends before them
+    _rounds(world, 3 * TRIES)
+    visit = visit_of(world, item)
+    assert (visit.state, visit.trouble) == ("to_check", "no_answer")
+    assert [x["name"] for x in visit.draft["medicines"]] == ["zyxadrine"]
+
+
+def test_a_recording_that_cannot_be_heard_again_holds_no_draft(world, listener, model):
+    model.fail = ModelError("the model took too long")
+    item = file_visit(world)
+    visit = visit_of(world, item)
+    assert visit.draft
+    recording = world.store.document(visit.recording)
+    world.vault.unlink(recording.rel_path)
+    Visits(world.store).save(replace(visit, state="waiting"))
+    world.store.enqueue(item.id, "hear")
+    _rounds(world, 3 * TRIES)
+    visit = visit_of(world, item)
+    assert (visit.state, visit.draft) == ("failed", {})
