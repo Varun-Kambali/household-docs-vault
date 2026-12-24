@@ -90,6 +90,7 @@ NEW_DOSE = [
     (["Take Telma forty.", "We bring it down to twenty."], "forty", 2),
     (["Take Telma forty.", "Change it to eighty."], "forty", 2),
     (["Take Telma forty.", "We will start with twenty."], "forty", 2),
+    (["Take Telma forty.", "No, eighty."], "forty", 2),  # doubted, so not listed as well
 ]
 
 
