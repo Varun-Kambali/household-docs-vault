@@ -174,3 +174,9 @@ def test_app_mode_takes_the_listener_python_from_its_config_file_only(tmp_path: 
     )
     with pytest.raises(ConfigError, match="listener_python"):
         load_settings(app=True, env=env, config_dir=tmp_path)
+
+
+def test_app_mode_takes_the_draft_model_from_its_config_file(tmp_path: Path) -> None:
+    text = 'vault_root = "/Volumes/x/Family Vault"\ndraft_model = "some:4b"\n'
+    (tmp_path / "config.toml").write_text(text)
+    assert load_settings(app=True, env={}, config_dir=tmp_path).draft_model == "some:4b"

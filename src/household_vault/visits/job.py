@@ -1,4 +1,5 @@
-"""The `hear` job: a filed recording is heard, and its sentences are stored with its visit.
+"""The `hear` job: a filed recording is heard, and its sentences are stored with its visit. Then
+the `draft` job reads them (see `visits.draft`).
 
 The paper stays filed whatever happens here. Nothing that was said goes anywhere but the database:
 the log and the activity rows name the paper only. A recording that goes while it waits or is heard
@@ -18,16 +19,19 @@ from household_vault.config import Settings
 from household_vault.db import DocumentRow, Store
 from household_vault.intake.mp4 import recorded_day
 from household_vault.periods import local_today
+from household_vault.reading.ollama import Ask, ModelUnavailable
 from household_vault.vaultroot import VaultRoot
 from household_vault.visits import hear as hearing
+from household_vault.visits.draft import FIELDS, Draft, Unfinished, draft, to_data
 from household_vault.visits.store import Visit, Visits
 
 log = logging.getLogger(__name__)
 
 FEWEST_WORDS = 20  # under this many words that were heard, there was no visit
-TRIES = 8  # about half an hour of growing waits
+TRIES = 8  # about half an hour of growing waits, counted apart for silence and for errors
 _FIRST_WAIT, _LONGEST_WAIT = 30, 600
 _SOON = timedelta(seconds=5)  # after a card, or a move, has had its turn
+_AWAY = timedelta(seconds=120)  # until Ollama is asked for again
 _WHY: dict[hearing.Why, str] = {
     "cannot_open": "Arca cannot open it",
     "too_long": "it is longer than two hours",
@@ -161,10 +165,14 @@ class Hearing:
             if visit is None or doc is None:  # it went while it was heard
                 return
             self.visits.set_sentences(visit_id, heard.sentences)
+            # one draft job for a visit: one that waits from before reads the new sentences
+            if words >= FEWEST_WORDS and not self.store.has_open_job(doc.item_id, "draft"):
+                self.store.enqueue(doc.item_id, "draft")
             self.visits.save(
                 replace(
                     visit,
                     state="no_visit" if words < FEWEST_WORDS else "drafting",
+                    draft={},  # of other sentences, or of counts that start again
                     trouble=None,
                     listener_ended=False,
                     noisy=heard.noisy,
@@ -183,7 +191,10 @@ class Hearing:
             visit, doc = self._visit_and_recording(visit_id)
             if visit is None or doc is None:
                 return
-            self.visits.save(replace(visit, state="failed", trouble=why))
+            # A later "Try again" starts with its one more go.
+            self.visits.save(
+                replace(visit, state="failed", trouble=why, listener_ended=False, draft={})
+            )
             self._say(doc, "not_heard", f"Could not hear {doc.description}: {words}")
         self.activity.backfill_csv()
 
@@ -201,3 +212,93 @@ class Hearing:
         with self.store.transaction():
             visit = self.visits.get(visit_id)
             return None if visit is None else self.visits.save(replace(visit, **changes))
+
+
+class _Interrupted(Exception):
+    """Between two questions: the draft is no longer wanted now."""
+
+
+def _fuller(before: dict[str, Any] | None, latest: dict[str, Any]) -> dict[str, Any]:
+    """The later of two partial drafts, unless only the earlier one has medicines."""
+    return before if before and before["medicines"] and not latest["medicines"] else latest
+
+
+@dataclass(frozen=True)
+class Drafting:
+    """The `draft` job: the model is asked about a heard visit's sentences, and the answers that
+    the sentences bear out are stored for a person to check. It runs after the listener has ended,
+    in the same queue. No error or log here holds a sentence."""
+
+    store: Store
+    ask: Ask | None  # None without a local model: the visit waits
+    stopping: Callable[[], bool]
+    card_waiting: Callable[[], bool]
+
+    @property
+    def visits(self) -> Visits:
+        return Visits(self.store)
+
+    def run(self, item_id: int, attempts: int) -> Later | None:
+        item = self.store.item(item_id)
+        visit = self.visits.of_recording(item.document_id) if item.document_id else None
+        if visit is None or visit.state != "drafting" or (ask := self.ask) is None:
+            return None
+        if self.card_waiting():
+            return Later(_SOON, tried=False)
+        sentences = self.visits.sentences(visit.id)
+
+        def still_wanted() -> bool:
+            now = self.visits.get(visit.id)
+            return (
+                now is not None
+                and now.state == "drafting"
+                and self.visits.sentences(visit.id) == sentences
+            )
+
+        def asked(system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
+            if self.stopping() or self.card_waiting() or not still_wanted():
+                raise _Interrupted
+            return ask(system, user, schema)
+
+        trouble = None
+        try:
+            result = draft(sentences, asked)
+        except _Interrupted:
+            if not still_wanted():
+                return None  # removed, or to be heard again, which queues its own draft
+            return Later(timedelta(0) if self.stopping() else _SOON, tried=False)
+        except ModelUnavailable as exc:  # waited for as long as it takes: not a try
+            log.warning("drafting item %s has to wait: %s", item_id, type(exc).__name__)
+            return Later(_AWAY, tried=False)
+        except Unfinished as exc:
+            runs = visit.draft.get("no_answer", 0) + 1
+            if runs < TRIES:
+                return self._later(visit.id, "no_answer", runs, to_data(exc.draft))
+            log.warning("drafting item %s got no answer %s times", item_id, TRIES)
+            data, trouble = _fuller(visit.draft.get("partial"), to_data(exc.draft)), "no_answer"
+        except Exception as exc:  # the type is all that is logged
+            log.warning("drafting item %s failed: %s", item_id, type(exc).__name__)
+            runs = visit.draft.get("errors", 0) + 1
+            if runs < TRIES:
+                return self._later(visit.id, "errors", runs, None)
+            data = visit.draft.get("partial") or to_data(Draft([], [], [], FIELDS))
+            trouble = "draft_failed"
+        else:
+            data = to_data(result)
+        with self.store.transaction():
+            now = self.visits.get(visit.id)
+            if now is not None and still_wanted():
+                self.visits.save(replace(now, state="to_check", draft=data, trouble=trouble))
+        return None
+
+    def _later(self, visit_id: int, count: str, runs: int, partial: Any) -> Later:
+        """While a visit is still being drafted, its draft holds how often each thing went wrong
+        and what there is so far."""
+        with self.store.transaction():
+            now = self.visits.get(visit_id)
+            if now is not None and now.state == "drafting":
+                kept = {**now.draft, count: runs}
+                if partial:
+                    kept["partial"] = _fuller(now.draft.get("partial"), partial)
+                self.visits.save(replace(now, draft=kept))
+        return Later(wait_after(runs - 1))

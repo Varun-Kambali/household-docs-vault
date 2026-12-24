@@ -1,6 +1,6 @@
 // What the scenario tests share. Each fixture is a function the test calls when the scenario
 // starts, so a test can load the page first and then change what the phone can reach.
-import { test as base, type BrowserContext, type Clock, type Page } from '@playwright/test'
+import { test as base, expect, type BrowserContext, type Clock, type Page } from '@playwright/test'
 
 // The app's own address space: every API path and the health check.
 const MAC_PATHS = ['**/v1/**', '**/healthz']
@@ -12,6 +12,17 @@ export function dayFromNow(days: number): string {
   day.setDate(day.getDate() + days)
   const two = (n: number) => String(n).padStart(2, '0')
   return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`
+}
+
+/** Presses Try again on the Mac-away line. The app also looks for the Mac by itself, and when it
+ * finds it first, the line and its button are already gone. */
+export async function tryAgain(page: Page): Promise<void> {
+  const line = page.locator('.mac-away')
+  try {
+    await line.getByRole('button', { name: 'Try again' }).click({ timeout: 3_000 })
+  } catch {
+    await expect(line).toHaveCount(0)
+  }
 }
 
 type PageAction = (page: Page) => Promise<void>

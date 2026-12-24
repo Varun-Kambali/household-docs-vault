@@ -1,127 +1,33 @@
 """A filed recording is heard by the worker. The real `hear` runs a small program that stands in
 for the listener; only the sound conversion is replaced."""
 
-import json
 import logging
 import os
-import sys
-import textwrap
 import threading
 import time
-import wave
 from dataclasses import replace
-from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 
 from household_vault.doctypes import DocType
-from household_vault.retype import Retypes
 from household_vault.visits import hear as hearing
 from household_vault.visits.store import Visits
-from household_vault.worker import HoldCards
+from tests import visit_world
 from tests.conftest import drop, everything_written, fileable
 from tests.sound import mp4
+from tests.visit_world import MORE, RECORDED, WORDS
+from tests.visit_world import Uploading as _Uploading
+from tests.visit_world import file_visit as _file
+from tests.visit_world import give as _give
+from tests.visit_world import ready as _ready
+from tests.visit_world import visit_of as _visit
 
-WORDS = "take the zyxadrine tablet at night after food and come back in two weeks for a test please"
-MORE = "and bring the old reports with you"
-RECORDED = datetime(2026, 11, 18, 10, 0, tzinfo=UTC)
-
-_LISTENER = """
-import json, os, sys, time
-request = json.load(sys.stdin)
-with open({calls!r}, "a") as out:
-    out.write(json.dumps([os.getpid(), request]) + "\\n")
-with open({mode!r}) as file:
-    mode = file.read()
-if mode == "hang":
-    time.sleep(60)
-if mode == "crash":
-    sys.exit(139)
-if mode == "not_set_up":
-    print(json.dumps({{"error": "not_set_up"}}))
-    sys.exit()
-with open({lines!r}) as file:
-    lines = json.load(file)
-print(json.dumps({{"lines": lines, "noisy": True, "left_out": [[8.5, 10.0]]}}))
-"""
-
-
-class Listener:
-    def __init__(self, folder: Path) -> None:
-        self.calls, self.mode, self.lines = (folder / n for n in ("calls", "mode", "lines"))
-        self.program = folder / "stand_in.py"
-        text = _LISTENER.format(calls=str(self.calls), mode=str(self.mode), lines=str(self.lines))
-        self.program.write_text(textwrap.dedent(text))
-        self.answers("answer")
-        self.says(WORDS, MORE)
-
-    def answers(self, mode: str) -> None:
-        self.mode.write_text(mode)
-
-    def says(self, *texts: str, unsure: tuple[str, ...] = ()) -> None:
-        lines = [{"start": n, "end": n + 1, "text": t} for n, t in enumerate(texts)]
-        lines += [
-            {"start": 50 + n, "end": 51 + n, "text": t, "unsure": True}
-            for n, t in enumerate(unsure)
-        ]
-        self.lines.write_text(json.dumps(lines))
-
-    def heard(self) -> list[tuple[int, dict]]:
-        if not self.calls.exists():
-            return []
-        return [tuple(json.loads(x)) for x in self.calls.read_text().splitlines()]
-
-
-@pytest.fixture
-def listener(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Listener:
-    folder = tmp_path / "listener"
-    folder.mkdir()
-    stand_in = Listener(folder)
-
-    def convert(source: Path, target: Path) -> None:
-        if not source.read_bytes():
-            raise hearing.HearingFailed("cannot_open")
-        with wave.open(str(target), "wb") as out:
-            out.setnchannels(1)
-            out.setsampwidth(2)
-            out.setframerate(16_000)
-            out.writeframes(bytes(32_000))
-
-    monkeypatch.setattr(hearing, "convert", convert)
-    monkeypatch.setattr(hearing, "program", lambda: stand_in.program)
-    return stand_in
-
-
-def _ready(world):
-    world.worker.settings = world.worker.settings.model_copy(
-        update={"listener_python": Path(sys.executable)}
-    )
-    return world
+listener = visit_world.listener  # the stand-in listener, a fixture here too
 
 
 @pytest.fixture
 def world(make_world):
     return _ready(make_world())
-
-
-def _file(world, name="visit.m4a", owner="p1", created=RECORDED, sound=b"one"):
-    """Drop a recording, say whose visit it was, and file it. Returns the filed item."""
-    drop(world.vault, name, mp4(b"M4A ", created=created, sound=sound * 100))
-    world.drain()
-    (item,) = [i for i in world.store.items(["asked"]) if i.original_name == name]
-    world.actions.answer(item.id, "person", owner)
-    world.drain()
-    return world.store.item(item.id)
-
-
-def _give(world, doc_id, owner):
-    retypes = Retypes(world.worker, world.filer, world.store, world.filer.household)
-    retypes.move(doc_id, DocType.visit_recording, owner, {})
-
-
-def _visit(world, item):
-    return Visits(world.store).of_recording(item.document_id)
 
 
 def _sentences(world, item):
@@ -353,6 +259,21 @@ def test_a_listener_that_is_ended_gets_one_more_go(world, listener):
     assert len(listener.heard()) == 2 and _jobs(world) == ["done"]
 
 
+def test_a_visit_that_failed_and_is_tried_again_gets_its_one_more_go(world, listener):
+    listener.answers("crash")
+    item = _file(world)
+    _wait_out(world, 1)
+    assert _visit(world, item).state == "failed"
+
+    Visits(world.store).save(replace(_visit(world, item), state="waiting"))  # "Try again"
+    world.store.enqueue(item.id, "hear")
+    world.drain()
+    assert _visit(world, item).state == "waiting"
+    listener.answers("answer")
+    _wait_out(world, 1)
+    assert _visit(world, item).state == "drafting"
+
+
 def test_a_vault_that_is_away_is_waited_for(world, listener, tmp_path):
     listener.answers("not_set_up")
     item = _file(world)
@@ -509,13 +430,6 @@ def test_waiting_for_the_vault_is_not_a_try(world, listener, tmp_path):
     world.vault.write_atomic(doc.rel_path, data)
     _wait_out(world, 1)
     assert _visit(world, item).state == "drafting"
-
-
-class _Uploading(HoldCards):
-    reading = False
-
-    def reading_now(self) -> bool:
-        return self.reading
 
 
 def test_a_card_upload_ends_the_listener_and_the_visit_is_heard_after(make_world, listener):

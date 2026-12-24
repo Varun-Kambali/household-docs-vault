@@ -74,7 +74,7 @@ from household_vault.vaultroot import (
     VaultPathError,
     VaultRoot,
 )
-from household_vault.visits.job import Hearing, Later, wait_after
+from household_vault.visits.job import Drafting, Hearing, Later, wait_after
 from household_vault.visits.store import Visits
 
 log = logging.getLogger(__name__)
@@ -377,8 +377,8 @@ class Worker:
             self._run_move_job(job)
             self._refresh_batch()
             return True
-        if job.kind == "hear":
-            self._run_hear_job(job)
+        if job.kind in ("hear", "draft"):
+            self._run_visit_job(job)
             self._refresh_batch()
             return True
         deferred = False
@@ -416,25 +416,31 @@ class Worker:
                 except KeyError:
                     log.warning("embed job %s was not running when it ended", job.id)
 
-    def _run_hear_job(self, job: Job) -> None:
-        """Hear a filed recording (see `visits.job`). The paper stays filed whatever happens."""
-        hearing = Hearing(
-            self.store,
-            self.vault,
-            self.activity,
-            self.settings,
-            self.clock,
-            self._stop.is_set,
-            self._vault_present,
-            self.cards.reading_now,
-            self.engines.make_room,
-        )
+    def _run_visit_job(self, job: Job) -> None:
+        """Hear a filed recording, or draft what was heard of it (see `visits.job`). The paper
+        stays filed whatever happens."""
+        step: Hearing | Drafting
+        if job.kind == "hear":
+            step = Hearing(
+                self.store,
+                self.vault,
+                self.activity,
+                self.settings,
+                self.clock,
+                self._stop.is_set,
+                self._vault_present,
+                self.cards.reading_now,
+                self.engines.make_room,
+            )
+        else:
+            step = Drafting(self.store, self.engines.ask, self._stop.is_set, self.cards.reading_now)
         later: Later | None = None
-        self._step = "hearing"  # no `current`: a recording is not a paper on its way in
+        # no `current`: a recording is not a paper on its way in
+        self._step = "hearing" if job.kind == "hear" else "drafting"
         try:
-            later = hearing.run(job.item_id, job.attempts)
+            later = step.run(job.item_id, job.attempts)
         except Exception as exc:  # its own bookkeeping failed: the type is all that is logged
-            log.warning("hear job %s ended badly: %s", job.id, type(exc).__name__)
+            log.warning("%s job %s ended badly: %s", job.kind, job.id, type(exc).__name__)
             later = Later(wait_after(job.attempts))  # never left without a job
         finally:
             self._step = None
@@ -704,8 +710,11 @@ class Worker:
         for item_id in self.store.moves_without_a_job():
             self.store.enqueue(item_id, "relocate")
         # Recordings that waited, for a listener that was not set up or a file that was not there.
-        for item_id in self.visits.waiting_without_job():
+        for item_id in self.visits.without_job("waiting", "hear"):
             self.store.enqueue(item_id, "hear")
+        # Heard visits with no draft yet: cut off, or heard before there were drafts.
+        for item_id in self.visits.without_job("drafting", "draft"):
+            self.store.enqueue(item_id, "draft")
         self._queue_missing_embeddings()
         # A recording left waiting before recordings could be filed is asked whose visit it was.
         for item in self.store.items(["asked"]):

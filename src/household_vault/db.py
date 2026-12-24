@@ -42,10 +42,10 @@ ItemState = Literal[
     "gone",
     "discarded",
 ]
-JobKind = Literal["process", "refile", "embed", "summary", "retype", "relocate", "hear"]
+JobKind = Literal["process", "refile", "embed", "summary", "retype", "relocate", "hear", "draft"]
 RetypeState = Literal["reading", "ready", "locked", "failed"]
 # Jobs that are not a paper on its way in: they are left out of the Inbox progress.
-QUIET_JOBS = "('embed', 'summary', 'retype', 'relocate', 'hear')"
+QUIET_JOBS = "('embed', 'summary', 'retype', 'relocate', 'hear', 'draft')"
 Origin = Literal["inbox", "upload"]
 
 CARD_MARK = "was_card"  # in an item's overrides: it has been read as a card front
