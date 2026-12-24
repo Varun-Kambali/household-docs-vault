@@ -4,8 +4,9 @@
     uv run python -m evals.listener_eval --model    also the real listener, one run at a time
 
 Needs a Mac (`afconvert` reads the FLAC files) and the made-up visits' audio (`make visits`);
-`--model` also needs `make listener-setup`. The results file holds numbers only: no line that was
-spoken or written. The thresholds in `listener/stretches.py` were chosen with other random seeds
+`--model` also needs `make listener-setup`; `--clips <folder>` adds real clips kept outside
+this repo. The results file holds numbers only: no line that was spoken or written. The
+thresholds in `listener/stretches.py` were chosen with other random seeds
 (noise 1 and 2, speech noise from 20261224) than the ones here (from `SEED`).
 """
 
@@ -134,7 +135,7 @@ def near_talk(sound: Audio, start: int = 0, stop: int | None = None) -> float:
     moments of the recording."""
     power = stretches._powers(sound)[1]
     standing, _ = stretches.measure(sound)
-    firsts, ratios, width = stretches.noise_against_talk(power, standing)
+    firsts, ratios, _, width = stretches.noise_against_talk(power, standing)
     inside = (firsts >= start) & (firsts + width <= (len(power) if stop is None else stop))
     return float(ratios[inside].max())
 
@@ -660,6 +661,70 @@ def two_hour_memory(sounds: list[Audio], folder: Path) -> dict[str, float]:
     return {"gib_after_reading": read, "gib_after_choosing": chosen}
 
 
+# m: taps and typing while nobody speaks. n: one voice much closer than the rest.
+
+# name: (a second, length of one in ms, loudness, evenly spaced)
+KEYS = {
+    "a tap every 6 s": (1 / 6, 30, 0.2, True),
+    "a tap every 3 s": (1 / 3, 30, 0.2, True),
+    "a key every second": (1, 15, 0.1, True),
+    "typing, 4 a second": (4, 15, 0.1, False),
+    "typing, 5 a second": (5, 15, 0.1, False),
+    "typing, 7 a second, soft": (7, 15, 0.03, False),
+}
+
+
+def keys(seconds: float, kind: str, seed: int) -> Audio:
+    """Taps or keys: short bursts of noise that die away."""
+    a_second, ms, loudness, even = KEYS[kind]
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(seconds * RATE), "float32")
+    at = 0.5
+    while True:
+        at += 1 / a_second if even else rng.exponential(1 / a_second)
+        first, length = int(at * RATE), RATE * ms // 1000
+        key = rng.normal(size=length) * np.exp(-np.arange(length) / (length / 4))
+        if first + length >= len(out):
+            return out
+        out[first : first + length] += (key * loudness * rng.uniform(0.5, 1.2)).astype("float32")
+
+
+def keys_in_a_silence(sounds: list[Audio], kind: str, seed: int) -> Audio:
+    """30 s of talk, 60 s with nobody speaking but the taps or keys, 20 s of talk."""
+    sound = sounds[seed % 5]
+    silence = keys(60, kind, seed)
+    mixed = np.concatenate([sound[20 * RATE : 50 * RATE], silence, sound[60 * RATE : 80 * RATE]])
+    under = (25, 20, 30, 40)[seed % 4]
+    noise = hiss(len(mixed) / RATE, level(sound) * 10 ** (-under / 20), seed)
+    return (mixed + noise[: len(mixed)]).astype("float32")
+
+
+def seconds_heard_in_the_silence(sounds: list[Audio]) -> list[dict[str, Any]]:
+    rows = []
+    for kind in KEYS:
+        for seed in range(SEED, SEED + 4):
+            pieces, loud = choose(keys_in_a_silence(sounds, kind, seed))
+            heard = sum(max(0, min(b, 89) - max(a, 31)) for a, b in pieces)
+            rows.append({"kind": kind, "seed": seed, "seconds": float(heard), "noisy": loud})
+    return rows
+
+
+def one_close_voice(sounds: list[Audio]) -> list[dict[str, Any]]:
+    """One voice 12 or 18 dB closer than the rest for a while, noise 25 dB under the others."""
+    rows = []
+    for n, sound in enumerate(sounds, 1):
+        for closer in (12, 18):
+            for seconds in (12, 20, 40):
+                mixed = sound * 10 ** (-closer / 20)
+                at = len(mixed) // 2
+                mixed[at : at + seconds * RATE] = sounds[n % 5][40 * RATE : (40 + seconds) * RATE]
+                under = level(sound) * 10 ** (-(closer + QUIET_ROOM_DB) / 20)
+                noise = hiss(len(mixed) / RATE, under, SEED + n)[: len(mixed)]
+                _, loud = choose((mixed + noise).astype("float32"))
+                rows.append({"visit": n, "closer_db": closer, "seconds": seconds, "noisy": loud})
+    return rows
+
+
 # With the model.
 
 
@@ -699,7 +764,22 @@ def with_the_model(sounds: list[Audio], folder: Path) -> dict[str, Any]:
     truth = [
         json.loads((VISITS / f"visit_{n}.json").read_text())["transcript"] for n in range(1, 6)
     ]
-    out: dict[str, Any] = {"a": [], "b": [], "c": [], "d": [], "g": []}
+    out: dict[str, Any] = {"a": [], "b": [], "c": [], "d": [], "g": [], "m": []}
+    for kind in KEYS:
+        for seed in range(SEED, SEED + 4):
+            heard, _ = run(keys_in_a_silence(sounds, kind, seed))
+            spoken = [s for s in heard.sentences if not 31 < (s.start + s.end) / 2 < 89]
+            out["m"].append(
+                {
+                    "kind": kind,
+                    "seed": seed,
+                    **_inside(heard, [(30, 90)]),
+                    "lines_of_talk": len(spoken),
+                    "of_them_marked": sum(not s.heard for s in spoken),
+                    "noisy": heard.noisy,
+                }
+            )
+            print("m", out["m"][-1], flush=True)
     for n, sound in enumerate(sounds, 1):
         first, seconds = run(sound)
         again, _ = run(sound)
@@ -780,6 +860,31 @@ def with_the_model(sounds: list[Audio], folder: Path) -> dict[str, Any]:
     return out
 
 
+def real_clips(clips: Path, folder: Path) -> list[dict[str, Any]]:
+    """Real people saying medicine names, from a folder outside this repo: `clips.json` lists
+    each clip's id and the names in it, `clips/` holds the sound. Only counts are kept."""
+    settings = load_settings(env={"VAULT_STAGING_DIR": str(folder / "staging")})
+    rows = []
+    for clip in json.loads((clips / "clips.json").read_text())["clips"]:
+        heard = hear(clips / "clips" / f"{clip['id']}.wav", settings=settings)
+        names = [normalise(name) for name in clip["names"]]
+        named = [
+            s
+            for s in heard.sentences
+            if any(f" {name} " in f" {normalise(s.text)} " for name in names)
+        ]
+        rows.append(
+            {
+                "has_a_name": bool(names),
+                "lines": len(heard.sentences),
+                "marked": sum(not s.heard for s in heard.sentences),
+                "lines_with_the_name_written_right": len(named),
+                "of_them_marked": sum(not s.heard for s in named),
+            }
+        )
+    return rows
+
+
 def room_clean(sound: Audio) -> Audio:
     """The visit with its pauses put in and nothing else: where `in_a_room` put them."""
     out = sound.astype("float64")
@@ -854,6 +959,13 @@ def summary(body: dict[str, Any]) -> None:
             f"noisy {sum(r['noisy'] for r in rows)}"
         )
     print("l", body["l_covering"])
+    for kind in KEYS:
+        seconds = [
+            r["seconds"] for r in body["m_seconds_heard_in_the_silence"] if r["kind"] == kind
+        ]
+        print(f"m {kind}: seconds of silence heard {min(seconds):.0f} to {max(seconds):.0f}")
+    n = body["n_one_close_voice"]
+    print(f"n: {len(n)} cases, called noisy {sum(r['noisy'] for r in n)}")
     j = [r["near_talk_in_the_loud_part"] for r in body["j_noise_comes_up"]]
     quiet_rows = [*body["a_as_they_are"], *body["b_room"]]
     print(
@@ -878,6 +990,7 @@ def summary(body: dict[str, Any]) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", action="store_true", help="also run the real listener")
+    ap.add_argument("--clips", type=Path, help="a folder of real clips, for --model")
     ap.add_argument("--results", type=Path, default=RESULTS)
     args = ap.parse_args()
     meta = run_meta((*DEFAULT_DIRTY_PATHS, "listener"))
@@ -901,12 +1014,31 @@ def main() -> None:
             "k_next_to_silence": next_to_silence(sounds, folder),
             "two_hours_seconds": two_hours(),
             "two_hour_memory": two_hour_memory(sounds, folder),
+            "m_seconds_heard_in_the_silence": seconds_heard_in_the_silence(sounds),
+            "n_one_close_voice": one_close_voice(sounds),
         }
         body["l_covering"] = dict(COVERING)
         summary(body)
         if args.model:
             body["model"] = "mlx-community/whisper-large-v3-turbo@a4aaeec0636e"
             body["with_the_model"] = with_the_model(sounds, folder)
+            if args.clips:
+                rows = real_clips(assert_safe_path(args.clips), folder)
+                total = {
+                    key: sum(row[key] for row in rows)
+                    for key in (
+                        "lines",
+                        "marked",
+                        "lines_with_the_name_written_right",
+                        "of_them_marked",
+                    )
+                }
+                named = [row for row in rows if row["has_a_name"]]
+                total["clips"] = len(rows)
+                total["lines_of_clips_with_a_name"] = sum(row["lines"] for row in named)
+                total["of_those_marked"] = sum(row["marked"] for row in named)
+                body["real_clips"] = total
+                print("real clips", total, flush=True)
     rule = {
         "stands_out": stretches._STANDS_OUT,
         "too_close": stretches._TOO_CLOSE,
@@ -915,6 +1047,7 @@ def main() -> None:
         "longest_piece_seconds": stretches.LONGEST,
         "noise_window_seconds": stretches._NOISE_WINDOW,
         "noise_near_talk": stretches._NEAR_TALK,
+        "noise_even": stretches._EVEN,
         "shortest_left_out_seconds": stretches.SHORTEST_LEFT_OUT,
         "speech_db_in_the_truth": SPEECH_DB,
     }

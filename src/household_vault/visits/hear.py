@@ -34,7 +34,8 @@ _CONVERT_SECONDS = 300
 _TIMES, _WORDS = 3, 8
 _RECITED = 6  # this many of the given names in their given order is the list read back
 
-# A line as the listener gives it: start, end, text, and whether it is timed past what was heard.
+# A line as the listener gives it: start, end, text, and whether the listener doubts it: timed past
+# what was heard, or unsure.
 Line = tuple[float, float, str, bool]
 # The lines, whether the room was noisy, and the parts that were not heard.
 Answer = tuple[list[Line], bool, tuple[tuple[float, float], ...]]
@@ -55,7 +56,7 @@ class Sentence:
     start: float
     end: float
     text: str
-    heard: bool  # False: a loop, the list read back, or words from past the end; not to be used
+    heard: bool  # False: a loop, the list read back, past the end, or unsure; not to be used
 
 
 @dataclass(frozen=True)
@@ -202,7 +203,12 @@ def _read_answer(output: bytes) -> Answer | Literal["not_set_up"] | None:
         if data.get("error") == "not_set_up":
             return "not_set_up"
         lines = [
-            (float(x["start"]), float(x["end"]), str(x["text"]), bool(x.get("past", False)))
+            (
+                float(x["start"]),
+                float(x["end"]),
+                str(x["text"]),
+                bool(x.get("past", False) or x.get("unsure", False)),
+            )
             for x in data["lines"]
         ]
         unheard = tuple((float(start), float(end)) for start, end in data["left_out"])
@@ -242,7 +248,7 @@ def _recites(text: str, names: Sequence[str]) -> bool:
 
 def _sentences(lines: list[Line], names: Sequence[str]) -> tuple[Sentence, ...]:
     ordered = sorted(
-        (start, end, text.strip(), past) for start, end, text, past in lines if text.strip()
+        (start, end, text.strip(), doubted) for start, end, text, doubted in lines if text.strip()
     )
     looped: list[bool] = []
     # A loop also shows as the same short line again and again, so equal neighbours count as one.
@@ -250,6 +256,8 @@ def _sentences(lines: list[Line], names: Sequence[str]) -> tuple[Sentence, ...]:
         texts = [line[2] for line in same]
         looped += [repeats(" ".join(texts))] * len(texts)
     return tuple(
-        Sentence(n, start, end, text, not (past or loop or _recites(text, names)))
-        for n, ((start, end, text, past), loop) in enumerate(zip(ordered, looped, strict=True), 1)
+        Sentence(n, start, end, text, not (doubted or loop or _recites(text, names)))
+        for n, ((start, end, text, doubted), loop) in enumerate(
+            zip(ordered, looped, strict=True), 1
+        )
     )

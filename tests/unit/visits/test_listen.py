@@ -124,7 +124,7 @@ def _fake_model(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
 
     def transcribe(piece: Any, **options: Any) -> dict[str, Any]:
         calls.append(("transcribe", options))
-        return {"segments": [{"start": 0.0, "end": 1.0, "text": " hello"}]}
+        return {"segments": [{"start": 0.0, "end": 1.0, "text": " hello", "avg_logprob": -0.2}]}
 
     random = types.SimpleNamespace(seed=lambda n: calls.append(("seed", n)))
     core = types.SimpleNamespace(random=random)
@@ -140,7 +140,7 @@ def test_the_model_hears_each_stretch_on_its_own_with_a_fixed_seed(
 ) -> None:
     calls = _fake_model(monkeypatch)
     write = listen.whisper([])
-    assert write(np.zeros(RATE, dtype="float32")) == [(0.0, 1.0, " hello")]
+    assert write(np.zeros(RATE, dtype="float32")) == [(0.0, 1.0, " hello", -0.2)]
     write(np.zeros(RATE, dtype="float32"))
     assert [name for name, _ in calls] == ["seed", "transcribe", "seed", "transcribe"]
     assert calls[0] == calls[2] == ("seed", listen.SEED)
@@ -498,3 +498,44 @@ def test_the_program_run_as_a_script_has_all_it_uses(monkeypatch: pytest.MonkeyP
     monkeypatch.delitem(sys.modules, "stretches", raising=False)
     program = runpy.run_path(str(folder / "listen.py"), run_name="not_main")
     assert program["hear_lines"](np.zeros(2 * RATE, "float32"), _never) == ([], False, [(0.0, 2.0)])
+
+
+@pytest.mark.parametrize("every", [3, 6])
+def test_taps_after_talk_do_not_carry_a_stretch_through_a_silence(every: int) -> None:
+    sound = _quiet_room(110)
+    _put(sound, 0, _talk(30, 0.1))
+    _put(sound, 90, _talk(20, 0.1, seed=2))
+    tap = (np.random.default_rng(3).normal(size=RATE // 50) * 0.2).astype("float32")
+    for at in range(33, 87, every):
+        _put(sound, at, tap)
+    pieces, _ = stretches.stretches(sound)
+    between = sum(max(0, min(b, 89) - max(a, 31)) for a, b in pieces)
+    assert between <= 2 * 10, pieces
+
+
+@pytest.mark.parametrize("closer", [12, 18])
+@pytest.mark.parametrize("seconds", [12, 40])
+def test_one_voice_much_closer_than_the_rest_does_not_make_a_quiet_room_loud(
+    closer: int, seconds: int
+) -> None:
+    soft = 0.1 * 10 ** (-closer / 20)
+    sound = _quiet_room(200, soft * 10 ** (-25 / 20))
+    for n in range(6):
+        _put(sound, 2 + 33 * n, _talk(30, soft, seed=n))
+    words = _talk(seconds, 0.1, seed=9)
+    sound[80 * RATE : (80 + seconds) * RATE] = words
+    _, noisy = stretches.stretches(sound)
+    assert not noisy
+
+
+def test_a_line_the_model_was_unsure_of_is_marked_and_kept() -> None:
+    sound = _sound((5, 0.01), (4, 0.2), (45, 0.01))
+
+    def write(piece: np.ndarray) -> list[tuple[float, float, str, float]]:
+        return [(0.5, 1.0, "said", listen.UNSURE + 0.01), (1.0, 2.0, "made up", -2.0)]
+
+    lines, _, _ = listen.hear_lines(sound, write)
+    assert [(line["text"], line.get("unsure", False)) for line in lines] == [
+        ("said", False),
+        ("made up", True),
+    ]

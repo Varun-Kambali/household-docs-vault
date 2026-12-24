@@ -4,8 +4,9 @@
     python listener/listen.py --fetch    fetch the speech model, if it is not on this Mac yet
 
 A request is {"sound": a 16 kHz mono WAV, "names": [...], "between": [from, to] or null}. The
-answer is {"lines": [{"start", "end", "text", "past"}], "noisy": bool, "left_out": [[from, to]]},
-where `past` is there only when the model timed the line after the end of what it was given, and
+answer is {"lines": [{"start", "end", "text", "past", "unsure"}], "noisy": bool,
+"left_out": [[from, to]]}, where `past` is there only when the model timed the line after the end
+of what it was given, `unsure` only when the model was unsure of what it wrote, and
 `left_out` is every part of a second or more that the model did not hear; or
 {"error": "not_set_up"} when the model is missing. The names are a person's medicines, so they
 come in on standard input and
@@ -36,7 +37,11 @@ _MODEL_FILES = ["config.json", "weights.safetensors"]
 SEED = 20261224  # Whisper samples when it is unsure; the same recording must give the same words
 
 # Hears one stretch: (start, end, text) for each line, in seconds from the start of the stretch.
-Write = Callable[[Any], list[tuple[float, float, str]]]
+# The average log probability of what the model wrote, under which it was unsure. Lines written over
+# taps and keys fall under it; see ADR 0042 for how it was chosen.
+UNSURE = -0.85
+# Start, end, text and, from the real model, how sure it was.
+Write = Callable[[Any], list[tuple[Any, ...]]]
 
 
 class NotSetUp(Exception):
@@ -77,7 +82,7 @@ def whisper(names: Sequence[str]) -> Write:
         raise NotSetUp
     prompt = f"A visit to the doctor. Medicines: {', '.join(names)}." if names else None
 
-    def write(piece: Any) -> list[tuple[float, float, str]]:
+    def write(piece: Any) -> list[tuple[Any, ...]]:
         mx.random.seed(SEED)
         # The sound goes in as numbers: given a path, mlx-whisper reads it through ffmpeg.
         out = mlx_whisper.transcribe(
@@ -87,7 +92,8 @@ def whisper(names: Sequence[str]) -> Write:
             condition_on_previous_text=False,
             initial_prompt=prompt,
         )
-        return [(s["start"], s["end"], s["text"]) for s in out["segments"]]
+        # The model gives one figure to all the lines it decodes together.
+        return [(s["start"], s["end"], s["text"], s["avg_logprob"]) for s in out["segments"]]
 
     return write
 
@@ -108,7 +114,7 @@ def hear_lines(
     unheard = [(round(a, 2), round(b, 2)) for a, b in left_out(pieces, first, last)]
     lines = []
     for a, b in pieces:  # the model is loaded by the first piece, so none means it never starts
-        for start, end, text in write(sound[round(a * RATE) : round(b * RATE)]):
+        for start, end, text, *sure in write(sound[round(a * RATE) : round(b * RATE)]):
             if not text.strip():
                 continue
             # Whisper sometimes times a line past the end of what it was given.
@@ -121,6 +127,8 @@ def hear_lines(
             # written to a hundredth, so the end is allowed that much.
             if start >= b - a - 0.01:
                 line["past"] = True
+            if sure and sure[0] < UNSURE:
+                line["unsure"] = True
             lines.append(line)
     return lines, noisy, unheard
 

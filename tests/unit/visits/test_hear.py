@@ -380,3 +380,16 @@ def test_the_mac_converts_to_16_khz_and_keeps_every_channel(
         assert (made.getframerate(), made.getnchannels(), made.getsampwidth()) == (16_000, 1, 2)
         assert np.abs(np.frombuffer(made.readframes(16_000), "<i2")).max() > 5_000
     assert source.read_bytes() == before
+
+
+def test_a_line_the_model_was_unsure_of_is_kept_and_marked_as_not_heard(
+    program: Program, converted: list[Path], sound: Path, settings: Settings
+) -> None:
+    lines = [
+        {"start": 1.0, "end": 2.0, "text": "Said."},
+        {"start": 3.0, "end": 4.0, "text": "Perhaps.", "unsure": True},
+    ]
+    answer = {"lines": lines, "noisy": False, "left_out": []}
+    program(f"sys.stdin.read()\nprint(json.dumps({answer!r}))")
+    sentences = hear(sound, settings=settings).sentences
+    assert [(s.text, s.heard) for s in sentences] == [("Said.", True), ("Perhaps.", False)]

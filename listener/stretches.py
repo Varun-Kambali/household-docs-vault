@@ -2,19 +2,19 @@
 
 Whisper fills a long silence by repeating a sentence, and writes sentences for a room with nobody
 in it, so it is given only what stands out from the room's own noise. The rule leans towards
-hearing too much, because speech left out is lost without a word about it:
+hearing too much, because what is left out never reaches the words:
 
 - The sound is looked at in bands of 250 Hz, from 300 to 3800 Hz. In each, "quiet" is measured
   over the forty seconds around the moment, so a fan that stops does not hide what comes after,
   and steady noise of any pitch, a hum included, stands out from itself no more than hiss does.
 - A bang of a tenth of a second is taken out of a copy, which only says whether a stretch holds
-  anything real: a one-word answer is as short, so the ends of a stretch come from the sound as
-  it is.
+  anything real: a one-word answer is as short, so the sound as it is counts too, but only near
+  something that is no bang.
 - Nothing stands out, or true silence: nothing is heard. `noisy` is true for a noisy room and
   false for true silence.
 - What stands out is not much above the noise: everything is heard, and `noisy` is true.
-- Even the quietest moments of a while are near the voices heard elsewhere: that part is heard,
-  and `noisy` is true.
+- Even the quietest moments of a while are near the voices heard elsewhere, and not far under its
+  own loudest: that part is heard, and `noisy` is true.
 - Otherwise: everything but the silences of ten seconds or more. A recording shorter than that
   is heard whole.
 
@@ -60,6 +60,7 @@ _STANDS_OUT = 1.4
 _TOO_CLOSE = 2.1
 _NOISE_WINDOW = 10  # seconds looked at, at a time, for noise that came up for a while
 _NEAR_TALK = 0.52  # its quietest moments against the talk
+_EVEN = 0.25  # and against its own loudest
 _PAUSE = 10.0  # only a silence this long is left out: a shorter one may hold a faint voice
 _FEWEST = 5  # moments in all; less is a knock
 
@@ -82,17 +83,10 @@ def stretches(sound: Any) -> tuple[Stretches, bool]:
     real = spans_of(standing)
     if not real:
         return [], True
-    # A short answer is as short as a bang, so the copy without bangs only says whether a stretch
-    # holds anything real. Where the stretch starts and ends comes from the sound as it is.
-    spans = _joined(
-        [
-            span
-            for span in spans_of(_standing(as_it_is)[0])
-            if any(span[0] < b and a < span[1] for a, b in real)
-        ]
-        + real,
-        0.0,
-    )
+    # A short answer is as short as a bang, so the sound as it is counts too, but only near
+    # something that is no bang: taps would otherwise carry a stretch on through a long silence.
+    on = standing > _STANDS_OUT
+    spans = _spans(on | ((_standing(as_it_is)[0] > _STANDS_OUT) & _near(on)))
     if above_noise(level, spans) < _TOO_CLOSE:
         return cut(sound, 0.0, end), True
     if end <= _PAUSE:  # no silence long enough to leave out, and little to compare against
@@ -123,6 +117,15 @@ def left_out(pieces: Stretches, start: float, end: float) -> Stretches:
     return gaps
 
 
+def _near(on: Any) -> Any:
+    """The moments within a pause's length of one that is on."""
+    count = np.concatenate([[0], np.cumsum(on)])
+    at = np.arange(len(on))
+    reach = int(_PAUSE * _STEPS_A_SECOND)
+    near = count[np.minimum(at + reach + 1, len(on))] > count[np.maximum(at - reach, 0)]
+    return near
+
+
 def _joined(spans: Stretches, apart: float) -> Stretches:
     """`spans` in order, those no more than `apart` seconds from each other made one."""
     out: Stretches = []
@@ -141,25 +144,29 @@ def _inside(spans: Stretches, count: int) -> Any:
     return inside
 
 
-def noise_against_talk(power: Any, standing: Any) -> tuple[Any, Any, int]:
-    """The quietest moments of each window against the talk heard elsewhere: the window's first
-    moments, those ratios, and the window's width."""
+def noise_against_talk(power: Any, standing: Any) -> tuple[Any, Any, Any, int]:
+    """The quietest moments of each window against the talk heard elsewhere, and against the
+    loudest moments of the window itself: the windows' first moments, the two ratios, and the
+    windows' width."""
     loud = np.sqrt(power.sum(axis=1))
     talk = np.percentile(loud[standing > _STANDS_OUT], 75)
     width = min(len(loud), _NOISE_WINDOW * _STEPS_A_SECOND)
     firsts = np.unique([*range(0, len(loud) - width, _STEPS_A_SECOND // 2), len(loud) - width])
     windows = np.lib.stride_tricks.sliding_window_view(loud, width)[firsts]
-    return firsts, np.percentile(windows, 5, axis=1) / talk, width
+    quietest, loudest = np.percentile(windows, [5, 90], axis=1)
+    return firsts, quietest / talk, quietest / loudest, width
 
 
 def _noise_near_talk(power: Any, standing: Any) -> Stretches:
     """Parts where even the quietest moments are near the voices heard elsewhere: a fan or a road
     that came up for a while, which the rest of a clear recording would hide. Whether anything
     stands out there or not, such a part is not a silence."""
-    firsts, ratios, width = noise_against_talk(power, standing)
+    firsts, near_talk, even, width = noise_against_talk(power, standing)
+    # One voice much closer than the rest also has quiet moments as loud as the others' talk, but
+    # far under its own.
     return [
         (float(n) / _STEPS_A_SECOND, float(n + width) / _STEPS_A_SECOND)
-        for n in firsts[ratios >= _NEAR_TALK]
+        for n in firsts[(near_talk >= _NEAR_TALK) & (even >= _EVEN)]
     ]
 
 
