@@ -451,9 +451,9 @@ def test_a_known_secret_in_a_backup_copy_is_found(world):
 
 
 def test_a_wal_mode_backup_copy_is_read_value_by_value(world):
-    """The nightly copy keeps the live database's WAL header (bytes 18 and 19 are 2), which
-    SQLite refuses to open from memory. The scan sets them to 1 on its own copy so it can read
-    every value."""
+    """A nightly copy written by an earlier version keeps the live database's WAL header (bytes
+    18 and 19 are 2), which SQLite refuses to open from memory. The scan sets them to 1 on its
+    own copy so it can read every value."""
     from datetime import date
 
     from household_vault import nightly
@@ -461,8 +461,9 @@ def test_a_wal_mode_backup_copy_is_read_value_by_value(world):
 
     world.store.set_setting("probe", "a known value")
     nightly.run(world.vault, world.store, date(2026, 11, 20))
-    data = world.vault.read_bytes("_system/backup/vault-2026-11-20.db")
-    assert (data[18], data[19]) == (2, 2)
+    data = bytearray(world.vault.read_bytes("_system/backup/vault-2026-11-20.db"))
+    data[18:20] = b"\x02\x02"  # as the earlier copies were written
+    data = bytes(data)
     assert ("settings.value", "a known value") in _texts_of_bytes(data)
     assert (data[18], data[19]) == (2, 2)  # the caller's bytes are not changed
 

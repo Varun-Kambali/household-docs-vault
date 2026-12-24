@@ -418,7 +418,8 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     # The same for the search index, which otherwise keeps the words of a deleted row.
-    conn.execute("insert into search_text (search_text, rank) values ('secure-delete', 1)")
+    if not conn.execute("select 1 from search_text_config where k = 'secure-delete'").fetchone():
+        conn.execute("insert into search_text (search_text, rank) values ('secure-delete', 1)")
     return version
 
 
@@ -1493,11 +1494,11 @@ class Store:
             return _job(self.conn.execute("select * from jobs where id = ?", (r["id"],)).fetchone())
 
     @_locked
-    def defer(self, job_id: int, not_before: datetime) -> None:
+    def defer(self, job_id: int, not_before: datetime, *, tried: bool = True) -> None:
         cur = self.conn.execute(
-            "update jobs set state = 'queued', attempts = attempts + 1, not_before = ?"
+            "update jobs set state = 'queued', attempts = attempts + ?, not_before = ?"
             " where id = ? and state = 'running'",
-            (_utc(not_before), job_id),
+            (int(tried), _utc(not_before), job_id),
         )
         if cur.rowcount == 0:
             raise KeyError(f"job {job_id} is not running")

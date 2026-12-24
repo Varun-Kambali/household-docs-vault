@@ -19,6 +19,7 @@ from household_vault.doctypes import DocType
 from household_vault.retype import Retypes
 from household_vault.visits import hear as hearing
 from household_vault.visits.store import Visits
+from household_vault.worker import HoldCards
 from tests.conftest import drop, everything_written, fileable
 from tests.sound import mp4
 
@@ -338,8 +339,8 @@ def test_a_recording_that_cannot_be_opened_says_so(world, listener, monkeypatch)
     assert world.store.item(item.id).state == "filed"
 
 
-def test_a_listener_that_crashes_gets_one_more_go(world, listener):
-    listener.answers("crash")  # as when the Mac slept past the time limit
+def test_a_listener_that_is_ended_gets_one_more_go(world, listener):
+    listener.answers("crash")  # ended for memory, or killed from outside
     item = _file(world)
     visit = _visit(world, item)
     assert (visit.state, visit.trouble) == ("waiting", "crashed")
@@ -368,22 +369,141 @@ def test_a_vault_that_is_away_is_waited_for(world, listener, tmp_path):
     assert _visit(world, item).state == "drafting"
 
 
-def test_a_recording_whose_file_is_gone_waits_for_the_next_start(world, listener):
+def _waiting_recording(world, listener):
+    """A filed recording that has not been heard, and its paper and bytes."""
     listener.answers("not_set_up")
     item = _file(world)
     listener.answers("answer")
     doc = world.store.document(item.document_id)
-    data = world.vault.read_bytes(doc.rel_path)
-    world.vault.unlink(doc.rel_path)
+    return item, doc, world.vault.read_bytes(doc.rel_path)
+
+
+def _wait_out(world, times: int) -> None:
+    for _ in range(times):
+        world.clock.advance(seconds=601)
+        world.drain()
+
+
+def test_other_sound_at_the_path_is_waited_for_not_heard(world, listener):
+    item, doc, data = _waiting_recording(world, listener)
+    world.vault.write_atomic(doc.rel_path, data[: len(data) // 2])  # half of it still opens
     world.worker.start_up()
     world.drain()
-    visit = _visit(world, item)
-    assert (visit.state, visit.trouble) == ("waiting", "cannot_open")
-    assert [o for o, _ in _lines(world)] == ["not_heard"]
+    assert _visit(world, item).state == "waiting"
+    assert len(listener.heard()) == 1 and _lines(world) == []
     world.vault.write_atomic(doc.rel_path, data)
+    _wait_out(world, 1)
+    assert _visit(world, item).state == "drafting"
+
+
+@pytest.mark.parametrize("how", ["gone", "changed"])
+def test_a_file_that_stays_wrong_is_said_once_and_left(world, listener, how):
+    item, doc, _ = _waiting_recording(world, listener)
+    if how == "gone":
+        world.vault.unlink(doc.rel_path)
+    else:
+        world.vault.write_atomic(doc.rel_path, b"something else")
     world.worker.start_up()
     world.drain()
+    assert _visit(world, item).state == "waiting" and _lines(world) == []
+    _wait_out(world, 10)
+    visit = _visit(world, item)
+    assert (visit.state, visit.trouble) == ("failed", "cannot_open")
+    assert [o for o, _ in _lines(world)] == ["not_heard"]
+    world.worker.start_up()
+    _wait_out(world, 2)
+    assert len(_lines(world)) == 1 and set(_jobs(world)) == {"done"}
+
+
+def test_a_recording_moved_just_now_is_not_called_missing(world, listener):
+    item, _, _ = _waiting_recording(world, listener)
+    real = world.worker._vault_present
+    moved = []
+
+    def move_then_look():
+        if not moved and world.worker._step == "hearing":
+            moved.append(1)
+            _give(world, item.document_id, "p2")  # the request thread, between two lines of run
+        return real()
+
+    world.worker._vault_present = move_then_look
+    world.worker.start_up()
+    world.drain()
+    assert moved and _lines(world) == []
+    _wait_out(world, 2)
+    visit = _visit(world, world.store.item(item.id))
+    assert (visit.state, visit.owner) == ("drafting", "p2")
+
+
+def test_waiting_for_the_vault_is_not_a_try(world, listener, tmp_path):
+    item, doc, data = _waiting_recording(world, listener)
+    world.worker.start_up()
+    away = tmp_path / "away"
+    world.vault.root.rename(away)
+    for _ in range(12):
+        world.worker.run_once()
+        world.clock.advance(seconds=601)
+    away.rename(world.vault.root)
+    world.vault.write_atomic(doc.rel_path, b"")  # back, and the file not all here yet
+    _wait_out(world, 2)
+    assert _visit(world, item).state == "waiting" and _jobs(world)[-1] == "queued"
+    world.vault.write_atomic(doc.rel_path, data)
+    _wait_out(world, 1)
     assert _visit(world, item).state == "drafting"
+
+
+class _Uploading(HoldCards):
+    reading = False
+
+    def reading_now(self) -> bool:
+        return self.reading
+
+
+def test_a_card_upload_ends_the_listener_and_the_visit_is_heard_after(make_world, listener):
+    world = _ready(make_world())
+    cards = world.worker.cards = _Uploading()
+    item, stop, thread = _stop_while_hearing(world, listener)
+    cards.reading = True
+    thread.join(timeout=10)
+    assert not thread.is_alive() and not stop.is_set()
+    ((pid, _),) = listener.heard()
+    assert not _alive(pid)
+    assert _visit(world, item).state == "waiting" and _jobs(world) == ["queued"]
+    listener.answers("answer")
+    for _ in range(12):  # a long upload: none starts, and no try is used
+        world.clock.advance(seconds=601)
+        world.worker.run_once()
+    assert len(listener.heard()) == 1
+    (tries,) = world.store.conn.execute("select attempts from jobs where kind = 'hear'").fetchone()
+    assert tries == 0
+    cards.reading = False
+    _wait_out(world, 1)
+    assert _visit(world, item).state == "drafting"
+
+
+def test_the_page_model_is_put_down_before_the_listener_starts(world, listener):
+    order = []
+    world.worker.engines = replace(
+        world.worker.engines, make_room=lambda: order.append(len(listener.heard()))
+    )
+    _file(world)
+    assert order == [0] and len(listener.heard()) == 1
+
+
+def test_a_recording_removed_as_the_scan_finds_it_is_skipped(world, listener, monkeypatch):
+    item = _file(world)
+    world.store.conn.execute("delete from visits")
+    real = Visits.unstarted
+
+    def and_then_it_goes(self):
+        found = real(self)
+        if found and world.store.document(item.document_id):
+            world.filer.remove(item.document_id)
+        return found
+
+    monkeypatch.setattr(Visits, "unstarted", and_then_it_goes)
+    world.worker.scan()
+    assert world.store.conn.execute("select count(*) from visits").fetchone()[0] == 0
 
 
 def test_a_file_that_does_not_open_because_it_is_not_all_here_is_tried_again(world, listener):

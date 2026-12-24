@@ -74,7 +74,7 @@ from household_vault.vaultroot import (
     VaultPathError,
     VaultRoot,
 )
-from household_vault.visits.job import Hearing, wait_after
+from household_vault.visits.job import Hearing, Later, wait_after
 from household_vault.visits.store import Visits
 
 log = logging.getLogger(__name__)
@@ -89,7 +89,6 @@ VAULT_AWAY = "Waiting for the vault folder to come back"
 SUMMARY_AWAY = "Waiting to write the What we have pages (the vault folder is not reachable)"
 SUMMARY_RETRY_SECONDS = 600
 MOVE_TRIES = 8  # about an hour of growing waits
-HEAR_TRIES = 8
 _LEFT = "Its file was changed or removed in Drive, or is a photo of a card, so it was not moved."
 SECRETS_CLOSED = "Waiting for the secrets store to be unlocked"
 
@@ -128,6 +127,10 @@ class CardHandler(Protocol):
         """The reading kept while the gate was closed (so the card is read once), or None."""
         ...
 
+    def reading_now(self) -> bool:
+        """True while a card is read outside the worker (an upload)."""
+        ...
+
 
 class HoldCards:
     """The handler until the secrets store exists: the file stays in `Inbox`, untouched, and the
@@ -138,6 +141,9 @@ class HoldCards:
 
     def held_reading(self, item_id: int, sha256: str) -> Reading | None:
         return None
+
+    def reading_now(self) -> bool:
+        return False
 
     def handle(
         self,
@@ -275,12 +281,16 @@ class Worker:
 
     def _start_visits(self) -> int:
         """A visit, and the job that hears it, for each filed recording that has none."""
-        unstarted = self.visits.unstarted()
-        for doc_id, item_id in unstarted:
-            with self.store.transaction():
-                self.visits.start(doc_id)
-                self.store.enqueue(item_id, "hear")
-        return len(unstarted)
+        started = 0
+        for doc_id, item_id in self.visits.unstarted():
+            try:
+                with self.store.transaction():
+                    self.visits.start(doc_id)
+                    self.store.enqueue(item_id, "hear")
+            except KeyError:  # removed since it was listed
+                continue
+            started += 1
+        return started
 
     def _finish_what_was_left(self) -> None:
         """A move or a filing that was cut off is finished once the vault folder is there, with
@@ -416,21 +426,22 @@ class Worker:
             self.clock,
             self._stop.is_set,
             self._vault_present,
+            self.cards.reading_now,
+            self.engines.make_room,
         )
-        wait: timedelta | None = None
+        later: Later | None = None
         self._step = "hearing"  # no `current`: a recording is not a paper on its way in
         try:
-            wait = hearing.run(job.item_id, job.attempts)
+            later = hearing.run(job.item_id, job.attempts)
         except Exception as exc:  # its own bookkeeping failed: the type is all that is logged
             log.warning("hear job %s ended badly: %s", job.id, type(exc).__name__)
-            if job.attempts + 1 < HEAR_TRIES:
-                wait = wait_after(job.attempts)
+            later = Later(wait_after(job.attempts))  # never left without a job
         finally:
             self._step = None
-            if wait is None:
+            if later is None:
                 self.store.finish(job.id, "done")
             else:
-                self.store.defer(job.id, self.clock() + wait)
+                self.store.defer(job.id, self.clock() + later.wait, tried=later.tried)
 
     def _run_retype_job(self, job: Job) -> None:
         """Read a filed paper again as the type that was chosen. The paper stays filed as it is

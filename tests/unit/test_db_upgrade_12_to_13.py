@@ -20,10 +20,10 @@ def _tables(conn: sqlite3.Connection) -> set[str]:
 
 def _everything(conn: sqlite3.Connection) -> dict[str, list[tuple]]:
     """Every row of every table. The search and vector tables are kept by the app and are read
-    like any other."""
+    like any other. The index's own storage is left out: an upgrade sets an option in it."""
     return {
         table: sorted((tuple(r) for r in conn.execute(f'select * from "{table}"')), key=repr)
-        for table in _tables(conn) - NEW - {"meta"}
+        for table in _tables(conn) - NEW - {"meta", "search_text_data", "search_text_config"}
     }
 
 

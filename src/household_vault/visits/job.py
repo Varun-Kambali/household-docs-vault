@@ -25,14 +25,24 @@ from household_vault.visits.store import Visit, Visits
 log = logging.getLogger(__name__)
 
 FEWEST_WORDS = 20  # under this many words that were heard, there was no visit
-_TRIES = 8  # about half an hour of growing waits
+TRIES = 8  # about half an hour of growing waits
 _FIRST_WAIT, _LONGEST_WAIT = 30, 600
+_SOON = timedelta(seconds=5)  # after a card, or a move, has had its turn
 _WHY: dict[hearing.Why, str] = {
     "cannot_open": "Arca cannot open it",
     "too_long": "it is longer than two hours",
-    "crashed": "the listener stopped before it finished",
+    "crashed": "it could not be finished",
 }
 _MISSING = "its file is not where it was filed"
+_CHANGED = "its file is not the one that was filed"
+
+
+@dataclass(frozen=True)
+class Later:
+    """Put the job off. Waiting for something else to finish is not a try."""
+
+    wait: timedelta
+    tried: bool = True
 
 
 def wait_after(attempts: int) -> timedelta:
@@ -48,72 +58,97 @@ class Hearing:
     clock: Callable[[], datetime]
     stopping: Callable[[], bool]  # the app is being stopped
     vault_present: Callable[[], bool]
+    card_waiting: Callable[[], bool]  # the page reader is wanted: it never runs beside this
+    make_room: Callable[[], None]  # unload the page reading model, if it is loaded
 
     @property
     def visits(self) -> Visits:
         return Visits(self.store)
 
-    def run(self, item_id: int, attempts: int) -> timedelta | None:
-        """Hear the recording of an item. Returns how long to put the job off, or None when
-        there is nothing left for this job to do."""
+    def run(self, item_id: int, attempts: int) -> Later | None:
+        """Hear the recording of an item. Returns when to come back, or None when there is
+        nothing left for this job to do."""
         item = self.store.item(item_id)
         doc = self.store.document(item.document_id) if item.document_id else None
         visit = None if doc is None else self.visits.of_recording(doc.id)
         if doc is None or visit is None or visit.state not in ("waiting", "hearing"):
             return None
-        if item.state != "filed" or not self.vault_present():  # being moved, or Drive is away
-            return wait_after(attempts)
+        # being moved, or Drive is away
+        if item.state != "filed" or not self.vault_present():
+            return Later(wait_after(0), tried=False)
+        if self.card_waiting():
+            return Later(_SOON, tried=False)
         try:
             return self._hear(visit.id, doc, attempts)
         except hearing.Stopped:
-            self._save(visit.id, state="waiting")
-            return timedelta(0) if self.stopping() else None  # else the recording has gone
+            if self._save(visit.id, state="waiting") is None:
+                return None  # the recording has gone
+            return Later(timedelta(0) if self.stopping() else _SOON, tried=False)
         except Exception as exc:  # the disk or Drive, most likely: the type is all that is logged
             log.warning("hearing item %s failed: %s", item_id, type(exc).__name__)
-            if attempts + 1 < _TRIES:
+            if not self.vault_present():
                 self._save(visit.id, state="waiting")
-                return wait_after(attempts)
-            self._save(visit.id, state="waiting", trouble="crashed")  # again at the next start
-            return None
+                return Later(wait_after(0), tried=False)
+            return self._again(visit.id, "crashed", _WHY["crashed"], attempts)
 
-    def _hear(self, visit_id: int, doc: DocumentRow, attempts: int) -> timedelta | None:
-        if not self.vault.exists(doc.rel_path):
-            self._failed(visit_id, "waiting", "cannot_open", _MISSING)
-            return None
+    def _hear(self, visit_id: int, doc: DocumentRow, attempts: int) -> Later | None:
+        if wrong := self._not_as_filed(doc):
+            now = self.store.document(doc.id)
+            if now is None or now.rel_path != doc.rel_path:  # moved or removed just now
+                return Later(_SOON, tried=False)
+            return self._again(visit_id, "cannot_open", wrong, attempts)
         with self.vault.open_file(doc.rel_path) as file:
             day_known = recorded_day(file, local_today(self.clock)) == doc.doc_date
         if self._save(visit_id, state="hearing", day_known=day_known) is None:
             return None
+        self.make_room()
         try:
             # No word list: what is heard is later compared with the prescription.
             heard = hearing.hear(
                 self.vault.path(doc.rel_path),
                 settings=self.settings,
-                stop=lambda: self.stopping() or self.visits.get(visit_id) is None,
+                stop=lambda: (
+                    self.stopping() or self.card_waiting() or self.visits.get(visit_id) is None
+                ),
             )
         except hearing.HearingFailed as failure:
             return self._not_heard(visit_id, doc, failure.why, attempts)
         self._store(visit_id, heard)
         return None
 
+    def _not_as_filed(self, doc: DocumentRow) -> str | None:
+        """Why the file at the paper's place is not the recording that was filed, or None.
+        Half a file, as a sync leaves it, often still opens."""
+        if not self.vault.exists(doc.rel_path):
+            return _MISSING
+        return None if self.vault.sha256(doc.rel_path) == doc.sha256 else _CHANGED
+
     def _not_heard(
         self, visit_id: int, doc: DocumentRow, why: hearing.Why, attempts: int
-    ) -> timedelta | None:
+    ) -> Later | None:
         visit = self.visits.get(visit_id)
         if visit is None:
             return None
-        if why == "not_set_up":  # tried again at the next start
+        if why == "not_set_up":  # the one thing that waits for the next start
             self._save(visit_id, state="waiting", trouble=why)
             return None
-        # A file that does not open may only be half here: moved just now, or still syncing.
-        if why == "cannot_open" and self.vault.sha256(doc.rel_path) != doc.sha256:
-            self._save(visit_id, state="waiting", trouble=why)
-            return wait_after(attempts) if attempts + 1 < _TRIES else None
-        # One more go: a Mac that slept in the middle runs past the listener's time limit.
+        # It may have been moved or half written over while it was converted.
+        if why == "cannot_open" and (wrong := self._not_as_filed(doc)):
+            return self._again(visit_id, why, wrong, attempts)
+        # One more go: the listener can be ended for memory, or killed from outside. No long
+        # wait first, since every go unloads the page model again.
         if why == "crashed" and visit.trouble != why:
             self._save(visit_id, state="waiting", trouble=why)
-            return wait_after(attempts)
-        self._failed(visit_id, "failed", why, _WHY[why])
+            return Later(wait_after(attempts))
+        self._failed(visit_id, why, _WHY[why])
+        return None
+
+    def _again(self, visit_id: int, why: hearing.Why, words: str, attempts: int) -> Later | None:
+        """A trouble that may pass: try again, until the tries are used up."""
+        if attempts + 1 < TRIES:
+            self._save(visit_id, state="waiting", trouble=why)
+            return Later(wait_after(attempts))
+        self._failed(visit_id, why, words)
         return None
 
     def _store(self, visit_id: int, heard: hearing.Heard) -> None:
@@ -138,15 +173,14 @@ class Hearing:
                 self._say(doc, "heard", f"Heard {doc.description}")
         self.activity.backfill_csv()
 
-    def _failed(self, visit_id: int, state: str, why: hearing.Why, words: str) -> None:
+    def _failed(self, visit_id: int, why: hearing.Why, words: str) -> None:
         """Say once that a recording could not be heard."""
         with self.store.transaction():
             visit, doc = self._visit_and_recording(visit_id)
             if visit is None or doc is None:
                 return
-            self.visits.save(replace(visit, state=state, trouble=why))  # type: ignore[arg-type]
-            if state == "failed" or visit.trouble != why:
-                self._say(doc, "not_heard", f"Could not hear {doc.description}: {words}")
+            self.visits.save(replace(visit, state="failed", trouble=why))
+            self._say(doc, "not_heard", f"Could not hear {doc.description}: {words}")
         self.activity.backfill_csv()
 
     def _say(self, doc: DocumentRow, outcome: str, detail: str) -> None:
