@@ -18,6 +18,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from io import BytesIO
 from typing import Any, Literal, Protocol
 
 from household_vault import nightly, push, retype
@@ -45,7 +46,13 @@ from household_vault.filing.records import stored_reading
 from household_vault.gcal.sync import GcalSync
 from household_vault.intake.checks import CheckResult, check_file, check_staged
 from household_vault.intake.join import join_photos
-from household_vault.intake.sniff import EXTENSION, FileKind
+from household_vault.intake.mp4 import recorded_day
+from household_vault.intake.sniff import (
+    EXTENSION,
+    FileKind,
+    names_a_recording,
+    recording_extension,
+)
 from household_vault.intake.staging import Staging
 from household_vault.intake.watcher import Settler, inbox_listing
 from household_vault.periods import local_today
@@ -92,7 +99,7 @@ _CHECK_REASONS: dict[str, Reason] = {
 }
 _WHY: dict[Reason, str] = {
     Reason.empty_file: "it is empty",
-    Reason.unsupported_type: "it is not a PDF or a photo",
+    Reason.unsupported_type: "it is not a PDF, a photo or a recording",
     Reason.damaged: "it is damaged",
 }
 # States of a finished item for the batch count.
@@ -637,6 +644,11 @@ class Worker:
         for item_id in self.store.moves_without_a_job():
             self.store.enqueue(item_id, "relocate")
         self._queue_missing_embeddings()
+        # A recording left waiting before recordings could be filed is asked whose visit it was.
+        for item in self.store.items(["asked"]):
+            old = (item.question or {}).get("answer_kind") == "retry"
+            if old and Reason.recording in item.reasons:
+                self.store.requeue(item.id, "refile")
         # An upload with no staging folder keeps its photos in memory only, so a stop leaves it
         # `reading` with nothing to run again: the owner is asked to upload it again. A staged
         # upload keeps its pages on disk and is requeued instead.
@@ -918,7 +930,8 @@ class Worker:
             file=current.rel_path,
         )
         try:
-            self._ask(current, [Reason.read_failed], None, {})
+            context = {"what": "recording"} if current.kind == FileKind.audio.value else {}
+            self._ask(current, [Reason.read_failed], None, context)
         except VaultGone:
             self._gone(current)
 
@@ -967,6 +980,9 @@ class Worker:
             if reason is not None:
                 self._ask_check(item, reason, result)
                 return
+            if pages[0][0] is FileKind.audio:
+                self._file_recording(item, ov, pages[0][1])
+                return
             source = (
                 DocumentSource(FileKind.pdf, data=pages[0][1])
                 if len(pages) == 1 and pages[0][0] is FileKind.pdf
@@ -989,14 +1005,53 @@ class Worker:
         if outcome == "locked" and item.id in self.pending_passwords:
             outcome = "ok"  # the owner gave the password; the reader opens it with that
         reason = _CHECK_REASONS.get(outcome)
-        if reason is None and result.kind is FileKind.audio:
-            reason = Reason.recording
         if reason is not None:
             self._ask_check(item, reason, result)
             return
         assert result.kind is not None
+        if result.kind is FileKind.audio:
+            self._file_recording(item, ov, None)
+            return
         source = DocumentSource(result.kind, data=self.vault.read_bytes(rel))
         self._read_and_file(item, source, result.sha256, ov, rel=rel, staged_pages=None)
+
+    def _file_recording(self, item: Item, ov: Overrides, data: bytes | None) -> None:
+        """A recording is filed under the person whose visit it was, or asks who that is. Nothing
+        reads it: all that is taken from the file is the day it was recorded. `data` is an upload's
+        bytes; None for a file in the vault, which is not loaded."""
+        household = self.filer.household
+        if all(p.id != ov.owner for p in household.people):
+            self._ask(item, [Reason.recording], None, {})
+            return
+        assert ov.owner is not None
+        today = local_today(self.clock)
+        if data is None:
+            assert item.rel_path is not None
+            with self.vault.open_file(item.rel_path) as file:
+                recorded = recorded_day(file, today)
+        else:
+            recorded = recorded_day(BytesIO(data), today)
+        day = recorded or local_today(item.created_at)
+        reading = Reading(
+            pages=[],
+            english_letters=0,
+            doc_type=DocType.visit_recording,
+            fields={"patient": household.by_id(ov.owner).name, "date": day.isoformat()},
+        )
+        decision = decide(reading, household, day, [], Overrides(owner=ov.owner))
+        # The day of the visit is the recording's own date, wherever it was learnt: lists and
+        # search show and find a paper by the date it carries itself.
+        decision = dataclasses.replace(decision, date_source="document")
+        self._step = "filing"
+        if data is None:
+            self.filer.file(item, reading, decision)
+            return
+        ext = recording_extension(item.original_name, data)
+        assert ext is not None
+        self.filer.file_new(item, data, ext, reading, decision, None)
+        # Not while the filed copy is still to be checked: the staged one is the only other copy.
+        if self.store.item(item.id).state == "filed":
+            self.remove_staging(item.id)
 
     def _read_and_file(
         self,
@@ -1095,6 +1150,7 @@ class Worker:
         stored_type = reading.doc_type if reading else None
         again = (
             reading is None
+            or item.kind == FileKind.audio.value  # there is nothing to decide from a reading
             or bool(item.overrides.get("reread"))
             or (ov.doc_type is not None and ov.doc_type != stored_type)
             or (ov.doc_type or stored_type) is DocType.card_front
@@ -1157,6 +1213,8 @@ class Worker:
             context["path"] = result.duplicate_of
         if reason in _WHY:
             context["why"] = _WHY[reason]
+        if reason is Reason.damaged and names_a_recording(item.original_name):
+            context["why"] = "it is damaged, or of a kind Arca cannot open"
         self._ask(item, [reason], None, context)
 
     def _ask(

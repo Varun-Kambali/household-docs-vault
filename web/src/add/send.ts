@@ -7,6 +7,7 @@ import type { HeldPage } from './heldStore.ts'
 export type SendablePaper = {
   clientId: string
   pages: readonly (Blob | HeldPage)[]
+  person?: string
 }
 
 const BASE_TIMEOUT_MS = 60_000
@@ -24,6 +25,7 @@ function uploadTimeoutMs(pages: readonly (Blob | HeldPage)[]): number {
 export async function sendPaper(p: SendablePaper): Promise<PaperOut> {
   const form = new FormData()
   form.append('client_id', p.clientId)
+  if (p.person !== undefined) form.append('person', p.person)
   for (const page of p.pages) {
     const file =
       page instanceof Blob ? page : new File([page.bytes], page.name, { type: page.type })

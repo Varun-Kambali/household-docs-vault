@@ -256,7 +256,7 @@ describe('NeedsALook', () => {
       question: {
         reason: 'damaged',
         short: 'Cannot read this file',
-        text: 'I cannot read this file (it is damaged). Discard it, or drop a PDF or a photo instead.',
+        text: 'I cannot read this file (it is damaged). Discard it, or drop a PDF, a photo or a recording instead.',
         answer_kind: 'discard',
         options: [{ value: 'discard', label: 'Discard' }],
         field: null,

@@ -3,7 +3,7 @@
     "file": "Needs a look/prescription-1-clean.pdf",
     "id": 2,
     "name": "prescription-1-clean.pdf",
-    "paper": "Prescription",
+    "paper": "Prescription",     "recording": false,
     "question": {
       "answer_kind": "person",
       "field": null,
@@ -42,7 +42,7 @@
     "file": "Needs a look/prescription-1-photo.jpg",
     "id": 3,
     "name": "prescription-1-photo.jpg",
-    "paper": "Prescription",
+    "paper": "Prescription",     "recording": false,
     "question": {
       "answer_kind": "person",
       "field": null,
@@ -81,7 +81,7 @@
     "file": "Needs a look/prescription-1-scan.pdf",
     "id": 4,
     "name": "prescription-1-scan.pdf",
-    "paper": "Prescription",
+    "paper": "Prescription",     "recording": false,
     "question": {
       "answer_kind": "person",
       "field": null,

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   addSendRefusal,
+  choosePerson,
   clearTray,
   paperLabel,
   pickFilesToTray,
@@ -94,6 +95,31 @@ describe('files shared from another app', () => {
     expect(inTray(result.current.tray)).toEqual([['one.jpg'], ['two.jpg']])
   })
 
+  test('the person chosen for a shared recording is still chosen after a second share', async () => {
+    const recording = (name: string) => file(name, 'audio/mp4')
+    await keepShared([recording('first.m4a')])
+    const { result } = renderHook(() => useTrayState())
+    await act(takeShared)
+    act(() => choosePerson(result.current.tray[0]!.clientId, 'p2'))
+    await waitFor(async () => expect((await sharedFiles())[0]?.person).toBe('p2'))
+    // The page is replaced: what was only in memory is gone.
+    vi.resetModules()
+    const fresh = await import('./trayStore.ts')
+    await keepShared([recording('second.m4a')])
+    const next = renderHook(() => fresh.useTrayState())
+    await act(fresh.takeShared)
+    expect(next.result.current.tray.map((paper) => paper.person)).toEqual(['p2', undefined])
+  })
+
+  test('a shared video is told what it is before how large it is', async () => {
+    const clip = file('clip.mp4', 'video/mp4')
+    Object.defineProperty(clip, 'size', { value: 30 * 1024 * 1024 })
+    await keepShared([clip])
+    const { result } = renderHook(() => useTrayState())
+    await act(takeShared)
+    expect(result.current.refused).toEqual([{ name: 'clip.mp4', reason: UNSUPPORTED_PICK }])
+  })
+
   test('two shares never become one paper, and a page added after them joins the last', async () => {
     const { result } = renderHook(() => useTrayState())
     act(() => pickFilesToTray([file('taken-in-add.jpg')]))
@@ -132,6 +158,23 @@ describe('files shared from another app', () => {
     expect(result.current.refused).toEqual([
       { name: 'film.jpg', reason: TOO_LARGE },
       { name: 'notes.webp', reason: UNSUPPORTED_PICK },
+    ])
+    await waitFor(async () => expect(await kept()).toEqual([]))
+  })
+
+  test('a shared recording over what a phone can hold is refused and not kept', async () => {
+    const { result } = renderHook(() => useTrayState())
+    const long = file('visit.m4a', 'audio/mp4')
+    Object.defineProperty(long, 'size', { value: 121 * 1024 * 1024 })
+    await keepShared([long])
+    await act(takeShared)
+    expect(result.current.tray).toEqual([])
+    expect(result.current.refused).toEqual([
+      {
+        name: 'visit.m4a',
+        reason:
+          'Recordings from a phone can be up to 120 MB, about two hours. Put a longer one in the Inbox folder.',
+      },
     ])
     await waitFor(async () => expect(await kept()).toEqual([]))
   })

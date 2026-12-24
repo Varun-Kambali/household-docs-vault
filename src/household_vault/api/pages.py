@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from household_vault.api.access import from_the_mac
 from household_vault.api.models import LineOut, PageLinesOut
 from household_vault.app_state import AppState
+from household_vault.doctypes import DocType
 from household_vault.filing.cardness import is_card_photo, shares_card_photo
 from household_vault.intake.sniff import FileKind, sniff
 from household_vault.pages import NoSuchPage, render_png
@@ -114,6 +115,8 @@ def add_page_routes(
         doc = known_document(doc_id)
         if is_card_photo(state.store, doc.sha256):
             return card_private()
+        if doc.doc_type is DocType.visit_recording:  # nothing to draw, and no need to load it
+            raise HTTPException(404, NO_PAGE)
         return drawn(doc.rel_path, page, width)
 
     @app.get(
@@ -135,6 +138,8 @@ def add_page_routes(
         item = known_item(item_id)
         if shares_card_photo(state.store, item):
             return card_private()
+        if item.kind == FileKind.audio.value:
+            raise HTTPException(404, NO_PAGE)
         if item.rel_path is None:
             return drawn_staged(item.id, page, width)
         return drawn(item.rel_path, page, width)

@@ -197,3 +197,18 @@ test.describe('with no service worker', () => {
     )
   })
 })
+
+test('a shared recording over 120 MB is refused with the way in, and nothing is held', async ({
+  page,
+}) => {
+  await ready(page)
+  await share(page, [{ name: 'long-visit.m4a', type: 'audio/mp4', size: 121 * 1024 * 1024 }])
+  await expect(
+    page.getByText(
+      'Recordings from a phone can be up to 120 MB, about two hours. Put a longer one in the Inbox folder.',
+    ),
+  ).toBeVisible()
+  await expect(page.locator('.add-tray')).toHaveCount(0)
+  await expect(page.locator('.paper-row', { hasText: 'long-visit' })).toHaveCount(0)
+  await expect.poll(() => keptCount(page)).toBe(0)
+})

@@ -23,7 +23,7 @@ import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, BinaryIO, Literal
 
 from household_vault.safety import assert_safe_path
 
@@ -242,6 +242,10 @@ class VaultRoot:
         fd = self._open_read(rel)
         with os.fdopen(fd, "rb") as fh:
             return fh.read(n), os.fstat(fh.fileno()).st_size
+
+    def open_file(self, rel: str) -> BinaryIO:
+        """An open file to read part by part, with the same care as `read_bytes`."""
+        return os.fdopen(self._open_read(rel), "rb")
 
     def read_bytes(self, rel: str) -> bytes:
         fd = self._open_read(rel)

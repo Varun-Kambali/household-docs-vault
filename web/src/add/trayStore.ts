@@ -3,13 +3,22 @@
 import { useSyncExternalStore } from 'react'
 
 import {
+  RECORDING_TOO_LARGE,
+  UNSUPPORTED_PICK,
   TOO_LARGE,
   addFilesToTray,
+  fileKindOf,
   removeEntryFromTray,
   type RefusedPick,
   type TrayPaper,
 } from './pick.ts'
-import { dropShared, sharedFiles } from './sharedStore.ts'
+import {
+  dropShared,
+  setSharedPerson,
+  sharedBytes,
+  sharedFiles,
+  type SharedFile,
+} from './sharedStore.ts'
 
 export type TraySnapshot = {
   tray: TrayPaper[]
@@ -73,27 +82,62 @@ export function pickFilesToTray(files: File[], apart = false): void {
   })
 }
 
+const SHARE_UNREADABLE = 'This phone could not read it. Share it again.'
+
 /** Bring in what other apps shared since this page was opened. */
 export async function takeShared(): Promise<void> {
-  const rows = (await sharedFiles()).filter((row) => !taken.has(row.id))
-  if (rows.length === 0) return
+  const found = (await sharedFiles()).filter((row) => !taken.has(row.id))
+  const loaded: [SharedFile, ArrayBuffer | undefined][] = []
+  for (const row of found) {
+    const read =
+      row.tooLarge || row.unreadable ? undefined : sharedBytes(row.id).catch(() => undefined)
+    loaded.push([row, await read])
+  }
+  // Another call may have taken some of these while the bytes were read.
+  const fresh = loaded.filter(([row]) => !taken.has(row.id))
+  if (fresh.length === 0) return
+  const rows = fresh.map(([row]) => row)
   // One bill shared after another is another paper, often another person's: only the files that
   // were shared together are pages of one paper.
   const shares = new Map<string, File[]>()
   const refused: RefusedPick[] = []
-  for (const { id, share, name, type, bytes } of rows) {
+  const chosen = new Map<File, string>()
+  for (const [{ id, share, name, type, tooLarge, person, unreadable }, bytes] of fresh) {
     taken.add(id)
-    if (bytes === null) {
-      refused.push({ name, reason: TOO_LARGE })
+    if (unreadable) {
+      refused.push({ name, reason: SHARE_UNREADABLE })
+      continue
+    }
+    // What it is comes before how large it is, as for a picked file.
+    const kind = fileKindOf({ name, type })
+    if (kind === null) {
+      refused.push({ name, reason: UNSUPPORTED_PICK })
+      continue
+    }
+    if (tooLarge) {
+      refused.push({ name, reason: kind === 'recording' ? RECORDING_TOO_LARGE : TOO_LARGE })
+      continue
+    }
+    if (bytes === undefined) {
+      refused.push({ name, reason: SHARE_UNREADABLE })
       continue
     }
     const file = new File([bytes], name, { type })
     sharedIds.set(file, id)
+    if (person !== undefined) chosen.set(file, person)
     shares.set(share, [...(shares.get(share) ?? []), file])
   }
   for (const files of shares.values()) {
     pickFilesToTray(files, true)
     refused.push(...state.refused.filter((r) => r.paperClientId === undefined))
+  }
+  if (chosen.size > 0) {
+    setTray(
+      state.tray.map((paper) => {
+        const person = paper.entries.map((entry) => chosen.get(entry.file)).find(Boolean)
+        return person === undefined ? paper : { ...paper, person }
+      }),
+    )
   }
   if (refused.length > 0) {
     setRefused([...refused, ...state.refused.filter((r) => r.paperClientId !== undefined)])
@@ -110,6 +154,13 @@ export function removeTrayEntry(entryId: string): void {
       (r) => r.paperClientId !== undefined && !next.changedClientIds.has(r.paperClientId),
     ),
   })
+}
+
+export function choosePerson(clientId: string, person: string): void {
+  // Android's next share replaces the page, and a choice held only here would go with it.
+  const shared = sharedIn(state.tray.filter((p) => p.clientId === clientId))
+  if (shared.length > 0) void setSharedPerson(shared, person).catch(() => undefined)
+  setTray(state.tray.map((p) => (p.clientId === clientId ? { ...p, person } : p)))
 }
 
 export function setTray(tray: TrayPaper[]): void {

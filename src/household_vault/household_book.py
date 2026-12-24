@@ -340,6 +340,8 @@ class HouseholdBook:
 
     def _whose(self, item: Item, household: Household) -> Question | None:
         """The question with the people of now, or None when the paper answers it itself."""
+        if Reason.recording in item.reasons:
+            return question_for([Reason.recording], None, household, {})
         if not item.reading:
             return question_for([Reason.person_unknown], None, household, {})
         reading, ov = Reading.model_validate(item.reading), overrides_of(item)

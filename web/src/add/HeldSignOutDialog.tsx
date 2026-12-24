@@ -8,7 +8,8 @@ import { heldPapers } from './heldStore.ts'
 import { discardHeldPaper, sendHeld } from './sender.ts'
 
 type PromptState = {
-  clientIds: string[]
+  /** Null when what is held could not be read. */
+  clientIds: string[] | null
   busy: boolean
   error: string | null
 }
@@ -27,13 +28,14 @@ export function HeldSignOutDialog() {
   useEffect(() => {
     const unregister = registerSignOutCheck(async () => {
       if (resolver.current !== null) return false
-      const waiting = await heldPapers()
-      if (waiting.length === 0) return true
+      // Not knowing is not the same as nothing waiting: then it asks.
+      const waiting = await heldPapers().catch(() => null)
+      if (waiting?.length === 0) return true
       if (resolver.current !== null) return false
       return new Promise<boolean>((resolve) => {
         resolver.current = resolve
         setPrompt({
-          clientIds: waiting.map((p) => p.clientId),
+          clientIds: waiting?.map((p) => p.clientId) ?? null,
           busy: false,
           error: null,
         })
@@ -54,7 +56,7 @@ export function HeldSignOutDialog() {
   }
 
   async function handleSendFirst(): Promise<void> {
-    const clientIds = prompt!.clientIds
+    const clientIds = prompt!.clientIds!
     setPrompt({ clientIds, busy: true, error: null })
     try {
       const result = await sendHeld()
@@ -85,7 +87,7 @@ export function HeldSignOutDialog() {
   }
 
   async function handleDiscard(): Promise<void> {
-    const clientIds = prompt!.clientIds
+    const clientIds = prompt!.clientIds!
     setPrompt({ clientIds, busy: true, error: null })
     try {
       for (const clientId of clientIds) {
@@ -110,13 +112,16 @@ export function HeldSignOutDialog() {
     }
   }
 
-  const count = prompt?.clientIds.length ?? 0
+  const unknown = prompt !== null && prompt.clientIds === null
+  const count = prompt?.clientIds?.length ?? 0
   const title =
     prompt === null
       ? ''
-      : count === 1
-        ? '1 paper waiting on this phone'
-        : `${count} papers waiting on this phone`
+      : unknown
+        ? 'Papers may be waiting on this phone'
+        : count === 1
+          ? '1 paper waiting on this phone'
+          : `${count} papers waiting on this phone`
 
   return (
     <Dialog
@@ -129,9 +134,11 @@ export function HeldSignOutDialog() {
       {prompt !== null && (
         <>
           <p>
-            {count === 1
-              ? 'Send it before signing out, or discard it from this phone.'
-              : 'Send them before signing out, or discard them from this phone.'}
+            {unknown
+              ? 'This phone could not check. If there are any, they stay here and are sent when you sign in again.'
+              : count === 1
+                ? 'Send it before signing out, or discard it from this phone.'
+                : 'Send them before signing out, or discard them from this phone.'}
           </p>
           {prompt.error !== null && (
             <p className="region-error" role="alert">
@@ -139,22 +146,30 @@ export function HeldSignOutDialog() {
             </p>
           )}
           <div className="actions">
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={prompt.busy}
-              onClick={() => void handleSendFirst()}
-            >
-              Send first
-            </button>
-            <button
-              type="button"
-              className="button button-danger"
-              disabled={prompt.busy}
-              onClick={() => void handleDiscard()}
-            >
-              Discard
-            </button>
+            {unknown ? (
+              <button type="button" className="button button-danger" onClick={() => settle(true)}>
+                Sign out anyway
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={prompt.busy}
+                  onClick={() => void handleSendFirst()}
+                >
+                  Send first
+                </button>
+                <button
+                  type="button"
+                  className="button button-danger"
+                  disabled={prompt.busy}
+                  onClick={() => void handleDiscard()}
+                >
+                  Discard
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="button"

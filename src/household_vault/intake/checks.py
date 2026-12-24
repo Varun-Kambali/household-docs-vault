@@ -9,14 +9,12 @@ from typing import Literal
 from PIL import Image
 
 from household_vault.db import Store
-from household_vault.intake.sniff import FileKind, sniff
+from household_vault.intake.sniff import FileKind, broken_recording, sniff
 from household_vault.reading.render import DamagedFileError, LockedPdfError, page_count
 from household_vault.reasons import Reason
 from household_vault.vaultroot import VaultRoot
 
 Outcome = Literal["ok", "empty", "unsupported", "damaged", "locked", "duplicate"]
-
-_HEAD = 64
 
 
 @dataclass(frozen=True)
@@ -107,10 +105,11 @@ def check_file(
     ) -> CheckResult:
         return CheckResult(outcome, kind, sha, size, pages, dup)
 
-    head, size = vault.head_and_size(rel, _HEAD)
+    with vault.open_file(rel) as file:
+        size = file.seek(0, 2)
+        kind = sniff(file) if size else None
     if size == 0:
         return result("empty", None, hashlib.sha256(b"").hexdigest(), 0)
-    kind = sniff(head)
     # A file that is opened is read once and hashed from those bytes, so the checked bytes
     # and the recorded hash cannot differ if the file changes underneath.
     data: bytes | None = None
@@ -121,7 +120,9 @@ def check_file(
     else:
         sha, size = vault.hash_and_size(rel)
     if kind is None:
-        return result("unsupported", None, sha, size)
+        with vault.open_file(rel) as file:
+            broken = broken_recording(rel, file)
+        return result("damaged" if broken else "unsupported", None, sha, size)
     if not skip_duplicate:
         dup = _duplicate_of(store, sha, rel, seen_in_pass, item_id)
         if dup is not None:

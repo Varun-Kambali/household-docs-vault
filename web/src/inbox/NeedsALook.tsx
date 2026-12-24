@@ -8,6 +8,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../api/client.ts'
 import type { NeedsALookOut } from '../api/types.ts'
 import type { PersonMark } from '../common/personColour.ts'
+import { Recording } from '../common/Recording.tsx'
 import { Question, type Answer, type Seen } from './Question.tsx'
 import { UnlockDialog } from './UnlockDialog.tsx'
 
@@ -23,6 +24,12 @@ const sameQuestion = (a: NeedsALookOut, b: NeedsALookOut): boolean =>
 
 function Page({ item }: { item: NeedsALookOut }) {
   const [failed, setFailed] = useState(false)
+  if (item.recording)
+    return (
+      <div className="inbox-page">
+        <Recording src={`/v1/items/${item.id}/file`} label={item.name} />
+      </div>
+    )
   return (
     <div className="inbox-page">
       {failed ? (

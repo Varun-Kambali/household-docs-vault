@@ -469,3 +469,10 @@ a.button {
     min-height: var(--hit-target);
   }
 }
+
+.recording-player {
+  display: block;
+  width: 100%;
+  /* not min-height: WebKit on a phone keeps one of its own and ignores ours */
+  height: var(--hit-target);
+}

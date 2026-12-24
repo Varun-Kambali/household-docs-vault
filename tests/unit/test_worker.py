@@ -9,6 +9,7 @@ from household_vault.vaultroot import INBOX, CopyMismatch
 from household_vault.worker import HoldCards
 from tests.conftest import drop, fileable
 from tests.fakes import OpenGateCards, TruthModels
+from tests.sound import mp4
 
 
 def test_two_identical_files_file_once(world):  # Review Focus 6
@@ -100,7 +101,7 @@ def test_a_job_cut_off_by_a_stop_runs_again(make_world, now):  # ruling 14
 
 
 def test_recordings_and_inbox_cards_wait_while_the_gate_is_closed(world):  # HoldCards, r16
-    drop(world.vault, "visit.m4a", b"\x00\x00\x00\x20ftypM4A " + b"\x00" * 64)
+    drop(world.vault, "visit.m4a", mp4(b"M4A "))
     card = fileable(DocType.card_front, variant="photo")
     drop(world.vault, "card.jpg", card.data)
     world.drain()

@@ -6,6 +6,8 @@ import { Icon } from '../app/icons.tsx'
 import { navigate } from '../app/location.ts'
 import { PhoneThemeSwitch } from '../app/PhoneThemeSwitch.tsx'
 import { useReachState } from '../app/reach.ts'
+import { useSession } from '../app/useSession.ts'
+import { usePeopleList } from '../common/usePeopleList.ts'
 import { CardUpload } from '../inbox/CardUpload.tsx'
 import { SecretsDialog } from '../inbox/SecretsDialog.tsx'
 import { holdPaper, useHeldPapers } from './heldStore.ts'
@@ -15,6 +17,7 @@ import { sendHeld, useSendingClientId } from './sender.ts'
 import { shareProblem } from './share.ts'
 import {
   addSendRefusal,
+  choosePerson,
   clearTray,
   paperLabel,
   pickFilesToTray,
@@ -24,6 +27,7 @@ import {
   takeShared,
   useTrayState,
 } from './trayStore.ts'
+import type { TrayPaper } from './pick.ts'
 import { usePapers } from './usePapers.ts'
 
 const STORAGE_FULL =
@@ -43,17 +47,39 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
   const [unlockOpen, setUnlockOpen] = useState(false)
   const [sends, setSends] = useState(0)
   const groupName = useId()
+  const recordings = papers.some((paper) => paper.kind === 'recording')
+  const { device } = useSession()
+  const { people, error: noPeople } = usePeopleList()
+  // The choice on the recording's row, else the phone's own person; a person no longer in the
+  // household is no choice. Without the list to choose from, nobody is sent and the Mac asks: a
+  // phone's own person, sent unseen, would file another person's visit as theirs.
+  const whoseVisit = useCallback(
+    (paper: TrayPaper): string => {
+      const id = paper.person ?? device?.person ?? ''
+      return people?.some((p) => p.id === id) ? id : ''
+    },
+    [device, people],
+  )
 
   // What another app shared is waiting on the phone; a share that did not arrive says so in the
   // address, which is then put right so the reason is not repeated.
   useEffect(() => {
     const problem = shareProblem(window.location.search)
     if (problem !== null) navigate('/add', { replace: true })
-    void takeShared()
-      .catch(() => undefined)
-      .then(() => {
-        if (problem !== null) addSendRefusal(problem)
-      })
+    const take = (): Promise<void> => takeShared().catch(() => undefined)
+    void take().then(() => {
+      if (problem !== null) addSendRefusal(problem)
+    })
+    // The worker before this one, in charge until Reload, writes where only a new look finds it.
+    const lookAgain = (): void => {
+      if (document.visibilityState === 'visible') void take()
+    }
+    window.addEventListener('focus', lookAgain)
+    document.addEventListener('visibilitychange', lookAgain)
+    return () => {
+      window.removeEventListener('focus', lookAgain)
+      document.removeEventListener('visibilitychange', lookAgain)
+    }
   }, [])
 
   // The paper just sent is the answer to Send. On a short phone, with the Mac away, the reach line
@@ -102,7 +128,13 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
         const names = files.map((f) => f.name)
         let stored: 'ok' | 'no-space'
         try {
-          stored = await holdPaper({ clientId: paper.clientId, pages: files, names })
+          const person = paper.kind === 'recording' ? whoseVisit(paper) : ''
+          stored = await holdPaper({
+            clientId: paper.clientId,
+            pages: files,
+            names,
+            ...(person === '' ? {} : { person }),
+          })
         } catch {
           setTray(snapshot.slice(i))
           setRefused([
@@ -134,7 +166,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
           .catch(() => undefined)
       }
     }
-  }, [holding, papers, refresh, onChanged])
+  }, [holding, papers, refresh, onChanged, whoseVisit])
 
   return (
     <div className="add-page">
@@ -275,7 +307,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
                   Choose a file
                 </span>
                 <span id={`${groupName}-files-sub`} className="add-way-sub">
-                  PDFs and scans from Files or Drive
+                  PDFs, scans and recordings
                 </span>
               </span>
               <span className="add-way-chev" aria-hidden="true">
@@ -306,7 +338,7 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
           <input
             ref={filesRef}
             type="file"
-            accept="application/pdf,image/*,.heic,.heif"
+            accept="application/pdf,image/*,.heic,.heif,audio/*,.m4a,.3gp,.amr"
             multiple
             aria-hidden="true"
             className="visually-hidden"
@@ -316,6 +348,17 @@ export function AddPage({ onChanged }: { onChanged?: () => void }) {
 
           <PageStrip
             papers={papers}
+            visit={
+              recordings
+                ? {
+                    people,
+                    // A sleeping Mac may never answer, so away counts as no list.
+                    peopleMissing: noPeople !== null || reach !== 'ok',
+                    whose: whoseVisit,
+                    onWhose: choosePerson,
+                  }
+                : null
+            }
             refused={refused}
             sending={holding}
             onRemove={handleRemove}

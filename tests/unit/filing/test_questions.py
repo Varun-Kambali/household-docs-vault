@@ -104,8 +104,8 @@ def test_copy_questions():
         (Reason.locked, "This PDF is locked. Unlock it with its password to read it.", "unlock"),
         (
             Reason.recording,
-            "I cannot read recordings yet. Leave it here for now.",
-            "retry",
+            "Whose visit was this?",
+            "person",
         ),
         (
             Reason.copy_mismatch,
@@ -127,9 +127,9 @@ def test_fixed_questions(reason, text, kind):
 
 def test_unreadable_files_say_why():
     q = question_for([Reason.damaged], None, HOUSEHOLD, {"why": "it is damaged"})
-    assert (
-        q.text
-        == "I cannot read this file (it is damaged). Discard it, or drop a PDF or a photo instead."
+    assert q.text == (
+        "I cannot read this file (it is damaged). "
+        "Discard it, or drop a PDF, a photo or a recording instead."
     )
     assert q.answer_kind == "discard"
     for reason in (Reason.unsupported_type, Reason.empty_file):
@@ -251,7 +251,7 @@ def test_short_need_for_every_reason():
         Reason.unsupported_type: "Cannot read this file",
         Reason.empty_file: "Cannot read this file",
         Reason.damaged: "Cannot read this file",
-        Reason.recording: "Filed later",
+        Reason.recording: "Whose visit?",
         Reason.copy_mismatch: "The copy did not match",
         Reason.read_failed: "Could not read it",
         Reason.card_unreadable: "Needs a clearer photo",

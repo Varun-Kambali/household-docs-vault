@@ -14,6 +14,7 @@ import {
   reminder,
   waitingItem,
 } from '../test/api.ts'
+import { senderIdle } from '../test/sender.ts'
 import { AREAS } from './areas.ts'
 import { heldPapers, holdPaper } from '../add/heldStore.ts'
 import { resetSession } from './useSession.ts'
@@ -1062,7 +1063,9 @@ describe('held papers, reach and sign-in', () => {
     this_device: true,
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // An earlier test's send may still be on its way.
+    await senderIdle()
     phoneWidth()
     HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
       this.setAttribute('open', '')
@@ -1071,7 +1074,10 @@ describe('held papers, reach and sign-in', () => {
       this.removeAttribute('open')
     }
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(async () => {
+    await senderIdle()
+    vi.unstubAllGlobals()
+  })
 
   test('startup with the Mac away shows the shell, not sign-in, and counts held papers', async () => {
     await holdPaper({

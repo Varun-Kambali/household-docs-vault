@@ -403,6 +403,10 @@
   line-height: var(--text-sm-line);
 }
 
+.add-page .paper-status {
+  white-space: normal; /* "Filed in <name> / Medical / Recordings" is wider than a phone */
+}
+
 .add-page .paper-status .status-icon {
   flex: none;
 }
@@ -422,4 +426,52 @@
   .add-page .paper-reason {
     flex: none;
   }
+}
+
+/* A recording is a row, not a page: its name, and whose visit it was. */
+.add-page .add-tray[data-recording] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.add-page .add-recordings {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.add-page .add-recording {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.add-page .add-recording .add-remove {
+  position: static;
+}
+
+.add-page .add-recording-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.add-page .add-recording-name .ic {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.add-page .add-whose {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.add-page .add-consent {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-line);
 }
