@@ -36,6 +36,17 @@ FIELDS = (
     "department",
     "doctor",
 )
+# The most answers a field may have. Without an end, a small model goes on to copy out the visit.
+_MOST = {
+    "reason": 8,
+    "findings": 12,
+    "medicines": 20,
+    "tests": 8,
+    "next_visit": 2,
+    "hospital": 2,
+    "department": 2,
+    "doctor": 2,
+}
 # One question's sentences. About 4,000 tokens, well inside the model's window of 12,288 with its
 # answer: Ollama cuts a longer prompt from the front without saying so.
 WINDOW_CHARS = 12_000
@@ -154,6 +165,7 @@ def _answers[T: (_Texts, _Medicines)](
 ) -> tuple[list[T], bool]:
     """The model's answer for each part, and whether any part got none that fits."""
     schema = {**shape.model_json_schema(), "title": field}
+    schema["properties"]["found"]["maxItems"] = _MOST[field]
     system = _SYSTEM + _QUESTIONS[field]
     out: list[T] = []
     failed = False
@@ -553,23 +565,44 @@ _NO_PLACE_WORDS = (
     "downstairs upstairs ground floor"
 )
 _NO_PLACE = set(_NO_PLACE_WORDS.split())
+_PLACE_WORDS = {"hospital", "hospitals", "clinic", "centre", "center", "institute", "healthcare"}
+_SPECIALITY = re.compile(
+    r"(ology|iatry|iatrics|paedics|pedics|surgery|dentistry|physiotherapy)$|^(ent|dental|ortho)$"
+)
+_LONGEST = {"hospital": 6, "department": 4, "doctor": 5, "tests": 8, "next_visit": 12}  # words
 
 
 def _is_answer(speech: _Speech, field: str, span: _Span) -> bool:
+    """Whether the words can be what the field asks for. A small model that has nothing to say
+    tends to hand back line after line of talk instead."""
     words = [speech.canon(n) for n in range(span.start, span.end)]
+    idx = speech.token(span.start).idx
+
+    def before(n: int) -> str:  # the word n places earlier in the same sentence
+        at = span.start - n
+        return speech.canon(at) if at >= 0 and speech.token(at).idx == idx else ""
+
+    if len(words) > _LONGEST.get(field, len(words)):
+        return False
     if field == "next_visit":
         return _WHEN.search(" ".join(words)) is not None
-    if field in ("hospital", "department"):
-        return not set(words) <= _NO_PLACE
+    if field == "tests":
+        return not set(words) & set(_UNIT.values())
+    if field == "hospital":
+        named = bool(set(words) & _PLACE_WORDS) and not set(words) <= _NO_PLACE
+        capital = speech.copy(span)[:1].isupper()
+        return named or (capital and before(1) in ("at", "from", "to"))
+    if field == "department":
+        after = speech.canon(span.end)
+        return "department" in (after, before(1)) or any(_SPECIALITY.search(w) for w in words)
     if field == "doctor":
         if set(words) <= {"doctor", "dr", "sir", "madam"} or words[0] in ("mr", "mrs", "ms"):
             return False
-        before = speech.canon(span.start - 1)
         return (
             words[0] in ("dr", "doctor")
-            or before == "dr"
-            or (before == "doctor" and not speech.token(span.start).stop)
-            or (speech.canon(span.start - 2), before) == ("i", "am")
+            or before(1) == "dr"
+            or (before(1) == "doctor" and not speech.token(span.start).stop)
+            or (before(2), before(1)) == ("i", "am")
         )
     return True
 

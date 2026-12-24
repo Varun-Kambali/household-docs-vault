@@ -285,6 +285,48 @@ def test_a_word_that_is_no_answer_is_left_empty(field, words):
     assert draft(lines, Model(**{field: [pick(words, 1), pick(words, 2)]})).picks == []
 
 
+@pytest.mark.parametrize(
+    ("field", "words"),
+    [
+        ("hospital", "Every morning before tea I check it"),
+        ("hospital", "Venkatesh"),
+        ("department", "Continue Telma 40 milligrams in the morning"),
+        ("doctor", "That is a good idea"),
+        ("tests", "Atorvastatin 10 milligrams at bedtime"),
+        ("tests", "Please do it after ten to twelve hours of fasting before you eat"),
+    ],
+)
+def test_a_line_of_talk_is_not_a_name(field, words):  # what a small model does with "none"
+    lines = said("Good night, doctor.", f"{words}.")
+    assert draft(lines, Model(**{field: [pick(words, 2)]})).picks == []
+
+
+@pytest.mark.parametrize(
+    ("field", "line", "words"),
+    [
+        ("hospital", "Come to us at Manipal on Friday.", "Manipal"),
+        ("hospital", "This is the Sunrise clinic.", "Sunrise clinic"),
+        ("department", "You are in the cardiology department.", "cardiology"),
+        ("department", "I will send you to Orthopaedics.", "Orthopaedics"),
+        ("doctor", "I am Dr. Rao.", "Rao"),
+    ],
+)
+def test_a_name_that_was_said_is_kept(field, line, words):
+    assert [p.words for p in draft(said(line), Model(**{field: [pick(words, 1)]})).picks] == [words]
+
+
+def test_every_list_the_model_may_give_has_an_end():
+    seen = {}
+
+    def ask(system, user, schema):
+        seen[schema["title"]] = schema["properties"]["found"]["maxItems"]
+        return {"found": []}
+
+    draft(said("Hello."), ask)
+    assert len(seen) == 8 and max(seen.values()) <= 30
+    assert seen["hospital"] == seen["doctor"] == seen["next_visit"] == 2
+
+
 def test_a_sentence_left_out_is_never_shown_and_numbers_keep_their_gaps():
     lines = said("Take Telma.", "Secret mumble.", "Come back.", unsure=(2,))
     model = Model(medicines=[medicine("mumble", 2)])

@@ -121,6 +121,7 @@ Built in M5, so far:
 
 - **Listener.** On the Mac only, a program of its own with its own environment. Whisper large-v3-turbo, through `mlx-whisper`, turns a visit recording into numbered sentences with their start times, with the long silences left out first ([ADR 0042](decisions/0042-a-listener-of-its-own.md)).
 - **Hearing job.** A filed recording gets a visit and a `hear` job in the same queue as the papers, so one of them runs at a time; before it listens, the app has Ollama unload the page reading model, and a card upload ends the listener until the card is read. The sentences go into the database, are not searched, and are deleted with the recording. The visit then waits as `drafting`, or as `no_visit` when fewer than 20 words were heard ([ADR 0043](decisions/0043-what-was-heard-of-a-visit.md)).
+- **Drafting job.** A `draft` job in the same queue asks a small local model about the sentences, one question per field, and code keeps only what the named sentences say. The draft is stored with the visit, which then waits as `to_check`. While Ollama is off or slow the visit stays `drafting` and is tried again ([ADR 0044](decisions/0044-how-a-visit-is-drafted.md)).
 
   | Table (schema 13) | What a row holds |
   |---|---|
@@ -129,7 +130,7 @@ Built in M5, so far:
 
 Planned:
 
-- **Checkup (M5).** The draft only points at sentences. Its medicines are compared with the visit's prescription, and one that the paper does not settle waits for my confirmation ([ADR 0011](decisions/0011-transcription-model.md)).
+- **Checkup (M5).** The draft's medicines are compared with the visit's prescription, and one that the paper does not settle waits for my confirmation ([ADR 0011](decisions/0011-transcription-model.md)).
 - **PDF writer for checkups and medical histories (M5).** The What we have PDF and the emergency sheet exist already.
 - **Tracing.** Local tracing of each pipeline run and search, with IDs masked and secrets never recorded.
 
