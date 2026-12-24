@@ -1,0 +1,310 @@
+"""The medicines of a visit against the prescription, and whether a person must be asked.
+
+A row goes unasked only when the paper of that day bears out what was heard: the same name, the
+same strengths, no doubt and no line left over that could change them. A needless question costs
+one tap; a wrong strength that nobody is asked about does harm. So wherever a rule could go
+either way, the row is asked. Brand and generic names are two names here.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from decimal import Decimal
+from difflib import SequenceMatcher
+from typing import Literal
+
+from household_vault.schemas.medical import Medicine
+from household_vault.visits.draft import Pick, SpokenMedicine
+from household_vault.visits.evidence import UNIT
+from household_vault.visits.hear import Sentence
+from household_vault.visits.words import tokens
+
+NEAR = 0.75  # how alike two names must be to be shown as one, and asked
+LEAD = 0.08  # how far the closest known name must be ahead of the next one to be offered
+
+State = Literal["same", "close", "only_heard", "only_paper", "no_paper"]
+Why = Literal[
+    "no_paper",  # no prescription is filed
+    "not_on_paper",
+    "not_listed",  # printed, and a line seems to name it, but the draft does not list it
+    "no_name",  # a printed row without a name
+    "name",  # the two names are alike and not the same
+    "no_dose",
+    "doses",  # several strengths, or one name heard twice, and the paper does not have just those
+    "strength",
+    "doubt",
+    "change",  # stopped, or only mentioned
+    "unplaced",  # a line that was heard and not placed may be about it
+    "another_day",  # the prescription is not of the day of the visit
+]
+
+_FORM_WORDS = (
+    "tab tablet tablets cap capsule capsules syrup syp injection inj drop drops cream gel "
+    "ointment oint suspension susp spray inhaler solution lotion powder sachet"
+)
+_FORMS = frozenset(_FORM_WORDS.split())
+_SUFFIX_WORDS = "cv m d h am la lc duo plus forte sr xr"
+_SUFFIXES = frozenset(_SUFFIX_WORDS.split())
+_UNITS = {**UNIT, "gm": "g", "\u00b5g": "mcg", "\u03bcg": "mcg"}
+_IN_MG = {"g": Decimal(1000), "mcg": Decimal("0.001")}
+
+
+@dataclass(frozen=True)
+class Compared:
+    state: State
+    heard: SpokenMedicine | None
+    paper: Medicine | None
+    ask: bool
+    sentences: tuple[int, ...]  # the lines to play
+    why: tuple[Why, ...]  # empty when the row is not asked
+
+
+def number_said(words: str) -> Decimal | None:
+    """The one number the words say, or None when they say none or could say two."""
+    said = tokens(words)
+    if len(said) != 1 or not said[0].number or "/" in said[0].canon:
+        return None
+    # "one forty" is 140, or one of the 40
+    if re.match(r"\s*one[\s-]+(?!and\b|point\b|hundred\b|thousand\b)[a-z]", words.lower()):
+        return None
+    return Decimal(said[0].canon)
+
+
+# a number as printed with its unit, or ""
+_Strength = tuple[tuple[Decimal, str], ...]
+
+
+def _strength(text: str) -> _Strength | None:
+    """The numbers of a strength, or None when the text holds anything but numbers and units."""
+    out: list[tuple[Decimal, str]] = []
+    said = tokens(text)
+    for token in said:
+        if token.number:
+            raw = text[token.start : token.end]
+            if "/" in raw:
+                out += [(Decimal(n), "") for n in raw.split("/")]
+                continue
+            value = Decimal(token.canon) if raw[0] in "0123456789." else number_said(raw)
+            if value is None:
+                return None
+            out.append((value, ""))
+        elif token.canon in _UNITS and out and not out[-1][1]:
+            out[-1] = (out[-1][0], _UNITS[token.canon])
+        else:
+            return None
+    return tuple(out) or None
+
+
+def _equal(a: _Strength | None, b: _Strength | None) -> bool:
+    """A unit missing on one side is no difference; the numbers are then taken as written."""
+    if a is None or b is None or len(a) != len(b):
+        return False
+    for (x, unit), (y, other) in zip(a, b, strict=True):
+        if unit and other:
+            x, y = x * _IN_MG.get(unit, 1), y * _IN_MG.get(other, 1)
+            unit, other = ("mg" if u in _IN_MG else u for u in (unit, other))
+            if unit != other:
+                return False
+        if x != y:
+            return False
+    return True
+
+
+def _words(name: str) -> list[str]:
+    every = [t.canon for t in tokens(name)]
+    return [w for w in every if w not in _FORMS] or every
+
+
+def _key(name: str) -> str:
+    return "".join(_words(name))
+
+
+def _bare(name: str) -> list[str]:
+    """The name's words without what is often left unsaid after them: a suffix or a strength."""
+    words = _words(name)
+    while len(words) > 1 and (
+        words[-1] in _SUFFIXES or words[-1] in _UNITS or words[-1][0].isdigit()
+    ):
+        words = words[:-1]
+    return words
+
+
+def _alike(a: str, b: str) -> float:
+    return SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+
+def _likeness(a: str, b: str) -> float:
+    """How alike two names are. A suffix on one side only is always alike enough to be asked."""
+    ratio = _alike(_key(a), _key(b))
+    return max(ratio, NEAR) if "".join(_bare(a)) == "".join(_bare(b)) else ratio
+
+
+def offer(name: str, known: Sequence[str]) -> str | None:
+    """The one known name that `name` is clearly closest to. It is only ever a question."""
+    closest = {_key(k): (_alike(_key(name), _key(k)), k) for k in reversed(known)}
+    ranked = sorted(closest.values(), reverse=True)
+    if not ranked or ranked[0][0] < NEAR:
+        return None
+    if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < LEAD:
+        return None
+    return ranked[0][1]
+
+
+def _naming(name: str, said: list[tuple[str, int]], least: float) -> set[int]:
+    """The sentences where a stretch of words is at least `least` like the name."""
+    key, longest = _key(name), len(_words(name)) + 1
+    found: set[int] = set()
+    used: set[int] = set()
+    for size in range(1, longest + 1):
+        for at in range(len(said) - size + 1):
+            here = range(at, at + size)
+            # a longer stretch around a match adds only its neighbours
+            if used.intersection(here):
+                continue
+            if _alike(key, "".join(said[n][0] for n in here)) >= least:
+                used.update(here)
+                found.update(said[n][1] for n in here)
+    return found
+
+
+def _split(
+    heard: Sequence[SpokenMedicine], paper: Sequence[Medicine]
+) -> list[tuple[SpokenMedicine, Medicine]] | None:
+    """One pair for each strength, when the strengths heard for a name are exactly the strengths
+    of the paper's rows of that name."""
+    if len(heard) != 1 or len(heard[0].doses) != len(paper):
+        return None
+    left = list(paper)
+    pairs = []
+    for dose in heard[0].doses:
+        said = _strength(dose.words)
+        row = next((p for p in left if _equal(said, _strength(p.dose or ""))), None)
+        if row is None:
+            return None
+        left.remove(row)
+        pairs.append((replace(heard[0], doses=(dose,)), row))
+    return pairs
+
+
+def compare(
+    heard: Sequence[SpokenMedicine],
+    paper: Sequence[Medicine] | None,
+    *,
+    sentences: Sequence[Sentence],
+    unplaced: Sequence[Pick],
+    same_day: bool,
+) -> list[Compared]:
+    """The rows as heard, then the paper's own that were not heard, in its order. Every printed
+    medicine and every heard strength is in exactly one row. `sentences` are all of them, the
+    marked ones too."""
+    said = [
+        (t.canon, s.idx) for s in sorted(sentences, key=lambda s: s.idx) for t in tokens(s.text)
+    ]
+    printed = list(paper or ())
+    keys = [_key(m.name) for m in heard]
+    exact = {_key(m.name): _naming(m.name, said, 1.0) for m in heard}
+
+    def open_lines(medicine: SpokenMedicine) -> set[int]:
+        """Unplaced lines that name it, or follow one of its own before another is named."""
+        key = _key(medicine.name)
+        named = _naming(medicine.name, said, NEAR)
+        own = named | set(medicine.sentences)
+        others = {i for k, ids in exact.items() if k != key for i in ids}
+        return {
+            u
+            for u in (i for pick in unplaced for i in pick.sentences)
+            if any(s <= u and not any(s < o < u for o in others) for s in own)
+        }
+
+    def row(
+        medicine: SpokenMedicine,
+        on_paper: Medicine | None,
+        why: list[Why],
+        shown: SpokenMedicine | None = None,
+    ) -> Compared:
+        """`medicine` is all that was heard under this name; `shown`, the part in this row."""
+        shown = shown or medicine
+        lines = open_lines(medicine)
+        if any(d.doubt for d in medicine.doses):
+            why.append("doubt")
+        if medicine.change not in ("new", "continued"):
+            why.append("change")
+        if lines:
+            why.append("unplaced")
+        if on_paper and not same_day:
+            why.append("another_day")
+        state: State = "close" if why else "same"
+        if on_paper is None:
+            state = "no_paper" if paper is None else "only_heard"
+        lines |= set(shown.sentences)
+        return Compared(state, shown, on_paper, bool(why), tuple(sorted(lines)), tuple(why))
+
+    named = [_key(p.name or "") for p in printed]
+    # names whose strengths agree on both sides first: their rows are spoken for
+    split = {}
+    for key in keys:
+        group = [p for p, other in zip(printed, named, strict=True) if other == key]
+        same = [m for m, other in zip(heard, keys, strict=True) if other == key]
+        if group and (pairs := _split(same, group)):
+            split[key] = pairs
+    taken = {n for n, key in enumerate(named) if key in split}
+
+    # then which of the others goes with which row: the same name first, then the closest
+    partner: dict[int, int] = {}  # heard -> printed
+    closest = sorted(
+        (named[n] != keys[h], -_likeness(m.name, p.name), h, n)
+        for h, m in enumerate(heard)
+        for n, p in enumerate(printed)
+        if p.name and keys[h] not in split
+    )
+    for _, unlikeness, h, n in closest:
+        if -unlikeness >= NEAR and h not in partner and n not in taken:
+            partner[h] = n
+            taken.add(n)
+
+    out: list[Compared] = []
+    for h, medicine in enumerate(heard):
+        if keys[h] in split:
+            out += [row(medicine, on_paper, [], one) for one, on_paper in split[keys[h]]]
+            continue
+        at = partner.get(h)
+        on_paper = None if at is None else printed[at]
+        same_name = at is not None and named[at] == keys[h]
+        why: list[Why] = []
+        if on_paper is None:
+            why.append("no_paper" if paper is None else "not_on_paper")
+        elif not same_name:
+            why.append("name")
+        if not medicine.doses:
+            why.append("no_dose")
+        elif len(medicine.doses) > 1 or keys.count(keys[h]) > 1:
+            why.append("doses")
+        # under the same name the strengths were already found not to agree
+        if on_paper and medicine.doses and (same_name or not _split([medicine], [on_paper])):
+            why.append("strength")
+        out.append(row(medicine, on_paper, why))
+
+    for n, on_paper in enumerate(printed):
+        if n in taken:
+            continue
+        state: State = "only_paper"
+        why = []
+        lines: set[int] = set()
+        if not on_paper.name:
+            why.append("no_name")
+        else:
+            short = " ".join(_bare(on_paper.name))
+            lines = _naming(on_paper.name, said, NEAR) | _naming(short, said, NEAR)
+            if named[n] in keys:  # another strength of a name that was heard
+                state = "close"
+                why.append("strength")
+                lines |= {i for m in heard if _key(m.name) == named[n] for i in m.sentences}
+            elif lines:
+                state = "close"
+                why.append("not_listed")
+        if not same_day:
+            why.append("another_day")
+        out.append(Compared(state, None, on_paper, bool(why), tuple(sorted(lines)), tuple(why)))
+    return out

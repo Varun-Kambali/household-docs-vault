@@ -1,0 +1,512 @@
+"""What was heard against what the prescription prints. All people and visits are made up."""
+
+import random
+from collections import Counter
+from decimal import Decimal
+
+import pytest
+
+from household_vault.schemas.medical import Medicine
+from household_vault.visits.draft import Change, Dose, Pick, SpokenMedicine
+from household_vault.visits.hear import Sentence
+from household_vault.visits.medicines import Compared, compare, number_said, offer
+
+
+def said(*lines: str, unheard: tuple[int, ...] = ()) -> list[Sentence]:
+    return [Sentence(i, i * 4.0, i * 4.0 + 3, t, i not in unheard) for i, t in enumerate(lines)]
+
+
+def spoken(
+    name: str,
+    *doses: str,
+    at: int = 0,
+    change: Change = "new",
+    doubt: bool = False,
+    claimed: Change | None = None,
+) -> SpokenMedicine:
+    return SpokenMedicine(
+        name,
+        tuple(Dose(d, at, doubt) for d in doses),
+        None,
+        None,
+        change,
+        claimed or change,
+        (at,),
+    )
+
+
+def printed(name: str | None, dose: str | None = None) -> Medicine:
+    return Medicine(name=name, dose=dose)
+
+
+def lines_for(heard: list[SpokenMedicine]) -> list[Sentence]:
+    """One line for each, naming it and its strengths."""
+    return said(*(" ".join([m.name, *(d.words for d in m.doses)]) + "." for m in heard))
+
+
+def run(
+    heard: list[SpokenMedicine],
+    paper: list[Medicine] | None,
+    *,
+    sentences: list[Sentence] | None = None,
+    unplaced: tuple[int, ...] = (),
+    same_day: bool = True,
+) -> list[Compared]:
+    if sentences is None:
+        heard = [
+            SpokenMedicine(
+                m.name,
+                tuple(Dose(d.words, i, d.doubt) for d in m.doses),
+                m.timing,
+                m.duration,
+                m.change,
+                m.claimed,
+                (i,),
+            )
+            for i, m in enumerate(heard)
+        ]
+        sentences = lines_for(heard)
+    picks = [Pick("medicines", (i,), sentences[i].text) for i in unplaced]
+    return compare(heard, paper, sentences=sentences, unplaced=picks, same_day=same_day)
+
+
+def shown(rows: list[Compared]) -> list[tuple[str, str | None, str | None, bool]]:
+    return [
+        (
+            r.state,
+            r.heard.name if r.heard else None,
+            r.paper.name if r.paper else None,
+            r.ask,
+        )
+        for r in rows
+    ]
+
+
+@pytest.mark.parametrize(
+    ("words", "value"),
+    [
+        ("forty", "40"),
+        ("40", "40"),
+        ("zero point five", "0.5"),
+        ("one and a half", "1.5"),
+        ("six fifty", "650"),
+        ("one hundred forty", "140"),
+        ("a few", None),
+        ("one forty", None),
+        ("forty, eighty", None),
+        ("about forty", None),
+        ("", None),
+        ("120/10", None),
+    ],
+)
+def test_number_said(words: str, value: str | None) -> None:
+    assert number_said(words) == (None if value is None else Decimal(value))
+
+
+def test_two_doses_said_for_one_medicine_are_asked() -> None:  # S17
+    heard = [spoken("Telma", "forty", "eighty")]
+    (row,) = run(heard, [printed("Telma", "80 mg")])
+    assert (row.state, row.ask) == ("close", True)
+    assert row.heard is not None
+    assert [d.words for d in row.heard.doses] == ["forty", "eighty"]
+    assert "doses" in row.why
+
+
+def test_the_same_name_and_dose_is_not_asked() -> None:  # S21
+    (row,) = run([spoken("Telma", "forty")], [printed("Tab. Telma", "40 mg")])
+    assert (row.state, row.ask, row.why, row.sentences) == ("same", False, (), (0,))
+
+
+def test_another_dose_is_shown_and_asked() -> None:  # S22
+    (row,) = run([spoken("Telma", "40")], [printed("Telma", "80 mg")])
+    assert (row.state, row.ask, row.why) == ("close", True, ("strength",))
+    assert row.heard is not None
+    assert row.paper == printed("Telma", "80 mg")
+
+
+@pytest.mark.parametrize(
+    ("heard", "paper"),
+    [
+        ("Moxikind-CV", "Moxikind"),
+        ("Allegra", "Allegra-M"),
+        ("Pan", "Pan-D"),
+        ("Telma", "Telma H"),
+        ("Dolo", "Dolo Plus"),
+        ("Glycomet SR", "Glycomet"),
+        ("Cetrizine", "Cetirizine"),
+    ],
+)
+def test_a_similar_name_is_never_joined_silently(heard: str, paper: str) -> None:  # S23
+    (row,) = run([spoken(heard, "5 mg")], [printed(paper, "5 mg")])
+    assert (row.state, row.ask, row.why) == ("close", True, ("name",))
+    assert row.heard is not None and row.paper is not None
+
+
+@pytest.mark.parametrize(
+    ("heard", "paper"),
+    [
+        ("Ciplar LA", "Ciplar-LA"),
+        ("ciplar-la", "CiplarLA"),
+        ("Telma", "Telma tablets"),
+        ("Calpol", "Syrup Calpol"),
+    ],
+)
+def test_spaces_hyphens_case_and_forms_are_no_difference(heard: str, paper: str) -> None:
+    (row,) = run([spoken(heard, "20")], [printed(paper, "20 mg")])
+    assert row.state == "same"
+
+
+def test_cefixime_and_cefuroxime_are_never_the_same() -> None:
+    for a, b in [("Cefixime", "Cefuroxime"), ("Amlodipine", "Amiloride")]:
+        rows = run([spoken(a, "200 mg")], [printed(b, "200 mg")])
+        assert all(r.state != "same" for r in rows)
+        assert any(r.heard and r.ask for r in rows)
+
+
+def test_a_brand_and_its_generic_name_stand_side_by_side() -> None:  # S24
+    rows = run([spoken("Crocin", "650")], [printed("Paracetamol", "650 mg")])
+    assert shown(rows) == [
+        ("only_heard", "Crocin", None, True),
+        ("only_paper", None, "Paracetamol", False),
+    ]
+    assert rows[1].why == () and rows[1].sentences == ()
+
+
+def test_without_a_prescription_every_medicine_is_asked() -> None:  # S25
+    rows = run([spoken("Telma", "40"), spoken("Amlong", "5")], None)
+    assert [(r.state, r.ask, r.why) for r in rows] == [("no_paper", True, ("no_paper",))] * 2
+
+
+def test_an_empty_prescription_is_not_no_prescription() -> None:
+    (row,) = run([spoken("Telma", "40")], [])
+    assert (row.state, row.why) == ("only_heard", ("not_on_paper",))
+
+
+@pytest.mark.parametrize(
+    ("heard", "paper", "same"),
+    [
+        ("500 mg", "0.5 g", True),
+        ("1 gm", "1000 mg", True),
+        ("50 mcg", "0.05 mg", True),
+        ("50 mcg", "50 \u00b5g", True),
+        ("fifty", "50 mcg", True),
+        ("500", "500", True),
+        ("500 mg", "500", True),
+        ("120/10", "120/10 mg", True),
+        ("0.1 percent", "0.1%", True),
+        ("60000 units", "60000 IU", True),
+        ("4 ml", "4 mg", False),
+        ("50 mcg", "50 mg", False),
+        ("500", "0.5 g", False),
+        ("120", "120/10 mg", False),
+        ("120/10", "10/120 mg", False),
+        ("500 mg", None, False),
+        ("500 mg", "500 mg twice", False),
+        ("one forty", "140 mg", False),
+    ],
+)
+def test_strengths(heard: str, paper: str | None, same: bool) -> None:
+    (row,) = run([spoken("Dolo", heard)], [printed("Dolo", paper)])
+    assert (row.state == "same") is same
+    assert row.why == (() if same else ("strength",))
+
+
+def test_same_needs_every_condition() -> None:
+    paper = [printed("Telma", "40 mg")]
+    good = spoken("Telma", "40")
+    lines = said("Telma 40 daily.")
+    assert run([good], paper, sentences=lines)[0].state == "same"
+    assert run([spoken("Telma", "40", change="continued")], paper)[0].state == "same"
+    cases: list[tuple[SpokenMedicine, str]] = [
+        (spoken("Telma"), "no_dose"),
+        (spoken("Telma", "40", "80"), "doses"),
+        (spoken("Telma", "40", doubt=True), "doubt"),
+        (spoken("Telma", "20"), "strength"),
+        (spoken("Telma", "40", change="stopped"), "change"),
+        (spoken("Telma", "40", change="mentioned", claimed="new"), "change"),
+    ]
+    for medicine, why in cases:
+        (row,) = run([medicine], paper, sentences=lines)
+        assert (row.state, row.ask) == ("close", True), why
+        assert why in row.why
+    (row,) = run([good], paper, sentences=lines, unplaced=(0,))
+    assert (row.state, row.why) == ("close", ("unplaced",))
+    (row,) = run([good], paper, sentences=lines, same_day=False)
+    assert (row.state, row.why) == ("close", ("another_day",))
+
+
+def test_a_doubted_dose_that_matches_the_paper_is_still_asked() -> None:
+    (row,) = run([spoken("Telma", "40", doubt=True)], [printed("Telma", "40 mg")])
+    assert (row.state, row.ask, row.why) == ("close", True, ("doubt",))
+
+
+def test_an_unplaced_line_counts_however_far_after_its_own() -> None:
+    lines = said("Telma 40 daily.", "Walk more.", "Eat less salt.", "Sleep well.", "Make it 80.")
+    (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines, unplaced=(4,))
+    assert (row.why, row.sentences) == (("unplaced",), (0, 4))
+
+
+def test_an_unplaced_line_after_another_medicine_is_not_this_ones() -> None:
+    lines = said("Telma 40 daily.", "Amlong 5 at night.", "Make it 10.")
+    heard = [spoken("Telma", "40"), spoken("Amlong", "5", at=1)]
+    paper = [printed("Telma", "40"), printed("Amlong", "5")]
+    rows = run(heard, paper, sentences=lines, unplaced=(2,))
+    assert [r.state for r in rows] == ["same", "close"]
+
+
+def test_an_unplaced_line_naming_the_next_medicine_still_doubts_the_one_before() -> None:
+    lines = said("Telma 40 daily.", "No, not Amlong, make it 80.")
+    heard = [spoken("Telma", "40"), spoken("Amlong", "5", at=1)]
+    rows = run(heard, [printed("Telma", "40")], sentences=lines, unplaced=(1,))
+    assert rows[0].why == ("unplaced",)
+
+
+def test_an_unplaced_line_that_names_the_medicine_counts_wherever_it_is() -> None:
+    lines = said("Stop the Telmaa now.", "Amlong 5.", "Telma 40 daily.")
+    (row,) = run(
+        [spoken("Telma", "40", at=2)], [printed("Telma", "40")], sentences=lines, unplaced=(0,)
+    )
+    assert (row.why, row.sentences) == (("unplaced",), (0, 2))
+
+
+def test_an_unplaced_line_before_the_medicine_that_does_not_name_it_is_not_its_own() -> None:
+    lines = said("Make it 80.", "Telma 40 daily.")
+    heard = [spoken("Telma", "40", at=1)]
+    (row,) = run(heard, [printed("Telma", "40")], sentences=lines, unplaced=(0,))
+    assert row.state == "same"
+
+
+def test_a_line_after_any_mention_of_the_name_follows_it() -> None:
+    lines = said("Telma 40 daily.", "Amlong 5.", "About the Telma now.", "Make it 80.")
+    heard = [spoken("Telma", "40"), spoken("Amlong", "5", at=1)]
+    rows = run(heard, [printed("Telma", "40")], sentences=lines, unplaced=(3,))
+    assert rows[0].why == ("unplaced",)
+
+
+def test_a_different_name_and_strength_give_both_reasons() -> None:
+    (row,) = run([spoken("Pan", "40")], [printed("Pan-D", "20")])
+    assert row.why == ("name", "strength")
+
+
+def test_a_row_of_a_similar_name_is_kept_beside_two_strengths_that_match() -> None:
+    heard = [spoken("Glycomet", "500")]
+    paper = [printed("Glycomet", "500"), printed("Glycomet SR", "500")]
+    rows = run(heard, paper)
+    assert [(r.state, r.paper.name if r.paper else None) for r in rows] == [
+        ("same", "Glycomet"),
+        ("close", "Glycomet SR"),
+    ]
+
+
+def test_an_older_prescription_settles_nothing() -> None:
+    paper = [printed("Telma", "40 mg"), printed("Shelcal", "500 mg")]
+    rows = run([spoken("Telma", "40")], paper, same_day=False)
+    assert shown(rows) == [
+        ("close", "Telma", "Telma", True),
+        ("only_paper", None, "Shelcal", True),
+    ]
+    assert rows[1].why == ("another_day",)
+
+
+def test_a_paper_medicine_the_draft_left_out_is_asked_not_called_unheard() -> None:
+    lines = said("Telma 40.", "And Ecosprin seventy five after lunch.")
+    rows = run(
+        [spoken("Telma", "40")],
+        [printed("Telma", "40"), printed("Ecosprin", "75")],
+        sentences=lines,
+    )
+    assert shown(rows)[1] == ("close", None, "Ecosprin", True)
+    assert (rows[1].why, rows[1].sentences) == (("not_listed",), (1,))
+
+
+@pytest.mark.parametrize(
+    "line", ["Take Ekosprin daily.", "Take Eco sprin daily.", "Take Ecosprin-AV daily."]
+)
+def test_a_near_spelling_in_a_line_is_heard(line: str) -> None:
+    (row,) = run([], [printed("Ecosprin", "75")], sentences=said("Hello.", line))
+    assert (row.state, row.ask, row.sentences) == ("close", True, (1,))
+
+
+def test_the_lines_to_play_are_the_ones_that_name_it() -> None:
+    (row,) = run([], [printed("Cetzine", "5")], sentences=said("Take a", "Cetzine at night."))
+    assert row.sentences == (1,)
+
+
+def test_a_refused_medicine_is_paired_with_its_paper_row() -> None:
+    lines = said("Start Zita twenty.")
+    (row,) = run([], [printed("Zita", "20")], sentences=lines, unplaced=(0,))
+    assert shown([row]) == [("close", None, "Zita", True)]
+    assert row.sentences == (0,)
+
+
+def test_a_paper_medicine_in_a_doubted_line_is_asked() -> None:
+    lines = said("Some Zita perhaps.", unheard=(0,))
+    (row,) = run([], [printed("Zita", "20")], sentences=lines)
+    assert (row.state, row.ask, row.sentences) == ("close", True, (0,))
+
+
+def test_a_paper_row_without_a_name_is_asked() -> None:
+    (row,) = run([], [printed(None, "20 mg")])
+    assert (row.state, row.ask, row.why) == ("only_paper", True, ("no_name",))
+
+
+def test_two_strengths_on_both_sides_are_two_rows_that_match() -> None:
+    heard = [spoken("Glycomet", "500", "1000")]
+    paper = [printed("Glycomet", "1000 mg"), printed("Glycomet", "500 mg")]
+    rows = run(heard, paper)
+    assert [(r.state, r.paper.dose if r.paper else None) for r in rows] == [
+        ("same", "500 mg"),
+        ("same", "1000 mg"),
+    ]
+    assert [[d.words for d in r.heard.doses] for r in rows if r.heard] == [["500"], ["1000"]]
+
+
+@pytest.mark.parametrize(
+    ("doses", "paper"),
+    [
+        (("500",), ("500 mg", "1000 mg")),
+        (("500", "1000", "250"), ("500 mg", "1000 mg")),
+        (("500", "1000"), ("500 mg",)),
+        (("500",), ("500 mg", "500 mg")),
+        (("500", "1000"), ("500 mg", "850 mg")),
+        (("500", "500 mg"), ("500 mg", "1000 mg")),
+    ],
+)
+def test_a_strength_missing_or_extra_asks_every_row_of_the_name(
+    doses: tuple[str, ...], paper: tuple[str, ...]
+) -> None:
+    rows = run([spoken("Glycomet", *doses)], [printed("Glycomet", d) for d in paper])
+    assert len(rows) == len(paper)
+    assert all(r.ask and r.state == "close" and "strength" in r.why for r in rows)
+    assert [r.heard is not None for r in rows].count(True) == 1
+
+
+def test_one_doubt_among_two_strengths_asks_both() -> None:
+    medicine = SpokenMedicine(
+        "Glycomet", (Dose("500", 0, False), Dose("1000", 0, True)), None, None, "new", "new", (0,)
+    )
+    paper = [printed("Glycomet", "500"), printed("Glycomet", "1000")]
+    rows = run([medicine], paper, sentences=said("Glycomet 500 and 1000."))
+    assert [r.why for r in rows] == [("doubt",), ("doubt",)]
+
+
+def test_one_name_heard_as_two_medicines_is_asked() -> None:
+    heard = [spoken("Ciplar LA", "20"), spoken("CiplarLA", "20")]
+    rows = run(heard, [printed("Ciplar-LA", "20")])
+    assert [(r.state, r.ask) for r in rows] == [("close", True), ("only_heard", True)]
+    assert all("doses" in r.why for r in rows)
+
+
+def test_the_closest_names_are_paired_first_and_each_once() -> None:
+    heard = [spoken("Cetzine", "5"), spoken("Cetzin", "5")]
+    rows = run(heard, [printed("Cetzin", "10"), printed("Cetzine", "10")])
+    assert [(r.heard.name, r.paper.name) for r in rows if r.heard and r.paper] == [
+        ("Cetzine", "Cetzine"),
+        ("Cetzin", "Cetzin"),
+    ]
+
+
+# The ten unseen made-up visits, their medicines written by hand: name, strengths said, change.
+_VISITS: dict[str, tuple[list[tuple[str, tuple[str, ...], Change]], list[tuple[str, str]]]] = {
+    "diabetes": (
+        [
+            ("Glycomet", ("500", "1000"), "continued"),
+            ("Amaryl", (), "stopped"),
+            ("Zita", ("20",), "new"),
+            ("Atorva", ("10",), "continued"),
+        ],
+        [("Glycomet", "500 mg"), ("Glycomet", "1000 mg"), ("Atorva", "20 mg")],
+    ),
+    "ear": (
+        [("Moxikind-CV", ("4 ml",), "new"), ("Calpol", ("6 ml",), "new")],
+        [("Moxikind", "4 ml"), ("Calpol", "6 ml"), ("Cetzine", "5 ml")],
+    ),
+    "migraine": (
+        [("Ciplar-LA", ("20",), "new"), ("Naprosyn", ("500 mg",), "new")],
+        [("Ciplar-LA", "40 mg"), ("Naprosyn", "500 mg")],
+    ),
+    "skin": (
+        [("Tacroz", ("0.1", "0.03"), "new"), ("Allegra", ("120",), "new")],
+        [("Tacroz", "0.1%"), ("Tacroz", "0.03%"), ("Allegra-M", "120/10 mg")],
+    ),
+}
+
+
+def test_the_six_planted_differences_are_all_asked_or_shown() -> None:
+    seen: dict[str, list[tuple[str, str | None, str | None, bool]]] = {}
+    for visit, (meds, paper) in _VISITS.items():
+        rows = run([spoken(n, *d, change=c) for n, d, c in meds], [printed(n, d) for n, d in paper])
+        seen[visit] = shown(rows)
+    assert ("close", "Atorva", "Atorva", True) in seen["diabetes"]
+    assert ("only_heard", "Zita", None, True) in seen["diabetes"]
+    assert ("close", "Moxikind-CV", "Moxikind", True) in seen["ear"]
+    assert ("only_paper", None, "Cetzine", False) in seen["ear"]
+    assert ("close", "Ciplar-LA", "Ciplar-LA", True) in seen["migraine"]
+    assert ("close", "Allegra", "Allegra-M", True) in seen["skin"]
+    unasked = [(v, row[1]) for v, rows in seen.items() for row in rows if row[0] == "same"]
+    assert unasked == [
+        ("diabetes", "Glycomet"),
+        ("diabetes", "Glycomet"),
+        ("ear", "Calpol"),
+        ("migraine", "Naprosyn"),
+        ("skin", "Tacroz"),
+        ("skin", "Tacroz"),
+    ]
+
+
+def test_no_row_is_ever_dropped_or_doubled() -> None:
+    names = ["Telma", "Telma H", "Pan", "Pan-D", "Dolo", "Cetzine", "Zita", "Tab. Telma"]
+    doses = ["40", "80", "500 mg"]
+    rng = random.Random(5)
+    for _ in range(400):
+        heard = [
+            spoken(
+                n,
+                *rng.sample(doses, rng.randint(0, 3)),
+                change=rng.choice(["new", "stopped"]),
+                doubt=rng.random() < 0.3,
+            )
+            for n in rng.sample(names, rng.randint(0, 5))
+        ]
+        paper = [
+            printed(rng.choice([*names, None]), rng.choice([*doses, None]))
+            for _ in range(rng.randint(0, 5))
+        ]
+        given = rng.choice([paper, paper, None])
+        rows = run(heard, given, same_day=rng.random() < 0.8)
+        assert sorted(id(r.paper) for r in rows if r.paper) == sorted(map(id, given or []))
+        # a heard medicine is split only into its own strengths, each shown once
+        got = Counter((r.heard.name, d.words) for r in rows if r.heard for d in r.heard.doses)
+        assert got == Counter((m.name, d.words) for m in heard for d in m.doses)
+        assert {r.heard.name for r in rows if r.heard} == {m.name for m in heard}
+        for r in rows:
+            assert r.ask is bool(r.why)
+            assert r.ask or r.state in ("same", "only_paper")
+            assert r.state != "same" or not r.ask
+        heard_rows = [r.heard is not None for r in rows]
+        assert heard_rows == sorted(heard_rows, reverse=True)
+
+
+@pytest.mark.parametrize(
+    ("name", "known", "out"),
+    [
+        ("Cetrizine", ["Cetirizine", "Telma"], "Cetirizine"),
+        ("Telma", ["Telma H", "Telma"], "Telma"),
+        ("Telma", ["Telma", "telma"], "Telma"),
+        ("Crocin", ["Paracetamol"], None),
+        ("Telma", [], None),
+    ],
+)
+def test_offer(name: str, known: list[str], out: str | None) -> None:
+    assert offer(name, known) == out
+
+
+def test_an_offer_between_two_names_is_no_offer() -> None:
+    assert offer("Cetzin", ["Cetzine", "Cetzina"]) is None
+    assert offer("Cefuxime", ["Cefixime", "Cefuroxime"]) is None
+
+
+@pytest.mark.parametrize("name", ["Dolo 650", "Dolo Plus", "Dolo 650 mg Tablet"])
+def test_a_printed_suffix_or_strength_does_not_hide_a_heard_name(name: str) -> None:
+    (row,) = run([], [printed(name, "650 mg")], sentences=said("Take Dolo if it hurts."))
+    assert (row.state, row.ask, row.why) == ("close", True, ("not_listed",))
