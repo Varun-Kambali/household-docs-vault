@@ -415,6 +415,65 @@ def test_a_file_that_stays_wrong_is_said_once_and_left(world, listener, how):
     assert len(_lines(world)) == 1 and set(_jobs(world)) == {"done"}
 
 
+def test_a_sound_that_could_not_be_made_is_tried_like_a_missing_file(world, listener, monkeypatch):
+    item, _, _ = _waiting_recording(world, listener)
+    good = hearing.convert
+    full = [True]
+
+    def convert(source, target):
+        if full[0]:
+            raise hearing.HearingFailed("not_made")  # a full disk, or past its time
+        good(source, target)
+
+    monkeypatch.setattr(hearing, "convert", convert)
+    world.worker.start_up()
+    world.drain()
+    _wait_out(world, 3)  # more than the one go a listener that ends gets
+    assert _visit(world, item).state == "waiting" and _lines(world) == []
+    full[0] = False
+    _wait_out(world, 1)
+    assert _visit(world, item).state == "drafting"
+
+
+def test_a_sound_that_is_never_made_is_said_once(world, listener, monkeypatch):
+    item, _, _ = _waiting_recording(world, listener)
+
+    def convert(source, target):
+        raise hearing.HearingFailed("not_made")
+
+    monkeypatch.setattr(hearing, "convert", convert)
+    world.worker.start_up()
+    world.drain()
+    _wait_out(world, 10)
+    visit = _visit(world, item)
+    assert (visit.state, visit.trouble) == ("failed", "not_made")
+    ((outcome, detail),) = _lines(world)
+    assert outcome == "not_heard" and detail.endswith("it could not be finished")
+
+
+def test_a_listener_that_ends_gets_its_one_more_go_whatever_went_wrong_before(world, listener):
+    item, _, _ = _waiting_recording(world, listener)
+    listener.answers("crash")
+    real = world.vault.sha256
+    first = []
+
+    def sha256(rel):
+        if not first:
+            first.append(1)
+            raise OSError("Drive did not answer")
+        return real(rel)
+
+    object.__setattr__(world.vault, "sha256", sha256)
+    world.worker.start_up()
+    world.drain()
+    _wait_out(world, 1)  # the listener ends for the first time
+    assert _visit(world, item).state == "waiting"
+    listener.answers("answer")
+    _wait_out(world, 1)
+    visit = _visit(world, item)
+    assert (visit.state, visit.trouble) == ("drafting", None)
+
+
 def test_a_recording_moved_just_now_is_not_called_missing(world, listener):
     item, _, _ = _waiting_recording(world, listener)
     real = world.worker._vault_present

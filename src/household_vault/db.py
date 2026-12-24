@@ -12,7 +12,7 @@ import re
 import sqlite3
 import threading
 from collections.abc import Callable, Collection, Iterator, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -308,6 +308,7 @@ create table visits (
     day_known integer not null default 0,
     state text not null,
     trouble text,
+    listener_ended integer not null default 0,
     draft text not null default '{}',
     answers text not null default '{}',
     noisy integer not null default 0,
@@ -794,6 +795,7 @@ class Store:
         self._clock = clock or _now
         self.lock = threading.RLock()
         self._depth = 0
+        self._words_removed = False  # and still in the write-ahead log
         # Counts every change to the stored vectors that this Store makes, so a vector index
         # holding them in memory knows to load them again.
         self.vectors_epoch = 0
@@ -816,6 +818,22 @@ class Store:
         """All or nothing. A transaction inside another one joins it."""
         with self.lock:
             yield from self._transaction_locked()
+            if self._words_removed and not self._depth:
+                self.empty_log()
+
+    @_locked
+    def empty_log(self) -> None:
+        """Write the write-ahead log back into the database and cut it to nothing: until then it
+        holds the words of what has just been removed. Skipped while another reader is on the
+        database; the nightly copy asks again."""
+        (timeout,) = self.conn.execute("pragma busy_timeout").fetchone()
+        self.conn.execute("pragma busy_timeout = 0")  # a removal does not wait for this
+        try:
+            with suppress(sqlite3.OperationalError):
+                busy = self.conn.execute("pragma wal_checkpoint(truncate)").fetchone()[0]
+                self._words_removed = bool(busy)
+        finally:
+            self.conn.execute(f"pragma busy_timeout = {int(timeout)}")
 
     def _transaction_locked(self) -> Iterator[None]:
         if self._depth:
@@ -1122,6 +1140,7 @@ class Store:
         from household_vault.visits.store import forget_recording
 
         with self.transaction():
+            self._words_removed = True
             forget_recording(self.conn, doc_id)
             self.conn.execute("delete from documents where id = ?", (doc_id,))
             self.conn.execute(

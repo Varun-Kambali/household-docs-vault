@@ -9,6 +9,7 @@ from household_vault import db
 from household_vault.activity import Step
 from household_vault.db import SCHEMA_VERSION, connect, migrate
 from household_vault.doctypes import DocType
+from household_vault.search.index import KeywordIndex
 from tests.conftest import add_doc, back_to_schema, item_id
 
 NEW = {"visits", "sentences"}
@@ -30,6 +31,7 @@ def _everything(conn: sqlite3.Connection) -> dict[str, list[tuple]]:
 def _a_family(store, activity) -> None:
     add_doc(store, "d1", DocType.tax_invoice, {"seller": "Croma"}, ["Tax invoice"])
     add_doc(store, "r1", DocType.visit_recording, {"patient": "x"}, [])
+    KeywordIndex(store).add("d1")
     store.set_notes("d1", "drawer", "mail")
     store.add_custom_reminder("d1", store.now().date(), "Renew")
     waiting = item_id(store)
@@ -43,7 +45,10 @@ def test_upgrade_from_12_adds_the_tables_and_loses_nothing(store, activity):
     before = _everything(store.conn)
     meta = store.conn.execute("select * from meta where key != 'schema_version'").fetchall()
     assert not NEW & _tables(store.conn)
+    assert before["search_text"]
     assert migrate(store.conn) == SCHEMA_VERSION == 13
+    assert [h.document_id for h in KeywordIndex(store).search("croma")][:1] == ["d1"]
+    store.conn.execute("insert into search_text (search_text, rank) values ('integrity-check', 1)")
     assert _tables(store.conn) >= NEW
     assert _everything(store.conn) == before
     assert store.conn.execute("select * from meta where key != 'schema_version'").fetchall() == meta

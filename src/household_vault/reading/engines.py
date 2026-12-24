@@ -18,7 +18,7 @@ from household_vault.reading.cues import best_cue_match
 from household_vault.reading.heic import heic_to_png
 from household_vault.reading.lines import PageText
 from household_vault.reading.ocr import AppleVisionOcr, OcrEngine
-from household_vault.reading.ollama import ModelError, ModelUnavailable, OllamaClient
+from household_vault.reading.ollama import UNLOAD_SECONDS, ModelUnavailable, OllamaClient
 from household_vault.reading.prompt import (
     CLASSIFY_SYSTEM,
     PROMPT_V4,
@@ -145,9 +145,9 @@ class OllamaModels:
             return f"ollama:{self.fallback_model} (fallback, {self.vision_model} not pulled)"
         return f"ollama:{self.vision_model}"
 
-    def _has_vision(self) -> bool:
+    def _has_vision(self, timeout_s: float | None = None) -> bool:
         if self._vision is None:
-            tags = self.client.tags()
+            tags = self.client.tags(timeout_s)
             if self.vision_model in tags:
                 self._vision = True
             elif self.fallback_model in tags:
@@ -161,9 +161,11 @@ class OllamaModels:
         return self.vision_model if self._has_vision() else self.fallback_model
 
     def unload(self) -> None:
-        """Give back the memory of the model that reads pages, if it is loaded."""
-        with suppress(ModelUnavailable, ModelError):  # which model: that asks Ollama too
-            self.client.unload(self._model)
+        """Give back the memory of the model that reads pages, if it is loaded. Best effort:
+        nothing that goes wrong here may stop what waits for the memory."""
+        with suppress(Exception):  # which model is the one asks Ollama too
+            vision = self._has_vision(UNLOAD_SECONDS)
+            self.client.unload(self.vision_model if vision else self.fallback_model)
 
     def classify(self, ocr_text: str, sha256: str) -> str:
         model = self._model

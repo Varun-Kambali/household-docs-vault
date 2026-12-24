@@ -420,7 +420,7 @@ def test_a_line_the_model_was_unsure_of_is_kept_and_marked_as_not_heard(
 
 @pytest.mark.parametrize(
     ("free", "takes_too_long", "why"),
-    [(100_000_000, False, "crashed"), (10**11, True, "crashed"), (10**11, False, "cannot_open")],
+    [(100_000_000, False, "not_made"), (10**11, True, "not_made"), (10**11, False, "cannot_open")],
 )
 def test_a_full_disk_or_a_slow_conversion_is_not_a_file_that_cannot_be_opened(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, free: int, takes_too_long: bool, why: str

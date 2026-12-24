@@ -45,7 +45,8 @@ _RECITED = 6  # this many of the given names in their given order is the list re
 Line = tuple[float, float, str, bool]
 # The lines, whether the room was noisy, and the parts that were not heard.
 Answer = tuple[list[Line], bool, tuple[tuple[float, float], ...]]
-Why = Literal["cannot_open", "crashed", "too_long", "not_set_up"]
+# `crashed`: the listener ended. `not_made`: the sound could not be made ready this time.
+Why = Literal["cannot_open", "not_made", "crashed", "too_long", "not_set_up"]
 
 
 class HearingFailed(Exception):
@@ -140,11 +141,11 @@ def convert(source: Path, target: Path) -> None:
     except FileNotFoundError:
         raise HearingFailed("not_set_up") from None
     except subprocess.TimeoutExpired:
-        raise HearingFailed("crashed") from None  # ran past its time: it may pass
+        raise HearingFailed("not_made") from None  # ran past its time: it may pass
     if code != 0:
         # `afconvert` gives the same code for a file it cannot open and for a full disk.
         full = shutil.disk_usage(target.parent).free < _ROOM
-        raise HearingFailed("crashed" if full else "cannot_open")
+        raise HearingFailed("not_made" if full else "cannot_open")
 
 
 def mix_to_mono(wav: Path) -> None:

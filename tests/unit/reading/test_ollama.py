@@ -92,3 +92,29 @@ def test_the_page_model_is_unloaded_and_never_the_embedding_one():
 def test_an_unload_that_fails_is_let_be(broken):
     ollama = FakeOllama(**broken)
     OllamaModels(OllamaClient(URL, transport=ollama.transport), "qwen3-vl:4b", "qwen3:4b").unload()
+
+
+@pytest.mark.parametrize("path", ["/api/tags", "/api/generate"])
+def test_an_answer_that_is_not_json_is_let_be(path):
+    ollama = FakeOllama()
+
+    def handle(request):
+        if request.url.path == path:
+            return httpx.Response(200, text="<html>not Ollama</html>")
+        return ollama._handle(request)
+
+    client = OllamaClient(URL, transport=httpx.MockTransport(handle))
+    OllamaModels(client, "qwen3-vl:4b", "qwen3:4b").unload()
+
+
+def test_both_questions_of_an_unload_have_the_short_limit():
+    ollama = FakeOllama()
+    limits = []
+
+    def handle(request):
+        limits.append((request.url.path, request.extensions["timeout"]["read"]))
+        return ollama._handle(request)
+
+    client = OllamaClient(URL, transport=httpx.MockTransport(handle))
+    OllamaModels(client, "qwen3-vl:4b", "qwen3:4b").unload()
+    assert limits == [("/api/tags", 5.0), ("/api/generate", 5.0)]

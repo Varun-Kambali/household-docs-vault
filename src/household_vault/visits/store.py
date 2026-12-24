@@ -60,6 +60,7 @@ class Visit:
     # Why hearing failed or has to wait: one of the reasons of `HearingFailed`, never an error's
     # own words.
     trouble: str | None = None
+    listener_ended: bool = False  # once, so it has had its one more go
 
 
 def _visit(r: sqlite3.Row) -> Visit:
@@ -81,6 +82,7 @@ def _visit(r: sqlite3.Row) -> Visit:
         if r["confirmed_at"] is None
         else datetime.fromisoformat(r["confirmed_at"]),
         trouble=r["trouble"],
+        listener_ended=bool(r["listener_ended"]),
     )
 
 
@@ -136,7 +138,7 @@ class Visits:
             done = self.store.conn.execute(
                 "update visits set state = ?, trouble = ?, draft = ?, answers = ?, noisy = ?,"
                 " left_out = ?, day_known = ?, prescription = ?, note = ?, confirmed_by = ?,"
-                " confirmed_at = ? where id = ?",
+                " confirmed_at = ?, listener_ended = ? where id = ?",
                 (
                     visit.state,
                     visit.trouble,
@@ -149,6 +151,7 @@ class Visits:
                     visit.note,
                     visit.confirmed_by,
                     None if visit.confirmed_at is None else visit.confirmed_at.isoformat(),
+                    visit.listener_ended,
                     visit.id,
                 ),
             )

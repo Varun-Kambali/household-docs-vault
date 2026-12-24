@@ -251,6 +251,9 @@ class OpenGateCards:
     def held_reading(self, item_id: int, sha256: str) -> Reading | None:
         return None
 
+    def reading_now(self) -> bool:
+        return False
+
     def handle(
         self,
         item: Item,

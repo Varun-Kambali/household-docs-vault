@@ -31,7 +31,8 @@ _SOON = timedelta(seconds=5)  # after a card, or a move, has had its turn
 _WHY: dict[hearing.Why, str] = {
     "cannot_open": "Arca cannot open it",
     "too_long": "it is longer than two hours",
-    "crashed": "it could not be finished",
+    "not_made": "it could not be finished",
+    "crashed": "the listener stopped before it finished",
 }
 _MISSING = "its file is not where it was filed"
 _CHANGED = "its file is not the one that was filed"
@@ -89,7 +90,7 @@ class Hearing:
             if not self.vault_present():
                 self._save(visit.id, state="waiting")
                 return Later(wait_after(0), tried=False)
-            return self._again(visit.id, "crashed", _WHY["crashed"], attempts)
+            return self._again(visit.id, "not_made", _WHY["not_made"], attempts)
 
     def _hear(self, visit_id: int, doc: DocumentRow, attempts: int) -> Later | None:
         if wrong := self._not_as_filed(doc):
@@ -135,10 +136,12 @@ class Hearing:
         # It may have been moved or half written over while it was converted.
         if why == "cannot_open" and (wrong := self._not_as_filed(doc)):
             return self._again(visit_id, why, wrong, attempts)
+        if why == "not_made":  # a full disk, or a conversion that ran out of time
+            return self._again(visit_id, why, _WHY[why], attempts)
         # One more go: the listener can be ended for memory, or killed from outside. No long
         # wait first, since every go unloads the page model again.
-        if why == "crashed" and visit.trouble != why:
-            self._save(visit_id, state="waiting", trouble=why)
+        if why == "crashed" and not visit.listener_ended:
+            self._save(visit_id, state="waiting", trouble=why, listener_ended=True)
             return Later(wait_after(attempts))
         self._failed(visit_id, why, _WHY[why])
         return None
@@ -163,6 +166,7 @@ class Hearing:
                     visit,
                     state="no_visit" if words < FEWEST_WORDS else "drafting",
                     trouble=None,
+                    listener_ended=False,
                     noisy=heard.noisy,
                     left_out=list(heard.left_out),
                 )
