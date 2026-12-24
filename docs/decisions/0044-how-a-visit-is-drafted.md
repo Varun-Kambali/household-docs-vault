@@ -24,7 +24,19 @@ What was heard of a visit ([ADR 0043](0043-what-was-heard-of-a-visit.md)) is a f
 - The free text (reason and findings) is the weakest part: it can be thin, long or off the point.
 
 ## Measured
-MEASURED
+I drafted the five made-up visits on the Mac, once from the text they were written from and once from the listener's own text, with two models. I wrote those visits and then fixed rules after reading earlier results on them, so these numbers are not held out: they say what the code does on sound it was shaped on, and nothing about a real visit. There are 22 medicines, 8 tests and 4 next visits with a date; each is counted twice, once per text.
+
+| | `qwen3:4b` | `qwen3-vl:4b` |
+|---|---|---|
+| Medicines with the right dose and change, of 44 | 38 | 35 |
+| Medicines kept with a wrong change | 4 | 5 |
+| Wrong doses kept | 0 | 0 |
+| Wrong dates kept | 0 | 0 |
+| Tests found, of 16 | 10 | 8 |
+| Next visit dated, of 8 | 5 | 5 |
+| Seconds for a draft | 68 to 245, mean 113 | 35 to 111, mean 67 |
+
+I use `qwen3:4b`: it found more and was wrong less often, and the app already has it for search. The difference is small on so few visits, and it is the slower of the two.
 
 ## Alternatives considered
 - **One call for the whole note.** Faster, and one bad answer loses everything.
@@ -32,6 +44,6 @@ MEASURED
 - **A medicine list to correct spellings.** It would turn a mishearing into a real, wrong medicine.
 
 ## Consequences
-- A draft takes about a minute for a four minute visit, and holds the queue meanwhile.
+- A draft took between one and four minutes here, and holds the queue meanwhile.
 - Every line of the draft carries its sentence numbers, so the check screen can play the sound behind it.
 - The draft is stored as JSON with a version, so that older drafts stay readable when the screen changes.
