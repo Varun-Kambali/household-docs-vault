@@ -9,36 +9,43 @@ What was heard of a visit ([ADR 0043](0043-what-was-heard-of-a-visit.md)) is a f
 - **The model points, code copies.** An answer is sentence numbers and words. It is kept only when the words are in the sentences it names, compared without case or punctuation, with a number said and a number written counted as the same. What is stored is cut out of the sentence, never out of the model's answer.
 - **Code refuses or doubts, and settles nothing.** It refuses a sentence number that does not exist or was never shown, words that are not there, and an answer that cannot be what the field asks for.
 - **A strength belongs to what the order of words says.** A number followed by "of", or straight by another medicine's name, is that of what follows; otherwise it is that of the last name before it. Where the model and the order disagree, neither medicine gets it and the sentence is listed. A strength is unmarked only when the model gave it for that medicine, a sentence the model named says it and the order agrees. One that code finds itself ("make it eighty") is kept marked as doubtful, with the sentence where it stands, so that it can be played.
-- **The model's claim is kept beside what code makes of it.** A claimed stop stays a stop, because a person is asked about every stop. "New" or "continued" becomes "stopped" when the medicine's own clause says stop, unless the stop ends a course ("for five days and then stop"), and "mentioned" only when every place that names the medicine is a question or not about this patient now. Nothing turns "new" into "continued" or back.
-- **Lines are listed as heard and not placed** when they name a refused medicine, hold a number with mg, mcg or ml that no medicine holds, or hold a new number after "sorry", "no", "I mean", "actually" or "increase, reduce, go up or down to" that no medicine holds.
-- **A medicine the list leaves out** is found by the ninth question, and its lines are listed. It brought back three of the six that would have been nowhere, on twelve visits, and added no wrong name.
-- **A date is worked out only when the words give one.** "After two weeks" does. "Next month", "two or three weeks", "the second week of January", "after the 14th", "seven ten days" and a day more than a year ahead do not. When the next visit hangs on a condition ("only if", "maybe"), the whole sentence is kept and no date is given.
+- **The model's claim is kept beside what code makes of it.** A claimed stop stays a stop, because a person is asked about every stop. "New" or "continued" becomes "stopped" when the medicine's own clause, or what is said near it, says stop, unless the stop ends a course ("for five days and then stop"), and "mentioned" only when every place that names the medicine is a question or not about this patient now. Nothing turns "new" into "continued" or back.
+- **Doubt goes onto the medicine, and the line goes with it.** "Near" is after the medicine's name, to the end of the second sentence after it, or until another medicine is named. A number there that no medicine holds, and that is no count, time, day, weight or volume, marks the medicine's strengths as doubtful; a stop there makes it stopped. The line joins the medicine's sentences, so it can be read and played. A stop past the name's own clause counts only when nothing else is its object ("now stop it" does, "stop smoking" does not). A strength is also doubted when every place it stands is a question or not about this patient now, when it is said as "forty a day", and when another number the model gave for that medicine could not be kept.
+- **Lines are listed as heard and not placed** for what belongs to no medicine in the list: they name a refused medicine, hold a number with mg, mcg or ml that no medicine holds, or hold a new number after "sorry", "no", "I mean", "actually" or "increase, reduce, go up or down to" that stands near none. A medicine whose name the model spells its own way lists the sentences the model named, three at most.
+- **A medicine the list leaves out** is found by the ninth question, which looks at each place a name stands and lists three lines of one name at most. On twelve visits it brought back three of the six that would have been nowhere, and added no wrong name.
+- **A date is worked out only when every word of the phrase is known**: one form that gives a day ("after two weeks", "on Friday", "14 January"), a time of day, and a few words that change nothing. Anything else gives no date and a person is asked. This loses dates that are plain to a reader ("Bring him back after three days", "Come and see me in ten days"), and it is the price of not guessing at "the last Friday of January". A next visit that hangs on a condition keeps the whole sentence.
+- **Short notes only.** Two reasons and five findings at most, of twenty words (140 characters in the schema). A timing or a duration that says neither when, how often nor how long is left empty.
 - **What was said is data.** It goes between marks the model is told to treat as speech. No trace, prompt recording or log holds a sentence.
 - **Long visits are read in parts** of 12,000 characters that overlap, because Ollama drops the front of a prompt that is too long without saying so. Every list and string in the answer's schema has an end: without one the model copied the visit into one answer until it was cut off.
-- **A job of its own** in the worker's queue. While Ollama is off the visit stays `drafting` for as long as it takes; a card upload goes first. A question has three minutes. The first one in a run with no answer is counted as a failed field and the draft goes on; the second ends the run. After eight such runs the visit is `to_check` with those fields named and the reason stored, because the sentences are there to be read. A visit that was removed, or is to be heard again, is not given the old draft.
+- **A job of its own** in the worker's queue. While Ollama is off the visit stays `drafting` for as long as it takes; a card upload goes first. A question has three minutes. One with no answer is counted as a failed field and the draft goes on; a second one, or no answer about the medicines, ends the run, and the parts of a long visit that did answer are kept. Runs that ended so and runs that failed otherwise are counted apart. After eight of either the visit is `to_check` with what there is, the fields not answered named and the reason stored, because the sentences are there to be read. A visit that was removed, or is to be heard again, is not given the old draft.
 
 ## What it cannot do
 - It cannot tell that the listener misheard a word. A medicine heard as another word is kept as that word, or refused. Only the prescription or a person settles a medicine, whatever the draft says.
 - It does not know who is speaking. A relative's strength for a medicine the patient also takes can be offered, and is not marked when the model named that line.
-- A number that is no strength ("two or three a day", "your sugar went to sixty") is kept unmarked when the model gives it as one.
-- A medicine the model leaves out, said with no unit after its strength ("Ecosprin seventy five") or with no strength, appears nowhere in the draft. The sentences are still there to read.
-- A corrected strength said without one of the words above ("Take eighty", "Sixty two point five from tomorrow") can be missed, with only the first one kept.
+- A number that is no strength is kept unmarked when the model gives it as the medicine's: a pulse, a sugar value, an age, "B 12" or "Omega 3" in a name, a dose another person takes, one the hospital gave, or one in "do not increase to". Only the prescription stops these.
+- A medicine the model leaves out, said with no unit after its strength ("Ecosprin seventy five") or with no strength, appears nowhere in the draft when the ninth question misses it too. The sentences are still there to read.
+- A new strength said three sentences or more after the name is listed only when a correcting word stands before it or it has a unit, and it puts no doubt on the old one.
+- A weight, a temperature or a time of night said near a medicine can put a needless doubt on it.
 - A strength said as "five ml of the syrup" is read as the syrup's, so it is listed and not kept.
-- "Hold", "leave" and "take off" are not read as a stop; only the model's own "stopped" is.
+- "Leave" and "take off" are not read as a stop; only the model's own "stopped" is.
 - A brand name and its generic name are two medicines to it.
 - The free text (reason and findings) is the weakest part: it can be thin, long or off the point.
+- While Ollama is away the log gets a warning every two minutes.
 - While a visit is drafted a search waits for the question in progress (up to about 35 seconds here), and a paper waits for the whole draft.
 
 ## Measured
-`qwen3:4b` on seventeen made-up visits, from their true text: twelve written to try the rules and five I wrote earlier. The rules were changed after reading results on all of them, so these numbers are not held out: they say what the code does on text it was shaped on, and nothing about a real visit.
+`qwen3:4b` on seventeen made-up visits, from their true text: twelve written to try the rules and five I wrote earlier. The model's answers were kept and replayed through the code as it is now. The rules were changed after reading results on all of them, so these numbers are not held out: they say what the code does on text it was shaped on, and nothing about a real visit.
 
-| | Twelve | Five | All |
-|---|---|---|---|
-| Medicines right | 39 of 54 | 20 of 22 | 59 of 76 |
-| Wrong strength not marked as doubtful | 5 | 0 | 5 |
-| Wrong dates | 0 | 0 | 0 |
-| Tests found | 11 of 13 | 6 of 8 | 17 of 21 |
-| Next visit dated | 8 of 9 | 3 of 4 | 11 of 13 |
+| | All seventeen |
+|---|---|
+| Medicines right | 59 of 76 |
+| Medicines that could pass without a question, if the paper agreed | 36 of 70 kept, none of them wrong |
+| Wrong strength not marked as doubtful (all asked for another reason) | 2 |
+| Wrong dates | 0 |
+| Tests found | 17 of 21 |
+| Next visit dated | 5 of 13 |
+
+Ten more visits by another author were run after that, and three of the rules above (short notes, the "in" or "after" before a length of time, and what a timing must say) come from reading them, so they are a seen set too.
 
 A draft took 32 to 140 seconds here.
 
