@@ -160,8 +160,8 @@ export async function heldPapers(): Promise<HeldPaper[]> {
   return refreshSnapshot()
 }
 
-/** One paper's pages with their bytes, and its person, for sending it. Null when it is no longer held; throws when
- * it is held and cannot be read. */
+/** One paper's pages with their bytes, and its person, for sending it. Null when it is no longer
+ * held; throws when it is held and cannot be read. */
 export async function heldRow(
   clientId: string,
 ): Promise<{ pages: HeldPage[]; person?: string } | null> {

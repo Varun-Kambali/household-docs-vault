@@ -148,8 +148,8 @@ export function beside<K extends IDBValidKey, D>({
     const written = await inTable<D[]>(list, 'readonly', (store) => store.getAll()).catch(
       () => null,
     )
-    const beside = (written ?? []).map((item) => [keyOf(item), item] as const)
-    const have = new Map([...guessed, ...beside, ...unwritten])
+    const stored = (written ?? []).map((item) => [keyOf(item), item] as const)
+    const have = new Map([...guessed, ...stored, ...unwritten])
     const keep = async (item: D): Promise<void> => {
       if (written === null) guessed.set(keyOf(item), item)
       else await write(item)
