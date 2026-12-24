@@ -222,6 +222,7 @@ _STOP = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
     r"discontinued)\b|\bno longer\b|\bnot any ?more\b|\b(dont|do not) take\b"
 )
+_CONTINUE = re.compile(r"\bcontinue\b")
 _RELATIVE = r"(wife|husband|son|daughter|mother|father|brother|sister|mum|mom|dad)"
 _NOT_NOW = re.compile(
     # in the past
@@ -472,7 +473,10 @@ def _borne_out(
             clause = _clause(speech, clause.end)
             if names_other(clause):
                 break
-    return "mentioned" if asked == len(own) else claimed
+    if asked == len(own):
+        return "mentioned"
+    told = any(_CONTINUE.search(_plain(speech, _clause(speech, hit.start))) for hit in own)
+    return "continued" if told else claimed
 
 
 def _name(words: str) -> tuple[str, list[str]]:
@@ -596,6 +600,7 @@ _PLACE_WORDS = {"hospital", "hospitals", "clinic", "centre", "center", "institut
 _SPECIALITY = re.compile(
     r"(ology|iatry|iatrics|paedics|pedics|surgery|dentistry|physiotherapy)$|^(ent|dental|ortho)$"
 )
+_NOT_IN_A_NAME = {"is", "are", "am", "be", "was", "as", "it", "you", "i", "we", "my", "your"}
 _LONGEST = {  # words
     "reason": 40,
     "findings": 40,
@@ -621,8 +626,8 @@ def _is_answer(speech: _Speech, field: str, span: _Span) -> bool:
         return False
     if field == "next_visit":
         return _WHEN.search(" ".join(words)) is not None
-    if field == "tests":
-        return not set(words) & set(_UNIT.values())
+    if field == "tests":  # a strength or a remark is no test's name
+        return not set(words) & (set(_UNIT.values()) | _NOT_IN_A_NAME)
     if field == "hospital":
         named = bool(set(words) & _PLACE_WORDS) and not set(words) <= _NO_PLACE
         capital = speech.copy(span)[:1].isupper()

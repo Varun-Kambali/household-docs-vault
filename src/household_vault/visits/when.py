@@ -23,9 +23,11 @@ _ORDINALS = (  # noqa: SIM905
     "sixteenth seventeenth eighteenth nineteenth twentieth"
 ).split()
 _FAR = 183  # a day said without its year that is further off than this was most likely past
+# words that make a time a range, a limit, a repeat, the past or a condition
 _UNSURE = re.compile(
-    r"\b(or|to|within|before|by|about|around|for|every|ago|more|not|if|next|some|few|couple|"
-    r"since|until|till)\b"
+    r"\b(or|within|before|by|about|around|every|ago|not|if|some|few|couple|since|until|till)\b"
+    r"|\b\d+ to\b"
+    r"|\bnext (week|month|year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"
 )
 _MONTH = "|".join(_MONTHS)
 _DAY = r"(?:the )?(\d{1,2})(?: ?(?:st|nd|rd|th))?"

@@ -320,6 +320,18 @@ def test_a_line_of_talk_is_not_a_name(field, words):  # what a small model does 
     assert draft(lines, Model(**{field: [pick(words, 2)]})).picks == []
 
 
+@pytest.mark.parametrize("words", ["Same as now", "It can be", "The tingling is worse at night"])
+def test_a_remark_is_not_a_test(words):
+    assert draft(said(words + "."), Model(tests=[pick(words, 1)])).picks == []
+
+
+def test_told_to_continue_is_not_a_new_medicine():
+    result = one(
+        said("Continue Metformin 500 twice a day."), medicine("Metformin", 1, doses=["500"])
+    )
+    assert result.medicines[0].change == "continued"
+
+
 def test_the_time_of_a_test_is_not_the_next_visit():
     lines = said("Repeat the HbA1c after three months.", "Come to see me after one month.")
     model = Model(

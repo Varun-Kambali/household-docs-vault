@@ -17,6 +17,12 @@ DAY = date(2026, 12, 28)  # a Monday
         ("after a week", DAY, date(2027, 1, 4)),
         ("two weeks later", DAY, date(2027, 1, 11)),
         ("after a fortnight", DAY, date(2027, 1, 11)),
+        (
+            "Come to see me after one month with a log, two days a week is enough",
+            DAY,
+            date(2027, 1, 28),
+        ),
+        ("Come back in two weeks for more tests", DAY, date(2027, 1, 11)),
         ("tomorrow", DAY, date(2026, 12, 29)),
         ("the day after tomorrow", DAY, date(2026, 12, 30)),
         ("Come on Friday", DAY, date(2027, 1, 1)),
