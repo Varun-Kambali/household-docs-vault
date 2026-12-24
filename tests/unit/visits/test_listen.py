@@ -557,3 +557,14 @@ def test_how_sure_of_its_words_is_the_mean_of_their_log_probabilities(
 ) -> None:
     segment = {"words": [{"probability": p} for p in words]}
     assert listen.word_score(segment) == pytest.approx(expected)
+
+
+def test_a_part_where_voices_and_noise_are_both_louder_is_not_a_loud_room() -> None:
+    soft, loud = 0.01, 0.1
+    sound = _quiet_room(120, soft * 10 ** (-10 / 20))
+    sound[90 * RATE :] = _quiet_room(30, loud * 10 ** (-10 / 20))
+    for at in range(2, 80, 20):
+        _put(sound, at, _talk(15, soft, seed=at))
+    _put(sound, 90, _talk(30, loud, seed=5))
+    _, noisy = stretches.stretches(sound)
+    assert not noisy

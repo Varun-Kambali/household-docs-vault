@@ -60,7 +60,7 @@ _STANDS_OUT = 1.4
 _TOO_CLOSE = 2.1
 _NOISE_WINDOW = 10  # seconds looked at, at a time, for noise that came up for a while
 _NEAR_TALK = 0.52  # its quietest moments against the talk
-_EVEN = 0.25  # and against its own loudest
+_EVEN = 0.4  # and against its own loudest
 _PAUSE = 10.0  # only a silence this long is left out: a shorter one may hold a faint voice
 _FEWEST = 5  # moments in all; less is a knock
 
