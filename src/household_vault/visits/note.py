@@ -403,9 +403,9 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
     given: dict[str, Answer] = {}
     for line in found:
         if line.key in stored:
-            kept_one = Answer(**stored[line.key])
-            if kept_one.choice in {c.choice for c in line.choices}:
-                given[line.key] = kept_one
+            stored_one = Answer(**stored[line.key])
+            if stored_one.choice in {c.choice for c in line.choices}:
+                given[line.key] = stored_one
     kept = any(
         line.part == "next_visit" and given[line.key].choice in ("keep", "typed")
         for line in found
