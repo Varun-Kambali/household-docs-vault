@@ -18,6 +18,7 @@ mlx and mlx_whisper are imported inside functions, so the rest can be tested wit
 from __future__ import annotations
 
 import json
+import math
 import sys
 import wave
 from collections.abc import Callable, Sequence
@@ -37,10 +38,12 @@ _MODEL_FILES = ["config.json", "weights.safetensors"]
 SEED = 20261224  # Whisper samples when it is unsure; the same recording must give the same words
 
 # Hears one stretch: (start, end, text) for each line, in seconds from the start of the stretch.
-# The average log probability of what the model wrote, under which it was unsure. Lines written over
-# taps and keys fall under it; see ADR 0042 for how it was chosen.
+# The model was unsure of a line when the average log probability of what it decoded with it, or of
+# the line's own words, is under these. Lines written over taps and keys fall under one of them; see
+# ADR 0042 for how they were chosen.
 UNSURE = -0.85
-# Start, end, text and, from the real model, how sure it was.
+UNSURE_WORDS = -0.9
+# Start, end, text and, from the real model, how sure it was: the two figures above.
 Write = Callable[[Any], list[tuple[Any, ...]]]
 
 
@@ -71,6 +74,12 @@ def fetch() -> None:
     print(f"the speech model is on this Mac: {MODEL}@{REVISION[:8]}")
 
 
+def word_score(segment: dict[str, Any]) -> float:
+    """The mean log probability of a line's words."""
+    words = [math.log(max(word["probability"], 1e-4)) for word in segment.get("words", [])]
+    return sum(words) / len(words) if words else 0.0
+
+
 def whisper(names: Sequence[str]) -> Write:
     try:
         import mlx.core as mx
@@ -90,10 +99,15 @@ def whisper(names: Sequence[str]) -> Write:
             path_or_hf_repo=path,
             language="en",
             condition_on_previous_text=False,
+            word_timestamps=True,
             initial_prompt=prompt,
         )
-        # The model gives one figure to all the lines it decodes together.
-        return [(s["start"], s["end"], s["text"], s["avg_logprob"]) for s in out["segments"]]
+        # The model gives one figure to all the lines it decodes together, so each line's words are
+        # scored too.
+        return [
+            (s["start"], s["end"], s["text"], s["avg_logprob"], word_score(s))
+            for s in out["segments"]
+        ]
 
     return write
 
@@ -127,7 +141,7 @@ def hear_lines(
             # written to a hundredth, so the end is allowed that much.
             if start >= b - a - 0.01:
                 line["past"] = True
-            if sure and sure[0] < UNSURE:
+            if sure and (sure[0] < UNSURE or sure[1] < UNSURE_WORDS):
                 line["unsure"] = True
             lines.append(line)
     return lines, noisy, unheard

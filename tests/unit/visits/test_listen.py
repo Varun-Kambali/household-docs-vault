@@ -3,6 +3,7 @@
 The model is a function passed in, so none of this needs a Mac, mlx or the weights.
 """
 
+import math
 import runpy
 import sys
 import tracemalloc
@@ -140,7 +141,7 @@ def test_the_model_hears_each_stretch_on_its_own_with_a_fixed_seed(
 ) -> None:
     calls = _fake_model(monkeypatch)
     write = listen.whisper([])
-    assert write(np.zeros(RATE, dtype="float32")) == [(0.0, 1.0, " hello", -0.2)]
+    assert write(np.zeros(RATE, dtype="float32")) == [(0.0, 1.0, " hello", -0.2, 0.0)]
     write(np.zeros(RATE, dtype="float32"))
     assert [name for name, _ in calls] == ["seed", "transcribe", "seed", "transcribe"]
     assert calls[0] == calls[2] == ("seed", listen.SEED)
@@ -148,6 +149,7 @@ def test_the_model_hears_each_stretch_on_its_own_with_a_fixed_seed(
         "path_or_hf_repo": "/models/whisper",
         "language": "en",
         "condition_on_previous_text": False,
+        "word_timestamps": True,
         "initial_prompt": None,
     }
 
@@ -531,11 +533,27 @@ def test_one_voice_much_closer_than_the_rest_does_not_make_a_quiet_room_loud(
 def test_a_line_the_model_was_unsure_of_is_marked_and_kept() -> None:
     sound = _sound((5, 0.01), (4, 0.2), (45, 0.01))
 
-    def write(piece: np.ndarray) -> list[tuple[float, float, str, float]]:
-        return [(0.5, 1.0, "said", listen.UNSURE + 0.01), (1.0, 2.0, "made up", -2.0)]
+    def write(piece: np.ndarray) -> list[tuple[float, float, str, float, float]]:
+        return [
+            (0.5, 1.0, "said", listen.UNSURE + 0.01, listen.UNSURE_WORDS + 0.01),
+            (1.0, 1.5, "made up", -2.0, -0.1),
+            (1.5, 2.0, "guessed words", -0.1, -2.0),
+        ]
 
     lines, _, _ = listen.hear_lines(sound, write)
     assert [(line["text"], line.get("unsure", False)) for line in lines] == [
         ("said", False),
         ("made up", True),
+        ("guessed words", True),
     ]
+
+
+@pytest.mark.parametrize(
+    ("words", "expected"),
+    [([0.5, 0.5], math.log(0.5)), ([1.0, 0.0], math.log(1e-4) / 2), ([], 0.0)],
+)
+def test_how_sure_of_its_words_is_the_mean_of_their_log_probabilities(
+    words: list[float], expected: float
+) -> None:
+    segment = {"words": [{"probability": p} for p in words]}
+    assert listen.word_score(segment) == pytest.approx(expected)

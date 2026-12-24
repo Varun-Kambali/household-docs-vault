@@ -13,6 +13,7 @@ thresholds in `listener/stretches.py` were chosen with other random seeds
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import resource
 import subprocess
@@ -1039,6 +1040,8 @@ def main() -> None:
                 total["of_those_marked"] = sum(row["marked"] for row in named)
                 body["real_clips"] = total
                 print("real clips", total, flush=True)
+    # Not a plain import: the type check would follow it into the model's own environment.
+    listen = importlib.import_module("listener.listen")
     rule = {
         "stands_out": stretches._STANDS_OUT,
         "too_close": stretches._TOO_CLOSE,
@@ -1048,6 +1051,8 @@ def main() -> None:
         "noise_window_seconds": stretches._NOISE_WINDOW,
         "noise_near_talk": stretches._NEAR_TALK,
         "noise_even": stretches._EVEN,
+        "unsure_under": listen.UNSURE,
+        "unsure_words_under": listen.UNSURE_WORDS,
         "shortest_left_out_seconds": stretches.SHORTEST_LEFT_OUT,
         "speech_db_in_the_truth": SPEECH_DB,
     }
