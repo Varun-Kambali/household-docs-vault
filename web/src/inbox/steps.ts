@@ -22,6 +22,7 @@ const STEPS: Record<string, string> = {
   phone: 'Phone',
   added: 'Added',
   household: 'Household',
+  heard: 'Heard',
 }
 
 export function stepLabel(step: string): string {
@@ -55,7 +56,11 @@ const STEP_STATUS: Record<string, StepStatus> = {
   phone: { label: 'Phone', tone: 'missing', icon: 'circle-check' },
   added: { label: 'Added', tone: 'missing', icon: 'circle-dashed' },
   household: { label: 'Household', tone: 'missing', icon: 'circle-check' },
+  heard: { label: 'Heard', tone: 'missing', icon: 'circle-check' },
 }
+
+// A recording that could not be listened to.
+const NOT_HEARD: StepStatus = { label: 'Not heard', tone: 'missing', icon: 'circle-dashed' }
 
 // A filing that was taken back on a later day: its row is history, not where the paper is now.
 const TAKEN_BACK: StepStatus = {
@@ -70,6 +75,7 @@ const REMOVED: StepStatus = { label: 'Removed', tone: 'missing', icon: 'circle-x
 export function stepStatus(step: string, undoneLater = false, outcome = ''): StepStatus {
   if (step === 'discarded' && outcome === 'removed') return REMOVED
   if (step === 'filed' && undoneLater) return TAKEN_BACK
+  if (step === 'heard' && outcome === 'not_heard') return NOT_HEARD
   return STEP_STATUS[step] ?? { label: stepLabel(step), tone: 'missing', icon: 'circle-dashed' }
 }
 

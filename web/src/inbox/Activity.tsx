@@ -25,6 +25,7 @@ const UNDONE = 'Undone. It is back in the Inbox: see the newest day above.'
 type PaperGroup = {
   key: string
   last: ActivityOut
+  said?: ActivityOut // a hearing's line, newer than `last`
   earlier: ActivityOut[]
 }
 
@@ -245,7 +246,16 @@ function groupPapers(entries: ActivityOut[]): PaperGroup[] {
       groups.push(group)
     }
   }
-  return groups
+  return groups.map(paperLineFirst)
+}
+
+// A hearing is said about a paper and moves nothing, so the row's mark and buttons stay with the
+// paper's own line and only its sentence is the hearing's.
+function paperLineFirst(group: PaperGroup): PaperGroup {
+  if (group.last.step !== 'heard') return group
+  const own = group.earlier.find((e) => e.step !== 'heard')
+  if (own === undefined) return group
+  return { ...group, last: own, said: group.last } // `own` stays among the earlier steps
 }
 
 function PaperRow({
@@ -270,11 +280,12 @@ function PaperRow({
   const kept = useRef(false)
   const stepsId = useId()
   const { last, earlier } = group
+  const told = group.said ?? last
   const { actions, item_id: itemId, document_id: documentId } = last
   const open = actions.includes('open') && itemId !== null
   const doc = documentId ?? null
   const status = stepStatus(last.step, last.undone_later, last.outcome)
-  const by = byWords(last)
+  const by = byWords(told)
   const busy = itemId !== null && pending.has(itemId)
   const asks = actions.some((a) => ANSWERS.includes(a))
   const undone = last.step === 'undone'
@@ -289,8 +300,8 @@ function PaperRow({
   return (
     <li className="activity-paper">
       <div className="activity-paper-meta">
-        <time className="activity-time" dateTime={last.time}>
-          {formatClock(last.time)}
+        <time className="activity-time" dateTime={told.time}>
+          {formatClock(told.time)}
         </time>
         <span className="tag activity-status" data-status={status.tone}>
           <StatusIcon name={status.icon} />
@@ -298,7 +309,7 @@ function PaperRow({
         </span>
       </div>
       <div className="activity-detail" ref={detailRef} tabIndex={-1}>
-        <span className="activity-sentence">{last.detail || status.label}</span>
+        <span className="activity-sentence">{told.detail || status.label}</span>
         {by !== null && <span className="activity-by hint">{by}</span>}
         {last.file !== null && <span className="activity-file hint">{last.file}</span>}
         {earlier.length > 0 && (

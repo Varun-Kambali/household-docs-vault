@@ -50,6 +50,9 @@ class Step(StrEnum):
     error = "error"
     phone = "phone"  # a phone said whose it is
     household = "household"  # who is in the household, and whose papers went to whom
+    # What was heard of a recording. It never takes the place of the line that filed the paper:
+    # not in the day's counts, and not for the paper's buttons.
+    heard = "heard"
 
 
 @dataclass(frozen=True)
@@ -267,7 +270,8 @@ class Activity:
             all_items: set[int] = set()
             for r in self.store.conn.execute(
                 f"select substr(time, 1, 10) as day, id, time, item_id, step"
-                f" from activity where item_id is not null and substr(time, 1, 10) in ({marks})",
+                f" from activity where item_id is not null and substr(time, 1, 10) in ({marks})"
+                f" and step != '{Step.heard.value}'",
                 days,
             ).fetchall():
                 d, item_id = r["day"], r["item_id"]
@@ -291,7 +295,8 @@ class Activity:
                     item_info[r["id"]] = (r["state"], json.loads(r["reasons"]))
                 latest_stamp: dict[int, tuple[datetime, int, str]] = {}
                 for r in self.store.conn.execute(
-                    f"select item_id, id, time, step from activity where item_id in ({imarks})",
+                    f"select item_id, id, time, step from activity where item_id in ({imarks})"
+                    f" and step != '{Step.heard.value}'",
                     item_ids,
                 ).fetchall():
                     stamp = (datetime.fromisoformat(r["time"]), r["id"], r["step"])

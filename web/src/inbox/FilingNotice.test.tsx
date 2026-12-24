@@ -77,6 +77,13 @@ describe('FilingNotice', () => {
     add.mockRestore()
   })
 
+  test('a hearing that follows the filing does not take its place', async () => {
+    const heard = fresh({ id: 11, step: 'heard', outcome: 'heard', actions: [], document_id: null })
+    show(PENDING, [heard, fresh()])
+    expect(await screen.findByText('Filed in Kavita Rao / Health')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+  })
+
   test('says so when the file was discarded', async () => {
     show(PENDING, [
       fresh({ step: 'discarded', detail: 'Discarded', actions: [], document_id: null }),

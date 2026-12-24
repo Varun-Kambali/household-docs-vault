@@ -150,8 +150,7 @@ class Hearing:
         self.activity.backfill_csv()
 
     def _say(self, doc: DocumentRow, outcome: str, detail: str) -> None:
-        # The paper is still filed, so the step stays `filed`: the day's count reads the last one.
-        self.activity.record(doc.item_id, Step.filed, outcome, detail, file=doc.rel_path)
+        self.activity.record(doc.item_id, Step.heard, outcome, detail, file=doc.rel_path)
 
     def _visit_and_recording(self, visit_id: int) -> tuple[Visit | None, DocumentRow | None]:
         visit = self.visits.get(visit_id)

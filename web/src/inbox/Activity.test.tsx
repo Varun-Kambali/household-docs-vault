@@ -16,6 +16,52 @@ afterEach(() => {
 })
 
 describe('Activity', () => {
+  const heardLine = (over = {}) =>
+    activityEntry({
+      id: 11,
+      time: '2026-12-09T09:05:00+05:30',
+      step: 'heard',
+      outcome: 'heard',
+      detail: 'Listened to Visit recording',
+      actions: [],
+      document_id: null,
+      ...over,
+    })
+
+  async function rowsFor(entries: ReturnType<typeof activityEntry>[]) {
+    stubApi((call) => {
+      if (call.path.startsWith('/v1/activity/days'))
+        return { body: activityDays([activityDay({ day: '2026-12-09' })]) }
+      if (call.path === '/v1/activity?day=2026-12-09') return { body: entries }
+      return undefined
+    })
+    render(<Activity version={0} onChanged={vi.fn<() => void>()} onShow={vi.fn<() => void>()} />)
+    const list = await screen.findByRole('list', { name: /Papers on Today/ })
+    return within(list).getAllByRole('listitem')
+  }
+
+  test('a hearing is said on the paper row, which keeps its Filed mark and buttons', async () => {
+    const rows = await rowsFor([heardLine(), activityEntry({ time: '2026-12-09T09:00:00+05:30' })])
+    expect(rows).toHaveLength(1)
+    const row = within(rows[0]!)
+    expect(row.getByText('Filed')).toBeInTheDocument()
+    expect(row.getByText('Listened to Visit recording')).toBeInTheDocument()
+    expect(row.getByRole('link', { name: 'Open' })).toBeInTheDocument()
+    expect(row.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    expect(row.getByRole('button', { name: '1 earlier step' })).toBeInTheDocument()
+  })
+
+  test.each([
+    ['heard', 'Heard'],
+    ['no_visit', 'Heard'],
+    ['not_heard', 'Not heard'],
+  ])('a hearing on a later day (%s) reads %s, with nothing to press', async (outcome, label) => {
+    const rows = await rowsFor([heardLine({ outcome })])
+    const row = within(rows[0]!)
+    expect(row.getByText(label)).toBeInTheDocument()
+    expect(row.queryByRole('button')).not.toBeInTheDocument()
+  })
+
   test('renders the day button text, counts, today open and others closed, and point states', async () => {
     const today = activityDay({ day: '2026-12-09', papers: 12, needs_you: 3, problems: 1 })
     const yesterday = activityDay({ day: '2026-12-08', papers: 1, needs_you: 1, problems: 0 })
