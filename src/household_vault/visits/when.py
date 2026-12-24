@@ -45,9 +45,13 @@ _FILLERS = set(  # words that change nothing about when
     (  # noqa: SIM905
         "come back see me us on again with the report reports please for a review and then so ok "
         "okay you can i we will ll shall bring him her them it this coming return meet visit "
-        "follow up followup let show just my your"
+        "follow up followup let show just my your time exactly sharp"
     ).split()
 )
+_NOT_A_VISIT = re.compile(  # the day of a report or an illness, or the patient's own question
+    r"\b(?:it|report|reports) will\b|\bi will see (?:the |your )?reports?\b|^(?:can|shall) i\b"
+)
+_LONGEST_SPAN = 100  # "after one ten days" is heard as 110, and was never meant
 _PARTS_OF_DAY = {"morning", "afternoon", "evening", "night"}
 _PURPOSE = {"to", "with", "for", "so", "and"}  # what the visit is for starts with one of these
 _NOT_IN_A_PURPOSE = re.compile(  # another time, or a word that makes this one unsure
@@ -119,7 +123,7 @@ def _day(form: str, visit_day: date) -> date | None:
     span = re.search(r"\b(a|\d+) (day|week|fortnight|month)", form)
     if span:
         n = 1 if span[1] == "a" else int(span[1])
-        if n == 0:
+        if not 0 < n <= _LONGEST_SPAN:
             return None
         if span[2] == "month":
             return add_months(visit_day, n)
@@ -130,7 +134,7 @@ def _day(form: str, visit_day: date) -> date | None:
 def day_said(words: str, visit_day: date) -> date | None:
     text = _NEXT_VISIT.sub(" ", _AT_A_TIME.sub(" ", _text(words), count=1))
     forms = list(_FORM.finditer(text))
-    if len(forms) != 1:
+    if len(forms) != 1 or _NOT_A_VISIT.search(text):
         return None
     form = forms[0]
     if not _nothing_unknown(text[: form.start()], text[form.end() :]):
