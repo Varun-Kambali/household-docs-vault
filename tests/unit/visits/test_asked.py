@@ -2,10 +2,13 @@
 borne out as its own, puts the doubt on the medicine and keeps the line with it. No model: each
 answer is one a model can give."""
 
+from datetime import date
+
 import pytest
 
 from household_vault.reading.ollama import ModelError
 from household_vault.visits.draft import Unfinished, draft
+from household_vault.visits.when import day_said
 from household_vault.visits.words import tokens
 from tests.draft_answers import Model, doses, medicine, one, pick, said
 
@@ -575,3 +578,31 @@ def test_a_stop_that_names_one_of_two_and_says_that_one_doubts_the_other():
     telma = result.medicines[0]
     assert (telma.change, telma.doses[0].doubt, telma.sentences) == ("continued", True, (1, 2))
     assert ask[0] is True
+
+
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("Do the blood test before you come and see me in ten days.", "see me in ten days"),
+        ("Come back in two weeks, not later.", "Come back in two weeks"),
+        ("Do not worry, come back after two weeks.", "come back after two weeks"),
+        ("Do not stop the tablets, see me in a month.", "see me in a month"),
+        ("Do not eat anything and come on Friday morning.", "come on Friday morning"),
+    ],
+)
+def test_a_not_or_before_said_of_something_else_leaves_the_next_visit_its_day(line, words):
+    result = draft(said(line), Model(next_visit=[pick(words, 1)]))
+    assert [p.words for p in result.picks] == [words]
+    assert day_said(words, date(2026, 12, 28)) is not None
+
+
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("Not on Friday.", "on Friday"),
+        ("If the fever stays, then come and see me in ten days.", "see me in ten days"),
+    ],
+)
+def test_a_next_visit_still_keeps_its_sentence_for_a_condition(line, words):
+    result = draft(said(line), Model(next_visit=[pick(words, 1)]))
+    assert [p.words for p in result.picks] == [line.rstrip(".")]
