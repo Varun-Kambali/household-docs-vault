@@ -60,9 +60,13 @@ def due(store: Store, now: datetime) -> bool:
 def backup(root: VaultRoot, store: Store, today: date) -> str:
     """Write today's copy and drop all but the 14 newest. Returns the file's path."""
     with store.lock:
-        memory = sqlite3.connect(":memory:")
+        memory = sqlite3.connect(":memory:", isolation_level=None)
         try:
             store.conn.backup(memory)
+            # What was removed before the database overwrote it is still in the index and in
+            # free pages: the copy, which goes to Drive, is written without either.
+            memory.execute("insert into search_text (search_text) values ('optimize')")
+            memory.execute("vacuum")
             data = memory.serialize()
         finally:
             memory.close()

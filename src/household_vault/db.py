@@ -343,6 +343,8 @@ def connect(path: Path, vault_root: Path) -> sqlite3.Connection:
     conn.execute("pragma journal_mode = wal")
     conn.execute("pragma foreign_keys = on")
     conn.execute("pragma busy_timeout = 5000")
+    # A removed paper's words are overwritten, not left in the file's free pages.
+    conn.execute("pragma secure_delete = on")
     return conn
 
 
@@ -415,6 +417,8 @@ def migrate(conn: sqlite3.Connection) -> int:
         version = 13
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
+    # The same for the search index, which otherwise keeps the words of a deleted row.
+    conn.execute("insert into search_text (search_text, rank) values ('secure-delete', 1)")
     return version
 
 
