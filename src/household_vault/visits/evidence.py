@@ -65,7 +65,8 @@ _COUNTED = {
 }
 _BETWEEN = {"a", "an", "small", "big", "full", "more", "whole"}  # "one small cup"
 _ARTICLES = {"a", "an", "the", "your", "my", "this", "that"}
-_NOT_A_STRENGTH = {  # what follows a number that is a count, a day or a time
+_NOT_A_STRENGTH = {  # what follows a number that is a count, a day, a time or another measure
+    *("litre", "litres", "liter", "liters", "kilo", "kilos", "kg"),
     *("st", "nd", "rd", "th", "am", "pm", "oclock"),
     *("january", "february", "march", "april", "may", "june", "july"),
     *("august", "september", "october", "november", "december"),
@@ -266,11 +267,11 @@ def _near(speech: Speech, own: list[_Span], others: list[_Span]) -> set[int]:
 
 def _is_loose(speech: Speech, at: int) -> bool:
     """A number that could be a strength: not a count, a day or a time."""
-    return (
-        _strength(speech, at) is not None
-        and speech.canon(at + 1) not in _NOT_A_STRENGTH
-        and _next_word(speech, at) not in _NOT_A_STRENGTH
-    )
+    span = _strength(speech, at)
+    if span is None or (speech.canon(at) == "1" and not _unit_of(speech, span)):
+        return False  # a bare "one" is "that one", or one tablet
+    after = {speech.canon(at + 1), _next_word(speech, at)}
+    return not after & _NOT_A_STRENGTH
 
 
 def _for_now(speech: Speech, at: int) -> bool:

@@ -124,6 +124,9 @@ def test_a_new_dose_far_from_the_name_is_listed():
         "Come at 9 am.",
         "Your next visit is 14 January.",
         "Walk five days a week.",
+        "Is that one going to make you sleepy?",
+        "Drink three litres of water.",
+        "You are sixteen kilos.",
     ],
 )
 def test_a_count_a_time_or_a_day_near_a_medicine_is_no_doubt(line):
