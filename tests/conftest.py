@@ -62,6 +62,15 @@ def fake_homes(
     heic.set_workdir(None)
 
 
+@pytest.fixture(autouse=True)
+def no_real_listener(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The speech model never runs in a test: a filed recording finds no listener. A test that
+    needs one puts a small stand-in program in its place."""
+    from household_vault.visits import hear
+
+    monkeypatch.setattr(hear, "program", lambda: None)
+
+
 @pytest.fixture
 def no_real_commands(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make any real process start fail the test. Agent and nightly tests use this."""
@@ -321,6 +330,7 @@ _ADDED = {
     10: ("retypes", "type_corrections"),
     11: ("moves",),
     12: (),
+    13: ("sentences", "visits"),
 }
 _ADDED_COLUMNS = {
     12: (

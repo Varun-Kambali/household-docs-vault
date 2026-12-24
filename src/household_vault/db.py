@@ -25,7 +25,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 ItemState = Literal[
     "queued",
@@ -42,10 +42,10 @@ ItemState = Literal[
     "gone",
     "discarded",
 ]
-JobKind = Literal["process", "refile", "embed", "summary", "retype", "relocate"]
+JobKind = Literal["process", "refile", "embed", "summary", "retype", "relocate", "hear"]
 RetypeState = Literal["reading", "ready", "locked", "failed"]
 # Jobs that are not a paper on its way in: they are left out of the Inbox progress.
-QUIET_JOBS = "('embed', 'summary', 'retype', 'relocate')"
+QUIET_JOBS = "('embed', 'summary', 'retype', 'relocate', 'hear')"
 Origin = Literal["inbox", "upload"]
 
 CARD_MARK = "was_card"  # in an item's overrides: it has been read as a card front
@@ -296,6 +296,37 @@ update items set sent_device =
 alter table activity add column by_name text;
 alter table activity add column by_device text;
 """
+# Schema 13: a doctor's visit for each filed recording, and what was heard of it (visits/store.py).
+# A visit's owner and day are those of its recording; its own columns are filled only when the
+# recording goes. The sentences are read by no search.
+_SCHEMA_13 = """
+create table visits (
+    id integer primary key autoincrement,
+    recording text unique references documents (id) on delete set null,
+    owner text references people (id),
+    day text,
+    day_known integer not null default 0,
+    state text not null,
+    trouble text,
+    draft text not null default '{}',
+    answers text not null default '{}',
+    noisy integer not null default 0,
+    left_out text not null default '[]',
+    prescription text references documents (id) on delete set null,
+    note text references documents (id) on delete set null,
+    confirmed_by text,
+    confirmed_at text
+);
+create table sentences (
+    visit_id integer not null references visits (id) on delete cascade,
+    idx integer not null,
+    starts real not null,
+    ends real not null,
+    text text not null,
+    heard integer not null,
+    primary key (visit_id, idx)
+);
+"""
 _OLD_FOLDERS = "old_folders"
 log = logging.getLogger(__name__)
 
@@ -335,6 +366,7 @@ def migrate(conn: sqlite3.Connection) -> int:
                 + _SCHEMA_10
                 + _SCHEMA_11
                 + _SCHEMA_12
+                + _SCHEMA_13
                 + version_row
                 + "commit;"
             )
@@ -378,6 +410,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 11:
         _upgrade_11_to_12(conn)
         version = 12
+    if version == 12:
+        _upgrade_12_to_13(conn)
+        version = 13
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
     return version
@@ -494,6 +529,16 @@ def _upgrade_11_to_12(conn: sqlite3.Connection) -> None:
             if statement.strip():
                 conn.execute(statement)
         conn.execute("update meta set value = '12' where key = 'schema_version'")
+
+
+def _upgrade_12_to_13(conn: sqlite3.Connection) -> None:
+    """Add the visits and sentences tables, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_13.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '13' where key = 'schema_version'")
 
 
 class StateChanged(Exception):
@@ -1067,8 +1112,12 @@ class Store:
     @_locked
     def remove_document(self, doc_id: str) -> None:
         # The foreign key removes the document's vector rows with it; reminder states are keyed
-        # by text ("<doc>:..."), so they go here, in the same transaction.
+        # by text ("<doc>:..."), so they go here, in the same transaction. What was heard of a
+        # recording goes with it too.
+        from household_vault.visits.store import forget_recording
+
         with self.transaction():
+            forget_recording(self.conn, doc_id)
             self.conn.execute("delete from documents where id = ?", (doc_id,))
             self.conn.execute(
                 "delete from reminder_state where substr(key, 1, ?) = ?",
