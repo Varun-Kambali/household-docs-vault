@@ -32,6 +32,7 @@ from household_vault.config import Settings, source_root
 AFCONVERT = "/usr/bin/afconvert"
 LONGEST_SECONDS = 2 * 60 * 60
 _CONVERT_SECONDS = 300
+_ROOM = 1 << 30  # less free than this after a failed conversion: the disk, not the file
 _LOOK_SECONDS = 0.2  # how often a running listener is checked on
 # The listener ends itself this long after the app's limit, for when no app is left to end it.
 _OWN_LIMIT_SPARE = 30
@@ -106,6 +107,7 @@ def hear(
             "names": list(names),
             "between": None if between is None else list(between),
             "limit": math.ceil(limit) + _OWN_LIMIT_SPARE,
+            "app": os.getpid(),  # the listener ends itself when this is no longer its parent
         }
         lines, noisy, left_out = _ask(python, script, request, limit, stop)
     finally:
@@ -138,9 +140,11 @@ def convert(source: Path, target: Path) -> None:
     except FileNotFoundError:
         raise HearingFailed("not_set_up") from None
     except subprocess.TimeoutExpired:
-        code = -1
+        raise HearingFailed("crashed") from None  # ran past its time: it may pass
     if code != 0:
-        raise HearingFailed("cannot_open")
+        # `afconvert` gives the same code for a file it cannot open and for a full disk.
+        full = shutil.disk_usage(target.parent).free < _ROOM
+        raise HearingFailed("crashed" if full else "cannot_open")
 
 
 def mix_to_mono(wav: Path) -> None:
@@ -179,6 +183,8 @@ def _ask(
     stop: Callable[[], bool],
 ) -> Answer:
     """Run the listener once. Its errors go nowhere, since they may quote the recording."""
+    if stop():
+        raise Stopped
     try:
         process = subprocess.Popen(
             [str(python), "-E", str(script)],

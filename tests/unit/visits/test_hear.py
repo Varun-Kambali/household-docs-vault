@@ -7,6 +7,8 @@ a Mac, which checks the conversion itself.
 import json
 import logging
 import os
+import shutil
+import subprocess
 import sys
 import textwrap
 import time
@@ -14,6 +16,7 @@ import traceback
 import wave
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -109,6 +112,7 @@ def test_the_names_are_not_on_the_command_line(
         "names": ["Telma", "Dolo"],
         "between": [2.0, 6.0],
         "limit": 155,  # the app's limit for ten seconds of sound, and half a minute more
+        "app": os.getpid(),
     }
     assert "Telma" not in json.dumps([got["argv"], got["env"]])
     assert got["env"]["HF_HUB_OFFLINE"] == "1"
@@ -412,3 +416,22 @@ def test_a_line_the_model_was_unsure_of_is_kept_and_marked_as_not_heard(
     program(f"sys.stdin.read()\nprint(json.dumps({answer!r}))")
     sentences = hear(sound, settings=settings).sentences
     assert [(s.text, s.heard) for s in sentences] == [("Said.", True), ("Perhaps.", False)]
+
+
+@pytest.mark.parametrize(
+    ("free", "takes_too_long", "why"),
+    [(100_000_000, False, "crashed"), (10**11, True, "crashed"), (10**11, False, "cannot_open")],
+)
+def test_a_full_disk_or_a_slow_conversion_is_not_a_file_that_cannot_be_opened(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, free: int, takes_too_long: bool, why: str
+) -> None:
+    def afconvert(command, **kwargs):
+        if takes_too_long:
+            raise subprocess.TimeoutExpired(command, 300)
+        return subprocess.CompletedProcess(command, 1)
+
+    monkeypatch.setattr(subprocess, "run", afconvert)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(free=free))
+    with pytest.raises(HearingFailed) as failure:
+        hearing.convert(tmp_path / "a.m4a", tmp_path / "a.wav")
+    assert failure.value.why == why

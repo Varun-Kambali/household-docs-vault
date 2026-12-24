@@ -251,11 +251,11 @@ def test_a_listener_ends_itself_at_the_limit_it_was_given() -> None:
 def test_a_listener_whose_app_is_killed_ends_long_before_its_limit(tmp_path: Path) -> None:
     pid_file = tmp_path / "pid"
     app = f"""
-import subprocess, sys, time
+import os, subprocess, sys, time
 child = subprocess.Popen(
     [sys.executable, "-c", {_STUCK!r}, {_listener_folder()!r}], stdin=subprocess.PIPE
 )
-child.stdin.write(b'{{"limit": 600}}')
+child.stdin.write(b'{{"limit": 600, "app": %d}}' % os.getpid())
 child.stdin.close()
 open({str(pid_file)!r}, "w").write(str(child.pid))
 time.sleep(3)
@@ -272,6 +272,21 @@ time.sleep(3)
             os.kill(pid, signal.SIGKILL)
             pytest.fail("the listener outlived the app")
         time.sleep(0.1)
+
+
+def test_a_listener_whose_app_went_while_it_started_ends_at_once() -> None:
+    gone = subprocess.Popen([sys.executable, "-c", ""])
+    gone.wait()  # the app in the request is not this program's parent
+    began = time.monotonic()
+    done = subprocess.run(
+        [sys.executable, "-c", _STUCK, _listener_folder()],
+        input=f'{{"limit": 600, "app": {gone.pid}}}'.encode(),
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode == 1
+    assert time.monotonic() - began < 20
 
 
 def _talk(seconds: float, rms: float, seed: int = 3) -> np.ndarray:
