@@ -1,0 +1,322 @@
+"""Checking a doctor's visit: the lines a person settles, the prescription they are compared with,
+and confirming them (ADR 0045). The rules of the lines are in `household_vault.visits.note`.
+
+Nothing that was said goes into a log line, an activity row, an error text or an address.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, replace
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
+
+from household_vault.access.who import ASKING
+from household_vault.api.models import (
+    ClipOut,
+    GapOut,
+    HeardAgainOut,
+    LineAnswerIn,
+    PrintedMedicineOut,
+    SaidMedicineOut,
+    VisitAnswerOut,
+    VisitChoiceOut,
+    VisitConfirmIn,
+    VisitDayIn,
+    VisitLineOut,
+    VisitOut,
+    VisitPaperOut,
+    VisitPrescriptionIn,
+)
+from household_vault.api.who_may import Owners
+from household_vault.app_state import AppState
+from household_vault.db import DocumentRow
+from household_vault.doctypes import DocType
+from household_vault.filing.decide import Overrides, decide
+from household_vault.periods import local_today
+from household_vault.reading.pipeline import Reading
+from household_vault.schemas.medical import Medicine
+from household_vault.visits import note
+from household_vault.visits.hear import Sentence
+from household_vault.visits.store import Visit, Visits
+
+NOT_A_VISIT = "That recording is not in the vault."
+NO_LINE = "That line is not there any more."
+CONFIRMED = "This visit is already confirmed."
+NOT_TO_CHECK = "This visit is not ready to be checked."
+CHANGED = "Something changed since you looked. Look once more, then confirm."
+NOT_A_PRESCRIPTION = "Choose one of this person's prescriptions."
+DAY_KNOWN = "The recording itself carries its day."
+DAY_AHEAD = "The day of a visit cannot be in the future."
+BUSY = "This recording is being heard. Try again when it is done."
+NO_HEARING = "This recording cannot be heard again."
+_BEING_HEARD = ("waiting", "hearing", "drafting")
+_CHECKED = ("to_check", "confirmed")
+
+
+@dataclass(frozen=True)
+class _View:
+    """A visit as it is now, with what its lines were made from."""
+
+    visit: Visit
+    recording: DocumentRow
+    sentences: Sequence[Sentence]
+    prescriptions: Sequence[DocumentRow]  # the person's, newest first
+    own: Sequence[str]  # the names of the person's medicines
+
+
+def _medicines(doc: DocumentRow) -> list[Medicine]:
+    return [Medicine.model_validate(m) for m in doc.fields.get("medicines") or []]
+
+
+def _in_use(view: _View) -> DocumentRow | None:
+    """The prescription that was picked, else the only one of the day. A confirmed visit keeps
+    what it was confirmed with."""
+    for doc in view.prescriptions:
+        if doc.id == view.visit.prescription:
+            return doc
+    if view.visit.state == "confirmed":
+        return None
+    of_day = [d for d in view.prescriptions if d.doc_date == view.visit.day]
+    # A day that is only when the paper arrived does not say it is the paper of this visit.
+    if len(of_day) == 1 and of_day[0].date_source == "document":
+        return of_day[0]
+    return None
+
+
+def _paper_out(doc: DocumentRow) -> VisitPaperOut:
+    return VisitPaperOut(
+        id=doc.id,
+        description=doc.description,
+        day=doc.doc_date,
+        day_printed=doc.date_source == "document",
+    )
+
+
+def _lines(view: _View) -> list[note.Line]:
+    visit, used = view.visit, _in_use(view)
+    if visit.state not in _CHECKED:
+        return []
+    found = note.lines(
+        note.read_draft(visit.draft),
+        None if used is None else _medicines(used),
+        sentences=view.sentences,
+        same_day=used is not None and used.doc_date == visit.day and used.date_source == "document",
+        day=visit.day,
+        own=view.own,
+    )
+    return note.answered(found, visit.answers)
+
+
+def _line_out(line: note.Line) -> VisitLineOut:
+    row = line.compared
+    heard = None if row is None else row.heard
+    paper = None if row is None else row.paper
+    return VisitLineOut(
+        key=line.key,
+        part=line.part,
+        words=line.words,
+        day=line.day,
+        state=None if row is None else row.state,
+        why=[] if row is None else list(row.why),
+        heard=None
+        if heard is None
+        else SaidMedicineOut(
+            name=heard.name,
+            doses=[d.words for d in heard.doses],
+            timing=heard.timing,
+            duration=heard.duration,
+            change=heard.change,
+        ),
+        paper=None if paper is None else PrintedMedicineOut(**paper.model_dump()),
+        clips=[ClipOut(**asdict(c)) for c in line.clips],
+        choices=[VisitChoiceOut(**asdict(c)) for c in line.choices],
+        needs=line.needs,
+        beside=line.beside,
+        answer=None if line.answer is None else VisitAnswerOut(**asdict(line.answer)),
+    )
+
+
+def add_visit_routes(app: FastAPI, state: AppState) -> None:
+    visits = Visits(state.store)
+    owners = Owners(state)
+
+    def look(doc_id: str) -> _View:
+        """Under the store's lock, so that all of it is of one moment."""
+        with state.store.lock:
+            visit = visits.of_recording(doc_id)
+            doc = state.store.document(doc_id)
+            if visit is None or doc is None:
+                raise HTTPException(404, NOT_A_VISIT)
+            papers = state.store.documents_of_owner(visit.owner)
+            return _View(
+                visit,
+                doc,
+                visits.sentences(visit.id),
+                sorted(
+                    (d for d in papers if d.doc_type is DocType.prescription),
+                    key=lambda d: (d.doc_date, d.created_at, d.id),
+                    reverse=True,
+                ),
+                [m.name for d in papers for m in _medicines(d) if m.name],
+            )
+
+    def out(view: _View, found: Sequence[note.Line]) -> VisitOut:
+        visit, used = view.visit, _in_use(view)
+        checked = visit.state in _CHECKED
+        people = {p.id: p.name for p in state.store.household().people}
+        shown = VisitOut(
+            id=view.recording.id,
+            person=visit.owner,
+            person_name=people.get(visit.owner, visit.owner),
+            day=visit.day,
+            day_known=visit.day_known,
+            state=visit.state,
+            trouble=visit.trouble,
+            noisy=visit.noisy,
+            seen="",
+            locked=None,
+            prescription=_paper_out(used) if checked and used else None,
+            others=[_paper_out(d) for d in view.prescriptions if d != used] if checked else [],
+            lines=[_line_out(x) for x in found],
+            left=sum(x.needs and x.answer is None for x in found),
+            failed=list(visit.draft["failed"]) if checked else [],
+            gaps=[GapOut(**asdict(g)) for g in note.gaps(view.sentences, visit.left_out)]
+            if checked
+            else [],
+            confirmed_by=visit.confirmed_by,
+            confirmed_at=visit.confirmed_at,
+        )
+        # of what is shown, whoever asks
+        content = shown.model_dump(mode="json", exclude={"seen", "locked"})
+        seen = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+        return shown.model_copy(update={"seen": seen, "locked": owners.paper(view.recording.id)})
+
+    def shown_now(doc_id: str) -> VisitOut:
+        view = look(doc_id)
+        return out(view, _lines(view))  # comparing is slow: not under the lock
+
+    def open_to_change(doc_id: str) -> _View:
+        view = look(doc_id)
+        if view.visit.state == "confirmed":
+            raise HTTPException(409, CONFIRMED)
+        return view
+
+    @app.get("/v1/visits/{doc_id}")
+    def visit_get(doc_id: str) -> VisitOut:
+        return shown_now(doc_id)
+
+    @app.put("/v1/visits/{doc_id}/lines/{key}")
+    def answer(doc_id: str, key: str, body: LineAnswerIn) -> VisitOut:
+        with state.store.transaction():
+            view = open_to_change(doc_id)
+            found = _lines(view)
+            line = next((x for x in found if x.key == key), None)
+            if line is None:
+                raise HTTPException(404, NO_LINE)
+            if body.choice is None:
+                answers = {k: v for k, v in view.visit.answers.items() if k != key}
+            else:
+                try:
+                    given = note.answer_for(line, body.choice, body.text, body.dose, view.visit.day)
+                except note.NotAChoice as exc:
+                    raise HTTPException(422, str(exc)) from None
+                answers = note.record(found, view.visit.answers, line, given)
+            visits.save(replace(view.visit, answers=answers))
+        return shown_now(doc_id)
+
+    @app.put("/v1/visits/{doc_id}/prescription")
+    def prescription(doc_id: str, body: VisitPrescriptionIn) -> VisitOut:
+        with state.store.transaction():
+            view = open_to_change(doc_id)
+            if view.visit.state != "to_check":
+                raise HTTPException(409, NOT_TO_CHECK)
+            if body.doc_id is not None and all(d.id != body.doc_id for d in view.prescriptions):
+                raise HTTPException(422, NOT_A_PRESCRIPTION)
+            visits.save(replace(view.visit, prescription=body.doc_id))
+        return shown_now(doc_id)
+
+    @app.put("/v1/visits/{doc_id}/day")
+    def day(doc_id: str, body: VisitDayIn) -> VisitOut:
+        """The day of a visit is the recording's own, so the paper is filed again under it."""
+        with state.filer.lock:  # nothing moves or confirms it in between
+            view = open_to_change(doc_id)
+            doc = view.recording
+            if view.visit.state not in ("to_check", "failed"):
+                raise HTTPException(409, NOT_TO_CHECK)
+            if view.visit.day_known:
+                raise HTTPException(409, DAY_KNOWN)
+            if body.day > local_today(state.clock):
+                raise HTTPException(422, DAY_AHEAD)
+            if body.day != doc.doc_date:
+                reading = Reading(
+                    pages=[],
+                    english_letters=0,
+                    doc_type=DocType.visit_recording,
+                    fields={**doc.fields, "date": body.day.isoformat()},
+                )
+                decision = decide(
+                    reading, state.filer.household, body.day, [], Overrides(owner=doc.owner)
+                )
+                state.filer.relocate(
+                    doc,
+                    replace(decision, date_source="document"),
+                    reading,
+                    answers={"owner": doc.owner},
+                    said=f"Set the day of the visit to {body.day.isoformat()}",
+                )
+        return shown_now(doc_id)
+
+    @app.post("/v1/visits/{doc_id}/hear-again")
+    def hear_again(doc_id: str) -> HeardAgainOut:
+        with state.store.transaction():
+            view = open_to_change(doc_id)
+            if view.visit.state in _BEING_HEARD:
+                raise HTTPException(409, BUSY)
+            if view.visit.state not in ("failed", "to_check"):
+                raise HTTPException(409, NO_HEARING)
+            cleared = len(view.visit.answers)
+            visits.save(
+                replace(
+                    view.visit,
+                    state="waiting",
+                    draft={},
+                    answers={},
+                    trouble=None,
+                    listener_ended=False,
+                )
+            )
+            if not state.store.has_open_job(view.recording.item_id, "hear"):
+                state.store.enqueue(view.recording.item_id, "hear")
+        return HeardAgainOut(**shown_now(doc_id).model_dump(), cleared_answers=cleared)
+
+    @app.post("/v1/visits/{doc_id}/confirm", response_model=VisitOut)
+    def confirm(doc_id: str, body: VisitConfirmIn) -> Any:
+        who = ASKING.get()
+        with state.filer.lock, state.store.transaction():
+            view = open_to_change(doc_id)
+            if view.visit.state != "to_check":
+                raise HTTPException(409, NOT_TO_CHECK)
+            found = _lines(view)
+            shown = out(view, found)
+            if body.seen != shown.seen:
+                raise HTTPException(409, CHANGED)
+            if shown.left:
+                detail = f"{shown.left} left to settle."
+                return JSONResponse({"detail": detail, "left": shown.left}, 409)
+            used = _in_use(view)
+            visits.save(
+                replace(
+                    view.visit,
+                    state="confirmed",
+                    prescription=None if used is None else used.id,
+                    answers={x.key: asdict(x.answer) for x in found if x.answer is not None},
+                    confirmed_by=None if who is None else who.name or who.device,
+                    confirmed_at=state.clock().astimezone(),
+                )
+            )
+        return shown_now(doc_id)

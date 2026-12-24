@@ -23,6 +23,10 @@ from household_vault.intake.papers import PaperState
 from household_vault.search.dates import DateRange
 from household_vault.search.query import Query
 from household_vault.search.vocab import DateRole
+from household_vault.visits.medicines import State, Why
+from household_vault.visits.note import ChoiceId, Part
+from household_vault.visits.store import VisitState
+from household_vault.visits.strengths import Change
 
 
 class Strict(BaseModel):
@@ -514,3 +518,120 @@ class PaperOut(BaseModel):
     document_id: str | None = None
     where: str | None = None
     reason: str | None = None
+
+
+# -- checking a doctor's visit (ADR 0045) ----------------------------------------------------------
+
+
+class ClipOut(BaseModel):
+    number: int  # of the sentence
+    start: float
+    end: float
+    words: str
+    heard: bool  # False: not sure anyone said this
+
+
+class VisitChoiceOut(BaseModel):
+    choice: ChoiceId
+    name: str | None  # of "paper" and "heard": what the answer puts in the note
+    dose: str | None
+
+
+class VisitAnswerOut(BaseModel):
+    choice: ChoiceId
+    text: str | None
+    dose: str | None
+
+
+class SaidMedicineOut(BaseModel):
+    name: str
+    doses: list[str]
+    timing: str | None
+    duration: str | None
+    change: Change
+
+
+class PrintedMedicineOut(BaseModel):
+    name: str | None
+    dose: str | None
+    timing: str | None
+    duration: str | None
+
+
+class VisitLineOut(BaseModel):
+    key: str
+    part: Part
+    words: str | None
+    day: date | None  # the next visit the words give
+    state: State | None  # of a medicine row, and why it is asked
+    why: list[Why]
+    heard: SaidMedicineOut | None
+    paper: PrintedMedicineOut | None
+    clips: list[ClipOut]
+    choices: list[VisitChoiceOut]
+    needs: bool
+    beside: str | None
+    answer: VisitAnswerOut | None
+
+
+class VisitPaperOut(BaseModel):
+    """A prescription of the person, in use or one that could be meant."""
+
+    id: str
+    description: str
+    day: date
+    day_printed: bool  # False: the day it arrived
+
+
+class GapOut(BaseModel):
+    kind: Literal["nobody", "nothing_written"]
+    start: float
+    end: float
+
+
+class VisitOut(BaseModel):
+    id: str  # the recording's document id
+    person: str
+    person_name: str
+    day: date
+    day_known: bool
+    state: VisitState
+    trouble: str | None
+    noisy: bool
+    seen: str  # sent back to confirm exactly this
+    locked: str | None  # why this phone may not change it
+    prescription: VisitPaperOut | None
+    others: list[VisitPaperOut]
+    lines: list[VisitLineOut]
+    left: int  # lines that still need an answer
+    failed: list[str]  # parts the model gave no usable answer for
+    gaps: list[GapOut]
+    confirmed_by: str | None
+    confirmed_at: datetime | None
+
+
+class HeardAgainOut(VisitOut):
+    cleared_answers: int
+
+
+class LineAnswerIn(Strict):
+    choice: Annotated[str, Field(max_length=20)] | None  # null takes the answer back
+    text: Annotated[str, Field(max_length=80)] | None = None
+    dose: Annotated[str, Field(max_length=40)] | None = None
+
+    @field_validator("text", "dose", mode="before")
+    @classmethod
+    def _plain(cls, value: object) -> object:
+        return _plain_text(value)
+
+
+class VisitPrescriptionIn(Strict):
+    doc_id: Annotated[str, Field(max_length=80)] | None
+
+
+class VisitDayIn(Strict):
+    day: date
+
+
+class VisitConfirmIn(Strict):
+    seen: Annotated[str, Field(max_length=80)]
