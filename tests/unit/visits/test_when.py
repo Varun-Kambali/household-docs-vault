@@ -32,6 +32,8 @@ DAY = date(2026, 12, 28)  # a Monday
         ("on the 14th", DAY, date(2027, 1, 14)),
         ("on the 31st", DAY, date(2026, 12, 31)),
         ("after a month", date(2027, 2, 28), date(2027, 3, 28)),
+        ("after two weeks", date(2027, 2, 28), date(2027, 3, 14)),
+        ("on the 14th", date(2027, 2, 28), date(2027, 3, 14)),
         ("in ten days", date(2027, 2, 28), date(2027, 3, 10)),
         ("after one month", date(2027, 1, 31), date(2027, 2, 28)),
     ],
@@ -83,3 +85,8 @@ def test_a_day_the_month_does_not_have_is_no_day():
 
 def test_never_raises_on_a_huge_number():
     assert day_said("after 99999999999 weeks", DAY) is None
+
+
+@pytest.mark.parametrize("words", ["Monday week", "next month", "on the 14th of February"])
+def test_no_day_on_the_28th_of_february_when_the_words_give_none(words):
+    assert day_said(words, date(2027, 2, 28)) is None

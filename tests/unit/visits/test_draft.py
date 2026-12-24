@@ -597,3 +597,16 @@ def test_the_draft_is_kept_as_plain_data():
         "unplaced": [],
         "failed": [],
     }
+
+
+def test_one_part_of_a_long_visit_with_no_answer_is_counted():
+    lines = said(
+        *[f"And then we talked about the weather for a while, number {i}." for i in range(600)]
+    )
+
+    def ask(system, user, schema):
+        if schema["title"] == "tests" and "\n600:" in user:
+            raise ValueError("not JSON")
+        return {"found": []}
+
+    assert draft(lines, ask).failed == ("tests",)

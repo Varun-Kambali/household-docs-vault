@@ -8,6 +8,7 @@ from dataclasses import replace
 import pytest
 
 from household_vault.config import load_settings
+from household_vault.db import Store
 from household_vault.reading import engines as reading_engines
 from household_vault.reading.ollama import ModelError, ModelUnavailable
 from household_vault.visits.store import Visits
@@ -285,3 +286,16 @@ def test_the_listener_gets_the_room_of_both_models(monkeypatch):
     settings = load_settings(env={"VAULT_DRAFT_MODEL": "draft:4b"})
     reading_engines.make_engines(settings.model_copy(update={"reader": "mac"})).make_room()
     assert unloaded == ["qwen3-vl:4b", "draft:4b"]
+
+
+def test_a_visit_is_never_saved_as_drafting_without_its_job(world, listener, model, monkeypatch):
+    enqueue = Store.enqueue
+
+    def broken(self, item_id, kind, *args, **kwargs):
+        if kind == "draft":
+            raise RuntimeError("disk full")
+        return enqueue(self, item_id, kind, *args, **kwargs)
+
+    monkeypatch.setattr(Store, "enqueue", broken)
+    item = _file(world)
+    assert (_visit(world, item).state, _drafts(world)) == ("waiting", [])
