@@ -36,6 +36,7 @@ _ENV_NAMES = {
     "fallback_model": "VAULT_FALLBACK_MODEL",
     "embed_model": "VAULT_EMBED_MODEL",
     "query_model": "VAULT_QUERY_MODEL",
+    "draft_model": "VAULT_DRAFT_MODEL",
     "host": "VAULT_HOST",
     "port": "VAULT_PORT",
     "drive_prefix": "VAULT_DRIVE_PREFIX",
@@ -101,6 +102,7 @@ class Settings(BaseSettings):
     fallback_model: str = "qwen3:4b"
     embed_model: str = "qwen3-embedding:0.6b"
     query_model: str = "qwen3:4b"
+    draft_model: str = "qwen3:4b"  # reads what was heard of a visit
     host: str = "127.0.0.1"
     port: int = 8710
     # Where the vault folder sits in Drive on the web, shown beside a file so it can be found there.
@@ -196,6 +198,7 @@ def load_settings(
             "fallback_model",
             "embed_model",
             "query_model",
+            "draft_model",
             "port",
             "drive_prefix",
             "ts_host",

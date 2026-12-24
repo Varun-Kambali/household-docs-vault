@@ -7,7 +7,7 @@ import json
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -30,6 +30,7 @@ from household_vault.reading.prompt import (
 from household_vault.reading.render import DamagedFileError, page_count, render_page, text_layer
 from household_vault.reading.source import DocumentSource
 from household_vault.schemas import SCHEMAS
+from household_vault.visits.draft import Ask
 
 MIN_TEXT_LAYER_CHARS = 20
 
@@ -53,7 +54,8 @@ class Models(Protocol):
 class Engines:
     pages: PageReader
     models: Models
-    make_room: Callable[[], None] = lambda: None  # unload the page reading model
+    make_room: Callable[[], None] = lambda: None  # unload the models the listener cannot share with
+    ask: Ask | None = None  # one question to the model that drafts a visit
 
 
 _ORIENTATION = 0x0112
@@ -202,7 +204,22 @@ def make_engines(settings: Settings) -> Engines:
     if settings.reader == "mac":
         client = OllamaClient(settings.ollama_url)
         models = OllamaModels(client, settings.vision_model, settings.fallback_model)
-        return Engines(VisionPageReader(AppleVisionOcr()), models, models.unload)
+
+        def ask(system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
+            model = settings.draft_model
+            # not recorded and not traced: what is asked about is what was said at a visit
+            answer: dict[str, Any] = json.loads(
+                client.chat_json(
+                    model, system, user, [], schema, prefill_for(model), {"num_predict": 3000}
+                )
+            )
+            return answer
+
+        def make_room() -> None:
+            models.unload()
+            client.unload(settings.draft_model)
+
+        return Engines(VisionPageReader(AppleVisionOcr()), models, make_room, ask)
     if settings.reader == "stand-in":
         return Engines(VisionPageReader(None), StandInModels())
     if settings.reader == "recorded":

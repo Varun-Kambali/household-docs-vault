@@ -1,4 +1,5 @@
-"""The `hear` job: a filed recording is heard, and its sentences are stored with its visit.
+"""The `hear` job: a filed recording is heard, and its sentences are stored with its visit. Then
+the `draft` job reads them (see `visits.draft`).
 
 The paper stays filed whatever happens here. Nothing that was said goes anywhere but the database:
 the log and the activity rows name the paper only. A recording that goes while it waits or is heard
@@ -18,8 +19,10 @@ from household_vault.config import Settings
 from household_vault.db import DocumentRow, Store
 from household_vault.intake.mp4 import recorded_day
 from household_vault.periods import local_today
+from household_vault.reading.ollama import ModelError, ModelUnavailable
 from household_vault.vaultroot import VaultRoot
 from household_vault.visits import hear as hearing
+from household_vault.visits.draft import Ask, draft, to_data
 from household_vault.visits.store import Visit, Visits
 
 log = logging.getLogger(__name__)
@@ -161,6 +164,8 @@ class Hearing:
             if visit is None or doc is None:  # it went while it was heard
                 return
             self.visits.set_sentences(visit_id, heard.sentences)
+            if words >= FEWEST_WORDS:
+                self.store.enqueue(doc.item_id, "draft")
             self.visits.save(
                 replace(
                     visit,
@@ -202,3 +207,64 @@ class Hearing:
         with self.store.transaction():
             visit = self.visits.get(visit_id)
             return None if visit is None else self.visits.save(replace(visit, **changes))
+
+
+class _Interrupted(Exception):
+    """Between two questions: the draft is no longer wanted now."""
+
+
+@dataclass(frozen=True)
+class Drafting:
+    """The `draft` job: the model is asked about a heard visit's sentences, and the answers that
+    the sentences bear out are stored for a person to check. It runs after the listener has ended,
+    in the same queue. No error or log here holds a sentence."""
+
+    store: Store
+    ask: Ask | None  # None without a local model: the visit waits
+    stopping: Callable[[], bool]
+    card_waiting: Callable[[], bool]
+
+    @property
+    def visits(self) -> Visits:
+        return Visits(self.store)
+
+    def run(self, item_id: int, attempts: int) -> Later | None:
+        item = self.store.item(item_id)
+        visit = self.visits.of_recording(item.document_id) if item.document_id else None
+        if visit is None or visit.state != "drafting" or (ask := self.ask) is None:
+            return None
+        if self.card_waiting():
+            return Later(_SOON, tried=False)
+        sentences = self.visits.sentences(visit.id)
+
+        def still_wanted() -> bool:
+            now = self.visits.get(visit.id)
+            return (
+                now is not None
+                and now.state == "drafting"
+                and self.visits.sentences(visit.id) == sentences
+            )
+
+        def asked(system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
+            if self.stopping() or self.card_waiting() or not still_wanted():
+                raise _Interrupted
+            return ask(system, user, schema)
+
+        try:
+            result = draft(sentences, asked)
+        except _Interrupted:
+            if not still_wanted():
+                return None  # removed, or to be heard again, which queues its own draft
+            return Later(timedelta(0) if self.stopping() else _SOON, tried=False)
+        except (ModelUnavailable, ModelError) as exc:
+            log.warning("drafting item %s has to wait: %s", item_id, type(exc).__name__)
+            return Later(wait_after(attempts))
+        except Exception as exc:  # the type is all that is logged
+            log.warning("drafting item %s failed: %s", item_id, type(exc).__name__)
+            # given up until the next start, which queues it again
+            return Later(wait_after(attempts)) if attempts + 1 < TRIES else None
+        with self.store.transaction():
+            now = self.visits.get(visit.id)
+            if now is not None and still_wanted():
+                self.visits.save(replace(now, state="to_check", draft=to_data(result)))
+        return None

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal, cast
 
-from household_vault.db import Store
+from household_vault.db import JobKind, Store
 from household_vault.doctypes import DocType
 from household_vault.schemas.parse import mask_card_numbers
 from household_vault.visits.hear import Sentence
@@ -34,10 +34,11 @@ _UNSTARTED = (
     " where d.doc_type = ? and i.state = 'filed' and i.document_id = d.id"
     " and not exists (select 1 from visits v where v.recording = d.id) order by d.created_at, d.id"
 )
-_WAITING_WITHOUT_JOB = (
+# visits in a state whose job is missing
+_WITHOUT_JOB = (
     "select d.item_id from visits v join documents d on d.id = v.recording"
-    " where v.state = 'waiting' and not exists (select 1 from jobs j where j.item_id = d.item_id"
-    " and j.kind = 'hear' and j.state in ('queued', 'running')) order by v.id"
+    " where v.state = ? and not exists (select 1 from jobs j where j.item_id = d.item_id"
+    " and j.kind = ? and j.state in ('queued', 'running')) order by v.id"
 )
 
 
@@ -188,9 +189,9 @@ class Visits:
         rows = self._rows(_UNSTARTED, (DocType.visit_recording.value,))
         return [(r["id"], r["item_id"]) for r in rows]
 
-    def waiting_without_job(self) -> list[int]:
-        """The items of visits that wait to be heard with no job that would do it."""
-        return [cast(int, r["item_id"]) for r in self._rows(_WAITING_WITHOUT_JOB)]
+    def without_job(self, state: VisitState, kind: JobKind) -> list[int]:
+        """The items of visits in `state` with no job of that kind that would move them on."""
+        return [cast(int, r["item_id"]) for r in self._rows(_WITHOUT_JOB, (state, kind))]
 
     def end_cut_off(self) -> None:
         """For a start: nothing is being heard yet, so a visit that says so waits again."""
