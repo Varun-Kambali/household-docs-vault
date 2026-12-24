@@ -34,7 +34,7 @@ MAX_RECORDING_BYTES = 200 * 1024 * 1024
 TOO_LARGE = "That file is too large. Files can be up to 25 MB."
 TOO_MANY_PAGES = f"A paper can have at most {MAX_PAGES_PER_PAPER} pages."
 PAPER_TOO_LARGE = "That paper is too large. Papers can be up to 100 MB."
-RECORDING_TOO_LARGE = "Recordings can be up to 200 MB, about two hours."
+RECORDING_TOO_LARGE = "Recordings can be up to 200 MB."
 UNSUPPORTED_PAGE = "Arca can add photos, PDFs and recordings."
 # Both causes, because the bytes do not tell them apart: a whole file of a kind the Mac cannot
 # open reads the same as one that was cut short.

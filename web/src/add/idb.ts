@@ -104,7 +104,7 @@ export async function inTable<T>(
 /**
  * Rows that carry bytes, and beside them what is known of each without its bytes.
  *
- * A row can be 200 MB, and a list that carried them would get the page killed. Whether the row is
+ * A row can be 120 MB, and a list that carried them would get the page killed. Whether the row is
  * there is the only truth about whether something is held, because the app before an update reads,
  * writes and deletes the same rows. What is beside is made from a row, read once: it can be thrown
  * away at any time, and one that cannot be written (a full phone) is kept for this page only.

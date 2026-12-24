@@ -22,13 +22,17 @@ export type RefusedPick = { name: string; reason: string; paperClientId?: string
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 export const MAX_PAGES_PER_PAPER = 20
 export const MAX_PAPER_BYTES = 100 * 1024 * 1024
-export const MAX_RECORDING_BYTES = 200 * 1024 * 1024
+// A held paper is one value in the phone's store, bytes and all, and Chromium refuses a value over
+// 133,169,152 bytes (measured in headless Chromium: 125 MB was kept, 130 MB was not; WebKit keeps
+// 200 MB). So a phone takes less than the Mac does, which has the Inbox folder for a longer one.
+export const MAX_PHONE_RECORDING_BYTES = 120 * 1024 * 1024
 
 export const TOO_LARGE = 'That file is too large. Files can be up to 25 MB.'
 export const EMPTY_FILE = 'That file is empty. Open it in its own app, then add it again.'
 export const TOO_MANY_PAGES = 'A paper can have at most 20 pages.'
 export const PAPER_TOO_LARGE = 'That paper is too large. Papers can be up to 100 MB.'
-export const RECORDING_TOO_LARGE = 'Recordings can be up to 200 MB, about two hours.'
+export const RECORDING_TOO_LARGE =
+  'Recordings from a phone can be up to 120 MB, about two hours. Put a longer one in the Inbox folder.'
 export const UNSUPPORTED_PICK = 'Arca can add photos, PDFs and recordings.'
 
 const PHOTO_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/heic', 'image/heif'])
@@ -61,7 +65,7 @@ export function fileKindOf(file: {
 }
 
 export function maxBytesOf(file: { name: string; type: string }): number {
-  return fileKindOf(file) === 'recording' ? MAX_RECORDING_BYTES : MAX_UPLOAD_BYTES
+  return fileKindOf(file) === 'recording' ? MAX_PHONE_RECORDING_BYTES : MAX_UPLOAD_BYTES
 }
 
 /** Photos join the last paper of photos not sent yet, unless they are `apart`: a paper of their own. */

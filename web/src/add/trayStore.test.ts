@@ -161,4 +161,21 @@ describe('files shared from another app', () => {
     ])
     await waitFor(async () => expect(await kept()).toEqual([]))
   })
+
+  test('a shared recording over what a phone can hold is refused and not kept', async () => {
+    const { result } = renderHook(() => useTrayState())
+    const long = file('visit.m4a', 'audio/mp4')
+    Object.defineProperty(long, 'size', { value: 121 * 1024 * 1024 })
+    await keepShared([long])
+    await act(takeShared)
+    expect(result.current.tray).toEqual([])
+    expect(result.current.refused).toEqual([
+      {
+        name: 'visit.m4a',
+        reason:
+          'Recordings from a phone can be up to 120 MB, about two hours. Put a longer one in the Inbox folder.',
+      },
+    ])
+    await waitFor(async () => expect(await kept()).toEqual([]))
+  })
 })

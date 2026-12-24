@@ -217,7 +217,7 @@ def test_a_recording_over_the_limit_is_refused_in_words(state, mac, monkeypatch)
     monkeypatch.setattr(papers, "MAX_RECORDING_BYTES", 1000)
     refused = send(mac, [("visit.m4a", mp4())])
     assert refused.status_code == 413
-    assert refused.json() == {"detail": "Recordings can be up to 200 MB, about two hours."}
+    assert refused.json() == {"detail": "Recordings can be up to 200 MB."}
     assert state.store.items(["queued"]) == []
 
 

@@ -181,13 +181,20 @@ describe('recordings', () => {
     ])
   })
 
-  test('a recording can be far larger than a paper, up to its own limit', () => {
-    const big = makeFile('visit.m4a', 'audio/mp4', 26 * MB)
-    expect(planPapers([big]).refused).toEqual([])
-    const huge = makeFile('long.m4a', 'audio/mp4')
-    Object.defineProperty(huge, 'size', { value: 200 * MB + 1 })
-    expect(planPapers([huge]).refused).toEqual([
-      { name: 'long.m4a', reason: 'Recordings can be up to 200 MB, about two hours.' },
+  test('a recording can be far larger than a paper, up to what a phone can hold', () => {
+    const sized = (bytes: number) => {
+      const file = makeFile('visit.m4a', 'audio/mp4')
+      Object.defineProperty(file, 'size', { value: bytes })
+      return file
+    }
+    expect(planPapers([sized(119 * MB)]).refused).toEqual([])
+    expect(planPapers([sized(120 * MB)]).refused).toEqual([])
+    expect(planPapers([sized(121 * MB)]).refused).toEqual([
+      {
+        name: 'visit.m4a',
+        reason:
+          'Recordings from a phone can be up to 120 MB, about two hours. Put a longer one in the Inbox folder.',
+      },
     ])
   })
 })
