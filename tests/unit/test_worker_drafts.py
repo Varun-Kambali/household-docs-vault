@@ -13,14 +13,12 @@ from household_vault.reading import engines as reading_engines
 from household_vault.reading.ollama import ModelError, ModelUnavailable
 from household_vault.visits.job import TRIES
 from household_vault.visits.store import Visits
+from tests import visit_world
 from tests.conftest import drop, everything_written
 from tests.sound import mp4
-from tests.unit import test_worker_visits as visits
+from tests.visit_world import MORE, RECORDED, WORDS, Uploading, file_visit, give, ready, visit_of
 
-listener = visits.listener  # its stand-in for the listener, as a fixture here too
-MORE, RECORDED, WORDS = visits.MORE, visits.RECORDED, visits.WORDS
-_file, _ready, _visit = visits._file, visits._ready, visits._visit
-_Uploading = visits._Uploading
+listener = visit_world.listener  # the stand-in listener, a fixture here too
 
 
 class Model:
@@ -53,7 +51,7 @@ def _with(world, model):
 
 @pytest.fixture
 def world(make_world, model):
-    return _with(_ready(make_world()), model)
+    return _with(ready(make_world()), model)
 
 
 def _drafts(world):
@@ -67,8 +65,8 @@ def _words(visit):
 
 def test_a_heard_visit_is_drafted_and_waits_to_be_checked(world, listener, model, caplog):
     with caplog.at_level(logging.DEBUG):
-        item = _file(world)
-    visit = _visit(world, item)
+        item = file_visit(world)
+    visit = visit_of(world, item)
     assert (visit.state, visit.draft["version"], _words(visit)) == ("to_check", 1, ["zyxadrine"])
     assert _drafts(world) == ["done"]
     assert len(model.asked) == 8
@@ -79,19 +77,19 @@ def test_a_heard_visit_is_drafted_and_waits_to_be_checked(world, listener, model
 def test_drafting_does_not_count_as_a_paper_on_its_way_in(world, listener, model):
     seen = []
     model.during = lambda: seen.append(world.worker.progress())
-    _file(world)
+    file_visit(world)
     assert {(p.waiting, p.current, p.step) for p in seen} == {(0, None, "drafting")}
 
 
 def test_an_empty_draft_is_still_to_be_checked(world, listener, model):
     listener.says(" ".join(f"w{n}" for n in range(20)))
-    item = _file(world)
-    assert _visit(world, item).state == "to_check"
+    item = file_visit(world)
+    assert visit_of(world, item).state == "to_check"
 
 
 def test_a_recording_with_no_visit_is_not_drafted(world, listener, model):
     listener.says("hello")
-    _file(world)
+    file_visit(world)
     assert _drafts(world) == [] and model.asked == []
 
 
@@ -103,24 +101,24 @@ def _rounds(world, count):
 
 def test_a_model_that_is_off_is_waited_for_and_uses_up_no_tries(world, listener, model):
     model.fail = ModelUnavailable("Ollama is not running")
-    item = _file(world)
+    item = file_visit(world)
     _rounds(world, 3 * TRIES)
-    visit = _visit(world, item)
+    visit = visit_of(world, item)
     assert (visit.state, visit.trouble, visit.draft) == ("drafting", None, {})
     assert _drafts(world) == ["queued"]
     model.fail = ModelError("the model took too long")  # the tries are all still there
     _rounds(world, TRIES - 2)
-    assert _visit(world, item).state == "drafting"
+    assert visit_of(world, item).state == "drafting"
     model.fail = None
     _rounds(world, 1)
-    assert (_visit(world, item).state, _visit(world, item).trouble) == ("to_check", None)
+    assert (visit_of(world, item).state, visit_of(world, item).trouble) == ("to_check", None)
 
 
 def test_a_model_that_never_answers_leaves_the_visit_to_be_read(world, listener, model):
     model.fail = ModelError("the model took too long")
-    item = _file(world)
+    item = file_visit(world)
     _rounds(world, 3 * TRIES)
-    visit = _visit(world, item)
+    visit = visit_of(world, item)
     assert (visit.state, visit.trouble, _drafts(world)) == ("to_check", "no_answer", ["done"])
     assert len(visit.draft["failed"]) == 8
     assert len(model.asked) == 2 * TRIES  # two questions a run, then it is left
@@ -132,17 +130,17 @@ def test_one_question_that_always_times_out_does_not_hold_the_draft(world, liste
             raise ModelError("the model took too long")
 
     model.during = during
-    item = _file(world)
-    visit = _visit(world, item)
+    item = file_visit(world)
+    visit = visit_of(world, item)
     assert (visit.state, visit.trouble, visit.draft["failed"]) == ("to_check", None, ["findings"])
     assert _words(visit) == ["zyxadrine"] and len(model.asked) == 8
 
 
 def test_an_error_of_the_drafts_own_ends_with_the_visit_to_be_read(world, listener, model, caplog):
     model.fail = KeyError("zyxadrine was said")
-    item = _file(world)
+    item = file_visit(world)
     _rounds(world, 3 * TRIES)
-    visit = _visit(world, item)
+    visit = visit_of(world, item)
     assert (visit.state, visit.trouble, _drafts(world)) == ("to_check", "draft_failed", ["done"])
     assert len(visit.draft["failed"]) == 8
     assert "zyxadrine" not in caplog.text
@@ -152,13 +150,13 @@ def test_an_answer_that_never_fits_leaves_the_field_empty_and_counted(world, lis
     def ask(system, user, schema):
         raise ValueError("not JSON")
 
-    item = _file(_with(world, ask))
-    visit = _visit(world, item)
+    item = file_visit(_with(world, ask))
+    visit = visit_of(world, item)
     assert visit.state == "to_check" and len(visit.draft["failed"]) == 8
 
 
 def test_an_app_stopped_while_it_drafts_drafts_again_at_the_next_start(make_world, listener, model):
-    world = _with(_ready(make_world()), model)
+    world = _with(ready(make_world()), model)
     drop(world.vault, "visit.m4a", mp4(b"M4A ", created=RECORDED))
     world.drain()
     (item,) = world.store.items(["asked"])
@@ -167,52 +165,52 @@ def test_an_app_stopped_while_it_drafts_drafts_again_at_the_next_start(make_worl
     model.during = stop.set
     world.worker.drain(stop=stop)
     item = world.store.item(item.id)
-    assert _visit(world, item).state == "drafting" and len(model.asked) == 1
+    assert visit_of(world, item).state == "drafting" and len(model.asked) == 1
     assert _drafts(world) == ["queued"]
 
-    again = _with(_ready(make_world()), Model())
+    again = _with(ready(make_world()), Model())
     again.worker.start_up()
     again.drain()
-    assert _visit(again, item).state == "to_check"
+    assert visit_of(again, item).state == "to_check"
 
 
 def test_an_app_killed_while_it_drafts_has_one_job_again(world, listener, model):
-    item = _file(world)
-    Visits(world.store).save(replace(_visit(world, item), state="drafting", draft={}))
+    item = file_visit(world)
+    Visits(world.store).save(replace(visit_of(world, item), state="drafting", draft={}))
     world.store.enqueue(item.id, "draft")
     world.store.claim_next(world.clock())
     world.worker.start_up()
     world.worker.start_up()
     assert _drafts(world).count("queued") == 1
     world.drain()
-    assert _visit(world, item).state == "to_check"
+    assert visit_of(world, item).state == "to_check"
 
 
 def test_a_visit_heard_before_there_were_drafts_gets_one_at_a_start(world, listener, model):
-    item = _file(world)
-    Visits(world.store).save(replace(_visit(world, item), state="drafting", draft={}))
+    item = file_visit(world)
+    Visits(world.store).save(replace(visit_of(world, item), state="drafting", draft={}))
     world.store.conn.execute("delete from jobs where kind = 'draft'")
     world.worker.start_up()
     world.drain()
-    assert _visit(world, item).state == "to_check"
+    assert visit_of(world, item).state == "to_check"
 
 
 def test_with_no_model_at_all_the_visit_waits(make_world, listener):
-    world = _ready(make_world())
-    item = _file(world)
-    assert _visit(world, item).state == "drafting" and _drafts(world) == ["done"]
+    world = ready(make_world())
+    item = file_visit(world)
+    assert visit_of(world, item).state == "drafting" and _drafts(world) == ["done"]
 
 
 def test_a_card_that_is_uploaded_goes_first(make_world, listener, model):
-    cards = _Uploading()
-    world = _with(_ready(make_world(cards=cards)), model)
+    cards = Uploading()
+    world = _with(ready(make_world(cards=cards)), model)
     model.during = lambda: setattr(cards, "reading", True)
-    item = _file(world)
-    assert _visit(world, item).state == "drafting" and len(model.asked) == 1
+    item = file_visit(world)
+    assert visit_of(world, item).state == "drafting" and len(model.asked) == 1
     cards.reading, model.during = False, lambda: None
     world.clock.advance(seconds=6)
     world.drain()
-    assert _visit(world, item).state == "to_check"
+    assert visit_of(world, item).state == "to_check"
 
 
 def test_a_recording_removed_while_it_is_drafted_leaves_nothing(world, listener, model):
@@ -242,14 +240,14 @@ def test_a_visit_heard_again_while_it_is_drafted_is_not_given_the_old_draft(worl
     def hear_again():
         if len(model.asked) == 8:  # the last question: nothing is left to stop it early
             visits = Visits(world.store)
-            visit = _visit(world, world.store.item(item.id))
+            visit = visit_of(world, world.store.item(item.id))
             listener.says(MORE, WORDS)
             visits.save(replace(visit, state="waiting"))
             world.store.enqueue(item.id, "hear")
 
     model.during = hear_again
     world.drain()
-    visit = _visit(world, world.store.item(item.id))
+    visit = visit_of(world, world.store.item(item.id))
     assert visit.state == "to_check" and len(model.asked) == 16
     assert _words(visit) == []  # "zyxadrine" is in sentence 2 now, and the answer says 1
 
@@ -262,21 +260,21 @@ def test_a_recording_moved_while_it_is_drafted_keeps_its_draft(world, listener, 
 
     def move():
         if len(model.asked) == 2:
-            visits._give(world, world.store.item(item.id).document_id, "p2")
+            give(world, world.store.item(item.id).document_id, "p2")
 
     model.during = move
     world.drain()
-    visit = _visit(world, world.store.item(item.id))
+    visit = visit_of(world, world.store.item(item.id))
     assert (visit.state, visit.owner, _words(visit)) == ("to_check", "p2", ["zyxadrine"])
 
 
 def test_a_visit_heard_again_after_it_was_drafted_is_drafted_again(world, listener, model):
-    item = _file(world)
+    item = file_visit(world)
     listener.says(MORE, WORDS)
-    Visits(world.store).save(replace(_visit(world, item), state="waiting"))
+    Visits(world.store).save(replace(visit_of(world, item), state="waiting"))
     world.worker.start_up()
     world.drain()
-    visit = _visit(world, item)
+    visit = visit_of(world, item)
     assert visit.state == "to_check" and _words(visit) == []  # the word is in sentence 2 now
     assert _drafts(world) == ["done", "done"]
 
@@ -317,8 +315,8 @@ def test_a_visit_is_never_saved_as_drafting_without_its_job(world, listener, mod
         return enqueue(self, item_id, kind, *args, **kwargs)
 
     monkeypatch.setattr(Store, "enqueue", broken)
-    item = _file(world)
-    assert (_visit(world, item).state, _drafts(world)) == ("waiting", [])
+    item = file_visit(world)
+    assert (visit_of(world, item).state, _drafts(world)) == ("waiting", [])
 
 
 def test_a_question_is_given_three_minutes(monkeypatch):
