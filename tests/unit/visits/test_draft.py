@@ -692,3 +692,51 @@ def test_a_second_question_with_no_answer_ends_the_run():
     assert ended.value.draft.failed[:2] == ("findings", "tests")
     assert set(ended.value.draft.failed) >= {"next_visit", "doctor"}
     assert "reason" not in ended.value.draft.failed
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "You used to take Telma.",
+        "You took Telma last year.",
+        "You had Telma previously.",
+        "In the past you took Telma.",
+        "Never take Telma.",
+        "You are allergic to Telma.",
+    ],
+)
+def test_a_medicine_of_another_time_or_one_not_to_take_is_only_mentioned(words):
+    result = one(said(words), medicine("Telma", 1))
+    assert [m.change for m in result.medicines] == ["mentioned"]
+
+
+def test_no_longer_is_a_stop():
+    result = one(said("Telma is no longer needed."), medicine("Telma", 1, change="continued"))
+    assert [(m.change, m.claimed) for m in result.medicines] == [("stopped", "continued")]
+
+
+def test_a_figure_inside_a_name_is_no_strength():
+    result = one(said("Take Uprise D3 weekly."), medicine("Uprise", 1, doses=["3"]))
+    assert names(result) == [("Uprise", (), "new")]
+
+
+def test_a_large_number_before_a_word_of_time_is_still_a_strength():
+    result = one(said("Take Dolo 650 day and night."), medicine("Dolo", 1, doses=["650"]))
+    assert names(result) == [("Dolo", ("650",), "new")]
+
+
+def test_an_article_may_stand_between_of_and_the_name():
+    lines = said("Take 40 milligrams of the Telma.")
+    result = one(lines, medicine("Telma", 1, doses=["40 mg"]))
+    assert names(result) == [("Telma", ("40 milligrams",), "new")]
+
+
+@pytest.mark.parametrize("name", ["Telma tablet", "tablet Telma"])
+def test_the_words_around_a_name_are_not_part_of_it(name):
+    assert names(one(said("Take Telma at night."), medicine(name, 1))) == [("Telma", (), "new")]
+
+
+def test_the_timing_of_another_medicine_is_not_taken():
+    lines = said("Telma in the morning and Amlodipine at night.")
+    result = one(lines, medicine("Telma", 1, timing="at night"), medicine("Amlodipine", 1))
+    assert [m.timing for m in result.medicines] == [None, None]
