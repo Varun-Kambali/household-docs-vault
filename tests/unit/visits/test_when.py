@@ -90,3 +90,42 @@ def test_never_raises_on_a_huge_number():
 @pytest.mark.parametrize("words", ["Monday week", "next month", "on the 14th of February"])
 def test_no_day_on_the_28th_of_february_when_the_words_give_none(words):
     assert day_said(words, date(2027, 2, 28)) is None
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Come in January second week",
+        "January first week",
+        "in the second week of January",
+        "after the 14th",
+        "after 14 January",
+        "after the 14th of January",
+        "after Friday",
+        "from Friday",
+        "Friday onwards",
+        "after seven ten days",
+        "after five ten days",
+        "after two three weeks",
+        "after 7-10 days",
+        "after 4 5 weeks",
+        "after 24 months",
+        "in 400 days",
+        "on 14 January 2029",
+        "Come back only if the burning is not gone in three days.",
+        "Unless it settles, come in two weeks.",
+        "Maybe after two weeks",
+        "Perhaps in ten days",
+        "In case of fever come in two days",
+    ],
+)
+def test_no_day_for_a_range_a_start_or_a_condition(words):
+    assert day_said(words, DAY) is None
+
+
+@pytest.mark.parametrize(
+    ("words", "expected"),
+    [("after twenty one days", date(2027, 1, 18)), ("after 12 months", date(2027, 12, 28))],
+)
+def test_one_number_in_two_words_and_a_year_are_still_a_day(words, expected):
+    assert day_said(words, DAY) == expected

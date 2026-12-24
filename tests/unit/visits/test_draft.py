@@ -7,6 +7,7 @@ import pytest
 from household_vault.visits import draft as drafting
 from household_vault.visits.draft import Pick, SpokenMedicine, draft
 from household_vault.visits.hear import Sentence
+from household_vault.visits.words import tokens
 
 
 def said(*texts: str, unsure: tuple[int, ...] = ()) -> list[Sentence]:
@@ -622,3 +623,12 @@ def test_one_part_of_a_long_visit_with_no_answer_is_counted():
         return {"found": []}
 
     assert draft(lines, ask).failed == ("tests",)
+
+
+@pytest.mark.parametrize(
+    ("words", "number"),
+    [("hundred", "100"), ("thousand", "1000"), ("six fifty", "650"), ("one hundred", "100")],
+)
+def test_a_round_number_said_alone_is_a_number(words, number):
+    (only,) = tokens(words)
+    assert (only.number, only.canon) == (True, number)
