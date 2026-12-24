@@ -8,6 +8,7 @@ either way, the row is asked. Brand and generic names are two names here.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -23,6 +24,9 @@ from household_vault.visits.words import tokens
 
 NEAR = 0.75  # how alike two names must be to be shown as one, and asked
 LEAD = 0.08  # how far the closest known name must be ahead of the next one to be offered
+# Before a printed name of up to six letters counts as said, so that "come" is not Omez. Only
+# where a match makes a row less like "not heard"; a search that asks more keeps NEAR.
+_SHORT_NEAR = math.nextafter(0.81, 1)
 
 State = Literal["same", "close", "only_heard", "only_paper", "no_paper"]
 Why = Literal[
@@ -147,13 +151,17 @@ def offer(name: str, known: Sequence[str]) -> str | None:
     return ranked[0][1]
 
 
-def _places(name: str, said: list[tuple[str, int]], least: float) -> list[range]:
-    """The stretches of words that are at least `least` like the name."""
+def _places(
+    name: str, said: list[tuple[str, int]], least: float, short: float | None = None
+) -> list[range]:
+    """The stretches of words that are at least `least` like the name, or `short` for a name of
+    up to six letters."""
     out: list[range] = []
     used: set[int] = set()
     longest = len(_words(name)) + 1
     for key in (_key(name), *(_leading(name) if least < 1 else ())):
-        for bar in dict.fromkeys((1.0, least)):  # the name itself before what is like it
+        near = short if short and len(key) <= 6 else least
+        for bar in dict.fromkeys((1.0, near)):  # the name itself before what is like it
             for size in range(1, longest + 1):
                 for at in range(len(said) - size + 1):
                     here = range(at, at + size)
@@ -166,9 +174,11 @@ def _places(name: str, said: list[tuple[str, int]], least: float) -> list[range]
     return out
 
 
-def _naming(name: str, said: list[tuple[str, int]], least: float) -> set[int]:
+def _naming(
+    name: str, said: list[tuple[str, int]], least: float, short: float | None = None
+) -> set[int]:
     """The sentences that hold such a stretch."""
-    return {said[n][1] for here in _places(name, said, least) for n in here}
+    return {said[n][1] for here in _places(name, said, least, short) for n in here}
 
 
 def _split(
@@ -297,7 +307,7 @@ def compare(
         if not on_paper.name:
             why.append("no_name")
         else:
-            lines = _naming(on_paper.name, said, NEAR)
+            lines = _naming(on_paper.name, said, NEAR, _SHORT_NEAR)
             if named[n] in keys:  # another strength of a name that was heard
                 state = "close"
                 why.append("strength")

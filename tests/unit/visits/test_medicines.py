@@ -564,3 +564,23 @@ def test_a_longer_printed_name_is_not_called_unheard(printed_name: str) -> None:
 def test_a_name_that_goes_on_is_one_row_with_both() -> None:
     (row,) = run([spoken("Crocin", "500")], [printed("Crocin Advance", "500 mg")])
     assert (row.state, row.why) == ("close", ("name",))
+
+
+@pytest.mark.parametrize(
+    ("line", "name"),
+    [
+        ("Come in, come in, sit.", "Omez"),
+        ("Is that an issue?", "Pan"),
+        ("Can I ask you something?", "Candid"),
+        ("Come back then.", "Aten"),
+    ],
+)
+def test_an_everyday_word_is_not_a_short_printed_name(line: str, name: str) -> None:
+    (row,) = run([], [printed(name, "20 mg")], sentences=said(line))
+    assert (row.state, row.ask, row.sentences) == ("only_paper", False, ())
+
+
+def test_the_careful_search_keeps_the_near_spelling_of_a_short_name() -> None:
+    lines = said("Telma 40 daily.", "Walk.", "Telna from tomorrow.")
+    (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines, unplaced=(2,))
+    assert row.why == ("unplaced",)
