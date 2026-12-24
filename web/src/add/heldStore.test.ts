@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { sendHeld } from './sender.ts'
 import {
   dropPaper,
-  heldPages,
+  heldRow,
   heldPapers,
   heldWaiting,
   holdPaper,
@@ -14,7 +14,7 @@ import {
   useHeldPapers,
 } from './heldStore.ts'
 
-const bytesOf = async (clientId: string) => await heldPages(clientId)
+const bytesOf = async (clientId: string) => (await heldRow(clientId))?.pages ?? null
 const decoded = (bytes: ArrayBuffer) => new TextDecoder().decode(bytes)
 
 /** What a store holds, read past the module under test. */
@@ -468,7 +468,7 @@ describe('heldStore', () => {
     await liveDrop('c-gone')
     expect(await heldPapers()).toEqual([])
     expect(await rowsIn('arca-list', 'papers')).toEqual([])
-    expect(await heldPages('c-gone')).toBeNull()
+    expect(await heldRow('c-gone')).toBeNull()
   })
 
   test('a retry writes what is known of a paper, never its row', async () => {
@@ -602,5 +602,53 @@ describe('heldStore', () => {
     await expect(dropPaper('c-abort')).rejects.toThrow('gone')
     vi.spyOn(IDBObjectStore.prototype, 'getAllKeys').mockImplementation(fail)
     await expect(heldPapers()).rejects.toThrow('gone')
+  })
+
+  test('a store that will not open does not count as empty', async () => {
+    await writeLivePapers()
+    resetHeldStore()
+    const open = indexedDB.open.bind(indexedDB)
+    vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
+      if (name !== 'arca') return open(name, version)
+      const request = {
+        error: new DOMException('gave up', 'AbortError'),
+        onerror: null as (() => void) | null,
+      }
+      queueMicrotask(() => request.onerror?.())
+      return request as unknown as IDBOpenDBRequest
+    })
+    await expect(heldPapers()).rejects.toThrow('gave up')
+  })
+
+  test('the person sent is the one on the row, whatever was noted beside it', async () => {
+    await liveHold('c-twice', 100, ['a.jpg'])
+    await heldPapers()
+    await liveDrop('c-twice')
+    await holdPaper({ clientId: 'c-twice', pages: [photo('a.jpg')], person: 'p3', addedAt: 100 })
+    // What is beside still says p2, as after a reload with a description that was not replaced.
+    await new Promise<void>((resolve) => {
+      const open = indexedDB.open('arca-list')
+      open.onsuccess = () => {
+        const tx = open.result.transaction('papers', 'readwrite')
+        const store = tx.objectStore('papers')
+        const get = store.get('c-twice')
+        get.onsuccess = () => store.put({ ...(get.result as object), person: 'p2' })
+        tx.oncomplete = () => {
+          open.result.close()
+          resolve()
+        }
+      }
+    })
+    const persons: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/healthz') return new Response('{}')
+        persons.push((init!.body as FormData).get('person'))
+        return Response.json({ client_id: 'x' }, { status: 201 })
+      }),
+    )
+    await sendHeld()
+    expect(persons).toEqual(['p3'])
   })
 })

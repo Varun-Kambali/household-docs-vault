@@ -135,7 +135,7 @@ export function HeldSignOutDialog() {
         <>
           <p>
             {unknown
-              ? 'This phone could not check. Any that are stay on it and are sent after the next sign-in.'
+              ? 'This phone could not check. If there are any, they stay here and are sent when you sign in again.'
               : count === 1
                 ? 'Send it before signing out, or discard it from this phone.'
                 : 'Send them before signing out, or discard them from this phone.'}

@@ -9,11 +9,10 @@ import { probeMac, type Reach } from '../app/reach.ts'
 import { setUpdateHold } from '../app/updates.ts'
 import {
   dropPaper,
-  heldPages,
+  heldRow,
   heldPapers,
   noteAttempt,
   UNREADABLE,
-  type HeldPage,
   type HeldPaper,
 } from './heldStore.ts'
 import { sendPaper } from './send.ts'
@@ -103,17 +102,17 @@ async function withSendLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export async function sendPaperOutcome(paper: HeldPaper): Promise<SendResult> {
-  const { clientId, person } = paper
+  const { clientId } = paper
   // The bytes are read here, for this one paper, and let go when it has been sent.
-  let pages: HeldPage[] | null
+  let row: Awaited<ReturnType<typeof heldRow>>
   try {
-    pages = await heldPages(clientId)
+    row = await heldRow(clientId)
   } catch {
     return { status: 'retry', reason: UNREADABLE, kind: 'unreadable' }
   }
-  if (pages === null) return 'gone'
+  if (row === null) return 'gone'
   try {
-    await sendPaper({ clientId, person, pages })
+    await sendPaper({ clientId, person: row.person, pages: row.pages })
     return 'sent'
   } catch (error) {
     if (error instanceof SignInNeeded || (error instanceof ApiError && error.status === 401)) {

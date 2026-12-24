@@ -123,6 +123,8 @@ export function beside<K extends IDBValidKey, D>({
   unreadable: (key: K) => D
 }) {
   const unwritten = new Map<K, D>()
+  // Made while what is beside could not be read: kept from the disk, and gives way to it.
+  const guessed = new Map<K, D>()
   let tail: Promise<unknown> = Promise.resolve()
 
   // One at a time, so that a row's bytes are read once however many ask at once.
@@ -141,14 +143,26 @@ export function beside<K extends IDBValidKey, D>({
     }
   }
 
-  async function known(): Promise<Map<K, D>> {
-    const written = await inTable<D[]>(list, 'readonly', (store) => store.getAll()).catch(() => [])
-    return new Map([...written.map((item) => [keyOf(item), item] as const), ...unwritten])
+  // A failed read is not an empty list: nothing may be written over what could not be seen.
+  async function known() {
+    const written = await inTable<D[]>(list, 'readonly', (store) => store.getAll()).catch(
+      () => null,
+    )
+    const beside = (written ?? []).map((item) => [keyOf(item), item] as const)
+    const have = new Map([...guessed, ...beside, ...unwritten])
+    const keep = async (item: D): Promise<void> => {
+      if (written === null) guessed.set(keyOf(item), item)
+      else await write(item)
+    }
+    return { have, keep }
   }
 
   // Tidying only: what cannot be deleted now is dropped by a later listing.
   async function forget(keys: readonly K[]): Promise<void> {
-    for (const key of keys) unwritten.delete(key)
+    for (const key of keys) {
+      unwritten.delete(key)
+      guessed.delete(key)
+    }
     if (keys.length === 0) return
     await inTable(list, 'readwrite', (store) => {
       let last!: IDBRequest
@@ -159,14 +173,7 @@ export function beside<K extends IDBValidKey, D>({
 
   async function readAll(): Promise<D[]> {
     // What is beside is read first: one written after the keys were read must not look left over.
-    const have = await known()
-    try {
-      await rows.db.open()
-    } catch (error) {
-      // Opening a database that is there takes no room: this one was never made, so holds nothing.
-      if (isOutOfSpace(error)) return []
-      throw error
-    }
+    const { have, keep } = await known()
     const keys = await inTable<K[]>(rows, 'readonly', (store) => store.getAllKeys())
     const found: D[] = []
     for (const key of keys) {
@@ -177,7 +184,7 @@ export function beside<K extends IDBValidKey, D>({
           const row = await inTable<unknown>(rows, 'readonly', (store) => store.get(key))
           if (row === undefined) continue
           item = describe(row, key)
-          await write(item)
+          await keep(item)
         } catch {
           // Listed all the same, so that it can be discarded.
           item = unreadable(key)
@@ -204,8 +211,9 @@ export function beside<K extends IDBValidKey, D>({
     /** Change what is beside a row. The row is not read or written. */
     change: (key: K, next: (item: D) => D): Promise<void> =>
       inTurn(async () => {
-        const item = (await known()).get(key)
-        if (item !== undefined) await write(next(item))
+        const { have, keep } = await known()
+        const item = have.get(key)
+        if (item !== undefined) await keep(next(item))
       }),
 
     remove: (keys: readonly K[]): Promise<void> =>
@@ -223,6 +231,7 @@ export function beside<K extends IDBValidKey, D>({
       inTurn(async () => {
         await inTable(rows, 'readwrite', (store) => store.clear())
         unwritten.clear()
+        guessed.clear()
         await inTable(list, 'readwrite', (store) => store.clear()).catch(() => undefined)
       }),
 
@@ -230,6 +239,7 @@ export function beside<K extends IDBValidKey, D>({
       rows.db.reset()
       list.db.reset()
       unwritten.clear()
+      guessed.clear()
       tail = Promise.resolve()
     },
   }

@@ -6,7 +6,7 @@ import { announceMacBack, ReachContext, type Reach, type ReachState } from '../a
 import { resetSession } from '../app/useSession.ts'
 import { stubApi } from '../test/api.ts'
 import { AddPage } from './AddPage.tsx'
-import { heldPages, heldPapers, resetHeldStore } from './heldStore.ts'
+import { heldPapers, heldRow, resetHeldStore } from './heldStore.ts'
 import { keepShared } from './sharedStore.ts'
 import { senderIdle } from '../test/sender.ts'
 import { resetTrayStore } from './trayStore.ts'
@@ -131,7 +131,7 @@ describe('a recording in Add', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(async () => expect((await heldPapers())[0]?.pages[0]?.size).toBe(big.size))
     const [paper] = await heldPapers()
-    expect((await heldPages(paper!.clientId))![0]!.bytes.byteLength).toBe(big.size)
+    expect((await heldRow(paper!.clientId))!.pages[0]!.bytes.byteLength).toBe(big.size)
   })
 
   test('with the Mac away a phone that has a person sends none, and says the Mac will ask', async () => {

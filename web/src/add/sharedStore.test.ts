@@ -196,4 +196,24 @@ describe('files shared from another app', () => {
     })
     expect(await keepShared([file('one.jpg')])).toBe('no-space')
   })
+
+  test('one failed read of what is beside does not write over the person chosen', async () => {
+    await keepShared([file('visit.m4a', 'sound', 'audio/mp4')])
+    const [row] = await sharedFiles()
+    await setSharedPerson([row!.id], 'p2')
+    const getAll = IDBObjectStore.prototype.getAll
+    let failed = false
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (
+      this: IDBObjectStore,
+    ) {
+      if (this.transaction.db.name === 'arca-shared-list' && !failed) {
+        failed = true
+        throw new DOMException('cannot read', 'UnknownError')
+      }
+      return getAll.call(this)
+    })
+    expect(await names()).toEqual(['visit.m4a'])
+    expect(failed).toBe(true)
+    expect((await sharedFiles())[0]!.person).toBe('p2')
+  })
 })

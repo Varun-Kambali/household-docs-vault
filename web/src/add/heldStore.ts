@@ -160,11 +160,13 @@ export async function heldPapers(): Promise<HeldPaper[]> {
   return refreshSnapshot()
 }
 
-/** One paper's pages with their bytes, for sending it. Null when it is no longer held; throws when
+/** One paper's pages with their bytes, and its person, for sending it. Null when it is no longer held; throws when
  * it is held and cannot be read. */
-export async function heldPages(clientId: string): Promise<HeldPage[] | null> {
+export async function heldRow(
+  clientId: string,
+): Promise<{ pages: HeldPage[]; person?: string } | null> {
   const row = await inTable<Row | undefined>(ROWS, 'readonly', (store) => store.get(clientId))
-  return row?.pages ?? null
+  return row ?? null
 }
 
 export async function dropPaper(clientId: string): Promise<void> {
