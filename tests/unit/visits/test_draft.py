@@ -148,6 +148,25 @@ def test_a_strength_written_into_the_name_is_a_dose():
     assert names(result) == [("Ecosprin", ("75",), "continued")]
 
 
+@pytest.mark.parametrize(
+    ("words", "claimed", "kept"),
+    [
+        ("Take Zinc, one tablet dissolved in water.", "one tablet dissolved in water", ()),
+        ("Give ORS, one small cup after every vomit.", "one small cup after every vomit", ()),
+        ("Take Becosules, one capsule daily.", "one capsule", ()),
+        (
+            "Give Paracetamol 5 millilitres of the syrup.",
+            "5 millilitres of the syrup",
+            ("5 millilitres",),
+        ),
+        ("Take Telma, two tablets now.", "two tablets", ("two tablets",)),
+    ],
+)
+def test_only_an_amount_is_a_dose(words, claimed, kept):
+    name = words.split()[1].rstrip(",")
+    assert one(said(words), medicine(name, 1, doses=[claimed])).medicines[0].doses == kept
+
+
 def test_a_brand_and_a_generic_name_stay_two_medicines():
     lines = said("I am adding Januvia 50.", "A generic of the same salt, Sitagliptin, is cheaper.")
     result = one(
@@ -299,6 +318,25 @@ def test_a_word_that_is_no_answer_is_left_empty(field, words):
 def test_a_line_of_talk_is_not_a_name(field, words):  # what a small model does with "none"
     lines = said("Good night, doctor.", f"{words}.")
     assert draft(lines, Model(**{field: [pick(words, 2)]})).picks == []
+
+
+def test_the_time_of_a_test_is_not_the_next_visit():
+    lines = said("Repeat the HbA1c after three months.", "Come to see me after one month.")
+    model = Model(
+        tests=[pick("HbA1c", 1)],
+        next_visit=[
+            pick("Repeat the HbA1c after three months", 1),
+            pick("Come to see me after one month", 2),
+        ],
+    )
+    picks = [p for p in draft(lines, model).picks if p.field == "next_visit"]
+    assert [p.sentences for p in picks] == [(2,)]
+
+
+def test_a_long_answer_about_the_next_visit_is_kept():
+    words = "Come on Friday for the visual field test and the nerve scan, and then to see me again"
+    result = draft(said(words + "."), Model(next_visit=[pick(words, 1)]))
+    assert [p.words for p in result.picks] == [words]
 
 
 @pytest.mark.parametrize(

@@ -122,18 +122,20 @@ _QUESTIONS = {
     "diagnoses, as short phrases. Leave out advice, medicines and tests still to be done.",
     "medicines": "List every medicine named by anyone, once each.\n"
     "name: the medicine's name only, without its strength.\n"
-    'doses: its strength as said, such as "5 milligrams". If two strengths were said for it, '
-    "give both, in order. Empty when none was said.\n"
+    'doses: its strength as said, the number and its unit only, such as "5 milligrams". A count '
+    "of tablets or drops is not a strength. If two strengths were said for it, give both, in "
+    "order. Empty when none was said.\n"
     'timing: how often and when, such as "one tablet at night", or null.\n'
     'duration: how long, such as "for five days", or null.\n'
-    'change: "new" when the doctor starts it now; "continued" when the patient is to go on with '
-    'it; "stopped" when the patient is to stop it; "mentioned" for anything else: taken in the '
-    "past, asked about, to avoid, someone else's, or only possible later.\n"
+    'change: "new" when the doctor now tells the patient to take or use it; "continued" when '
+    'the patient is to go on with it; "stopped" when the patient is to stop it; "mentioned" '
+    "for anything else: taken in the past, asked about, to avoid, someone else's, or only "
+    "possible later.\n"
     "sentences: every sentence about this medicine.",
     "tests": "Which tests or scans did the doctor ask for, to be done after today? Give each "
-    "test's name only.",
+    "test's name only, in a few words.",
     "next_visit": "When is the patient to come back to the doctor? Give only the words for the "
-    'time, such as "after ten days". Not the time for a test or a medicine.',
+    'time, such as "after ten days", and no other words. Not the time for a test or a medicine.',
     "hospital": "Was the name of the hospital or clinic said? Give the name only.",
     "department": "Was the doctor's department or speciality said? Give its name only.",
     "doctor": "Was the doctor's own name said? Give the name only. The patient's name is not it.",
@@ -344,12 +346,25 @@ def _doses(
         if not mine:
             return None
         hit = mine[0]
-        if speech.canon(hit.end) in _COUNTED and canon & {"1", "half"}:
+        if canon & {"1", "half"} and (canon | {speech.canon(hit.end)}) & _COUNTED:
             continue  # "one tablet" is not a strength; "two tablets" may change one
-        if speech.canon(hit.end) in _UNIT.values():
-            hit = _Span(hit.start, hit.end + 1)
-        out.append(hit)
+        out += _amounts(speech, hit)
     return out
+
+
+def _amounts(speech: _Speech, said: _Span) -> list[_Span]:
+    """The amounts in what the model gave as a dose: each number with its unit. Without a unit
+    only a few words can be one ("forty", "two tablets"), so "one small cup every hour" is not."""
+    out = [
+        _Span(at, at + 2)
+        for at in range(said.start, said.end)
+        if speech.token(at).number and speech.canon(at + 1) in _UNIT.values()
+    ]
+    if out:
+        return out
+    if speech.canon(said.end) in _UNIT.values():
+        return [_Span(said.start, said.end + 1)]
+    return [said] if said.end - said.start <= 2 else []
 
 
 def _each_dose_once(speech: _Speech, spans: list[_Span]) -> tuple[str, ...]:
@@ -569,7 +584,7 @@ _PLACE_WORDS = {"hospital", "hospitals", "clinic", "centre", "center", "institut
 _SPECIALITY = re.compile(
     r"(ology|iatry|iatrics|paedics|pedics|surgery|dentistry|physiotherapy)$|^(ent|dental|ortho)$"
 )
-_LONGEST = {"hospital": 6, "department": 4, "doctor": 5, "tests": 8, "next_visit": 12}  # words
+_LONGEST = {"hospital": 6, "department": 4, "doctor": 5, "tests": 8, "next_visit": 25}  # words
 
 
 def _is_answer(speech: _Speech, field: str, span: _Span) -> bool:
@@ -622,6 +637,20 @@ def _picks(speech: _Speech, field: str, answers: list[_Words]) -> list[Pick]:
     return list(out.values())
 
 
+_VISIT = re.compile(r"\b(come|see|visit|back|review|meet|follow)\b")
+_OF_A_TEST = re.compile(r"\b(repeat|test|scan|report)\b")
+
+
+def _is_visit(speech: _Speech, pick: Pick, tests: list[Pick]) -> bool:
+    """A time said for a test alone ("repeat it after three months") is not the next visit."""
+    said = " ".join(t.canon for i in pick.sentences for t in tokens(speech.text[i]))
+    if _VISIT.search(said):
+        return True
+    words = " ".join(t.canon for t in tokens(pick.words))
+    named = (" ".join(t.canon for t in tokens(test.words)) for test in tests)
+    return not _OF_A_TEST.search(words) and not any(name in words for name in named)
+
+
 def draft(sentences: Sequence[Sentence], ask: Ask) -> Draft:
     """Read the heard sentences. What `ask` raises, other than for an answer that does not fit,
     is the caller's."""
@@ -638,7 +667,11 @@ def draft(sentences: Sequence[Sentence], ask: Ask) -> Draft:
             medicines, unplaced = _medicines(speech, [m for a in read for m in a.found])
         else:
             texts, broken = _answers(ask, field, _Texts, parts)
-            picks += _picks(speech, field, [w for a in texts for w in a.found])
+            new = _picks(speech, field, [w for a in texts for w in a.found])
+            if field == "next_visit":
+                tests = [p for p in picks if p.field == "tests"]
+                new = [p for p in new if _is_visit(speech, p, tests)]
+            picks += new
         if broken:
             failed.append(field)
     return Draft(picks, medicines, unplaced, tuple(failed))
