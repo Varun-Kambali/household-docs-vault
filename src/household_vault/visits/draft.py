@@ -128,10 +128,11 @@ _SYSTEM = (
     "correct, translate or work out anything. When nobody said it, answer with an empty list.\n\n"
 )
 _QUESTIONS = {
-    "reason": "Why did the patient come? Give the complaints, symptoms or the kind of check-up, "
-    "as short phrases.",
-    "findings": "What did the doctor find? Give results, readings, examination findings and "
-    "diagnoses, as short phrases. Leave out advice, medicines and tests still to be done.",
+    "reason": "Why did the patient come? One entry for each complaint or kind of check-up, "
+    'at most ten words from one sentence, such as "pain in the knee". At most five entries.',
+    "findings": "What did the doctor find? One entry for each result, reading, examination "
+    'finding or diagnosis, at most ten words from one sentence, such as "the ankle is swollen". '
+    "Leave out advice, medicines and tests still to be done. At most eight entries.",
     "medicines": "List every medicine named by anyone, once each.\n"
     "name: the medicine's name only, without its strength.\n"
     'doses: its strength as said, the number and its unit only, such as "5 milligrams". A count '
@@ -145,7 +146,7 @@ _QUESTIONS = {
     "possible later.\n"
     "sentences: every sentence about this medicine.",
     "tests": "Which tests or scans did the doctor ask for, to be done after today? Give each "
-    "test's name only, in a few words.",
+    "test's name only, at most five words. A remark or a medicine is not a test.",
     "next_visit": "When is the patient to come back to the doctor? Give only the words for the "
     'time, such as "after ten days", and no other words. Not the time for a test or a medicine.',
     "hospital": "Was the name of the hospital or clinic said? Give the name only.",
@@ -319,7 +320,9 @@ def _owned(speech: _Speech, span: _Span, own: list[_Span], others: list[_Span]) 
 
 def _said_after(speech: _Speech, own: list[_Span], others: list[_Span]) -> list[_Span]:
     """Strengths code itself finds after a medicine's name, to the end of the next sentence: one
-    with a unit, one straight after the name, and one that corrects ("make it eighty")."""
+    straight after the name, one with a unit in the name's own clause or opening the next
+    sentence, and one that corrects ("make it eighty"). Further off, it may be the strength of
+    a medicine the model did not list."""
     starts = {hit.start for hit in others}
     found: list[_Span] = []
     for hit in own:
@@ -333,7 +336,14 @@ def _said_after(speech: _Speech, own: list[_Span], others: list[_Span]) -> list[
             straight = at == hit.end and not speech.token(at).stop
             before = f"{speech.canon(at - 2)} {speech.canon(at - 1)}"
             corrects = before in ("make it", "make that") or speech.canon(at + 1) == "instead"
-            if with_unit or corrects or (straight and speech.canon(at + 1) not in _COUNTED):
+            between = range(hit.end, at + 1)
+            beside = with_unit and (
+                at == hit.end
+                or not any(speech.token(n).stop for n in between)
+                or speech.token(at - 1).idx != speech.token(at).idx
+            )
+            a_count = speech.canon(at + 1) in _COUNTED or speech.canon(at) in ("1", "0.5", "half")
+            if beside or corrects or (straight and not a_count):
                 found.append(span)
     return found
 
@@ -344,7 +354,7 @@ def _doses(
     """Where the model's doses were said, or None when one of them was not said for this
     medicine."""
     out: list[_Span] = []
-    for words in said:
+    for words in [amount for whole in said for amount in _units_in(whole)]:
         parts = tokens(words)
         canon = {t.canon for t in parts}
         if not any(t.number for t in parts) and not canon & {"half", "quarter"}:
@@ -365,6 +375,18 @@ def _doses(
     return out
 
 
+def _units_in(words: str) -> list[str]:
+    """The numbers with units in a model's dose, or all of it when it has none: a model adds "eye
+    drops, one drop twice a day" to a strength, and only the strength is checked."""
+    parts = tokens(words)
+    out = [
+        words[number.start : unit.end]
+        for number, unit in pairwise(parts)
+        if number.number and unit.canon in _UNIT
+    ]
+    return out or [words]
+
+
 def _amounts(speech: _Speech, said: _Span) -> list[_Span]:
     """The amounts in what the model gave as a dose: each number with its unit. Without a unit
     only a few words can be one ("forty", "two tablets"), so "one small cup every hour" is not."""
@@ -377,7 +399,8 @@ def _amounts(speech: _Speech, said: _Span) -> list[_Span]:
         return out
     if speech.canon(said.end) in _UNIT.values():
         return [_Span(said.start, said.end + 1)]
-    return [said] if said.end - said.start <= 2 else []
+    bare = said.end - said.start == 1 and speech.canon(said.start) in ("1", "0.5", "half")
+    return [said] if said.end - said.start <= 2 and not bare else []
 
 
 def _each_dose_once(speech: _Speech, spans: list[_Span]) -> tuple[str, ...]:
@@ -542,7 +565,14 @@ def _medicines(
         if within == named and speech.find(name, within):
             doses = _doses(speech, entry.doses + extra, within, hits, others)
         if doses is None:
-            refused |= within or {i for hit in hits for i in speech.ids(hit)}
+            # not every sentence the model named: it may name the whole visit
+            here = {i for hit in hits for i in speech.ids(hit)}
+            strong = {
+                t.idx
+                for at, t in enumerate(speech.stream)
+                if t.number and speech.canon(at + 1) in _LOOSE_STRENGTH
+            }
+            refused |= (within & (here | strong)) or here
             continue
         one = found.setdefault(key, _Found(hits, set(), [], set()))
         one.within |= within
@@ -696,6 +726,9 @@ def draft(sentences: Sequence[Sentence], ask: Ask) -> Draft:
             if field == "next_visit":
                 tests = [p for p in picks if p.field == "tests"]
                 new = [p for p in new if _is_visit(speech, p, tests)]
+            if field == "tests":
+                taken = {m.name.lower() for m in medicines}
+                new = [p for p in new if p.words.lower() not in taken]
             picks += new
         if broken:
             failed.append(field)

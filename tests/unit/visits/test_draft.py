@@ -135,6 +135,52 @@ def test_another_medicines_dose_is_not_taken():
     assert [p.words for p in result.unplaced] == [lines[0].text]
 
 
+def test_the_strength_of_a_medicine_the_model_did_not_list_is_not_given_to_another():
+    lines = said("Telma 40 mg in the morning, ecosprin 75 mg after lunch.")
+    result = one(lines, medicine("Telma", 1, doses=["40 mg"]))
+    assert names(result) == [("Telma", ("40 mg",), "new")]
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [("Take Telma, 40 milligrams.",), ("Take Telma daily 40 milligrams.",)],
+)
+def test_a_strength_the_model_missed_is_found_beside_the_name(lines):
+    assert names(one(said(*lines), medicine("Telma", 1))) == [("Telma", ("40 milligrams",), "new")]
+
+
+@pytest.mark.parametrize("words", ["one", "half"])
+def test_a_bare_one_or_half_is_a_count(words):
+    for line in (f"ORS, {words} small cup.", f"ORS {words} small cup."):
+        result = one(said(line), medicine("ORS", 1, doses=[words]))
+        assert result.medicines[0].doses == ()
+
+
+def test_an_amount_inside_a_long_answer_is_still_checked():
+    lines = said("Start Timolol 0.5% eye drops, one drop twice a day.")
+    given = "0.5% drops, one drop in both eyes"
+    assert names(one(lines, medicine("Timolol", 1, doses=[given]))) == [
+        ("Timolol", ("0.5%",), "new")
+    ]
+    wrong = one(lines, medicine("Timolol", 1, doses=["5% drops, one drop in both eyes"]))
+    assert wrong.medicines == []
+
+
+def test_a_refused_medicine_does_not_list_the_whole_visit():
+    lines = said("Start Telma.", "How are you?", "Fine.", "Take 40 milligrams of it.", "Bye.")
+    result = one(lines, medicine("Telma", 1, 2, 3, 4, 5, doses=["80 milligrams"]))
+    assert [p.sentences for p in result.unplaced] == [(1,), (4,)]
+
+
+def test_a_medicine_is_not_a_test():
+    lines = said("Atorvastatin 10 milligrams, and a lipid profile.")
+    model = Model(
+        medicines=[medicine("Atorvastatin", 1, doses=["10"])],
+        tests=[pick("Atorvastatin", 1), pick("lipid profile", 1)],
+    )
+    assert [p.words for p in draft(lines, model).picks] == ["lipid profile"]
+
+
 def test_a_number_of_days_is_not_a_dose():
     result = one(
         said("Amoxicillin 250 milligrams three times a day for 5 days."),
