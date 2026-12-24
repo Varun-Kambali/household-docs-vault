@@ -248,7 +248,7 @@ def test_a_visit_heard_again_while_it_is_drafted_is_not_given_the_old_draft(worl
     model.during = hear_again
     world.drain()
     visit = visit_of(world, world.store.item(item.id))
-    assert visit.state == "to_check" and len(model.asked) == 16
+    assert visit.state == "to_check" and len(model.asked) == 18
     assert _words(visit) == []  # "zyxadrine" is in sentence 2 now, and the answer says 1
 
 
