@@ -1,0 +1,343 @@
+"""The lines of a visit that a person checks: what each offers, which must be answered, and that an
+answer belongs to exactly what was shown (ADR 0045). The visits are made up."""
+
+from datetime import date
+
+import pytest
+
+from household_vault.schemas.medical import Medicine
+from household_vault.visits.draft import Dose, Draft, Pick, SpokenMedicine, to_data
+from household_vault.visits.hear import Sentence
+from household_vault.visits.note import (
+    Answer,
+    Line,
+    NotAChoice,
+    answer_for,
+    answered,
+    gaps,
+    lines,
+    read_draft,
+    record,
+)
+
+DAY = date(2026, 11, 18)
+
+
+def said(*texts: str, unheard: tuple[int, ...] = ()) -> list[Sentence]:
+    return [Sentence(n, n * 2.0, n * 2.0 + 2, t, n not in unheard) for n, t in enumerate(texts, 1)]
+
+
+def med(name, *doses, at=(1,), change="continued", doubt=False, timing=None):
+    return SpokenMedicine(
+        name, tuple(Dose(d, at[0], doubt) for d in doses), timing, None, change, change, at
+    )
+
+
+def printed(name, dose=None, **more):
+    return Medicine(name=name, dose=dose, **more)
+
+
+def made(
+    medicines=(),
+    paper=None,
+    sentences=(),
+    picks=(),
+    unplaced=(),
+    failed=(),
+    same_day=True,
+    own=(),
+    day=DAY,
+) -> list[Line]:
+    draft = Draft(list(picks), list(medicines), list(unplaced), tuple(failed))
+    return lines(draft, paper, sentences=sentences, same_day=same_day, day=day, own=own)
+
+
+def only(found: list[Line], part: str) -> list[Line]:
+    return [x for x in found if x.part == part]
+
+
+def ids(line: Line) -> list[str]:
+    return [c.choice for c in line.choices]
+
+
+def left(found: list[Line]) -> int:
+    return sum(x.needs and x.answer is None for x in found)
+
+
+def test_the_stored_form_of_a_draft_is_read_back():
+    draft = Draft(
+        [Pick("tests", (1,), "TSH")],
+        [med("Telma", "forty", timing="in the morning")],
+        [Pick("medicines", (2,), "and the other one")],
+        ("reason",),
+    )
+    assert read_draft(to_data(draft)) == draft
+
+
+def test_a_row_that_agrees_needs_nothing_and_gets_the_paper():
+    found = made(
+        [med("Telma", "forty")], [printed("Telma", "40 mg")], said("Continue Telma forty.")
+    )
+    (row,) = answered(found, {})
+    assert (row.needs, row.answer) == (False, Answer("paper", "Telma", "40 mg"))
+    assert ids(row) == ["paper", "stopped", "mentioned", "typed", "ask"]  # it can still be opened
+
+
+def test_both_strengths_are_shown_and_asked():  # S22
+    found = made(
+        [med("Telma", "eighty")], [printed("Telma", "40 mg")], said("Take Telma eighty now.")
+    )
+    (row,) = answered(found, {})
+    assert row.needs and row.answer is None
+    assert [(c.choice, c.name, c.dose) for c in row.choices[:2]] == [
+        ("paper", "Telma", "40 mg"),
+        ("heard", "Telma", "eighty"),
+    ]
+
+
+def test_two_strengths_said_are_two_answers():  # S17
+    found = made([med("Telma", "forty", "eighty")], None, said("Telma forty. No, make it eighty."))
+    (row,) = found
+    assert [(c.choice, c.dose) for c in row.choices[:2]] == [
+        ("heard", "forty"),
+        ("heard", "eighty"),
+    ]
+    assert answer_for(row, "heard", None, "eighty", DAY) == Answer("heard", "Telma", "eighty")
+    with pytest.raises(NotAChoice):
+        answer_for(row, "heard", None, None, DAY)
+    with pytest.raises(NotAChoice):
+        answer_for(row, "heard", None, "sixty", DAY)
+
+
+def test_every_medicine_is_asked_without_a_prescription():  # S25
+    found = made(
+        [med("Telma", "forty"), med("Dolo", at=(2,))],
+        None,
+        said("Telma forty daily.", "Dolo if there is pain."),
+    )
+    assert [x.needs for x in found] == [True, True]
+    assert ids(found[0]) == ["heard", "stopped", "mentioned", "typed", "not_medicine", "ask"]
+    assert found[1].choices[0].dose is None
+
+
+def test_only_paper_row_says_the_name_was_not_heard():
+    found = made([], [printed("Ecosprin", "75 mg")], said("Keep walking every day."))
+    (row,) = found
+    assert row.compared.state == "only_paper"
+    assert (row.choices, row.needs, row.clips) == ((), False, ())
+
+
+def test_a_printed_name_that_a_line_seems_to_say_is_asked():
+    found = made([], [printed("Ecosprin", "75 mg")], said("Stop the Ecosprin from today."))
+    (row,) = found
+    assert row.compared.state == "close" and row.needs
+    assert ids(row) == ["paper", "stopped", "mentioned", "typed", "ask"]
+
+
+def test_a_stop_is_always_asked_and_the_heard_word_stands_first():
+    for change, first in (("stopped", "stopped"), ("mentioned", "mentioned")):
+        found = made(
+            [med("Telma", "forty", change=change)],
+            [printed("Telma", "40 mg")],
+            said("Telma forty, that one."),
+        )
+        (row,) = found
+        assert row.needs and ids(row)[0] == first
+        assert "heard" not in ids(row)  # the same fact as the paper's
+
+
+def test_a_stop_stands_beside_what_replaces_it():
+    found = made(
+        [
+            med("Telma", "forty", change="stopped", at=(1,)),
+            med("Dolo", "650", at=(4,)),
+            med("Amlong", "5", change="new", at=(2,)),
+        ],
+        None,
+        said("Stop Telma forty.", "Start Amlong five.", "Walk daily.", "Dolo 650."),
+    )
+    assert [x.compared.heard.name for x in found] == ["Telma", "Amlong", "Dolo"]
+    assert [x.beside for x in found] == [None, found[0].key, None]
+
+
+def test_the_strengths_of_one_name_stand_together():
+    found = made(
+        [med("Telma", "forty"), med("Dolo", at=(2,)), med("Telma", "eighty", at=(3,))],
+        None,
+        said("Telma forty.", "Dolo.", "Telma eighty."),
+    )
+    assert [x.compared.heard.name for x in found] == ["Telma", "Telma", "Dolo"]
+    assert found[1].beside == found[0].key
+
+
+def test_an_answer_belongs_to_what_was_shown():
+    sentences = said("Take Telma eighty now.")
+    heard = [med("Telma", "eighty")]
+    (before,) = made(heard, [printed("Telma", "40 mg")], sentences)
+    stored = record([before], {}, before, Answer("paper", "Telma", "40 mg"))
+    (again,) = made(heard, [printed("Telma", "40 mg")], sentences)
+    assert answered([again], stored)[0].answer is not None
+    for paper, day in (([printed("Telma", "20 mg")], True), ([printed("Telma", "40 mg")], False)):
+        (after,) = made(heard, paper, sentences, same_day=day)
+        assert after.key != before.key
+        assert answered([after], stored)[0].answer is None
+    (timed,) = made(heard, [printed("Telma", "40 mg", timing="1-0-1")], sentences)
+    assert timed.key != before.key
+
+
+def test_two_rows_that_look_alike_still_have_their_own_keys():
+    found = made([], [printed("Ecosprin", "75 mg")] * 2, said("Walk daily."))
+    assert found[0].key != found[1].key
+
+
+def test_said_and_printed_timing_are_both_shown():
+    found = made(
+        [med("Telma", "forty", timing="at night")],
+        [printed("Telma", "40 mg", timing="1-0-0")],
+        said("Telma forty at night."),
+    )
+    (row,) = found
+    assert (row.compared.heard.timing, row.compared.paper.timing) == ("at night", "1-0-0")
+
+
+def test_a_missing_part_marks_the_rows_as_not_all_read():
+    found = made(
+        [med("Telma", "forty")],
+        [printed("Telma", "40 mg")],
+        said("Telma forty."),
+        failed=("names",),
+    )
+    assert found[0].needs and "not_all_read" in found[0].compared.why
+
+
+def test_an_unplaced_line_needs_an_answer():
+    found = made(
+        [], None, said("and the other one."), unplaced=[Pick("medicines", (1,), "the other one")]
+    )
+    (row,) = found
+    assert row.needs and ids(row) == ["nothing", "typed", "ask"]
+    assert row.words == "and the other one."
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["then half of 500 mg.", "take forty at night.", "the telmaa goes on."],
+)
+def test_a_medicine_in_a_doubted_line_is_asked(text):
+    found = made([], None, said(text, unheard=(1,)), own=["Telma"])
+    (row,) = found
+    assert (row.part, row.needs, ids(row)) == ("doubted", True, ["nothing", "typed", "ask"])
+
+
+def test_a_doubted_line_that_names_a_printed_medicine_is_asked():
+    found = made([], [printed("Ecosprin")], said("Ecosprin goes on.", unheard=(1,)))
+    assert only(found, "doubted")[0].needs
+
+
+def test_other_doubted_lines_are_shown_and_need_nothing():
+    found = made([], None, said("come after 10 days.", "okay then.", unheard=(1, 2)), own=["Telma"])
+    assert [(x.part, x.needs, x.choices) for x in found] == [("doubted", False, ())] * 2
+    assert [x.clips[0].heard for x in found] == [False, False]
+
+
+def test_a_clip_goes_on_for_half_a_second():
+    (row,) = made([], None, said("Telma.", unheard=(1,)))
+    assert (row.clips[0].start, row.clips[0].end) == (2.0, 4.5)
+
+
+def test_an_unticked_finding_needs_no_answer():
+    picks = [Pick("findings", (1,), "pressure is high"), Pick("reason", (1,), "headache")]
+    found = made(sentences=said("Headache, pressure is high."), picks=picks)
+    assert [(x.part, ids(x), x.needs) for x in found] == [
+        ("reason", ["keep"], False),
+        ("finding", ["keep"], False),
+    ]
+    assert left(answered(found, {})) == 0
+
+
+def test_lines_come_in_the_order_of_the_note_and_hospital_is_no_line():
+    picks = [
+        Pick("reason", (1,), "headache"),
+        Pick("next_visit", (1,), "after two weeks"),
+        Pick("tests", (1,), "TSH"),
+        Pick("hospital", (1,), "City Clinic"),
+    ]
+    found = made(
+        [med("Dolo")],
+        None,
+        said("Dolo, TSH, come after two weeks.", "maybe 5 mg.", unheard=(2,)),
+        picks=picks,
+        unplaced=[Pick("medicines", (1,), "x")],
+    )
+    assert [x.part for x in found] == [
+        "medicine",
+        "unplaced",
+        "doubted",
+        "test",
+        "next_visit",
+        "reason",
+    ]
+
+
+def test_keeping_one_next_visit_drops_the_other():
+    picks = [
+        Pick("next_visit", (1,), "after two weeks"),
+        Pick("next_visit", (2,), "Saturday morning"),
+    ]
+    found = made(sentences=said("Come after two weeks.", "Saturday morning."), picks=picks)
+    first, second = found
+    assert first.day == date(2026, 12, 2) and first.needs and second.needs
+    assert left(answered(found, {})) == 2
+    stored = record(found, {}, first, Answer("keep"))
+    assert [x.answer for x in answered(found, stored)] == [Answer("keep"), Answer("drop")]
+    stored = record(found, stored, second, Answer("keep"))
+    assert [x.answer for x in answered(found, stored)] == [Answer("drop"), Answer("keep")]
+    stored.pop(second.key)
+    assert [x.answer for x in answered(found, stored)] == [None, None]
+
+
+def test_a_next_visit_is_typed_as_a_date():
+    (row,) = made(
+        sentences=said("Come next month."), picks=[Pick("next_visit", (1,), "next month")]
+    )
+    assert row.day is None
+    assert answer_for(row, "typed", "2026-12-18", None, DAY) == Answer("typed", "2026-12-18")
+    for wrong in ("soon", "2026-11-01", "", None):
+        with pytest.raises(NotAChoice):
+            answer_for(row, "typed", wrong, None, DAY)
+
+
+def test_a_typed_answer_needs_a_name_and_masks_a_card_number():
+    (row,) = made([med("Dolo")], None, said("Dolo."))
+    with pytest.raises(NotAChoice):
+        answer_for(row, "typed", "  ", None, DAY)
+    typed = answer_for(row, "typed", " Dolo 4111 1111 1111 1111 ", " 650 ", DAY)
+    assert "4111 1111 1111" not in typed.text and typed.dose == "650"
+    for wrong in (("keep", None, None), ("paper", None, None), ("stopped", "Dolo", None)):
+        with pytest.raises(NotAChoice):
+            answer_for(row, *wrong, DAY)
+
+
+def test_ask_counts_as_answered_and_is_no_medicine():
+    found = made([med("Dolo")], None, said("Dolo."))
+    stored = record(found, {}, found[0], answer_for(found[0], "ask", None, None, DAY))
+    done = answered(found, stored)
+    assert left(done) == 0
+    assert done[0].answer == Answer("ask", None, None)
+
+
+def test_gaps_are_shown_where_nothing_was_written():
+    sentences = [
+        Sentence(1, 0.0, 4.0, "Any fever?", True),
+        Sentence(2, 5.2, 8.0, "Good.", True),  # 1.2 s after a question
+        Sentence(3, 9.5, 10.0, "Okay.", True),  # 1.5 s after no question
+        Sentence(4, 17.0, 18.0, "Bye.", True),
+    ]
+    found = gaps(sentences, [(11.0, 16.0)])
+    assert [(g.kind, g.start, g.end) for g in found] == [
+        ("nothing_written", 4.0, 5.2),
+        ("nobody", 11.0, 16.0),
+    ]
+    assert [(g.kind, g.start, g.end) for g in gaps(sentences[3:], [])] == [
+        ("nothing_written", 0.0, 17.0)
+    ]
