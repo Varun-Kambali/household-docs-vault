@@ -4,9 +4,10 @@ answer is one a model can give."""
 
 import pytest
 
-from household_vault.visits.draft import draft
+from household_vault.reading.ollama import ModelError
+from household_vault.visits.draft import Unfinished, draft
 from household_vault.visits.words import tokens
-from tests.draft_answers import Model, doses, medicine, one, said
+from tests.draft_answers import Model, doses, medicine, one, pick, said
 
 
 def _names(line, name):
@@ -263,3 +264,43 @@ def test_a_timing_never_holds_a_unit():
     lines = said("Take Telma with 100 ml of water at night.")
     (only,) = one(lines, medicine("Telma", 1, timing="with 100 ml of water at night")).medicines
     assert only.timing is None
+
+
+def _timing_out_on(field, part, answers):
+    """A model that does not answer `field` the `part`th time it is asked it."""
+    seen = []
+
+    def ask(system, user, schema):
+        if schema["title"] == field:
+            seen.append(user)
+            if len(seen) == part:
+                raise ModelError("the model took too long")
+        return {"found": answers.get(schema["title"], [])}
+
+    return ask
+
+
+def test_in_a_long_visit_the_answers_of_the_parts_that_came_are_kept():
+    lines = said("Start Telma forty.", *["And so on and so on." * 20] * 80)
+    ask = _timing_out_on("medicines", 2, {"medicines": [m("Telma", 1, dose="forty")]})
+    with pytest.raises(Unfinished) as stopped:
+        draft(lines, ask)
+    assert [x.name for x in stopped.value.draft.medicines] == ["Telma"]
+    assert "medicines" in stopped.value.draft.failed
+
+
+def test_a_draft_that_ends_early_keeps_no_medicine_among_the_findings():
+    lines = said("Telma is working well.")
+    answers = {
+        "medicines": [m("Telma", 1)],
+        "findings": [pick("Telma is working well", 1)],
+    }
+
+    def ask(system, user, schema):
+        if schema["title"] in ("tests", "next_visit"):
+            raise ModelError("the model took too long")
+        return {"found": answers.get(schema["title"], [])}
+
+    with pytest.raises(Unfinished) as stopped:
+        draft(lines, ask)
+    assert stopped.value.draft.picks == []

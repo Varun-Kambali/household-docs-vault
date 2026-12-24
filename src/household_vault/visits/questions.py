@@ -9,7 +9,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, Field
 
-from household_vault.reading.ollama import Ask
+from household_vault.reading.ollama import Ask, ModelError
 from household_vault.visits.evidence import Change
 from household_vault.visits.hear import Sentence
 
@@ -138,8 +138,10 @@ def parts_of(shown: Sequence[Sentence]) -> list[list[str]]:
 
 def answers[T: (Texts, Medicines, Names)](
     ask: Ask, field: str, shape: type[T], parts: list[list[str]]
-) -> tuple[list[T], bool]:
-    """The model's answer for each part, and whether any part got none that fits."""
+) -> tuple[list[T], bool, bool]:
+    """The model's answer for each part, whether any part got none that fits, and whether the
+    model stopped answering. The parts that did come are kept, and it is not asked about the
+    rest."""
     schema = {**shape.model_json_schema(), "title": field}
     schema["properties"]["found"]["maxItems"] = _MOST[field]
     system = _SYSTEM + _QUESTIONS[field]
@@ -147,12 +149,15 @@ def answers[T: (Texts, Medicines, Names)](
     failed = False
     for part in parts:
         user = "<speech>\n" + "\n".join(part) + "\n</speech>"
-        for _ in range(2):
-            try:  # not JSON, or not the schema: both are a ValueError
-                out.append(shape.model_validate(ask(system, user, schema)))
-                break
-            except ValueError:
-                continue
-        else:
-            failed = True
-    return out, failed
+        try:
+            for _ in range(2):
+                try:  # not JSON, or not the schema: both are a ValueError
+                    out.append(shape.model_validate(ask(system, user, schema)))
+                    break
+                except ValueError:
+                    continue
+            else:
+                failed = True
+        except ModelError:
+            return out, failed, True
+    return out, failed, False

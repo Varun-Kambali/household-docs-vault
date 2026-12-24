@@ -332,3 +332,55 @@ def test_a_question_is_given_three_minutes(monkeypatch):
     ask = reading_engines.make_engines(settings.model_copy(update={"reader": "mac"})).ask
     ask("system", "user", {})
     assert limits == [180.0]
+
+
+def _silent_on(model, *fields):
+    def during():
+        if model.asked[-1] in fields:
+            raise ModelError("the model took too long")
+
+    model.during = during
+
+
+def test_a_silent_medicines_question_ends_the_run_and_is_tried_again(world, listener, model):
+    _silent_on(model, "medicines")
+    item = file_visit(world)
+    assert visit_of(world, item).state == "drafting" and len(model.asked) == 3
+    model.during = lambda: None
+    _rounds(world, 1)
+    visit = visit_of(world, item)
+    assert (visit.state, visit.trouble, visit.draft["failed"]) == ("to_check", None, [])
+
+
+def test_silent_runs_and_errors_are_counted_apart(world, listener, model):
+    model.fail = ModelError("the model took too long")
+    item = file_visit(world)
+    _rounds(world, TRIES - 2)  # seven silent runs
+    model.fail = KeyError("something else")
+    _rounds(world, TRIES - 1)  # seven errors
+    assert visit_of(world, item).state == "drafting"
+    _rounds(world, 1)
+    visit = visit_of(world, item)
+    assert (visit.state, visit.trouble) == ("to_check", "draft_failed")
+
+
+def test_the_last_partial_draft_is_kept_when_the_visit_is_given_up(world, listener, model):
+    _silent_on(model, "medicines")
+    item = file_visit(world)
+    model.during = lambda: None
+    model.fail = KeyError("something else")
+    _rounds(world, 3 * TRIES)
+    visit = visit_of(world, item)
+    assert (visit.state, visit.trouble) == ("to_check", "draft_failed")
+    assert visit.draft["failed"][0] == "medicines" and "reason" not in visit.draft["failed"]
+
+
+def test_a_visit_heard_again_starts_its_counts_again(world, listener, model):
+    model.fail = ModelError("the model took too long")
+    item = file_visit(world)
+    visit = visit_of(world, item)
+    assert visit.draft["no_answer"] == 1
+    Visits(world.store).save(replace(visit, state="waiting"))
+    world.store.enqueue(item.id, "hear")
+    world.drain()
+    assert visit_of(world, item).draft["no_answer"] == 1

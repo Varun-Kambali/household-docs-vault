@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from household_vault.reading.ollama import Ask, ModelError
+from household_vault.reading.ollama import Ask
 from household_vault.visits.evidence import (
     Change,
     Dose,
@@ -66,8 +66,8 @@ class Draft:
 
 
 class Unfinished(Exception):
-    """Two questions of one run got no answer. `draft` is what there is, with the fields that
-    were not answered in `failed`."""
+    """The medicines question got no answer, or two others did. `draft` is what there is, with
+    the fields that were not answered in `failed`."""
 
     def __init__(self, draft: Draft) -> None:
         super().__init__("the model did not answer")
@@ -92,47 +92,52 @@ def draft(sentences: Sequence[Sentence], ask: Ask) -> Draft:
     silent = 0  # questions that got no answer
     fields = FIELDS if shown else ()
     for at, field in enumerate(fields):
-        try:
-            if field == "medicines":
-                read, broken = answers(ask, field, Medicines, parts)
-                medicines, unplaced = medicines_from(speech, [m for a in read for m in a.found])
-            elif field == "names":
-                given, broken = answers(ask, field, Names, parts)
-                heard = [name for a in given for name in a.found]
-                seen = {p.sentences for p in unplaced}
-                unplaced += [
-                    Pick("medicines", (i,), speech.text[i])
-                    for i in left_out(speech, heard, medicines)
-                    if (i,) not in seen
-                ]
-                unplaced.sort(key=lambda p: p.sentences)
-            else:
-                texts, broken = answers(ask, field, Texts, parts)
-                new = picks_from(speech, field, [w for a in texts for w in a.found])
-                if field == "next_visit":
-                    tests = [p for p in picks if p.field == "tests"]
-                    new = [with_its_condition(speech, p) for p in new if is_visit(speech, p, tests)]
-                if field == "tests":
-                    taken = {m.name.lower() for m in medicines}
-                    new = [p for p in new if p.words.lower() not in taken]
-                picks += new
-        except ModelError:
-            silent += 1
-            if field == "medicines":  # a strength that was said is still listed
-                medicines, unplaced = medicines_from(speech, [])
+        if field == "medicines":  # a strength that was said is listed whatever the answer
+            read, broken, mute = answers(ask, field, Medicines, parts)
+            medicines, unplaced = medicines_from(speech, [m for a in read for m in a.found])
+        elif field == "names":
+            given, broken, mute = answers(ask, field, Names, parts)
+            heard = [name for a in given for name in a.found]
+            seen = {p.sentences for p in unplaced}
+            unplaced += [
+                Pick("medicines", (i,), speech.text[i])
+                for i in left_out(speech, heard, medicines)
+                if (i,) not in seen
+            ]
+            unplaced.sort(key=lambda p: p.sentences)
+        else:
+            texts, broken, mute = answers(ask, field, Texts, parts)
+            new = picks_from(speech, field, [w for a in texts for w in a.found])
+            if field == "next_visit":
+                tests = [p for p in picks if p.field == "tests"]
+                new = [with_its_condition(speech, p) for p in new if is_visit(speech, p, tests)]
+            if field == "tests":
+                taken = {m.name.lower() for m in medicines}
+                new = [p for p in new if p.words.lower() not in taken]
+            picks += new
+        if broken or mute:
             failed.append(field)
-            if silent > 1:
-                failed += fields[at + 1 :]
-                raise Unfinished(Draft(picks, medicines, unplaced, tuple(failed))) from None
-            continue
-        if broken:
-            failed.append(field)
+        silent += mute
+        # without the medicines there is no draft to speak of, so that one alone ends the run
+        if mute and (silent > 1 or field == "medicines"):
+            failed += fields[at + 1 :]
+            raise Unfinished(_made(speech, picks, medicines, unplaced, failed))
+    return _made(speech, picks, medicines, unplaced, failed)
+
+
+def _made(
+    speech: Speech,
+    picks: list[Pick],
+    medicines: list[SpokenMedicine],
+    unplaced: list[Pick],
+    failed: list[str],
+) -> Draft:
     # a line about a listed medicine is no reason and no finding
     listed = [speech.find(m.name) for m in medicines]
-    picks = [
+    kept = [
         p
         for p in picks
         if p.field not in ("reason", "findings")
         or not any(speech.holds(p, hits) for hits in listed)
     ]
-    return Draft(picks, medicines, unplaced, tuple(failed))
+    return Draft(kept, medicines, unplaced, tuple(failed))

@@ -681,9 +681,15 @@ def failing(*fields):
 
 
 def test_one_question_with_no_answer_is_counted_and_the_draft_goes_on():
-    result = draft(said("Take Telma 40 milligrams."), failing("medicines"))
-    assert result.failed == ("medicines",)
-    assert [p.sentences for p in result.unplaced] == [(1,)]
+    result = draft(said("Take Telma 40 milligrams."), failing("findings"))
+    assert result.failed == ("findings",)
+
+
+def test_a_medicines_question_with_no_answer_ends_the_run_with_the_strengths_listed():
+    with pytest.raises(drafting.Unfinished) as ended:
+        draft(said("Take Telma 40 milligrams."), failing("medicines"))
+    assert [p.sentences for p in ended.value.draft.unplaced] == [(1,)]
+    assert ended.value.draft.failed[0] == "medicines"
 
 
 def test_a_second_question_with_no_answer_ends_the_run():

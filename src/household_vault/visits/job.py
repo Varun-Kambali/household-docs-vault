@@ -28,7 +28,7 @@ from household_vault.visits.store import Visit, Visits
 log = logging.getLogger(__name__)
 
 FEWEST_WORDS = 20  # under this many words that were heard, there was no visit
-TRIES = 8  # about half an hour of growing waits
+TRIES = 8  # about half an hour of growing waits, counted apart for silence and for errors
 _FIRST_WAIT, _LONGEST_WAIT = 30, 600
 _SOON = timedelta(seconds=5)  # after a card, or a move, has had its turn
 _AWAY = timedelta(seconds=120)  # until Ollama is asked for again
@@ -171,6 +171,7 @@ class Hearing:
                 replace(
                     visit,
                     state="no_visit" if words < FEWEST_WORDS else "drafting",
+                    draft={},  # of other sentences, or of counts that start again
                     trouble=None,
                     listener_ended=False,
                     noisy=heard.noisy,
@@ -262,18 +263,34 @@ class Drafting:
             log.warning("drafting item %s has to wait: %s", item_id, type(exc).__name__)
             return Later(_AWAY, tried=False)
         except Unfinished as exc:
-            if attempts + 1 < TRIES:
-                return Later(wait_after(attempts))
+            runs = visit.draft.get("no_answer", 0) + 1
+            if runs < TRIES:
+                return self._later(visit.id, "no_answer", runs, to_data(exc.draft))
             log.warning("drafting item %s got no answer %s times", item_id, TRIES)
-            result, trouble = exc.draft, "no_answer"
+            data, trouble = to_data(exc.draft), "no_answer"
         except Exception as exc:  # the type is all that is logged
             log.warning("drafting item %s failed: %s", item_id, type(exc).__name__)
-            if attempts + 1 < TRIES:
-                return Later(wait_after(attempts))
-            result, trouble = Draft([], [], [], FIELDS), "draft_failed"
+            runs = visit.draft.get("errors", 0) + 1
+            if runs < TRIES:
+                return self._later(visit.id, "errors", runs, None)
+            data = visit.draft.get("partial") or to_data(Draft([], [], [], FIELDS))
+            trouble = "draft_failed"
+        else:
+            data = to_data(result)
         with self.store.transaction():
             now = self.visits.get(visit.id)
             if now is not None and still_wanted():
-                data = to_data(result)
                 self.visits.save(replace(now, state="to_check", draft=data, trouble=trouble))
         return None
+
+    def _later(self, visit_id: int, count: str, runs: int, partial: Any) -> Later:
+        """While a visit is still being drafted, its draft holds how often each thing went wrong
+        and what there is so far."""
+        with self.store.transaction():
+            now = self.visits.get(visit_id)
+            if now is not None and now.state == "drafting":
+                kept = {**now.draft, count: runs}
+                if partial:
+                    kept["partial"] = partial
+                self.visits.save(replace(now, draft=kept))
+        return Later(wait_after(runs - 1))
