@@ -26,8 +26,8 @@ FIELDS = (
 )
 # The most answers a field may have. Without an end, a small model goes on to copy out the visit.
 _MOST = {
-    "reason": 8,
-    "findings": 12,
+    "reason": 2,
+    "findings": 5,
     "medicines": 20,
     "tests": 8,
     "next_visit": 2,
@@ -36,6 +36,7 @@ _MOST = {
     "doctor": 2,
     "names": 30,
 }
+_NOTE_CHARS = 140  # a reason or a finding: about twenty words
 # One question's sentences. About 4,000 tokens, well inside the model's window of 12,288 with its
 # answer: Ollama cuts a longer prompt from the front without saying so.
 WINDOW_CHARS = 12_000
@@ -89,10 +90,10 @@ _SYSTEM = (
 )
 _QUESTIONS = {
     "reason": "Why did the patient come? One entry for each complaint or kind of check-up, "
-    'at most ten words from one sentence, such as "pain in the knee". At most five entries.',
+    'at most ten words from one sentence, such as "pain in the knee". At most two entries.',
     "findings": "What did the doctor find? One entry for each result, reading, examination "
     'finding or diagnosis, at most ten words from one sentence, such as "the ankle is swollen". '
-    "Leave out advice, medicines and tests still to be done. At most eight entries.",
+    "Leave out advice, medicines and tests still to be done. At most five entries.",
     "medicines": "List every medicine named by anyone, once each.\n"
     "name: the medicine's name only, without its strength.\n"
     'doses: its strength as said, the number and its unit only, such as "5 milligrams". A count '
@@ -144,6 +145,8 @@ def answers[T: (Texts, Medicines, Names)](
     rest."""
     schema = {**shape.model_json_schema(), "title": field}
     schema["properties"]["found"]["maxItems"] = _MOST[field]
+    if field in ("reason", "findings"):
+        schema["$defs"]["Words"]["properties"]["words"]["maxLength"] = _NOTE_CHARS
     system = _SYSTEM + _QUESTIONS[field]
     out: list[T] = []
     failed = False

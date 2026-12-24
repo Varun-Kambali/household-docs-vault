@@ -304,3 +304,72 @@ def test_a_draft_that_ends_early_keeps_no_medicine_among_the_findings():
     with pytest.raises(Unfinished) as stopped:
         draft(lines, ask)
     assert stopped.value.draft.picks == []
+
+
+def test_reason_and_findings_are_short_and_few():
+    talk = [f"Finding number {n} is here." for n in "abcdefg"]
+    long = " ".join(["word"] * 21)
+    lines = said(long, *talk)
+    every = [pick(long, 1), *(pick(t.rstrip("."), n) for n, t in enumerate(talk, start=2))]
+    result = draft(lines, Model(reason=every, findings=every))
+    assert [p.words for p in result.picks if p.field == "reason"] == [t[:-1] for t in talk[:2]]
+    assert [p.words for p in result.picks if p.field == "findings"] == [t[:-1] for t in talk[:5]]
+
+
+@pytest.mark.parametrize(("field", "most"), [("reason", 2), ("findings", 5)])
+def test_the_model_is_told_how_few_and_how_long(field, most):
+    seen = {}
+
+    def ask(system, user, schema):
+        seen[schema["title"]] = schema
+        return {"found": []}
+
+    draft(said("Hello."), ask)
+    assert seen[field]["properties"]["found"]["maxItems"] == most
+    assert seen[field]["$defs"]["Words"]["properties"]["words"]["maxLength"] == 140
+    assert seen["tests"]["$defs"]["Words"]["properties"]["words"]["maxLength"] == 200
+
+
+@pytest.mark.parametrize(
+    ("line", "words", "kept"),
+    [
+        ("Come back in eight weeks.", "eight weeks", "in eight weeks"),
+        ("See me after ten days.", "ten days", "after ten days"),
+        ("Come back, ten days, no more.", "ten days", "ten days"),
+    ],
+)
+def test_the_next_visit_takes_in_the_word_before_it(line, words, kept):
+    result = draft(said(line), Model(next_visit=[pick(words, 1)]))
+    assert [p.words for p in result.picks] == [kept]
+
+
+@pytest.mark.parametrize("words", ["stays", "Continue", "stop", "avoid", "not specified"])
+def test_a_timing_or_duration_that_says_neither_when_nor_how_long_is_left_empty(words):
+    lines = said(f"Telma {words} for me.")
+    (only,) = one(lines, medicine("Telma", 1, timing=words, duration=words)).medicines
+    assert (only.timing, only.duration) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "at night",
+        "after breakfast",
+        "daily",
+        "weekly",
+        "as needed",
+        "before sleep",
+        "for five days",
+        "twice a day",
+        "every morning",
+        "with food",
+        "on an empty stomach",
+        "when there is pain",
+        "at bedtime",
+        "SOS",
+    ],
+)
+def test_a_timing_that_says_when_or_how_often_is_kept(words):
+    lines = said(f"Telma {words}.")
+    (only,) = one(lines, medicine("Telma", 1, timing=words)).medicines
+    assert only.timing == words

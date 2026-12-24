@@ -40,6 +40,8 @@ from household_vault.visits.questions import (
     parts_of,
 )
 
+_MOST_NOTES = {"reason": 2, "findings": 5}  # of all the parts of a long visit together
+
 __all__ = [
     "FIELDS",
     "WINDOW_CHARS",
@@ -140,4 +142,7 @@ def _made(
         if p.field not in ("reason", "findings")
         or not any(speech.holds(p, hits) for hits in listed)
     ]
+    for field, most in _MOST_NOTES.items():  # the first ones are the useful ones
+        extra = [p for p in kept if p.field == field][most:]
+        kept = [p for p in kept if p not in extra]
     return Draft(kept, medicines, unplaced, tuple(failed))

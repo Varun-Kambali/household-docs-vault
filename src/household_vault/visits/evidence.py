@@ -485,6 +485,15 @@ def _strengths(
     return out, places, listed, dropped
 
 
+# when, how often or how long: a number, a part of the day, a meal, or one of these words
+_SAYS_WHEN = re.compile(
+    r"\d|\b(morning|afternoon|evening|night|nightly|tonight|noon|bedtime|sleep)\b"
+    r"|\b(breakfast|lunch|dinner|supper|meal|meals|food|tea|stomach)\b"
+    r"|\b(daily|weekly|monthly|hourly|alternate|needed|required|sos|when|before|after|once|twice"
+    r"|thrice|every|day|week|month|fortnight|hour)s?\b"
+)
+
+
 def _beside(
     speech: Speech,
     wanted: list[str],
@@ -500,6 +509,8 @@ def _beside(
             parts = range(span.start, span.end)
             said = {speech.canon(n) for n in parts}
             numbers = {speech.canon(n) for n in parts if _strength(speech, n)}
+            if not _SAYS_WHEN.search(_plain(speech, span)):
+                continue
             if said & set(_UNIT.values()) or numbers & strengths:
                 continue
             if _owned(speech, span, own, others):
@@ -605,8 +616,8 @@ _SPECIALITY = re.compile(
 _PERSON_WORDS = "is are am be was as it you i we my your he she they me him her"  # talk, no name
 _NOT_IN_A_NAME = set(_PERSON_WORDS.split())
 _LONGEST = {  # words
-    "reason": 40,
-    "findings": 40,
+    "reason": 20,
+    "findings": 20,
     "hospital": 6,
     "department": 4,
     "doctor": 5,
@@ -652,6 +663,15 @@ def _is_answer(speech: Speech, field: str, span: _Span) -> bool:
     return True
 
 
+def _with_its_word(speech: Speech, span: _Span) -> _Span:
+    """A bare length of time takes in the "in" or "after" said straight before it."""
+    at = span.start - 1
+    same = at >= 0 and speech.token(at).idx == speech.token(span.start).idx
+    if same and speech.canon(at) in ("in", "after") and not speech.token(span.start).stop:
+        return _Span(at, span.end)
+    return span
+
+
 def picks_from(speech: Speech, field: str, answers: list[Words]) -> list[Pick]:
     out: dict[str, Pick] = {}
     for answer in answers:
@@ -659,6 +679,8 @@ def picks_from(speech: Speech, field: str, answers: list[Words]) -> list[Pick]:
         if not within <= speech.text.keys():
             continue
         for span in speech.find(answer.words, within):
+            if field == "next_visit":
+                span = _with_its_word(speech, span)
             if _is_answer(speech, field, span):
                 words = speech.copy(span)
                 key = _plain(speech, span)
