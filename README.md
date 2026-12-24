@@ -207,7 +207,7 @@ People are added, renamed and removed under **Household** in the app's menu. The
 
 The vault folder needs an `Inbox` folder inside it. The worker files whatever is in `Inbox` using the local models, so Ollama must be running with the models in `.env.example` (`ollama pull` each one). Your real documents stay on the Mac: nothing is sent to a web service, unless you connect a Google calendar for reminders (see [Reminders on an Android phone](#reminders-on-an-android-phone)).
 
-The listener, which writes down what a recorded visit says, is set up on its own with `make listener-setup` (Apple silicon; about 1 GB of packages and a 1.6 GB model). Nothing in the app calls it yet, and everything else works without it. If its Python is not in the checkout's `listener/.venv`, set `listener_python` in `config.toml` to the full path.
+The listener, which writes down what a recorded visit says, is set up on its own with `make listener-setup` (Apple silicon; about 1 GB of packages and a 1.6 GB model). A recording that is filed is then heard by itself, and what was said is kept in the app's database; there is no screen for it yet. Without the listener everything else works, and recordings wait until the next start after it is set up. If its Python is not in the checkout's `listener/.venv`, set `listener_python` in `config.toml` to the full path.
 
 For a first check, keep `Inbox` empty, run `uv run vault agent install`, log out and in, run `uv run vault agent status` (it must say `running`), and open http://127.0.0.1:8710. Then drop one document into `Inbox`.
 

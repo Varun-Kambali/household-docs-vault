@@ -63,7 +63,7 @@ flowchart LR
   EV -. real worker and filer .-> F
 ```
 
-Not built yet, and drawn in the plan only: tracing and the transcriber (M5).
+Not built yet, and drawn in the plan only: tracing, and the draft, check screen and note of a doctor's visit (M5).
 
 ## Components
 
@@ -117,9 +117,19 @@ Built in M4c:
 - **Removing a filed paper.** `Filer.remove` saves that it is removing before it moves the file to the trash, so a stop is finished at the next start.
 - **Share to Arca.** On Android the service worker answers a share, keeps the files in IndexedDB and opens Add. The Mac answers the same address only when no worker is running, and keeps nothing ([ADR 0039](decisions/0039-share-to-arca.md)).
 
+Built in M5, so far:
+
+- **Listener.** On the Mac only, a program of its own with its own environment. Whisper large-v3-turbo, through `mlx-whisper`, turns a visit recording into numbered sentences with their start times, with the long silences left out first ([ADR 0042](decisions/0042-a-listener-of-its-own.md)).
+- **Hearing job.** A filed recording gets a visit and a `hear` job in the same queue as the papers, so one of them runs at a time. The sentences go into the database, are not searched, and are deleted with the recording. The visit then waits as `drafting`, or as `no_visit` when fewer than 20 words were heard ([ADR 0043](decisions/0043-what-was-heard-of-a-visit.md)).
+
+  | Table (schema 13) | What a row holds |
+  |---|---|
+  | `visits` | The recording, its state and why it waits or failed, the draft and the answers, whether the room was noisy, the parts not heard, whether the day came from the file, the prescription, the note, who confirmed it and when. Owner and day are filled when the recording goes |
+  | `sentences` | A visit's sentences: number, start and end in seconds, text, and whether it can be used |
+
 Planned:
 
-- **Transcriber (M5).** On the Mac only, in a process of its own that never runs beside the page reader. Whisper large-v3-turbo, through `mlx-whisper`, turns a visit recording into numbered sentences with their start times, with the silences left out first. The draft checkup only points at those sentences. Its medicines are compared with the visit's prescription, and one that the paper does not settle waits for my confirmation ([ADR 0011](decisions/0011-transcription-model.md)).
+- **Checkup (M5).** The draft only points at sentences. Its medicines are compared with the visit's prescription, and one that the paper does not settle waits for my confirmation ([ADR 0011](decisions/0011-transcription-model.md)).
 - **PDF writer for checkups and medical histories (M5).** The What we have PDF and the emergency sheet exist already.
 - **Tracing.** Local tracing of each pipeline run and search, with IDs masked and secrets never recorded.
 
@@ -157,6 +167,7 @@ Planned:
 | Kinds I corrected (from, to, date) | The app database | Nothing from the paper is copied |
 | Sign-in sessions, calendar links, push subscriptions | The app database; session ids and calendar tokens only as SHA-256 hashes | A copy of the database opens no session and no feed |
 | The Google calendar script's address and secret | A file beside the app config with mode 0600; the script keeps only the secret's hash | Together they allow changes to that one calendar |
+| What was heard of a visit | The app database, until its recording is removed or undone | It is not searched and no file is made of it |
 | Nightly database copy | `_system/backup/` | A restore point that Drive keeps safe |
 | Card numbers, CVV, PINs, passwords | `Secrets.kdbx`, written only by the app | Encrypted with a master password; opens in any KeePass app |
 | Real vault path and app config | The installed app's local config on the Mac | Never in this repository |
