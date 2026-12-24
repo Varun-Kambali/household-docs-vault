@@ -160,7 +160,9 @@ jobs:
     # The version must be the one of @playwright/test in web/package-lock.json.
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-resolute
-      options: --user 1001 --ipc=host
+      # A browser knows by itself that *.localhost is this machine. The tests' own requests ask the
+      # runner's name server, and some runners do not know it.
+      options: --user 1001 --ipc=host --add-host phone.localhost:127.0.0.1
     timeout-minutes: 15
     defaults:
       run:

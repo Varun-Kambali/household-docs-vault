@@ -4,7 +4,7 @@
 // after sign-in, idempotent resend with the same client_id, permanent 413 refusal, sign-out
 // check (Send first / Discard / Cancel), and keeping held papers across an app update.
 import { FIXTURE_PORT } from './env.ts'
-import { expect, test } from './fixtures.ts'
+import { expect, test, tryAgain } from './fixtures.ts'
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01])
 const DEVICE = {
@@ -81,7 +81,8 @@ test.describe('held papers with Mac away and session changes', () => {
     macAway,
     macBack,
   }, testInfo) => {
-    const tag = testInfo.project.name
+    // a second go must not find the papers the first one filed
+    const tag = `${testInfo.project.name}-${testInfo.retry}`
     await page.goto('/add')
     await expect(page.getByRole('heading', { level: 1, name: 'Add' })).toBeVisible()
 
@@ -125,9 +126,9 @@ test.describe('held papers with Mac away and session changes', () => {
     await expect(page.locator('.mac-away')).toContainText('2 papers are waiting on this phone')
     await expect(page.getByRole('link', { name: 'Add, 2 papers waiting' })).toBeVisible()
 
-    // Mac returns -> Try again triggers onGood -> both papers send once and file.
+    // Mac returns -> Try again (or the app's own look) triggers onGood -> both papers send once and file.
     await macBack(page)
-    await page.locator('.mac-away').getByRole('button', { name: 'Try again' }).click()
+    await tryAgain(page)
     await expect(page.locator('.mac-away')).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Add', exact: true })).toBeVisible()
 
@@ -317,7 +318,7 @@ test.describe('held papers with Mac away and session changes', () => {
     // Session runs out and Mac answers 401 -> user signs in -> all five send oldest first, once.
     signedIn = false
     away = false
-    await page.locator('.mac-away').getByRole('button', { name: 'Try again' }).click()
+    await tryAgain(page)
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
 
     await page.getByLabel('Household password').fill('synthetic-household-password')
