@@ -767,3 +767,12 @@ def test_only_a_short_name_needs_the_closer_match() -> None:
 def test_one_or_two_first_letters_are_not_a_name() -> None:
     (row,) = run([], [printed("D Cold Total", "5")], sentences=said("Vitamin D daily."))
     assert (row.state, row.ask) == ("only_paper", False)
+
+
+@pytest.mark.parametrize("own", [(0, 2), (0,)])
+def test_a_word_of_change_between_the_medicines_lines_is_seen(own: tuple[int, ...]) -> None:
+    lines = ["Take Telma forty.", "No.", "Make it eighty."]
+    meds = [one_med("Telma", "forty", "eighty", at=own)]
+    rows = through(lines, meds, [printed("Telma", "40 mg"), printed("Telma", "80 mg")])
+    assert [r.state for r in rows] == ["close", "close"]
+    assert all("doses" in r.why for r in rows)

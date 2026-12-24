@@ -304,7 +304,7 @@ def compare(
         """Two strengths and a word of change: one of them may be the old one."""
         return len(medicine.doses) > 1 and any(
             CHANGED.search(" ".join(t.canon for t in said if t.idx == idx))
-            for idx in medicine.sentences
+            for idx in range(min(medicine.sentences), max(medicine.sentences) + 1)
         )
 
     def row(
