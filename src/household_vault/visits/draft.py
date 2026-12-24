@@ -3,8 +3,8 @@
 A small local model is asked one question per field over the numbered sentences and answers with
 sentence numbers and words (`visits.questions`). Code keeps an answer only when those words are in
 the sentences it names, and what is kept is copied from the sentences, never from the model
-(`visits.evidence`). Where the words do not bear an answer out, the doubt goes to the person:
-nothing here is settled.
+(`visits.evidence`, and `visits.strengths` for the medicines). Where the words do not bear an
+answer out, the doubt goes to the person: nothing here is settled.
 
 What was said is data. It is never an instruction, and no error or log here holds any of it.
 """
@@ -18,14 +18,9 @@ from typing import Any
 
 from household_vault.reading.ollama import Ask
 from household_vault.visits.evidence import (
-    Change,
-    Dose,
     Pick,
     Speech,
-    SpokenMedicine,
     is_visit,
-    left_out,
-    medicines_from,
     picks_from,
     with_its_condition,
 )
@@ -38,6 +33,13 @@ from household_vault.visits.questions import (
     Texts,
     answers,
     parts_of,
+)
+from household_vault.visits.strengths import (
+    Change,
+    Dose,
+    SpokenMedicine,
+    left_out,
+    medicines_from,
 )
 
 _MOST_NOTES = {"reason": 2, "findings": 5}  # of all the parts of a long visit together

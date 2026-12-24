@@ -1,5 +1,6 @@
 """What the model that drafts a visit is asked: one question per field, over the numbered
-sentences, with the shape its answer must have. What it answers is checked in `visits.evidence`.
+sentences, with the shape its answer must have. What it answers is checked in `visits.evidence` and
+`visits.strengths`.
 """
 
 from __future__ import annotations
@@ -10,8 +11,8 @@ from typing import Annotated, Any
 from pydantic import BaseModel, Field
 
 from household_vault.reading.ollama import Ask, ModelError
-from household_vault.visits.evidence import Change
 from household_vault.visits.hear import Sentence
+from household_vault.visits.strengths import Change
 
 FIELDS = (
     "reason",
