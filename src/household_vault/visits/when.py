@@ -48,8 +48,11 @@ _FILLERS = set(  # words that change nothing about when
         "follow up followup let show just my your time exactly sharp"
     ).split()
 )
-_NOT_A_VISIT = re.compile(  # the day of a report or an illness, or the patient's own question
-    r"\b(?:it|report|reports) will\b|\bi will see (?:the |your )?reports?\b|^(?:can|shall) i\b"
+_NOT_A_VISIT = re.compile(  # the day of a report or an illness, the patient's own question,
+    # or "the second visit", which counts visits and names no day
+    r"\b(?:it|report|reports) will\b|\bi will see (?:the |your )?reports?\b|\b(?:can|shall) i\b"
+    r"|\breports come\b|\breport we will\b"
+    r"|\bthe \d+ ?(?:st|nd|rd|th) (?:visit|review|follow up|followup|time|meet|report)\b"
 )
 _LONGEST_SPAN = 100  # "after one ten days" is heard as 110, and was never meant
 _PARTS_OF_DAY = {"morning", "afternoon", "evening", "night"}

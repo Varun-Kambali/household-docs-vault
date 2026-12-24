@@ -126,11 +126,31 @@ def test_the_words_give_a_day(words, day, expected):
         "It will come back in a week",
         "Can I come on Friday",
         "Shall I come on Friday",
+        "Come for the second visit with the reports",
+        "Come back for the third review",
+        "See me for the first time with your husband",
+        "On the second visit bring the reports",
+        "Come for the 2nd follow-up",
+        "So can I come on Friday",
+        "And shall I come on Friday",
+        "The reports come on Friday",
+        "Your report we will see on Friday",
         "",
     ],
 )
 def test_no_day_when_the_words_give_none(words):
     assert day_said(words, DAY) is None
+
+
+@pytest.mark.parametrize(
+    ("words", "expected"),
+    [
+        ("Come on the fifteenth", date(2027, 1, 15)),
+        ("come back with the report on the 5th", date(2027, 1, 5)),
+    ],
+)
+def test_an_ordinal_that_counts_no_visit_is_still_a_day(words, expected):
+    assert day_said(words, DAY) == expected
 
 
 def test_a_day_the_month_does_not_have_is_no_day():
