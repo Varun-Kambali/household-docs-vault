@@ -120,7 +120,7 @@ Built in M4c:
 Built in M5, so far:
 
 - **Listener.** On the Mac only, a program of its own with its own environment. Whisper large-v3-turbo, through `mlx-whisper`, turns a visit recording into numbered sentences with their start times, with the long silences left out first ([ADR 0042](decisions/0042-a-listener-of-its-own.md)).
-- **Hearing job.** A filed recording gets a visit and a `hear` job in the same queue as the papers, so one of them runs at a time. The sentences go into the database, are not searched, and are deleted with the recording. The visit then waits as `drafting`, or as `no_visit` when fewer than 20 words were heard ([ADR 0043](decisions/0043-what-was-heard-of-a-visit.md)).
+- **Hearing job.** A filed recording gets a visit and a `hear` job in the same queue as the papers, so one of them runs at a time; before it listens, the app has Ollama unload the page reading model, and a card upload ends the listener until the card is read. The sentences go into the database, are not searched, and are deleted with the recording. The visit then waits as `drafting`, or as `no_visit` when fewer than 20 words were heard ([ADR 0043](decisions/0043-what-was-heard-of-a-visit.md)).
 
   | Table (schema 13) | What a row holds |
   |---|---|
@@ -167,7 +167,7 @@ Planned:
 | Kinds I corrected (from, to, date) | The app database | Nothing from the paper is copied |
 | Sign-in sessions, calendar links, push subscriptions | The app database; session ids and calendar tokens only as SHA-256 hashes | A copy of the database opens no session and no feed |
 | The Google calendar script's address and secret | A file beside the app config with mode 0600; the script keeps only the secret's hash | Together they allow changes to that one calendar |
-| What was heard of a visit | The app database, until its recording is removed or undone | It is not searched and no file is made of it |
+| What was heard of a visit | The app database, until its recording is removed or undone; also in the nightly copies made before then, until those 14 have rotated out | It is not searched and no file of its own is made of it |
 | Nightly database copy | `_system/backup/` | A restore point that Drive keeps safe |
 | Card numbers, CVV, PINs, passwords | `Secrets.kdbx`, written only by the app | Encrypted with a master password; opens in any KeePass app |
 | Real vault path and app config | The installed app's local config on the Mac | Never in this repository |
