@@ -75,7 +75,7 @@ _GENERIC_WORDS = (
 )
 _GENERIC = set(_GENERIC_WORDS.split())
 _CLAUSE_WORDS = {"and", "but", "then"}
-_STOP = re.compile(
+STOP = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
     r"discontinued|hold)\b|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
     r"|\b(not|cannot|cant|wont|no need to|need not)( to)? continue\b"
@@ -268,7 +268,7 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
             cut_at_name = any(o.start == here[-1] + 1 < sentence.end for o in others)
             its = any(
                 _ITS_OBJECT.match(said, m.end()) and not (cut_at_name and m.end() == len(said))
-                for m in _STOP.finditer(said)
+                for m in STOP.finditer(said)
             )
             if not (its and _for_now(speech, at) and not _ends_course(since)):
                 continue
@@ -343,7 +343,7 @@ def _borne_out(speech: Speech, claimed: Change, own: list[Span], stopped: bool) 
             continue
         now = True
         stopped = stopped or _put_aside(speech, hit, own)
-        if _STOP.search(plain(speech, _clause(speech, hit.start))):
+        if STOP.search(plain(speech, _clause(speech, hit.start))):
             said = plain(speech, sentence_of(speech, hit.start))
             stopped = stopped or not _ends_course(said)
     if stopped:
