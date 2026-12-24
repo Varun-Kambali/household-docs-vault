@@ -606,3 +606,15 @@ def with_its_condition(speech: Speech, pick: Pick) -> Pick:
         if _CONDITION.search(_plain(speech, sentence)):
             return Pick(pick.field, pick.sentences, speech.copy(sentence))
     return pick
+
+
+def left_out(speech: Speech, names: list[str], medicines: list[SpokenMedicine]) -> set[int]:
+    """The sentences that name a medicine the list does not have."""
+    listed = [hit for m in medicines for hit in speech.find(m.name)]
+    out: set[int] = set()
+    for given in names:
+        name, _ = _name(given)
+        hits = speech.find(name) if name else []
+        if not any(hit.overlaps(mine) for hit in hits for mine in listed):
+            out |= {i for hit in hits for i in speech.ids(hit)}
+    return out

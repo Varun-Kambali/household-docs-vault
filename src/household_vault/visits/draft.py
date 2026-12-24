@@ -24,6 +24,7 @@ from household_vault.visits.evidence import (
     Speech,
     SpokenMedicine,
     is_visit,
+    left_out,
     medicines_from,
     picks_from,
     with_its_condition,
@@ -33,6 +34,7 @@ from household_vault.visits.questions import (
     FIELDS,
     WINDOW_CHARS,
     Medicines,
+    Names,
     Texts,
     answers,
     parts_of,
@@ -94,6 +96,16 @@ def draft(sentences: Sequence[Sentence], ask: Ask) -> Draft:
             if field == "medicines":
                 read, broken = answers(ask, field, Medicines, parts)
                 medicines, unplaced = medicines_from(speech, [m for a in read for m in a.found])
+            elif field == "names":
+                given, broken = answers(ask, field, Names, parts)
+                heard = [name for a in given for name in a.found]
+                seen = {p.sentences for p in unplaced}
+                unplaced += [
+                    Pick("medicines", (i,), speech.text[i])
+                    for i in left_out(speech, heard, medicines)
+                    if (i,) not in seen
+                ]
+                unplaced.sort(key=lambda p: p.sentences)
             else:
                 texts, broken = answers(ask, field, Texts, parts)
                 new = picks_from(speech, field, [w for a in texts for w in a.found])

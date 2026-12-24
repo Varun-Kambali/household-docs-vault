@@ -423,7 +423,7 @@ def test_every_list_the_model_may_give_has_an_end():
         return {"found": []}
 
     draft(said("Hello."), ask)
-    assert len(seen) == 8 and max(seen.values()) <= 30
+    assert len(seen) == 9 and max(seen.values()) <= 30
     assert seen["hospital"] == seen["doctor"] == seen["next_visit"] == 2
 
 
@@ -740,3 +740,21 @@ def test_the_timing_of_another_medicine_is_not_taken():
     lines = said("Telma in the morning and Amlodipine at night.")
     result = one(lines, medicine("Telma", 1, timing="at night"), medicine("Amlodipine", 1))
     assert [m.timing for m in result.medicines] == [None, None]
+
+
+def test_a_medicine_named_and_left_out_is_listed_with_its_lines():
+    lines = said("Should I give him the Zincovit?", "No need of Zincovit now.", "Take Telma.")
+    model = Model(medicines=[medicine("Telma", 3)], names=["Zincovit", "Telma"])
+    assert [p.sentences for p in draft(lines, model).unplaced] == [(1,), (2,)]
+
+
+@pytest.mark.parametrize("name", ["Eltroxin", "the tablet", "Zyxa"])
+def test_a_name_that_was_not_said_or_is_no_name_lists_nothing(name):
+    lines = said("Take the tablet at night.")
+    assert draft(lines, Model(names=[name])).unplaced == []
+
+
+def test_a_line_already_listed_is_listed_once():
+    lines = said("Stop the Amlong five from today.")
+    model = Model(medicines=[medicine("Amlong", 9)], names=["Amlong"])
+    assert [p.sentences for p in draft(lines, model).unplaced] == [(1,)]

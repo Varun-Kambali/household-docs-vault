@@ -69,7 +69,7 @@ def test_a_heard_visit_is_drafted_and_waits_to_be_checked(world, listener, model
     visit = visit_of(world, item)
     assert (visit.state, visit.draft["version"], _words(visit)) == ("to_check", 1, ["zyxadrine"])
     assert _drafts(world) == ["done"]
-    assert len(model.asked) == 8
+    assert len(model.asked) == 9
     assert "zyxadrine" not in caplog.text
     assert not any("zyxadrine" in e.detail for e in world.activity.entries())
 
@@ -120,7 +120,7 @@ def test_a_model_that_never_answers_leaves_the_visit_to_be_read(world, listener,
     _rounds(world, 3 * TRIES)
     visit = visit_of(world, item)
     assert (visit.state, visit.trouble, _drafts(world)) == ("to_check", "no_answer", ["done"])
-    assert len(visit.draft["failed"]) == 8
+    assert len(visit.draft["failed"]) == 9
     assert len(model.asked) == 2 * TRIES  # two questions a run, then it is left
 
 
@@ -133,7 +133,7 @@ def test_one_question_that_always_times_out_does_not_hold_the_draft(world, liste
     item = file_visit(world)
     visit = visit_of(world, item)
     assert (visit.state, visit.trouble, visit.draft["failed"]) == ("to_check", None, ["findings"])
-    assert _words(visit) == ["zyxadrine"] and len(model.asked) == 8
+    assert _words(visit) == ["zyxadrine"] and len(model.asked) == 9
 
 
 def test_an_error_of_the_drafts_own_ends_with_the_visit_to_be_read(world, listener, model, caplog):
@@ -142,7 +142,7 @@ def test_an_error_of_the_drafts_own_ends_with_the_visit_to_be_read(world, listen
     _rounds(world, 3 * TRIES)
     visit = visit_of(world, item)
     assert (visit.state, visit.trouble, _drafts(world)) == ("to_check", "draft_failed", ["done"])
-    assert len(visit.draft["failed"]) == 8
+    assert len(visit.draft["failed"]) == 9
     assert "zyxadrine" not in caplog.text
 
 
@@ -152,7 +152,7 @@ def test_an_answer_that_never_fits_leaves_the_field_empty_and_counted(world, lis
 
     item = file_visit(_with(world, ask))
     visit = visit_of(world, item)
-    assert visit.state == "to_check" and len(visit.draft["failed"]) == 8
+    assert visit.state == "to_check" and len(visit.draft["failed"]) == 9
 
 
 def test_an_app_stopped_while_it_drafts_drafts_again_at_the_next_start(make_world, listener, model):
@@ -238,7 +238,7 @@ def test_a_visit_heard_again_while_it_is_drafted_is_not_given_the_old_draft(worl
     world.actions.answer(item.id, "person", "p1")
 
     def hear_again():
-        if len(model.asked) == 8:  # the last question: nothing is left to stop it early
+        if len(model.asked) == 9:  # the last question: nothing is left to stop it early
             visits = Visits(world.store)
             visit = visit_of(world, world.store.item(item.id))
             listener.says(MORE, WORDS)

@@ -22,6 +22,7 @@ FIELDS = (
     "hospital",
     "department",
     "doctor",
+    "names",  # of every medicine said: one the list above lacks is not lost
 )
 # The most answers a field may have. Without an end, a small model goes on to copy out the visit.
 _MOST = {
@@ -33,6 +34,7 @@ _MOST = {
     "hospital": 2,
     "department": 2,
     "doctor": 2,
+    "names": 30,
 }
 # One question's sentences. About 4,000 tokens, well inside the model's window of 12,288 with its
 # answer: Ollama cuts a longer prompt from the front without saying so.
@@ -68,6 +70,10 @@ class Medicine(BaseModel):
 
 class Texts(BaseModel):
     found: list[Words]
+
+
+class Names(BaseModel):
+    found: list[Short]
 
 
 class Medicines(BaseModel):
@@ -106,6 +112,7 @@ _QUESTIONS = {
     "hospital": "Was the name of the hospital or clinic said? Give the name only.",
     "department": "Was the doctor's department or speciality said? Give its name only.",
     "doctor": "Was the doctor's own name said? Give the name only. The patient's name is not it.",
+    "names": "Which medicines were named by anyone? Give each name only.",
 }
 
 
@@ -129,7 +136,7 @@ def parts_of(shown: Sequence[Sentence]) -> list[list[str]]:
     return [*parts, part] if part else parts
 
 
-def answers[T: (Texts, Medicines)](
+def answers[T: (Texts, Medicines, Names)](
     ask: Ask, field: str, shape: type[T], parts: list[list[str]]
 ) -> tuple[list[T], bool]:
     """The model's answer for each part, and whether any part got none that fits."""
