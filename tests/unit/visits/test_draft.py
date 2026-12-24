@@ -422,6 +422,18 @@ def test_the_time_of_a_test_is_not_the_next_visit():
     assert [p.sentences for p in picks] == [(2,)]
 
 
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("Repeat the HbA1c after three months.", "after three months"),
+        ("It is ten days since your surgery.", "ten days"),
+        ("That was two weeks ago.", "two weeks"),
+    ],
+)
+def test_the_time_of_something_else_is_not_the_next_visit(line, words):
+    assert draft(said(line), Model(next_visit=[pick(words, 1)])).picks == []
+
+
 def test_a_long_answer_about_the_next_visit_is_kept():
     words = "Come on Friday for the visual field test and the nerve scan, and then to see me again"
     result = draft(said(words + "."), Model(next_visit=[pick(words, 1)]))

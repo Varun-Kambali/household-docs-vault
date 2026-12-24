@@ -544,15 +544,18 @@ def picks_from(speech: Speech, field: str, answers: list[Words]) -> list[Pick]:
     return list(out.values())
 
 
-_VISIT = re.compile(r"\b(come|see|visit|back|review|meet|follow)\b")
+_VISIT = re.compile(r"\b(come|see|visit|back|review|meet|follow|show)\b")
 _OF_A_TEST = re.compile(r"\b(repeat|test|scan|report)\b")
 
 
 def is_visit(speech: Speech, pick: Pick, tests: list[Pick]) -> bool:
-    """A time said for a test alone ("repeat it after three months") is not the next visit."""
+    """A time said for a test alone ("repeat it after three months"), or a time that has passed
+    ("ten days since"), is not the next visit."""
     said = " ".join(t.canon for i in pick.sentences for t in tokens(speech.text[i]))
+    words = " ".join(t.canon for t in tokens(pick.words))
+    if re.search(rf"\b{re.escape(words)} (since|ago)\b", said):
+        return False
     if _VISIT.search(said):
         return True
-    words = " ".join(t.canon for t in tokens(pick.words))
     named = (" ".join(t.canon for t in tokens(test.words)) for test in tests)
-    return not _OF_A_TEST.search(words) and not any(name in words for name in named)
+    return not _OF_A_TEST.search(said) and not any(name in words for name in named)
