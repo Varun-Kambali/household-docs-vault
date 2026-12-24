@@ -299,8 +299,12 @@ def test_a_visit_that_was_heard_is_not_heard_again_at_a_start(world, listener, s
     assert _visit(world, item).state == state
 
 
-def test_a_listener_that_is_not_set_up_is_tried_again_at_the_next_start(make_world, listener):
-    world = make_world()  # no listener Python on this Mac
+def test_a_listener_that_is_not_set_up_is_tried_again_at_the_next_start(
+    make_world, listener, tmp_path
+):
+    world = make_world()
+    nowhere = tmp_path / "no" / "python"  # `make listener-setup` has not been run
+    world.worker.settings = world.worker.settings.model_copy(update={"listener_python": nowhere})
     item = _file(world)
     visit = _visit(world, item)
     assert (visit.state, visit.trouble) == ("waiting", "not_set_up")
