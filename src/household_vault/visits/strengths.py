@@ -55,6 +55,9 @@ _COUNTED = {
     for w in ("tablet", "capsule", "drop", "spoon", "cup", "dose", "puff", "sachet")
     for s in ("", "s")
 }
+# food and its vessels, said after a number: they count no medicine. A spoon can, so it is not here
+_KITCHEN_WORDS = "katori katoris bowl bowls glass glasses roti rotis chapati chapatis slice slices"
+_KITCHEN = set(_KITCHEN_WORDS.split())
 _BETWEEN = {"a", "an", "small", "big", "full", "more", "whole"}  # "one small cup"
 _ARTICLES = {"a", "an", "the", "your", "my", "this", "that"}
 _NOT_A_STRENGTH = {  # what follows a number that is a count, a day, a time or another measure
@@ -134,7 +137,7 @@ def _strength(speech: Speech, at: int) -> Span | None:
         return None
     counted = _next_word(speech, at)
     small = word in ("1", "0.5", "half", "quarter") or "/" in word  # a fraction
-    if small and counted in _COUNTED:
+    if counted in _KITCHEN or (small and counted in _COUNTED):
         return None
     if counted in _TIME and (small or (Decimal(word) < 100 and not _is_rate(speech, at))):
         return None

@@ -218,3 +218,28 @@ def test_nothing_settled_is_before_of_or_another_name_and_nothing_given_is_lost(
                 n for n, text in enumerate(lines, 1) if number in [t.canon for t in tokens(text)]
             ]
             assert held or listed & set(said_in)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "No need to starve, just stick to one small katori of rice at lunch.",
+        "No, one bowl of curd is fine.",
+        "No sweets, but one roti more is all right.",
+        "Actually, drink two glasses of water with it.",
+        "No, two chapatis and one slice of papaya.",
+    ],
+)
+def test_a_measure_of_food_is_no_strength(line):
+    result = one(said("Take ORS at night.", "Walk daily.", "Sleep well.", line), medicine("ORS", 1))
+    assert result.unplaced == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["No, actually make it one.", "Actually make it two teaspoons.", "No, half a teaspoon."],
+)
+def test_a_new_count_or_spoon_of_medicine_is_still_listed_or_doubted(line):
+    result = one(said("Take Calpol five ml.", line), medicine("Calpol", 1, doses=["five ml"]))
+    (calpol,) = result.medicines
+    assert result.unplaced or any(d.doubt for d in calpol.doses)
