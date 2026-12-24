@@ -180,7 +180,9 @@ def test_a_corrected_or_changed_strength_is_never_left_out(lines):
     result = one(said(*lines), medicine("Telma", *range(1, len(lines) + 1), doses=[given]))
     new = lines[-1].rstrip(".").split()[-1 if "mg" not in lines[-1] else -2]
     held = [d for d in doses(result.medicines[0]) if new in d]
-    assert held or len(lines) in [p.sentences[0] for p in result.unplaced]
+    (only,) = result.medicines
+    doubted = len(lines) in only.sentences and all(d.doubt for d in only.doses)
+    assert held or doubted or len(lines) in [p.sentences[0] for p in result.unplaced]
 
 
 def test_a_timing_never_holds_a_strength():

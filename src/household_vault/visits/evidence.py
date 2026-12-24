@@ -65,6 +65,12 @@ _COUNTED = {
 }
 _BETWEEN = {"a", "an", "small", "big", "full", "more", "whole"}  # "one small cup"
 _ARTICLES = {"a", "an", "the", "your", "my", "this", "that"}
+_NOT_A_STRENGTH = {  # what follows a number that is a count, a day or a time
+    *("st", "nd", "rd", "th", "am", "pm", "oclock"),
+    *("january", "february", "march", "april", "may", "june", "july"),
+    *("august", "september", "october", "november", "december"),
+    *_COUNTED,
+}
 _GENERIC_WORDS = (
     "the a an your my this that these those new old small big one two other same second third "
     "tablet tablets capsule capsules pill pills medicine medicines medication medications syrup "
@@ -75,12 +81,19 @@ _GENERIC = set(_GENERIC_WORDS.split())
 _CLAUSE_WORDS = {"and", "but", "then"}
 _STOP = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
-    r"discontinued)\b|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
+    r"discontinued|hold)\b|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
     r"|\b(not|cannot|cant|wont|no need to|need not)( to)? continue\b"
 )
 _COURSE_END = re.compile(  # a stop after a length of time ends a course
     r"\b((for|after) (\d+|a) (day|week|month|fortnight)s?|until|till)\b.*\bstop\b"
 )
+# past the name's own clause, a stop is the medicine's only when nothing else is its object:
+# "now stop it" is, "stop smoking" is not
+_ITS_OBJECT = re.compile(
+    r"$| (it|that|this|them|now|today|from|for|taking|using|completely"
+    r"|the (tablet|tablets|capsule|capsules|medicine|syrup|drops))\b"
+)
+_UNDER_WAY = re.compile(r"\bnow\b|\b(been|had)\b")  # a course already run: "stop" means now
 _RELATIVE = r"(wife|husband|son|daughter|mother|father|brother|sister|mum|mom|dad)"
 _NOT_NOW = re.compile(
     # in the past
@@ -170,16 +183,21 @@ def _next_word(speech: Speech, at: int) -> str:
     return speech.canon(after)
 
 
+def _is_rate(speech: Speech, at: int) -> bool:
+    """ "40 a day": a strength, or a count of something taken that often. It is doubted."""
+    return speech.canon(at + 1) in ("a", "an") and _next_word(speech, at) in _TIME
+
+
 def _strength(speech: Speech, at: int) -> _Span | None:
     """The number at `at` with its unit, unless it counts days, tablets or the like."""
     word = speech.canon(at)
     if not (speech.token(at).number or word in ("half", "quarter")) or speech.glued(at):
         return None
     counted = _next_word(speech, at)
-    small = word in ("1", "0.5", "half", "quarter")
+    small = word in ("1", "0.5", "half", "quarter") or "/" in word  # a fraction
     if small and counted in _COUNTED:
         return None
-    if counted in _TIME and (small or Decimal(word) < 100):
+    if counted in _TIME and (small or (Decimal(word) < 100 and not _is_rate(speech, at))):
         return None
     unit = speech.canon(at + 1)
     return _Span(at, at + 2 if unit in _UNIT.values() or unit in _COUNTED else at + 1)
@@ -230,6 +248,55 @@ def _said_after(speech: Speech, own: list[_Span], others: list[_Span]) -> list[_
             if beside or corrects or straight:
                 found.append(span)
     return found
+
+
+def _near(speech: Speech, own: list[_Span], others: list[_Span]) -> set[int]:
+    """What is said after a medicine's name: to the end of the second sentence after it, or
+    until another medicine is named."""
+    starts = {hit.start for hit in others}
+    out: set[int] = set()
+    for hit in own:
+        last = speech.token(hit.end - 1).idx + 2
+        for at in range(hit.end, len(speech.stream)):
+            if speech.token(at).idx > last or at in starts:
+                break
+            out.add(at)
+    return out
+
+
+def _is_loose(speech: Speech, at: int) -> bool:
+    """A number that could be a strength: not a count, a day or a time."""
+    return (
+        _strength(speech, at) is not None
+        and speech.canon(at + 1) not in _NOT_A_STRENGTH
+        and _next_word(speech, at) not in _NOT_A_STRENGTH
+    )
+
+
+def _for_now(speech: Speech, at: int) -> bool:
+    """Whether the sentence at `at` says something about this patient now."""
+    sentence = _sentence_of(speech, at)
+    return not (_is_question(speech, sentence) or _NOT_NOW.search(_plain(speech, sentence)))
+
+
+def _ends_course(said: str) -> bool:
+    return bool(_COURSE_END.search(said)) and not _UNDER_WAY.search(said)
+
+
+def _stops_near(speech: Speech, own: list[_Span], others: list[_Span]) -> set[int]:
+    """The sentences that stop a medicine after naming it."""
+    out: set[int] = set()
+    for hit in own:
+        near = sorted(_near(speech, [hit], others))
+        for at in near:
+            sentence = _sentence_of(speech, at)
+            here = [n for n in near if sentence.start <= n < sentence.end]
+            said = _plain(speech, _Span(here[0], here[-1] + 1))
+            since = _plain(speech, _Span(hit.start, here[-1] + 1))
+            its = any(_ITS_OBJECT.match(said, m.end()) for m in _STOP.finditer(said))
+            if its and _for_now(speech, at) and not _ends_course(since):
+                out.add(speech.token(at).idx)
+    return out
 
 
 def _numbers(given: list[str]) -> list[tuple[str, str]]:
@@ -314,21 +381,21 @@ def _plain(speech: Speech, span: _Span) -> str:
     return " ".join(speech.canon(n) for n in range(span.start, span.end))
 
 
-def _borne_out(speech: Speech, claimed: Change, own: list[_Span]) -> Change:
+def _borne_out(speech: Speech, claimed: Change, own: list[_Span], stopped: bool) -> Change:
     """What the words say beside what the model claims. A claimed stop stays: a person is asked
-    about every stop. "New" or "continued" becomes "stopped" where the medicine's own clause says
-    so, and "mentioned" only where no place that names it is about this patient now."""
+    about every stop. "New" or "continued" becomes "stopped" where the medicine's own clause or
+    the words near it say so, and "mentioned" only where no place that names it is about this
+    patient now."""
     if claimed in ("stopped", "mentioned"):
         return claimed
-    now = stopped = False
+    now = False
     for hit in own:
-        sentence = _sentence_of(speech, hit.start)
-        said = _plain(speech, sentence)
-        if _is_question(speech, sentence) or _NOT_NOW.search(said):
+        if not _for_now(speech, hit.start):
             continue
         now = True
         if _STOP.search(_plain(speech, _clause(speech, hit.start))):
-            stopped = stopped or not _COURSE_END.search(said)
+            said = _plain(speech, _sentence_of(speech, hit.start))
+            stopped = stopped or not _ends_course(said)
     if stopped:
         return "stopped"
     return claimed if now else "mentioned"
@@ -375,13 +442,15 @@ class _Found:
 
 def _strengths(
     speech: Speech, key: str, one: _Found, names: list[tuple[_Span, str]], given_to: set[str]
-) -> tuple[list[tuple[_Span, bool]], list[_Span], set[int]]:
-    """A medicine's strengths, each with its doubt; every place one of them was said; and the
-    sentences to list because a strength the model gave could not be kept. `given_to` holds the
-    numbers the model gave to other medicines."""
+) -> tuple[list[tuple[_Span, bool]], list[_Span], set[int], set[int] | None]:
+    """A medicine's strengths, each with its doubt; every place one of them was said; the
+    sentences to list because a strength the model gave is said for no medicine or another; and,
+    when one could not be kept, the sentences that say it (None when all were). `given_to` holds
+    the numbers the model gave to other medicines."""
     out: list[tuple[_Span, bool]] = []
     places: list[_Span] = []
     listed: set[int] = set()
+    dropped: set[int] | None = None
     named_at = {i for hit in one.own for i in speech.ids(hit)}
     everywhere = [s for at in range(len(speech.stream)) if (s := _strength(speech, at))]
     for number, unit in _numbers(one.given):
@@ -392,6 +461,11 @@ def _strengths(
         out += [(s, False) for s in in_named] or [(s, True) for s in mine]
         places += mine
         if not mine:
+            dropped = (dropped or set()) | {
+                t.idx
+                for at, t in enumerate(speech.stream)
+                if speech.canon(at) == number and t.idx in named_at | one.within
+            }
             listed |= {speech.token(s.start).idx for s in same}
             unsaid = all(speech.canon(at) != number for at in range(len(speech.stream)))
             if unsaid or (same and not hits):  # made up, or said with another unit
@@ -402,7 +476,12 @@ def _strengths(
         if _goes_to(speech, span, names) == key and (number in held or number not in given_to):
             out.append((span, True))
             places.append(span)
-    return out, places, listed
+    for at, (span, doubt) in enumerate(out):
+        number = speech.canon(span.start)
+        said = [s.start for s in places if speech.canon(s.start) == number]
+        for_now = any(_for_now(speech, start) for start in said)
+        out[at] = (span, doubt or not for_now or any(_is_rate(speech, start) for start in said))
+    return out, places, listed, dropped
 
 
 def _beside(
@@ -459,6 +538,7 @@ def medicines_from(
 
     used: set[int] = set()  # positions of the numbers a medicine holds
     spans: dict[str, list[tuple[_Span, bool]]] = {}
+    unkept: dict[str, set[int] | None] = {}
     for key, one in found.items():
         given_to = {
             number
@@ -466,31 +546,40 @@ def medicines_from(
             if other != key
             for number, _ in _numbers(its.given)
         }
-        spans[key], places, listed = _strengths(speech, key, one, names, given_to)
+        spans[key], places, listed, unkept[key] = _strengths(speech, key, one, names, given_to)
         used |= {at for span in places for at in range(span.start, span.end)}
         refused |= listed
     strengths = {speech.canon(span.start) for some in spans.values() for span, _ in some}
     strengths |= {number for one in found.values() for number, _ in _numbers(one.given)}
     out: list[tuple[int, SpokenMedicine]] = []
+    attributed: set[int] = set()  # numbers no medicine holds that stand near one
     for key, one in found.items():
         within = one.within | {speech.token(span.start).idx for span, _ in spans[key]}
         others = [hit for hit, other in names if other != key]
         claimed = next(c for c in _PRECEDENCE if c in one.claimed)
         first = min((h for h in one.own if speech.ids(h) & within), key=lambda h: h.start)
+        # doubt goes onto the medicine, and the lines that raise it go with it
+        near = _near(speech, one.own, others)
+        loose = {at for at in near - used if _is_loose(speech, at)}
+        attributed |= {at for at in loose if speech.canon(at + 1) not in _LOOSE_STRENGTH}
+        stops = _stops_near(speech, one.own, others)
+        doubted = bool(loose) or unkept[key] is not None
+        kept = [(span, doubt or doubted) for span, doubt in spans[key]]
+        raised = {speech.token(at).idx for at in loose} | stops | (unkept[key] or set())
         medicine = SpokenMedicine(
             speech.copy(first),
-            _each_dose_once(speech, spans[key]),
+            _each_dose_once(speech, kept),
             _beside(speech, one.timing, within, strengths, one.own, others),
             _beside(speech, one.duration, within, strengths, one.own, others),
-            _borne_out(speech, claimed, one.own),
+            _borne_out(speech, claimed, one.own, bool(stops)),
             claimed,
-            tuple(sorted(within)),
+            tuple(sorted(within | raised)),
         )
         out.append((first.start, medicine))
     medicines = [m for _, m in sorted(out, key=lambda pair: pair[0])]
     # a strength that no medicine holds is not lost: one with a unit, or one that corrects
     for at, token in enumerate(speech.stream):
-        if at in used or _strength(speech, at) is None:
+        if at in used | attributed or _strength(speech, at) is None:
             continue
         before = " ".join(speech.canon(n) for n in range(at) if speech.token(n).idx == token.idx)
         if speech.canon(at + 1) in _LOOSE_STRENGTH or _CHANGED.search(before):

@@ -1,0 +1,229 @@
+"""Whether anybody is asked about a medicine. A number or a stop said near a medicine, and not
+borne out as its own, puts the doubt on the medicine and keeps the line with it. No model: each
+answer is one a model can give."""
+
+import pytest
+
+from household_vault.visits.words import tokens
+from tests.draft_answers import doses, medicine, one, said
+
+
+def _names(line, name):
+    have = [t.canon for t in tokens(line)]
+    want = [t.canon for t in tokens(name)]
+    return any(have[n : n + len(want)] == want for n in range(len(have)))
+
+
+def asked(result, lines, m):
+    """What the check against the paper asks about even when the paper agrees."""
+    if len(m.doses) != 1 or m.doses[0].doubt or m.change not in ("new", "continued"):
+        return True
+    return any(
+        _names(lines[p.sentences[0] - 1], m.name)
+        or any(0 < p.sentences[0] - at <= 2 for at in m.sentences)
+        for p in result.unplaced
+    )
+
+
+def run(lines, *medicines):
+    result = one(said(*lines), *medicines)
+    return result, [asked(result, lines, m) for m in result.medicines]
+
+
+def m(name, *sentences, dose=None, change="continued"):
+    return medicine(name, *sentences, doses=[dose] if dose else [], change=change)
+
+
+NOT_FOR_NOW = [
+    (
+        ["My sister takes Thyronorm one hundred.", "You continue Thyronorm, empty stomach."],
+        [m("Thyronorm", 1, dose="one hundred", change="mentioned"), m("Thyronorm", 2)],
+    ),
+    (
+        ["My sister takes Thyronorm one hundred.", "You continue Thyronorm, empty stomach."],
+        [m("Thyronorm", 1, 2, dose="one hundred")],
+    ),
+    (
+        [
+            "Can I take Dolo six fifty?",
+            "No need, Dolo for children is enough, when there is fever.",
+        ],
+        [m("Dolo", 1, 2, dose="six fifty", change="new")],
+    ),
+    (
+        ["Should we make it Telma eighty, doctor?", "No, continue the same Telma."],
+        [m("Telma", 1, 2, dose="eighty")],
+    ),
+    (
+        ["Two years ago I was on Telma eighty.", "Now you take Telma every morning."],
+        [m("Telma", 1, 2, dose="eighty", change="new")],
+    ),
+    (
+        ["You used to take Telma eighty.", "Start Telma again, the small one."],
+        [m("Telma", 1, 2, dose="eighty", change="new")],
+    ),
+]
+
+
+@pytest.mark.parametrize(("lines", "medicines"), NOT_FOR_NOW)
+def test_a_strength_that_was_not_said_for_now_is_doubted(lines, medicines):
+    result, _ = run(lines, *medicines)
+    (only,) = result.medicines
+    assert [d.doubt for d in only.doses] == [True]
+
+
+# the lines, the medicine, the strength the model gave, and the line that puts the doubt on it
+NEW_DOSE = [
+    (["Telma forty is not controlling it.", "Take eighty from tomorrow."], "forty", 2),
+    (
+        ["You are on Telma forty.", "That is too little.", "From tomorrow you take eighty."],
+        "forty",
+        3,
+    ),
+    (["Your Telma 40 is not enough.", "Take 80 from tomorrow."], "40", 2),
+    (["You take Telma forty.", "Sixty two point five from tomorrow."], "forty", 2),
+    (["Telma forty is not enough.", "Take eighty."], "forty", 2),
+    (["Take Telma forty.", "We will double it, eighty."], "forty", 2),
+    (["Take Telma forty.", "We raise it to eighty."], "forty", 2),
+    (["Take Telma forty.", "We bring it down to twenty."], "forty", 2),
+    (["Take Telma forty.", "Change it to eighty."], "forty", 2),
+    (["Take Telma forty.", "We will start with twenty."], "forty", 2),
+]
+
+
+@pytest.mark.parametrize(("lines", "dose", "line"), NEW_DOSE)
+def test_a_number_near_a_medicine_that_nobody_holds_doubts_it(lines, dose, line):
+    result, ask = run(lines, m("Telma", 1, dose=dose))
+    (only,) = result.medicines
+    assert ask == [True]
+    assert [d.doubt for d in only.doses] == [True]
+    assert line in only.sentences and result.unplaced == []
+
+
+def test_a_new_dose_far_from_the_name_is_listed():
+    lines = [
+        "You are on Telma forty.",
+        "Yes doctor.",
+        "I forget it on Sundays.",
+        "That is not good.",
+        "We will increase it to eighty.",
+    ]
+    result, _ = run(lines, m("Telma", 1, dose="forty"))
+    assert [p.sentences for p in result.unplaced] == [(5,)]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Come back after ten days.",
+        "Take two tablets of it.",
+        "Come on the 14th.",
+        "Come at 9 am.",
+        "Your next visit is 14 January.",
+        "Walk five days a week.",
+    ],
+)
+def test_a_count_a_time_or_a_day_near_a_medicine_is_no_doubt(line):
+    result, ask = run(["Take Telma forty.", line], m("Telma", 1, dose="forty"))
+    assert ask == [False] and result.medicines[0].sentences == (1,)
+
+
+def test_another_medicines_name_ends_what_is_near():
+    lines = ["Take Telma forty.", "Ecosprin after lunch, seventy five."]
+    _, ask = run(lines, m("Telma", 1, dose="forty"), m("Ecosprin", 2, dose="seventy five"))
+    assert ask == [False, False]
+
+
+# A number that is not this medicine's strength, in the model's own answer: nothing here can tell.
+# What comes out today, and so what only the paper stops.
+LEFT_OPEN = [
+    (["Continue Metolar as before.", "Your pulse is fifty, that is fine."], "Metolar", "fifty"),
+    (["We continue Glimisave, your sugar went to sixty only once."], "Glimisave", "sixty"),
+    (["Continue Combiflam, two or three a day for the pain."], "Combiflam", "two"),
+    (["Give Calpol, she is four now."], "Calpol", "four"),
+    (["Do not increase the Telma to eighty, stay on the same."], "Telma", "eighty"),
+    (
+        ["In the hospital they gave Telma eighty.", "At home continue Telma, half of it."],
+        "Telma",
+        "eighty",
+    ),
+    (["For you Telma, for your husband forty, Ecosprin for both."], "Telma", "forty"),
+]
+
+
+@pytest.mark.parametrize(("lines", "name", "dose"), LEFT_OPEN)
+def test_what_only_the_paper_stops(lines, name, dose):
+    result, ask = run(lines, m(name, *range(1, len(lines) + 1), dose=dose))
+    assert doses(result.medicines[0]) == (dose,)
+    # "three a day" and "half of it" are numbers nobody holds, so these two are asked
+    assert ask[0] is (name == "Combiflam" or "half of it." in lines[-1])
+
+
+@pytest.mark.parametrize(("name", "dose"), [("vitamin B 12", "12"), ("Omega 3", "3")])
+def test_a_number_in_a_name_is_still_taken_for_its_strength(name, dose):
+    result, ask = run([f"Take {name} once a day."], m(name, 1, change="new"))
+    assert doses(result.medicines[0]) == (dose,) and ask == [False]
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["Take it for 2/3 days.", "Come back in 2/3 weeks.", "1/2 an hour before food.", "1/2 tablet."],
+)
+def test_a_fraction_is_read(line):
+    result, ask = run(["Take Telma forty.", line], m("Telma", 1, 2, dose="forty"))
+    assert doses(result.medicines[0]) == ("forty",) and ask == [False]
+
+
+@pytest.mark.parametrize(
+    ("line", "name", "given", "kept"),
+    [
+        ("Take Telma 40 a day.", "Telma", "40", ("40",)),
+        ("Amlodipine five a day after food.", "Amlodipine", "five", ("five",)),
+    ],
+)
+def test_a_strength_a_day_is_kept_and_doubted(line, name, given, kept):
+    result, ask = run([line], m(name, 1, dose=given))
+    (only,) = result.medicines
+    assert (doses(only), only.doses[0].doubt, ask) == (kept, True, [True])
+
+
+def test_a_given_number_that_is_not_kept_doubts_the_medicine_and_keeps_its_line():
+    lines = ["Take Telma forty.", "Then for 10 days."]
+    result, _ = run(lines, medicine("Telma", 1, 2, doses=["forty", "10"]))
+    (only,) = result.medicines
+    assert (doses(only), only.doses[0].doubt, only.sentences) == (("forty",), True, (1, 2))
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["You take Tramadol fifty at night.", "From today stop it."],
+        ["You have been on Tramadol fifty for a month, now stop it."],
+        ["Tramadol fifty you had for five days, please stop now."],
+        ["Hold the Tramadol fifty for now."],
+        ["Tramadol fifty at night.", "It makes you sleepy.", "So stop it."],
+    ],
+)
+def test_a_stop_said_near_a_medicine_is_a_stop(lines):
+    result, ask = run(lines, m("Tramadol", 1, dose="fifty"))
+    (only,) = result.medicines
+    assert (only.change, only.claimed, ask) == ("stopped", "continued", [True])
+    assert len(lines) in only.sentences
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["Take Tramadol fifty for five days.", "Then stop."],
+        ["Tramadol fifty at night.", "Should I stop it?"],
+        ["Tramadol fifty at night.", "Do not stop it."],
+        ["Tramadol fifty at night.", "Yes.", "Yes.", "Stop it."],
+        ["Tramadol fifty at night.", "Start Telma, stop the pickle."],
+        ["Tramadol fifty at night.", "Stop smoking."],
+        ["Tramadol fifty at night and stop all oily food."],
+        ["Tramadol fifty at night.", "Hold on."],
+    ],
+)
+def test_no_stop_for_a_course_a_question_or_another_medicine(lines):
+    result, _ = run(lines, m("Tramadol", 1, dose="fifty"), m("Telma", 2, change="new"))
+    assert result.medicines[0].change == "continued"
