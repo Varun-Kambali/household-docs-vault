@@ -107,7 +107,7 @@ _NOT_NOW = re.compile(
     # perhaps later
     r"|\bif\b.*\b(will|would|may|might)\b|\b(will|would|may|might)\b.*\bif\b"
 )
-_CHANGED = re.compile(  # after these, a number is a new strength
+CHANGED = re.compile(  # after these, a number is a new strength
     r"\b(sorry|no|i mean|actually)\b"
     r"|\b(increase|increasing|increased|reduce|reducing|reduced|go up|goes up|going up|go down|"
     r"goes down)\b.*\bto\b"
@@ -540,7 +540,7 @@ def medicines_from(
         if at in used | attributed or _strength(speech, at) is None:
             continue
         before = " ".join(speech.canon(n) for n in range(at) if speech.token(n).idx == token.idx)
-        if speech.canon(at + 1) in LOOSE_STRENGTH or _CHANGED.search(before):
+        if speech.canon(at + 1) in LOOSE_STRENGTH or CHANGED.search(before):
             refused.add(token.idx)
     return medicines, [Pick("medicines", (i,), speech.text[i]) for i in sorted(refused)]
 
