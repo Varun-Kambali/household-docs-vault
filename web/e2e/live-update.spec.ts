@@ -216,7 +216,7 @@ test("a paper the new page holds is the old app's too: listed, counted and disca
   macAway,
   macBack,
 }, testInfo) => {
-  const name = `new-held-${testInfo.project.name}.jpg`
+  const name = `for-old-discard-${testInfo.project.name}.jpg`
   let posts = 0
   context.on('request', (request) => {
     if (request.method() === 'POST' && request.url().endsWith('/v1/papers')) posts += 1
@@ -249,7 +249,7 @@ test('a recording the new page holds and the old app sends arrives once', async 
   macAway,
   macBack,
 }, testInfo) => {
-  const name = `new-visit-${testInfo.project.name}.m4a`
+  const name = `sound-for-the-old-app-${testInfo.project.name}.m4a`
   let posts = 0
   context.on('request', (request) => {
     if (request.method() === 'POST' && request.url().endsWith('/v1/papers')) posts += 1
