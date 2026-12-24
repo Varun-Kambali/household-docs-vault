@@ -221,6 +221,7 @@ def test_an_empty_prescription_is_not_no_prescription() -> None:
         ("five drops", "5 ml", False),
         ("two puffs", "2", False),
         ("500 tablet daily", "500 mg", False),
+        ("650 tablets 5", "650/5 mg", False),
     ],
 )
 def test_strengths(heard: str, paper: str | None, same: bool) -> None:
@@ -733,3 +734,36 @@ def test_an_unfinished_draft_asks_every_row() -> None:
     ]
     assert all("not_all_read" in r.why for r in rows)
     assert all("not_all_read" in r.why for r in run(heard, None, complete=False))
+
+
+@pytest.mark.parametrize(
+    ("lines", "why"),
+    [
+        (("Telma 40.", "H is the next letter."), ()),
+        (("Telma 40", "H daily."), ("name",)),
+        (("Telma 40 daily.", "And Telma H at night."), ("name",)),
+        (("Telma 40+ daily.",), ("name",)),
+    ],
+)
+def test_a_suffix_is_looked_for_where_the_name_goes_on(
+    lines: tuple[str, ...], why: tuple[str, ...]
+) -> None:
+    (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=said(*lines))
+    assert row.why == why
+    assert row.sentences == ((0, 1) if "And Telma H at night." in lines else (0,))
+
+
+def test_a_word_of_change_says_nothing_about_a_single_strength() -> None:
+    lines = said("No, not today, Telma 40 as before.")
+    (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
+    assert row.why == ()
+
+
+def test_only_a_short_name_needs_the_closer_match() -> None:
+    (row,) = run([], [printed("Ecosprin", "75")], sentences=said("Take Ekospren daily."))
+    assert (row.state, row.ask) == ("close", True)
+
+
+def test_one_or_two_first_letters_are_not_a_name() -> None:
+    (row,) = run([], [printed("D Cold Total", "5")], sentences=said("Vitamin D daily."))
+    assert (row.state, row.ask) == ("only_paper", False)
