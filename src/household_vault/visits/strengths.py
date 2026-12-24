@@ -248,7 +248,8 @@ def _ends_course(said: str) -> bool:
 
 def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[set[int], set[int]]:
     """The sentences that stop a medicine after naming it, and those that may: a later line's
-    stop after a line of several medicines names none of them, and says not which it means."""
+    stop after a line of several medicines, unless it is for each of them, says not for sure
+    which it means."""
     out: set[int] = set()
     unsure: set[int] = set()
     for hit in own:
@@ -260,13 +261,18 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
             here = [n for n in near if sentence.start <= n < sentence.end]
             said = plain(speech, Span(here[0], here[-1] + 1))
             since = plain(speech, Span(hit.start, here[-1] + 1))
-            its = any(_ITS_OBJECT.match(said, m.end()) for m in _STOP.finditer(said))
+            # "stop Ecosprin": a stop word with another name next in its sentence is that one's
+            cut_at_name = any(o.start == here[-1] + 1 < sentence.end for o in others)
+            its = any(
+                _ITS_OBJECT.match(said, m.end()) and not (cut_at_name and m.end() == len(said))
+                for m in _STOP.finditer(said)
+            )
             if not (its and _for_now(speech, at) and not _ends_course(since)):
                 continue
             later = speech.token(at).idx != line
             if not (later and together) or _EVERY_ONE.search(plain(speech, sentence)):
                 out.add(speech.token(at).idx)
-            elif not any(sentence.start <= o.start < sentence.end for o in others):
+            else:  # "stop that one and keep the Ecosprin" may mean the other
                 unsure.add(speech.token(at).idx)
     return out, unsure
 

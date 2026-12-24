@@ -242,7 +242,8 @@ def is_visit(speech: Speech, pick: Pick, tests: list[Pick]) -> bool:
     return not _OF_A_TEST.search(said) and not any(name in words for name in named)
 
 
-_CONDITION = re.compile(r"\b(if|unless|maybe|perhaps|in case|may be|not|before|by)\b")
+_CONDITION = re.compile(r"\b(if|unless|maybe|perhaps|in case|may be)\b")  # anywhere
+_JUST_BEFORE = re.compile(r"\b(not|before|by)( \w+){0,2}$")  # only just before the words
 
 
 def with_its_condition(speech: Speech, pick: Pick) -> Pick:
@@ -250,6 +251,10 @@ def with_its_condition(speech: Speech, pick: Pick) -> Pick:
     no date is worked out from it then, and the condition is there to read."""
     for span in speech.find(pick.words, set(pick.sentences)):
         sentence = sentence_of(speech, span.start)
-        if _CONDITION.search(plain(speech, sentence)):
+        clause = span.start  # back to the comma or other stop that opens the words' clause
+        while clause > sentence.start and not speech.token(clause).stop:
+            clause -= 1
+        before = plain(speech, Span(clause, span.start))
+        if _CONDITION.search(plain(speech, sentence)) or _JUST_BEFORE.search(before):
             return Pick(pick.field, pick.sentences, speech.copy(sentence))
     return pick

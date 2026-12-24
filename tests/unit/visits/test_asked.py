@@ -2,10 +2,13 @@
 borne out as its own, puts the doubt on the medicine and keeps the line with it. No model: each
 answer is one a model can give."""
 
+from datetime import date
+
 import pytest
 
 from household_vault.reading.ollama import ModelError
 from household_vault.visits.draft import Unfinished, draft
+from household_vault.visits.when import day_said
 from household_vault.visits.words import tokens
 from tests.draft_answers import Model, doses, medicine, one, pick, said
 
@@ -544,3 +547,62 @@ def test_a_day_said_in_words_is_a_next_visit(words):
         said("Come on the fifteenth, on the twenty first."), Model(next_visit=[pick(words, 1)])
     )
     assert len(result.picks) == 1
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [["Continue Telma forty.", "Stop Ecosprin."], ["Continue Telma forty, stop Ecosprin."]],
+)
+def test_a_stop_said_of_the_next_name_is_not_this_ones(lines):
+    every = range(1, len(lines) + 1)
+    result, _ = run(lines, m("Telma", *every, dose="forty"), m("Ecosprin", len(lines)))
+    changes = {x.name: x.change for x in result.medicines}
+    assert changes == {"Telma": "continued", "Ecosprin": "stopped"}
+
+
+def test_a_stop_that_ends_its_sentence_before_the_next_name_is_still_a_stop():
+    lines = ["Telma forty, now stop. Ecosprin at night."]
+    result, _ = run(lines, m("Telma", 1, dose="forty"), m("Ecosprin", 1))
+    assert result.medicines[0].change == "stopped"
+
+
+def test_another_name_in_a_later_line_ends_what_is_near():
+    lines = ["Take Telma forty.", "Ecosprin at night.", "Eighty from tomorrow."]
+    result, ask = run(lines, m("Telma", 1, dose="forty"), m("Ecosprin", 2))
+    telma = result.medicines[0]
+    assert (telma.doses[0].doubt, telma.sentences, ask[0]) == (False, (1,), False)
+
+
+def test_a_stop_that_names_one_of_two_and_says_that_one_doubts_the_other():
+    result, ask = run([BOTH, "Stop that one and keep the Ecosprin."], *PAIR)
+    telma = result.medicines[0]
+    assert (telma.change, telma.doses[0].doubt, telma.sentences) == ("continued", True, (1, 2))
+    assert ask[0] is True
+
+
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("Do the blood test before you come and see me in ten days.", "see me in ten days"),
+        ("Come back in two weeks, not later.", "Come back in two weeks"),
+        ("Do not worry, come back after two weeks.", "come back after two weeks"),
+        ("Do not stop the tablets, see me in a month.", "see me in a month"),
+        ("Do not eat anything and come on Friday morning.", "come on Friday morning"),
+    ],
+)
+def test_a_not_or_before_said_of_something_else_leaves_the_next_visit_its_day(line, words):
+    result = draft(said(line), Model(next_visit=[pick(words, 1)]))
+    assert [p.words for p in result.picks] == [words]
+    assert day_said(words, date(2026, 12, 28)) is not None
+
+
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("Not on Friday.", "on Friday"),
+        ("If the fever stays, then come and see me in ten days.", "see me in ten days"),
+    ],
+)
+def test_a_next_visit_still_keeps_its_sentence_for_a_condition(line, words):
+    result = draft(said(line), Model(next_visit=[pick(words, 1)]))
+    assert [p.words for p in result.picks] == [line.rstrip(".")]
