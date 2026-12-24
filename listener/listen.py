@@ -5,12 +5,12 @@
 
 A request is {"sound": a 16 kHz mono WAV, "names": [...], "between": [from, to] or null}. The
 answer is {"lines": [{"start", "end", "text", "past", "unsure"}], "noisy": bool,
-"left_out": [[from, to]]}, where `past` is there only when the model timed the line after the end
-of what it was given, `unsure` only when the model was unsure of what it wrote, and
-`left_out` is every part of a second or more that the model did not hear; or
-{"error": "not_set_up"} when the model is missing. The names are a person's medicines, so they
-come in on standard input and
-never on the command line, where any program on the Mac could read them.
+"left_out": [[from, to]]}, where `past` is there only if the model timed the line after the end of
+what it was given (with word timing it keeps its times inside, so this is a safety net),
+`unsure` only when the model was unsure of what it wrote, and `left_out` is every part of a second
+or more that the model did not hear; or {"error": "not_set_up"} when the model is missing. The
+names are a person's medicines, so they come in on standard input and never on the command line,
+where any program on the Mac could read them.
 
 mlx and mlx_whisper are imported inside functions, so the rest can be tested without them.
 """
@@ -37,13 +37,13 @@ REVISION = "a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb"
 _MODEL_FILES = ["config.json", "weights.safetensors"]
 SEED = 20261224  # Whisper samples when it is unsure; the same recording must give the same words
 
-# Hears one stretch: (start, end, text) for each line, in seconds from the start of the stretch.
 # The model was unsure of a line when the average log probability of what it decoded with it, or of
 # the line's own words, is under these. Lines written over taps and keys fall under one of them; see
 # ADR 0042 for how they were chosen.
 UNSURE = -0.85
 UNSURE_WORDS = -0.9
-# Start, end, text and, from the real model, how sure it was: the two figures above.
+# Hears one stretch: (start, end, text) for each line, in seconds from the start of the stretch, and
+# from the real model how sure it was: the two figures above.
 Write = Callable[[Any], list[tuple[Any, ...]]]
 
 
@@ -131,7 +131,7 @@ def hear_lines(
         for start, end, text, *sure in write(sound[round(a * RATE) : round(b * RATE)]):
             if not text.strip():
                 continue
-            # Whisper sometimes times a line past the end of what it was given.
+            # A line the model ever timed past the end of what it was given must not count.
             line = {
                 "start": round(float(min(a + start, b)), 2),
                 "end": round(float(min(a + end, b)), 2),
