@@ -183,7 +183,8 @@ class Hearing:
             visit, doc = self._visit_and_recording(visit_id)
             if visit is None or doc is None:
                 return
-            self.visits.save(replace(visit, state="failed", trouble=why))
+            # A later "Try again" starts with its one more go.
+            self.visits.save(replace(visit, state="failed", trouble=why, listener_ended=False))
             self._say(doc, "not_heard", f"Could not hear {doc.description}: {words}")
         self.activity.backfill_csv()
 

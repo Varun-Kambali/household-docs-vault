@@ -351,6 +351,8 @@ def back_to_schema(store: Store, version: int) -> None:
             store.conn.execute(f"alter table {table} drop column {column}")
         for table in _ADDED[added]:
             store.conn.execute(f"drop table {table}")
+    if version < 13:  # the upgrade sets this option of the search index
+        store.conn.execute("delete from search_text_config where k = 'secure-delete'")
     store.conn.execute("update meta set value = ? where key = 'schema_version'", (str(version),))
 
 

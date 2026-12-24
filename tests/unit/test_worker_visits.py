@@ -353,6 +353,21 @@ def test_a_listener_that_is_ended_gets_one_more_go(world, listener):
     assert len(listener.heard()) == 2 and _jobs(world) == ["done"]
 
 
+def test_a_visit_that_failed_and_is_tried_again_gets_its_one_more_go(world, listener):
+    listener.answers("crash")
+    item = _file(world)
+    _wait_out(world, 1)
+    assert _visit(world, item).state == "failed"
+
+    Visits(world.store).save(replace(_visit(world, item), state="waiting"))  # "Try again"
+    world.store.enqueue(item.id, "hear")
+    world.drain()
+    assert _visit(world, item).state == "waiting"
+    listener.answers("answer")
+    _wait_out(world, 1)
+    assert _visit(world, item).state == "drafting"
+
+
 def test_a_vault_that_is_away_is_waited_for(world, listener, tmp_path):
     listener.answers("not_set_up")
     item = _file(world)

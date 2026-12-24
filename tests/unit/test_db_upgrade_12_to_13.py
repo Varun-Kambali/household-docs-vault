@@ -28,6 +28,11 @@ def _everything(conn: sqlite3.Connection) -> dict[str, list[tuple]]:
     }
 
 
+def _index_overwrites(conn: sqlite3.Connection) -> bool:
+    row = conn.execute("select v from search_text_config where k = 'secure-delete'").fetchone()
+    return row is not None and row[0] == 1
+
+
 def _a_family(store, activity) -> None:
     add_doc(store, "d1", DocType.tax_invoice, {"seller": "Croma"}, ["Tax invoice"])
     add_doc(store, "r1", DocType.visit_recording, {"patient": "x"}, [])
@@ -46,7 +51,9 @@ def test_upgrade_from_12_adds_the_tables_and_loses_nothing(store, activity):
     meta = store.conn.execute("select * from meta where key != 'schema_version'").fetchall()
     assert not NEW & _tables(store.conn)
     assert before["search_text"]
+    assert not _index_overwrites(store.conn)
     assert migrate(store.conn) == SCHEMA_VERSION == 13
+    assert _index_overwrites(store.conn)
     assert [h.document_id for h in KeywordIndex(store).search("croma")][:1] == ["d1"]
     store.conn.execute("insert into search_text (search_text, rank) values ('integrity-check', 1)")
     assert _tables(store.conn) >= NEW
