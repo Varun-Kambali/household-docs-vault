@@ -25,7 +25,7 @@ class Pick:
     words: str
 
 
-_UNIT = {
+UNIT = {
     **dict.fromkeys(("mg", "milligram", "milligrams"), "mg"),
     **dict.fromkeys(("mcg", "microgram", "micrograms"), "mcg"),
     **dict.fromkeys(("ml", "millilitre", "millilitres", "milliliter", "milliliters"), "ml"),
@@ -33,15 +33,15 @@ _UNIT = {
     **dict.fromkeys(("%", "percent"), "percent"),
     **dict.fromkeys(("iu", "unit", "units"), "units"),
 }
-_LOOSE_STRENGTH = {"mg", "mcg", "ml"}  # units that mean a medicine wherever they are said
+LOOSE_STRENGTH = {"mg", "mcg", "ml"}  # units that mean a medicine wherever they are said
 
 
 @dataclass(frozen=True)
-class _Span:
+class Span:
     start: int  # positions in the stream of tokens, `end` not included
     end: int
 
-    def overlaps(self, other: _Span) -> bool:
+    def overlaps(self, other: Span) -> bool:
         return self.start < other.end and other.start < self.end
 
 
@@ -56,12 +56,12 @@ class Speech:
         if not 0 <= at < len(self.stream):
             return ""
         word = self.stream[at].canon
-        return _UNIT.get(word, word)
+        return UNIT.get(word, word)
 
-    def find(self, words: str, within: set[int] | None = None) -> list[_Span]:
+    def find(self, words: str, within: set[int] | None = None) -> list[Span]:
         """Where these words stand, in one sentence or running into the next."""
-        wanted = [_UNIT.get(t.canon, t.canon) for t in tokens(words)]
-        out: list[_Span] = []
+        wanted = [UNIT.get(t.canon, t.canon) for t in tokens(words)]
+        out: list[Span] = []
         for at in range(len(self.stream) - len(wanted) + 1 if wanted else 0):
             if any(self.canon(at + n) != word for n, word in enumerate(wanted)):
                 continue
@@ -69,17 +69,17 @@ class Speech:
             if within is not None and not within.issuperset(ids):
                 continue
             if all(b - a in (0, 1) for a, b in pairwise(ids)):
-                out.append(_Span(at, at + len(wanted)))
+                out.append(Span(at, at + len(wanted)))
         return out
 
-    def copy(self, span: _Span) -> str:
+    def copy(self, span: Span) -> str:
         first, last = self.stream[span.start], self.stream[span.end - 1]
         if first.idx == last.idx:
             return self.text[first.idx][first.start : last.end]
         head = self.text[first.idx][first.start :]
         return f"{head.rstrip()} {self.text[last.idx][: last.end]}"
 
-    def holds(self, pick: Pick, places: list[_Span]) -> bool:
+    def holds(self, pick: Pick, places: list[Span]) -> bool:
         """Whether the words of a pick take in one of these places."""
         return any(
             words.overlaps(place)
@@ -87,7 +87,7 @@ class Speech:
             for place in places
         )
 
-    def ids(self, span: _Span) -> set[int]:
+    def ids(self, span: Span) -> set[int]:
         return {t.idx for t in self.stream[span.start : span.end]}
 
     def token(self, at: int) -> Token:
@@ -99,7 +99,7 @@ class Speech:
         return t.start > 0 and self.text[t.idx][t.start - 1].isalpha()
 
 
-def _piece(speech: Speech, at: int, ends: Callable[[int], bool]) -> _Span:
+def piece(speech: Speech, at: int, ends: Callable[[int], bool]) -> Span:
     """The run of tokens around `at` in its sentence, cut where `ends` says a new one begins."""
     idx = speech.token(at).idx
     start = at
@@ -108,26 +108,26 @@ def _piece(speech: Speech, at: int, ends: Callable[[int], bool]) -> _Span:
     end = at + 1
     while end < len(speech.stream) and speech.token(end).idx == idx and not ends(end):
         end += 1
-    return _Span(start, end)
+    return Span(start, end)
 
 
-def _sentence_of(speech: Speech, at: int) -> _Span:
+def sentence_of(speech: Speech, at: int) -> Span:
     """To the full stop: a line of the listener can hold more than one sentence."""
 
     def ends(n: int) -> bool:
         before, here = speech.token(n - 1), speech.token(n)
         return bool(re.search(r"[.?!]", speech.text[here.idx][before.end : here.start]))
 
-    return _piece(speech, at, ends)
+    return piece(speech, at, ends)
 
 
-def _is_question(speech: Speech, span: _Span) -> bool:
+def is_question(speech: Speech, span: Span) -> bool:
     last = speech.token(span.end - 1)
     mark = re.search(r"[.?!]", speech.text[last.idx][last.end :])
     return mark is not None and mark[0] == "?"
 
 
-def _plain(speech: Speech, span: _Span) -> str:
+def plain(speech: Speech, span: Span) -> str:
     return " ".join(speech.canon(n) for n in range(span.start, span.end))
 
 
@@ -159,7 +159,7 @@ _LONGEST = {  # words
 }
 
 
-def _is_answer(speech: Speech, field: str, span: _Span) -> bool:
+def _is_answer(speech: Speech, field: str, span: Span) -> bool:
     """Whether the words can be what the field asks for. A small model that has nothing to say
     tends to hand back line after line of talk instead."""
     words = [speech.canon(n) for n in range(span.start, span.end)]
@@ -174,9 +174,9 @@ def _is_answer(speech: Speech, field: str, span: _Span) -> bool:
     if field == "next_visit":
         return _WHEN.search(" ".join(words)) is not None
     if field in ("reason", "findings"):  # a question finds nothing, and a strength is a medicine's
-        return not set(words) & _LOOSE_STRENGTH and not _is_question(speech, span)
+        return not set(words) & LOOSE_STRENGTH and not is_question(speech, span)
     if field == "tests":  # a strength or a remark is no test's name
-        return not set(words) & (set(_UNIT.values()) | _NOT_IN_A_NAME)
+        return not set(words) & (set(UNIT.values()) | _NOT_IN_A_NAME)
     if field == "hospital":
         named = bool(set(words) & _PLACE_WORDS) and not set(words) <= _NO_PLACE
         capital = speech.copy(span)[:1].isupper()
@@ -196,12 +196,12 @@ def _is_answer(speech: Speech, field: str, span: _Span) -> bool:
     return True
 
 
-def _with_its_word(speech: Speech, span: _Span) -> _Span:
+def _with_its_word(speech: Speech, span: Span) -> Span:
     """A bare length of time takes in the "in" or "after" said straight before it."""
     at = span.start - 1
     same = at >= 0 and speech.token(at).idx == speech.token(span.start).idx
     if same and speech.canon(at) in ("in", "after") and not speech.token(span.start).stop:
-        return _Span(at, span.end)
+        return Span(at, span.end)
     return span
 
 
@@ -216,7 +216,7 @@ def picks_from(speech: Speech, field: str, answers: list[Words]) -> list[Pick]:
                 span = _with_its_word(speech, span)
             if _is_answer(speech, field, span):
                 words = speech.copy(span)
-                key = _plain(speech, span)
+                key = plain(speech, span)
                 out.setdefault(key, Pick(field, tuple(sorted(speech.ids(span))), words))
                 break
     return list(out.values())
@@ -246,7 +246,7 @@ def with_its_condition(speech: Speech, pick: Pick) -> Pick:
     """The next visit's words, or the whole sentence when it hangs on a condition or a doubt:
     no date is worked out from it then, and the condition is there to read."""
     for span in speech.find(pick.words, set(pick.sentences)):
-        sentence = _sentence_of(speech, span.start)
-        if _CONDITION.search(_plain(speech, sentence)):
+        sentence = sentence_of(speech, span.start)
+        if _CONDITION.search(plain(speech, sentence)):
             return Pick(pick.field, pick.sentences, speech.copy(sentence))
     return pick
