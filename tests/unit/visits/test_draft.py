@@ -434,6 +434,17 @@ def test_the_time_of_something_else_is_not_the_next_visit(line, words):
     assert draft(said(line), Model(next_visit=[pick(words, 1)])).picks == []
 
 
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("It is ten days since your gallbladder surgery.", "gallbladder surgery"),
+        ("Rest at home after the surgery.", "surgery"),
+    ],
+)
+def test_an_operation_is_not_the_department(line, words):
+    assert draft(said(line), Model(department=[pick(words, 1)])).picks == []
+
+
 def test_a_long_answer_about_the_next_visit_is_kept():
     words = "Come on Friday for the visual field test and the nerve scan, and then to see me again"
     result = draft(said(words + "."), Model(next_visit=[pick(words, 1)]))
@@ -447,6 +458,7 @@ def test_a_long_answer_about_the_next_visit_is_kept():
         ("hospital", "This is the Sunrise clinic.", "Sunrise clinic"),
         ("department", "You are in the cardiology department.", "cardiology"),
         ("department", "I will send you to Orthopaedics.", "Orthopaedics"),
+        ("department", "Go to the surgery department.", "surgery"),
         ("doctor", "I am Dr. Rao.", "Rao"),
     ],
 )

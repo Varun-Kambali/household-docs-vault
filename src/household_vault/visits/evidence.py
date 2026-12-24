@@ -478,7 +478,7 @@ _NO_PLACE_WORDS = (
 _NO_PLACE = set(_NO_PLACE_WORDS.split())
 _PLACE_WORDS = {"hospital", "hospitals", "clinic", "centre", "center", "institute", "healthcare"}
 _SPECIALITY = re.compile(
-    r"(ology|iatry|iatrics|paedics|pedics|surgery|dentistry|physiotherapy)$|^(ent|dental|ortho)$"
+    r"(ology|iatry|iatrics|paedics|pedics|dentistry|physiotherapy)$|^(ent|dental|ortho)$"
 )
 _NOT_IN_A_NAME = {"is", "are", "am", "be", "was", "as", "it", "you", "i", "we", "my", "your"}
 _LONGEST = {  # words
