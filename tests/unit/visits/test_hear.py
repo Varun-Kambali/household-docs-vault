@@ -108,6 +108,7 @@ def test_the_names_are_not_on_the_command_line(
         "sound": str(converted[0]),
         "names": ["Telma", "Dolo"],
         "between": [2.0, 6.0],
+        "limit": 155,  # the app's limit for ten seconds of sound, and half a minute more
     }
     assert "Telma" not in json.dumps([got["argv"], got["env"]])
     assert got["env"]["HF_HUB_OFFLINE"] == "1"
@@ -209,6 +210,24 @@ def test_a_program_that_hangs_is_stopped(
         hear(sound, settings=settings)
     assert failure.value.why == "crashed"
     assert time.monotonic() - began < 20
+    own, child = map(int, pids.read_text().split())
+    assert _gone(own) and _gone(child)
+
+
+def test_a_listener_that_is_no_longer_wanted_is_stopped_at_once(
+    program: Program, converted: list[Path], sound: Path, settings: Settings, tmp_path: Path
+) -> None:
+    pids = tmp_path / "pids"
+    program(f"""
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        with open({str(pids)!r}, "w") as out:
+            out.write(f"{{os.getpid()}} {{child.pid}}")
+        time.sleep(60)
+    """)
+    began = time.monotonic()
+    with pytest.raises(hearing.Stopped):
+        hear(sound, settings=settings, stop=pids.exists)
+    assert time.monotonic() - began < 10
     own, child = map(int, pids.read_text().split())
     assert _gone(own) and _gone(child)
 

@@ -9,14 +9,16 @@ read. Nothing the program prints is kept: what was said must not reach a log or 
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
 import signal
 import subprocess
 import tempfile
+import time
 import wave
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from itertools import groupby
@@ -30,6 +32,9 @@ from household_vault.config import Settings, source_root
 AFCONVERT = "/usr/bin/afconvert"
 LONGEST_SECONDS = 2 * 60 * 60
 _CONVERT_SECONDS = 300
+_LOOK_SECONDS = 0.2  # how often a running listener is checked on
+# The listener ends itself this long after the app's limit, for when no app is left to end it.
+_OWN_LIMIT_SPARE = 30
 # A phrase said this often in a row, over this many words or more, is the model going round.
 _TIMES, _WORDS = 3, 8
 _RECITED = 6  # this many of the given names in their given order is the list read back
@@ -48,6 +53,10 @@ class HearingFailed(Exception):
     def __init__(self, why: Why) -> None:
         super().__init__(why)
         self.why: Why = why
+
+
+class Stopped(Exception):
+    """The caller no longer wants the recording heard; the listener has been ended."""
 
 
 @dataclass(frozen=True)
@@ -73,8 +82,10 @@ def hear(
     between: tuple[float, float] | None = None,
     *,
     settings: Settings,
+    stop: Callable[[], bool] = lambda: False,
 ) -> Heard:
-    """What `sound` says. `names` is a word list for the model, `between` the seconds to hear."""
+    """What `sound` says. `names` is a word list for the model, `between` the seconds to hear.
+    `stop` is asked while the listener runs; once it says yes, `Stopped` is raised."""
     script = program()
     python = settings.listener_python
     if script is None or not script.is_file() or not python.is_file():
@@ -89,12 +100,14 @@ def hear(
         if seconds > LONGEST_SECONDS:
             raise HearingFailed("too_long")
         mix_to_mono(wav)
+        limit = time_limit(seconds)
         request = {
             "sound": str(wav),
             "names": list(names),
             "between": None if between is None else list(between),
+            "limit": math.ceil(limit) + _OWN_LIMIT_SPARE,
         }
-        lines, noisy, left_out = _ask(python, script, request, time_limit(seconds))
+        lines, noisy, left_out = _ask(python, script, request, limit, stop)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     sentences = _sentences(lines, names)
@@ -158,7 +171,13 @@ def _length(wav: Path) -> float:
         raise HearingFailed("cannot_open") from None
 
 
-def _ask(python: Path, script: Path, request: dict[str, Any], limit: float) -> Answer:
+def _ask(
+    python: Path,
+    script: Path,
+    request: dict[str, Any],
+    limit: float,
+    stop: Callable[[], bool],
+) -> Answer:
     """Run the listener once. Its errors go nowhere, since they may quote the recording."""
     try:
         process = subprocess.Popen(
@@ -172,9 +191,17 @@ def _ask(python: Path, script: Path, request: dict[str, Any], limit: float) -> A
     except OSError:
         raise HearingFailed("not_set_up") from None
     output = b""
+    send: bytes | None = json.dumps(request).encode()
+    deadline = time.monotonic() + limit
     try:
-        with suppress(subprocess.TimeoutExpired):
-            output, _ = process.communicate(json.dumps(request).encode(), timeout=limit)
+        while (left := deadline - time.monotonic()) > 0:
+            if stop():
+                raise Stopped
+            try:
+                output, _ = process.communicate(send, timeout=min(left, _LOOK_SECONDS))
+                break
+            except subprocess.TimeoutExpired:
+                send = None  # it has the request already
     finally:
         _stop(process)
     answer = _read_answer(output) if process.returncode == 0 else None

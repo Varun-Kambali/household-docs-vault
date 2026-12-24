@@ -4,8 +4,12 @@ The model is a function passed in, so none of this needs a Mac, mlx or the weigh
 """
 
 import math
+import os
 import runpy
+import signal
+import subprocess
 import sys
+import time
 import tracemalloc
 import types
 from itertools import pairwise
@@ -215,6 +219,59 @@ def test_the_program_keeps_what_a_library_prints_out_of_its_answer(
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"sound": "x"}'))
     listen.main([])
     assert capsys.readouterr().out == '{"lines": [], "noisy": false}'
+
+
+# The program with a model that never ends, started the way the app starts it.
+_STUCK = """
+import sys, time
+sys.path.insert(0, sys.argv[1])
+import listen
+listen.answer = lambda request: time.sleep(60)
+listen.main([])
+"""
+
+
+def _listener_folder() -> str:
+    return str(Path(listen.__file__).parent)
+
+
+def test_a_listener_ends_itself_at_the_limit_it_was_given() -> None:
+    began = time.monotonic()
+    done = subprocess.run(
+        [sys.executable, "-c", _STUCK, _listener_folder()],
+        input=b'{"limit": 1}',
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode == -signal.SIGALRM
+    assert time.monotonic() - began < 20
+
+
+def test_a_listener_whose_app_is_killed_ends_long_before_its_limit(tmp_path: Path) -> None:
+    pid_file = tmp_path / "pid"
+    app = f"""
+import subprocess, sys, time
+child = subprocess.Popen(
+    [sys.executable, "-c", {_STUCK!r}, {_listener_folder()!r}], stdin=subprocess.PIPE
+)
+child.stdin.write(b'{{"limit": 600}}')
+child.stdin.close()
+open({str(pid_file)!r}, "w").write(str(child.pid))
+time.sleep(3)
+"""
+    subprocess.run([sys.executable, "-c", app], timeout=30, check=True)  # it goes, listener or not
+    pid = int(pid_file.read_text())
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        if time.monotonic() > deadline:
+            os.kill(pid, signal.SIGKILL)
+            pytest.fail("the listener outlived the app")
+        time.sleep(0.1)
 
 
 def _talk(seconds: float, rms: float, seed: int = 3) -> np.ndarray:
