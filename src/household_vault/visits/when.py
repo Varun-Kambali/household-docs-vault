@@ -35,7 +35,7 @@ _MONTH = "|".join(_MONTHS)
 _DAY = r"(?:the )?(\d{1,2})(?: ?(?:st|nd|rd|th))?"
 _SPANS = (
     r"(?:after|in) (a|\d+) (day|week|fortnight|month)s?\b",
-    r"\b(a|\d+) (day|week|fortnight|month)s? (?:later|from now)\b",
+    r"(?<![\w./])(a|\d+) (day|week|fortnight|month)s? (?:later|from now)\b",  # not the 5 of 1.5
 )
 
 
