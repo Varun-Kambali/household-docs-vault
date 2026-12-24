@@ -656,6 +656,8 @@ def _is_answer(speech: _Speech, field: str, span: _Span) -> bool:
         return False
     if field == "next_visit":
         return _WHEN.search(" ".join(words)) is not None
+    if field in ("reason", "findings"):  # a question finds nothing, and a strength is a medicine's
+        return not set(words) & _LOOSE_STRENGTH and not _is_question(speech, span)
     if field == "tests":  # a strength or a remark is no test's name
         return not set(words) & (set(_UNIT.values()) | _NOT_IN_A_NAME)
     if field == "hospital":

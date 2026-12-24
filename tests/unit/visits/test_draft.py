@@ -423,6 +423,12 @@ def test_every_list_the_model_may_give_has_an_end():
     assert seen["hospital"] == seen["doctor"] == seen["next_visit"] == 2
 
 
+@pytest.mark.parametrize("field", ["reason", "findings"])
+@pytest.mark.parametrize("line", ["Telma 40 milligrams.", "Will I have to take insulin?"])
+def test_a_medicine_line_or_a_question_is_no_reason_or_finding(field, line):
+    assert draft(said(line), Model(**{field: [pick(line.rstrip(".?"), 1)]})).picks == []
+
+
 def test_every_string_the_model_may_write_has_an_end():
     """Without one, a small model copies the visit into a single answer until it is cut off,
     and the answer is then no JSON at all."""
