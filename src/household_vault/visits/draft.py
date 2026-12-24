@@ -15,9 +15,9 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from itertools import pairwise
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from household_vault.visits.hear import Sentence
 from household_vault.visits.words import Token, tokens
@@ -86,18 +86,30 @@ def to_data(result: Draft) -> dict[str, Any]:
 # -- the questions -----------------------------------------------------------------------------
 
 
+# Every string has an end in the schema: without one, a small model copies the visit into one
+# answer until it is cut off. The ends are told to the model only, so that a long answer that
+# does arrive is still looked at.
+def _upto(length: int) -> Any:
+    return Field(json_schema_extra={"maxLength": length})
+
+
+Short = Annotated[str, _upto(80)]
+Long = Annotated[str, _upto(200)]
+Numbers = Annotated[list[int], Field(json_schema_extra={"maxItems": 40})]
+
+
 class _Words(BaseModel):
-    sentences: list[int]
-    words: str
+    sentences: Numbers
+    words: Long
 
 
 class _Medicine(BaseModel):
-    name: str
-    doses: list[str]
-    timing: str | None
-    duration: str | None
+    name: Short
+    doses: Annotated[list[Short], Field(json_schema_extra={"maxItems": 4})]
+    timing: Long | None
+    duration: Short | None
     change: Change
-    sentences: list[int]
+    sentences: Numbers
 
 
 class _Texts(BaseModel):
@@ -584,7 +596,15 @@ _PLACE_WORDS = {"hospital", "hospitals", "clinic", "centre", "center", "institut
 _SPECIALITY = re.compile(
     r"(ology|iatry|iatrics|paedics|pedics|surgery|dentistry|physiotherapy)$|^(ent|dental|ortho)$"
 )
-_LONGEST = {"hospital": 6, "department": 4, "doctor": 5, "tests": 8, "next_visit": 25}  # words
+_LONGEST = {  # words
+    "reason": 40,
+    "findings": 40,
+    "hospital": 6,
+    "department": 4,
+    "doctor": 5,
+    "tests": 8,
+    "next_visit": 25,
+}
 
 
 def _is_answer(speech: _Speech, field: str, span: _Span) -> bool:

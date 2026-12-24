@@ -365,6 +365,34 @@ def test_every_list_the_model_may_give_has_an_end():
     assert seen["hospital"] == seen["doctor"] == seen["next_visit"] == 2
 
 
+def test_every_string_the_model_may_write_has_an_end():
+    """Without one, a small model copies the visit into a single answer until it is cut off,
+    and the answer is then no JSON at all."""
+
+    def strings(node):
+        if isinstance(node, dict):
+            if node.get("type") == "string" and "enum" not in node:
+                yield node
+            for child in node.values():
+                yield from strings(child)
+        elif isinstance(node, list):
+            for child in node:
+                yield from strings(child)
+
+    def ask(system, user, schema):
+        found = list(strings(schema))
+        assert found and all(0 < s["maxLength"] <= 300 for s in found)
+        return {"found": []}
+
+    assert draft(said("Hello."), ask).failed == ()
+
+
+@pytest.mark.parametrize("field", ["reason", "findings"])
+def test_a_whole_stretch_of_talk_is_not_a_reason_or_a_finding(field):
+    words = " ".join(["headache"] * 41)
+    assert draft(said(words), Model(**{field: [pick(words, 1)]})).picks == []
+
+
 def test_a_sentence_left_out_is_never_shown_and_numbers_keep_their_gaps():
     lines = said("Take Telma.", "Secret mumble.", "Come back.", unsure=(2,))
     model = Model(medicines=[medicine("mumble", 2)])
