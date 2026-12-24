@@ -28,6 +28,8 @@ _UNSURE = re.compile(
     r"\b(or|within|before|by|about|around|every|ago|not|if|some|few|couple|since|until|till)\b"
     r"|\b\d+ to\b"
     r"|\bnext (week|month|year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"
+    # half a span, or two spans added up
+    r"|\bhalf\b|\band (a|\d+) (day|week|month)"
 )
 _MONTH = "|".join(_MONTHS)
 _DAY = r"(?:the )?(\d{1,2})(?: ?(?:st|nd|rd|th))?"

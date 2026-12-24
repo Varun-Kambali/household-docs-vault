@@ -65,6 +65,10 @@ def test_the_words_give_a_day(words, day, expected):
         "on the 28th of December",  # the day of the visit
         "after ten to twelve hours",
         "see you soon",
+        "after one and a half months",
+        "one and a half months later",
+        "in a month and a half",
+        "after two weeks and three days",
         "",
     ],
 )

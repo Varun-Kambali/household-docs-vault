@@ -223,6 +223,7 @@ _STOP = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
     r"discontinued)\b|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
 )
+_OF_IT = re.compile(r"$|(taking |using )?(it|that|this|them|these|those)\b")
 _CONTINUE = re.compile(r"\bcontinue\b")
 _RELATIVE = r"(wife|husband|son|daughter|mother|father|brother|sister|mum|mom|dad)"
 _NOT_NOW = re.compile(
@@ -404,18 +405,23 @@ def _amounts(speech: _Speech, said: _Span) -> list[_Span]:
 
 
 def _each_dose_once(speech: _Speech, spans: list[_Span]) -> tuple[str, ...]:
-    """In the order first said; the same number said again is the same dose, kept in its fullest
-    words."""
-    best: dict[str, tuple[int, _Span]] = {}
+    """In the order first said. The same number said again is the same dose, kept in its fullest
+    words, unless it is said with another unit."""
+    doses: list[tuple[str, str, _Span]] = []  # number, unit or "", where
     for span in sorted(spans, key=lambda s: (s.start, s.end)):
         parts = range(span.start, span.end)
-        key = next(
+        number = next(
             (speech.canon(n) for n in parts if speech.token(n).number), speech.canon(span.start)
         )
-        first, kept = best.get(key, (span.start, span))
-        longer = span if span.end - span.start > kept.end - kept.start else kept
-        best[key] = (first, longer)
-    return tuple(speech.copy(span) for _, span in sorted(best.values(), key=lambda b: b[0]))
+        unit = next((w for n in parts if (w := speech.canon(n)) in _UNIT.values()), "")
+        for at, (other, its_unit, kept) in enumerate(doses):
+            if number == other and (not unit or not its_unit or unit == its_unit):
+                if span.end - span.start > kept.end - kept.start:
+                    doses[at] = (number, unit, span)
+                break
+        else:
+            doses.append((number, unit, span))
+    return tuple(speech.copy(span) for _, _, span in doses)
 
 
 def _piece(speech: _Speech, at: int, ends: Callable[[int], bool]) -> _Span:
@@ -471,8 +477,14 @@ def _borne_out(
             if token.idx not in within:
                 continue
             clause = _clause(speech, at)
+            said = _plain(speech, clause)
+            stop = _STOP.search(said)
             if (
-                _STOP.search(_plain(speech, clause))
+                stop
+                and (
+                    any(clause.overlaps(hit) for hit in own)  # "stop Telma"
+                    or _OF_IT.match(said[stop.end() :].strip())  # "stop it", "and then stop"
+                )
                 and not names_other(clause)
                 and not _is_question(speech, clause)
             ):

@@ -111,6 +111,12 @@ def test_two_doses_said_for_one_medicine_are_both_kept_in_order(lines, doses):  
     assert only.sentences == tuple(range(1, len(lines) + 1))
 
 
+def test_the_same_number_in_two_units_is_two_doses():
+    lines = said("Take Telma 5 mg.", "No, make it 5 ml.")
+    result = one(lines, medicine("Telma", 1, 2, doses=["5 mg", "5 ml"]))
+    assert result.medicines[0].doses == ("5 mg", "5 ml")
+
+
 def test_a_dose_in_the_next_sentence_is_found():
     lines = said("I am adding Amlodipine.", "Five milligrams at night.")
     result = one(lines, medicine("Amlodipine", 1))
@@ -247,6 +253,24 @@ def test_a_stop_said_in_the_next_sentence_counts():
     lines = said("And the pain tablet, Tramadol?", "Let us stop it now.")
     result = one(lines, medicine("Tramadol", 1, 2, change="stopped"))
     assert result.medicines[0].change == "stopped"
+
+
+def test_a_stop_about_something_else_is_no_stop_of_the_medicine():
+    lines = said("Telma 40 in the morning.", "Please stop the pickles.")
+    result = one(lines, medicine("Telma", 1, 2, doses=["40"], change="stopped"))
+    assert result.medicines[0].change == "mentioned"
+
+
+@pytest.mark.parametrize("words", ["Please stop those.", "You can stop taking it now."])
+def test_a_stop_of_it_is_a_stop(words):
+    lines = said("Do you still take Telma?", words)
+    result = one(lines, medicine("Telma", 1, 2, change="stopped"))
+    assert result.medicines[0].change == "stopped"
+
+
+def test_not_any_more_is_not_a_continuation():
+    result = one(said("Telma is not any more needed."), medicine("Telma", 1, change="continued"))
+    assert result.medicines[0].change == "mentioned"
 
 
 def test_a_medicine_taken_years_ago_is_only_mentioned():  # S18
