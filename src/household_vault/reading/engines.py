@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -16,7 +18,7 @@ from household_vault.reading.cues import best_cue_match
 from household_vault.reading.heic import heic_to_png
 from household_vault.reading.lines import PageText
 from household_vault.reading.ocr import AppleVisionOcr, OcrEngine
-from household_vault.reading.ollama import ModelUnavailable, OllamaClient
+from household_vault.reading.ollama import ModelError, ModelUnavailable, OllamaClient
 from household_vault.reading.prompt import (
     CLASSIFY_SYSTEM,
     PROMPT_V4,
@@ -51,6 +53,7 @@ class Models(Protocol):
 class Engines:
     pages: PageReader
     models: Models
+    make_room: Callable[[], None] = lambda: None  # unload the page reading model
 
 
 _ORIENTATION = 0x0112
@@ -157,6 +160,11 @@ class OllamaModels:
     def _model(self) -> str:
         return self.vision_model if self._has_vision() else self.fallback_model
 
+    def unload(self) -> None:
+        """Give back the memory of the model that reads pages, if it is loaded."""
+        with suppress(ModelUnavailable, ModelError):  # which model: that asks Ollama too
+            self.client.unload(self._model)
+
     def classify(self, ocr_text: str, sha256: str) -> str:
         model = self._model
         return self.client.chat_json(
@@ -191,10 +199,8 @@ class StandInModels:
 def make_engines(settings: Settings) -> Engines:
     if settings.reader == "mac":
         client = OllamaClient(settings.ollama_url)
-        return Engines(
-            VisionPageReader(AppleVisionOcr()),
-            OllamaModels(client, settings.vision_model, settings.fallback_model),
-        )
+        models = OllamaModels(client, settings.vision_model, settings.fallback_model)
+        return Engines(VisionPageReader(AppleVisionOcr()), models, models.unload)
     if settings.reader == "stand-in":
         return Engines(VisionPageReader(None), StandInModels())
     if settings.reader == "recorded":

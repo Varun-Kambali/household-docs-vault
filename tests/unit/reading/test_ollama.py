@@ -80,3 +80,15 @@ def test_neither_model_pulled_is_unavailable():
     m = OllamaModels(OllamaClient(URL, transport=ollama.transport), "qwen3-vl:4b", "qwen3:4b")
     with pytest.raises(ModelUnavailable):
         m.classify("text", "s")
+
+
+def test_the_page_model_is_unloaded_and_never_the_embedding_one():
+    ollama = FakeOllama()
+    OllamaModels(OllamaClient(URL, transport=ollama.transport), "qwen3-vl:4b", "qwen3:4b").unload()
+    assert ollama.unloaded == [{"model": "qwen3-vl:4b", "keep_alive": 0, "stream": False}]
+
+
+@pytest.mark.parametrize("broken", [{"down": True}, {"status": 500}, {"tags": {}}])
+def test_an_unload_that_fails_is_let_be(broken):
+    ollama = FakeOllama(**broken)
+    OllamaModels(OllamaClient(URL, transport=ollama.transport), "qwen3-vl:4b", "qwen3:4b").unload()
