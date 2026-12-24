@@ -4,8 +4,9 @@ answer is one a model can give."""
 
 import pytest
 
+from household_vault.visits.draft import draft
 from household_vault.visits.words import tokens
-from tests.draft_answers import doses, medicine, one, said
+from tests.draft_answers import Model, doses, medicine, one, said
 
 
 def _names(line, name):
@@ -227,3 +228,38 @@ def test_a_stop_said_near_a_medicine_is_a_stop(lines):
 def test_no_stop_for_a_course_a_question_or_another_medicine(lines):
     result, _ = run(lines, m("Tramadol", 1, dose="fifty"), m("Telma", 2, change="new"))
     assert result.medicines[0].change == "continued"
+
+
+def test_a_name_inside_a_longer_listed_one_is_judged_place_by_place():
+    lines = said("Take Telma H in the morning.", "Telma forty we stop.")
+    result = draft(
+        lines, Model(medicines=[m("Telma H", 1, change="new")], names=["Telma H", "Telma"])
+    )
+    assert [p.sentences for p in result.unplaced] == [(2,)]
+
+
+def test_a_name_the_model_respells_lists_the_lines_it_named():
+    lines = said("Stop the Brufin from today.", "Yes.", "Yes.", "Yes.", "Yes.")
+    result = one(lines, m("Brufen", 1, 2, 3, 4, 5, change="stopped"))
+    assert result.medicines == []
+    assert [p.sentences for p in result.unplaced] == [(1,), (2,), (3,)]
+
+
+def test_the_names_question_lists_at_most_three_lines_for_a_name():
+    lines = said(*["Telma is good."] * 5)
+    result = draft(lines, Model(names=["Telma"]))
+    assert [p.sentences for p in result.unplaced] == [(1,), (2,), (3,)]
+
+
+# three rules of the first round that nothing held to
+def test_a_strength_three_sentences_after_a_name_is_not_its():
+    lines = said("Telma at night.", "Yes.", "Yes.", "Eighty.")
+    result = one(lines, m("Telma", 1, 2, 3, 4, dose="eighty"))
+    assert doses(result.medicines[0]) == ()
+    assert (4,) in [p.sentences for p in result.unplaced]
+
+
+def test_a_timing_never_holds_a_unit():
+    lines = said("Take Telma with 100 ml of water at night.")
+    (only,) = one(lines, medicine("Telma", 1, timing="with 100 ml of water at night")).medicines
+    assert only.timing is None

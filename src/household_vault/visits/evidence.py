@@ -425,6 +425,7 @@ def _name(words: str) -> tuple[str, list[str]]:
     return name, [rest] if any(t.number for t in parts[end:]) else []
 
 
+_MOST_LINES = 3  # listed for one name
 _PRECEDENCE: tuple[Change, ...] = ("stopped", "new", "continued", "mentioned")
 
 
@@ -520,14 +521,13 @@ def medicines_from(
     refused: set[int] = set()
     for entry, key, name, given, hits in read:
         named = set(entry.sentences)
+        if not hits:  # a name nobody said, as the model spells it: where it says it heard it
+            refused |= set(sorted(named & speech.text.keys())[:_MOST_LINES])
+            continue
         if not (named <= speech.text.keys() and speech.find(name, named)):
-            here = {i for hit in hits for i in speech.ids(hit)}
             numbers = {number for number, _ in _numbers(given)}
-            for at, t in enumerate(speech.stream):
-                loose = not hits and t.number and speech.canon(at + 1) in _LOOSE_STRENGTH
-                if t.idx in named and (t.canon in numbers or loose):
-                    refused.add(t.idx)
-            refused |= here
+            refused |= {t.idx for t in speech.stream if t.idx in named and t.canon in numbers}
+            refused |= {i for hit in hits for i in speech.ids(hit)}
             continue
         one = found.setdefault(key, _Found(hits, set(), [], set(), [], []))
         one.within |= named
@@ -698,12 +698,17 @@ def with_its_condition(speech: Speech, pick: Pick) -> Pick:
 
 
 def left_out(speech: Speech, names: list[str], medicines: list[SpokenMedicine]) -> set[int]:
-    """The sentences that name a medicine the list does not have."""
+    """The sentences that name a medicine the list does not have. Each place is judged by
+    itself: "Telma" is listed where it stands in "Telma H", and nowhere else by that."""
     listed = [hit for m in medicines for hit in speech.find(m.name)]
     out: set[int] = set()
     for given in names:
         name, _ = _name(given)
-        hits = speech.find(name) if name else []
-        if not any(hit.overlaps(mine) for hit in hits for mine in listed):
-            out |= {i for hit in hits for i in speech.ids(hit)}
+        missing = {
+            i
+            for hit in (speech.find(name) if name else [])
+            if not any(hit.overlaps(mine) for mine in listed)
+            for i in speech.ids(hit)
+        }
+        out |= set(sorted(missing)[:_MOST_LINES])
     return out
