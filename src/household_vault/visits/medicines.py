@@ -45,8 +45,6 @@ _FORM_WORDS = (
     "ointment oint suspension susp spray inhaler solution lotion powder sachet"
 )
 _FORMS = frozenset(_FORM_WORDS.split())
-_SUFFIX_WORDS = "cv m d h am la lc duo plus forte sr xr"
-_SUFFIXES = frozenset(_SUFFIX_WORDS.split())
 _UNITS = {**UNIT, "gm": "g", "\u00b5g": "mcg", "\u03bcg": "mcg"}
 _IN_MG = {"g": Decimal(1000), "mcg": Decimal("0.001")}
 
@@ -121,14 +119,11 @@ def _key(name: str) -> str:
     return "".join(_words(name))
 
 
-def _bare(name: str) -> list[str]:
-    """The name's words without what is often left unsaid after them: a suffix or a strength."""
+def _leading(name: str) -> list[str]:
+    """The leading words of a name, three letters or more: what is said when the rest is not."""
     words = _words(name)
-    while len(words) > 1 and (
-        words[-1] in _SUFFIXES or words[-1] in _UNITS or words[-1][0].isdigit()
-    ):
-        words = words[:-1]
-    return words
+    starts = ("".join(words[:end]) for end in range(len(words) - 1, 0, -1))
+    return [start for start in starts if len(start) >= 3]
 
 
 def _alike(a: str, b: str) -> float:
@@ -136,9 +131,9 @@ def _alike(a: str, b: str) -> float:
 
 
 def _likeness(a: str, b: str) -> float:
-    """How alike two names are. A suffix on one side only is always alike enough to be asked."""
+    """How alike two names are. A name that only goes on further is always alike enough."""
     ratio = _alike(_key(a), _key(b))
-    return max(ratio, NEAR) if "".join(_bare(a)) == "".join(_bare(b)) else ratio
+    return max(ratio, NEAR) if _key(a) in _leading(b) or _key(b) in _leading(a) else ratio
 
 
 def offer(name: str, known: Sequence[str]) -> str | None:
@@ -152,21 +147,28 @@ def offer(name: str, known: Sequence[str]) -> str | None:
     return ranked[0][1]
 
 
-def _naming(name: str, said: list[tuple[str, int]], least: float) -> set[int]:
-    """The sentences where a stretch of words is at least `least` like the name."""
-    key, longest = _key(name), len(_words(name)) + 1
-    found: set[int] = set()
+def _places(name: str, said: list[tuple[str, int]], least: float) -> list[range]:
+    """The stretches of words that are at least `least` like the name."""
+    out: list[range] = []
     used: set[int] = set()
-    for size in range(1, longest + 1):
-        for at in range(len(said) - size + 1):
-            here = range(at, at + size)
-            # a longer stretch around a match adds only its neighbours
-            if used.intersection(here):
-                continue
-            if _alike(key, "".join(said[n][0] for n in here)) >= least:
-                used.update(here)
-                found.update(said[n][1] for n in here)
-    return found
+    longest = len(_words(name)) + 1
+    for key in (_key(name), *(_leading(name) if least < 1 else ())):
+        for bar in dict.fromkeys((1.0, least)):  # the name itself before what is like it
+            for size in range(1, longest + 1):
+                for at in range(len(said) - size + 1):
+                    here = range(at, at + size)
+                    # a longer stretch around a match adds only its neighbours
+                    if used.intersection(here):
+                        continue
+                    if _alike(key, "".join(said[n][0] for n in here)) >= bar:
+                        used.update(here)
+                        out.append(here)
+    return out
+
+
+def _naming(name: str, said: list[tuple[str, int]], least: float) -> set[int]:
+    """The sentences that hold such a stretch."""
+    return {said[n][1] for here in _places(name, said, least) for n in here}
 
 
 def _split(
@@ -295,8 +297,7 @@ def compare(
         if not on_paper.name:
             why.append("no_name")
         else:
-            short = " ".join(_bare(on_paper.name))
-            lines = _naming(on_paper.name, said, NEAR) | _naming(short, said, NEAR)
+            lines = _naming(on_paper.name, said, NEAR)
             if named[n] in keys:  # another strength of a name that was heard
                 state = "close"
                 why.append("strength")

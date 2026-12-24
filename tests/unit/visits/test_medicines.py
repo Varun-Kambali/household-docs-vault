@@ -1,13 +1,14 @@
 """What was heard against what the prescription prints. All people and visits are made up."""
 
 import random
+import re
 from collections import Counter
 from decimal import Decimal
 
 import pytest
 
 from household_vault.schemas.medical import Medicine
-from household_vault.visits.draft import Change, Dose, Pick, SpokenMedicine
+from household_vault.visits.draft import Change, Dose, Pick, SpokenMedicine, draft
 from household_vault.visits.hear import Sentence
 from household_vault.visits.medicines import Compared, compare, number_said, offer
 
@@ -510,3 +511,56 @@ def test_an_offer_between_two_names_is_no_offer() -> None:
 def test_a_printed_suffix_or_strength_does_not_hide_a_heard_name(name: str) -> None:
     (row,) = run([], [printed(name, "650 mg")], sentences=said("Take Dolo if it hurts."))
     assert (row.state, row.ask, row.why) == ("close", True, ("not_listed",))
+
+
+def through(
+    lines: list[str],
+    meds: list[dict[str, object]],
+    paper: list[Medicine],
+    *,
+    names: list[str] | None = None,
+    unheard: tuple[int, ...] = (),
+) -> list[Compared]:
+    """Through `draft`, with a made-up model answer, then `compare`."""
+    sentences = said(*lines, unheard=unheard)
+    full = [{"timing": None, "duration": None, "change": "new", **m} for m in meds]
+    all_names = names if names is not None else [m["name"] for m in meds]
+    answers = {"medicines": full, "names": all_names}
+    result = draft(
+        sentences, lambda system, user, schema: {"found": answers.get(schema["title"], [])}
+    )
+    return compare(
+        result.medicines, paper, sentences=sentences, unplaced=result.unplaced, same_day=True
+    )
+
+
+def one_med(name: str, *doses: str, at: tuple[int, ...] = (0,)) -> dict[str, object]:
+    return {"name": name, "doses": list(doses), "sentences": list(at)}
+
+
+@pytest.mark.parametrize(
+    "printed_name",
+    [
+        "Crocin Advance",
+        "Pan-DSR",
+        "Omez-DSR",
+        "Seroflo Rotacap",
+        "Foracort Rotacap",
+        "Budecort Respules",
+        "Lantus Solostar",
+        "NovoRapid FlexPen",
+        "Amoxicillin Clavulanate",
+        "Insulin Glargine",
+        "Calcium Carbonate",
+    ],
+)
+def test_a_longer_printed_name_is_not_called_unheard(printed_name: str) -> None:
+    first = re.split(r"[ -]", printed_name)[0]
+    lines = [f"Take {first} if there is fever."]
+    (row,) = through(lines, [], [printed(printed_name, "500 mg")], names=[first])
+    assert (row.state, row.ask, row.sentences) == ("close", True, (0,))
+
+
+def test_a_name_that_goes_on_is_one_row_with_both() -> None:
+    (row,) = run([spoken("Crocin", "500")], [printed("Crocin Advance", "500 mg")])
+    assert (row.state, row.why) == ("close", ("name",))
