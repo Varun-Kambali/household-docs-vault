@@ -826,3 +826,27 @@ def test_a_card_whose_photo_is_still_in_the_inbox_does_not_come_back(card_world)
     card_world.store.update_item(item.id, state="filed", rel_path="Inbox/card.jpg")
     card_world.filer.remove(doc.id)
     assert card_world.vault.list_dir("Inbox") == []
+
+
+def test_an_upload_says_a_card_is_being_read_until_it_ends(card_world):
+    seen = []
+    pages = card_world.cards.engines.pages
+    real = pages.read_pages
+
+    def watched(*args, **kwargs):
+        seen.append(card_world.cards.reading_now())
+        return real(*args, **kwargs)
+
+    pages.read_pages = watched
+    assert not card_world.cards.reading_now()
+    card = card_world.card(base=10)
+    card_world.cards.upload(card.files, MASTER_PASSWORD)
+    assert seen and all(seen) and not card_world.cards.reading_now()
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("the reader fell over")
+
+    pages.read_pages = broken
+    with pytest.raises(RuntimeError):
+        card_world.cards.upload(card.files, MASTER_PASSWORD)
+    assert not card_world.cards.reading_now()

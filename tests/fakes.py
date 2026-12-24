@@ -121,6 +121,7 @@ class FakeOllama:
         self.status = status
         self.last_chat: dict[str, Any] = {}
         self.chats = 0
+        self.unloaded: list[dict[str, Any]] = []
         self.transport = httpx.MockTransport(self._handle)
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
@@ -129,6 +130,9 @@ class FakeOllama:
         if request.url.path == "/api/tags":
             models = [{"name": n, "digest": d} for n, d in self.tags.items()]
             return httpx.Response(200, json={"models": models})
+        if request.url.path == "/api/generate":
+            self.unloaded.append(json.loads(request.content))
+            return httpx.Response(self.status, json={"done": True, "done_reason": "unload"})
         if request.url.path == "/api/chat":
             self.last_chat = json.loads(request.content)
             self.chats += 1
@@ -246,6 +250,9 @@ class OpenGateCards:
 
     def held_reading(self, item_id: int, sha256: str) -> Reading | None:
         return None
+
+    def reading_now(self) -> bool:
+        return False
 
     def handle(
         self,

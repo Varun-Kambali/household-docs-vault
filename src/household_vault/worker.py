@@ -74,6 +74,8 @@ from household_vault.vaultroot import (
     VaultPathError,
     VaultRoot,
 )
+from household_vault.visits.job import Hearing, Later, wait_after
+from household_vault.visits.store import Visits
 
 log = logging.getLogger(__name__)
 
@@ -125,6 +127,10 @@ class CardHandler(Protocol):
         """The reading kept while the gate was closed (so the card is read once), or None."""
         ...
 
+    def reading_now(self) -> bool:
+        """True while a card is read outside the worker (an upload)."""
+        ...
+
 
 class HoldCards:
     """The handler until the secrets store exists: the file stays in `Inbox`, untouched, and the
@@ -135,6 +141,9 @@ class HoldCards:
 
     def held_reading(self, item_id: int, sha256: str) -> Reading | None:
         return None
+
+    def reading_now(self) -> bool:
+        return False
 
     def handle(
         self,
@@ -231,6 +240,9 @@ class Worker:
         self._batch_started: datetime | None = None
         self._current: str | None = None
         self._step: str | None = None
+        # Set when the app is being stopped, so that a long job can end early.
+        self._stop = threading.Event()
+        self.visits = Visits(store)
         # When a held or waiting file was first missing from Inbox, by item id.
         self._missing_since: dict[int, tuple[datetime, int]] = {}
 
@@ -263,8 +275,22 @@ class Worker:
                     queued += 1
         if listing is not None:
             self._notice_vanished(listing)
+        queued += self._start_visits()
         self._refresh_batch()
         return queued
+
+    def _start_visits(self) -> int:
+        """A visit, and the job that hears it, for each filed recording that has none."""
+        started = 0
+        for doc_id, item_id in self.visits.unstarted():
+            try:
+                with self.store.transaction():
+                    self.visits.start(doc_id)
+                    self.store.enqueue(item_id, "hear")
+            except KeyError:  # removed since it was listed
+                continue
+            started += 1
+        return started
 
     def _finish_what_was_left(self) -> None:
         """A move or a filing that was cut off is finished once the vault folder is there, with
@@ -351,6 +377,10 @@ class Worker:
             self._run_move_job(job)
             self._refresh_batch()
             return True
+        if job.kind == "hear":
+            self._run_hear_job(job)
+            self._refresh_batch()
+            return True
         deferred = False
         failed = False
         try:
@@ -385,6 +415,33 @@ class Worker:
                     self.store.finish(job.id, "done")
                 except KeyError:
                     log.warning("embed job %s was not running when it ended", job.id)
+
+    def _run_hear_job(self, job: Job) -> None:
+        """Hear a filed recording (see `visits.job`). The paper stays filed whatever happens."""
+        hearing = Hearing(
+            self.store,
+            self.vault,
+            self.activity,
+            self.settings,
+            self.clock,
+            self._stop.is_set,
+            self._vault_present,
+            self.cards.reading_now,
+            self.engines.make_room,
+        )
+        later: Later | None = None
+        self._step = "hearing"  # no `current`: a recording is not a paper on its way in
+        try:
+            later = hearing.run(job.item_id, job.attempts)
+        except Exception as exc:  # its own bookkeeping failed: the type is all that is logged
+            log.warning("hear job %s ended badly: %s", job.id, type(exc).__name__)
+            later = Later(wait_after(job.attempts))  # never left without a job
+        finally:
+            self._step = None
+            if later is None:
+                self.store.finish(job.id, "done")
+            else:
+                self.store.defer(job.id, self.clock() + later.wait, tried=later.tried)
 
     def _run_retype_job(self, job: Job) -> None:
         """Read a filed paper again as the type that was chosen. The paper stays filed as it is
@@ -606,6 +663,8 @@ class Worker:
     def drain(self, max_seconds: float = 600.0, stop: threading.Event | None = None) -> None:
         """Scan and run jobs until nothing is left to do, or until `stop` is set (checked
         between jobs, so a shutdown waits for the job in hand and no longer)."""
+        if stop is not None:
+            self._stop = stop
         self._seen = {}
         self._seen_ids = {}
         self._secrets_tried = set()
@@ -630,6 +689,7 @@ class Worker:
         except VaultGone:
             log.warning("the vault folder is not there yet")
         self._recover()
+        self.visits.end_cut_off()
         for job in self.store.running_jobs():
             self.store.finish(job.id, "done")
             if job.kind == "summary":
@@ -643,6 +703,9 @@ class Worker:
                 self.store.requeue(job.item_id, job.kind)
         for item_id in self.store.moves_without_a_job():
             self.store.enqueue(item_id, "relocate")
+        # Recordings that waited, for a listener that was not set up or a file that was not there.
+        for item_id in self.visits.waiting_without_job():
+            self.store.enqueue(item_id, "hear")
         self._queue_missing_embeddings()
         # A recording left waiting before recordings could be filed is asked whose visit it was.
         for item in self.store.items(["asked"]):

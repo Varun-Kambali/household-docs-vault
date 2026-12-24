@@ -24,6 +24,7 @@ type Note =
 function noteFor(pending: Pending, entries: ActivityOut[]): Note {
   const mine = entries
     .filter((e) => e.item_id === pending.id && Date.parse(e.time) >= pending.at - SKEW_MS)
+    .filter((e) => e.step !== 'heard') // said about a filed recording, not where it went
     .sort((a, b) => b.id - a.id)[0]
   if (mine === undefined) return { kind: 'filing' }
   if (mine.step === 'filed')

@@ -3,7 +3,10 @@
     python listener/listen.py            a request as JSON on standard input, the answer on output
     python listener/listen.py --fetch    fetch the speech model, if it is not on this Mac yet
 
-A request is {"sound": a 16 kHz mono WAV, "names": [...], "between": [from, to] or null}. The
+A request is {"sound": a 16 kHz mono WAV, "names": [...], "between": [from, to] or null,
+"limit": the seconds after which the program ends itself, "app": the process id of the program
+that started it}. It also ends when that program does, so that no listener is left running beside
+the app's next one. The
 answer is {"lines": [{"start", "end", "text", "past", "unsure"}], "noisy": bool,
 "left_out": [[from, to]]}, where `past` is there only if the model timed the line after the end of
 what it was given (with word timing it keeps its times inside, so this is a safety net),
@@ -19,7 +22,11 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import signal
 import sys
+import threading
+import time
 import wave
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -169,6 +176,17 @@ def answer(
     return {"lines": lines, "noisy": noisy, "left_out": unheard}
 
 
+def end_with(parent: int) -> None:
+    """End this program when `parent`, the app that started it, is not its parent."""
+
+    def watch() -> None:
+        while os.getppid() == parent:
+            time.sleep(1)
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def main(argv: Sequence[str]) -> None:
     if list(argv) == ["--fetch"]:
         fetch()
@@ -176,7 +194,14 @@ def main(argv: Sequence[str]) -> None:
     out = sys.stdout
     sys.stdout = sys.stderr  # whatever a library prints must not end up inside the answer
     try:
-        json.dump(answer(json.load(sys.stdin)), out)
+        request = json.load(sys.stdin)
+        # Both before any work. The app names itself, so one that went while this program was
+        # starting is seen: the parent is then no longer it.
+        if "app" in request:
+            end_with(int(request["app"]))
+        if "limit" in request:
+            signal.alarm(int(request["limit"]))  # SIGALRM ends the program, whatever it does
+        json.dump(answer(request), out)
     finally:
         sys.stdout = out
 

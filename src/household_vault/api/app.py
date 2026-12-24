@@ -570,16 +570,18 @@ def create_app(
         return [*out, "discard"]
 
     def newest_entry_ids(entries: list[ActivityEntry]) -> dict[int, tuple[int, int]]:
-        """For each item, its newest entry and its newest Undo (0 when there is none)."""
+        """For each item, its newest entry and its newest Undo (0 when there is none). A
+        hearing's line is not counted as the newest: the paper's buttons stay where they were."""
         ids = sorted({e.item_id for e in entries if e.item_id is not None})
         if not ids:
             return {}
         marks = ",".join("?" * len(ids))
         with state.store.lock:
             rows = state.store.conn.execute(
-                "select item_id, max(id), max(case when step = ? then id else 0 end) "
+                "select item_id, max(case when step != ? then id else 0 end), "
+                "max(case when step = ? then id else 0 end) "
                 f"from activity where item_id in ({marks}) group by item_id",
-                [Step.undone.value, *ids],
+                [Step.heard.value, Step.undone.value, *ids],
             ).fetchall()
         return {r[0]: (r[1], r[2]) for r in rows}
 

@@ -1,8 +1,9 @@
-"""A small client for a local Ollama. Only the two calls the reader needs."""
+"""A small client for a local Ollama. Only the calls the app needs."""
 
 from __future__ import annotations
 
 import base64
+from contextlib import suppress
 from typing import Any
 
 import httpx
@@ -16,6 +17,7 @@ class ModelError(Exception):
     """Ollama answered with an error, or took too long."""
 
 
+UNLOAD_SECONDS = 5.0
 EMPTY_THINK = "<think>\n\n</think>\n\n"
 
 
@@ -28,10 +30,10 @@ class OllamaClient:
     ) -> None:
         self._http = httpx.Client(base_url=url, timeout=timeout_s, transport=transport)
 
-    def tags(self) -> dict[str, str]:
+    def tags(self, timeout_s: float | None = None) -> dict[str, str]:
         """Model name -> digest of every pulled model."""
         try:
-            r = self._http.get("/api/tags")
+            r = self._http.get("/api/tags", timeout=timeout_s or httpx.USE_CLIENT_DEFAULT)
         except httpx.TransportError as exc:
             raise ModelUnavailable("Ollama is not running") from exc
         if r.status_code != 200:
@@ -83,6 +85,13 @@ class OllamaClient:
             return str(r.json()["message"]["content"])
         except (ValueError, KeyError, TypeError) as exc:
             raise ModelError("Ollama answered with something unreadable") from exc
+
+    def unload(self, model: str) -> None:
+        """Ask Ollama to give a model's memory back now (`keep_alive` 0 with no prompt). A model
+        that is not loaded stays unloaded. Best effort: every failure is ignored."""
+        body = {"model": model, "keep_alive": 0, "stream": False}
+        with suppress(httpx.HTTPError):
+            self._http.post("/api/generate", json=body, timeout=UNLOAD_SECONDS)
 
     def embed(self, model: str, texts: list[str]) -> list[list[float]]:
         """One vector per text, from `/api/embed`."""

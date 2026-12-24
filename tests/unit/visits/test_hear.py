@@ -7,6 +7,8 @@ a Mac, which checks the conversion itself.
 import json
 import logging
 import os
+import shutil
+import subprocess
 import sys
 import textwrap
 import time
@@ -14,6 +16,7 @@ import traceback
 import wave
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -108,6 +111,8 @@ def test_the_names_are_not_on_the_command_line(
         "sound": str(converted[0]),
         "names": ["Telma", "Dolo"],
         "between": [2.0, 6.0],
+        "limit": 155,  # the app's limit for ten seconds of sound, and half a minute more
+        "app": os.getpid(),
     }
     assert "Telma" not in json.dumps([got["argv"], got["env"]])
     assert got["env"]["HF_HUB_OFFLINE"] == "1"
@@ -209,6 +214,24 @@ def test_a_program_that_hangs_is_stopped(
         hear(sound, settings=settings)
     assert failure.value.why == "crashed"
     assert time.monotonic() - began < 20
+    own, child = map(int, pids.read_text().split())
+    assert _gone(own) and _gone(child)
+
+
+def test_a_listener_that_is_no_longer_wanted_is_stopped_at_once(
+    program: Program, converted: list[Path], sound: Path, settings: Settings, tmp_path: Path
+) -> None:
+    pids = tmp_path / "pids"
+    program(f"""
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        with open({str(pids)!r}, "w") as out:
+            out.write(f"{{os.getpid()}} {{child.pid}}")
+        time.sleep(60)
+    """)
+    began = time.monotonic()
+    with pytest.raises(hearing.Stopped):
+        hear(sound, settings=settings, stop=pids.exists)
+    assert time.monotonic() - began < 10
     own, child = map(int, pids.read_text().split())
     assert _gone(own) and _gone(child)
 
@@ -393,3 +416,22 @@ def test_a_line_the_model_was_unsure_of_is_kept_and_marked_as_not_heard(
     program(f"sys.stdin.read()\nprint(json.dumps({answer!r}))")
     sentences = hear(sound, settings=settings).sentences
     assert [(s.text, s.heard) for s in sentences] == [("Said.", True), ("Perhaps.", False)]
+
+
+@pytest.mark.parametrize(
+    ("free", "takes_too_long", "why"),
+    [(100_000_000, False, "not_made"), (10**11, True, "not_made"), (10**11, False, "cannot_open")],
+)
+def test_a_full_disk_or_a_slow_conversion_is_not_a_file_that_cannot_be_opened(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, free: int, takes_too_long: bool, why: str
+) -> None:
+    def afconvert(command, **kwargs):
+        if takes_too_long:
+            raise subprocess.TimeoutExpired(command, 300)
+        return subprocess.CompletedProcess(command, 1)
+
+    monkeypatch.setattr(subprocess, "run", afconvert)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(free=free))
+    with pytest.raises(HearingFailed) as failure:
+        hearing.convert(tmp_path / "a.m4a", tmp_path / "a.wav")
+    assert failure.value.why == why

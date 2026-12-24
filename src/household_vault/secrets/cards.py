@@ -101,6 +101,7 @@ class CardIntake:
         # from. In memory only; dropped when the card is filed, asked about or gone.
         self._held: dict[int, tuple[str, Reading]] = {}
         self._held_lock = threading.Lock()
+        self._uploads = 0  # cards being read in a request's thread
 
     def __repr__(self) -> str:
         return "CardIntake()"
@@ -117,6 +118,9 @@ class CardIntake:
         if held is None or held[0] != sha256:
             return None
         return held[1]
+
+    def reading_now(self) -> bool:
+        return self._uploads > 0
 
     def handle(
         self,
@@ -148,6 +152,8 @@ class CardIntake:
         key = document_key(files)
         item = self.store.add_item(key, "card upload", None, self.filer.clock(), origin="upload")
         self.store.update_item(item.id, state="reading", kind=kind.value, **sender())
+        with self._held_lock:
+            self._uploads += 1
         try:
             source = DocumentSource(kind, images=files)
             reading = read_document(
@@ -161,6 +167,9 @@ class CardIntake:
         except Exception:
             self._upload_again(item.id)
             raise
+        finally:
+            with self._held_lock:
+                self._uploads -= 1
         if isinstance(outcome, DocumentRecord):
             return outcome
         if outcome == "waiting":  # the gate ran out during the call

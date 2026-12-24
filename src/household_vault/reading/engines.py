@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -16,7 +18,7 @@ from household_vault.reading.cues import best_cue_match
 from household_vault.reading.heic import heic_to_png
 from household_vault.reading.lines import PageText
 from household_vault.reading.ocr import AppleVisionOcr, OcrEngine
-from household_vault.reading.ollama import ModelUnavailable, OllamaClient
+from household_vault.reading.ollama import UNLOAD_SECONDS, ModelUnavailable, OllamaClient
 from household_vault.reading.prompt import (
     CLASSIFY_SYSTEM,
     PROMPT_V4,
@@ -51,6 +53,7 @@ class Models(Protocol):
 class Engines:
     pages: PageReader
     models: Models
+    make_room: Callable[[], None] = lambda: None  # unload the page reading model
 
 
 _ORIENTATION = 0x0112
@@ -142,9 +145,9 @@ class OllamaModels:
             return f"ollama:{self.fallback_model} (fallback, {self.vision_model} not pulled)"
         return f"ollama:{self.vision_model}"
 
-    def _has_vision(self) -> bool:
+    def _has_vision(self, timeout_s: float | None = None) -> bool:
         if self._vision is None:
-            tags = self.client.tags()
+            tags = self.client.tags(timeout_s)
             if self.vision_model in tags:
                 self._vision = True
             elif self.fallback_model in tags:
@@ -156,6 +159,13 @@ class OllamaModels:
     @property
     def _model(self) -> str:
         return self.vision_model if self._has_vision() else self.fallback_model
+
+    def unload(self) -> None:
+        """Give back the memory of the model that reads pages, if it is loaded. Best effort:
+        nothing that goes wrong here may stop what waits for the memory."""
+        with suppress(Exception):  # which model is the one asks Ollama too
+            vision = self._has_vision(UNLOAD_SECONDS)
+            self.client.unload(self.vision_model if vision else self.fallback_model)
 
     def classify(self, ocr_text: str, sha256: str) -> str:
         model = self._model
@@ -191,10 +201,8 @@ class StandInModels:
 def make_engines(settings: Settings) -> Engines:
     if settings.reader == "mac":
         client = OllamaClient(settings.ollama_url)
-        return Engines(
-            VisionPageReader(AppleVisionOcr()),
-            OllamaModels(client, settings.vision_model, settings.fallback_model),
-        )
+        models = OllamaModels(client, settings.vision_model, settings.fallback_model)
+        return Engines(VisionPageReader(AppleVisionOcr()), models, models.unload)
     if settings.reader == "stand-in":
         return Engines(VisionPageReader(None), StandInModels())
     if settings.reader == "recorded":

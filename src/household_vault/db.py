@@ -12,7 +12,7 @@ import re
 import sqlite3
 import threading
 from collections.abc import Callable, Collection, Iterator, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -25,7 +25,7 @@ from household_vault.reading.lines import PageText
 from household_vault.reasons import Reason
 from household_vault.safety import is_within
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 ItemState = Literal[
     "queued",
@@ -42,10 +42,10 @@ ItemState = Literal[
     "gone",
     "discarded",
 ]
-JobKind = Literal["process", "refile", "embed", "summary", "retype", "relocate"]
+JobKind = Literal["process", "refile", "embed", "summary", "retype", "relocate", "hear"]
 RetypeState = Literal["reading", "ready", "locked", "failed"]
 # Jobs that are not a paper on its way in: they are left out of the Inbox progress.
-QUIET_JOBS = "('embed', 'summary', 'retype', 'relocate')"
+QUIET_JOBS = "('embed', 'summary', 'retype', 'relocate', 'hear')"
 Origin = Literal["inbox", "upload"]
 
 CARD_MARK = "was_card"  # in an item's overrides: it has been read as a card front
@@ -296,6 +296,38 @@ update items set sent_device =
 alter table activity add column by_name text;
 alter table activity add column by_device text;
 """
+# Schema 13: a doctor's visit for each filed recording, and what was heard of it (visits/store.py).
+# A visit's owner and day are those of its recording; its own columns are filled only when the
+# recording goes. The sentences are read by no search.
+_SCHEMA_13 = """
+create table visits (
+    id integer primary key autoincrement,
+    recording text unique references documents (id) on delete set null,
+    owner text references people (id),
+    day text,
+    day_known integer not null default 0,
+    state text not null,
+    trouble text,
+    listener_ended integer not null default 0,
+    draft text not null default '{}',
+    answers text not null default '{}',
+    noisy integer not null default 0,
+    left_out text not null default '[]',
+    prescription text references documents (id) on delete set null,
+    note text references documents (id) on delete set null,
+    confirmed_by text,
+    confirmed_at text
+);
+create table sentences (
+    visit_id integer not null references visits (id) on delete cascade,
+    idx integer not null,
+    starts real not null,
+    ends real not null,
+    text text not null,
+    heard integer not null,
+    primary key (visit_id, idx)
+);
+"""
 _OLD_FOLDERS = "old_folders"
 log = logging.getLogger(__name__)
 
@@ -312,6 +344,8 @@ def connect(path: Path, vault_root: Path) -> sqlite3.Connection:
     conn.execute("pragma journal_mode = wal")
     conn.execute("pragma foreign_keys = on")
     conn.execute("pragma busy_timeout = 5000")
+    # A removed paper's words are overwritten, not left in the file's free pages.
+    conn.execute("pragma secure_delete = on")
     return conn
 
 
@@ -335,6 +369,7 @@ def migrate(conn: sqlite3.Connection) -> int:
                 + _SCHEMA_10
                 + _SCHEMA_11
                 + _SCHEMA_12
+                + _SCHEMA_13
                 + version_row
                 + "commit;"
             )
@@ -378,8 +413,14 @@ def migrate(conn: sqlite3.Connection) -> int:
     if version == 11:
         _upgrade_11_to_12(conn)
         version = 12
+    if version == 12:
+        _upgrade_12_to_13(conn)
+        version = 13
     if version != SCHEMA_VERSION:
         raise ConfigError(f"the database has schema {version}; this app writes {SCHEMA_VERSION}")
+    # The same for the search index, which otherwise keeps the words of a deleted row.
+    if not conn.execute("select 1 from search_text_config where k = 'secure-delete'").fetchone():
+        conn.execute("insert into search_text (search_text, rank) values ('secure-delete', 1)")
     return version
 
 
@@ -494,6 +535,16 @@ def _upgrade_11_to_12(conn: sqlite3.Connection) -> None:
             if statement.strip():
                 conn.execute(statement)
         conn.execute("update meta set value = '12' where key = 'schema_version'")
+
+
+def _upgrade_12_to_13(conn: sqlite3.Connection) -> None:
+    """Add the visits and sentences tables, all or nothing."""
+    store = Store(conn)
+    with store.transaction():
+        for statement in _SCHEMA_13.split(";\n"):
+            if statement.strip():
+                conn.execute(statement)
+        conn.execute("update meta set value = '13' where key = 'schema_version'")
 
 
 class StateChanged(Exception):
@@ -744,6 +795,7 @@ class Store:
         self._clock = clock or _now
         self.lock = threading.RLock()
         self._depth = 0
+        self._words_removed = False  # and still in the write-ahead log
         # Counts every change to the stored vectors that this Store makes, so a vector index
         # holding them in memory knows to load them again.
         self.vectors_epoch = 0
@@ -766,6 +818,22 @@ class Store:
         """All or nothing. A transaction inside another one joins it."""
         with self.lock:
             yield from self._transaction_locked()
+            if self._words_removed and not self._depth:
+                self.empty_log()
+
+    @_locked
+    def empty_log(self) -> None:
+        """Write the write-ahead log back into the database and cut it to nothing: until then it
+        holds the words of what has just been removed. Skipped while another reader is on the
+        database; the nightly copy asks again."""
+        (timeout,) = self.conn.execute("pragma busy_timeout").fetchone()
+        self.conn.execute("pragma busy_timeout = 0")  # a removal does not wait for this
+        try:
+            with suppress(sqlite3.OperationalError):
+                busy = self.conn.execute("pragma wal_checkpoint(truncate)").fetchone()[0]
+                self._words_removed = bool(busy)
+        finally:
+            self.conn.execute(f"pragma busy_timeout = {int(timeout)}")
 
     def _transaction_locked(self) -> Iterator[None]:
         if self._depth:
@@ -1067,8 +1135,13 @@ class Store:
     @_locked
     def remove_document(self, doc_id: str) -> None:
         # The foreign key removes the document's vector rows with it; reminder states are keyed
-        # by text ("<doc>:..."), so they go here, in the same transaction.
+        # by text ("<doc>:..."), so they go here, in the same transaction. What was heard of a
+        # recording goes with it too.
+        from household_vault.visits.store import forget_recording
+
         with self.transaction():
+            self._words_removed = True
+            forget_recording(self.conn, doc_id)
             self.conn.execute("delete from documents where id = ?", (doc_id,))
             self.conn.execute(
                 "delete from reminder_state where substr(key, 1, ?) = ?",
@@ -1440,11 +1513,11 @@ class Store:
             return _job(self.conn.execute("select * from jobs where id = ?", (r["id"],)).fetchone())
 
     @_locked
-    def defer(self, job_id: int, not_before: datetime) -> None:
+    def defer(self, job_id: int, not_before: datetime, *, tried: bool = True) -> None:
         cur = self.conn.execute(
-            "update jobs set state = 'queued', attempts = attempts + 1, not_before = ?"
+            "update jobs set state = 'queued', attempts = attempts + ?, not_before = ?"
             " where id = ? and state = 'running'",
-            (_utc(not_before), job_id),
+            (int(tried), _utc(not_before), job_id),
         )
         if cur.rowcount == 0:
             raise KeyError(f"job {job_id} is not running")
