@@ -243,6 +243,13 @@ test('a save refused because the visit changed reads it again', async ({ page })
   await expect(page.getByRole('alert')).toContainText('Something changed since you looked.')
 })
 
+test('an answer from before the prescription is said, and not applied', async ({ page }) => {
+  await page.goto('/visits/doc-visit-again')
+  await summary(page, 'a1').click()
+  await expect(page.getByText('Earlier answer: Stopped.', { exact: false })).toBeVisible()
+  await expect(summary(page, 'a1')).not.toContainText('As heard')
+})
+
 test('a stop beside two names asks which one', async ({ page }) => {
   await page.goto('/visits/doc-visit-odd')
   await summary(page, 'a1').click()

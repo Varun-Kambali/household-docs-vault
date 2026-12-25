@@ -31,6 +31,9 @@ def answers(settings, tmp_path, clock, fast_hashing) -> Iterator[dict[str, Any]]
         world.use(str(filed.document_id))
         build(world)
         out[name] = made.steady(world.get(), name)
+    again = out["doc-visit-again"]["lines"]
+    assert [x["before"]["choice"] for x in again if x["before"]] == ["stopped"]
+    assert [x["answer"]["choice"] for x in again if x["part"] == "next_visit"] == ["keep", "drop"]
     # The last one as it reads once a person has answered and saved it.
     seen = world.settle()["seen"]
     assert world.confirm(seen).status_code == 200

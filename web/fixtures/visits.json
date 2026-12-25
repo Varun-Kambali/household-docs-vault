@@ -734,6 +734,222 @@
     "state": "to_check",
     "trouble": "not_set_up"
   },
+  "doc-visit-again": {
+    "confirmed_at": null,
+    "confirmed_by": null,
+    "day": "2026-11-15",
+    "day_known": true,
+    "failed": [],
+    "gaps": [
+      {
+        "end": 4.0,
+        "kind": "nothing_written",
+        "start": 0.0
+      },
+      {
+        "end": 12.0,
+        "kind": "nobody",
+        "start": 9.0
+      }
+    ],
+    "id": "doc-visit-again",
+    "left": 1,
+    "lines": [
+      {
+        "answer": null,
+        "before": {
+          "choice": "stopped",
+          "dose": null,
+          "text": null
+        },
+        "beside": null,
+        "choices": [
+          {
+            "choice": "stopped",
+            "dose": null,
+            "name": null
+          },
+          {
+            "choice": "mentioned",
+            "dose": null,
+            "name": null
+          },
+          {
+            "choice": "paper",
+            "dose": "40 mg",
+            "name": "Telma"
+          },
+          {
+            "choice": "heard",
+            "dose": "80",
+            "name": "Telma"
+          },
+          {
+            "choice": "typed",
+            "dose": null,
+            "name": null
+          },
+          {
+            "choice": "ask",
+            "dose": null,
+            "name": null
+          }
+        ],
+        "clips": [
+          {
+            "end": 7.5,
+            "heard": true,
+            "number": 1,
+            "start": 4.0,
+            "words": "Stop the Telma 80."
+          }
+        ],
+        "day": null,
+        "heard": {
+          "change": "stopped",
+          "doses": [
+            "80"
+          ],
+          "duration": null,
+          "name": "Telma",
+          "timing": null
+        },
+        "key": "a1",
+        "needs": true,
+        "paper": {
+          "dose": "40 mg",
+          "duration": null,
+          "name": "Telma",
+          "place": {
+            "bottom": 0.1909,
+            "left": 0.07,
+            "page": 1,
+            "right": 0.7911,
+            "top": 0.1789
+          },
+          "timing": null
+        },
+        "part": "medicine",
+        "state": "close",
+        "why": [
+          "strength",
+          "change"
+        ],
+        "words": null
+      },
+      {
+        "answer": {
+          "choice": "keep",
+          "dose": null,
+          "text": null
+        },
+        "before": null,
+        "beside": null,
+        "choices": [
+          {
+            "choice": "keep",
+            "dose": null,
+            "name": null
+          },
+          {
+            "choice": "typed",
+            "dose": null,
+            "name": null
+          },
+          {
+            "choice": "drop",
+            "dose": null,
+            "name": null
+          }
+        ],
+        "clips": [
+          {
+            "end": 11.5,
+            "heard": true,
+            "number": 2,
+            "start": 8.0,
+            "words": "Come back on the fourth of January."
+          }
+        ],
+        "day": "2027-01-04",
+        "heard": null,
+        "key": "n1",
+        "needs": true,
+        "paper": null,
+        "part": "next_visit",
+        "state": null,
+        "why": [],
+        "words": "on the fourth of January"
+      },
+      {
+        "answer": {
+          "choice": "drop",
+          "dose": null,
+          "text": null
+        },
+        "before": null,
+        "beside": null,
+        "choices": [
+          {
+            "choice": "keep",
+            "dose": null,
+            "name": null
+          },
+          {
+            "choice": "typed",
+            "dose": null,
+            "name": null
+          },
+          {
+            "choice": "drop",
+            "dose": null,
+            "name": null
+          }
+        ],
+        "clips": [
+          {
+            "end": 15.5,
+            "heard": true,
+            "number": 3,
+            "start": 12.0,
+            "words": "Or on the fifth of February."
+          }
+        ],
+        "day": "2027-02-05",
+        "heard": null,
+        "key": "n2",
+        "needs": true,
+        "paper": null,
+        "part": "next_visit",
+        "state": null,
+        "why": [],
+        "words": "on the fifth of February"
+      }
+    ],
+    "locked": null,
+    "no_prescription": false,
+    "noisy": false,
+    "others": [
+      {
+        "day": "2026-11-18",
+        "day_printed": true,
+        "description": "Prescription doc-rx",
+        "id": "doc-rx"
+      }
+    ],
+    "person": "p1",
+    "person_name": "Ravi Kumar Rao",
+    "prescription": {
+      "day": "2026-11-15",
+      "day_printed": true,
+      "description": "Prescription doc-rx-again",
+      "id": "doc-rx"
+    },
+    "seen": "seen-doc-visit-again",
+    "settled": [],
+    "state": "to_check",
+    "trouble": "not_set_up"
+  },
   "doc-visit-confirmed": {
     "confirmed_at": "2026-11-20T09:00:00+05:30",
     "confirmed_by": "the Mac",
@@ -1367,6 +1583,12 @@
         "day_printed": true,
         "description": "Prescription doc-rx",
         "id": "doc-rx"
+      },
+      {
+        "day": "2026-11-15",
+        "day_printed": true,
+        "description": "Prescription doc-rx-again",
+        "id": "doc-rx-again"
       }
     ],
     "person": "p1",

@@ -139,10 +139,35 @@ def odd_rows_visit(world: Any) -> None:
     world.drafted(draft, said)
 
 
+def answered_again_visit(world: Any) -> None:
+    """A stop answered before the prescription was filed, so that the row is asked again, and two
+    next visits of which one is kept."""
+    said = sentences(
+        "Stop the Telma 80.",
+        "Come back on the fourth of January.",
+        "Or on the fifth of February.",
+    )
+    draft = Draft(
+        [
+            Pick("next_visit", (2,), "on the fourth of January"),
+            Pick("next_visit", (3,), "on the fifth of February"),
+        ],
+        [medicine("Telma", "80", 1, "stopped")],
+        [],
+    )
+    world.drafted(draft, said)
+    lines = world.get()["lines"]
+    for part, choice in (("medicine", "stopped"), ("next_visit", "keep")):
+        key = next(line["key"] for line in lines if line["part"] == part)
+        assert world.answer(key, choice).status_code == 200
+    prescription(world, "doc-rx-again", date(2026, 11, 15), [("Telma", "40 mg")])
+
+
 VISITS = [
     ("doc-visit", dose_visit, date(2026, 11, 18)),
     ("doc-visit-plain", plain_visit, None),
     ("doc-visit-failed", failed_visit, date(2026, 11, 16)),
+    ("doc-visit-again", answered_again_visit, date(2026, 11, 15)),
     ("doc-visit-odd", odd_rows_visit, date(2026, 11, 17)),
 ]
 PREFIX = {
