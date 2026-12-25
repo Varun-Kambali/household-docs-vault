@@ -1191,6 +1191,8 @@ class _Person:
     def check(self) -> None:
         left_ = left(self.found)
         assert len({x.key for x in self.found}) == len(self.found)
+        # nothing is shown as answered earlier that the person did not answer, or has since redone
+        assert all(x.from_key in self.given for x in self.found if x.before is not None)
         for key, (order, answer, medicine, numbers) in self.given.items():
             later = medicine is not None and any(
                 other[0] > order and other[2] is not None and _overlap(other[2], medicine)
@@ -1214,6 +1216,7 @@ class _Person:
             else:
                 assert line.part == "unplaced", where
                 assert {c.number for c in line.clips} == numbers, where
+                assert line.choices, where
             if answer.choice == "stopped":
                 assert left_ > 0, where
 
