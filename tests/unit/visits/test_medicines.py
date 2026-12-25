@@ -217,7 +217,8 @@ def test_an_empty_prescription_is_not_no_prescription() -> None:
         ("one forty", "40 mg", False),
         ("650 tablet", "650 mg", True),
         ("six fifty tablet", "650 mg", True),
-        ("500 capsules", "500 mg", True),
+        ("500 capsules", "500 mg", False),
+        ("500 capsule", "500 mg", True),
         ("five drops", "5 ml", False),
         ("two puffs", "2", False),
         ("500 tablet daily", "500 mg", False),
@@ -754,7 +755,7 @@ def test_a_suffix_is_looked_for_where_the_name_goes_on(
 
 
 def test_a_word_of_change_says_nothing_about_a_single_strength() -> None:
-    lines = said("No, not today, Telma 40 as before.")
+    lines = said("No, not today, Telma 40 daily.")
     (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
     assert row.why == ()
 
@@ -792,3 +793,195 @@ def test_a_line_that_only_names_it_again_asks_nothing() -> None:
     lines = ["Take Telma forty once a day.", "Eat less salt.", "Is the Telmaa with you?"]
     (row,) = through(lines, [one_med("Telma", "forty")], [printed("Telma", "40")])
     assert row.why == ()
+
+
+@pytest.mark.parametrize(
+    "suffix", ["MV", "BL", "Beta", "CP", "GP", "EZ", "Spas", "RD", "Gold", "Advance", "Neo"]
+)
+@pytest.mark.parametrize(
+    "line", ["Take Zorvit {} ten once a day.", "Take Zorvit ten {} once a day."]
+)
+def test_any_word_not_known_to_be_harmless_may_be_part_of_the_name(line: str, suffix: str) -> None:
+    (row,) = run(
+        [spoken("Zorvit", "10")], [printed("Zorvit", "10")], sentences=said(line.format(suffix))
+    )
+    assert (row.why, row.sentences) == (("name",), (0,))
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "once a day",
+        "at night",
+        "whenever it hurts",
+        "for cough",
+        "percent cream",
+        "tablet",
+        "in both eyes",
+        "because of that",
+        "helps you",
+        "after breakfast",
+        "x",
+    ],
+)
+def test_an_ordinary_word_after_the_strength_asks_nothing(after: str) -> None:
+    lines = said(f"Take Zorvit ten {after}.")
+    (row,) = run([spoken("Zorvit", "10")], [printed("Zorvit", "10")], sentences=lines)
+    assert row.why == (("name",) if after == "x" else ())
+
+
+@pytest.mark.parametrize(
+    ("heard", "paper"),
+    [
+        ("two tablets", "2 mg"),
+        ("ten tablets", "10 mg"),
+        ("four tablets", "4 mg"),
+        ("two capsules", "2 mg"),
+        ("two tablet", "2 mg"),
+    ],
+)
+def test_a_count_of_tablets_is_no_strength(heard: str, paper: str) -> None:
+    (row,) = run([spoken("Glimepiride", heard)], [printed("Glimepiride", paper)])
+    assert (row.ask, row.why) == (True, ("strength",))
+
+
+@pytest.mark.parametrize(
+    ("line", "name", "heard_as"),
+    [("Stop the Telna from today.", "Telma", "Telna"), ("Take Omes twenty mg.", "Omez", "Omes")],
+)
+def test_an_unplaced_line_keeps_the_looser_match_for_a_short_name(
+    line: str, name: str, heard_as: str
+) -> None:
+    (row,) = through([line], [], [printed(name, "20 mg")], names=[heard_as])
+    assert (row.state, row.ask, row.sentences) == ("close", True, (0,))
+
+
+@pytest.mark.parametrize(
+    ("lines", "own"),
+    [
+        (("Take Telma forty once a day.", "Walk daily.", "And stop the Telmaa."), (0, 2)),
+        (("Take Telma forty in the morning. And stop the Telmaa.",), (0,)),
+        (("Take Telma forty once a day.", "And stop the Telmaa, please."), (0, 1)),
+    ],
+)
+def test_a_stop_under_another_spelling_is_asked_in_an_own_line(
+    lines: tuple[str, ...], own: tuple[int, ...]
+) -> None:
+    (row,) = through(list(lines), [one_med("Telma", "forty", at=own)], [printed("Telma", "40")])
+    assert row.why == ("other_line",)
+    assert own[-1] in row.sentences
+
+
+def test_a_stop_in_another_sentence_of_the_line_is_not_the_other_spellings() -> None:
+    lines = said("Telma 40 daily. Is the Telmaa with you? Stop smoking.")
+    (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
+    assert row.why == ()
+
+
+def test_a_word_of_change_one_line_after_the_last_own_line_is_seen_and_played() -> None:
+    lines = said(
+        "Telma forty in the morning and Telma eighty at night.", "No, sorry, only the eighty."
+    )
+    heard = [spoken("Telma", "forty", "eighty")]
+    rows = run(heard, [printed("Telma", "40"), printed("Telma", "80")], sentences=lines)
+    assert [(r.why, r.sentences) for r in rows] == [(("doses",), (0, 1))] * 2
+
+
+def test_the_line_that_holds_the_word_of_change_is_played() -> None:
+    lines = ["Take Telma forty.", "No.", "Make it eighty."]
+    meds = [one_med("Telma", "forty", "eighty", at=(0, 2))]
+    rows = through(lines, meds, [printed("Telma", "40 mg"), printed("Telma", "80 mg")])
+    assert [r.sentences for r in rows] == [(0, 1, 2)] * 2
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Take Telma AM forty.",
+        "Take Telma am forty.",
+        "Take Telma forty AM.",
+        "Take Telma forty am daily.",
+        "Take Telma AT forty.",
+        "Take Telma at forty.",
+        "Take Telma forty AT once a day.",
+        "Take Telma forty at once a day.",
+        "Take Telma A M forty.",
+        "Take Telma a m forty.",
+        "Take Telma forty A.M. daily.",
+        "Take Telma forty A in the morning.",
+        "Take Telma forty a in the morning.",
+        "Take Telma A forty.",
+        "Take Telma a forty.",
+        "Take Telma Me forty.",
+        "Take Telma at forty mg.",
+        "Take Telma forty see daily.",
+    ],
+)
+def test_a_word_that_ends_a_real_name_is_asked_however_it_is_written(line: str) -> None:
+    (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=said(line))
+    assert row.why == ("name",)
+
+
+@pytest.mark.parametrize(
+    ("name", "line"),
+    [
+        ("Arpimune", "Start Arpimune ME forty."),
+        ("Rablet", "Start Rablet IT forty."),
+        ("Rablet", "Start Rablet forty it."),
+        ("Lipicure", "Start Lipicure AS forty."),
+        ("Humalog", "Start Humalog Mix forty."),
+        ("Humalog", "Start Humalog mix forty."),
+        ("Montek", "Take Montek forty by ten tablet daily."),
+        ("Montek", "Take Montek forty per 10 daily."),
+    ],
+)
+def test_the_real_names_the_review_found_are_asked(name: str, line: str) -> None:
+    (row,) = run([spoken(name, "40")], [printed(name, "40")], sentences=said(line))
+    assert "name" in row.why
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "at night",
+        "at bedtime",
+        "at 9 pm",
+        "at the same time",
+        "a day",
+        "a week",
+        "a tablet daily",
+        "per day",
+        "by mouth",
+        "Monday to Friday",
+        "OK",
+        "doctor",
+        "Tablet daily",
+        "if needed",
+    ],
+)
+def test_a_plain_phrase_after_the_strength_stays_quiet(after: str) -> None:
+    (row,) = run(
+        [spoken("Telma", "40")],
+        [printed("Telma", "40")],
+        sentences=said(f"Take Telma forty {after}."),
+    )
+    assert row.why == ()
+
+
+def test_a_capital_that_only_starts_a_line_is_no_suffix() -> None:
+    lines = said("Take Telma forty", "After food.")
+    (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
+    assert row.why == ()
+
+
+@pytest.mark.parametrize("line", ["Get an HbA1c done.", "Come on Monday, can I help."])
+def test_a_place_made_of_harmless_words_is_no_place_of_a_name(line: str) -> None:
+    lines = said("Take Pan forty once a day.", line)
+    (row,) = run([spoken("Pan", "40")], [printed("Pan", "40")], sentences=lines)
+    assert row.why == ()
+
+
+def test_a_near_name_with_a_suffix_is_still_asked_beside_harmless_words() -> None:
+    lines = said("Take Telma forty once a day.", "Then Telna H from Monday.")
+    (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
+    assert "name" in row.why

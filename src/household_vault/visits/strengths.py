@@ -130,6 +130,23 @@ def _is_rate(speech: Speech, at: int) -> bool:
     return speech.canon(at + 1) in ("a", "an") and _next_word(speech, at) in _TIME
 
 
+def _counts_food(speech: Speech, at: int) -> bool:
+    """A small number with a food word beside it, no mark or line end between: "one katori"."""
+    word = speech.canon(at)
+    part = word in ("0.5", "half", "quarter") or "/" in word
+    if not (part or Decimal(word) <= 10):
+        return False
+    after = at + 1
+    # "half a glass" is a part of one; "ten a glass" is never ten glasses
+    between = _BETWEEN if part else _BETWEEN - {"a", "an"}
+    while speech.canon(after) in between:
+        after += 1
+    here = speech.token(at).idx
+    return speech.canon(after) in _KITCHEN and all(
+        speech.token(n).idx == here and not speech.token(n).stop for n in range(at + 1, after + 1)
+    )
+
+
 def _strength(speech: Speech, at: int) -> Span | None:
     """The number at `at` with its unit, unless it counts days, tablets or the like."""
     word = speech.canon(at)
@@ -137,7 +154,7 @@ def _strength(speech: Speech, at: int) -> Span | None:
         return None
     counted = _next_word(speech, at)
     small = word in ("1", "0.5", "half", "quarter") or "/" in word  # a fraction
-    if counted in _KITCHEN or (small and counted in _COUNTED):
+    if _counts_food(speech, at) or (small and counted in _COUNTED):
         return None
     if counted in _TIME and (small or (Decimal(word) < 100 and not _is_rate(speech, at))):
         return None
