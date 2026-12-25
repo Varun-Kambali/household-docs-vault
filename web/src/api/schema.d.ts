@@ -2811,6 +2811,23 @@ export interface components {
         | 'finding'
       /** Timing */
       timing: string | null
+      /** Why */
+      why: (
+        | 'not_all_read'
+        | 'no_paper'
+        | 'not_on_paper'
+        | 'not_listed'
+        | 'no_name'
+        | 'name'
+        | 'no_dose'
+        | 'doses'
+        | 'strength'
+        | 'doubt'
+        | 'change'
+        | 'other_line'
+        | 'unplaced'
+        | 'another_day'
+      )[]
       /** Words */
       words: string | null
     }

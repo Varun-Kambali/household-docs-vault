@@ -35,6 +35,7 @@ from household_vault.visits.medicines import (
     NEAR,
     SHORT_NEAR,
     Compared,
+    Why,
     compare,
     name_key,
     name_words,
@@ -176,6 +177,7 @@ class Settled:
     duration: str | None
     heard: Said | None  # both records whole, as they were shown
     paper: Printed | None
+    why: tuple[Why, ...]  # why the medicine row was asked; empty for other lines
     by_person: bool  # False when the answer followed by itself
     clips: tuple[Clip, ...]
 
@@ -842,6 +844,7 @@ def _settled(line: Line, answer: Answer | None, by_person: bool) -> Settled:
         None if source is None else source.duration,
         heard,
         paper,
+        () if row is None else row.why,
         by_person,
         line.clips,
     )
@@ -870,6 +873,7 @@ def settled_from(data: Mapping[str, Any]) -> list[Settled]:
             **{
                 **x,
                 "day": None if x["day"] is None else date.fromisoformat(x["day"]),
+                "why": tuple(x["why"]),
                 "heard": None
                 if x["heard"] is None
                 else Said(**{**x["heard"], "doses": tuple(x["heard"]["doses"])}),

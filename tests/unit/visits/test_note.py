@@ -1258,3 +1258,17 @@ def test_two_stopped_medicines_of_one_sentence_have_a_line_each():
     after = answered(made([], None, talk, stored=stored), stored)
     assert sorted(x.before.name for x in after if x.before) == ["Ecosprin", "Pan"]
     assert len({x.key for x in after}) == len(after)
+
+
+# -- a settled line says why its row was asked -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("more", "why"),
+    [({"same_day": False}, "another_day"), ({"failed": ("medicines",)}, "not_all_read")],
+)
+def test_a_settled_line_keeps_why_its_row_was_asked(more, why):
+    found = made([], [printed("Metformin", "500 mg")], said("Walk daily."), **more)
+    kept = settle(answered(found, {}), {})[0]
+    assert (kept.choice, why in kept.why) == ("not_heard", True)
+    assert settled_from(settled_to_data([kept])) == [kept]

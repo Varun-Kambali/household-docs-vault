@@ -633,6 +633,7 @@ class VisitSettledOut(BaseModel):
     duration: str | None
     heard: SaidMedicineOut | None  # both records whole, as they were shown
     paper: PrintedMedicineOut | None  # without a place
+    why: list[Why]  # why the row was asked: "another_day", "not_all_read", "no_name" and so on
     by_person: bool
     clips: list[ClipOut]
 
