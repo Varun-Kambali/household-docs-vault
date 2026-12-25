@@ -14,7 +14,16 @@ import { usePhone } from '../common/usePhone.ts'
 import { CheckLine } from './CheckLine.tsx'
 import { Checked } from './Checked.tsx'
 import { PlayerContext, useClipPlayer } from './player.ts'
-import { clearHeld, type Held, heldNow, hold, typedText, useHeld } from './held.ts'
+import {
+  addRound,
+  clearHeld,
+  type Held,
+  heldNow,
+  hold,
+  settleHeld,
+  typedText,
+  useHeld,
+} from './held.ts'
 import { DayUnknown, HearAgain, Prescription } from './Head.tsx'
 import { AddMedicine, Gaps, Missing, Noise, TickRow } from './Parts.tsx'
 import { PagesContext, usePageImages } from './pages.ts'
@@ -34,6 +43,7 @@ import {
   notSaved,
   medicineOf,
   saidWords,
+  unsavedWords,
 } from './words.ts'
 
 // The row that was open when the person went to look at a prescription, to open again on the way
@@ -60,26 +70,41 @@ function scroller(el: HTMLElement): Element {
   return document.scrollingElement ?? document.documentElement
 }
 
-type Aim = { key: string | null; top: number | null; focus: boolean }
+type Aim = {
+  key: string | null
+  top: number | null
+  focus: boolean
+  field?: boolean // the open form's first field, in the middle of the screen
+  opened?: boolean // by the person: if the page then moves, only this row is free
+}
 
-// What puts something in the note. A tap on one of these is weighed before it is taken.
-const ANSWERS =
-  '.visit-answers button, .visit-form button[type=submit], .visit-tick label, .visit-tick input, [data-answer], .visit-end .button-primary'
+// What answers, ticks, saves or opens. A tap on one of these is weighed before it is taken;
+// playing a line and the way back are not.
+const CONTROLS = 'button:not(.visit-play, .visit-back), a, summary, label, input[type=checkbox]'
 const HELD_MS = 500
 const clock = (): number => performance.now()
 
 /** Brings a row's line to where it is wanted, but never under the top bar, and high enough to
  * leave room for what opens below it. */
-function bring(root: HTMLElement | null, key: string, top: number | null, focus: boolean): void {
+function bring(root: HTMLElement | null, key: string, top: number | null, focus: boolean): boolean {
   const row = root?.querySelector<HTMLElement>(`[data-key="${key}"]`)
   const line =
     row?.querySelector<HTMLElement>('summary') ?? row?.querySelector<HTMLElement>('button')
-  if (line == null) return
+  if (line == null) return false
   const margin = Number.parseFloat(getComputedStyle(line).scrollMarginTop) || 0
   const want = Math.max(margin, Math.min(top ?? margin, window.innerHeight / 3))
   const by = line.getBoundingClientRect().top - want
   if (by !== 0) scroller(line).scrollTop += by
   if (focus) line.focus({ preventScroll: true })
+  return by !== 0
+}
+
+/** Puts the person at a form that holds what they typed. No animation. */
+function toField(root: HTMLElement | null, key: string): void {
+  const row = key === 'add' ? '.visit-add' : `[data-key="${key}"]`
+  const field = root?.querySelector<HTMLInputElement>(`${row} .visit-form input`)
+  field?.focus({ preventScroll: true })
+  field?.scrollIntoView({ block: 'center', behavior: 'instant' })
 }
 
 function isUnheard(line: VisitLineOut): boolean {
@@ -129,8 +154,20 @@ export function VisitPage({ id }: { id: string }) {
   const root = useRef<HTMLDivElement>(null)
   const save = useRef<HTMLButtonElement>(null)
   const openNow = useRef(openKey)
-  // The row the page has just opened by itself; its buttons are where the last ones were.
-  const fresh = useRef<{ key: string | null; until: number } | null>(null)
+  // Since the page last moved something by itself; `free` is a row the person opened.
+  const fresh = useRef<{ free: string | null; until: number } | null>(null)
+  const moved = useCallback((free: string | null = null) => {
+    fresh.current = { free, until: clock() + HELD_MS }
+  }, [])
+  // An answer that was not saved is brought to where the person looks, when it appears.
+  const shown = useCallback(
+    (message: HTMLElement | null) => {
+      if (message === null) return
+      moved()
+      message.scrollIntoView({ block: 'center', behavior: 'instant' })
+    },
+    [moved],
+  )
   useLayoutEffect(() => {
     openNow.current = openKey
   })
@@ -153,7 +190,15 @@ export function VisitPage({ id }: { id: string }) {
     aim.current = null
     returnTo.delete(id)
     if (to.key === null) save.current?.focus()
-    else bring(root.current, to.key, to.top, to.focus)
+    else if (to.field) toField(root.current, to.key)
+    else if (bring(root.current, to.key, to.top, to.focus) && to.opened) moved(to.key)
+  })
+
+  const read = useRef<VisitOut | null>(null)
+  useLayoutEffect(() => {
+    if (visit === null || read.current === visit) return
+    read.current = visit
+    settleHeld(id, visit.lines, busy)
   })
 
   const aimAt = useCallback((to: Aim) => {
@@ -169,7 +214,7 @@ export function VisitPage({ id }: { id: string }) {
       if (held !== undefined && held.said === undefined && typedText(held) === '')
         hold(id, was!, null)
       setOpenKey(open ? key : null)
-      if (open) aimAt({ key, top: summary.getBoundingClientRect().top, focus: false })
+      if (open) aimAt({ key, top: summary.getBoundingClientRect().top, focus: false, opened: true })
     },
     [aimAt, id],
   )
@@ -205,21 +250,19 @@ export function VisitPage({ id }: { id: string }) {
     )
     const row = root.current?.querySelector<HTMLElement>(`[data-key="${line.key}"]`)
     const top = row?.getBoundingClientRect().top ?? null
-    fresh.current = { key: next?.key ?? null, until: clock() + HELD_MS }
+    moved()
     setOpenKey(next?.key ?? null)
     aimAt({ key: next?.key ?? null, top, focus: true })
   }
 
-  // A second tap of a double tap, or one that meant the row that was just here, answers nothing.
+  // A second tap of a double tap, or one that meant what was just here, does nothing.
   // A click made by a key has no count and is always taken.
   const weigh = (event: MouseEvent<HTMLElement>): void => {
-    const control = (event.target as Element).closest(ANSWERS)
+    const control = (event.target as Element).closest(CONTROLS)
     if (control === null || event.detail === 0) return
     const now = fresh.current
-    const early =
-      now !== null &&
-      clock() < now.until &&
-      (control.closest('[data-key]')?.getAttribute('data-key') ?? null) === now.key
+    const row = control.closest('[data-key]')?.getAttribute('data-key') ?? null
+    const early = now !== null && clock() < now.until && (row === null || row !== now.free)
     if (event.detail === 1 && !early) return
     event.preventDefault()
     event.stopPropagation()
@@ -248,6 +291,7 @@ export function VisitPage({ id }: { id: string }) {
       ) ??
       rows.find((l) => same(l.paper?.name ?? undefined) || same(l.heard?.name))
     hold(id, key, null)
+    moved()
     if (took === undefined) return
     setOpenKey(took.key)
     aimAt({ key: took.key, top: null, focus: true })
@@ -259,10 +303,9 @@ export function VisitPage({ id }: { id: string }) {
     if (found === undefined) return false
     const [key] = found
     setUnfinished(key)
-    if (key !== 'add') {
-      setOpenKey(key)
-      aimAt({ key, top: null, focus: false })
-    }
+    if (key !== 'add') setOpenKey(key)
+    moved()
+    aimAt({ key, top: null, focus: false, field: true })
     return true
   }
   const notUsed = (key: string): string | undefined => {
@@ -271,7 +314,7 @@ export function VisitPage({ id }: { id: string }) {
     return didNotUse(typedText(held), key === 'add')
   }
   // While these are compared anew, the rows are about to be replaced.
-  const moving = busy.includes('prescription') || busy.includes('day')
+  const moving = ['prescription', 'day', 'confirm', 'again'].some((tag) => busy.includes(tag))
 
   const locked = visit?.locked != null
   const back = () => {
@@ -299,11 +342,12 @@ export function VisitPage({ id }: { id: string }) {
       onToggle={(open, summary) => toggle(line.key, open, summary)}
       onAnswer={(body) => void answer(line, body)}
       onLeave={() => returnTo.set(id, line.key)}
+      onMoved={moved}
     />
   )
 
   const lostLines = lost.map(([key, held]) => (
-    <div key={key} className="visit-note visit-lost" role="alert">
+    <div key={key} ref={shown} className="visit-note visit-lost" role="alert">
       <p>
         {notSaved(
           held.label,
@@ -359,6 +403,8 @@ export function VisitPage({ id }: { id: string }) {
             {medicines.map((line) => row(line, found))}
             {!locked && (
               <AddMedicine
+                key={addRound(id)}
+                onOpen={() => moved()}
                 visit={id}
                 held={holds.add}
                 unfinished={notUsed('add')}
@@ -414,6 +460,7 @@ export function VisitPage({ id }: { id: string }) {
                     line={line}
                     locked={locked}
                     busy={moving || busy.includes(line.key)}
+                    sending={busy.includes(line.key)}
                     problem={problems[line.key]}
                     onAnswer={(body) => void answer(line, body)}
                   />
@@ -472,7 +519,7 @@ export function VisitPage({ id }: { id: string }) {
                 {!visit.day_known && (visit.state === 'to_check' || visit.state === 'failed') && (
                   <DayUnknown
                     visit={visit}
-                    busy={busy.includes('day')}
+                    busy={moving}
                     problem={problems.day}
                     onSet={(day) =>
                       void send('day', { method: 'PUT', path: '/day', body: { day } })
@@ -482,7 +529,7 @@ export function VisitPage({ id }: { id: string }) {
                 {(visit.state === 'to_check' || visit.state === 'confirmed') && (
                   <Prescription
                     visit={visit}
-                    busy={busy.includes('prescription')}
+                    busy={moving}
                     problem={problems.prescription}
                     onPick={(body) =>
                       void send('prescription', { method: 'PUT', path: '/prescription', body })
@@ -513,7 +560,9 @@ export function VisitPage({ id }: { id: string }) {
                       type="button"
                       className="button button-primary"
                       disabled={visit.left > 0 || busy.length > 0 || lost.length > 0}
-                      aria-describedby={visit.left > 0 ? 'visit-left' : undefined}
+                      aria-describedby={
+                        visit.left > 0 || lost.length > 0 ? 'visit-left' : undefined
+                      }
                       onClick={() => {
                         stop()
                         if (leftTyped()) return
@@ -526,9 +575,9 @@ export function VisitPage({ id }: { id: string }) {
                     >
                       {SAY.save}
                     </button>
-                    {visit.left > 0 && (
+                    {(visit.left > 0 || lost.length > 0) && (
                       <p id="visit-left" className="visit-left">
-                        {leftWords(visit)}
+                        {lost.length > 0 ? unsavedWords(lost.length) : leftWords(visit)}
                       </p>
                     )}
                     {problems.confirm !== undefined && (
@@ -545,7 +594,7 @@ export function VisitPage({ id }: { id: string }) {
                       answers={
                         visit.lines.filter((l) => l.answer !== null && byPerson(l, visit)).length
                       }
-                      busy={busy.includes('again')}
+                      busy={moving}
                       onConfirm={hearAgain}
                     />
                     {problems.again !== undefined && (

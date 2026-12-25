@@ -76,6 +76,7 @@ export function AddMedicine({
   busy,
   problem,
   onAdd,
+  onOpen,
 }: {
   visit: string
   held: Held | undefined
@@ -83,6 +84,7 @@ export function AddMedicine({
   busy: boolean
   problem: string | undefined
   onAdd: (body: VisitAddIn) => Promise<unknown>
+  onOpen: () => void // the page grows under the finger
 }) {
   const [opened, setOpen] = useState(false)
   const open = opened || (held !== undefined && typedText(held) !== '')
@@ -96,7 +98,12 @@ export function AddMedicine({
         type="button"
         className="visit-add-open"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          // With text in it the form stays; an empty one is closed by this button.
+          if (held !== undefined && typedText(held) !== '') return
+          if (!open) onOpen()
+          setOpen(!open)
+        }}
       >
         {SAY.addMedicine}
       </button>
@@ -107,7 +114,11 @@ export function AddMedicine({
             name={held?.name}
             dose={held?.dose}
             busy={busy}
-            onType={(name, dose) => hold(visit, 'add', { label: name, names: [], name, dose })}
+            note={unfinished}
+            onType={(name, dose) => {
+              setOpen(true) // emptying the field does not close the form
+              hold(visit, 'add', { label: name, names: [], name, dose })
+            }}
             submit={[
               { value: 'typed', label: SAY.takingIt },
               { value: 'stopped', label: SAY.stopped },
@@ -127,11 +138,6 @@ export function AddMedicine({
           />
         </div>
       )}
-      {unfinished !== undefined && (
-        <p className="region-error" role="alert">
-          {unfinished}
-        </p>
-      )}
       {problem !== undefined && (
         <p className="region-error" role="alert">
           {problem}
@@ -145,18 +151,20 @@ export function TickRow({
   line,
   locked,
   busy,
+  sending,
   problem,
   onAnswer,
 }: {
   line: VisitLineOut
   locked: boolean
   busy: boolean
+  sending: boolean // this box's own answer is on its way
   problem: string | undefined
   onAnswer: (body: LineAnswerIn) => void
 }) {
   // While the Mac is asked, the box shows what was asked for.
   const [wanted, setWanted] = useState<boolean | null>(null)
-  const checked = busy && wanted !== null ? wanted : line.answer?.choice === 'keep'
+  const checked = sending && wanted !== null ? wanted : line.answer?.choice === 'keep'
   return (
     <li className="visit-row visit-tick" data-key={line.key}>
       <label>

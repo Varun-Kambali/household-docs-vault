@@ -4,28 +4,40 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { VisitLineOut, VisitOut } from '../api/types.ts'
 import { stubApi, type Call, type Reply } from '../test/api.ts'
-import { clearHeld } from './held.ts'
+import { signOut } from '../app/useSession.ts'
+import { clearHeld, heldNow } from './held.ts'
 import { ROW_MIN } from './pages.ts'
 import { line, printed, said, visit } from './testData.ts'
 import { VisitPage } from './VisitPage.tsx'
 
-let paused = true
+// Which of the page's players are playing: each player for itself.
+let sounding = new Set<HTMLMediaElement>()
 let plays: number[] = []
 
 beforeEach(() => {
-  paused = true
+  sounding = new Set()
   plays = []
+  // A person is slower than the half second a moved page holds its buttons for.
+  let at = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => (at += 1000))
+  Element.prototype.scrollIntoView = vi.fn<() => void>()
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (
     this: HTMLMediaElement,
   ) {
-    paused = false
+    sounding.add(this)
     plays.push(this.currentTime)
     return Promise.resolve()
   })
-  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {
-    paused = true
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    sounding.delete(this)
   })
-  vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(() => paused)
+  vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    return !sounding.has(this)
+  })
   URL.createObjectURL = vi.fn<() => string>(() => 'blob:page')
   URL.revokeObjectURL = vi.fn<() => void>()
 })
@@ -33,6 +45,8 @@ afterEach(() => {
   window.history.replaceState(null, '', '/')
   clearHeld()
 })
+
+const silent = () => sounding.size === 0
 
 const CLIP = { number: 4, start: 12, end: 18, words: 'Make it eighty.', heard: true }
 
@@ -288,9 +302,9 @@ describe('playing', () => {
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
     audio().currentTime = 17
     fireEvent.timeUpdate(audio())
-    expect(paused).toBe(false)
+    expect(silent()).toBe(false)
     audio().currentTime = 18.1
-    await waitFor(() => expect(paused).toBe(true))
+    await waitFor(() => expect(silent()).toBe(true))
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
   })
 
@@ -301,7 +315,7 @@ describe('playing', () => {
     expect(plays).toEqual([12, 30])
     expect(screen.getAllByRole('button', { name: 'Stop' })).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: 'Stop' }))
-    expect(paused).toBe(true)
+    expect(silent()).toBe(true)
   })
 
   test('the sound stops when the page is hidden', async () => {
@@ -309,7 +323,7 @@ describe('playing', () => {
     await user.click(screen.getByRole('button', { name: 'Play 6 s' }))
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     fireEvent(document, new Event('visibilitychange'))
-    expect(paused).toBe(true)
+    expect(silent()).toBe(true)
   })
 })
 
@@ -583,7 +597,7 @@ describe('what a person was doing is not lost', () => {
     await user.click(summaryOf('kft'))
     await user.click(screen.getByRole('button', { name: 'Save the note' }))
     expect(isOpen('telma')).toBe(true)
-    expect(screen.getByRole('alert')).toHaveTextContent('You typed Telma 20 but did not use it.')
+    expect(screen.getByRole('alert')).toHaveTextContent('You typed 20 but did not use it.')
     expect(screen.getByRole('textbox', { name: 'Strength' })).toHaveValue('20')
     expect(writes(api.calls)).toHaveLength(0)
   })
@@ -675,9 +689,9 @@ describe('sound', () => {
     await screen.findByText('KFT')
     await user.click(summaryOf('telma'))
     await user.click(screen.getByRole('button', { name: 'Play 6 s' }))
-    expect(paused).toBe(false)
+    expect(silent()).toBe(false)
     await user.click(summaryOf('kft'))
-    expect(paused).toBe(true)
+    expect(silent()).toBe(true)
   })
 
   test('a clip stops when its closed list is shut', async () => {
@@ -687,9 +701,9 @@ describe('sound', () => {
     })
     await user.click(summary)
     await user.click(screen.getByRole('button', { name: 'Play 12 s' }))
-    expect(paused).toBe(false)
+    expect(silent()).toBe(false)
     await user.click(summary)
-    await waitFor(() => expect(paused).toBe(true))
+    await waitFor(() => expect(silent()).toBe(true))
   })
 })
 
@@ -824,10 +838,10 @@ describe('the smaller ones', () => {
     open(visit({ lines: [gone], left: 1 }))
     const whole = await screen.findByLabelText('The whole recording')
     await (whole as HTMLAudioElement).play()
-    expect(paused).toBe(false)
+    expect(silent()).toBe(false)
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     act(() => void document.dispatchEvent(new Event('visibilitychange')))
-    expect(paused).toBe(true)
+    expect(silent()).toBe(true)
   })
 
   test('a name that could not be read links to the paper', async () => {
@@ -848,6 +862,7 @@ describe('the smaller ones', () => {
     await screen.findByText('Name could not be read')
     await user.click(summaryOf('telma'))
     const links = screen.getAllByRole('link', { name: 'Open the prescription' })
+    expect(links).toHaveLength(1)
     expect(links[0]).toHaveAttribute('href', '/doc/doc-pdf')
   })
 
@@ -897,6 +912,451 @@ describe('the smaller ones', () => {
     )
     await user.click(await screen.findByRole('button', { name: 'Save the note' }))
     expect((await screen.findByRole('alert')).querySelector('svg')).not.toBeNull()
+  })
+})
+
+const missingLine = () =>
+  line({
+    key: 'gone',
+    part: 'missing',
+    state: null,
+    heard: null,
+    paper: null,
+    choices: [{ choice: 'nothing', name: null, dose: null }],
+  })
+const button = (name: string) => screen.getByRole('button', { name })
+const textbox = (name: string) => screen.getByRole('textbox', { name })
+
+/** The answer to the first row never got a reply; the Mac turns out to hold `then`. */
+function unanswered(first: VisitOut, then: VisitOut) {
+  let asked = false
+  return open(first, (call) => {
+    if (call.method !== 'GET') {
+      asked = true
+      return { status: 502 }
+    }
+    return asked && call.path === '/v1/visits/doc-visit' ? { body: then } : undefined
+  })
+}
+
+describe('while the note is saved or heard again', () => {
+  const ready = () =>
+    visit({
+      lines: [
+        answered(strength(), 'paper'),
+        line({
+          key: 'why',
+          part: 'reason',
+          state: null,
+          heard: null,
+          paper: null,
+          needs: false,
+          words: 'A check',
+          choices: [{ choice: 'keep', name: null, dose: null }],
+        }),
+      ],
+    })
+
+  test.each(['Save the note', 'Hear it again'])('%s holds rows, ticks and forms', async (what) => {
+    const { user, api } = open(ready(), (call) => (call.method === 'POST' ? 'hang' : undefined))
+    await screen.findByText('A check')
+    await user.click(button('Add a medicine'))
+    await user.type(textbox('Name'), 'Ecosprin')
+    if (what === 'Save the note') {
+      await user.clear(textbox('Name'))
+    }
+    await user.click(button(what))
+    if (what === 'Hear it again')
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: what }))
+    expect(screen.getByText('Saving.')).toBeInTheDocument()
+    await user.click(summaryOf('telma'))
+    const stop = within(rowOf('telma')).getByRole('button', { name: 'Stopped' })
+    expect(stop).toHaveAttribute('aria-disabled', 'true')
+    await user.click(stop)
+    expect(heldNow('doc-visit', 'telma')).toBeUndefined()
+    expect(screen.getByRole('checkbox')).toHaveAttribute('aria-busy', 'true')
+    await user.click(screen.getByRole('checkbox'))
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(textbox('Name')).toHaveAttribute('readonly')
+    expect(button('Taking it')).toHaveAttribute('aria-disabled', 'true')
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('the rows take no answer while the day is changed', async () => {
+    const unsure = { ...two(), day_known: false }
+    const { user } = open(unsure, (call) => (call.method === 'PUT' ? 'hang' : undefined))
+    await screen.findByText('KFT')
+    fireEvent.change(screen.getByLabelText('Day of the visit'), {
+      target: { value: '2026-12-10' },
+    })
+    await user.click(button('Set the day'))
+    await user.click(summaryOf('kft'))
+    expect(button('Keep')).toHaveAttribute('aria-disabled', 'true')
+  })
+})
+
+describe('a second tap on a form that is open', () => {
+  const stopped = () => strength({ answer: { choice: 'stopped', text: null, dose: null } })
+  const nextVisit = () =>
+    testLine({
+      key: 'kft',
+      part: 'next_visit',
+      words: 'after six weeks',
+      day: '2027-01-20',
+    })
+  const loose = () =>
+    line({
+      key: 'kft',
+      part: 'unplaced',
+      state: null,
+      heard: null,
+      paper: null,
+      choices: [
+        { choice: 'stopped', name: null, dose: null },
+        { choice: 'typed', name: null, dose: null },
+      ],
+    })
+
+  test.each([
+    ['Something else', () => strength(), 'telma', 'Strength', '20'],
+    ['The name is wrong', stopped, 'telma', 'Name', 'Telmikind'],
+    ['A medicine to stop', loose, 'kft', 'Name', 'Aspirin'],
+  ])('%s keeps the text', async (name, made, key, field, typed) => {
+    const { user, api } = open(visit({ lines: [made()], left: 0 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf(key))
+    await user.click(button(name))
+    await user.type(textbox(field), typed)
+    await user.click(button(name))
+    expect(textbox(field)).toHaveValue(typed)
+    await user.click(button('Save the note'))
+    expect(screen.getByRole('alert')).toHaveTextContent(`You typed ${typed} but did not use it.`)
+    expect(writes(api.calls)).toHaveLength(0)
+  })
+
+  test('Another day keeps the day, and says it as a day', async () => {
+    const { user } = open(visit({ lines: [nextVisit()], left: 0 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('kft'))
+    await user.click(button('Another day'))
+    fireEvent.change(screen.getByLabelText('Next visit', { selector: 'input' }), {
+      target: { value: '2027-02-03' },
+    })
+    await user.click(button('Another day'))
+    expect(screen.getByLabelText('Next visit', { selector: 'input' })).toHaveValue('2027-02-03')
+    await user.click(button('Save the note'))
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'You typed 3 February 2027 but did not use it.',
+    )
+  })
+
+  test('Stopped again keeps the name typed for it', async () => {
+    const differing = strength({ why: ['name'], heard: said({ name: 'Telma AM' }) })
+    const { user } = open(visit({ lines: [differing], left: 1 }))
+    await screen.findByText('Which name?')
+    await user.click(summaryOf('telma'))
+    await user.click(button('Stopped'))
+    await user.click(button('Another name'))
+    await user.type(textbox('Name'), 'Telmikind')
+    await user.click(button('Stopped'))
+    expect(textbox('Name')).toHaveValue('Telmikind')
+  })
+
+  test('the button whose form is open says so', async () => {
+    const { user } = open(two())
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    expect(button('Something else')).toHaveAttribute('aria-expanded', 'false')
+    await user.click(button('Something else'))
+    expect(button('Something else')).toHaveAttribute('aria-expanded', 'true')
+  })
+})
+
+describe('after the page has moved, nothing takes a tap at once', () => {
+  const still = () => vi.spyOn(performance, 'now').mockReturnValue(1000)
+  const reason = () =>
+    line({
+      key: 'why',
+      part: 'reason',
+      state: null,
+      heard: null,
+      paper: null,
+      needs: false,
+      words: 'A check',
+      clips: [CLIP],
+      choices: [{ choice: 'keep', name: null, dose: null }],
+    })
+
+  test('the row Look again opens', async () => {
+    const now = still()
+    const old = visit({ lines: [strength({ key: 'old' })], left: 1 })
+    let gone = false
+    const { user, api } = open(old, (call) => {
+      if (call.method === 'PUT') {
+        gone = true
+        return { status: 404, body: { detail: 'Not there.' } }
+      }
+      return gone && call.path === '/v1/visits/doc-visit'
+        ? { body: visit({ lines: [strength({ key: 'new' })], left: 1 }) }
+        : undefined
+    })
+    await screen.findByText('Which strength?')
+    await user.click(summaryOf('old'))
+    now.mockReturnValue(2000)
+    await user.click(button('Telma 40 mg printed'))
+    await screen.findByRole('button', { name: 'Look again' })
+    now.mockReturnValue(3000)
+    await user.click(button('Look again'))
+    now.mockReturnValue(3200)
+    await user.click(button('Telma 40 mg printed'))
+    expect(writes(api.calls)).toHaveLength(1)
+    now.mockReturnValue(3600)
+    await user.click(button('Telma 40 mg printed'))
+    expect(writes(api.calls)).toHaveLength(2)
+  })
+
+  test('a tick and Save, after the last row closes', async () => {
+    const now = still()
+    const first = visit({ lines: [strength(), reason()], left: 1 })
+    const done = visit({ lines: [answered(strength(), 'paper'), reason()] })
+    const { user, api } = open(first, (call) =>
+      call.method === 'PUT' ? { body: done } : undefined,
+    )
+    await screen.findByText('A check')
+    await user.click(summaryOf('telma'))
+    now.mockReturnValue(2000)
+    await user.click(button('Telma 40 mg printed'))
+    await waitFor(() => expect(isOpen('telma')).toBe(false))
+    now.mockReturnValue(2200)
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByText('A check'))
+    await user.click(button('Save the note'))
+    await user.click(summaryOf('telma'))
+    expect(writes(api.calls)).toHaveLength(1)
+    expect(isOpen('telma')).toBe(false)
+    // A line may still be played.
+    await user.click(button('Play 6 s'))
+    expect(silent()).toBe(false)
+    now.mockReturnValue(2600)
+    await user.click(screen.getByRole('checkbox'))
+    expect(writes(api.calls)).toHaveLength(2)
+  })
+
+  test('the form a tap opened', async () => {
+    const now = still()
+    const { user, api } = open(two())
+    await screen.findByText('KFT')
+    await user.click(summaryOf('kft'))
+    now.mockReturnValue(2000)
+    await user.click(button('Change the words'))
+    now.mockReturnValue(2200)
+    await user.click(button('Use this'))
+    expect(writes(api.calls)).toHaveLength(0)
+    now.mockReturnValue(2600)
+    await user.click(button('Use this'))
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('the form Save opens', async () => {
+    const now = still()
+    const { user, api } = open(visit({ lines: [testLine({ needs: false })] }))
+    await screen.findByText('KFT')
+    await user.click(summaryOf('kft'))
+    now.mockReturnValue(2000)
+    await user.click(button('Change the words'))
+    now.mockReturnValue(3000)
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), ' and LFT')
+    await user.click(summaryOf('kft'))
+    now.mockReturnValue(4000)
+    await user.click(button('Save the note'))
+    now.mockReturnValue(4200)
+    await user.click(button('Use this'))
+    expect(writes(api.calls)).toHaveLength(0)
+  })
+
+  test('a row the person opened is free at once, and nothing else if the page moved', async () => {
+    still()
+    // Far down, so that the page scrolls the opened row up.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 500 } as DOMRect)
+    const { user, api } = open(two())
+    await screen.findByText('KFT')
+    await user.click(summaryOf('kft'))
+    await user.click(summaryOf('telma'))
+    expect(isOpen('kft')).toBe(true)
+    await user.click(button('Keep'))
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+})
+
+describe('what needs the person is where the person looks', () => {
+  const settled = () => visit({ lines: [testLine({ needs: false })] })
+
+  test('a form Save opens is in view, has the focus and says why itself', async () => {
+    const { user } = open(settled())
+    await screen.findByText('KFT')
+    await user.click(summaryOf('kft'))
+    await user.click(button('Change the words'))
+    await user.type(textbox('Name'), ' and LFT')
+    await user.click(summaryOf('kft'))
+    await user.click(button('Save the note'))
+    expect(textbox('Name')).toHaveFocus()
+    const note = screen.getByRole('alert')
+    expect(note.closest('form')).toBe(textbox('Name').closest('form'))
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(textbox('Name'))
+  })
+
+  test('so does the new medicine', async () => {
+    const { user } = open(visit({ lines: [] }))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.click(button('Save the note'))
+    expect(textbox('Name')).toHaveFocus()
+    expect(screen.getByRole('alert').closest('form')).not.toBeNull()
+  })
+
+  test.each([
+    [['old'], 'One answer was not saved. Look at it first.'],
+    [['old', 'other'], '2 answers were not saved. Look at them first.'],
+  ])('an answer not saved is brought into view, and Save says so', async (keys, words) => {
+    let failed = 0
+    const first = visit({ lines: keys.map((key) => testLine({ key })), left: keys.length })
+    const { user } = open(first, (call) => {
+      if (call.method === 'PUT') {
+        failed += 1
+        return { status: 404, body: { detail: 'Not there.' } }
+      }
+      return call.path === '/v1/visits/doc-visit'
+        ? { body: visit({ lines: first.lines.slice(failed), left: keys.length - failed }) }
+        : undefined
+    })
+    await screen.findAllByText('KFT')
+    for (const key of keys) {
+      await user.click(summaryOf(key))
+      await user.click(button('Keep'))
+      await waitFor(() => expect(document.querySelector(`[data-key="${key}"]`)).toBeNull())
+    }
+    const messages = screen.getAllByRole('alert')
+    expect(messages).toHaveLength(keys.length)
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(messages[0])
+    expect(button('Save the note')).toHaveAccessibleDescription(words)
+    expect(screen.getByText(words)).toBeInTheDocument()
+  })
+})
+
+describe('a draft is done, or was never one', () => {
+  const typed = (text: string, dose: string | null) =>
+    visit({ lines: [{ ...strength(), answer: { choice: 'typed', text, dose } }] })
+
+  test('signing out clears what was typed', async () => {
+    const { user } = open(two(), (call) => (call.method === 'DELETE' ? { status: 204 } : undefined))
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    await user.click(button('Something else'))
+    await user.type(textbox('Strength'), '20')
+    await act(() => signOut())
+    expect(heldNow('doc-visit', 'telma')).toBeUndefined()
+  })
+
+  test('an answer the Mac holds after all is not said to be unused', async () => {
+    const { user } = unanswered(two(), typed('Telma', '20'))
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    await user.click(button('Something else'))
+    await user.type(textbox('Strength'), '20')
+    await user.click(button('Use this'))
+    await screen.findByText('Typed in')
+    await user.click(button('Save the note'))
+    expect(screen.queryByText(/You typed/)).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  test('nor a medicine the Mac added after all', async () => {
+    const added = line({
+      key: 'new',
+      part: 'added',
+      needs: false,
+      heard: null,
+      paper: null,
+      answer: { choice: 'typed', text: 'Ecosprin', dose: null },
+    })
+    const { user } = unanswered(visit(), visit({ lines: [added] }))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.click(button('Taking it'))
+    await screen.findByText('Added by hand')
+    expect(screen.queryByRole('textbox')).toBeNull()
+    await user.click(button('Save the note'))
+    expect(screen.queryByText(/You typed/)).toBeNull()
+  })
+
+  test('what a form filled in by itself is not typed', async () => {
+    const { user, api } = open(visit({ lines: [answered(strength(), 'paper')] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Something else'))
+    expect(textbox('Name')).toHaveValue('Telma')
+    await user.type(textbox('Strength'), '2')
+    await user.clear(textbox('Strength'))
+    await user.click(button('Save the note'))
+    expect(screen.queryByText(/You typed/)).toBeNull()
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('a day in a lost answer is written as a day', async () => {
+    const next = testLine({ part: 'next_visit', words: 'after six weeks', day: '2027-01-01' })
+    let gone = false
+    const { user } = open(visit({ lines: [next], left: 1 }), (call) => {
+      if (call.method === 'PUT') {
+        gone = true
+        return { status: 404, body: { detail: 'Not there.' } }
+      }
+      return gone && call.path === '/v1/visits/doc-visit' ? { body: visit() } : undefined
+    })
+    await screen.findByText('Keep it?')
+    await user.click(summaryOf('kft'))
+    await user.click(button('Another day'))
+    fireEvent.change(screen.getByLabelText('Next visit', { selector: 'input' }), {
+      target: { value: '2027-01-20' },
+    })
+    await user.click(button('Use this'))
+    expect(await screen.findByText(/was not saved: 20 January 2027\./)).toBeInTheDocument()
+  })
+})
+
+describe('the form for a new medicine', () => {
+  test('is not closed by emptying its field, or by its button while it holds text', async () => {
+    const { user } = open(visit({ lines: [] }))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.click(button('Add a medicine'))
+    expect(textbox('Name')).toHaveValue('Ecosprin')
+    await user.clear(textbox('Name'))
+    expect(textbox('Name')).toBeInTheDocument()
+    await user.click(button('Add a medicine'))
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  test('says it again after signing in, when it was on its way', async () => {
+    const gate = { status: 401, body: { detail: 'Sign in to use Arca.' } }
+    const { user, view } = open(visit(), (call) => (call.method === 'POST' ? gate : undefined))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.click(button('Taking it'))
+    await screen.findByText('Sign in to use Arca.')
+    view.unmount()
+    render(<VisitPage id="doc-visit" />)
+    expect(await screen.findByText(/for Ecosprin was not saved: Taking it\./)).toBeInTheDocument()
+  })
+})
+
+describe('the other players', () => {
+  test('the whole recording stops when a row opens', async () => {
+    open(visit({ lines: [missingLine(), testLine()], left: 2 }))
+    const user = userEvent.setup()
+    const whole = await screen.findByLabelText('The whole recording')
+    await (whole as HTMLAudioElement).play()
+    await user.click(summaryOf('kft'))
+    expect(silent()).toBe(true)
   })
 })
 

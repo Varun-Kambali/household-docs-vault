@@ -189,6 +189,13 @@
   padding: var(--space-1) var(--space-4) var(--space-4);
 }
 
+/* What is said about a form stands under its fields, on a line of its own. */
+.visit .visit-said {
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 /* A save the Mac refused. */
 .visit .visit-refused {
   display: flex;
@@ -368,7 +375,8 @@
   grid-column: 1 / -1;
 }
 
-.visit .b[aria-pressed='true'] {
+.visit .b[aria-pressed='true'],
+.visit .b[aria-expanded='true'] {
   background-color: var(--color-selected);
   border-color: var(--color-brand);
   box-shadow: inset 0 0 0 1px var(--color-brand);

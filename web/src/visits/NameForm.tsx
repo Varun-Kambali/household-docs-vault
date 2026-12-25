@@ -9,6 +9,7 @@ export function NameForm({
   strength = true,
   busy,
   submit,
+  note,
   onUse,
   onType,
 }: {
@@ -18,6 +19,8 @@ export function NameForm({
   busy: boolean
   // The buttons, each with the answer it gives; one "Use this" without.
   submit?: { value: string; label: string }[]
+  // What is said about this form, under its fields.
+  note?: string
   onUse: (name: string, dose: string | null, button: string) => void
   // Told what is in the fields as the person types.
   onType?: (name: string, dose: string) => void
@@ -49,6 +52,7 @@ export function NameForm({
           id={`${id}-name`}
           value={name}
           required
+          readOnly={busy}
           onKeyDown={noEnter}
           maxLength={80}
           autoComplete="off"
@@ -65,6 +69,7 @@ export function NameForm({
             id={`${id}-dose`}
             value={dose}
             maxLength={40}
+            readOnly={busy}
             onKeyDown={noEnter}
             autoComplete="off"
             onChange={(event) => {
@@ -72,6 +77,11 @@ export function NameForm({
               onType?.(name, event.target.value)
             }}
           />
+        </p>
+      )}
+      {note !== undefined && (
+        <p className="region-error visit-said" role="alert">
+          {note}
         </p>
       )}
       {(submit ?? [{ value: '', label: SAY.thisOne }]).map((button) => (

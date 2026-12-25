@@ -38,10 +38,12 @@ function Sources({
   line,
   visit,
   onLeave,
+  linked,
 }: {
   line: VisitLineOut
   visit: VisitOut
   onLeave: () => void
+  linked: boolean // the link to the paper stands elsewhere in the row
 }) {
   const { paper, heard } = line
   const doc = visit.prescription?.id
@@ -66,16 +68,18 @@ function Sources({
           ) : (
             <>
               <p>{printedWords}</p>
-              <a
-                className="visit-link"
-                href={href!}
-                onClick={(event) => {
-                  onLeave()
-                  go(href!)(event)
-                }}
-              >
-                {SAY.openPrescription}
-              </a>
+              {!linked && (
+                <a
+                  className="visit-link"
+                  href={href!}
+                  onClick={(event) => {
+                    onLeave()
+                    go(href!)(event)
+                  }}
+                >
+                  {SAY.openPrescription}
+                </a>
+              )}
             </>
           )}
         </div>
@@ -143,6 +147,8 @@ function Answers({
   onAnswer,
   takeBack,
   held,
+  note,
+  onMoved,
 }: {
   line: VisitLineOut
   visit: VisitOut
@@ -150,16 +156,31 @@ function Answers({
   onAnswer: (body: LineAnswerIn) => void
   takeBack: boolean
   held: Held | undefined
+  note: string | undefined // said in the open form
+  onMoved: () => void // a form opened: the page moved under the finger
 }) {
   const form = held?.form ?? null
   const about = {
     label: medicineOf(line),
     names: [line.paper?.name, line.heard?.name].filter((n): n is string => n != null),
   }
-  const setForm = (next: Form | null): void =>
+  const setForm = (next: Form | null): void => {
+    // A tap on what is open already changes nothing: the text stays.
+    if (next !== null && next === form) return
+    if (next !== null) onMoved()
     hold(visit.id, line.key, next === null ? null : { ...about, form: next })
-  const onType = (name: string, dose?: string): void =>
-    hold(visit.id, line.key, { ...about, form: form!, name, ...(dose !== undefined && { dose }) })
+  }
+  // `filled` is what the form had by itself; only a difference from it is typed.
+  const typing =
+    (name = '', dose = '') =>
+    (typedName: string, typedDose?: string): void =>
+      hold(visit.id, line.key, {
+        ...about,
+        form: form!,
+        name: typedName,
+        ...(typedDose !== undefined && { dose: typedDose }),
+        filled: { name: name.trim(), dose: dose.trim() },
+      })
   // A name can be wrong only for a stop: a medicine still taken is "Something else".
   const [tappedStop, setTappedStop] = useState(false)
   const { answer, part } = line
@@ -179,8 +200,25 @@ function Answers({
     answer.choice === given.choice &&
     (!['paper', 'heard'].includes(given.choice) || answer.dose === given.dose)
 
+  // Which form a button opens, if it opens one.
+  const expands = ({ choice }: VisitChoiceOut): boolean | undefined => {
+    if (choice === 'typed') return form === 'typed' || form === 'day'
+    if (choice !== 'stopped') return undefined
+    if (unplaced) return form === 'stopped'
+    if (part === 'medicine' && namesDiffer(line)) return form === 'which' || form === 'wrong'
+    return undefined
+  }
+
+  // What the fields hold before anything is typed.
+  const typed = answer?.choice === 'typed'
+  const words = answer?.text ?? line.words ?? ''
+  const filledName = typed ? (answer.text ?? '') : sameName(line)
+  const filledDose = typed ? (answer.dose ?? '') : ''
+
   function press(given: VisitChoiceOut): void {
     if (busy) return
+    // Its question is open, or the name it asked for is being typed.
+    if (given.choice === 'stopped' && (form === 'which' || form === 'wrong')) return
     if (given.choice === 'stopped') setTappedStop(true)
     if (given.choice === 'typed') return setForm(part === 'next_visit' ? 'day' : 'typed')
     // A line that shows no medicine has no name to stop yet.
@@ -226,6 +264,7 @@ function Answers({
             data-fact={given.choice === 'paper' || given.choice === 'heard' || undefined}
             data-wide={given.choice === 'ask' || undefined}
             aria-pressed={part === 'added' && given.choice === 'typed' ? false : chosen(given)}
+            aria-expanded={expands(given)}
             aria-disabled={busy || undefined}
             onClick={() => press(given)}
           >
@@ -240,7 +279,12 @@ function Answers({
         ))}
       </div>
       {part === 'medicine' && (tappedStop || answer?.choice === 'stopped') && form !== 'which' && (
-        <button type="button" className="visit-link" onClick={() => setForm('wrong')}>
+        <button
+          type="button"
+          className="visit-link"
+          aria-expanded={form === 'wrong'}
+          onClick={() => setForm('wrong')}
+        >
           {SAY.wrongName}
         </button>
       )}
@@ -255,9 +299,10 @@ function Answers({
       {form === 'typed' && part === 'test' && (
         <TextForm
           label={SAY.name}
-          value={held?.name ?? answer?.text ?? line.words ?? ''}
+          value={held?.name ?? words}
           busy={busy}
-          onType={onType}
+          note={note}
+          onType={typing(words)}
           onUse={(text) => give(text, null, 'typed')}
         />
       )}
@@ -268,17 +313,19 @@ function Answers({
           min={visit.day}
           value={held?.name ?? answer?.text ?? ''}
           busy={busy}
-          onType={onType}
+          note={note}
+          onType={typing(answer?.text ?? '')}
           onUse={(text) => give(text, null, 'typed')}
         />
       )}
       {form === 'typed' && part !== 'test' && (
         <NameForm
           // A name is filled in only when both records have the same one, a strength never.
-          name={held?.name ?? (answer?.choice === 'typed' ? (answer.text ?? '') : sameName(line))}
-          dose={held?.dose ?? (answer?.choice === 'typed' ? (answer.dose ?? '') : '')}
+          name={held?.name ?? filledName}
+          dose={held?.dose ?? filledDose}
           busy={busy}
-          onType={onType}
+          note={note}
+          onType={typing(filledName, filledDose)}
           onUse={(name, dose) => give(name, dose, 'typed')}
         />
       )}
@@ -287,7 +334,8 @@ function Answers({
           strength={false}
           name={held?.name}
           busy={busy}
-          onType={onType}
+          note={note}
+          onType={typing()}
           onUse={(name) => give(name, null, 'stopped')}
         />
       )}
@@ -298,7 +346,8 @@ function Answers({
             strength={false}
             name={held?.name}
             busy={busy}
-            onType={onType}
+            note={note}
+            onType={typing()}
             onUse={(name) => give(name, null, 'stopped')}
           />
         </fieldset>
@@ -335,6 +384,7 @@ function TextForm({
   min,
   value: first,
   busy,
+  note,
   onUse,
   onType,
 }: {
@@ -343,6 +393,7 @@ function TextForm({
   min?: string
   value: string
   busy: boolean
+  note: string | undefined
   onUse: (value: string) => void
   onType: (value: string) => void
 }) {
@@ -366,6 +417,7 @@ function TextForm({
           min={min}
           value={value}
           required
+          readOnly={busy}
           maxLength={80}
           onChange={(event) => {
             setValue(event.target.value)
@@ -373,6 +425,11 @@ function TextForm({
           }}
         />
       </label>
+      {note !== undefined && (
+        <p className="region-error visit-said" role="alert">
+          {note}
+        </p>
+      )}
       <button type="submit" className="b s" aria-disabled={busy || undefined}>
         {SAY.thisOne}
       </button>
@@ -410,6 +467,7 @@ export function CheckLine({
   onToggle,
   onAnswer,
   onLeave,
+  onMoved,
 }: {
   line: VisitLineOut
   visit: VisitOut
@@ -421,12 +479,14 @@ export function CheckLine({
   onToggle: (open: boolean, summary: HTMLElement) => void
   onAnswer: (body: LineAnswerIn) => void
   onLeave: () => void // on the way to the prescription; the row is opened again on the way back
+  onMoved: () => void
 }) {
   const locked = visit.locked !== null
   const state = rowState(line)
   const name = rowName(line)
   const before = line.before
   const why = line.part === 'medicine' ? whySentences(line) : []
+  const nameOnPaper = line.why.includes('no_name') && !line.needs && visit.prescription !== null
   const toggle = (event: MouseEvent<HTMLElement>): void => {
     // Opened by the page, so that the line stays where the eye is.
     event.preventDefault()
@@ -457,10 +517,8 @@ export function CheckLine({
                 {sentence}
               </p>
             ))}
-            <Sources line={line} visit={visit} onLeave={onLeave} />
-            {line.why.includes('no_name') && !line.needs && visit.prescription !== null && (
-              <NameOnPaper doc={visit.prescription.id} onLeave={onLeave} />
-            )}
+            <Sources line={line} visit={visit} onLeave={onLeave} linked={nameOnPaper} />
+            {nameOnPaper && <NameOnPaper doc={visit.prescription!.id} onLeave={onLeave} />}
             {!locked && line.choices.length > 0 && (
               <Answers
                 line={line}
@@ -469,14 +527,11 @@ export function CheckLine({
                 onAnswer={onAnswer}
                 takeBack={byPerson(line, visit)}
                 held={held}
+                note={unfinished}
+                onMoved={onMoved}
               />
             )}
             {busy && <output className="visit-working">{SAY.saving}</output>}
-            {unfinished !== undefined && (
-              <p className="region-error" role="alert">
-                {unfinished}
-              </p>
-            )}
             {problem !== undefined && (
               <p className="region-error" role="alert">
                 {problem}
