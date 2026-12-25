@@ -50,6 +50,10 @@ async function offTheSide(page: Page): Promise<string[]> {
   )
 }
 
+// Where the page has just moved something itself, it takes no tap for half a second: a person is
+// slower than that, and the test waits as long.
+const settled = (page: Page) => page.waitForTimeout(600)
+
 test('a whole visit by keyboard only', async ({ page, browserName }) => {
   // WebKit on a Mac moves to buttons and links with Option.
   const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
@@ -95,6 +99,7 @@ test('answers are still there after a reload', async ({ page }) => {
   await summary(page, 'a2').click()
   await page.getByRole('button', { name: 'Telma 80', exact: true }).click()
   await expect(summary(page, 'a2')).toContainText('As heard')
+  await settled(page)
   await page.getByRole('checkbox', { name: 'I came for my routine BP check' }).check()
   await expect(page.getByText(/answers left/)).toBeVisible()
   await page.reload()
@@ -112,14 +117,19 @@ test('the controls are a thumb high', async ({ page }) => {
     expect(await smallControls(page)).toEqual([])
   }
   // "The name is wrong" comes with a stop only.
+  await settled(page)
   await summary(page, 'a4').click()
   await page.locator('[data-key="a4"]').getByRole('button', { name: 'Stopped' }).click()
   await expect(summary(page, 'a4')).toContainText('Stopped')
+  await settled(page)
   await summary(page, 'a4').click()
   await expect(page.getByRole('button', { name: 'The name is wrong' })).toBeVisible()
   expect(await smallControls(page)).toEqual([])
+  await settled(page)
   await summary(page, 'a2').click()
+  await settled(page)
   await page.getByRole('button', { name: 'Something else' }).click()
+  await settled(page)
   await page.getByRole('button', { name: 'Add a medicine' }).click()
   expect(await smallControls(page)).toEqual([])
 })
@@ -211,6 +221,7 @@ test('a failed part, doubted lines and two next visits', async ({ page }) => {
   await page.waitForTimeout(600)
   await page.getByRole('button', { name: 'A medicine to stop' }).click()
   await page.getByLabel('Name').fill('Aspirin')
+  await settled(page)
   await page.getByRole('button', { name: 'Use this' }).click()
   await expect(summary(page, 'c2')).toContainText('Stopped')
   await expect(summary(page, 'c3')).toBeFocused()
