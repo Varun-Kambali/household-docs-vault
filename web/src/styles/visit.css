@@ -216,6 +216,11 @@
   border: 0;
 }
 
+.visit .visit-which legend {
+  padding: 0;
+  margin-block-end: var(--space-2);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .visit details[open] > .visit-body {
     animation: visit-open var(--dur-short) var(--ease);
