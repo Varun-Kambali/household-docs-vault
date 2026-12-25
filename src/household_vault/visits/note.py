@@ -326,7 +326,8 @@ def _medicine_lines(
 
 # -- lines that are no medicine row ----------------------------------------------------------------
 
-_UNSETTLED = (Choice("nothing"), Choice("typed"), Choice("ask"))
+# "stopped" takes the medicine's name on a line that shows none
+_UNSETTLED = (Choice("nothing"), Choice("stopped"), Choice("typed"), Choice("ask"))
 _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
 
 
@@ -447,6 +448,10 @@ def answer_for(
         if len(offered) != 1 or text not in (None, offered[0].name):
             raise NotAChoice("Choose one of the strengths shown.")
         return Answer(offered[0].choice, offered[0].name, offered[0].dose)
+    if choice == "stopped" and dose is None:
+        if text is None and line.part != "medicine":
+            raise NotAChoice("Type the name of the medicine that was stopped.")
+        return Answer("stopped", text)  # a name, when it was heard wrong
     if text is not None or dose is not None:
         raise NotAChoice("That answer takes no words.")
     return Answer(offered[0].choice)

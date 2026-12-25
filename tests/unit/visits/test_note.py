@@ -219,7 +219,7 @@ def test_an_unplaced_line_needs_an_answer():
         [], None, said("and the other one."), unplaced=[Pick("medicines", (1,), "the other one")]
     )
     (row,) = found
-    assert row.needs and ids(row) == ["nothing", "typed", "ask"]
+    assert row.needs and ids(row) == ["nothing", "stopped", "typed", "ask"]
     assert row.words == "and the other one."
 
 
@@ -230,7 +230,11 @@ def test_an_unplaced_line_needs_an_answer():
 def test_a_medicine_in_a_doubted_line_is_asked(text):
     found = made([], None, said(text, unheard=(1,)), own=["Telma"])
     (row,) = found
-    assert (row.part, row.needs, ids(row)) == ("doubted", True, ["nothing", "typed", "ask"])
+    assert (row.part, row.needs, ids(row)) == (
+        "doubted",
+        True,
+        ["nothing", "stopped", "typed", "ask"],
+    )
 
 
 def test_a_doubted_line_that_names_a_printed_medicine_is_asked():
@@ -317,7 +321,12 @@ def test_a_typed_answer_needs_a_name_and_masks_a_card_number():
         answer_for(row, "typed", "  ", None, DAY)
     typed = answer_for(row, "typed", " Dolo 4111 1111 1111 1111 ", " 650 ", DAY)
     assert "4111 1111 1111" not in typed.text and typed.dose == "650"
-    for wrong in (("keep", None, None), ("paper", None, None), ("stopped", "Dolo", None)):
+    for wrong in (
+        ("keep", None, None),
+        ("paper", None, None),
+        ("stopped", "Dolo", "650"),
+        ("mentioned", "Dolo", None),
+    ):
         with pytest.raises(NotAChoice):
             answer_for(row, *wrong, DAY)
 
@@ -600,3 +609,33 @@ def test_two_medicines_side_by_side_each_have_their_own_band():
         box(1, "Amlong 5 mg", 0.3, x=0.6),
     )
     assert at(found) == [(1, 0.3, 0.32, 0.05, 0.35), (1, 0.3, 0.32, 0.6, 0.9)]
+
+
+# -- a stop can be said of any line ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("part", ["unplaced", "doubted"])
+def test_a_stop_on_a_line_that_is_no_row_takes_the_name(part):
+    talk = said("Stop the Ecosprin from today.", unheard=(1,) if part == "doubted" else ())
+    picks = [Pick("medicines", (1,), "x")] if part == "unplaced" else []
+    (line,) = only(made([], None, talk, unplaced=picks, own=["Ecosprin"]), part)
+    assert "stopped" in ids(line)
+    with pytest.raises(NotAChoice):
+        answer_for(line, "stopped", None, None, DAY)
+    given = answer_for(line, "stopped", "Ecosprin", None, DAY)
+    assert given == Answer("stopped", "Ecosprin")
+    stored = record([line], {}, line, given)
+    (kept,) = settle(answered([line], stored), stored)
+    assert (kept.part, kept.choice, kept.name) == (part, "stopped", "Ecosprin")
+
+
+def test_a_stopped_row_can_say_what_the_name_really_was():
+    found = made([med("Echo spring", change="stopped")], None, said("Stop the Echo spring."))
+    (row,) = found
+    assert answer_for(row, "stopped", None, None, DAY) == Answer("stopped")
+    given = answer_for(row, "stopped", "Ecosprin", None, DAY)
+    stored = record(found, {}, row, given)
+    (kept,) = settle(answered(found, stored), stored)
+    assert (kept.choice, kept.name, kept.heard_doses) == ("stopped", "Ecosprin", ())
+    with pytest.raises(NotAChoice):
+        answer_for(row, "stopped", "Ecosprin", "75", DAY)
