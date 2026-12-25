@@ -52,9 +52,44 @@ _FORM_WORDS = (
     "ointment oint suspension susp spray inhaler solution lotion powder sachet"
 )
 _FORMS = frozenset(_FORM_WORDS.split())
-# what makes it another medicine when it is said after a name; so does a single letter
-_AFTER_WORDS = "cv am la lc duo plus forte sr xr av dsr xl od sp ds cd er mr th mf gm hd ct ls trio"
-_AFTER = frozenset(_AFTER_WORDS.split())
+# The plain words that may follow a name or its strength. Any other may be the rest of another
+# medicine's name ("MV", "Gold"), so this is the list of what is harmless, not of what is not: a
+# word missing from it costs one question.
+_ORDINARY_WORDS = (
+    # pronouns, joining words and answers
+    "i a an the you your he she it its his her him they them their we us our my me this that "
+    "these those one and or but so because cause if when while then than as like since "
+    "right okay ok yes no not please doctor sir madam "
+    # questions
+    "what which who whom whose where why how whether whenever wherever whatever however "
+    # being, taking and helping
+    "is are was were be been being am has have had do does did dont will would can could may "
+    "might should must shall continue continues take takes taken taking start started starts "
+    "stop stopped give gives given use used using apply put get gets keep keeps help helps "
+    "work works need needs swallow chew mix shake finish complete avoid skip change see feel "
+    "come comes go goes stay stays suits control controls prevent causes "
+    # where
+    "in on at with without for from to of by into over under about around near off up down "
+    "out between along through per "
+    # when and how often
+    "after before during until till once twice thrice daily weekly monthly morning afternoon "
+    "evening night nights noon midnight bedtime day days week weeks month months year years "
+    "hour hours minute minutes today tomorrow tonight yesterday monday tuesday wednesday "
+    "thursday friday saturday sunday now later soon onwards ago next last first every each "
+    "alternate empty stomach food meal meals breakfast lunch dinner water milk "
+    # body places
+    "eye eyes ear ears nose mouth throat skin face arm arms leg legs knee knees back chest "
+    "tongue scalp head hand hands foot feet neck elbow elbows cheek cheeks lips gums teeth "
+    "joint joints area patch both "
+    # how much and how
+    "also too only just again still already always never sometimes usually instead actually "
+    "completely same new old full little more less half quarter whole regular fine good safe "
+    "enough alone together any some all longer anymore lubricating "
+    # what a dose is counted in
+    "puff puffs spoon spoons teaspoon teaspoons tablespoon tablespoons cup cups sachet sachets "
+    "dose doses"
+)
+_ORDINARY = frozenset(_ORDINARY_WORDS.split())
 _SOLID_WORDS = "tab tablet tablets cap capsule capsules"  # may follow a strength
 _SOLIDS = frozenset(_SOLID_WORDS.split())
 _UNITS = {**UNIT, "gm": "g", "\u00b5g": "mcg", "\u03bcg": "mcg"}
@@ -183,7 +218,8 @@ def _stream(sentences: Sequence[Sentence]) -> list[Token]:
 
 
 def _goes_on(place: range, said: list[Token]) -> bool:
-    """Whether a suffix follows the name, or its strength, with no mark between."""
+    """Whether the name, or its strength, is followed with no mark by a word that may be more of
+    the name."""
     at = place.stop
     if at < len(said) and said[at].number:
         at += 1
@@ -192,7 +228,9 @@ def _goes_on(place: range, said: list[Token]) -> bool:
     if at >= len(said) or said[at].stop:
         return False
     word = said[at].canon
-    return word in _AFTER or (len(word) == 1 and word.isalpha() and word not in "ai")
+    if len(word) == 1 and word.isalpha():
+        return word not in "ai"
+    return not (said[at].number or word in _UNITS or word in _FORMS or word in _ORDINARY)
 
 
 def _places(

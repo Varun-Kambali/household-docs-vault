@@ -792,3 +792,39 @@ def test_a_line_that_only_names_it_again_asks_nothing() -> None:
     lines = ["Take Telma forty once a day.", "Eat less salt.", "Is the Telmaa with you?"]
     (row,) = through(lines, [one_med("Telma", "forty")], [printed("Telma", "40")])
     assert row.why == ()
+
+
+@pytest.mark.parametrize(
+    "suffix", ["MV", "BL", "Beta", "CP", "GP", "EZ", "Spas", "RD", "Gold", "Advance", "Neo"]
+)
+@pytest.mark.parametrize(
+    "line", ["Take Zorvit {} ten once a day.", "Take Zorvit ten {} once a day."]
+)
+def test_any_word_not_known_to_be_harmless_may_be_part_of_the_name(line: str, suffix: str) -> None:
+    (row,) = run(
+        [spoken("Zorvit", "10")], [printed("Zorvit", "10")], sentences=said(line.format(suffix))
+    )
+    assert (row.why, row.sentences) == (("name",), (0,))
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "once a day",
+        "at night",
+        "whenever it hurts",
+        "for cough",
+        "percent cream",
+        "tablet",
+        "in both eyes",
+        "because of that",
+        "as before",
+        "helps you",
+        "after breakfast",
+        "x",
+    ],
+)
+def test_an_ordinary_word_after_the_strength_asks_nothing(after: str) -> None:
+    lines = said(f"Take Zorvit ten {after}.")
+    (row,) = run([spoken("Zorvit", "10")], [printed("Zorvit", "10")], sentences=lines)
+    assert row.why == (("name",) if after == "x" else ())
