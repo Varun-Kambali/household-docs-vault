@@ -50,7 +50,6 @@ A drafted visit ([ADR 0044](0044-how-a-visit-is-drafted.md)) is compared with th
 - Taking an earlier prescription back brings back an answer given while it was in use, unless a later answer about that medicine was given on a row that has gone. It shows the same line, so I accept that.
 - Two lines about one medicine that are there together keep their answers, also when one says "stopped" and the other does not. Both are settled with the order in which they were given, and the note has to show both, the later one last.
 - Answering a row can close the open line that keeps a stop, when the stop was once given on that very row and another answer stands on it as the earlier one: 2 stops in 20,000 made-up visits. Taking the answer back brings the stop back.
-
 - Only one next visit is kept. Taking it back does not bring back the one it took the place of: both are asked again.
 
 ## Alternatives considered
