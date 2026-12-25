@@ -10,6 +10,7 @@ import { useToday } from '../common/useToday.ts'
 import { HOME_ID } from '../common/personColour.ts'
 import { type Board, type Column, buildBoard } from './board.ts'
 import { useRead } from './useRead.ts'
+import { readOpenVisits } from '../visits/openVisits.ts'
 
 const NO_REMINDERS: ComingUpOut = { reminders: [], count_due_now: 0, handled_documents: [] }
 
@@ -38,9 +39,10 @@ export function useBoard(): {
   const needs = useRead((signal) => api<NeedsALookOut[]>('/v1/needs-a-look', { signal }), 'needs')
   const coming = useRead((signal) => api<ComingUpOut>('/v1/coming-up', { signal }), 'coming')
   const summaries = useRead(readSummaries, 'summaries')
+  const visits = useRead(readOpenVisits, 'visits')
 
   const today = useToday()
-  const settled = needs.settled && coming.settled && summaries.settled
+  const settled = needs.settled && coming.settled && summaries.settled && visits.settled
   const board = useMemo(
     () =>
       settled
@@ -48,10 +50,11 @@ export function useBoard(): {
             needs: Array.isArray(needs.data) ? needs.data : [],
             coming: Array.isArray(coming.data?.reminders) ? coming.data : NO_REMINDERS,
             summaries: summaries.data ?? new Map(),
+            visits: visits.data ?? [],
             today,
           })
         : null,
-    [settled, needs.data, coming.data, summaries.data, today],
+    [settled, needs.data, coming.data, summaries.data, visits.data, today],
   )
 
   // The expired column holds the papers that expired (read with each person's What we have) and
@@ -63,14 +66,19 @@ export function useBoard(): {
   }
   const notes: Partial<Record<Column, string>> = {
     ...(coming.error !== null && summaries.error === null && { expired: coming.error }),
+    ...(visits.error !== null && needs.error === null && { answer: visits.error }),
   }
 
   const reloadNeeds = needs.reload
+  const reloadVisits = visits.reload
   const reloadComing = coming.reload
   const reloadSummaries = summaries.reload
   const retry = useCallback(
     (column: Column) => {
-      if (column === 'answer') reloadNeeds()
+      if (column === 'answer') {
+        reloadNeeds()
+        reloadVisits()
+      }
       if (column === 'due') reloadComing()
       if (column === 'expired') {
         // Only the read that failed is asked again.
@@ -79,10 +87,10 @@ export function useBoard(): {
       }
       if (column === 'missing') reloadSummaries()
     },
-    [reloadNeeds, reloadComing, reloadSummaries, coming.error, summaries.error],
+    [reloadNeeds, reloadVisits, reloadComing, reloadSummaries, coming.error, summaries.error],
   )
   const busy: Partial<Record<Column, boolean>> = {
-    answer: needs.loading,
+    answer: needs.loading || visits.loading,
     due: coming.loading,
     expired: coming.loading || summaries.loading,
     missing: summaries.loading,

@@ -40,6 +40,10 @@ function answerWith(waiting: number | 'down'): void {
           }),
         )
       }
+      if (url === '/v1/visits')
+        return Promise.resolve(
+          new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }),
+        )
       if (url === '/v1/coming-up')
         return Promise.resolve(
           new Response(JSON.stringify({ reminders: [], count_due_now: 0 }), {

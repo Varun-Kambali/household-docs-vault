@@ -12,6 +12,7 @@ import { FilingNotice, type Pending } from './FilingNotice.tsx'
 import { NeedsALook, type Focus } from './NeedsALook.tsx'
 import { Progress } from './Progress.tsx'
 import { SecretsDialog } from './SecretsDialog.tsx'
+import { VisitRows } from '../visits/VisitRows.tsx'
 import { useNeedsALook } from './useNeedsALook.ts'
 import { useProgress } from './useProgress.ts'
 
@@ -70,6 +71,7 @@ export function InboxPage({
       </div>
       <Progress progress={progress} />
       <FilingNotice pending={pending} version={version} onChanged={changed} onDone={done} />
+      <VisitRows version={version} />
       <section aria-labelledby="needs-title" className="inbox-section">
         <h2 id="needs-title" tabIndex={-1}>
           Needs a look
