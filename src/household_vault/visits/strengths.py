@@ -130,6 +130,14 @@ def _is_rate(speech: Speech, at: int) -> bool:
     return speech.canon(at + 1) in ("a", "an") and _next_word(speech, at) in _TIME
 
 
+def _tablet_strength(speech: Speech, at: int) -> bool:
+    """ "Eighty tablet" is the 80 mg one. "Thirty tablets" and "one tablet" are counts."""
+    word = speech.canon(at)
+    if speech.canon(at + 1) not in ("tablet", "capsule") or not speech.token(at).number:
+        return False
+    return "/" not in word and Decimal(word) > 10
+
+
 def _counts_food(speech: Speech, at: int) -> bool:
     """A small number with a food word beside it, no mark or line end between: "one katori"."""
     word = speech.canon(at)
@@ -193,7 +201,8 @@ def _said_after(speech: Speech, own: list[Span], others: list[Span]) -> list[Spa
         for at in range(hit.end, len(speech.stream)):
             if speech.token(at).idx > last or at in starts:
                 break
-            if (span := _strength(speech, at)) is None or speech.canon(at + 1) in _COUNTED:
+            counts = speech.canon(at + 1) in _COUNTED and not _tablet_strength(speech, at)
+            if (span := _strength(speech, at)) is None or counts:
                 continue
             with_unit = span.end - span.start == 2
             straight = at == hit.end and not speech.token(at).stop
@@ -253,7 +262,7 @@ def _is_loose(speech: Speech, at: int) -> bool:
     if span is None or (speech.canon(at) == "1" and not _unit_of(speech, span)):
         return False  # a bare "one" is "that one", or one tablet
     after = {speech.canon(at + 1), _next_word(speech, at)}
-    return not after & _NOT_A_STRENGTH
+    return _tablet_strength(speech, at) or not after & _NOT_A_STRENGTH
 
 
 def _for_now(speech: Speech, at: int) -> bool:

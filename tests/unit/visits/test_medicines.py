@@ -1013,3 +1013,24 @@ def test_a_word_off_the_list_is_still_harmless_as_a_place() -> None:
     lines = said("Take Met forty once a day.", "Let me see.")
     (row,) = run([spoken("Met", "40")], [printed("Met", "40")], sentences=lines)
     assert row.why == ()
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["Take Telma forty.", "Make it eighty tablet."],
+        ["Take Telma forty.", "From Monday make it eighty tablet."],
+        ["Take Telma forty.", "Take eighty tablet from Monday."],
+        ["Take Telma forty.", "Take eighty capsule from Monday."],
+    ],
+)
+def test_a_number_over_ten_before_one_tablet_is_a_strength_in_any_line(lines: list[str]) -> None:
+    (row,) = through(lines, [one_med("Telma", "forty", at=(0,))], [printed("Telma", "40 mg")])
+    assert row.ask
+
+
+@pytest.mark.parametrize("line", ["Take one tablet.", "Thirty tablets in all.", "Buy ten tablet."])
+def test_a_count_of_tablets_in_another_line_asks_nothing(line: str) -> None:
+    lines = ["Take Telma forty.", line]
+    (row,) = through(lines, [one_med("Telma", "forty", at=(0,))], [printed("Telma", "40 mg")])
+    assert row.why == ()
