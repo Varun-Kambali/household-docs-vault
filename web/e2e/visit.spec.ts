@@ -68,10 +68,10 @@ test('a whole visit by keyboard only', async ({ page, browserName }) => {
   await page.keyboard.press('Enter')
   const answers: [string, string][] = [
     ['a1', 'Stopped'],
-    ['a2', 'Telma 80 heard'],
+    ['a2', 'Telma 80'],
     ['a4', 'Stopped'],
-    ['a7', 'Methylcobalamin with Alpha Lipoic Acid 1500 mcg'],
-    ['a8', 'Not sure, ask the doctor'],
+    ['a6', 'Methylcobalamin with Alpha Lipoic Acid 1500'],
+    ['a7', 'Not sure, ask the doctor'],
     ['t1', 'Keep'],
     ['n1', 'Keep 30 December'],
   ]
@@ -93,7 +93,7 @@ test('a whole visit by keyboard only', async ({ page, browserName }) => {
 test('answers are still there after a reload', async ({ page }) => {
   await page.goto('/visits/doc-visit')
   await summary(page, 'a2').click()
-  await page.getByRole('button', { name: 'Telma 80 heard', exact: true }).click()
+  await page.getByRole('button', { name: 'Telma 80', exact: true }).click()
   await expect(summary(page, 'a2')).toContainText('As heard')
   await page.getByRole('checkbox', { name: 'I came for my routine BP check' }).check()
   await expect(page.getByText(/answers left/)).toBeVisible()
@@ -129,7 +129,7 @@ test('nothing runs off the side at 375 px, with eight rows and a long name', asy
   await page.goto('/visits/doc-visit')
   await expect(page.locator('[data-key^="a"]')).toHaveCount(8)
   expect(await offTheSide(page)).toEqual([])
-  for (const key of ['a2', 'a7', 'n1']) {
+  for (const key of ['a1', 'a6', 'n1']) {
     await summary(page, key).click()
     expect(await offTheSide(page)).toEqual([])
   }
@@ -137,7 +137,7 @@ test('nothing runs off the side at 375 px, with eight rows and a long name', asy
 
 test('the printed row can be read', async ({ page }) => {
   await page.goto('/visits/doc-visit')
-  await summary(page, 'a2').click()
+  await summary(page, 'a1').click()
   const image = page.getByRole('img', { name: 'Telma 40 mg 1-0-0 30 days' })
   await expect(image).toBeVisible()
   // The page is 2000 px wide as sent; the row is 0.012 of its height.
@@ -152,14 +152,14 @@ test('the printed row can be read', async ({ page }) => {
   await strip.getByRole('link').click()
   await expect(page).toHaveURL(/\/doc\/doc-rx\?page=1/)
   await page.goBack()
-  await expect(page.locator('[data-key="a2"] details')).toHaveAttribute('open', '')
-  await expect(summary(page, 'a2')).toBeInViewport()
+  await expect(page.locator('[data-key="a1"] details')).toHaveAttribute('open', '')
+  await expect(summary(page, 'a1')).toBeInViewport()
 })
 
 test('a clip plays and stops by itself', async ({ page }) => {
   await page.goto('/visits/doc-visit')
   await summary(page, 'a1').click()
-  await page.locator('[data-key="a1"]').getByRole('button', { name: 'Play 3 s' }).click()
+  await page.locator('[data-key="a1"]').getByRole('button', { name: 'Play 4 s' }).first().click()
   const audio = page.locator('audio')
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0, {
@@ -167,15 +167,15 @@ test('a clip plays and stops by itself', async ({ page }) => {
   })
   expect(await audio.evaluate((el: HTMLAudioElement) => el.paused)).toBe(true)
   expect(await audio.evaluate((el: HTMLAudioElement) => el.currentTime)).toBeGreaterThanOrEqual(
-    10.9,
+    15.4,
   )
 })
 
 test('dark, without motion and with twice the text', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await page.goto('/visits/doc-visit')
-  await summary(page, 'a2').click()
-  const body = page.locator('[data-key="a2"] .visit-body')
+  await summary(page, 'a1').click()
+  const body = page.locator('[data-key="a1"] .visit-body')
   expect(await body.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
   // The printed page stays light.
   expect(
@@ -204,16 +204,16 @@ test('a failed part, doubted lines and two next visits', async ({ page }) => {
   await expect(
     page.getByRole('region', { name: 'Tests' }).getByText('Arca could not read this part.'),
   ).toBeVisible()
-  await expect(page.getByText('2 more lines that may only be noise')).toBeVisible()
+  await expect(page.getByText('1 more line that may only be noise')).toBeVisible()
   await page.getByRole('button', { name: 'Nothing is missing' }).click()
-  await expect(summary(page, 'c1')).toBeFocused()
+  await expect(summary(page, 'c2')).toBeFocused()
   // The page opened this row itself, and holds its buttons for half a second.
   await page.waitForTimeout(600)
   await page.getByRole('button', { name: 'A medicine to stop' }).click()
   await page.getByLabel('Name').fill('Aspirin')
   await page.getByRole('button', { name: 'Use this' }).click()
-  await expect(summary(page, 'c1')).toContainText('Stopped')
-  await expect(summary(page, 'c2')).toBeFocused()
+  await expect(summary(page, 'c2')).toContainText('Stopped')
+  await expect(summary(page, 'c3')).toBeFocused()
   expect(await offTheSide(page)).toEqual([])
 })
 
@@ -225,7 +225,7 @@ test('a save refused because the visit changed reads it again', async ({ page })
     }),
   )
   await page.goto('/visits/doc-visit-plain')
-  await summary(page, 'b1').click()
+  await summary(page, 'a1').click()
   await page.getByRole('button', { name: 'Dolo 650' }).click()
   await page.waitForTimeout(600)
   await save(page).click()
@@ -233,21 +233,13 @@ test('a save refused because the visit changed reads it again', async ({ page })
 })
 
 test('a stop beside two names asks which one', async ({ page }) => {
-  await page.route('**/v1/visits/doc-visit', async (route) => {
-    const response = await route.fetch()
-    const json = (await response.json()) as {
-      lines: { key: string; heard: { name: string } | null }[]
-    }
-    const row = json.lines.find((l) => l.key === 'a2')!
-    row.heard!.name = 'Telma AM'
-    await route.fulfill({ response, json })
-  })
-  await page.goto('/visits/doc-visit')
-  await summary(page, 'a2').click()
-  const row = page.locator('[data-key="a2"]')
+  await page.goto('/visits/doc-visit-odd')
+  await summary(page, 'a1').click()
+  const row = page.locator('[data-key="a1"]')
   await row.locator('.visit-answers').getByRole('button', { name: 'Stopped' }).click()
   const asked = row.getByRole('group', { name: 'Which one was stopped?' })
-  await expect(asked.getByRole('button', { name: 'Telma', exact: true })).toBeFocused()
+  await expect(asked.getByRole('button', { name: 'Atorva', exact: true })).toBeFocused()
+  await expect(asked.getByRole('button', { name: 'Atorvas', exact: true })).toBeVisible()
   expect(await smallControls(page)).toEqual([])
   expect(await offTheSide(page)).toEqual([])
 })
@@ -265,9 +257,9 @@ for (const gap of [120, 200, 300])
       page.removeAllListeners('request')
       page.on('request', (r) => r.method() === 'PUT' && sent.push(r.url()))
       await page.goto('/visits/doc-visit')
-      await summary(page, 'a7').click()
+      await summary(page, 'a6').click()
       const button = page
-        .locator('[data-key="a7"] .visit-answers')
+        .locator('[data-key="a6"] .visit-answers')
         .getByRole('button', { name: 'Stopped', exact: true })
       await button.scrollIntoViewIfNeeded()
       const box = (await button.boundingBox())!
@@ -276,7 +268,7 @@ for (const gap of [120, 200, 300])
       await tap()
       await page.waitForTimeout(gap)
       await tap()
-      await expect(summary(page, 'a7')).toContainText('Stopped')
+      await expect(summary(page, 'a6')).toContainText('Stopped')
       await page.waitForTimeout(300)
       expect(sent).toHaveLength(1)
     }

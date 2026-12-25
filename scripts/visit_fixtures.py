@@ -1,0 +1,182 @@
+"""The made-up visits of the browser tests, as the server itself answers for them.
+
+    uv run python scripts/visit_fixtures.py
+
+builds them in a throwaway vault, asks the API and writes web/fixtures/visits.json.
+tests/unit/api/test_visit_fixtures.py fails when that file is no longer what the server says, so
+the page is never tested against shapes written by hand. Nothing here is a real person's."""
+
+import json
+import os
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from household_vault.reading.lines import Line, PageText
+from household_vault.visits.draft import Dose, Draft, Pick, SpokenMedicine
+from household_vault.visits.hear import Sentence
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGET = ROOT / "web" / "fixtures" / "visits.json"
+WRITE = "WRITE_VISIT_FIXTURES"
+
+# Where each printed row stands on web/fixtures/doc-rx-page-0.png: top, left, right.
+ROWS = [
+    (0.1789, 0.07, 0.7911),
+    (0.2065, 0.07, 0.7911),
+    (0.2341, 0.07, 0.7911),
+    (0.2617, 0.07, 0.788),
+    (0.2893, 0.07, 0.7911),
+]
+PRINTED = [
+    ("Telma", "40 mg", "1-0-0", "30 days"),
+    ("Ecosprin", "75 mg", "0-1-0", "30 days"),
+    ("Glycomet", "500 mg", "1-0-1", "30 days"),
+    ("Pan", "40 mg", "1-0-0", "15 days"),
+    ("Rosuvas", "10 mg", "0-0-1", "30 days"),
+]
+
+
+def sentences(*said: str | tuple[str, bool]) -> list[Sentence]:
+    out = []
+    for at, line in enumerate(said, start=1):
+        words, heard = (line, True) if isinstance(line, str) else line
+        out.append(Sentence(at, at * 4.0, at * 4.0 + 3.0, words, heard))
+    return out
+
+
+def medicine(name: str, strength: str | None, at: int, change: str = "continued") -> SpokenMedicine:
+    doses = () if strength is None else (Dose(strength, at, False),)
+    return SpokenMedicine(name, doses, None, None, change, change, (at,))  # type: ignore[arg-type]
+
+
+def prescription(world: Any, doc_id: str, day: date, rows: list[tuple[str | None, ...]]) -> None:
+    lines = [
+        Line(text=" ".join(filter(None, row[:2])), bbox=(left, top, right, top + 0.012))
+        for row, (top, left, right) in zip(rows, ROWS, strict=False)
+    ]
+    pages = [PageText(page=0, width=1, height=1, lines=lines)]
+    world.prescription(doc_id, *rows, day=day, pages=pages)  # type: ignore[arg-type]
+
+
+def dose_visit(world: Any) -> None:
+    """A dose changed in the talk with its stop, a row only on the paper, two only heard."""
+    said = sentences(
+        "I came for my routine BP check.",
+        "Your BP here is 154 over 94, and your pulse is 78.",
+        "Stop the Telma 40 from today.",
+        "Take Telma 80 in the morning.",
+        "Continue Ecosprin 75.",
+        "Glycomet we can stop for now.",
+        "Continue Rosuvas 10.",
+        "And Methylcobalamin with Alpha Lipoic Acid 1500 at night.",
+        ("Shelcal you can carry on.", False),
+        "Get a KFT and a fasting lipid profile before you come.",
+        "Come back after six weeks.",
+    )
+    draft = Draft(
+        [
+            Pick("reason", (1,), "I came for my routine BP check"),
+            Pick("findings", (2,), "Your BP here is 154 over 94, and your pulse is 78"),
+            Pick("tests", (10,), "KFT and a fasting lipid profile"),
+            Pick("next_visit", (11,), "after six weeks"),
+        ],
+        [
+            medicine("Telma", "40", 3, "stopped"),
+            medicine("Telma", "80", 4, "new"),
+            medicine("Ecosprin", "75", 5),
+            medicine("Glycomet", None, 6, "stopped"),
+            medicine("Rosuvas", "10", 7),
+            medicine("Methylcobalamin with Alpha Lipoic Acid", "1500", 8, "new"),
+            medicine("Shelcal", None, 9),
+        ],
+        [],
+    )
+    prescription(world, "doc-rx", date(2026, 11, 18), PRINTED)
+    world.drafted(draft, said)
+
+
+def plain_visit(world: Any) -> None:
+    """No prescription is filed for it, and nobody has confirmed its day."""
+    said = sentences("Take Dolo six fifty three times a day.")
+    draft = Draft([], [medicine("Dolo", "650", 1, "new")], [])
+    world.drafted(draft, said)
+
+
+def failed_visit(world: Any) -> None:
+    """A part that failed, lines in doubt and two next visits."""
+    said = sentences(
+        "That white one, leave it after Sunday.",
+        ("Stop the tablet tonight.", False),
+        ("Mm, yes.", False),
+        "See me on the fourth of January.",
+        "Or sooner if it gets worse.",
+    )
+    draft = Draft(
+        [
+            Pick("next_visit", (4,), "on the fourth of January"),
+            Pick("next_visit", (5,), "if it gets worse"),
+        ],
+        [],
+        [Pick("medicines", (1,), "That white one, leave it after Sunday.")],
+        ("medicines", "tests"),
+    )
+    world.drafted(draft, said)
+
+
+def odd_rows_visit(world: Any) -> None:
+    """A printed row without a name, names that differ, and then confirmed by a person."""
+    said = sentences("Atorvas ten carries on.", "Stop the Quorvan.")
+    draft = Draft([], [medicine("Atorvas", "10", 1), medicine("Quorvan", None, 2, "stopped")], [])
+    prescription(
+        world,
+        "doc-rx-odd",
+        date(2026, 11, 17),
+        [("Atorva", "10 mg"), (None, "5 mg"), ("Pan", "40 mg")],
+    )
+    world.drafted(draft, said)
+
+
+VISITS = [
+    ("doc-visit", dose_visit, date(2026, 11, 18)),
+    ("doc-visit-plain", plain_visit, None),
+    ("doc-visit-failed", failed_visit, date(2026, 11, 16)),
+    ("doc-visit-odd", odd_rows_visit, date(2026, 11, 17)),
+]
+PREFIX = {
+    "missing": "c",
+    "unplaced": "c",
+    "doubted": "c",
+    "test": "t",
+    "next_visit": "n",
+    "reason": "r",
+    "finding": "r",
+}
+
+
+def steady(shown: dict[str, Any], doc_id: str) -> dict[str, Any]:
+    """The answer with names the browser tests can read in place of the server's hashes."""
+    count: dict[str, int] = {}
+    names: dict[str, str] = {}
+    for line in shown["lines"]:
+        prefix = PREFIX.get(line["part"], "a")
+        count[prefix] = count.get(prefix, 0) + 1
+        names[line["key"]] = f"{prefix}{count[prefix]}"
+    for line in shown["lines"]:
+        line["key"] = names[line["key"]]
+        line["beside"] = names.get(line["beside"]) if line["beside"] else None
+    # The browser tests have one prescription page to show.
+    used = shown["prescription"]
+    if used is not None:
+        used = {**used, "id": "doc-rx"}
+    return {**shown, "id": doc_id, "seen": f"seen-{doc_id}", "prescription": used}
+
+
+if __name__ == "__main__":
+    command = [sys.executable, "-m", "pytest", "-q", "tests/unit/api/test_visit_fixtures.py"]
+    done = subprocess.run(command, cwd=ROOT, env={**os.environ, WRITE: "1"}, check=False)
+    if done.returncode == 0:
+        print(f"wrote {TARGET.relative_to(ROOT)}: {len(json.loads(TARGET.read_text()))} visits")
+    sys.exit(done.returncode)
