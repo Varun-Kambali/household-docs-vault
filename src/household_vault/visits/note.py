@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
@@ -39,13 +38,14 @@ from household_vault.visits.medicines import (
     compare,
     name_key,
     name_words,
+    offer,
     read_strength,
     same_strength,
     sentences_naming,
     word_stream,
 )
 from household_vault.visits.place import Place, places
-from household_vault.visits.strengths import CHANGED, STOP, Change, is_loose
+from household_vault.visits.strengths import STOP, Change, is_loose
 from household_vault.visits.when import day_said
 
 Part = Literal[
@@ -67,7 +67,6 @@ ChoiceId = Literal[
 
 _AFTER_END = 0.5  # seconds played past a line's end, which falls a little early
 _GAP, _GAP_AFTER_QUESTION = 2.0, 1.0
-_SWAPPED = re.compile(r"\b(instead|in place of|rather than|no more|replac\w*|swap\w*|switch\w*)\b")
 _SHORT_KEY = 4  # letters. So short a name is like short words: "Pan" and "pain"
 _PICKS: tuple[tuple[str, Part], ...] = (
     ("tests", "test"),
@@ -397,14 +396,20 @@ _ADDED = (Choice("typed"), Choice("stopped"))  # a medicine a person adds, on no
 _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
 
 
-def _stops_or_swaps(sentence: Sentence) -> bool:
-    words = " ".join(t.canon for t in word_stream([sentence]))
-    return any(found.search(words) for found in (STOP, CHANGED, _SWAPPED))
-
-
 def _least(name: str) -> float:
     """How alike a name must be to count: a short one must stand there as it is."""
     return 1.0 if len(name_key(name)) <= _SHORT_KEY else NEAR
+
+
+def _row_names(rows: Sequence[Compared], number: int) -> list[str]:
+    """The names, heard and printed, of the rows that hold this sentence."""
+    return [
+        one.name
+        for row in rows
+        if number in row.sentences
+        for one in (row.heard, row.paper)
+        if one is not None and one.name
+    ]
 
 
 def _has_row(name: str, rows: Sequence[Compared]) -> bool:
@@ -431,25 +436,26 @@ def _holds_medicine(sentence: Sentence, names: Sequence[str]) -> bool:
     return any(name_key(name) and sentences_naming(name, said, _least(name)) for name in names)
 
 
-def _names_one(sentence: Sentence, names: Sequence[str]) -> bool:
-    """It names one of them, as closely as the comparison asks of a printed name."""
+def _named_in(sentence: Sentence, names: Sequence[str]) -> tuple[str, ...]:
+    """Those of them it names, as closely as the comparison asks of a printed name."""
     said = word_stream([sentence])
-    return any(
-        name_key(name)
-        and sentences_naming(name, said, _least(name), None if _least(name) == 1.0 else SHORT_NEAR)
+    return tuple(
+        name
         for name in names
+        if name_key(name)
+        and sentences_naming(name, said, _least(name), None if _least(name) == 1.0 else SHORT_NEAR)
     )
 
 
 @lru_cache(maxsize=8)
 def _searched(
     sentences: tuple[Sentence, ...], names: tuple[str, ...], rowless: tuple[str, ...]
-) -> tuple[frozenset[int], frozenset[int]]:
-    """The doubted lines that must be asked, and the clear lines that name a medicine with no
-    row. Kept in memory like the comparison: with a long visit and many names it takes over a
-    second."""
+) -> tuple[frozenset[int], tuple[tuple[int, tuple[str, ...]], ...]]:
+    """The doubted lines that must be asked, and of the clear lines the names they hold of
+    medicines with no row. Kept in memory like the comparison: with a long visit and many names
+    it takes over a second."""
     doubted = frozenset(s.idx for s in sentences if not s.heard and _holds_medicine(s, names))
-    named = frozenset(s.idx for s in sentences if s.heard and _names_one(s, rowless))
+    named = tuple((s.idx, found) for s in sentences if s.heard and (found := _named_in(s, rowless)))
     return doubted, named
 
 
@@ -549,19 +555,21 @@ def lines(
     rowless = tuple(name for name in names if not _has_row(name, rows))
     doubted, named = _searched(tuple(sentences), names, rowless)
     out += [_unsettled(_clips(by_number, pick.sentences)) for pick in draft.unplaced]
-    # A clear line that names a medicine with no row, and is on no unplaced line: the model may
-    # have missed a stop of it. When the line is in a row of another medicine it is asked only if
-    # it speaks of a stop, a change or a swap. A medicine with a row has its own stops and changes
-    # looked for by the comparison.
-    in_row = {i for row in rows for i in row.sentences}
+    # A clear line that names a medicine with no row, and is on no unplaced line, is asked
+    # whatever else it says: there are too many ways to say a stop. Not when the name is only a
+    # misheard spelling of one that has a row in that very line.
     picked = {i for pick in draft.unplaced for i in pick.sentences}
+    asked_for = {
+        number
+        for number, found in named
+        if not all(offer(name, _row_names(rows, number)) for name in found)
+    }
     entries = [entry for entry in (stored or {}).values() if isinstance(entry, dict)]
     clear = _answered_numbers(entries, "unplaced")
     out += [
         _unsettled(_clips(by_number, [s.idx]))
         for s in sentences
-        if s.idx not in picked
-        and (s.idx in clear or (s.idx in named and (s.idx not in in_row or _stops_or_swaps(s))))
+        if s.idx not in picked and (s.idx in clear or s.idx in asked_for)
     ]
     out += _kept_lines(stored or {}, by_number)
     doubted |= _answered_numbers(entries, "doubted")

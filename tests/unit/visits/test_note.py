@@ -826,12 +826,6 @@ def test_a_line_in_a_row_that_stops_or_swaps_another_medicine_is_asked(text):
     assert [x.words for x in only(found, "unplaced")] == [text]
 
 
-def test_a_line_in_a_row_that_only_mentions_another_medicine_is_quiet():
-    talk = said("Take Amlong five with the Telma you have.")
-    found = made([med("Amlong", "five")], [printed("Amlong", "5 mg")], talk, own=["Telma"])
-    assert only(found, "unplaced") == []
-
-
 def test_such_a_line_that_is_already_unplaced_is_not_asked_twice():
     talk = said("Stop the Telma and start Amlong five.")
     pick = Pick("medicines", (1,), "Stop the Telma")
@@ -1272,3 +1266,37 @@ def test_a_settled_line_keeps_why_its_row_was_asked(more, why):
     kept = settle(answered(found, {}), {})[0]
     assert (kept.choice, why in kept.why) == ("not_heard", True)
     assert settled_from(settled_to_data([kept])) == [kept]
+
+
+# -- every clear line that names a medicine without a row ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Leave the Telma, take Amlong five.",
+        "Amlong five, not the Telma.",
+        "Telma is over, now Amlong five.",
+        "You can skip Telma, Amlong five is enough.",
+        "Amlong five, Telma not required.",
+        "Take Amlong five with the Telma you have.",
+    ],
+)
+def test_a_line_in_a_row_that_names_another_medicine_is_asked(text):
+    found = made(
+        [med("Amlong", "five", change="new")],
+        [printed("Amlong", "5 mg")],
+        said(text),
+        own=["Telma"],
+    )
+    assert [x.words for x in only(found, "unplaced")] == [text]
+
+
+def test_a_misheard_spelling_of_the_rows_own_name_is_not_asked_twice():
+    found = made(
+        [med("Ecosprine", "seventy five", change="stopped")],
+        None,
+        said("Stop the Ecosprine seventy five."),
+        own=["Ecosprin"],
+    )
+    assert only(found, "unplaced") == []
