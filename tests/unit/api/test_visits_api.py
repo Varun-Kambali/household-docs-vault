@@ -17,7 +17,7 @@ from household_vault.access.who import SAY_WHOSE
 from household_vault.api.who_may import ROUTES
 from household_vault.doctypes import DocType
 from household_vault.reading.lines import Line, PageText
-from household_vault.visits import note
+from household_vault.visits import note, place
 from household_vault.visits.draft import Dose, Draft, Pick, SpokenMedicine, to_data
 from household_vault.visits.hear import Sentence
 from household_vault.visits.store import Visits
@@ -607,30 +607,59 @@ def test_the_list_compares_nothing(world, monkeypatch):
 
 
 @pytest.mark.parametrize("call", ["answer", "confirm"])
-def test_nothing_is_compared_while_the_store_is_locked(world, monkeypatch, call):
+def test_nothing_slow_is_done_while_the_store_is_locked(world, monkeypatch, call):
+    words = PageText(
+        page=0,
+        width=1,
+        height=1,
+        lines=[Line(text="Zyxadrine 80 mg", bbox=(0.1, 0.3, 0.6, 0.32))],
+    )
+    world.prescription("rx", ("Zyxadrine", "80 mg"), ("Ventol", "10 mg"), pages=[words])
     shown = world.settle()
-    held: list[bool] = []
-    compare = note.compare
+    held: dict[str, list[bool]] = {}
 
-    def watched(*args: Any, **kwargs: Any) -> Any:
-        def try_it() -> None:
-            free = world.state.store.lock.acquire(blocking=False)
-            if free:
-                world.state.store.lock.release()
-            held.append(not free)
+    def watch(module: Any, name: str) -> None:
+        real = getattr(module, name)
 
-        other = threading.Thread(target=try_it)
-        other.start()
-        other.join()
-        return compare(*args, **kwargs)
+        def watched(*args: Any, **kwargs: Any) -> Any:
+            def try_it() -> None:
+                free = world.state.store.lock.acquire(blocking=False)
+                if free:
+                    world.state.store.lock.release()
+                held.setdefault(name, []).append(not free)
 
-    monkeypatch.setattr(note, "compare", watched)
-    note._compared.cache_clear()  # as after a restart
+            other = threading.Thread(target=try_it)
+            other.start()
+            other.join()
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(module, name, watched)
+
+    # the comparison, the searches in doubted and in clear lines, and the place on the paper
+    for module, name in ((note, "compare"), (note, "_naming"), (note, "_is_loose")):
+        watch(module, name)
+    watch(place, "locate")
+    note.forget()  # as after a restart
+    place.places.cache_clear()
     if call == "answer":
         assert world.answer(shown["lines"][0]["key"], "ask").status_code == 200
     else:
         assert world.confirm(shown["seen"]).status_code == 200
-    assert held == [False]
+    assert sorted(held) == ["_is_loose", "_naming", "compare", "locate"]
+    assert not any(any(found) for found in held.values())
+
+
+def test_a_persons_names_are_searched_for_once_each(monkeypatch):
+    seen: list[str] = []
+    real = note._naming
+    monkeypatch.setattr(note, "_naming", lambda name, *a: seen.append(name) or real(name, *a))
+    note.forget()
+    draft = Draft([], [], [], ())
+    heard = [Sentence(1, 0.0, 2.0, "Walk every day.", True)]
+    kw: dict[str, Any] = {"sentences": heard, "same_day": False, "day": VISIT_DAY}
+    note.lines(draft, None, own=["Telma", "Telma", "telma "], **kw)
+    note.lines(draft, None, own=["Telma", "Telma", "telma "], **kw)
+    assert seen == ["Telma"]
 
 
 # -- none of these ---------------------------------------------------------------------------------

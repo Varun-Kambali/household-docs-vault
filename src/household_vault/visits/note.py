@@ -354,6 +354,23 @@ def _names_one(sentence: Sentence, names: Sequence[str]) -> bool:
     return any(_key(name) and _naming(name, said, NEAR, _SHORT_NEAR) for name in names)
 
 
+@lru_cache(maxsize=8)
+def _searched(
+    sentences: tuple[Sentence, ...], names: tuple[str, ...]
+) -> tuple[frozenset[int], frozenset[int]]:
+    """The doubted lines that must be asked, and the clear lines that name a medicine. Kept in
+    memory like the comparison: with a long visit and many names it takes over a second."""
+    doubted = frozenset(s.idx for s in sentences if not s.heard and _holds_medicine(s, names))
+    named = frozenset(s.idx for s in sentences if s.heard and _names_one(s, names))
+    return doubted, named
+
+
+def forget() -> None:
+    """Drop what is kept in memory of what was said."""
+    _compared.cache_clear()
+    _searched.cache_clear()
+
+
 def _unsettled(clips: tuple[Clip, ...]) -> Line:
     words = " ".join(c.words for c in clips)
     key = _key_of("unplaced", words, clips)
@@ -407,7 +424,9 @@ def lines(
             out[at] = replace(line, place=where[on_paper.name, on_paper.dose])
     if unread := sorted(_UNREAD & set(draft.failed)):
         out.append(Line(_key_of("missing", unread, ()), "missing", (), _MISSING, needs=True))
-    names = [*(m.name for m in paper or () if m.name), *own]
+    every = [*(m.name for m in paper or () if m.name), *own]
+    names = tuple({name.strip().casefold(): name.strip() for name in reversed(every)}.values())
+    doubted, named = _searched(tuple(sentences), names)
     out += [_unsettled(_clips(by_number, pick.sentences)) for pick in draft.unplaced]
     # A clear line that names a medicine and is in no row and on no unplaced line: the model
     # may have missed a stop of it.
@@ -416,13 +435,13 @@ def lines(
     out += [
         _unsettled(_clips(by_number, [s.idx]))
         for s in sentences
-        if s.heard and s.idx not in placed and _names_one(s, names)
+        if s.idx in named and s.idx not in placed
     ]
     for s in sentences:
         if s.heard:
             continue
         clips = _clips(by_number, [s.idx])
-        asked = _holds_medicine(s, names)
+        asked = s.idx in doubted
         out.append(
             Line(
                 _key_of("doubted", s.text, clips),
