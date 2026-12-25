@@ -217,7 +217,8 @@ def test_an_empty_prescription_is_not_no_prescription() -> None:
         ("one forty", "40 mg", False),
         ("650 tablet", "650 mg", True),
         ("six fifty tablet", "650 mg", True),
-        ("500 capsules", "500 mg", True),
+        ("500 capsules", "500 mg", False),
+        ("500 capsule", "500 mg", True),
         ("five drops", "5 ml", False),
         ("two puffs", "2", False),
         ("500 tablet daily", "500 mg", False),
@@ -828,3 +829,18 @@ def test_an_ordinary_word_after_the_strength_asks_nothing(after: str) -> None:
     lines = said(f"Take Zorvit ten {after}.")
     (row,) = run([spoken("Zorvit", "10")], [printed("Zorvit", "10")], sentences=lines)
     assert row.why == (("name",) if after == "x" else ())
+
+
+@pytest.mark.parametrize(
+    ("heard", "paper"),
+    [
+        ("two tablets", "2 mg"),
+        ("ten tablets", "10 mg"),
+        ("four tablets", "4 mg"),
+        ("two capsules", "2 mg"),
+        ("two tablet", "2 mg"),
+    ],
+)
+def test_a_count_of_tablets_is_no_strength(heard: str, paper: str) -> None:
+    (row,) = run([spoken("Glimepiride", heard)], [printed("Glimepiride", paper)])
+    assert (row.ask, row.why) == (True, ("strength",))

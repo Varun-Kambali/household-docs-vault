@@ -90,7 +90,7 @@ _ORDINARY_WORDS = (
     "dose doses"
 )
 _ORDINARY = frozenset(_ORDINARY_WORDS.split())
-_SOLID_WORDS = "tab tablet tablets cap capsule capsules"  # may follow a strength
+_SOLID_WORDS = "tab tablet cap capsule"  # may follow a strength over 10; a plural is a count
 _SOLIDS = frozenset(_SOLID_WORDS.split())
 _UNITS = {**UNIT, "gm": "g", "\u00b5g": "mcg", "\u03bcg": "mcg"}
 _IN_MG = {"g": Decimal(1000), "mcg": Decimal("0.001")}
@@ -123,7 +123,8 @@ _Strength = tuple[tuple[Decimal, str], ...]
 
 def _strength(text: str, *, joined: bool = False) -> _Strength | None:
     """The numbers of a strength, or None when the text holds anything but numbers, units and a
-    last "tablet" or "capsule". `joined` reads "one twenty" as 120, for the paper to settle."""
+    last "tablet" or "capsule" after a number over 10. `joined` reads "one twenty" as 120, for
+    the paper to settle."""
     out: list[tuple[Decimal, str]] = []
     said = tokens(text)
     for token in said:
@@ -139,7 +140,7 @@ def _strength(text: str, *, joined: bool = False) -> _Strength | None:
             out.append((value, ""))
         elif token.canon in _UNITS and out and not out[-1][1]:
             out[-1] = (out[-1][0], _UNITS[token.canon])
-        elif token.canon in _SOLIDS and out and token is said[-1]:
+        elif token.canon in _SOLIDS and out and out[-1][0] > 10 and token is said[-1]:
             continue
         else:
             return None
