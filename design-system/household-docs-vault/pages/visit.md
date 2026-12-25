@@ -21,3 +21,6 @@
 - **A refused save** carries the caution sign. A printed name that could not be read says so on the closed row, with the caution sign and no question.
 - **Motion:** a row opens as a Home ticket does (`--dur-short`), nothing else moves. None under reduced motion.
 - **Keyboard:** Tab goes through the rows; Enter or Space opens one; after an answer the focus is on the next open row's line, and after the last on "Save the note".
+- **The saved note is a note.** A saved row shows its name, its fact and its timing; what was heard stands behind "In the recording" with the number of lines, folded.
+- **After Save, or another prescription, the page is at its top** with the focus on the heading.
+- **A strip shows its own row only.** The link round it is a thumb high; the space above and below is empty.
