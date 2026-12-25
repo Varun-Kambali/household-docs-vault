@@ -66,31 +66,29 @@ export function Strip({
   const shown = size === null ? null : cut(place, size.width, size.height, width)
   return (
     <div className="visit-strip" ref={frame}>
-      <a
-        className="visit-cut"
-        href={href}
-        onClick={open}
-        style={shown === null ? undefined : shown.box}
-      >
-        {here?.src != null && (
-          <img
-            src={here.src}
-            alt={words}
-            draggable={false}
-            onLoad={(event) => {
-              const { naturalWidth, naturalHeight } = event.currentTarget
-              if (naturalWidth > 0) setSize({ width: naturalWidth, height: naturalHeight })
-            }}
-            style={
-              shown === null
-                ? undefined
-                : {
-                    width: shown.page.width,
-                    transform: `translate(${shown.page.x}px, ${shown.page.y}px)`,
-                  }
-            }
-          />
-        )}
+      {/* The link reaches a thumb's height; the cut keeps the height of its own row. */}
+      <a className="visit-reach" href={href} onClick={open}>
+        <span className="visit-cut" style={shown === null ? undefined : shown.box}>
+          {here?.src != null && (
+            <img
+              src={here.src}
+              alt={words}
+              draggable={false}
+              onLoad={(event) => {
+                const { naturalWidth, naturalHeight } = event.currentTarget
+                if (naturalWidth > 0) setSize({ width: naturalWidth, height: naturalHeight })
+              }}
+              style={
+                shown === null
+                  ? undefined
+                  : {
+                      width: shown.page.width,
+                      transform: `translate(${shown.page.x}px, ${shown.page.y}px)`,
+                    }
+              }
+            />
+          )}
+        </span>
       </a>
     </div>
   )

@@ -1397,11 +1397,12 @@ describe('the saved note folds its lines', () => {
 })
 
 describe('after a change to the whole page, the person sees it from the top', () => {
-  const atTheTop = async () => {
-    const heading = screen.getByRole('heading', { level: 1 })
-    await waitFor(() => expect(heading).toHaveFocus())
-    expect(document.querySelector<HTMLElement>('[data-scrolled]')!.scrollTop).toBe(0)
-  }
+  // Where the page stands, and whether its heading has the focus.
+  const seen = () => ({
+    focused: document.activeElement?.tagName,
+    scrolled: document.querySelector<HTMLElement>('[data-scrolled]')!.scrollTop,
+  })
+  const top = { focused: 'H1', scrolled: 0 }
   const scrolled = (opened: ReturnType<typeof open>) => {
     opened.view.container.setAttribute('data-scrolled', '')
     opened.view.container.scrollTop = 500
@@ -1415,7 +1416,7 @@ describe('after a change to the whole page, the person sees it from the top', ()
       ),
     )
     await user.click(await screen.findByRole('button', { name: 'Save the note' }))
-    await atTheTop()
+    await waitFor(() => expect(seen()).toEqual(top))
   })
 
   test('after "None of these"', async () => {
@@ -1424,7 +1425,7 @@ describe('after a change to the whole page, the person sees it from the top', ()
     )
     await user.click(await screen.findByRole('button', { name: 'Change prescription' }))
     await user.click(screen.getByRole('button', { name: 'None of these' }))
-    await atTheTop()
+    await waitFor(() => expect(seen()).toEqual(top))
   })
 })
 

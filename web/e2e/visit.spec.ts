@@ -262,6 +262,20 @@ test('the saved note of six medicines is about two screens long', async ({ page 
   expect(height).toBeLessThanOrEqual(2 * 812)
 })
 
+test('the printed row is cut at its own height, and is still a thumb to tap', async ({ page }) => {
+  await page.goto('/visits/doc-visit')
+  await summary(page, 'a1').click()
+  const cut = page.locator('.visit-cut')
+  await expect(page.locator('.visit-cut img')).toHaveAttribute('style', /translate/)
+  const heights = await cut.evaluate((el: HTMLElement) => ({
+    shown: el.getBoundingClientRect().height,
+    place: Number.parseFloat(el.style.height),
+    reach: el.closest('a')!.getBoundingClientRect().height,
+  }))
+  expect(heights.shown).toBeCloseTo(heights.place, 0)
+  expect(heights.reach).toBeGreaterThanOrEqual(43.9)
+})
+
 test('a stop beside two names asks which one', async ({ page }) => {
   await page.goto('/visits/doc-visit-odd')
   await summary(page, 'a1').click()
