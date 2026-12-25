@@ -1320,3 +1320,42 @@ def test_a_row_that_was_no_medicine_keeps_nothing_that_was_said_of_it():
     )
     assert [c["words"] for c in line["clips"]] == [""]
     assert "Zinc" not in json.dumps(line) and "fight" not in json.dumps(line)
+
+
+# -- a number without its unit is the strength only when nothing else is meant by it -------------
+
+
+@pytest.mark.parametrize(
+    ("medicine", "text"),
+    [
+        (("Telma", "2 mg"), "Telma 2 tablets"),
+        (("Azee", "5 mg"), "Azee 5 days"),
+        (("Telma", "40 mg"), "Telma 40 H"),
+        (("Telma", "40 mg"), "Telma 40-H"),
+        (("Telma", "40 mg"), "Telma 40 (H)"),
+        (("Telma", "40"), "Telma 40 H"),
+        (("Azee", "5"), "Azee 5 days"),
+    ],
+)
+def test_a_number_that_something_else_follows_is_no_strength(medicine, text):
+    assert at(placed([printed(*medicine)], box(0, text, 0.3))) == [None]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Telma 40",
+        "Telma 40 1-0-1",
+        "Telma 40 ½-0-½",
+        "Telma 40 (1-0-1)",
+        "Telma 40 - 1 tab",
+        "Telma 40 | 30",
+        "Telma 40, OD",
+        "Telma 40 BD",
+        "Telma-40 at night",
+        "Telma 40 after food",
+    ],
+)
+@pytest.mark.parametrize("dose", ["40 mg", "40"])
+def test_a_mark_or_a_timing_after_the_number_leaves_it_the_strength(dose, text):
+    assert at(placed([printed("Telma", dose)], box(0, text, 0.3))) == [(1, 0.3, 0.32, 0.1, 0.4)]

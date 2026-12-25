@@ -8,6 +8,7 @@ another's: where two places are possible there is none.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -16,6 +17,14 @@ from household_vault.people import normalise_name
 from household_vault.search.answer import locate, normalised_lines
 from household_vault.visits.evidence import UNIT
 from household_vault.visits.words import tokens
+
+_TIMING = re.compile(
+    r"[\d½](\s*-\s*[\d½]){2}"
+    r"|(od|bd|bid|tds|tid|qid|hs|sos|stat|daily|once|twice|thrice"
+    r"|morning|afternoon|evening|night|at|after|before|with)\b",
+    re.IGNORECASE,
+)
+_A_LETTER = re.compile(r"\W*[^\W\d_]\b")
 
 
 @dataclass(frozen=True)
@@ -38,20 +47,37 @@ def _words(text: str) -> str:
     return " " + " ".join(UNIT.get(t.canon, t.canon) for t in tokens(text)) + " "
 
 
+def _ends_there(rest: str) -> bool:
+    """What follows a number without a unit leaves it a strength: nothing, a mark or a timing,
+    and never a letter of its own ("40-H" is another medicine). A unit after it is judged with
+    the number, as the whole strength."""
+    rest = rest.lstrip()
+    if not rest or _TIMING.match(rest):
+        return True
+    return not rest[0].isalnum() and not _A_LETTER.match(rest)
+
+
 def _prints(row: list[StoredLine], line: StoredLine, name: str, dose: str | None) -> bool:
     """The row prints the strength: whole, or as its number alone right after the name."""
     wanted = _words(dose or "")
     if not wanted.strip():
         return False
-    if any(wanted in _words(box.text) for box in row):
+    parts = tokens(dose or "")
+    bare = len(parts) == 1 and parts[0].number  # printed without a unit
+    if not bare and any(wanted in _words(box.text) for box in row):
         return True
-    number = next((t.canon for t in tokens(dose or "") if t.number), None)
+    number = next((t.canon for t in parts if t.number), None)
     if number is None:
         return False
-    after = " ".join(_words(box.text).strip() for box in row[row.index(line) :])
-    found = f" {after} ".partition(f"{_words(name)}{number} ")
-    next_word = found[2].split(" ", 1)[0]
-    return bool(found[1]) and next_word not in UNIT.values()
+    # A strength without a unit may stand anywhere in the row, one with a unit only after the name.
+    text = " ".join(box.text for box in (row if bare else row[row.index(line) :]))
+    said = tokens(text)
+    before = [] if bare else _words(name).split()
+    return any(
+        [UNIT.get(t.canon, t.canon) for t in said[i : i + len(before) + 1]] == [*before, number]
+        and _ends_there(text[said[i + len(before)].end :])
+        for i in range(len(said) - len(before))
+    )
 
 
 @lru_cache(maxsize=8)
