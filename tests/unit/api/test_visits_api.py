@@ -639,7 +639,7 @@ def test_nothing_slow_is_done_while_the_store_is_locked(world, monkeypatch, call
         monkeypatch.setattr(module, name, watched)
 
     # the comparison, the searches in doubted and in clear lines, and the place on the paper
-    for module, name in ((note, "compare"), (note, "_naming"), (note, "_is_loose")):
+    for module, name in ((note, "compare"), (note, "sentences_naming"), (note, "is_loose")):
         watch(module, name)
     watch(place, "locate")
     note.forget()  # as after a restart
@@ -648,14 +648,16 @@ def test_nothing_slow_is_done_while_the_store_is_locked(world, monkeypatch, call
         assert world.answer(shown["lines"][0]["key"], "ask").status_code == 200
     else:
         assert world.confirm(shown["seen"]).status_code == 200
-    assert sorted(held) == ["_is_loose", "_naming", "compare", "locate"]
+    assert sorted(held) == ["compare", "is_loose", "locate", "sentences_naming"]
     assert not any(any(found) for found in held.values())
 
 
 def test_a_persons_names_are_searched_for_once_each(monkeypatch):
     seen: list[str] = []
-    real = note._naming
-    monkeypatch.setattr(note, "_naming", lambda name, *a: seen.append(name) or real(name, *a))
+    real = note.sentences_naming
+    monkeypatch.setattr(
+        note, "sentences_naming", lambda name, *a: seen.append(name) or real(name, *a)
+    )
     note.forget()
     draft = Draft([], [], [], ())
     heard = [Sentence(1, 0.0, 2.0, "Walk every day.", True)]

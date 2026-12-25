@@ -28,18 +28,18 @@ from household_vault.visits.hear import Sentence
 
 # The same reading of a name and a strength as the comparison, so the two cannot disagree.
 from household_vault.visits.medicines import (
-    _SHORT_NEAR,
     NEAR,
+    SHORT_NEAR,
     Compared,
-    _equal,
-    _key,
-    _naming,
-    _stream,
-    _strength,
     compare,
+    name_key,
+    read_strength,
+    same_strength,
+    sentences_naming,
+    word_stream,
 )
 from household_vault.visits.place import Place, places
-from household_vault.visits.strengths import STOP, _is_loose
+from household_vault.visits.strengths import STOP, is_loose
 from household_vault.visits.when import day_said
 
 Part = Literal[
@@ -199,8 +199,8 @@ def _key_of(part: Part, shown: Any, clips: tuple[Clip, ...]) -> str:
 
 
 def _same_fact(name: str, dose: str, paper: Medicine) -> bool:
-    return _key(name) == _key(paper.name or "") and _equal(
-        _strength(dose, joined=True), _strength(paper.dose or "")
+    return name_key(name) == name_key(paper.name or "") and same_strength(
+        read_strength(dose, joined=True), read_strength(paper.dose or "")
     )
 
 
@@ -237,8 +237,8 @@ def _medicine_choices(row: Compared) -> tuple[Choice, ...]:
 
 
 def _names(row: Compared) -> set[str]:
-    heard = "" if row.heard is None else _key(row.heard.name)
-    paper = "" if row.paper is None else _key(row.paper.name or "")
+    heard = "" if row.heard is None else name_key(row.heard.name)
+    paper = "" if row.paper is None else name_key(row.paper.name or "")
     return {heard, paper} - {""}
 
 
@@ -340,34 +340,34 @@ _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
 
 def _least(name: str) -> float:
     """How alike a name must be to count: a short one must stand there as it is."""
-    return 1.0 if len(_key(name)) <= _SHORT_KEY else NEAR
+    return 1.0 if len(name_key(name)) <= _SHORT_KEY else NEAR
 
 
 def _has_row(name: str, rows: Sequence[Compared]) -> bool:
     """It has a medicine row, heard or printed. One name that begins the other is the same:
     "Moxikind" and "Moxikind-CV"."""
-    key = _key(name)
+    key = name_key(name)
     theirs = (other for row in rows for other in _names(row))
     return any(key.startswith(other) or other.startswith(key) for other in theirs)
 
 
 def _holds_medicine(sentence: Sentence, names: Sequence[str]) -> bool:
     """A dose, a stop, or a name close to one of the paper's or the person's own."""
-    if STOP.search(" ".join(t.canon for t in _stream([sentence]))):
+    if STOP.search(" ".join(t.canon for t in word_stream([sentence]))):
         return True
     speech = Speech([sentence])
-    if any(_is_loose(speech, at) for at in range(len(speech.stream))):
+    if any(is_loose(speech, at) for at in range(len(speech.stream))):
         return True
-    said = _stream([sentence])
-    return any(_key(name) and _naming(name, said, _least(name)) for name in names)
+    said = word_stream([sentence])
+    return any(name_key(name) and sentences_naming(name, said, _least(name)) for name in names)
 
 
 def _names_one(sentence: Sentence, names: Sequence[str]) -> bool:
     """It names one of them, as closely as the comparison asks of a printed name."""
-    said = _stream([sentence])
+    said = word_stream([sentence])
     return any(
-        _key(name)
-        and _naming(name, said, _least(name), None if _least(name) == 1.0 else _SHORT_NEAR)
+        name_key(name)
+        and sentences_naming(name, said, _least(name), None if _least(name) == 1.0 else SHORT_NEAR)
         for name in names
     )
 

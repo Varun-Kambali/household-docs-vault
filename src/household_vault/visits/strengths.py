@@ -247,7 +247,7 @@ def _put_aside(speech: Speech, hit: Span, own: list[Span]) -> bool:
     return bool(before) and bool(_PUT_ASIDE.search(plain(speech, Span(min(before), hit.start))))
 
 
-def _is_loose(speech: Speech, at: int) -> bool:
+def is_loose(speech: Speech, at: int) -> bool:
     """A number that could be a strength: not a count, a day or a time."""
     span = _strength(speech, at)
     if span is None or (speech.canon(at) == "1" and not _unit_of(speech, span)):
@@ -537,7 +537,7 @@ def medicines_from(
         first = min((h for h in one.own if speech.ids(h) & within), key=lambda h: h.start)
         # doubt goes onto the medicine, and the lines that raise it go with it
         near = _near(speech, one.own, others) | _before_in_line(speech, one.own)
-        loose = {at for at in near - used if _is_loose(speech, at)}
+        loose = {at for at in near - used if is_loose(speech, at)}
         attributed |= {at for at in loose if speech.canon(at + 1) not in LOOSE_STRENGTH}
         stops, may_stop = _stops_near(speech, one.own, others)
         doubted = bool(loose or may_stop) or unkept[key] is not None
