@@ -884,7 +884,7 @@ def test_a_word_of_change_one_line_after_the_last_own_line_is_seen_and_played() 
     )
     heard = [spoken("Telma", "forty", "eighty")]
     rows = run(heard, [printed("Telma", "40"), printed("Telma", "80")], sentences=lines)
-    assert [("doses" in r.why, r.sentences) for r in rows] == [(True, (0, 1))] * 2
+    assert [(r.why, r.sentences) for r in rows] == [(("doses",), (0, 1))] * 2
 
 
 def test_the_line_that_holds_the_word_of_change_is_played() -> None:

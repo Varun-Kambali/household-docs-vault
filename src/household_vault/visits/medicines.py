@@ -466,15 +466,16 @@ def compare(
         if not complete:
             why.append("not_all_read")
         lines = open_lines(medicine)
-        if words := changed(medicine):
-            why += [] if "doses" in why else ["doses"]
-            lines |= words
+        words = changed(medicine)
+        if words and "doses" not in why:
+            why.append("doses")
         if any(d.doubt for d in medicine.doses):
             why.append("doubt")
         if medicine.change not in ("new", "continued"):
             why.append("change")
         if lines:
             why.append("unplaced")
+        lines |= words  # played with the row, and no line left unplaced
         if longer := cut_short(medicine):
             why += [] if "name" in why else ["name"]
             lines |= longer
