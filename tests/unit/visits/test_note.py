@@ -13,6 +13,7 @@ from household_vault.visits.note import (
     Answer,
     Line,
     NotAChoice,
+    added_line,
     answer_for,
     answered,
     gaps,
@@ -51,9 +52,18 @@ def made(
     same_day=True,
     own=(),
     day=DAY,
+    stored=None,
 ) -> list[Line]:
     draft = Draft(list(picks), list(medicines), list(unplaced), tuple(failed))
-    return lines(draft, paper, sentences=sentences, same_day=same_day, day=day, own=own)
+    return lines(
+        draft,
+        paper,
+        sentences=sentences,
+        same_day=same_day,
+        day=day,
+        own=own,
+        stored=stored or {},
+    )
 
 
 def only(found: list[Line], part: str) -> list[Line]:
@@ -811,3 +821,112 @@ def test_such_a_line_that_is_already_unplaced_is_not_asked_twice():
     pick = Pick("medicines", (1,), "Stop the Telma")
     found = made([med("Amlong", "five")], None, talk, unplaced=[pick], own=["Telma"])
     assert len(only(found, "unplaced")) == 1
+
+
+# -- nothing a person answered goes without a word -------------------------------------------------
+
+_TALK = said(
+    "Continue Telma forty.",
+    "The Ecosprin, as before.",
+    "Stop the Pan from today.",
+    "Dolo at night maybe.",
+    "and that other one.",
+    "Check TSH.",
+    "Come back after two weeks.",
+    "Walk daily.",
+    "Sugar is high.",
+    unheard=(4,),
+)
+_PAPER = [printed("Telma", "40 mg"), printed("Ecosprin", "75 mg")]
+
+
+def everything(paper, own, stored=None) -> list[Line]:
+    return made(
+        [med("Telma", "forty")],
+        paper,
+        _TALK,
+        picks=[
+            Pick("tests", (6,), "TSH"),
+            Pick("next_visit", (7,), "after two weeks"),
+            Pick("findings", (8,), "Walk daily"),
+            Pick("reason", (9,), "Sugar is high"),
+        ],
+        unplaced=[Pick("medicines", (5,), "that other one")],
+        failed=("names",),
+        own=own,
+        stored=stored,
+    )
+
+
+def answer_everything() -> tuple[list[Line], dict]:
+    stored: dict = {}
+    found = everything(_PAPER, ["Pan", "Dolo"])
+    for line in [*found, added_line("a" * 32)]:
+        offered = ids(line)
+        choice = "keep" if "keep" in offered else "ask" if "ask" in offered else "typed"
+        text = "Zinc" if line.part == "added" else None
+        given = answer_for(line, choice, text, None, DAY)
+        stored = record(found, stored, line, given)
+    return answered(found, stored), stored
+
+
+@pytest.mark.parametrize(
+    ("paper", "own"),
+    [
+        (None, ["Pan", "Dolo"]),  # "no prescription"
+        ([printed("Amlong", "5 mg"), printed("Pantocid", "40 mg")], ["Pan", "Dolo"]),
+        (None, []),  # and the older paper that the names came from is removed
+        ([printed("Telma", "80 mg")], []),  # another one picked
+        (_PAPER, []),
+    ],
+)
+def test_every_answer_is_still_there_whatever_the_papers_say(paper, own):
+    first, stored = answer_everything()
+    parts = {x.part for x in first}
+    assert parts == {
+        "medicine",
+        "added",
+        "missing",
+        "unplaced",
+        "doubted",
+        "test",
+        "next_visit",
+        "reason",
+        "finding",
+    }
+    assert [x.compared.state for x in first if x.part == "medicine"] == ["close", "close"]
+    after = answered(everything(paper, own, stored), stored)
+    for line in first:
+        said_it = Answer(**{k: stored[line.key][k] for k in ("choice", "text", "dose")})
+        numbers = {c.number for c in line.clips}
+        assert any(
+            (x.key == line.key and x.answer == said_it)
+            or (numbers and numbers <= {c.number for c in x.clips} and x.before == said_it)
+            for x in after
+        ), (line.part, line.words, line.compared and line.compared.paper)
+
+
+def test_a_row_that_was_only_printed_keeps_its_answer_and_can_be_answered_again():
+    talk = said("The Ecosprin, as before.")
+    first = made([], [printed("Ecosprin", "75 mg")], talk)
+    stored = record(first, {}, first[0], answer_for(first[0], "stopped", None, None, DAY))
+    (line,) = answered(made([], None, talk, stored=stored), stored)
+    assert (line.part, line.needs, line.before) == ("unplaced", True, Answer("stopped"))
+    again = record([line], stored, line, answer_for(line, "stopped", "Ecosprin", None, DAY))
+    assert len(again) == 1
+    (line,) = answered(made([], None, talk, stored=again), again)
+    assert (line.answer, line.before) == (Answer("stopped", "Ecosprin"), None)
+    back = made([], [printed("Ecosprin", "75 mg")], talk, stored=again)
+    (row,) = answered(back, again)
+    assert (row.part, row.before) == ("medicine", Answer("stopped", "Ecosprin"))
+
+
+def test_of_two_answers_that_become_one_row_the_stop_is_shown():
+    talk = said("Telma forty and Telma eighty.")
+    both = med("Telma", "forty", "eighty")
+    paper = [printed("Telma", "40 mg"), printed("Telma", "80 mg")]
+    first = made([both], paper, talk)
+    stored = record(first, {}, first[0], answer_for(first[0], "stopped", None, None, DAY))
+    stored = record(first, stored, first[1], answer_for(first[1], "paper", None, None, DAY))
+    (row,) = answered(made([both], None, talk, stored=stored), stored)
+    assert row.before == Answer("stopped")

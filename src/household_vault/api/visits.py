@@ -125,6 +125,7 @@ def _lines(view: _View) -> list[note.Line]:
         day=visit.day,
         own=view.own,
         printed=view.printed,
+        stored=visit.answers,
     )
     return note.answered(found, visit.answers)
 

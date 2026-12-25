@@ -816,3 +816,22 @@ def test_what_was_compared_is_dropped_with_the_recording(world, how):
         assert world.mac.post(f"{world.url}/hear-again").status_code == 200
     assert note._compared.cache_info().currsize == 0
     assert note._searched.cache_info().currsize == 0
+
+
+def test_a_stop_is_still_there_when_another_prescription_arrives(world):
+    world.prescription("old", ("Pan", "40 mg"), day=date(2026, 9, 1))
+    world.drafted(
+        Draft([], [med("Amlong", "five", 2, "new")], [], ()),
+        [
+            Sentence(1, 0.0, 3.0, "Stop the Pan from today.", True),
+            Sentence(2, 3.0, 6.0, "Take Amlong five.", True),
+        ],
+    )
+    key = next(x["key"] for x in world.get()["lines"] if x["part"] == "unplaced")
+    assert world.answer(key, "stopped", text="Pan").status_code == 200
+    world.prescription("rx", ("Amlong", "5 mg"), ("Pantocid", "40 mg"))
+    world.state.store.remove_document("old")
+    (line,) = [x for x in world.get()["lines"] if x["key"] == key]
+    assert line["answer"] == {"choice": "stopped", "text": "Pan", "dose": None}
+    confirmed = world.confirm(world.settle()["seen"]).json()
+    assert settled_of(confirmed, "Pan")["choice"] == "stopped"

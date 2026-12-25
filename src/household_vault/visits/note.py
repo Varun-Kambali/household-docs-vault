@@ -271,14 +271,20 @@ def _groups(rows: Sequence[Compared]) -> list[list[int]]:
     return sorted(groups)
 
 
+def _hashed(content: Any) -> str:
+    return hashlib.sha256(json.dumps(content).encode()).hexdigest()[:32]
+
+
 def _said_key(
     row: Compared, heard: Sequence[SpokenMedicine], clips: tuple[Clip, ...]
 ) -> str | None:
     """A hash of what was heard in this row. Two strengths that the paper splits into two rows
     are one thing heard, so it is taken from the medicine as a whole."""
     part = row.heard
-    if part is None:
-        return None
+    words = [(c.number, c.words) for c in clips]
+    if part is None:  # a printed medicine that a line seems to name
+        name = "" if row.paper is None else name_key(row.paper.name or "")
+        return _hashed(["paper", name, words])
     whole = next(
         m
         for m in heard
@@ -286,8 +292,7 @@ def _said_key(
         and set(part.doses) <= set(m.doses)
     )
     shown = [whole.name, [d.words for d in whole.doses], whole.change]
-    content = [shown, [(c.number, c.words) for c in clips]]
-    return hashlib.sha256(json.dumps(content).encode()).hexdigest()[:32]
+    return _hashed([shown, words])
 
 
 def _medicine_lines(
@@ -403,6 +408,33 @@ def forget() -> None:
     _searched.cache_clear()
 
 
+def _answered_numbers(entries: Sequence[Mapping[str, Any]], part: Part) -> frozenset[int]:
+    """The sentences of the answered lines of one part that are a sentence each."""
+    return frozenset(
+        entry["at"][0]
+        for entry in entries
+        if entry.get("part") == part and "said" not in entry and len(entry["at"]) == 1
+    )
+
+
+def _keep_answered(
+    out: list[Line], entries: Sequence[Mapping[str, Any]], sentences: Mapping[int, Sentence]
+) -> None:
+    """A printed medicine that a line named, and that was answered, may be on no paper any more.
+    Its sentences then stay as a line to settle, which shows the answer."""
+    for entry in entries:
+        if "at" not in entry or "said" not in entry:
+            continue
+        if any(line.said == entry["said"] for line in out):
+            continue
+        line = replace(_unsettled(_clips(sentences, entry["at"])), said=entry["said"])
+        same = next((n for n, other in enumerate(out) if other.key == line.key), None)
+        if same is None:
+            out.append(line)
+        else:
+            out[same] = replace(out[same], said=entry["said"])
+
+
 def _unsettled(clips: tuple[Clip, ...]) -> Line:
     words = " ".join(c.words for c in clips)
     key = _key_of("unplaced", words, clips)
@@ -435,10 +467,12 @@ def lines(
     day: date,
     own: Sequence[str] = (),
     printed: Sequence[StoredLine] = (),
+    stored: Mapping[str, Any] | None = None,
 ) -> list[Line]:
     """The lines of a visit in the order of the note. `paper` holds the medicines of the
     prescription in use, None when there is none; `own`, the names of the person's medicines;
-    `printed`, the stored lines of that prescription."""
+    `printed`, the stored lines of that prescription; `stored`, the answers given so far: a line
+    that was answered stays, whatever the papers say now."""
     by_number = {s.idx: s for s in sentences}
     rows = _compared(
         tuple(draft.medicines),
@@ -467,11 +501,15 @@ def lines(
     # looked for by the comparison.
     in_row = {i for row in rows for i in row.sentences}
     picked = {i for pick in draft.unplaced for i in pick.sentences}
+    entries = [entry for entry in (stored or {}).values() if isinstance(entry, dict)]
+    clear = _answered_numbers(entries, "unplaced")
     out += [
         _unsettled(_clips(by_number, [s.idx]))
         for s in sentences
-        if s.idx in named and s.idx not in picked and (s.idx not in in_row or _stops_or_swaps(s))
+        if s.idx not in picked
+        and (s.idx in clear or (s.idx in named and (s.idx not in in_row or _stops_or_swaps(s))))
     ]
+    doubted |= _answered_numbers(entries, "doubted")
     for s in sentences:
         if s.heard:
             continue
@@ -489,6 +527,7 @@ def lines(
         )
     for field, part in _PICKS:
         out += [_pick_line(part, p, by_number, day) for p in draft.picks if p.field == field]
+    _keep_answered(out, entries, by_number)
     seen: Counter[str] = Counter()
     for at, line in enumerate(out):  # lines that show the same still have a key each
         seen[line.key] += 1
@@ -553,9 +592,14 @@ def record(
         for other in found:
             if other.part == "next_visit" and out.get(other.key, {}).get("choice") != "drop":
                 out.pop(other.key, None)
-    out[line.key] = asdict(answer) | ({} if line.said is None else {"said": line.said})
+    entry = asdict(answer) | ({} if line.said is None else {"said": line.said})
     if line.part == "added":  # there is no line but what is stored
-        out[line.key]["part"] = "added"
+        entry["part"] = "added"
+    elif line.part in ("unplaced", "doubted") or (
+        line.compared is not None and line.compared.heard is None
+    ):  # whether such a line is there depends on the papers: keep what brings it back
+        entry |= {"part": line.part, "at": [c.number for c in line.clips]}
+    out[line.key] = entry
     return out
 
 
@@ -568,12 +612,16 @@ def _answer(entry: Mapping[str, Any]) -> Answer:
 
 
 def _earlier(line: Line, stored: Mapping[str, Any]) -> Answer | None:
-    """The last answer to the same words heard, given to a row that showed something else."""
+    """The answer to the same words heard, given to a line that showed something else: the last
+    one, but a stop before any other."""
     found = [
         _answer(entry)
         for key, entry in stored.items()
         if line.said is not None and key != line.key and _said_of(entry) == line.said
     ]
+    stops = [answer for answer in found if answer.choice == "stopped"]
+    if stops:
+        return stops[-1]
     return found[-1] if found else None
 
 
