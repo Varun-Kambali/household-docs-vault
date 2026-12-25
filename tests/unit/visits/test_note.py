@@ -930,3 +930,29 @@ def test_of_two_answers_that_become_one_row_the_stop_is_shown():
     stored = record(first, stored, first[1], answer_for(first[1], "paper", None, None, DAY))
     (row,) = answered(made([both], None, talk, stored=stored), stored)
     assert row.before == Answer("stopped")
+
+
+# -- "before" is never from a row that is still there ----------------------------------------------
+
+_TWO = said("Telma forty and Telma eighty.")
+_BOTH = med("Telma", "forty", "eighty")
+_SPLIT = [printed("Telma", "40 mg"), printed("Telma", "80 mg")]
+
+
+def test_an_answer_to_the_row_beside_is_not_from_before():
+    first = made([_BOTH], _SPLIT, _TWO)
+    stored = record(first, {}, first[0], answer_for(first[0], "stopped", None, None, DAY))
+    one, other = answered(made([_BOTH], _SPLIT, _TWO, stored=stored), stored)
+    assert (one.answer, other.before) == (Answer("stopped"), None)
+    assert other.answer == Answer("paper", "Telma", "80 mg")
+
+
+def test_an_earlier_answer_stays_until_no_other_row_needs_it():
+    whole = made([_BOTH], None, _TWO)
+    stored = record(whole, {}, whole[0], answer_for(whole[0], "stopped", None, None, DAY))
+    rows = made([_BOTH], _SPLIT, _TWO, stored=stored)
+    stored = record(rows, stored, rows[0], answer_for(rows[0], "paper", None, None, DAY))
+    one, other = answered(made([_BOTH], _SPLIT, _TWO, stored=stored), stored)
+    assert (other.needs, other.answer, other.before) == (True, None, Answer("stopped"))
+    stored = record([one, other], stored, other, answer_for(other, "paper", None, None, DAY))
+    assert sorted(entry["choice"] for entry in stored.values()) == ["paper", "paper"]

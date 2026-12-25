@@ -581,12 +581,15 @@ def record(
     found: Sequence[Line], stored: Mapping[str, Any], line: Line, answer: Answer
 ) -> dict[str, Any]:
     """The stored answers with this one. Only one next visit is kept, and of one thing heard no
-    answer to a row that is not there any more."""
+    answer to a row that is not there any more, unless a row beside this one is still open."""
     here = {x.key for x in found}
+    # a row that shows an earlier answer, or may yet, keeps it
+    needed = any(x.said == line.said and x.key != line.key and x.key not in stored for x in found)
     out = {
         key: entry
         for key, entry in stored.items()
-        if key != line.key and (key in here or line.said is None or _said_of(entry) != line.said)
+        if key != line.key
+        and (key in here or needed or line.said is None or _said_of(entry) != line.said)
     }
     if line.part == "next_visit" and answer.choice in ("keep", "typed"):
         for other in found:
@@ -611,13 +614,13 @@ def _answer(entry: Mapping[str, Any]) -> Answer:
     return Answer(entry["choice"], entry["text"], entry["dose"])
 
 
-def _earlier(line: Line, stored: Mapping[str, Any]) -> Answer | None:
+def _earlier(line: Line, stored: Mapping[str, Any], here: set[str]) -> Answer | None:
     """The answer to the same words heard, given to a line that showed something else: the last
-    one, but a stop before any other."""
+    one, but a stop before any other. An answer to a line that is `here` is that line's."""
     found = [
         _answer(entry)
         for key, entry in stored.items()
-        if line.said is not None and key != line.key and _said_of(entry) == line.said
+        if line.said is not None and key not in here and _said_of(entry) == line.said
     ]
     stops = [answer for answer in found if answer.choice == "stopped"]
     if stops:
@@ -658,10 +661,11 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
         for line in found
         if line.key in given
     )
+    here = {x.key for x in found}
     out = []
     for line in found:
         answer = given.get(line.key)
-        before = None if answer is not None else _earlier(line, stored)
+        before = None if answer is not None else _earlier(line, stored, here)
         if answer is None and line.compared is not None and line.compared.state == "same":
             paper = line.compared.paper
             assert paper is not None
