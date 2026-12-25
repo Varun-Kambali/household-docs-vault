@@ -29,6 +29,7 @@ import {
   troubleWords,
   visitTitle,
   leftToSettle,
+  cannotListen,
   didNotUse,
   notSaved,
   medicineOf,
@@ -135,6 +136,15 @@ export function VisitPage({ id }: { id: string }) {
   })
 
   usePageTitle(SAY.visit)
+
+  // Sound belongs to the row it was started from: a row that changes takes it away.
+  const lastOpen = useRef(openKey)
+  useLayoutEffect(() => {
+    if (lastOpen.current === openKey) return
+    lastOpen.current = openKey
+    stop()
+    for (const sound of root.current?.querySelectorAll('audio') ?? []) sound.pause()
+  })
 
   const ready = visit !== null
   useLayoutEffect(() => {
@@ -367,7 +377,7 @@ export function VisitPage({ id }: { id: string }) {
           <Sheet title={SAY.unplaced} count={countWords(asked, false)}>
             <ul>
               {asked.map((line) => row(line, found))}
-              <Noise lines={loose.filter(isUnheard)} />
+              <Noise lines={loose.filter(isUnheard)} onShut={stop} />
             </ul>
           </Sheet>
         )}
@@ -432,11 +442,13 @@ export function VisitPage({ id }: { id: string }) {
                   visit.state === 'hearing' ||
                   visit.state === 'drafting') && (
                   <output className="visit-status">
-                    {visit.state === 'hearing'
-                      ? SAY.listening
-                      : visit.state === 'drafting'
-                        ? SAY.writing
-                        : SAY.waiting}
+                    {cannotListen(visit)
+                      ? troubleWords(visit.trouble)
+                      : visit.state === 'hearing'
+                        ? SAY.listening
+                        : visit.state === 'drafting'
+                          ? SAY.writing
+                          : SAY.waiting}
                   </output>
                 )}
                 {visit.state === 'no_visit' && <p className="visit-status">{SAY.noVisitHere}</p>}
@@ -474,7 +486,7 @@ export function VisitPage({ id }: { id: string }) {
                 {visit.state !== 'to_check' && lostLines}
                 {visit.state === 'to_check' && lines(visit)}
                 {visit.state === 'confirmed' && <Checked visit={visit} />}
-                <Gaps gaps={visit.gaps} />
+                <Gaps gaps={visit.gaps} onShut={stop} />
                 {visit.state === 'confirmed' && visit.confirmed_at !== null && (
                   <p className="visit-status">
                     {checkedBy(visit.confirmed_by, visit.confirmed_at)}

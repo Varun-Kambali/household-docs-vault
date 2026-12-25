@@ -1,5 +1,5 @@
 // A medicine's name, and its strength, typed by the person.
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 
 import { SAY } from './words.ts'
 
@@ -35,6 +35,11 @@ export function NameForm({
     onUse(name.trim(), strength && dose.trim() !== '' ? dose.trim() : null, button?.value ?? '')
   }
 
+  // With two answers to give, the keyboard's Enter (Go on a phone) may not choose one.
+  const noEnter = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === 'Enter' && (submit?.length ?? 0) > 1) event.preventDefault()
+  }
+
   return (
     <form className="visit-form" onSubmit={send}>
       <p className="visit-field">
@@ -44,6 +49,7 @@ export function NameForm({
           id={`${id}-name`}
           value={name}
           required
+          onKeyDown={noEnter}
           maxLength={80}
           autoComplete="off"
           onChange={(event) => {
@@ -59,6 +65,7 @@ export function NameForm({
             id={`${id}-dose`}
             value={dose}
             maxLength={40}
+            onKeyDown={noEnter}
             autoComplete="off"
             onChange={(event) => {
               setDose(event.target.value)

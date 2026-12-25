@@ -4,7 +4,7 @@ import type { VisitOut } from '../api/types.ts'
 import { hrefFor } from '../app/route.ts'
 import { go } from '../home/go.ts'
 import { useRead } from '../home/useRead.ts'
-import { SAY, troubleWords } from './words.ts'
+import { cannotListen, SAY, troubleWords } from './words.ts'
 
 export function VisitLink({ id }: { id: string }) {
   const { data } = useRead(
@@ -27,7 +27,7 @@ export function VisitLink({ id }: { id: string }) {
     case 'confirmed':
       return link(SAY.seeChecked)
     case 'waiting':
-      return <p>{SAY.waiting}</p>
+      return <p>{cannotListen(data) ? troubleWords(data.trouble) : SAY.waiting}</p>
     case 'hearing':
       return <p>{SAY.listening}</p>
     case 'drafting':

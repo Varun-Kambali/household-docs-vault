@@ -195,11 +195,11 @@ export function TickRow({
   )
 }
 
-export function Noise({ lines }: { lines: VisitLineOut[] }) {
+export function Noise({ lines, onShut }: { lines: VisitLineOut[]; onShut: () => void }) {
   if (lines.length === 0) return null
   return (
     <li className="visit-row">
-      <details>
+      <details onToggle={(event) => !event.currentTarget.open && onShut()}>
         <summary>
           <span className="visit-name visit-quiet">
             {`${lines.length} more ${lines.length === 1 ? 'line' : 'lines'} ${SAY.onlyNoise}`}
@@ -215,11 +215,11 @@ export function Noise({ lines }: { lines: VisitLineOut[] }) {
   )
 }
 
-export function Gaps({ gaps }: { gaps: VisitOut['gaps'] }) {
+export function Gaps({ gaps, onShut }: { gaps: VisitOut['gaps']; onShut: () => void }) {
   if (gaps.length === 0) return null
   return (
     <section className="group visit-sheet" aria-label={SAY.whatWasNotHeard}>
-      <details className="visit-row">
+      <details className="visit-row" onToggle={(event) => !event.currentTarget.open && onShut()}>
         <summary>
           <span className="visit-name visit-quiet">
             {`${gaps.length} ${gaps.length === 1 ? 'part' : 'parts'} ${SAY.notHeard}`}

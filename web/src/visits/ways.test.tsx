@@ -90,5 +90,23 @@ describe('Home', () => {
       ['c', "Meera's visit, 14 December", 'Could not be heard', ['p6']],
     ])
     expect(board.answer[1]!.full).toBe('Listening stopped before the end. Try again.')
+    expect(board.answer.map((t) => t.unheard)).toEqual([false, true])
+  })
+})
+
+describe('a Mac that cannot listen', () => {
+  const stuck = one({ state: 'waiting', trouble: 'not_set_up' })
+
+  test('the Inbox says so, and promises no wait', async () => {
+    stubApi(() => ({ body: [stuck] }))
+    render(<VisitRows version={1} />)
+    expect(await screen.findByText('Listening is not set up on this Mac.')).toBeInTheDocument()
+    expect(screen.queryByText(/Papers wait/)).toBeNull()
+  })
+
+  test('the recording says so', async () => {
+    stubApi(() => ({ body: visit({ state: 'waiting', trouble: 'not_set_up' }) }))
+    render(<VisitLink id="doc-visit" />)
+    expect(await screen.findByText('Listening is not set up on this Mac.')).toBeInTheDocument()
   })
 })

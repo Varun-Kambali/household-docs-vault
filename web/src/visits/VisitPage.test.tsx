@@ -643,6 +643,123 @@ describe('what a person was doing is not lost', () => {
   })
 })
 
+describe('a medicine added by hand', () => {
+  test('enter does not choose between taking and stopped', async () => {
+    const { user, api } = open(visit({ lines: [] }))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Aspirin{Enter}')
+    await new Promise((done) => setTimeout(done, 20))
+    expect(writes(api.calls)).toHaveLength(0)
+  })
+
+  test('the row says which of the two, and that it was added by hand', async () => {
+    const added = (key: string, choice: 'typed' | 'stopped') =>
+      line({
+        key,
+        part: 'added',
+        needs: false,
+        heard: null,
+        paper: null,
+        answer: { choice, text: key, dose: null },
+      })
+    open(visit({ lines: [added('Aspirin', 'typed'), added('Atorva', 'stopped')] }))
+    await screen.findByText('Aspirin')
+    expect(summaryOf('Aspirin')).toHaveTextContent('AspirinAdded by handTaking it')
+    expect(summaryOf('Atorva')).toHaveTextContent('AtorvaAdded by handStopped')
+  })
+})
+
+describe('sound', () => {
+  test('a clip stops when the open row changes', async () => {
+    const { user } = open(two())
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    await user.click(screen.getByRole('button', { name: 'Play 6 s' }))
+    expect(paused).toBe(false)
+    await user.click(summaryOf('kft'))
+    expect(paused).toBe(true)
+  })
+
+  test('a clip stops when its closed list is shut', async () => {
+    const { user } = open(visit({ lines: [], gaps: [{ kind: 'nobody', start: 100, end: 112 }] }))
+    const summary = await screen.findByText(/part with nothing written|not heard|nothing/i, {
+      selector: 'summary span',
+    })
+    await user.click(summary)
+    await user.click(screen.getByRole('button', { name: 'Play 12 s' }))
+    expect(paused).toBe(false)
+    await user.click(summary)
+    await waitFor(() => expect(paused).toBe(true))
+  })
+})
+
+describe('what cannot be read or done', () => {
+  test('a waiting visit on a Mac that cannot listen says so', async () => {
+    open(visit({ state: 'waiting', trouble: 'not_set_up', lines: [] }))
+    expect(await screen.findByText('Listening is not set up on this Mac.')).toBeInTheDocument()
+    expect(screen.queryByText('Waiting to be heard.')).toBeNull()
+  })
+
+  test('a printed name that could not be read is said on the closed row', async () => {
+    const { user, api } = open(
+      visit({
+        lines: [
+          strength({
+            state: 'only_paper',
+            why: ['no_name'],
+            needs: false,
+            heard: null,
+            paper: printed({ name: null }),
+            choices: [],
+          }),
+        ],
+      }),
+    )
+    expect(await screen.findByText('Name could not be read')).toBeInTheDocument()
+    await user.click(summaryOf('telma'))
+    expect(screen.getByText('Put the name right on the prescription.')).toBeInTheDocument()
+    expect(writes(api.calls)).toHaveLength(0)
+  })
+
+  test('a saved line that was only printed keeps its strength, and two names stay', async () => {
+    const settled = (given: Partial<VisitOut['settled'][number]>) => ({
+      part: 'medicine' as const,
+      choice: 'not_heard' as const,
+      name: null,
+      dose: null,
+      words: null,
+      day: null,
+      timing: null,
+      duration: null,
+      heard: null,
+      paper: null,
+      by_person: false,
+      clips: [],
+      ...given,
+    })
+    open(
+      visit({
+        state: 'confirmed',
+        settled: [
+          settled({ name: 'Pan', paper: printed({ name: 'Pan' }) }),
+          settled({ name: null, paper: printed({ name: null, dose: '5 mg' }) }),
+          settled({
+            choice: 'mentioned',
+            name: 'Telma AM',
+            heard: said({ name: 'Telma AM' }),
+            paper: printed(),
+            by_person: true,
+          }),
+        ],
+      }),
+    )
+    expect(await screen.findByText('Pan 40 mg')).toBeInTheDocument()
+    expect(screen.getByText('A medicine 5 mg')).toBeInTheDocument()
+    expect(screen.getAllByText('1-0-0, 30 days')).toHaveLength(2)
+    expect(screen.getByText('Telma 40 mg on the prescription, Telma AM heard')).toBeInTheDocument()
+  })
+})
+
 describe('the other states', () => {
   test('a locked phone can read and not answer', async () => {
     const { user } = open({ ...two(), locked: 'Only Meera can change this.' })

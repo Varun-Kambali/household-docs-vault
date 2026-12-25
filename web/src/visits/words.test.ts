@@ -56,7 +56,7 @@ describe('the words of the check screen', () => {
     ['heard', 'As heard'],
     ['stopped', 'Stopped'],
     ['mentioned', 'Only talked about'],
-    ['typed', 'Typed by you'],
+    ['typed', 'Typed in'],
     ['not_medicine', 'Not a medicine'],
     ['ask', 'Ask the doctor'],
   ] as const)('an answered row: %s', (choice, text) => {
@@ -151,15 +151,15 @@ describe('the words of the check screen', () => {
   })
 
   test('an answer from before is said as a fact', () => {
-    expect(beforeWords({ choice: 'stopped', text: null, dose: null }, true)).toBe(
-      'You said Stopped before this prescription was here.',
+    expect(beforeWords({ choice: 'stopped', text: null, dose: null })).toBe(
+      'Earlier answer: Stopped. The line has changed since.',
     )
-    expect(beforeWords({ choice: 'heard', text: 'Telma', dose: '80' }, true)).toBe(
-      'You said Telma 80 before this prescription was here.',
+    expect(beforeWords({ choice: 'heard', text: 'Telma', dose: '80' })).toBe(
+      'Earlier answer: Telma 80, As heard. The line has changed since.',
     )
-    // With no prescription in use the sentence must not speak of one.
-    expect(beforeWords({ choice: 'stopped', text: null, dose: null }, false)).toBe(
-      'You said Stopped before this line changed.',
+    // Which medicine was stopped is part of it.
+    expect(beforeWords({ choice: 'stopped', text: 'Telma AM', dose: null })).toBe(
+      'Earlier answer: Telma AM, Stopped. The line has changed since.',
     )
   })
 

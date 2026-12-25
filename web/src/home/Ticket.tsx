@@ -279,7 +279,13 @@ export function Ticket({
                       <Link
                         href={hrefFor({ name: 'visit', id: ticket.visit })}
                         primary
-                        label={ticket.notYours !== undefined ? 'See it' : SAY.checkVisit}
+                        label={
+                          ticket.notYours !== undefined
+                            ? 'See it'
+                            : ticket.unheard
+                              ? SAY.openVisit
+                              : SAY.checkVisit
+                        }
                       />
                     )}
                     {ticket.column === 'answer' && ticket.visit === undefined && (

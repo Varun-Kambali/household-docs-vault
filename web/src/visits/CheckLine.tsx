@@ -380,6 +380,25 @@ function TextForm({
   )
 }
 
+function NameOnPaper({ doc, onLeave }: { doc: string; onLeave: () => void }) {
+  const href = hrefFor({ name: 'doc', id: doc, page: 0, lines: null })
+  return (
+    <p>
+      {SAY.putNameRight}{' '}
+      <a
+        className="visit-link"
+        href={href}
+        onClick={(event) => {
+          onLeave()
+          go(href)(event)
+        }}
+      >
+        {SAY.openPrescription}
+      </a>
+    </p>
+  )
+}
+
 export function CheckLine({
   line,
   visit,
@@ -426,23 +445,22 @@ export function CheckLine({
         <summary onClick={toggle}>
           <span className="visit-name">
             {name}
-            {line.part === 'added' && line.answer?.choice === 'stopped' && (
-              <span className="visit-added">{SAY.addedByYou}</span>
-            )}
+            {line.part === 'added' && <span className="visit-added">{SAY.addedByHand}</span>}
           </span>
           {state.text !== '' && <StateMark {...state} />}
         </summary>
         {open && (
           <div className="visit-body">
-            {before !== null && (
-              <p className="visit-before">{beforeWords(before, visit.prescription !== null)}</p>
-            )}
+            {before !== null && <p className="visit-before">{beforeWords(before)}</p>}
             {why.map((sentence) => (
               <p key={sentence} className="visit-why">
                 {sentence}
               </p>
             ))}
             <Sources line={line} visit={visit} onLeave={onLeave} />
+            {line.why.includes('no_name') && !line.needs && visit.prescription !== null && (
+              <NameOnPaper doc={visit.prescription.id} onLeave={onLeave} />
+            )}
             {!locked && line.choices.length > 0 && (
               <Answers
                 line={line}

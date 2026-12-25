@@ -3,7 +3,7 @@ import { hrefFor } from '../app/route.ts'
 import { go } from '../home/go.ts'
 import { useRead } from '../home/useRead.ts'
 import { readOpenVisits } from './openVisits.ts'
-import { longDay, SAY, visitTitle } from './words.ts'
+import { cannotListen, longDay, SAY, troubleWords, visitTitle } from './words.ts'
 
 export function VisitRows({ version }: { version: number }) {
   const { data, error } = useRead(readOpenVisits, String(version))
@@ -16,6 +16,7 @@ export function VisitRows({ version }: { version: number }) {
   const visits = data ?? []
   if (visits.length === 0) return null
   const heard = visits.filter((v) => !['to_check', 'failed'].includes(v.state))
+  const waited = heard.filter((v) => !cannotListen(v))
   return (
     <section className="visit-rows" aria-label={SAY.visits}>
       <ul className="group">
@@ -26,7 +27,9 @@ export function VisitRows({ version }: { version: number }) {
               ? SAY.readyToCheck
               : v.state === 'failed'
                 ? SAY.notHeardList
-                : SAY.beingHeard
+                : cannotListen(v)
+                  ? troubleWords(v.trouble)
+                  : SAY.beingHeard
           const inside = (
             <>
               <span className="visit-row-name">{words}</span>
@@ -47,7 +50,7 @@ export function VisitRows({ version }: { version: number }) {
           )
         })}
       </ul>
-      {heard.length > 0 && <p className="hint">{SAY.papersWait}</p>}
+      {waited.length > 0 && <p className="hint">{SAY.papersWait}</p>}
     </section>
   )
 }

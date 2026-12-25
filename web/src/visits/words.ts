@@ -60,7 +60,9 @@ export const SAY = {
   strength: 'Strength',
   thisOne: 'Use this',
   addMedicine: 'Add a medicine',
-  addedByYou: 'Added by you',
+  addedByHand: 'Added by hand',
+  nameNotRead: 'Name could not be read',
+  putNameRight: 'Put the name right on the prescription.',
   takingIt: 'Taking it',
   takeOut: 'Take it out',
   missing:
@@ -156,6 +158,11 @@ export function troubleWords(trouble: string | null): string {
   // A visit heard by an earlier Arca has the whole sentence in it, and is shown as it is.
   if (trouble?.includes(' ')) return trouble
   return (trouble !== null && TROUBLE[trouble]) || 'Something went wrong. Try again.'
+}
+
+/** Waiting for something that only somebody at the Mac can do. */
+export function cannotListen(visit: { state: string; trouble: string | null }): boolean {
+  return visit.state === 'waiting' && visit.trouble === 'not_set_up'
 }
 
 export function playWords(seconds: number): string {
@@ -273,7 +280,7 @@ const MEDICINE_ANSWERS: Record<Choice, string> = {
   heard: 'As heard',
   stopped: 'Stopped',
   mentioned: 'Only talked about',
-  typed: 'Typed by you',
+  typed: 'Typed in',
   not_medicine: 'Not a medicine',
   ask: 'Ask the doctor',
   keep: 'Kept',
@@ -295,10 +302,12 @@ export function rowState(line: VisitLineOut): { tone: Tone; text: string } {
     if (line.part === 'added')
       return {
         tone: 'done',
-        text: answer.choice === 'stopped' ? SAY.stopped : SAY.addedByYou,
+        text: answer.choice === 'stopped' ? SAY.stopped : SAY.takingIt,
       }
     return { tone: 'done', text: answeredWords(answer.choice) }
   }
+  // Its name is the thing missing; nothing here answers for it.
+  if (line.why.includes('no_name') && !line.needs) return { tone: 'ask', text: SAY.nameNotRead }
   if (line.state === 'only_paper' && !line.needs)
     return { tone: 'quiet', text: 'Printed, name not heard' }
   return line.needs ? { tone: 'ask', text: question(line) } : { tone: 'quiet', text: '' }
@@ -365,13 +374,12 @@ export function didNotUse(text: string, adding: boolean): string {
   return `You typed ${text} but did not ${adding ? 'add' : 'use'} it.`
 }
 
-/** The answer given when the row showed something else. It is only said, never applied. */
-export function beforeWords(before: VisitAnswerOut, paper: boolean): string {
-  const fact =
-    before.text !== null && ['paper', 'heard', 'typed'].includes(before.choice)
-      ? factOf(before.text, before.dose)
-      : answeredWords(before.choice)
-  return `You said ${fact} before ${paper ? 'this prescription was here' : 'this line changed'}.`
+/** The answer given when the row showed something else. It is only said, never applied, and no
+ * reason is given that could be false. */
+export function beforeWords(before: VisitAnswerOut): string {
+  const answer = answeredWords(before.choice as Choice)
+  const name = before.text === null ? null : factOf(before.text, before.dose)
+  return `Earlier answer: ${name === null ? answer : `${name}, ${answer}`}. The line has changed since.`
 }
 
 function leftName(line: VisitLineOut): string {

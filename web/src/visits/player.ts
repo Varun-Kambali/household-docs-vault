@@ -56,8 +56,11 @@ export function useClipPlayer() {
   }, [playing, check])
 
   useEffect(() => {
+    // The page put away: every sound on it stops, the whole recording's own player too.
     const hidden = (): void => {
-      if (document.visibilityState === 'hidden') stop()
+      if (document.visibilityState !== 'hidden') return
+      stop()
+      for (const sound of document.querySelectorAll('audio')) sound.pause()
     }
     document.addEventListener('visibilitychange', hidden)
     window.addEventListener('pagehide', stop)

@@ -37,6 +37,7 @@ export type TicketData = {
   locked?: boolean // a locked PDF keeps its lock picture
   notYours?: string // why this phone may not change it, in the words of the Mac
   visit?: string // a doctor's visit to check: the only action goes to it
+  unheard?: boolean // and one that could not be heard, which there is nothing to check in
   open?: boolean // the only action is to open the paper (a policy with no nominee found)
 }
 
@@ -103,6 +104,7 @@ function visitTicket(visit: OpenVisitOut): TicketData {
     checklist: null,
     detail: null,
     visit: visit.id,
+    unheard: failed,
     notYours: visit.locked ?? undefined,
   }
 }
