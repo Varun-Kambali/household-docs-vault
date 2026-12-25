@@ -71,7 +71,6 @@ _CHECKED = ("to_check", "confirmed")
 # Kept among the answers, where no line's key can collide with them: the person's word that no
 # prescription is this visit's, and the lines a confirmed visit was settled with.
 _NO_PRESCRIPTION = "prescription"
-_SETTLED = "settled"
 
 
 @dataclass(frozen=True)
@@ -125,14 +124,21 @@ def _lines(view: _View) -> list[note.Line]:
         day=visit.day,
         own=view.own,
         printed=view.printed,
+        stored=visit.answers,
     )
     return note.answered(found, visit.answers)
 
 
 def _settled_out(visit: Visit) -> list[VisitSettledOut]:
-    if visit.state != "confirmed" or _SETTLED not in visit.answers:
+    if visit.state != "confirmed" or note.SETTLED not in visit.answers:
         return []
-    return [VisitSettledOut(**asdict(x)) for x in note.settled_from(visit.answers[_SETTLED])]
+    out = []
+    for x in note.settled_from(visit.answers[note.SETTLED]):
+        line = asdict(x)
+        if line["paper"] is not None:
+            line["paper"]["place"] = None
+        out.append(VisitSettledOut(**line))
+    return out
 
 
 def _outdated(visit: OpenVisit) -> bool:
@@ -407,7 +413,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 return JSONResponse({"detail": detail, "left": shown.left}, 409)
             used = _in_use(view)
             settled = note.settle(found, view.visit.answers)
-            answers: dict[str, Any] = {_SETTLED: note.settled_to_data(settled)}
+            answers: dict[str, Any] = {note.SETTLED: note.settled_to_data(settled)}
             if shown.no_prescription:
                 answers[_NO_PRESCRIPTION] = True
             visits.save(

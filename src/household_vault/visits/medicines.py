@@ -8,6 +8,7 @@ either way, the row is asked. Brand and generic names are two names here.
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 from collections.abc import Sequence
@@ -27,7 +28,7 @@ NEAR = 0.75  # how alike two names must be to be shown as one, and asked
 LEAD = 0.08  # how far the closest known name must be ahead of the next one to be offered
 # Before a printed name of up to six letters counts as said, so that "come" is not Omez. Only
 # where a match makes a row less like "not heard"; a search that asks more keeps NEAR.
-_SHORT_NEAR = math.nextafter(0.81, 1)
+SHORT_NEAR = math.nextafter(0.81, 1)
 
 State = Literal["same", "close", "only_heard", "only_paper", "no_paper"]
 Why = Literal[
@@ -52,10 +53,62 @@ _FORM_WORDS = (
     "ointment oint suspension susp spray inhaler solution lotion powder sachet"
 )
 _FORMS = frozenset(_FORM_WORDS.split())
-# what makes it another medicine when it is said after a name; so does a single letter
-_AFTER_WORDS = "cv am la lc duo plus forte sr xr av dsr xl od sp ds cd er mr th mf gm hd ct ls trio"
-_AFTER = frozenset(_AFTER_WORDS.split())
-_SOLID_WORDS = "tab tablet tablets cap capsule capsules"  # may follow a strength
+# The plain words that may follow a name or its strength. Any other may be the rest of another
+# medicine's name ("MV", "Gold"), so this is the list of what is harmless, not of what is not: a
+# word missing from it costs one question.
+_ORDINARY_WORDS = (
+    # pronouns, joining words and answers
+    "i a an the you your he she its his her him they them their we us our my this that "
+    "these those one and but so because cause if when while then than like since "
+    "right okay ok no not please doctor sir madam "
+    # questions
+    "what which who whom whose where why how whether whenever wherever whatever however "
+    # being, taking and helping
+    "is was were been being has have had do does did dont will would can could may "
+    "might should must shall continue continues take takes taken taking start started starts "
+    "stop stopped give gives given use used using apply put get gets keep keeps help helps "
+    "work works need needs swallow chew shake finish avoid skip change feel "
+    "come comes go goes stay stays suits prevent causes "
+    # where
+    "in on at with without for from to of by into over under about around near off up down "
+    "out between along through per "
+    # when and how often
+    "after before during until till once twice thrice daily weekly monthly morning afternoon "
+    "evening night nights noon midnight bedtime day days week weeks month months year years "
+    "hour hours minute minutes today tomorrow tonight yesterday monday tuesday wednesday "
+    "thursday friday saturday sunday now later soon onwards ago next last first every "
+    "alternate empty stomach food meal meals breakfast lunch dinner water milk "
+    # body places
+    "eye eyes ear ears nose mouth throat skin face arm arms leg legs knee knees back chest "
+    "tongue scalp head hand hands foot feet neck elbow elbows cheek cheeks lips gums teeth "
+    "joint joints area patch both "
+    # how much and how
+    "also too only just again still already always never sometimes usually instead actually "
+    "completely same new old full little more half quarter whole fine good safe "
+    "enough alone together any some all longer anymore lubricating "
+    # what a dose is counted in
+    "puff puffs spoon spoons teaspoon teaspoons tablespoon tablespoons cup cups sachet sachets "
+    "dose doses"
+)
+_ORDINARY = frozenset(_ORDINARY_WORDS.split())
+# "a" and "at" end real names ("Telma AT"), so what follows them decides
+_AFTER_AT_WORDS = (
+    "morning afternoon evening night nights noon midnight bedtime breakfast lunch dinner meal "
+    "meals food the your this that any same first least home"
+)
+_AFTER_AT = frozenset(_AFTER_AT_WORDS.split())
+_AFTER_A_WORDS = (
+    "day week month year hour fortnight few little half quarter full small tablet tab capsule "
+    "cap spoon teaspoon tablespoon puff dose cup glass drop sachet"
+)
+_AFTER_A = frozenset(_AFTER_A_WORDS.split())
+_CLOCK = (["am"], ["pm"], ["oclock"], ["a", "m"], ["p", "m"])
+# written with a capital in the middle of a line, and still no part of a name
+_PLAIN_CAPITALS_WORDS = (
+    "i ok okay doctor sir madam monday tuesday wednesday thursday friday saturday sunday"
+)
+_PLAIN_CAPITALS = frozenset(_PLAIN_CAPITALS_WORDS.split())
+_SOLID_WORDS = "tab tablet cap capsule"  # may follow a strength over 10; a plural is a count
 _SOLIDS = frozenset(_SOLID_WORDS.split())
 _UNITS = {**UNIT, "gm": "g", "\u00b5g": "mcg", "\u03bcg": "mcg"}
 _IN_MG = {"g": Decimal(1000), "mcg": Decimal("0.001")}
@@ -86,9 +139,10 @@ def number_said(words: str) -> Decimal | None:
 _Strength = tuple[tuple[Decimal, str], ...]
 
 
-def _strength(text: str, *, joined: bool = False) -> _Strength | None:
+def read_strength(text: str, *, joined: bool = False) -> _Strength | None:
     """The numbers of a strength, or None when the text holds anything but numbers, units and a
-    last "tablet" or "capsule". `joined` reads "one twenty" as 120, for the paper to settle."""
+    last "tablet" or "capsule" after a number over 10. `joined` reads "one twenty" as 120, for
+    the paper to settle."""
     out: list[tuple[Decimal, str]] = []
     said = tokens(text)
     for token in said:
@@ -104,7 +158,7 @@ def _strength(text: str, *, joined: bool = False) -> _Strength | None:
             out.append((value, ""))
         elif token.canon in _UNITS and out and not out[-1][1]:
             out[-1] = (out[-1][0], _UNITS[token.canon])
-        elif token.canon in _SOLIDS and out and token is said[-1]:
+        elif token.canon in _SOLIDS and out and out[-1][0] > 10 and token is said[-1]:
             continue
         else:
             return None
@@ -114,10 +168,10 @@ def _strength(text: str, *, joined: bool = False) -> _Strength | None:
 def _figure(said: list[Token], at: int) -> _Strength | None:
     """The number at `at` with the unit said after it."""
     unit = said[at + 1].canon if at + 1 < len(said) else ""
-    return _strength(f"{said[at].canon} {unit if unit in _UNITS else ''}", joined=True)
+    return read_strength(f"{said[at].canon} {unit if unit in _UNITS else ''}", joined=True)
 
 
-def _equal(a: _Strength | None, b: _Strength | None) -> bool:
+def same_strength(a: _Strength | None, b: _Strength | None) -> bool:
     """A unit missing on one side is no difference; the numbers are then taken as written."""
     if a is None or b is None or len(a) != len(b):
         return False
@@ -132,18 +186,18 @@ def _equal(a: _Strength | None, b: _Strength | None) -> bool:
     return True
 
 
-def _words(name: str) -> list[str]:
+def name_words(name: str) -> list[str]:
     every = [t.canon for t in tokens(name.replace("+", " plus "))]
     return [w for w in every if w not in _FORMS] or every
 
 
-def _key(name: str) -> str:
-    return "".join(_words(name))
+def name_key(name: str) -> str:
+    return "".join(name_words(name))
 
 
 def _leading(name: str) -> list[str]:
     """The leading words of a name, three letters or more: what is said when the rest is not."""
-    words = _words(name)
+    words = name_words(name)
     starts = ("".join(words[:end]) for end in range(len(words) - 1, 0, -1))
     return [start for start in starts if len(start) >= 3]
 
@@ -152,15 +206,26 @@ def _alike(a: str, b: str) -> float:
     return SequenceMatcher(None, a, b, autojunk=False).ratio()
 
 
+def _as_alike_as(a: str, b: str, bar: float) -> bool:
+    # no more letters can match than the shorter has, or than b holds of a's: most stretches
+    # fail on that, and comparing is what takes the time
+    need = bar * (len(a) + len(b))
+    return (
+        2 * min(len(a), len(b)) >= need
+        and 2 * sum(map(a.__contains__, b)) >= need
+        and _alike(a, b) >= bar
+    )
+
+
 def _likeness(a: str, b: str) -> float:
     """How alike two names are. A name that only goes on further is always alike enough."""
-    ratio = _alike(_key(a), _key(b))
-    return max(ratio, NEAR) if _key(a) in _leading(b) or _key(b) in _leading(a) else ratio
+    ratio = _alike(name_key(a), name_key(b))
+    return max(ratio, NEAR) if name_key(a) in _leading(b) or name_key(b) in _leading(a) else ratio
 
 
 def offer(name: str, known: Sequence[str]) -> str | None:
     """The one known name that `name` is clearly closest to. It is only ever a question."""
-    closest = {_key(k): (_alike(_key(name), _key(k)), k) for k in reversed(known)}
+    closest = {name_key(k): (_alike(name_key(name), name_key(k)), k) for k in reversed(known)}
     ranked = sorted(closest.values(), reverse=True)
     if not ranked or ranked[0][0] < NEAR:
         return None
@@ -169,12 +234,16 @@ def offer(name: str, known: Sequence[str]) -> str | None:
     return ranked[0][1]
 
 
-def _stream(sentences: Sequence[Sentence]) -> list[Token]:
+def _spoken(text: str) -> str:
+    return text.replace("+", " plus ")
+
+
+def word_stream(sentences: Sequence[Sentence]) -> list[Token]:
     """All the words as one row. A line that ends without a mark runs on into the next."""
     out: list[Token] = []
     ended = False
     for s in sorted(sentences, key=lambda s: s.idx):
-        words = tokens(s.text.replace("+", " plus "), s.idx)
+        words = tokens(_spoken(s.text), s.idx)
         if words:
             words[0] = replace(words[0], stop=ended)
             ended = s.text.rstrip().endswith((".", ",", ";", ":", "?", "!"))
@@ -182,8 +251,34 @@ def _stream(sentences: Sequence[Sentence]) -> list[Token]:
     return out
 
 
-def _goes_on(place: range, said: list[Token]) -> bool:
-    """Whether a suffix follows the name, or its strength, with no mark between."""
+def _sentence_around(place: range, said: list[Token], lines: dict[int, str]) -> str:
+    """The words from the full stop before a place to the one after it, over line ends too."""
+
+    def ends(n: int) -> bool:  # whether a sentence ends between word n - 1 and word n
+        before, here = said[n - 1], said[n]
+        gap = lines[before.idx][before.end :]
+        if before.idx == here.idx:
+            gap = gap[: here.start - before.end]
+        return re.search(r"[.?!]", gap) is not None
+
+    start, end = place.start, place.stop
+    while start and not ends(start):
+        start -= 1
+    while end < len(said) and not ends(end):
+        end += 1
+    return " ".join(t.canon for t in said[start:end])
+
+
+def _clock_time(said: list[Token], at: int) -> bool:
+    """Whether a time of day stands at `at`. A bare number there may be the strength."""
+    if at >= len(said) or not said[at].number or Decimal(said[at].canon) > 12:
+        return False
+    return any([t.canon for t in said[at + 1 : at + 1 + len(end)]] == end for end in _CLOCK)
+
+
+def _goes_on(place: range, said: list[Token], lines: dict[int, str]) -> bool:
+    """Whether the name, or its strength, is followed with no mark by a word that may be more of
+    the name."""
     at = place.stop
     if at < len(said) and said[at].number:
         at += 1
@@ -191,11 +286,29 @@ def _goes_on(place: range, said: list[Token]) -> bool:
             at += 1
     if at >= len(said) or said[at].stop:
         return False
-    word = said[at].canon
-    return word in _AFTER or (len(word) == 1 and word.isalpha() and word not in "ai")
+    token = said[at]
+    word = token.canon
+    line = lines[token.idx]
+    if (
+        line[token.start].isupper()
+        and line[: token.start].strip()  # a line starts with a capital whatever the word
+        and not (word in _PLAIN_CAPITALS or word in _UNITS or word in _FORMS)
+    ):
+        return True
+    after = said[at + 1] if at + 1 < len(said) and not said[at + 1].stop else None
+    then = after.canon if after else ""
+    if word == "a":
+        return then not in _AFTER_A
+    if word == "at":
+        return then not in _AFTER_AT and not _clock_time(said, at + 1)
+    if word in ("by", "per") and after and after.number:  # "20 by 10" is one strength
+        return True
+    if len(word) == 1 and word.isalpha():
+        return word != "i"
+    return not (said[at].number or word in _UNITS or word in _FORMS or word in _ORDINARY)
 
 
-def _places(
+def name_places(
     name: str,
     said: list[Token],
     least: float,
@@ -207,8 +320,8 @@ def _places(
     up to six letters."""
     out: list[range] = []
     used: set[int] = set()
-    longest = len(_words(name)) + 1
-    for key in (_key(name), *(_leading(name) if leading and least < 1 else ())):
+    longest = len(name_words(name)) + 1
+    for key in (name_key(name), *(_leading(name) if leading and least < 1 else ())):
         near = short if short and len(key) <= 6 else least
         for bar in dict.fromkeys((1.0, near)):  # the name itself before what is like it
             for size in range(1, longest + 1):
@@ -217,15 +330,17 @@ def _places(
                     # a longer stretch around a match adds only its neighbours
                     if used.intersection(here):
                         continue
-                    if _alike(key, "".join(said[n].canon for n in here)) >= bar:
+                    if _as_alike_as(key, "".join(said[n].canon for n in here), bar):
                         used.update(here)
                         out.append(here)
     return out
 
 
-def _naming(name: str, said: list[Token], least: float, short: float | None = None) -> set[int]:
-    """The sentences that hold such a stretch."""
-    return {said[n].idx for here in _places(name, said, least, short) for n in here}
+def sentences_naming(
+    name: str, said: list[Token], least: float, short: float | None = None
+) -> set[int]:
+    """The sentences that hold a stretch at least `least` like the name (see `name_places`)."""
+    return {said[n].idx for here in name_places(name, said, least, short) for n in here}
 
 
 def _split(
@@ -238,8 +353,8 @@ def _split(
     left = list(paper)
     pairs = []
     for dose in heard[0].doses:
-        said = _strength(dose.words, joined=True)
-        row = next((p for p in left if _equal(said, _strength(p.dose or ""))), None)
+        said = read_strength(dose.words, joined=True)
+        row = next((p for p in left if same_strength(said, read_strength(p.dose or ""))), None)
         if row is None:
             return None
         left.remove(row)
@@ -259,16 +374,31 @@ def compare(
     """The rows as heard, then the paper's own that were not heard, in its order. Every printed
     medicine and every heard strength is in exactly one row. `sentences` are all of them, the
     marked ones too. `complete` is False when "medicines" or "names" is in `Draft.failed`."""
-    said = _stream(sentences)
+    said = word_stream(sentences)
+    texts = {s.idx: _spoken(s.text) for s in sentences}
     printed = list(paper or ())
-    keys = [_key(m.name) for m in heard]
-    own_places = {_key(m.name): _places(m.name, said, 1.0) for m in heard}
+    keys = [name_key(m.name) for m in heard]
+    # a long visit is searched once for each way a name is looked for
+    places = functools.cache(
+        lambda name, least, short=None, leading=True: name_places(
+            name, said, least, short, leading=leading
+        )
+    )
+
+    def naming(name: str, least: float, short: float | None = None) -> set[int]:
+        """The sentences that hold such a stretch."""
+        return {said[n].idx for here in places(name, least, short) for n in here}
+
+    line_words: dict[int, list[str]] = {}
+    for token in said:
+        line_words.setdefault(token.idx, []).append(token.canon)
+    own_places = {name_key(m.name): places(m.name, 1.0) for m in heard}
     exact = {key: {said[n].idx for here in ps for n in here} for key, ps in own_places.items()}
 
     def open_lines(medicine: SpokenMedicine) -> set[int]:
         """Unplaced lines that name it, or follow one of its own before another is named."""
-        key = _key(medicine.name)
-        named = _naming(medicine.name, said, NEAR)
+        key = name_key(medicine.name)
+        named = naming(medicine.name, NEAR)
         own = named | set(medicine.sentences)
         others = {i for k, ids in exact.items() if k != key for i in ids}
         return {
@@ -279,42 +409,60 @@ def compare(
 
     def cut_short(medicine: SpokenMedicine) -> set[int]:
         """Lines where the name goes on: the model may have left the end of it off."""
-        key = _key(medicine.name)
+        key = name_key(medicine.name)
         others = [here for k, ps in own_places.items() if k != key for here in ps]
         return {
             said[here.stop - 1].idx
-            for here in _places(medicine.name, said, NEAR, leading=False)
+            for here in places(medicine.name, NEAR, leading=False)
             if not any(o.start <= here.start and here.stop <= o.stop for o in others)
-            and _goes_on(here, said)
+            # "an" is near "Pan", and no part of it
+            and not all(said[n].canon in _ORDINARY for n in here)
+            and _goes_on(here, said, texts)
         }
 
     def words_of(idx: int) -> str:
-        return " ".join(t.canon for t in said if t.idx == idx)
+        return " ".join(line_words.get(idx, ()))
+
+    def speaks_of_change(words: str) -> bool:
+        return bool(STOP.search(words) or CHANGED.search(words))
 
     def other_lines(medicine: SpokenMedicine) -> set[int]:
-        """Lines with a number straight after the name that is none of its strengths, and lines
-        that name it, are not its own, and hold a stop or a word of change."""
+        """Lines with a number straight after the name that is none of its strengths; lines that
+        name it, are not its own, and hold a stop or a word of change; and any sentence that
+        holds one beside a name near this one and spelled otherwise."""
         words = [tokens(d.words) for d in medicine.doses]
         mine = [_figure(w, at) for w in words for at, t in enumerate(w) if t.number]
         numbered = {
             said[here.stop].idx
-            for here in _places(medicine.name, said, NEAR)
+            for here in places(medicine.name, NEAR)
             if here.stop < len(said)
             and said[here.stop].number
-            and not any(_equal(_figure(said, here.stop), one) for one in mine)
+            and not any(same_strength(_figure(said, here.stop), one) for one in mine)
         }
-        return numbered | {
-            idx
-            for idx in _naming(medicine.name, said, NEAR) - set(medicine.sentences)
-            if STOP.search(words_of(idx)) or CHANGED.search(words_of(idx))
+        key = name_key(medicine.name)
+        otherwise = {
+            said[here.start].idx
+            for here in places(medicine.name, NEAR)
+            if "".join(said[n].canon for n in here) != key
+            and speaks_of_change(_sentence_around(here, said, texts))
         }
-
-    def changed(medicine: SpokenMedicine) -> bool:
-        """Two strengths and a word of change: one of them may be the old one."""
-        return len(medicine.doses) > 1 and any(
-            CHANGED.search(words_of(idx))
-            for idx in range(min(medicine.sentences), max(medicine.sentences) + 1)
+        return (
+            numbered
+            | otherwise
+            | {
+                idx
+                for idx in naming(medicine.name, NEAR) - set(medicine.sentences)
+                if speaks_of_change(words_of(idx))
+            }
         )
+
+    def changed(medicine: SpokenMedicine) -> set[int]:
+        """With two strengths, one may be the old one: the lines that hold a word of change, from
+        the medicine's first line to the one after its last."""
+        if len(medicine.doses) < 2:
+            return set()
+        span = range(min(medicine.sentences), max(medicine.sentences) + 2)
+        return {idx for idx in span if CHANGED.search(words_of(idx))}
 
     def row(
         medicine: SpokenMedicine,
@@ -327,7 +475,8 @@ def compare(
         if not complete:
             why.append("not_all_read")
         lines = open_lines(medicine)
-        if changed(medicine) and "doses" not in why:
+        words = changed(medicine)
+        if words and "doses" not in why:
             why.append("doses")
         if any(d.doubt for d in medicine.doses):
             why.append("doubt")
@@ -335,6 +484,7 @@ def compare(
             why.append("change")
         if lines:
             why.append("unplaced")
+        lines |= words  # played with the row, and no line left unplaced
         if longer := cut_short(medicine):
             why += [] if "name" in why else ["name"]
             lines |= longer
@@ -349,7 +499,7 @@ def compare(
         lines |= set(shown.sentences)
         return Compared(state, shown, on_paper, bool(why), tuple(sorted(lines)), tuple(why))
 
-    named = [_key(p.name or "") for p in printed]
+    named = [name_key(p.name or "") for p in printed]
     # names whose strengths agree on both sides first: their rows are spoken for
     split = {}
     for key in keys:
@@ -400,14 +550,18 @@ def compare(
         state: State = "only_paper"
         why = []
         lines: set[int] = set()
-        if not _key(on_paper.name or ""):
+        if not name_key(on_paper.name or ""):
             why.append("no_name")
         else:
-            lines = _naming(on_paper.name or "", said, NEAR, _SHORT_NEAR)
+            lines = naming(on_paper.name or "", NEAR, SHORT_NEAR)
+            # a line the draft already took for a medicine is no everyday talk
+            lines |= naming(on_paper.name or "", NEAR) & {
+                i for pick in unplaced for i in pick.sentences
+            }
             if named[n] in keys:  # another strength of a name that was heard
                 state = "close"
                 why.append("strength")
-                lines |= {i for m in heard if _key(m.name) == named[n] for i in m.sentences}
+                lines |= {i for m in heard if name_key(m.name) == named[n] for i in m.sentences}
             elif lines:
                 state = "close"
                 why.append("not_listed")

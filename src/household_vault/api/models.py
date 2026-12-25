@@ -624,8 +624,8 @@ class VisitSettledOut(BaseModel):
     day: date | None
     timing: str | None
     duration: str | None
-    printed_dose: str | None
-    heard_doses: list[str]
+    heard: SaidMedicineOut | None  # both records whole, as they were shown
+    paper: PrintedMedicineOut | None  # without a place
     by_person: bool
     clips: list[ClipOut]
 

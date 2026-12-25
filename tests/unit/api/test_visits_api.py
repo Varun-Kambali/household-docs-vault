@@ -616,6 +616,8 @@ def test_nothing_slow_is_done_while_the_store_is_locked(world, monkeypatch, call
         lines=[Line(text="Zyxadrine 80 mg", bbox=(0.1, 0.3, 0.6, 0.32))],
     )
     world.prescription("rx", ("Zyxadrine", "80 mg"), ("Ventol", "10 mg"), pages=[words])
+    # one of the person's own with no row in this visit, so that clear lines are searched
+    world.prescription("older", ("Amlong", "5 mg"), day=date(2026, 9, 1))
     shown = world.settle()
     held: dict[str, list[bool]] = {}
 
@@ -637,7 +639,7 @@ def test_nothing_slow_is_done_while_the_store_is_locked(world, monkeypatch, call
         monkeypatch.setattr(module, name, watched)
 
     # the comparison, the searches in doubted and in clear lines, and the place on the paper
-    for module, name in ((note, "compare"), (note, "_naming"), (note, "_is_loose")):
+    for module, name in ((note, "compare"), (note, "sentences_naming"), (note, "is_loose")):
         watch(module, name)
     watch(place, "locate")
     note.forget()  # as after a restart
@@ -646,14 +648,16 @@ def test_nothing_slow_is_done_while_the_store_is_locked(world, monkeypatch, call
         assert world.answer(shown["lines"][0]["key"], "ask").status_code == 200
     else:
         assert world.confirm(shown["seen"]).status_code == 200
-    assert sorted(held) == ["_is_loose", "_naming", "compare", "locate"]
+    assert sorted(held) == ["compare", "is_loose", "locate", "sentences_naming"]
     assert not any(any(found) for found in held.values())
 
 
 def test_a_persons_names_are_searched_for_once_each(monkeypatch):
     seen: list[str] = []
-    real = note._naming
-    monkeypatch.setattr(note, "_naming", lambda name, *a: seen.append(name) or real(name, *a))
+    real = note.sentences_naming
+    monkeypatch.setattr(
+        note, "sentences_naming", lambda name, *a: seen.append(name) or real(name, *a)
+    )
     note.forget()
     draft = Draft([], [], [], ())
     heard = [Sentence(1, 0.0, 2.0, "Walk every day.", True)]
@@ -812,3 +816,60 @@ def test_what_was_compared_is_dropped_with_the_recording(world, how):
         assert world.mac.post(f"{world.url}/hear-again").status_code == 200
     assert note._compared.cache_info().currsize == 0
     assert note._searched.cache_info().currsize == 0
+
+
+def test_a_stop_is_still_there_when_another_prescription_arrives(world):
+    world.prescription("old", ("Pan", "40 mg"), day=date(2026, 9, 1))
+    world.drafted(
+        Draft([], [med("Amlong", "five", 2, "new")], [], ()),
+        [
+            Sentence(1, 0.0, 3.0, "Stop the Pan from today.", True),
+            Sentence(2, 3.0, 6.0, "Take Amlong five.", True),
+        ],
+    )
+    key = next(x["key"] for x in world.get()["lines"] if x["part"] == "unplaced")
+    assert world.answer(key, "stopped", text="Pan").status_code == 200
+    world.prescription("rx", ("Amlong", "5 mg"), ("Pantocid", "40 mg"))
+    world.state.store.remove_document("old")
+    (line,) = [x for x in world.get()["lines"] if x["key"] == key]
+    assert line["answer"] == {"choice": "stopped", "text": "Pan", "dose": None}
+    confirmed = world.confirm(world.settle()["seen"]).json()
+    assert settled_of(confirmed, "Pan")["choice"] == "stopped"
+
+
+def test_a_settled_line_holds_both_records_and_the_printed_only_ones(world):
+    world.prescription("rx", ("Zyxadrine", "80 mg"), ("Ventol", "10 mg"))
+    confirmed = world.confirm(world.settle()["seen"]).json()
+    both = settled_of(confirmed, "Zyxadrine")
+    assert both["heard"]["doses"] == ["eighty"]
+    assert both["paper"] == {
+        "name": "Zyxadrine",
+        "dose": "80 mg",
+        "timing": None,
+        "duration": None,
+        "place": None,
+    }
+    unheard = settled_of(confirmed, "Ventol")
+    assert (unheard["choice"], unheard["heard"], unheard["by_person"]) == ("not_heard", None, False)
+
+
+def test_what_was_said_goes_with_the_recording_and_what_was_kept_stays(world):
+    shown = world.get()
+    doubted = next(x for x in shown["lines"] if x["part"] == "doubted" and x["needs"])
+    assert world.answer(doubted["key"], "nothing").status_code == 200
+    finding = next(x for x in shown["lines"] if x["part"] == "finding")
+    assert world.answer(finding["key"], "keep").status_code == 200
+    add(world, "typed", "Ecosprin")
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+    visit_id = world.stored().id
+    world.state.store.remove_document(world.doc_id)
+    kept = world.visits.get(visit_id)
+    assert kept is not None
+    lines = note.settled_from(kept.answers["settled"])
+    assert all(clip.words == "" for line in lines for clip in line.clips)
+    assert any(line.clips and line.clips[0].end for line in lines)  # times and numbers stay
+    words = {line.part: line.words for line in lines}
+    assert (words["doubted"], words["finding"]) == ("", "Walk every day")
+    assert {"Ecosprin", "Zyxadrine"} <= {line.name for line in lines}
+    assert "half of 500" not in str(kept.answers)
+    assert "from today" not in str(kept.answers)

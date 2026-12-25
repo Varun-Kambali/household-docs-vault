@@ -2564,6 +2564,7 @@ export interface components {
         | 'keep'
         | 'drop'
         | 'nothing'
+        | 'not_heard'
       /** Dose */
       dose: string | null
       /** Text */
@@ -2586,6 +2587,7 @@ export interface components {
         | 'keep'
         | 'drop'
         | 'nothing'
+        | 'not_heard'
       /** Dose */
       dose: string | null
       /** Name */
@@ -2755,6 +2757,7 @@ export interface components {
         | 'keep'
         | 'drop'
         | 'nothing'
+        | 'not_heard'
       /** Clips */
       clips: components['schemas']['ClipOut'][]
       /** Day */
@@ -2763,10 +2766,10 @@ export interface components {
       dose: string | null
       /** Duration */
       duration: string | null
-      /** Heard Doses */
-      heard_doses: string[]
+      heard: components['schemas']['SaidMedicineOut'] | null
       /** Name */
       name: string | null
+      paper: components['schemas']['PrintedMedicineOut'] | null
       /**
        * Part
        * @enum {string}
@@ -2781,8 +2784,6 @@ export interface components {
         | 'next_visit'
         | 'reason'
         | 'finding'
-      /** Printed Dose */
-      printed_dose: string | null
       /** Timing */
       timing: string | null
       /** Words */
