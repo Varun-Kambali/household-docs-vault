@@ -408,6 +408,8 @@ def compare(
             said[here.stop - 1].idx
             for here in places(medicine.name, NEAR, leading=False)
             if not any(o.start <= here.start and here.stop <= o.stop for o in others)
+            # "an" is near "Pan", and no part of it
+            and not all(said[n].canon in _ORDINARY for n in here)
             and _goes_on(here, said, texts)
         }
 

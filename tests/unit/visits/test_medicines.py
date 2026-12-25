@@ -972,3 +972,16 @@ def test_a_capital_that_only_starts_a_line_is_no_suffix() -> None:
     lines = said("Take Telma forty", "After food.")
     (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
     assert row.why == ()
+
+
+@pytest.mark.parametrize("line", ["Get an HbA1c done.", "Come on Monday, can I help."])
+def test_a_place_made_of_harmless_words_is_no_place_of_a_name(line: str) -> None:
+    lines = said("Take Pan forty once a day.", line)
+    (row,) = run([spoken("Pan", "40")], [printed("Pan", "40")], sentences=lines)
+    assert row.why == ()
+
+
+def test_a_near_name_with_a_suffix_is_still_asked_beside_harmless_words() -> None:
+    lines = said("Take Telma forty once a day.", "Then Telna H from Monday.")
+    (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
+    assert "name" in row.why
