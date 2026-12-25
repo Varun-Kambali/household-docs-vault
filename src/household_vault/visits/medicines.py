@@ -8,6 +8,7 @@ either way, the row is asked. Brand and generic names are two names here.
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 from collections.abc import Sequence
@@ -188,6 +189,17 @@ def _alike(a: str, b: str) -> float:
     return SequenceMatcher(None, a, b, autojunk=False).ratio()
 
 
+def _as_alike_as(a: str, b: str, bar: float) -> bool:
+    # no more letters can match than the shorter has, or than b holds of a's: most stretches
+    # fail on that, and comparing is what takes the time
+    need = bar * (len(a) + len(b))
+    return (
+        2 * min(len(a), len(b)) >= need
+        and 2 * sum(map(a.__contains__, b)) >= need
+        and _alike(a, b) >= bar
+    )
+
+
 def _likeness(a: str, b: str) -> float:
     """How alike two names are. A name that only goes on further is always alike enough."""
     ratio = _alike(_key(a), _key(b))
@@ -278,15 +290,10 @@ def _places(
                     # a longer stretch around a match adds only its neighbours
                     if used.intersection(here):
                         continue
-                    if _alike(key, "".join(said[n].canon for n in here)) >= bar:
+                    if _as_alike_as(key, "".join(said[n].canon for n in here), bar):
                         used.update(here)
                         out.append(here)
     return out
-
-
-def _naming(name: str, said: list[Token], least: float, short: float | None = None) -> set[int]:
-    """The sentences that hold such a stretch."""
-    return {said[n].idx for here in _places(name, said, least, short) for n in here}
 
 
 def _split(
@@ -324,13 +331,27 @@ def compare(
     texts = {s.idx: _spoken(s.text) for s in sentences}
     printed = list(paper or ())
     keys = [_key(m.name) for m in heard]
-    own_places = {_key(m.name): _places(m.name, said, 1.0) for m in heard}
+    # a long visit is searched once for each way a name is looked for
+    places = functools.cache(
+        lambda name, least, short=None, leading=True: _places(
+            name, said, least, short, leading=leading
+        )
+    )
+
+    def naming(name: str, least: float, short: float | None = None) -> set[int]:
+        """The sentences that hold such a stretch."""
+        return {said[n].idx for here in places(name, least, short) for n in here}
+
+    line_words: dict[int, list[str]] = {}
+    for token in said:
+        line_words.setdefault(token.idx, []).append(token.canon)
+    own_places = {_key(m.name): places(m.name, 1.0) for m in heard}
     exact = {key: {said[n].idx for here in ps for n in here} for key, ps in own_places.items()}
 
     def open_lines(medicine: SpokenMedicine) -> set[int]:
         """Unplaced lines that name it, or follow one of its own before another is named."""
         key = _key(medicine.name)
-        named = _naming(medicine.name, said, NEAR)
+        named = naming(medicine.name, NEAR)
         own = named | set(medicine.sentences)
         others = {i for k, ids in exact.items() if k != key for i in ids}
         return {
@@ -345,13 +366,13 @@ def compare(
         others = [here for k, ps in own_places.items() if k != key for here in ps]
         return {
             said[here.stop - 1].idx
-            for here in _places(medicine.name, said, NEAR, leading=False)
+            for here in places(medicine.name, NEAR, leading=False)
             if not any(o.start <= here.start and here.stop <= o.stop for o in others)
             and _goes_on(here, said)
         }
 
     def words_of(idx: int) -> str:
-        return " ".join(t.canon for t in said if t.idx == idx)
+        return " ".join(line_words.get(idx, ()))
 
     def speaks_of_change(words: str) -> bool:
         return bool(STOP.search(words) or CHANGED.search(words))
@@ -364,7 +385,7 @@ def compare(
         mine = [_figure(w, at) for w in words for at, t in enumerate(w) if t.number]
         numbered = {
             said[here.stop].idx
-            for here in _places(medicine.name, said, NEAR)
+            for here in places(medicine.name, NEAR)
             if here.stop < len(said)
             and said[here.stop].number
             and not any(_equal(_figure(said, here.stop), one) for one in mine)
@@ -372,7 +393,7 @@ def compare(
         key = _key(medicine.name)
         otherwise = {
             said[here.start].idx
-            for here in _places(medicine.name, said, NEAR)
+            for here in places(medicine.name, NEAR)
             if "".join(said[n].canon for n in here) != key
             and speaks_of_change(_sentence_around(here, said, texts))
         }
@@ -381,7 +402,7 @@ def compare(
             | otherwise
             | {
                 idx
-                for idx in _naming(medicine.name, said, NEAR) - set(medicine.sentences)
+                for idx in naming(medicine.name, NEAR) - set(medicine.sentences)
                 if speaks_of_change(words_of(idx))
             }
         )
@@ -482,9 +503,9 @@ def compare(
         if not _key(on_paper.name or ""):
             why.append("no_name")
         else:
-            lines = _naming(on_paper.name or "", said, NEAR, _SHORT_NEAR)
+            lines = naming(on_paper.name or "", NEAR, _SHORT_NEAR)
             # a line the draft already took for a medicine is no everyday talk
-            lines |= _naming(on_paper.name or "", said, NEAR) & {
+            lines |= naming(on_paper.name or "", NEAR) & {
                 i for pick in unplaced for i in pick.sentences
             }
             if named[n] in keys:  # another strength of a name that was heard
