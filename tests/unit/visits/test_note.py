@@ -1625,27 +1625,59 @@ def test_a_row_that_was_no_medicine_keeps_nothing_that_was_said_of_it():
         (("Telma", "40 mg"), "Telma 40 (H)"),
         (("Telma", "40"), "Telma 40 H"),
         (("Azee", "5"), "Azee 5 days"),
+        (("Telma", "40"), "Telma 40 mg + 12.5 mg"),
+        (("Telma", "40 mg"), "Telma 40 AT"),
+        (("Telma", "40 mg"), "Telma 40%"),
     ],
 )
 def test_a_number_that_something_else_follows_is_no_strength(medicine, text):
     assert at(placed([printed(*medicine)], box(0, text, 0.3))) == [None]
 
 
+@pytest.mark.parametrize("dose", ["40 mg", "40"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Telma 40-AM",
+        "Telma 40 (AM)",
+        "Telma 40 + 12.5",
+        "Telma 40-5",
+        "Telma 40, 80",
+        "Telma 40-5-12.5",
+        "Telma 40-5-1-25",
+        "Telma 40 - 1 tab",
+        "Telma 40 | 30",
+    ],
+)
+def test_a_mark_that_something_goes_on_after_leaves_the_number_no_strength(dose, text):
+    assert at(placed([printed("Telma", dose)], box(0, text, 0.3))) == [None]
+
+
 @pytest.mark.parametrize(
     "text",
     [
         "Telma 40",
+        "Telma 40.",
+        "Telma (40)",
         "Telma 40 1-0-1",
         "Telma 40 ½-0-½",
         "Telma 40 (1-0-1)",
-        "Telma 40 - 1 tab",
-        "Telma 40 | 30",
+        "Telma 40-1-0-1",
         "Telma 40, OD",
         "Telma 40 BD",
+        "Telma 40 once daily",
         "Telma-40 at night",
         "Telma 40 after food",
+        "Telma 40 x 30 days",
+        "Telma 40 for 30 days",
+        "Telma 40 - 2 weeks",
     ],
 )
 @pytest.mark.parametrize("dose", ["40 mg", "40"])
-def test_a_mark_or_a_timing_after_the_number_leaves_it_the_strength(dose, text):
+def test_a_timing_or_a_duration_after_the_number_leaves_it_the_strength(dose, text):
     assert at(placed([printed("Telma", dose)], box(0, text, 0.3))) == [(1, 0.3, 0.32, 0.1, 0.4)]
+
+
+@pytest.mark.parametrize("text", ["Telma 40 mg", "1. Telma 40 mg 1-0-0", "Telma 40mg x 30 days"])
+def test_a_strength_read_without_its_unit_is_found_with_it(text):
+    assert at(placed([printed("Telma", "40")], box(0, text, 0.3))) == [(1, 0.3, 0.32, 0.1, 0.4)]

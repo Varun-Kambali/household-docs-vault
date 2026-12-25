@@ -18,13 +18,19 @@ from household_vault.search.answer import locate, normalised_lines
 from household_vault.visits.evidence import UNIT
 from household_vault.visits.words import tokens
 
-_TIMING = re.compile(
-    r"[\d½](\s*-\s*[\d½]){2}"
+# What may follow the number of a strength, after marks or none: nothing, when to take it, or for
+# how long. A percent sign is a unit, and no mark.
+_ENDS = re.compile(
+    r"[^\w%]*("
+    r"$"
+    r"|[\d½](\s*-\s*[\d½]){2}(?!\d)"
+    r"|(x|for)?\s*\d+\s*(days?|weeks?|months?)\b"
     r"|(od|bd|bid|tds|tid|qid|hs|sos|stat|daily|once|twice|thrice"
-    r"|morning|afternoon|evening|night|at|after|before|with)\b",
+    r"|morning|afternoon|evening|night|after|before)\b"
+    r"|(at|with)\s+(night|noon|bed|bedtime|food|meals?|breakfast|lunch|dinner|milk|water)\b"
+    r")",
     re.IGNORECASE,
 )
-_A_LETTER = re.compile(r"\W*[^\W\d_]\b")
 
 
 @dataclass(frozen=True)
@@ -47,14 +53,14 @@ def _words(text: str) -> str:
     return " " + " ".join(UNIT.get(t.canon, t.canon) for t in tokens(text)) + " "
 
 
-def _ends_there(rest: str) -> bool:
-    """What follows a number without a unit leaves it a strength: nothing, a mark or a timing,
-    and never a letter of its own ("40-H" is another medicine). A unit after it is judged with
-    the number, as the whole strength."""
-    rest = rest.lstrip()
-    if not rest or _TIMING.match(rest):
-        return True
-    return not rest[0].isalnum() and not _A_LETTER.match(rest)
+def _ends_there(rest: str, bare: bool) -> bool:
+    """What follows its number leaves it this strength: "Telma 40-AM" and "Telma 40 + 12.5" are
+    other medicines. After one that was read without a unit (`bare`), its unit may stand. After
+    any other a unit is judged with the number, as the whole strength."""
+    unit = tokens(rest)[:1] if bare else []
+    if unit and unit[0].canon in UNIT:
+        rest = rest[unit[0].end :]
+    return _ENDS.match(rest) is not None
 
 
 def _prints(row: list[StoredLine], line: StoredLine, name: str, dose: str | None) -> bool:
@@ -75,7 +81,7 @@ def _prints(row: list[StoredLine], line: StoredLine, name: str, dose: str | None
     before = [] if bare else _words(name).split()
     return any(
         [UNIT.get(t.canon, t.canon) for t in said[i : i + len(before) + 1]] == [*before, number]
-        and _ends_there(text[said[i + len(before)].end :])
+        and _ends_there(text[said[i + len(before)].end :], bare)
         for i in range(len(said) - len(before))
     )
 
