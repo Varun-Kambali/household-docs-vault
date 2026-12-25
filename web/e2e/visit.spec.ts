@@ -250,6 +250,18 @@ test('an answer from before the prescription is said, and not applied', async ({
   await expect(summary(page, 'a1')).not.toContainText('As heard')
 })
 
+test('the saved note of six medicines is about two screens long', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/visits/doc-visit-long')
+  await expect(page.getByText('In the recording (10)')).toBeVisible()
+  await expect(page.getByText(/Checked by/)).toBeVisible()
+  const height = await page.evaluate(() => {
+    const main = document.querySelector('.visit')!
+    return main.getBoundingClientRect().height
+  })
+  expect(height).toBeLessThanOrEqual(2 * 812)
+})
+
 test('a stop beside two names asks which one', async ({ page }) => {
   await page.goto('/visits/doc-visit-odd')
   await summary(page, 'a1').click()

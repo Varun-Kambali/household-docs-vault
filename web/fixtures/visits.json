@@ -1358,6 +1358,362 @@
     "state": "to_check",
     "trouble": "not_set_up"
   },
+  "doc-visit-long": {
+    "confirmed_at": "2026-11-20T09:00:00+05:30",
+    "confirmed_by": "the Mac",
+    "day": "2026-11-14",
+    "day_known": true,
+    "failed": [],
+    "gaps": [
+      {
+        "end": 4.0,
+        "kind": "nothing_written",
+        "start": 0.0
+      },
+      {
+        "end": 12.0,
+        "kind": "nobody",
+        "start": 9.0
+      }
+    ],
+    "id": "doc-visit-long",
+    "left": 0,
+    "lines": [],
+    "locked": null,
+    "no_prescription": false,
+    "noisy": false,
+    "others": [],
+    "person": "p1",
+    "person_name": "Ravi Kumar Rao",
+    "prescription": {
+      "day": "2026-11-14",
+      "day_printed": true,
+      "description": "Prescription doc-rx-long",
+      "id": "doc-rx"
+    },
+    "seen": "seen-doc-visit-long",
+    "settled": [
+      {
+        "by_person": true,
+        "choice": "paper",
+        "clips": [
+          {
+            "end": 7.5,
+            "heard": true,
+            "number": 1,
+            "start": 4.0,
+            "words": "Continue Telma 40 in the morning."
+          },
+          {
+            "end": 11.5,
+            "heard": true,
+            "number": 2,
+            "start": 8.0,
+            "words": "The Telma you take after breakfast."
+          },
+          {
+            "end": 15.5,
+            "heard": true,
+            "number": 3,
+            "start": 12.0,
+            "words": "Telma is for the pressure."
+          },
+          {
+            "end": 19.5,
+            "heard": true,
+            "number": 4,
+            "start": 16.0,
+            "words": "Do not miss the Telma."
+          },
+          {
+            "end": 23.5,
+            "heard": true,
+            "number": 5,
+            "start": 20.0,
+            "words": "Telma, yes, the same one."
+          },
+          {
+            "end": 27.5,
+            "heard": true,
+            "number": 6,
+            "start": 24.0,
+            "words": "I take the Telma with water."
+          },
+          {
+            "end": 31.5,
+            "heard": true,
+            "number": 7,
+            "start": 28.0,
+            "words": "Keep the Telma strip in the box."
+          },
+          {
+            "end": 35.5,
+            "heard": true,
+            "number": 8,
+            "start": 32.0,
+            "words": "If you are dizzy after Telma, call me."
+          },
+          {
+            "end": 39.5,
+            "heard": true,
+            "number": 9,
+            "start": 36.0,
+            "words": "Telma can stay as it is."
+          },
+          {
+            "end": 43.5,
+            "heard": true,
+            "number": 10,
+            "start": 40.0,
+            "words": "So Telma goes on."
+          }
+        ],
+        "day": null,
+        "dose": "40 mg",
+        "duration": "30 days",
+        "heard": {
+          "change": "continued",
+          "doses": [
+            "40"
+          ],
+          "duration": null,
+          "name": "Telma",
+          "timing": null
+        },
+        "name": "Telma",
+        "paper": {
+          "dose": "40 mg",
+          "duration": "30 days",
+          "name": "Telma",
+          "place": null,
+          "timing": "1-0-0"
+        },
+        "part": "medicine",
+        "timing": "1-0-0",
+        "words": null
+      },
+      {
+        "by_person": false,
+        "choice": "paper",
+        "clips": [
+          {
+            "end": 47.5,
+            "heard": true,
+            "number": 11,
+            "start": 44.0,
+            "words": "Continue Ecosprin 75."
+          }
+        ],
+        "day": null,
+        "dose": "75 mg",
+        "duration": "30 days",
+        "heard": {
+          "change": "continued",
+          "doses": [
+            "75"
+          ],
+          "duration": null,
+          "name": "Ecosprin",
+          "timing": null
+        },
+        "name": "Ecosprin",
+        "paper": {
+          "dose": "75 mg",
+          "duration": "30 days",
+          "name": "Ecosprin",
+          "place": null,
+          "timing": "0-1-0"
+        },
+        "part": "medicine",
+        "timing": "0-1-0",
+        "words": null
+      },
+      {
+        "by_person": false,
+        "choice": "paper",
+        "clips": [
+          {
+            "end": 51.5,
+            "heard": true,
+            "number": 12,
+            "start": 48.0,
+            "words": "Continue Glycomet 500."
+          }
+        ],
+        "day": null,
+        "dose": "500 mg",
+        "duration": "30 days",
+        "heard": {
+          "change": "continued",
+          "doses": [
+            "500"
+          ],
+          "duration": null,
+          "name": "Glycomet",
+          "timing": null
+        },
+        "name": "Glycomet",
+        "paper": {
+          "dose": "500 mg",
+          "duration": "30 days",
+          "name": "Glycomet",
+          "place": null,
+          "timing": "1-0-1"
+        },
+        "part": "medicine",
+        "timing": "1-0-1",
+        "words": null
+      },
+      {
+        "by_person": false,
+        "choice": "paper",
+        "clips": [
+          {
+            "end": 55.5,
+            "heard": true,
+            "number": 13,
+            "start": 52.0,
+            "words": "Continue Pan 40."
+          }
+        ],
+        "day": null,
+        "dose": "40 mg",
+        "duration": "15 days",
+        "heard": {
+          "change": "continued",
+          "doses": [
+            "40"
+          ],
+          "duration": null,
+          "name": "Pan",
+          "timing": null
+        },
+        "name": "Pan",
+        "paper": {
+          "dose": "40 mg",
+          "duration": "15 days",
+          "name": "Pan",
+          "place": null,
+          "timing": "1-0-0"
+        },
+        "part": "medicine",
+        "timing": "1-0-0",
+        "words": null
+      },
+      {
+        "by_person": false,
+        "choice": "paper",
+        "clips": [
+          {
+            "end": 59.5,
+            "heard": true,
+            "number": 14,
+            "start": 56.0,
+            "words": "Continue Rosuvas 10."
+          }
+        ],
+        "day": null,
+        "dose": "10 mg",
+        "duration": "30 days",
+        "heard": {
+          "change": "continued",
+          "doses": [
+            "10"
+          ],
+          "duration": null,
+          "name": "Rosuvas",
+          "timing": null
+        },
+        "name": "Rosuvas",
+        "paper": {
+          "dose": "10 mg",
+          "duration": "30 days",
+          "name": "Rosuvas",
+          "place": null,
+          "timing": "0-0-1"
+        },
+        "part": "medicine",
+        "timing": "0-0-1",
+        "words": null
+      },
+      {
+        "by_person": true,
+        "choice": "heard",
+        "clips": [
+          {
+            "end": 63.5,
+            "heard": true,
+            "number": 15,
+            "start": 60.0,
+            "words": "And Shelcal 500 at night."
+          }
+        ],
+        "day": null,
+        "dose": "500",
+        "duration": null,
+        "heard": {
+          "change": "new",
+          "doses": [
+            "500"
+          ],
+          "duration": null,
+          "name": "Shelcal",
+          "timing": null
+        },
+        "name": "Shelcal",
+        "paper": null,
+        "part": "medicine",
+        "timing": null,
+        "words": null
+      },
+      {
+        "by_person": true,
+        "choice": "keep",
+        "clips": [
+          {
+            "end": 67.5,
+            "heard": true,
+            "number": 16,
+            "start": 64.0,
+            "words": "Get a KFT before you come."
+          }
+        ],
+        "day": null,
+        "dose": null,
+        "duration": null,
+        "heard": null,
+        "name": null,
+        "paper": null,
+        "part": "test",
+        "timing": null,
+        "words": "KFT"
+      },
+      {
+        "by_person": true,
+        "choice": "keep",
+        "clips": [
+          {
+            "end": 71.5,
+            "heard": true,
+            "number": 17,
+            "start": 68.0,
+            "words": "Come back after six weeks."
+          }
+        ],
+        "day": "2026-12-26",
+        "dose": null,
+        "duration": null,
+        "heard": null,
+        "name": null,
+        "paper": null,
+        "part": "next_visit",
+        "timing": null,
+        "words": "after six weeks"
+      }
+    ],
+    "state": "confirmed",
+    "trouble": "not_set_up"
+  },
   "doc-visit-odd": {
     "confirmed_at": null,
     "confirmed_by": null,
@@ -1589,6 +1945,12 @@
         "day_printed": true,
         "description": "Prescription doc-rx-again",
         "id": "doc-rx-again"
+      },
+      {
+        "day": "2026-11-14",
+        "day_printed": true,
+        "description": "Prescription doc-rx-long",
+        "id": "doc-rx-long"
       }
     ],
     "person": "p1",

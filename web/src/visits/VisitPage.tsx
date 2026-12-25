@@ -546,7 +546,7 @@ export function VisitPage({ id }: { id: string }) {
                 {moving && <output className="visit-working">{SAY.saving}</output>}
                 {visit.state !== 'to_check' && lostLines}
                 {visit.state === 'to_check' && lines(visit)}
-                {visit.state === 'confirmed' && <Checked visit={visit} />}
+                {visit.state === 'confirmed' && <Checked visit={visit} onShut={stop} />}
                 <Gaps gaps={visit.gaps} onShut={stop} />
                 {visit.state === 'confirmed' && visit.confirmed_at !== null && (
                   <p className="visit-status">

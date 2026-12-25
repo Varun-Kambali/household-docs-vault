@@ -1360,6 +1360,42 @@ describe('the other players', () => {
   })
 })
 
+describe('the saved note folds its lines', () => {
+  const clips = Array.from({ length: 10 }, (_, at) => ({ ...CLIP, number: at + 1 }))
+  const saved = visit({
+    state: 'confirmed',
+    settled: [
+      {
+        part: 'medicine',
+        choice: 'paper',
+        name: 'Telma',
+        dose: '40 mg',
+        words: null,
+        day: null,
+        timing: '1-0-0',
+        duration: null,
+        heard: null,
+        paper: null,
+        by_person: false,
+        clips,
+      },
+    ],
+  })
+
+  test('behind "In the recording", with their number', async () => {
+    const { user } = open(saved)
+    const summary = await screen.findByText('In the recording (10)')
+    const folded = summary.closest('details')!
+    expect(folded.open).toBe(false)
+    expect(folded.querySelectorAll('.visit-clip')).toHaveLength(10)
+    await user.click(summary)
+    await user.click(screen.getAllByRole('button', { name: 'Play 6 s' })[0]!)
+    expect(silent()).toBe(false)
+    await user.click(summary)
+    await waitFor(() => expect(silent()).toBe(true))
+  })
+})
+
 describe('the other states', () => {
   test('a locked phone can read and not answer', async () => {
     const { user } = open({ ...two(), locked: 'Only Meera can change this.' })

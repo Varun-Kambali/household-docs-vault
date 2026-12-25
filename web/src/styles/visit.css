@@ -189,6 +189,18 @@
   padding: var(--space-1) var(--space-4) var(--space-4);
 }
 
+/* The lines behind a saved row. */
+.visit .visit-lines summary {
+  padding: 0;
+  color: var(--color-brand);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+}
+
+.visit .visit-lines[open] summary {
+  margin-block-end: var(--space-2);
+}
+
 /* What is said about a form stands under its fields, on a line of its own. */
 .visit .visit-said {
   flex-basis: 100%;

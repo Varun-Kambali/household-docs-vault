@@ -52,7 +52,7 @@ function timingOf({ choice, paper, timing, duration }: VisitSettledOut): string 
     : timingWords(timing, duration)
 }
 
-export function Checked({ visit }: { visit: VisitOut }) {
+export function Checked({ visit, onShut }: { visit: VisitOut; onShut: () => void }) {
   return (
     <>
       {SHEETS.map(({ title, parts }, sheet) => {
@@ -81,8 +81,17 @@ export function Checked({ visit }: { visit: VisitOut }) {
                     <p>{bothRecords(line)}</p>
                   )}
                   {timingOf(line) !== '' && <p className="visit-timing">{timingOf(line)}</p>}
-                  {/* Ids, so without the spaces of a sheet's title. */}
-                  <Clips owner={`settled-${sheet}-${at}`} clips={line.clips} />
+                  {/* The note says the fact; what was heard stands behind it. */}
+                  {line.clips.length > 0 && (
+                    <details
+                      className="visit-lines"
+                      onToggle={(event) => !event.currentTarget.open && onShut()}
+                    >
+                      <summary>{`${SAY.inRecording} (${line.clips.length})`}</summary>
+                      {/* Ids, so without the spaces of a sheet's title. */}
+                      <Clips owner={`settled-${sheet}-${at}`} clips={line.clips} />
+                    </details>
+                  )}
                 </li>
               ))}
             </ul>

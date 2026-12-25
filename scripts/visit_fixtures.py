@@ -163,11 +163,58 @@ def answered_again_visit(world: Any) -> None:
     prescription(world, "doc-rx-again", date(2026, 11, 15), [("Telma", "40 mg")])
 
 
+def long_visit(world: Any) -> None:
+    """Six medicines, one of them talked about in ten lines, checked and saved: a note as long as
+    a real visit makes it."""
+    said = sentences(
+        "Continue Telma 40 in the morning.",
+        "The Telma you take after breakfast.",
+        "Telma is for the pressure.",
+        "Do not miss the Telma.",
+        "Telma, yes, the same one.",
+        "I take the Telma with water.",
+        "Keep the Telma strip in the box.",
+        "If you are dizzy after Telma, call me.",
+        "Telma can stay as it is.",
+        "So Telma goes on.",
+        "Continue Ecosprin 75.",
+        "Continue Glycomet 500.",
+        "Continue Pan 40.",
+        "Continue Rosuvas 10.",
+        "And Shelcal 500 at night.",
+        "Get a KFT before you come.",
+        "Come back after six weeks.",
+    )
+    telma = SpokenMedicine(
+        "Telma",
+        (Dose("40", 1, False),),
+        None,
+        None,
+        "continued",
+        "continued",
+        tuple(range(1, 11)),
+    )
+    others = [("Ecosprin", "75"), ("Glycomet", "500"), ("Pan", "40"), ("Rosuvas", "10")]
+    draft = Draft(
+        [Pick("tests", (16,), "KFT"), Pick("next_visit", (17,), "after six weeks")],
+        [
+            telma,
+            *(medicine(name, dose, at) for at, (name, dose) in enumerate(others, start=11)),
+            medicine("Shelcal", "500", 15, "new"),
+        ],
+        [],
+    )
+    prescription(world, "doc-rx-long", date(2026, 11, 14), PRINTED)
+    world.drafted(draft, said)
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+
+
 VISITS = [
     ("doc-visit", dose_visit, date(2026, 11, 18)),
     ("doc-visit-plain", plain_visit, None),
     ("doc-visit-failed", failed_visit, date(2026, 11, 16)),
     ("doc-visit-again", answered_again_visit, date(2026, 11, 15)),
+    ("doc-visit-long", long_visit, date(2026, 11, 14)),
     ("doc-visit-odd", odd_rows_visit, date(2026, 11, 17)),
 ]
 PREFIX = {
