@@ -65,6 +65,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { answerVisits } from './fixture-visits.ts'
+
 const here = path.dirname(fileURLToPath(import.meta.url))
 const BUILT = path.resolve(here, '../dist')
 const FIXTURES = path.resolve(here, '../fixtures')
@@ -220,7 +222,15 @@ const SIX_EXTRA = [
   { id: 'p5', name: 'Meera Rao', aliases: [], papers: 0, moving: 0 },
   { id: 'p6', name: 'Arjun Rao', aliases: [], papers: 0, moving: 0 },
 ]
-const DOCS = ['doc-photo', 'doc-pdf', 'doc-card', 'doc-visit']
+const DOCS = [
+  'doc-photo',
+  'doc-pdf',
+  'doc-card',
+  'doc-visit',
+  'doc-visit-plain',
+  'doc-visit-failed',
+  'doc-rx',
+]
 // A recording of a visit: a second of silence, made here. The long name is on purpose.
 const DOC_VISIT = {
   id: 'doc-visit',
@@ -239,6 +249,27 @@ const DOC_VISIT = {
   field_kinds: { patient: 'text', date: 'date' },
   field_lines: {},
   page_count: 0,
+  has_secret: false,
+}
+
+// The prescription of the made-up visits (scripts/fixture-visits.ts).
+const DOC_RX = {
+  id: 'doc-rx',
+  item_id: 97,
+  doc_type: 'prescription',
+  owner: 'p1',
+  area: 'medical',
+  rel_path: 'Ravi Kumar Rao/Medical/2026-11-18 Prescription.pdf',
+  doc_date: '2026-11-18',
+  date_source: 'document',
+  description: 'Prescription from Dr Anita Iyer',
+  fields: { patient: 'Ravi Kumar Rao', doctor: 'Dr Anita Iyer' },
+  issues: {},
+  linked_people: [],
+  drive_path: 'Ravi Kumar Rao/Medical/2026-11-18 Prescription.pdf',
+  field_kinds: { patient: 'text', doctor: 'text' },
+  field_lines: {},
+  page_count: 1,
   has_secret: false,
 }
 
@@ -1087,6 +1118,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const said = await sessionAnswer(pathname, request, response)
       if (said) return
     }
+    if (await answerVisits(pathname, request, response, readBody)) return
     const cal = /^\/cal\/([^/]+)\.ics$/.exec(pathname)
     if (cal !== null && (request.method === 'GET' || request.method === 'HEAD')) {
       const raw = cal[1]!
@@ -1594,9 +1626,10 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (!DOCS.includes(id)) return send(response, 404, TYPES['.json']!, notFile)
       if (rest === '') {
         if (id === 'doc-card') return json(response, 200, { ...DOC_CARD, locked: lockedFor('p1') })
-        const recordedDoc =
-          id === 'doc-visit'
-            ? (DOC_VISIT as Record<string, unknown>)
+        const recordedDoc = id.startsWith('doc-visit')
+          ? ({ ...DOC_VISIT, id } as Record<string, unknown>)
+          : id === 'doc-rx'
+            ? (DOC_RX as Record<string, unknown>)
             : (JSON.parse(await recorded(`${id}.json`)) as Record<string, unknown>)
         return json(response, 200, {
           has_secret: false,
@@ -1606,8 +1639,9 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
           changing_to: changes[id]?.doc_type ?? null,
         })
       }
-      if (rest === 'file' && id === 'doc-visit') {
-        const sound = silence()
+      if (rest === 'file' && id.startsWith('doc-visit')) {
+        // Long enough for the clips of the check screen; the player's own test hears one second.
+        const sound = silence(request.headers.referer?.includes('/visits/') ? 160 : 1)
         const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '')
         const start = range === null ? 0 : Number(range[1])
         const end = range?.[2] ? Math.min(Number(range[2]), sound.length - 1) : sound.length - 1
@@ -1651,7 +1685,7 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       if (rest === 'notes') {
         if (request.method === 'PUT')
           return send(response, 200, TYPES['.json']!, JSON.stringify(await readBody(request)))
-        if (id === 'doc-card' || id === 'doc-visit')
+        if (id === 'doc-card' || id.startsWith('doc-visit') || id === 'doc-rx')
           return json(response, 200, { paper: '', login: '' })
         return send(response, 200, TYPES['.json']!, await recorded(`notes-${id}.json`))
       }
@@ -1682,6 +1716,9 @@ export async function serve(options: { port?: number; dist?: string } = {}): Pro
       const page = /^pages\/(\d+)(\.png|\/lines)$/.exec(rest)
       const number = page?.[1]
       const kind = page?.[2]
+      // The prescription's page has no text lines here.
+      if (id === 'doc-rx' && rest.endsWith('/lines'))
+        return json(response, 200, { page: Number(number), lines: [] })
       const sourceId = id === 'doc-card' ? 'doc-photo' : id
       const name =
         kind === '.png' ? `${sourceId}-page-${number}.png` : `${sourceId}-lines-${number}.json`
