@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import type { LineAnswerIn, VisitAddIn, VisitLineOut, VisitOut } from '../api/types.ts'
 import { Recording } from '../common/Recording.tsx'
 import { Clips, PlayButton } from './Clip.tsx'
+import { type Held, hold, typedText } from './held.ts'
 import { NameForm } from './NameForm.tsx'
 import { clockWords, SAY } from './words.ts'
 
@@ -69,15 +70,22 @@ export function Missing({
 }
 
 export function AddMedicine({
+  visit,
+  held,
+  unfinished,
   busy,
   problem,
   onAdd,
 }: {
+  visit: string
+  held: Held | undefined
+  unfinished: string | undefined
   busy: boolean
   problem: string | undefined
   onAdd: (body: VisitAddIn) => Promise<unknown>
 }) {
-  const [open, setOpen] = useState(false)
+  const [opened, setOpen] = useState(false)
+  const open = opened || (held !== undefined && typedText(held) !== '')
   // Raised after each one added, so that the form starts empty again.
   const [round, setRound] = useState(0)
   const opener = useRef<HTMLButtonElement>(null)
@@ -88,7 +96,7 @@ export function AddMedicine({
         type="button"
         className="visit-add-open"
         aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
+        onClick={() => setOpen(!open)}
       >
         {SAY.addMedicine}
       </button>
@@ -96,13 +104,19 @@ export function AddMedicine({
         <div className="visit-body">
           <NameForm
             key={round}
+            name={held?.name}
+            dose={held?.dose}
             busy={busy}
+            onType={(name, dose) => hold(visit, 'add', { label: name, names: [], name, dose })}
             submit={[
               { value: 'typed', label: SAY.takingIt },
               { value: 'stopped', label: SAY.stopped },
             ]}
             onUse={(text, dose, button) => {
               const choice = button === 'stopped' ? 'stopped' : 'typed'
+              const said = button === 'stopped' ? SAY.stopped : SAY.takingIt
+              const typed = { label: text, names: [], name: text, dose: dose ?? '' }
+              hold(visit, 'add', { ...typed, said })
               void onAdd({ choice, text, ...(dose !== null && { dose }) }).then((done) => {
                 if (done === null) return
                 setOpen(false)
@@ -112,6 +126,11 @@ export function AddMedicine({
             }}
           />
         </div>
+      )}
+      {unfinished !== undefined && (
+        <p className="region-error" role="alert">
+          {unfinished}
+        </p>
       )}
       {problem !== undefined && (
         <p className="region-error" role="alert">

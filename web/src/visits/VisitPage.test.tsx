@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { VisitLineOut, VisitOut } from '../api/types.ts'
 import { stubApi, type Call, type Reply } from '../test/api.ts'
+import { clearHeld } from './held.ts'
 import { ROW_MIN } from './pages.ts'
 import { line, printed, said, visit } from './testData.ts'
 import { VisitPage } from './VisitPage.tsx'
@@ -28,7 +29,10 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn<() => string>(() => 'blob:page')
   URL.revokeObjectURL = vi.fn<() => void>()
 })
-afterEach(() => window.history.replaceState(null, '', '/'))
+afterEach(() => {
+  window.history.replaceState(null, '', '/')
+  clearHeld()
+})
 
 const CLIP = { number: 4, start: 12, end: 18, words: 'Make it eighty.', heard: true }
 
@@ -489,6 +493,155 @@ describe('a tap that was meant for the row before', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Telma 80' }), { detail: 2 })
     await new Promise((done) => setTimeout(done, 20))
     expect(writes(api.calls)).toHaveLength(0)
+  })
+})
+
+describe('what a person was doing is not lost', () => {
+  const heardOnly = (key: string): VisitLineOut =>
+    line({
+      key,
+      state: 'no_paper',
+      why: ['no_paper'],
+      heard: said({ name: 'Dolo', doses: ['650'] }),
+      paper: null,
+      choices: [
+        { choice: 'heard', name: 'Dolo', dose: '650' },
+        { choice: 'stopped', name: null, dose: null },
+        { choice: 'typed', name: null, dose: null },
+      ],
+    })
+  const replaced = () =>
+    visit({
+      lines: [
+        {
+          ...heardOnly('new'),
+          state: 'same',
+          why: [],
+          needs: false,
+          answer: { choice: 'paper', text: 'Dolo', dose: '650' },
+        },
+      ],
+    })
+
+  test('an answer whose row was replaced is said, and save waits', async () => {
+    let gone = false
+    const { user } = open(visit({ lines: [heardOnly('old')], left: 1 }), (call) => {
+      if (call.method === 'PUT') {
+        gone = true
+        return { status: 404, body: { detail: 'That line is not there any more.' } }
+      }
+      return gone && call.path === '/v1/visits/doc-visit' ? { body: replaced() } : undefined
+    })
+    await screen.findByText('Only heard')
+    await user.click(summaryOf('old'))
+    await user.click(screen.getByRole('button', { name: 'Stopped' }))
+    expect(
+      await screen.findByText(
+        'Your answer for Dolo 650 was not saved: Stopped. The line has changed.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save the note' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Look again' }))
+    expect(isOpen('new')).toBe(true)
+    expect(screen.queryByText(/was not saved/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save the note' })).toBeEnabled()
+  })
+
+  test('a half-typed name whose row was replaced is said', async () => {
+    const { user, set } = open(visit({ lines: [heardOnly('old')], left: 1 }))
+    await screen.findByText('Only heard')
+    await user.click(summaryOf('old'))
+    await user.click(screen.getByRole('button', { name: 'Something else' }))
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Calpol')
+    set(replaced())
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(await screen.findByText(/was not saved: Calpol/)).toBeInTheDocument()
+  })
+
+  test('the rows take no answer while the prescription is being changed', async () => {
+    const before = visit({
+      lines: [strength()],
+      left: 1,
+      prescription: null,
+      others: [{ id: 'rx', description: 'Prescription', day: '2026-12-14', day_printed: true }],
+    })
+    const { user, api } = open(before, (call) => (call.method === 'PUT' ? 'hang' : undefined))
+    await screen.findByText('Which strength?')
+    await user.click(screen.getByRole('button', { name: 'Choose a prescription' }))
+    await user.click(screen.getByRole('button', { name: /14 December/ }))
+    expect(screen.getByText('Saving.')).toBeInTheDocument()
+    await user.click(summaryOf('telma'))
+    await user.click(screen.getByRole('button', { name: 'Telma 80' }))
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('save opens a form that holds text, and says what was not used', async () => {
+    const settled = visit({ lines: [answered(strength(), 'paper'), testLine({ needs: false })] })
+    const { user, api } = open(settled)
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    await user.click(screen.getByRole('button', { name: 'Something else' }))
+    await user.type(screen.getByRole('textbox', { name: 'Strength' }), '20')
+    await user.click(summaryOf('kft'))
+    await user.click(screen.getByRole('button', { name: 'Save the note' }))
+    expect(isOpen('telma')).toBe(true)
+    expect(screen.getByRole('alert')).toHaveTextContent('You typed Telma 20 but did not use it.')
+    expect(screen.getByRole('textbox', { name: 'Strength' })).toHaveValue('20')
+    expect(writes(api.calls)).toHaveLength(0)
+  })
+
+  test('save opens the new medicine that was not added', async () => {
+    const { user, api } = open(visit({ lines: [answered(strength(), 'paper')] }))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Ecosprin')
+    await user.click(screen.getByRole('button', { name: 'Add a medicine' }))
+    await user.click(screen.getByRole('button', { name: 'Save the note' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('You typed Ecosprin but did not add it.')
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Ecosprin')
+    expect(writes(api.calls)).toHaveLength(0)
+  })
+
+  test('the typed name stays when the Mac refuses it', async () => {
+    const { user } = open(two(), (call) =>
+      call.method === 'PUT' ? { status: 422, body: { detail: 'Not that.' } } : undefined,
+    )
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    await user.click(screen.getByRole('button', { name: 'Something else' }))
+    await user.type(screen.getByRole('textbox', { name: 'Strength' }), '20')
+    await user.click(screen.getByRole('button', { name: 'Use this' }))
+    expect(await screen.findByText('Not that.')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Strength' })).toHaveValue('20')
+  })
+
+  test('an answer that got no reply is read again', async () => {
+    let asked = false
+    const held = visit({ lines: [answered(strength(), 'paper'), testLine()], left: 1 })
+    const { user } = open(two(), (call) => {
+      if (call.method === 'PUT') {
+        asked = true
+        return { status: 502 }
+      }
+      return asked && call.path === '/v1/visits/doc-visit' ? { body: held } : undefined
+    })
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    await user.click(screen.getByRole('button', { name: 'Telma 40 mg' }))
+    expect(await screen.findByText('As printed')).toBeInTheDocument()
+  })
+
+  test('an answer on its way when the session ended is said after signing in', async () => {
+    const gate = { status: 401, body: { detail: 'Sign in to use Arca.' } }
+    const { user, view } = open(two(), (call) => (call.method === 'PUT' ? gate : undefined))
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    await user.click(screen.getByRole('button', { name: 'Telma 80' }))
+    await screen.findByText('Sign in to use Arca.')
+    view.unmount()
+    render(<VisitPage id="doc-visit" />)
+    expect(
+      await screen.findByText('Your answer for Telma 40 mg was not saved: Telma 80.'),
+    ).toBeInTheDocument()
   })
 })
 

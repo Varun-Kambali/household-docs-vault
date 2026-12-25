@@ -2,7 +2,7 @@
 // The server answers every change with the whole visit, which replaces the one on screen.
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { api, ApiError, isAbort } from '../api/client.ts'
+import { api, ApiError, isAbort, SignInNeeded } from '../api/client.ts'
 import type { VisitOut } from '../api/types.ts'
 import { useReadAgainWhenBack } from '../app/reach.ts'
 import { useWake } from '../common/useWake.ts'
@@ -14,6 +14,8 @@ export type Change = {
   method: 'PUT' | 'POST'
   path: string // after /v1/visits/<id>
   body?: unknown
+  // Told why it did not get through.
+  onFail?: (reason: unknown) => void
 }
 
 export function useVisit(id: string) {
@@ -73,9 +75,9 @@ export function useVisit(id: string) {
           return found
         } catch (reason) {
           setProblems((have) => ({ ...have, [tag]: (reason as Error).message }))
-          // Refused because it is not as it was any more: show it as it is now.
-          if (reason instanceof ApiError && (reason.status === 409 || reason.status === 404))
-            reload()
+          change.onFail?.(reason)
+          // Refused, or no reply at all: show the visit as the Mac has it now.
+          if (!(reason instanceof SignInNeeded)) reload()
           return null
         } finally {
           setBusy((have) => {

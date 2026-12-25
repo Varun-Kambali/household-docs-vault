@@ -14,10 +14,12 @@ import { usePhone } from '../common/usePhone.ts'
 import { CheckLine } from './CheckLine.tsx'
 import { Checked } from './Checked.tsx'
 import { PlayerContext, useClipPlayer } from './player.ts'
+import { clearHeld, type Held, heldNow, hold, typedText, useHeld } from './held.ts'
 import { DayUnknown, HearAgain, Prescription } from './Head.tsx'
 import { AddMedicine, Gaps, Missing, Noise, TickRow } from './Parts.tsx'
 import { PagesContext, usePageImages } from './pages.ts'
 import { useVisit } from './useVisit.ts'
+import { SignInNeeded } from '../api/client.ts'
 import {
   byPerson,
   checkedBy,
@@ -27,6 +29,10 @@ import {
   troubleWords,
   visitTitle,
   leftToSettle,
+  didNotUse,
+  notSaved,
+  rowName,
+  saidWords,
 } from './words.ts'
 
 // The row that was open when the person went to look at a prescription, to open again on the way
@@ -116,11 +122,14 @@ export function VisitPage({ id }: { id: string }) {
   // A row to bring to where the eye is, once the page has been drawn again.
   const aim = useRef<Aim | null>(openKey === null ? null : { key: openKey, top: null, focus: true })
   const [, setAimed] = useState(0)
+  const holds = useHeld(id)
+  // The form Save found with something typed and not sent.
+  const [unfinished, setUnfinished] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const save = useRef<HTMLButtonElement>(null)
   const openNow = useRef(openKey)
   // The row the page has just opened by itself; its buttons are where the last ones were.
-  const held = useRef<{ key: string | null; until: number } | null>(null)
+  const fresh = useRef<{ key: string | null; until: number } | null>(null)
   useLayoutEffect(() => {
     openNow.current = openKey
   })
@@ -144,18 +153,36 @@ export function VisitPage({ id }: { id: string }) {
 
   const toggle = useCallback(
     (key: string, open: boolean, summary: HTMLElement) => {
+      // A form nothing was typed in closes with its row.
+      const was = openNow.current
+      const held = was === null ? undefined : heldNow(id, was)
+      if (held !== undefined && held.said === undefined && typedText(held) === '')
+        hold(id, was!, null)
       setOpenKey(open ? key : null)
       if (open) aimAt({ key, top: summary.getBoundingClientRect().top, focus: false })
     },
-    [aimAt],
+    [aimAt, id],
   )
 
   async function answer(line: VisitLineOut, body: LineAnswerIn): Promise<void> {
+    const before = heldNow(id, line.key)
+    const names = [line.paper?.name, line.heard?.name].filter((n): n is string => n != null)
+    const sent: Held | null =
+      body.choice === null
+        ? null
+        : { ...before, label: rowName(line), names, said: saidWords(line, body) }
+    if (sent !== null) hold(id, line.key, sent)
+    setUnfinished(null)
     const found = await send(line.key, {
       method: 'PUT',
       path: `/lines/${encodeURIComponent(line.key)}`,
       body,
+      onFail: (reason) => {
+        if (sent !== null && reason instanceof SignInNeeded)
+          hold(id, line.key, { ...sent, interrupted: true })
+      },
     })
+    if (found !== null) hold(id, line.key, null)
     // Taking an answer back and ticking leave the page where it is.
     if (found === null || body.choice === null || line.part === 'reason') return
     if (line.part === 'finding') return
@@ -168,7 +195,7 @@ export function VisitPage({ id }: { id: string }) {
     )
     const row = root.current?.querySelector<HTMLElement>(`[data-key="${line.key}"]`)
     const top = row?.getBoundingClientRect().top ?? null
-    held.current = { key: next?.key ?? null, until: clock() + HELD_MS }
+    fresh.current = { key: next?.key ?? null, until: clock() + HELD_MS }
     setOpenKey(next?.key ?? null)
     aimAt({ key: next?.key ?? null, top, focus: true })
   }
@@ -178,7 +205,7 @@ export function VisitPage({ id }: { id: string }) {
   const weigh = (event: MouseEvent<HTMLElement>): void => {
     const control = (event.target as Element).closest(ANSWERS)
     if (control === null || event.detail === 0) return
-    const now = held.current
+    const now = fresh.current
     const early =
       now !== null &&
       clock() < now.until &&
@@ -188,6 +215,54 @@ export function VisitPage({ id }: { id: string }) {
     event.stopPropagation()
   }
 
+  // What a person answered or typed on a row that is not there any more, or that the Mac never got.
+  const lost =
+    visit === null
+      ? []
+      : Object.entries(holds).filter(([key, held]) => {
+          if (busy.includes(key) || (held.said === undefined && typedText(held) === ''))
+            return false
+          if (held.interrupted) return true
+          return key !== 'add' && !visit.lines.some((l) => l.key === key)
+        })
+
+  function lookAgain(key: string, held: Held): void {
+    const same = (name: string | undefined): boolean =>
+      name !== undefined && held.names.some((n) => n.toLowerCase() === name.toLowerCase())
+    const rows = inOrder(visit!.lines)
+    const took =
+      rows.find((l) => l.key === key) ??
+      rows.find(
+        (l) =>
+          l.needs && l.answer === null && (same(l.paper?.name ?? undefined) || same(l.heard?.name)),
+      ) ??
+      rows.find((l) => same(l.paper?.name ?? undefined) || same(l.heard?.name))
+    hold(id, key, null)
+    if (took === undefined) return
+    setOpenKey(took.key)
+    aimAt({ key: took.key, top: null, focus: true })
+  }
+
+  /** Whether something typed was not sent; if so, its form is shown. */
+  function leftTyped(): boolean {
+    const found = Object.entries(holds).find(([, held]) => typedText(held) !== '')
+    if (found === undefined) return false
+    const [key] = found
+    setUnfinished(key)
+    if (key !== 'add') {
+      setOpenKey(key)
+      aimAt({ key, top: null, focus: false })
+    }
+    return true
+  }
+  const notUsed = (key: string): string | undefined => {
+    const held = holds[key]
+    if (unfinished !== key || held === undefined || typedText(held) === '') return undefined
+    return didNotUse(typedText(held), key === 'add')
+  }
+  // While these are compared anew, the rows are about to be replaced.
+  const moving = busy.includes('prescription') || busy.includes('day')
+
   const locked = visit?.locked != null
   const back = () => {
     if (canGoBack()) window.history.back()
@@ -195,7 +270,9 @@ export function VisitPage({ id }: { id: string }) {
   }
   const hearAgain = () => {
     stop()
-    void send('again', { method: 'POST', path: '/hear-again' })
+    void send('again', { method: 'POST', path: '/hear-again' }).then(
+      (done) => done !== null && clearHeld(id),
+    )
   }
   const title = visit === null ? SAY.visit : visitTitle(visit.person_name)
 
@@ -205,13 +282,30 @@ export function VisitPage({ id }: { id: string }) {
       line={line}
       visit={of}
       open={openKey === line.key}
-      busy={busy.includes(line.key)}
+      busy={moving || busy.includes(line.key)}
       problem={problems[line.key]}
+      held={holds[line.key]}
+      unfinished={notUsed(line.key)}
       onToggle={(open, summary) => toggle(line.key, open, summary)}
       onAnswer={(body) => void answer(line, body)}
       onLeave={() => returnTo.set(id, line.key)}
     />
   )
+
+  const lostLines = lost.map(([key, held]) => (
+    <div key={key} className="visit-note visit-lost" role="alert">
+      <p>
+        {notSaved(
+          held.label,
+          held.said ?? typedText(held),
+          !(held.interrupted && (key === 'add' || visit!.lines.some((l) => l.key === key))),
+        )}
+      </p>
+      <button type="button" className="b s" onClick={() => lookAgain(key, held)}>
+        {SAY.lookAgain}
+      </button>
+    </div>
+  ))
 
   function lines(found: VisitOut) {
     const of = (...parts: VisitLineOut['part'][]) =>
@@ -228,6 +322,7 @@ export function VisitPage({ id }: { id: string }) {
     return (
       <>
         <Sheet title={SAY.medicines} count={countWords([...missing, ...medicines], true)}>
+          {lostLines}
           {failedPart('medicines', 'names') && <p className="visit-note">{SAY.mayBeMissing}</p>}
           <ul>
             {missing.map((line) => (
@@ -235,7 +330,7 @@ export function VisitPage({ id }: { id: string }) {
                 key={line.key}
                 line={line}
                 visit={found}
-                busy={busy.includes(line.key)}
+                busy={moving || busy.includes(line.key)}
                 problem={problems[line.key]}
                 onAnswer={(body) => void answer(line, body)}
                 onPlayWhole={stop}
@@ -244,9 +339,26 @@ export function VisitPage({ id }: { id: string }) {
             {medicines.map((line) => row(line, found))}
             {!locked && (
               <AddMedicine
-                busy={busy.includes('add')}
+                visit={id}
+                held={holds.add}
+                unfinished={notUsed('add')}
+                busy={moving || busy.includes('add')}
                 problem={problems.add}
-                onAdd={(body) => send('add', { method: 'POST', path: '/lines', body })}
+                onAdd={async (body) => {
+                  setUnfinished(null)
+                  const done = await send('add', {
+                    method: 'POST',
+                    path: '/lines',
+                    body,
+                    onFail: (reason) => {
+                      const held = heldNow(id, 'add')
+                      if (held !== undefined && reason instanceof SignInNeeded)
+                        hold(id, 'add', { ...held, interrupted: true })
+                    },
+                  })
+                  if (done !== null) hold(id, 'add', null)
+                  return done
+                }}
               />
             )}
           </ul>
@@ -281,7 +393,7 @@ export function VisitPage({ id }: { id: string }) {
                     key={line.key}
                     line={line}
                     locked={locked}
-                    busy={busy.includes(line.key)}
+                    busy={moving || busy.includes(line.key)}
                     problem={problems[line.key]}
                     onAnswer={(body) => void answer(line, body)}
                   />
@@ -358,6 +470,8 @@ export function VisitPage({ id }: { id: string }) {
                     {SAY.noSound}
                   </p>
                 )}
+                {moving && <output className="visit-working">{SAY.saving}</output>}
+                {visit.state !== 'to_check' && lostLines}
                 {visit.state === 'to_check' && lines(visit)}
                 {visit.state === 'confirmed' && <Checked visit={visit} />}
                 <Gaps gaps={visit.gaps} />
@@ -372,15 +486,16 @@ export function VisitPage({ id }: { id: string }) {
                       ref={save}
                       type="button"
                       className="button button-primary"
-                      disabled={visit.left > 0 || busy.length > 0}
+                      disabled={visit.left > 0 || busy.length > 0 || lost.length > 0}
                       aria-describedby={visit.left > 0 ? 'visit-left' : undefined}
                       onClick={() => {
                         stop()
+                        if (leftTyped()) return
                         void send('confirm', {
                           method: 'POST',
                           path: '/confirm',
                           body: { seen: visit.seen },
-                        })
+                        }).then((done) => done !== null && clearHeld(id))
                       }}
                     >
                       {SAY.save}

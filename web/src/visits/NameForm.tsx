@@ -1,5 +1,5 @@
 // A medicine's name, and its strength, typed by the person.
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 
 import { SAY } from './words.ts'
 
@@ -10,7 +10,7 @@ export function NameForm({
   busy,
   submit,
   onUse,
-  children,
+  onType,
 }: {
   name?: string
   dose?: string
@@ -19,7 +19,8 @@ export function NameForm({
   // The buttons, each with the answer it gives; one "Use this" without.
   submit?: { value: string; label: string }[]
   onUse: (name: string, dose: string | null, button: string) => void
-  children?: ReactNode
+  // Told what is in the fields as the person types.
+  onType?: (name: string, dose: string) => void
 }) {
   const [name, setName] = useState(first)
   const [dose, setDose] = useState(firstDose)
@@ -45,7 +46,10 @@ export function NameForm({
           required
           maxLength={80}
           autoComplete="off"
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value)
+            onType?.(event.target.value, dose)
+          }}
         />
       </p>
       {strength && (
@@ -56,7 +60,10 @@ export function NameForm({
             value={dose}
             maxLength={40}
             autoComplete="off"
-            onChange={(event) => setDose(event.target.value)}
+            onChange={(event) => {
+              setDose(event.target.value)
+              onType?.(name, event.target.value)
+            }}
           />
         </p>
       )}
@@ -71,7 +78,6 @@ export function NameForm({
           {button.label}
         </button>
       ))}
-      {children}
     </form>
   )
 }

@@ -6,6 +6,7 @@ import type { LineAnswerIn, VisitChoiceOut, VisitLineOut, VisitOut } from '../ap
 import { hrefFor } from '../app/route.ts'
 import { go } from '../home/go.ts'
 import { Clips } from './Clip.tsx'
+import { type Form, type Held, hold } from './held.ts'
 import { NameForm } from './NameForm.tsx'
 import { Strip } from './Strip.tsx'
 import {
@@ -95,8 +96,6 @@ function Sources({
   )
 }
 
-type Form = 'typed' | 'stopped' | 'which' | 'wrong' | 'day' | null
-
 function sameName(line: VisitLineOut): string {
   const heard = line.heard?.name
   const paper = line.paper?.name
@@ -148,14 +147,24 @@ function Answers({
   busy,
   onAnswer,
   takeBack,
+  held,
 }: {
   line: VisitLineOut
   visit: VisitOut
   busy: boolean
   onAnswer: (body: LineAnswerIn) => void
   takeBack: boolean
+  held: Held | undefined
 }) {
-  const [form, setForm] = useState<Form>(null)
+  const form = held?.form ?? null
+  const about = {
+    label: rowName(line),
+    names: [line.paper?.name, line.heard?.name].filter((n): n is string => n != null),
+  }
+  const setForm = (next: Form | null): void =>
+    hold(visit.id, line.key, next === null ? null : { ...about, form: next })
+  const onType = (name: string, dose?: string): void =>
+    hold(visit.id, line.key, { ...about, form: form!, name, ...(dose !== undefined && { dose }) })
   // A name can be wrong only for a stop: a medicine still taken is "Something else".
   const [tappedStop, setTappedStop] = useState(false)
   const { answer, part } = line
@@ -184,7 +193,7 @@ function Answers({
     // Two names on one row: the Mac will not guess which of them stopped.
     if (given.choice === 'stopped' && part === 'medicine' && namesDiffer(line))
       return setForm('which')
-    setForm(null)
+    if (form !== null) setForm(null)
     if (given.choice === 'stopped' && part === 'added')
       return onAnswer({ choice: 'stopped', text: answer?.text, dose: answer?.dose })
     if (given.choice === 'paper' || given.choice === 'heard') {
@@ -195,8 +204,8 @@ function Answers({
     onAnswer({ choice: given.choice })
   }
 
+  // The form stays until the Mac has the answer.
   function give(text: string, dose: string | null, choice: 'typed' | 'stopped'): void {
-    setForm(null)
     onAnswer({ choice, text, ...(dose !== null && { dose }) })
   }
 
@@ -245,8 +254,9 @@ function Answers({
       {form === 'typed' && part === 'test' && (
         <TextForm
           label={SAY.name}
-          value={answer?.text ?? line.words ?? ''}
+          value={held?.name ?? answer?.text ?? line.words ?? ''}
           busy={busy}
+          onType={onType}
           onUse={(text) => give(text, null, 'typed')}
         />
       )}
@@ -255,27 +265,41 @@ function Answers({
           label={SAY.nextVisit}
           type="date"
           min={visit.day}
-          value={answer?.text ?? ''}
+          value={held?.name ?? answer?.text ?? ''}
           busy={busy}
+          onType={onType}
           onUse={(text) => give(text, null, 'typed')}
         />
       )}
       {form === 'typed' && part !== 'test' && (
         <NameForm
           // A name is filled in only when both records have the same one, a strength never.
-          name={answer?.choice === 'typed' ? (answer.text ?? '') : sameName(line)}
-          dose={answer?.choice === 'typed' ? (answer.dose ?? '') : ''}
+          name={held?.name ?? (answer?.choice === 'typed' ? (answer.text ?? '') : sameName(line))}
+          dose={held?.dose ?? (answer?.choice === 'typed' ? (answer.dose ?? '') : '')}
           busy={busy}
+          onType={onType}
           onUse={(name, dose) => give(name, dose, 'typed')}
         />
       )}
       {form === 'stopped' && (
-        <NameForm strength={false} busy={busy} onUse={(name) => give(name, null, 'stopped')} />
+        <NameForm
+          strength={false}
+          name={held?.name}
+          busy={busy}
+          onType={onType}
+          onUse={(name) => give(name, null, 'stopped')}
+        />
       )}
       {form === 'wrong' && (
         <fieldset className="visit-which">
           <legend>{SAY.whichStopped}</legend>
-          <NameForm strength={false} busy={busy} onUse={(name) => give(name, null, 'stopped')} />
+          <NameForm
+            strength={false}
+            name={held?.name}
+            busy={busy}
+            onType={onType}
+            onUse={(name) => give(name, null, 'stopped')}
+          />
         </fieldset>
       )}
       {part === 'added' ? (
@@ -311,6 +335,7 @@ function TextForm({
   value: first,
   busy,
   onUse,
+  onType,
 }: {
   label: string
   type?: 'text' | 'date'
@@ -318,8 +343,12 @@ function TextForm({
   value: string
   busy: boolean
   onUse: (value: string) => void
+  onType: (value: string) => void
 }) {
   const [value, setValue] = useState(first)
+  // The field appears because the person asked for it; the focus goes there once.
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => box.current?.focus(), [])
   return (
     <form
       className="visit-form"
@@ -331,14 +360,16 @@ function TextForm({
       <label className="visit-field">
         {label}
         <input
-          // The field appears because the person asked for it.
-          ref={(el) => el?.focus()}
+          ref={box}
           type={type}
           min={min}
           value={value}
           required
           maxLength={80}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => {
+            setValue(event.target.value)
+            onType(event.target.value)
+          }}
         />
       </label>
       <button type="submit" className="b s" aria-disabled={busy || undefined}>
@@ -354,6 +385,8 @@ export function CheckLine({
   open,
   busy,
   problem,
+  held,
+  unfinished,
   onToggle,
   onAnswer,
   onLeave,
@@ -363,6 +396,8 @@ export function CheckLine({
   open: boolean
   busy: boolean
   problem: string | undefined
+  held: Held | undefined
+  unfinished: string | undefined
   onToggle: (open: boolean, summary: HTMLElement) => void
   onAnswer: (body: LineAnswerIn) => void
   onLeave: () => void // on the way to the prescription; the row is opened again on the way back
@@ -414,9 +449,15 @@ export function CheckLine({
                 busy={busy}
                 onAnswer={onAnswer}
                 takeBack={byPerson(line, visit)}
+                held={held}
               />
             )}
             {busy && <output className="visit-working">{SAY.saving}</output>}
+            {unfinished !== undefined && (
+              <p className="region-error" role="alert">
+                {unfinished}
+              </p>
+            )}
             {problem !== undefined && (
               <p className="region-error" role="alert">
                 {problem}

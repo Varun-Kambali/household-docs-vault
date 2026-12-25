@@ -1,6 +1,7 @@
 // Every sentence the check screen shows, and how a line is put into words. One place, so that the
 // words are tested as a table.
 import type {
+  LineAnswerIn,
   VisitAnswerOut,
   VisitChoiceOut,
   VisitLineOut,
@@ -28,6 +29,7 @@ export const SAY = {
   lookAtIt: 'Look at it',
   whichStopped: 'Which one was stopped?',
   anotherName: 'Another name',
+  lookAgain: 'Look again',
   visits: 'Visits',
   visit: 'Visit',
   settled: 'Settled',
@@ -306,6 +308,28 @@ export function choiceLabel(line: VisitLineOut, given: VisitChoiceOut): string {
     case 'nothing':
       return part === 'missing' ? SAY.nothingMissing : 'Nothing for the note'
   }
+}
+
+/** An answer in words, as its button said it. */
+export function saidWords(line: VisitLineOut, body: LineAnswerIn): string {
+  if (body.choice === null) return ''
+  if (body.text != null)
+    return body.choice === 'stopped'
+      ? `${body.text}, ${SAY.stopped}`
+      : factOf(body.text, body.dose ?? null)
+  const given = line.choices.find(
+    (c) => c.choice === body.choice && (body.dose == null || c.dose === body.dose),
+  )
+  return given === undefined ? answeredWords(body.choice as Choice) : choiceLabel(line, given)
+}
+
+export function notSaved(medicine: string, answer: string, changed: boolean): string {
+  const said = `Your answer for ${medicine} was not saved: ${answer}.`
+  return changed ? `${said} The line has changed.` : said
+}
+
+export function didNotUse(text: string, adding: boolean): string {
+  return `You typed ${text} but did not ${adding ? 'add' : 'use'} it.`
 }
 
 /** The answer given when the row showed something else. It is only said, never applied. */
