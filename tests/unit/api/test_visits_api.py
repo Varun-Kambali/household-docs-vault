@@ -711,7 +711,12 @@ def test_a_stop_answered_before_the_prescription_is_shown_and_not_replaced(world
     world.prescription("rx", ("Zyxadrine", "80 mg"))
     row_ = named(world.get(), "Zyxadrine")
     assert (row_["state"], row_["needs"], row_["answer"]) == ("same", True, None)
-    assert row_["before"] == {"choice": "stopped", "text": None, "dose": None, "name": "Zyxadrine"}
+    assert row_["before"] == {
+        "choice": "stopped",
+        "text": None,
+        "dose": "eighty",
+        "name": "Zyxadrine",
+    }
     assert world.confirm(world.get()["seen"]).status_code == 409
 
 
@@ -980,10 +985,15 @@ def test_two_medicines_of_one_sentence_are_told_apart_also_once_confirmed(world)
         assert line["about"] is None  # a medicine row shows its own names
         world.answer(line["key"], "stopped")
     world.state.store.remove_document("rx")
-    for line in world.get()["lines"]:
-        assert line["before"]["name"] == line["about"]
-        world.answer(line["key"], "ask")
-    shown = world.get()
-    assert {(x["about"], x["words"]) for x in shown["lines"]} == {("Ecosprin", stop), ("Pan", stop)}
-    settled = world.confirm(shown["seen"]).json()["settled"]
-    assert {(x["about"], x["choice"]) for x in settled} == {("Ecosprin", "ask"), ("Pan", "ask")}
+    both = {("Ecosprin", "75 mg"), ("Pan", "40 mg")}
+    found = world.get()["lines"]
+    assert {(x["before"]["name"], x["before"]["dose"]) for x in found} == both
+    assert {x["about"] for x in found} == {"Ecosprin 75 mg", "Pan 40 mg"}
+    world.answer(found[0]["key"], "ask")
+    r = world.answer(found[1]["key"], "stopped", text="Pan", dose="40 mg")
+    assert r.status_code == 200, r.text
+    settled = world.confirm(r.json()["seen"]).json()["settled"]
+    assert [(x["about"], x["choice"], x["name"], x["dose"], x["words"]) for x in settled] == [
+        ("Ecosprin 75 mg", "ask", None, None, stop),
+        ("Pan 40 mg", "stopped", "Pan", "40 mg", stop),
+    ]

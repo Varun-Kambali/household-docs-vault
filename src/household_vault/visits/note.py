@@ -119,6 +119,10 @@ class About:
     name: str
     strengths: tuple[str, ...]
 
+    @property
+    def one_strength(self) -> str | None:
+        return self.strengths[0] if len(self.strengths) == 1 else None
+
 
 @dataclass(frozen=True)
 class Before:
@@ -126,7 +130,7 @@ class Before:
 
     choice: ChoiceId
     text: str | None
-    dose: str | None
+    dose: str | None  # the answer's own, or the one strength an answer without words was about
     name: str | None  # of the medicine the answer was about
 
 
@@ -150,8 +154,11 @@ class Line:
 
     @property
     def kept_about(self) -> str | None:
-        """The medicine such a line is about. Its sentence may name another one too."""
-        return None if self.kept_for is None or self.about is None else self.about.name
+        """The medicine such a line is about, with its strengths: "Telma 40 mg / 80 mg". Its
+        sentence may name another one too, or the same one in another strength."""
+        if self.kept_for is None or self.about is None:
+            return None
+        return f"{self.about.name} {' / '.join(self.about.strengths)}".strip()
 
 
 @dataclass(frozen=True)
@@ -184,7 +191,7 @@ class Settled:
     choice: ChoiceId
     name: str | None  # a medicine's, or the test that was typed
     dose: str | None  # the strength the answer puts in the note
-    about: str | None  # the medicine of a line that was there only to keep an answer
+    about: str | None  # the medicine and strengths of a line that only kept an answer
     words: str | None  # of the lines that are no medicine row
     day: date | None  # of a next visit
     timing: str | None  # of the record the choice names
@@ -745,17 +752,29 @@ def answer_for(
             raise NotAChoice("Choose one of the strengths shown.")
         return Answer(offered[0].choice, offered[0].name, offered[0].dose)
     row = line.compared
-    if choice == "stopped" and text is None and row is not None:
-        heard, paper = row.heard, row.paper
-        if heard and paper and paper.name and name_key(heard.name) != name_key(paper.name):
-            raise NotAChoice("Say which medicine was stopped.")
-    if choice == "stopped" and (dose is None or line.part == "added"):
-        if text is None and line.part != "medicine":
+    if choice == "stopped" and row is None:
+        if text is None:
             raise NotAChoice("Type the name of the medicine that was stopped.")
-        return Answer("stopped", text, dose)  # a name, when it was heard wrong
+        if dose is None and line.about and name_key(text) == name_key(line.about.name):
+            dose = line.about.one_strength
+        return Answer("stopped", text, dose)
+    if choice == "stopped" and row is not None and dose is None:
+        heard, paper = row.heard, row.paper
+        two = heard and paper and paper.name and name_key(heard.name) != name_key(paper.name)
+        if two and text is None:
+            raise NotAChoice("Say which medicine was stopped.")
+        return Answer("stopped", text, _one_strength(row))  # a name, when it was heard wrong
     if text is not None or dose is not None:
         raise NotAChoice("That answer takes no words.")
     return Answer(offered[0].choice)
+
+
+def _one_strength(row: Compared) -> str | None:
+    """The strength a medicine row shows, as it is printed. None when it shows none, or two that
+    are not the same: nobody knows then which of them was stopped."""
+    printed = [] if row.paper is None or not row.paper.dose else [row.paper.dose]
+    known = printed + ([] if row.heard is None else [d.words for d in row.heard.doses])
+    return known[0] if known and all(_same_strength(known[0], x) for x in known) else None
 
 
 def _next_order(stored: Mapping[str, Any]) -> int:
@@ -894,8 +913,10 @@ def _place_answers(
                 own[key] = (None, None)
             continue
         answer = _answer(entry)
-        name = about.name or answer.text
-        before = Before(answer.choice, answer.text, answer.dose, name)
+        dose = answer.dose
+        if answer.text is None and answer.choice != "stopped":  # a stop has its own, or none
+            dose = about.one_strength
+        before = Before(answer.choice, answer.text, dose, about.name or answer.text)
         same = [r for r in rows.values() if r.about and _same_medicine(r.about, about)]
         if len(same) == 1 and same[0].choices and same[0].key not in (*given, *shown):
             shown[same[0].key] = (key, before)

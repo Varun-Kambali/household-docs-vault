@@ -572,7 +572,7 @@ class PrintedMedicineOut(BaseModel):
 class VisitBeforeOut(BaseModel):
     choice: ChoiceId
     text: str | None
-    dose: str | None
+    dose: str | None  # the answer's own, or the one strength the answer was about
     name: str | None  # of the medicine the answer was about
 
 
@@ -580,7 +580,8 @@ class VisitLineOut(BaseModel):
     key: str
     part: Part
     words: str | None
-    about: str | None  # the medicine of a line that is there only to keep an answer about it
+    # the medicine of a line that is there only to keep an answer about it: "Telma 40 mg / 80 mg"
+    about: str | None
     day: date | None  # the next visit the words give
     state: State | None  # of a medicine row, and why it is asked
     why: list[Why]
