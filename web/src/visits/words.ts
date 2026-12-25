@@ -38,12 +38,13 @@ export const SAY = {
   openPrescription: 'Open the prescription',
   notSureSaid: 'Not sure anyone said this',
   stop: 'Stop',
+  saving: 'Saving.',
   noSound: 'The recording could not be played.',
   takeBack: 'Take this answer back',
   wrongName: 'The name is wrong',
   name: 'Name',
   strength: 'Strength',
-  useThis: 'Use this',
+  thisOne: 'Use this',
   addMedicine: 'Add a medicine',
   addedByYou: 'Added by you',
   takingIt: 'Taking it',
@@ -328,4 +329,17 @@ export function bothRecords(line: VisitSettledOut): string {
     return `${line.printed_dose} on the prescription, ${heard} heard`
   if (line.printed_dose !== null) return `${line.printed_dose} on the prescription`
   return heard === '' ? '' : `${heard} heard`
+}
+
+/** Whether a person gave this line's answer, so that it can be taken back. */
+export function byPerson(line: VisitLineOut, visit: VisitOut): boolean {
+  const { answer } = line
+  if (answer === null) return false
+  if (line.state === 'same' && !line.needs && answer.choice === 'paper') return false
+  // Beside a next visit that is kept, the others are left out by themselves.
+  if (line.part === 'next_visit' && answer.choice === 'drop')
+    return !visit.lines.some(
+      (l) => l.part === 'next_visit' && ['keep', 'typed'].includes(l.answer?.choice ?? ''),
+    )
+  return true
 }
