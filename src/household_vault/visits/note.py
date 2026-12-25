@@ -28,6 +28,7 @@ from household_vault.visits.hear import Sentence
 
 # The same reading of a name and a strength as the comparison, so the two cannot disagree.
 from household_vault.visits.medicines import (
+    _SHORT_NEAR,
     NEAR,
     Compared,
     _equal,
@@ -38,7 +39,7 @@ from household_vault.visits.medicines import (
     compare,
 )
 from household_vault.visits.place import Place, places
-from household_vault.visits.strengths import _is_loose
+from household_vault.visits.strengths import STOP, _is_loose
 from household_vault.visits.when import day_said
 
 Part = Literal[
@@ -337,12 +338,26 @@ _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
 
 
 def _holds_medicine(sentence: Sentence, names: Sequence[str]) -> bool:
-    """A dose, or a name close to one of the paper's or the person's own."""
+    """A dose, a stop, or a name close to one of the paper's or the person's own."""
+    if STOP.search(" ".join(t.canon for t in _stream([sentence]))):
+        return True
     speech = Speech([sentence])
     if any(_is_loose(speech, at) for at in range(len(speech.stream))):
         return True
     said = _stream([sentence])
     return any(_key(name) and _naming(name, said, NEAR) for name in names)
+
+
+def _names_one(sentence: Sentence, names: Sequence[str]) -> bool:
+    """It names one of them, as closely as the comparison asks of a printed name."""
+    said = _stream([sentence])
+    return any(_key(name) and _naming(name, said, NEAR, _SHORT_NEAR) for name in names)
+
+
+def _unsettled(clips: tuple[Clip, ...]) -> Line:
+    words = " ".join(c.words for c in clips)
+    key = _key_of("unplaced", words, clips)
+    return Line(key, "unplaced", clips, _UNSETTLED, needs=True, words=words)
 
 
 def _pick_line(part: Part, pick: Pick, sentences: Mapping[int, Sentence], day: date) -> Line:
@@ -392,12 +407,17 @@ def lines(
             out[at] = replace(line, place=where[on_paper.name, on_paper.dose])
     if unread := sorted(_UNREAD & set(draft.failed)):
         out.append(Line(_key_of("missing", unread, ()), "missing", (), _MISSING, needs=True))
-    for pick in draft.unplaced:
-        clips = _clips(by_number, pick.sentences)
-        words = " ".join(c.words for c in clips)
-        key = _key_of("unplaced", words, clips)
-        out.append(Line(key, "unplaced", clips, _UNSETTLED, needs=True, words=words))
     names = [*(m.name for m in paper or () if m.name), *own]
+    out += [_unsettled(_clips(by_number, pick.sentences)) for pick in draft.unplaced]
+    # A clear line that names a medicine and is in no row and on no unplaced line: the model
+    # may have missed a stop of it.
+    placed = {i for row in rows for i in row.sentences}
+    placed |= {i for pick in draft.unplaced for i in pick.sentences}
+    out += [
+        _unsettled(_clips(by_number, [s.idx]))
+        for s in sentences
+        if s.heard and s.idx not in placed and _names_one(s, names)
+    ]
     for s in sentences:
         if s.heard:
             continue

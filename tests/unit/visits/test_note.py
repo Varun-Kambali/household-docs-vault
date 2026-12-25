@@ -655,3 +655,57 @@ def test_a_visit_whose_medicines_were_not_read_has_a_line_to_answer(failed):
 
 def test_no_such_line_when_another_part_failed():
     assert only(made([], None, said("Hello."), failed=("reason",)), "missing") == []
+
+
+# -- a stop that would otherwise not be asked ------------------------------------------------------
+
+
+def test_a_clear_line_that_names_a_medicine_and_is_nowhere_is_asked():
+    talk = said("Stop the Telma from today.", "Take Amlong five at night.")
+    found = made(
+        [med("Amlong", "five", at=(2,), change="new")],
+        [printed("Amlong", "5 mg")],
+        talk,
+        own=["Telma", "Amlong"],
+    )
+    (line,) = only(found, "unplaced")
+    assert (line.needs, line.words) == (True, "Stop the Telma from today.")
+    assert ids(line) == ["nothing", "stopped", "typed", "ask"]
+
+
+def test_a_medicine_named_only_in_a_finding_is_asked_too():
+    found = made(
+        [],
+        None,
+        said("The Telma can be stopped."),
+        picks=[Pick("findings", (1,), "Telma can be stopped")],
+        own=["Telma"],
+    )
+    assert [(x.part, x.needs) for x in found] == [("unplaced", True), ("finding", False)]
+
+
+def test_a_line_already_in_a_row_or_unplaced_is_not_asked_twice():
+    talk = said("Continue Telma forty.", "Telma, the other one.")
+    found = made(
+        [med("Telma", "forty")],
+        None,
+        talk,
+        unplaced=[Pick("medicines", (2,), "the other one")],
+        own=["Telma"],
+    )
+    assert [x.part for x in found] == ["medicine", "unplaced"]
+
+
+def test_a_short_name_is_not_heard_in_a_word_like_it():
+    assert made([], None, said("Come back soon."), own=["Omez"]) == []
+
+
+@pytest.mark.parametrize("text", ["Stop that tablet from tomorrow.", "Stop it."])
+def test_a_doubted_stop_is_asked_without_a_name(text):
+    (line,) = made([], None, said(text, unheard=(1,)))
+    assert (line.part, line.needs, "stopped" in ids(line)) == ("doubted", True, True)
+
+
+def test_a_doubted_line_that_says_not_to_stop_is_only_shown():
+    (line,) = made([], None, said("Don't stop walking.", unheard=(1,)))
+    assert (line.needs, ids(line)) == (False, [])
