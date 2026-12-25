@@ -96,6 +96,7 @@ class OpenVisit:
     day: date
     state: VisitState
     trouble: str | None
+    version: int | None  # of the stored draft, None when there is none
 
 
 def forget_recording(conn: sqlite3.Connection, doc_id: str) -> None:
@@ -132,15 +133,21 @@ class Visits:
 
     def open_ones(self) -> list[OpenVisit]:
         """The visits nobody has confirmed whose recording is there, newest day first. Cheap
-        whatever was said in them: neither sentences nor drafts are read."""
+        whatever was said in them: no sentences are read, and of a draft only its version."""
         rows = self._rows(
-            "select d.id, d.owner, d.doc_date, v.state, v.trouble from visits v"
+            "select d.id, d.owner, d.doc_date, v.state, v.trouble,"
+            " json_extract(v.draft, '$.version') as version from visits v"
             " join documents d on d.id = v.recording where v.state != 'confirmed'"
             " order by d.doc_date desc, d.created_at desc, d.id"
         )
         return [
             OpenVisit(
-                r["id"], r["owner"], date.fromisoformat(r["doc_date"]), r["state"], r["trouble"]
+                r["id"],
+                r["owner"],
+                date.fromisoformat(r["doc_date"]),
+                r["state"],
+                r["trouble"],
+                r["version"],
             )
             for r in rows
         ]

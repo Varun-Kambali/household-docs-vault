@@ -1641,6 +1641,8 @@ export interface components {
       prescription: components['schemas']['VisitPaperOut'] | null
       /** Seen */
       seen: string
+      /** Settled */
+      settled: components['schemas']['VisitSettledOut'][]
       /**
        * State
        * @enum {string}
@@ -2653,6 +2655,8 @@ export interface components {
       prescription: components['schemas']['VisitPaperOut'] | null
       /** Seen */
       seen: string
+      /** Settled */
+      settled: components['schemas']['VisitSettledOut'][]
       /**
        * State
        * @enum {string}
@@ -2687,6 +2691,52 @@ export interface components {
        * @default false
        */
       none_of_these: boolean
+    }
+    /**
+     * VisitSettledOut
+     * @description A line of a confirmed visit, as it stood when it was confirmed.
+     */
+    VisitSettledOut: {
+      /** By Person */
+      by_person: boolean
+      /**
+       * Choice
+       * @enum {string}
+       */
+      choice:
+        | 'paper'
+        | 'heard'
+        | 'stopped'
+        | 'mentioned'
+        | 'typed'
+        | 'not_medicine'
+        | 'ask'
+        | 'keep'
+        | 'drop'
+        | 'nothing'
+      /** Clips */
+      clips: components['schemas']['ClipOut'][]
+      /** Day */
+      day: string | null
+      /** Dose */
+      dose: string | null
+      /** Duration */
+      duration: string | null
+      /** Heard Doses */
+      heard_doses: string[]
+      /** Name */
+      name: string | null
+      /**
+       * Part
+       * @enum {string}
+       */
+      part: 'medicine' | 'unplaced' | 'doubted' | 'test' | 'next_visit' | 'reason' | 'finding'
+      /** Printed Dose */
+      printed_dose: string | null
+      /** Timing */
+      timing: string | null
+      /** Words */
+      words: string | null
     }
   }
   responses: never

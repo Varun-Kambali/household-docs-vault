@@ -33,6 +33,7 @@ from household_vault.api.models import (
     VisitOut,
     VisitPaperOut,
     VisitPrescriptionIn,
+    VisitSettledOut,
 )
 from household_vault.api.who_may import Owners
 from household_vault.app_state import AppState
@@ -43,8 +44,9 @@ from household_vault.periods import local_today
 from household_vault.reading.pipeline import Reading
 from household_vault.schemas.medical import Medicine
 from household_vault.visits import note
+from household_vault.visits.draft import VERSION
 from household_vault.visits.hear import Sentence
-from household_vault.visits.store import Visit, Visits
+from household_vault.visits.store import OpenVisit, Visit, Visits
 
 NOT_A_VISIT = "That recording is not in the vault."
 NO_LINE = "That line is not there any more."
@@ -56,11 +58,13 @@ DAY_KNOWN = "The recording itself carries its day."
 DAY_AHEAD = "The day of a visit cannot be in the future."
 BUSY = "This recording is being heard. Try again when it is done."
 NO_HEARING = "This recording cannot be heard again."
+HEAR_AGAIN = "This was heard by an earlier Arca. Hear it again."
 _BEING_HEARD = ("waiting", "hearing", "drafting")
 _CHECKED = ("to_check", "confirmed")
-# Kept among the answers, where no line's key can collide with it: the person's word that no
-# prescription is this visit's.
+# Kept among the answers, where no line's key can collide with them: the person's word that no
+# prescription is this visit's, and the lines a confirmed visit was settled with.
 _NO_PRESCRIPTION = "prescription"
+_SETTLED = "settled"
 
 
 @dataclass(frozen=True)
@@ -80,15 +84,12 @@ def _medicines(doc: DocumentRow) -> list[Medicine]:
 
 
 def _in_use(view: _View) -> DocumentRow | None:
-    """The prescription that was picked, else the only one of the day. A confirmed visit keeps
-    what it was confirmed with."""
+    """The prescription that was picked, else the only one of the day."""
     if _NO_PRESCRIPTION in view.visit.answers:
         return None
     for doc in view.prescriptions:
         if doc.id == view.visit.prescription:
             return doc
-    if view.visit.state == "confirmed":
-        return None
     of_day = [d for d in view.prescriptions if d.doc_date == view.visit.day]
     # A day that is only when the paper arrived does not say it is the paper of this visit.
     if len(of_day) == 1 and of_day[0].date_source == "document":
@@ -107,7 +108,7 @@ def _paper_out(doc: DocumentRow) -> VisitPaperOut:
 
 def _lines(view: _View) -> list[note.Line]:
     visit, used = view.visit, _in_use(view)
-    if visit.state not in _CHECKED:
+    if visit.state != "to_check":
         return []
     found = note.lines(
         note.read_draft(visit.draft),
@@ -118,7 +119,17 @@ def _lines(view: _View) -> list[note.Line]:
         own=view.own,
         printed=view.printed,
     )
-    return note.answered(found, visit.answers, confirmed=visit.state == "confirmed")
+    return note.answered(found, visit.answers)
+
+
+def _settled_out(visit: Visit) -> list[VisitSettledOut]:
+    if visit.state != "confirmed" or _SETTLED not in visit.answers:
+        return []
+    return [VisitSettledOut(**asdict(x)) for x in note.settled_from(visit.answers[_SETTLED])]
+
+
+def _outdated(visit: OpenVisit) -> bool:
+    return visit.state == "to_check" and visit.version != VERSION
 
 
 def _line_out(line: note.Line) -> VisitLineOut:
@@ -167,6 +178,8 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             doc = state.store.document(doc_id)
             if visit is None or doc is None:
                 raise HTTPException(404, NOT_A_VISIT)
+            if visit.state == "to_check" and visit.draft["version"] != VERSION:
+                visit = replace(visit, state="failed", trouble=HEAR_AGAIN)
             papers = state.store.documents_of_owner(visit.owner)
             view = _View(
                 visit,
@@ -179,11 +192,17 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 ),
                 [m.name for d in papers for m in _medicines(d) if m.name],
             )
+            if visit.state == "confirmed":
+                return view
             used = _in_use(view)
             return view if used is None else replace(view, printed=state.store.lines_of(used.id))
 
     def out(view: _View, found: Sequence[note.Line]) -> VisitOut:
-        visit, used = view.visit, _in_use(view)
+        visit = view.visit
+        if visit.state != "confirmed":
+            used = _in_use(view)
+        else:  # the one it was confirmed with, whoever's it is by now
+            used = None if visit.prescription is None else state.store.document(visit.prescription)
         checked = visit.state in _CHECKED
         people = {p.id: p.name for p in state.store.household().people}
         shown = VisitOut(
@@ -199,8 +218,11 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             locked=None,
             prescription=_paper_out(used) if checked and used else None,
             no_prescription=_NO_PRESCRIPTION in visit.answers,
-            others=[_paper_out(d) for d in view.prescriptions if d != used] if checked else [],
+            others=[_paper_out(d) for d in view.prescriptions if d != used]
+            if visit.state == "to_check"
+            else [],
             lines=[_line_out(x) for x in found],
+            settled=_settled_out(visit),
             left=sum(x.needs and x.answer is None for x in found),
             failed=list(visit.draft["failed"]) if checked else [],
             gaps=[GapOut(**asdict(g)) for g in note.gaps(view.sentences, visit.left_out)]
@@ -238,8 +260,8 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 person=v.owner,
                 person_name=people.get(v.owner, v.owner),
                 day=v.day,
-                state=v.state,
-                trouble=v.trouble,
+                state="failed" if _outdated(v) else v.state,
+                trouble=HEAR_AGAIN if _outdated(v) else v.trouble,
                 locked=owners.of(v.owner),
             )
             for v in visits.open_ones()
@@ -355,9 +377,8 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 detail = f"{shown.left} left to settle."
                 return JSONResponse({"detail": detail, "left": shown.left}, 409)
             used = _in_use(view)
-            answers: dict[str, Any] = {
-                x.key: asdict(x.answer) for x in found if x.answer is not None
-            }
+            settled = note.settle(found, view.visit.answers)
+            answers: dict[str, Any] = {_SETTLED: note.settled_to_data(settled)}
             if shown.no_prescription:
                 answers[_NO_PRESCRIPTION] = True
             visits.save(

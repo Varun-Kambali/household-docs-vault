@@ -239,14 +239,53 @@ def test_a_printed_medicine_comes_with_its_place(world):
     assert (row_["key"], row_["answer"]["choice"]) == (key, "ask")
 
 
-def test_an_edited_prescription_puts_no_new_answer_on_a_confirmed_visit(world):
+def settled_of(shown: dict[str, Any], name: str) -> dict[str, Any]:
+    (found,) = [x for x in shown["settled"] if x["name"] == name]
+    return found
+
+
+@pytest.mark.parametrize("since", ["edited", "removed", "another owner", "another draft"])
+def test_a_confirmed_visit_shows_what_it_was_confirmed_with(world, monkeypatch, since):
     world.prescription("rx", ("Zyxadrine", "80 mg"))
-    assert world.confirm(world.settle()["seen"]).status_code == 200
-    world.state.store.conn.execute(
-        "update documents set fields = ? where id = 'rx'",
-        ('{"medicines": [{"name": "Zyxadrine", "dose": "80 mg", "timing": "1-0-1"}]}',),
-    )
-    assert named(world.get(), "Zyxadrine")["answer"] is None
+    confirmed = world.confirm(world.settle()["seen"])
+    assert confirmed.status_code == 200, confirmed.text
+    before = confirmed.json()
+    assert (before["lines"], before["left"]) == ([], 0)
+    agrees = settled_of(before, "Zyxadrine")
+    assert (agrees["choice"], agrees["dose"], agrees["by_person"]) == ("paper", "80 mg", False)
+    assert agrees["clips"][0]["words"] == "Take Zyxadrine eighty from today."
+    db = world.state.store.conn
+    if since == "edited":
+        fields = '{"medicines": [{"name": "Zyxadrine", "dose": "20 mg"}]}'
+        db.execute("update documents set fields = ? where id = 'rx'", (fields,))
+    elif since == "removed":
+        world.state.store.remove_document("rx")
+    elif since == "another owner":
+        db.execute("update documents set owner = ? where id = 'rx'", (KAVITA,))
+    else:
+        db.execute("update visits set draft = json_set(draft, '$.version', 0)")
+
+    def no(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a confirmed visit was worked out again")
+
+    monkeypatch.setattr(note, "lines", no)
+    monkeypatch.setattr(note, "compare", no)
+    after = world.get()
+    assert (after["state"], after["settled"]) == ("confirmed", before["settled"])
+    assert after["lines"] == []
+    assert after["prescription"] is None if since == "removed" else after["prescription"]
+
+
+def test_a_visit_drafted_in_another_form_says_to_hear_it_again(world):
+    world.state.store.conn.execute("update visits set draft = json_set(draft, '$.version', 0)")
+    shown = world.get()
+    assert (shown["state"], shown["lines"]) == ("failed", [])
+    assert "Hear it again" in shown["trouble"]
+    (listed,) = world.mac.get("/v1/visits").json()
+    assert (listed["state"], listed["trouble"]) == ("failed", shown["trouble"])
+    assert world.confirm(shown["seen"]).status_code == 409
+    r = world.mac.post(f"{world.url}/hear-again")
+    assert r.status_code == 200 and r.json()["state"] == "waiting", r.text
 
 
 def test_two_prescriptions_of_one_day_are_both_offered(world):  # S27
@@ -372,8 +411,8 @@ def test_confirm_saves_who_and_when_and_keeps_what_was_seen(world):
     visit = world.stored()
     assert (visit.state, visit.prescription) == ("confirmed", "rx")
     assert visit.confirmed_by == "Ravi Kumar Rao" and visit.confirmed_at is not None
-    paper = named(r.json(), "Zyxadrine")
-    assert visit.answers[paper["key"]] == {"choice": "paper", "text": "Zyxadrine", "dose": "80 mg"}
+    agrees = settled_of(r.json(), "Zyxadrine")
+    assert (agrees["choice"], agrees["dose"], agrees["timing"]) == ("paper", "80 mg", None)
     assert r.json()["confirmed_by"] == "Ravi Kumar Rao"
 
 
@@ -411,7 +450,9 @@ def test_nothing_changes_once_confirmed(world):
     world.prescription("late", ("Zyxadrine", "20 mg"))  # one that arrives later changes nothing
     after = world.get()
     assert after["prescription"] is None
-    assert [x["answer"] for x in after["lines"]] == [x["answer"] for x in shown["lines"]]
+    assert [x["choice"] for x in after["settled"]] == [
+        x["answer"]["choice"] for x in shown["lines"] if x["answer"]
+    ]
 
 
 def test_a_phone_that_has_not_said_whose_it_is_cannot_confirm(world):  # S9

@@ -110,6 +110,25 @@ class Line:
 
 
 @dataclass(frozen=True)
+class Settled:
+    """One line of a confirmed visit, as it stood when the visit was confirmed. The note is
+    written from these and from nothing that is worked out later."""
+
+    part: Part
+    choice: ChoiceId
+    name: str | None  # a medicine's, or the test that was typed
+    dose: str | None  # the strength the answer puts in the note
+    words: str | None  # of the lines that are no medicine row
+    day: date | None  # of a next visit
+    timing: str | None
+    duration: str | None
+    printed_dose: str | None  # both records, for a question to the doctor
+    heard_doses: tuple[str, ...]
+    by_person: bool  # False when the answer followed by itself
+    clips: tuple[Clip, ...]
+
+
+@dataclass(frozen=True)
 class Gap:
     kind: Literal["nobody", "nothing_written"]
     start: float
@@ -470,12 +489,10 @@ def _earlier(line: Line, stored: Mapping[str, Any]) -> Answer | None:
     return found[-1] if found else None
 
 
-def answered(
-    found: Sequence[Line], stored: Mapping[str, Any], *, confirmed: bool = False
-) -> list[Line]:
+def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
     """The lines with their answers. Two answers follow without a person giving them: a row that
     agrees and is not asked has the paper's, and beside a next visit that is kept the others are
-    dropped. A confirmed visit has only what it was confirmed with."""
+    dropped."""
     given: dict[str, Answer] = {}
     for line in found:
         if line.key in stored:
@@ -487,8 +504,6 @@ def answered(
         for line in found
         if line.key in given
     )
-    if confirmed:
-        return [replace(line, answer=given.get(line.key)) for line in found]
     out = []
     for line in found:
         answer = given.get(line.key)
@@ -505,6 +520,71 @@ def answered(
             answer = Answer("drop")
         out.append(replace(line, answer=answer, before=before))
     return out
+
+
+# -- what a confirmed visit keeps ------------------------------------------------------------------
+
+_SETTLED_VERSION = 1  # of the stored form
+
+
+def _settled(line: Line, answer: Answer, by_person: bool) -> Settled:
+    row = line.compared
+    heard = None if row is None else row.heard
+    paper = None if row is None else row.paper
+    name = answer.text
+    source = heard or paper  # whose timing is shown beside the answer
+    if answer.choice == "paper":
+        source = paper
+    elif answer.choice == "heard":
+        source = heard
+    elif answer.choice != "typed":
+        if name is None and row is not None:
+            shown = heard or paper
+            name = None if shown is None else shown.name
+        source = None
+    day = line.day
+    if line.part == "next_visit" and answer.choice == "typed" and answer.text is not None:
+        day, name = date.fromisoformat(answer.text), None
+    return Settled(
+        line.part,
+        answer.choice,
+        name,
+        answer.dose,
+        line.words,
+        day,
+        None if source is None else source.timing,
+        None if source is None else source.duration,
+        None if paper is None else paper.dose,
+        () if heard is None else tuple(d.words for d in heard.doses),
+        by_person,
+        line.clips,
+    )
+
+
+def settle(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Settled]:
+    """The answered lines as they are shown, for a visit that is being confirmed."""
+    return [_settled(x, x.answer, x.key in stored) for x in found if x.answer is not None]
+
+
+def settled_to_data(settled: Sequence[Settled]) -> dict[str, Any]:
+    out = [asdict(x) | {"day": None if x.day is None else x.day.isoformat()} for x in settled]
+    return {"version": _SETTLED_VERSION, "lines": out}
+
+
+def settled_from(data: Mapping[str, Any]) -> list[Settled]:
+    if data["version"] != _SETTLED_VERSION:
+        raise ValueError("settled lines of another version")
+    return [
+        Settled(
+            **{
+                **x,
+                "day": None if x["day"] is None else date.fromisoformat(x["day"]),
+                "heard_doses": tuple(x["heard_doses"]),
+                "clips": tuple(Clip(**c) for c in x["clips"]),
+            }
+        )
+        for x in data["lines"]
+    ]
 
 
 # -- what was not heard ----------------------------------------------------------------------------

@@ -613,6 +613,23 @@ class OpenVisitOut(BaseModel):
     locked: str | None  # why this phone may not change it
 
 
+class VisitSettledOut(BaseModel):
+    """A line of a confirmed visit, as it stood when it was confirmed."""
+
+    part: Part
+    choice: ChoiceId
+    name: str | None
+    dose: str | None
+    words: str | None
+    day: date | None
+    timing: str | None
+    duration: str | None
+    printed_dose: str | None
+    heard_doses: list[str]
+    by_person: bool
+    clips: list[ClipOut]
+
+
 class VisitOut(BaseModel):
     id: str  # the recording's document id
     person: str
@@ -627,7 +644,8 @@ class VisitOut(BaseModel):
     prescription: VisitPaperOut | None
     no_prescription: bool  # a person said that none of them is this visit's
     others: list[VisitPaperOut]
-    lines: list[VisitLineOut]
+    lines: list[VisitLineOut]  # none once confirmed
+    settled: list[VisitSettledOut]  # only once confirmed
     left: int  # lines that still need an answer
     failed: list[str]  # parts the model gave no usable answer for
     gaps: list[GapOut]

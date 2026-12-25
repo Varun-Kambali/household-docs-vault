@@ -19,6 +19,9 @@ from household_vault.visits.note import (
     lines,
     read_draft,
     record,
+    settle,
+    settled_from,
+    settled_to_data,
 )
 
 DAY = date(2026, 11, 18)
@@ -438,13 +441,6 @@ def test_the_place_is_not_in_the_key():
     assert with_it.key == without.key
 
 
-def test_a_confirmed_visit_has_only_the_answers_it_was_confirmed_with():
-    found = made(
-        [med("Telma", "forty")], [printed("Telma", "40 mg")], said("Continue Telma forty.")
-    )
-    assert answered(found, {}, confirmed=True)[0].answer is None
-
-
 # -- an answer given before the prescription came -------------------------------------------------
 
 TELMA = said("Continue Telma forty.")
@@ -514,3 +510,64 @@ def test_two_strengths_that_the_paper_splits_both_remember_the_answer():
     paper = [printed("Telma", "40 mg"), printed("Telma", "80 mg")]
     after = answered(made([both], paper, talk), stored)
     assert [(x.needs, x.answer, x.before) for x in after] == [(True, None, Answer("stopped"))] * 2
+
+
+# -- what a confirmed visit keeps ------------------------------------------------------------------
+
+
+def test_the_settled_lines_hold_what_was_shown_and_who_settled_it():
+    talk = said(
+        "Continue Telma forty at night.", "Stop the Dolo.", "Come back after two weeks.", "Walk."
+    )
+    found = made(
+        [
+            med("Telma", "forty", timing="at night"),
+            med("Dolo", at=(2,), change="stopped", timing="if there is pain"),
+        ],
+        [printed("Telma", "40 mg", timing="0-0-1", duration="30 days")],
+        talk,
+        picks=[
+            Pick("next_visit", (3,), "after two weeks"),
+            Pick("findings", (4,), "Walk"),
+        ],
+    )
+    dolo = found[1]
+    stored = record(found, {}, dolo, answer_for(dolo, "stopped", None, None, DAY))
+    visit = next(x for x in found if x.part == "next_visit")
+    stored = record(found, stored, visit, answer_for(visit, "keep", None, None, DAY))
+    telma_, dolo_, visit_ = settle(answered(found, stored), stored)
+    assert (telma_.choice, telma_.name, telma_.dose, telma_.by_person) == (
+        "paper",
+        "Telma",
+        "40 mg",
+        False,
+    )
+    assert (telma_.timing, telma_.duration) == ("0-0-1", "30 days")
+    assert (telma_.printed_dose, telma_.heard_doses) == ("40 mg", ("forty",))
+    assert (dolo_.choice, dolo_.name, dolo_.dose, dolo_.by_person) == (
+        "stopped",
+        "Dolo",
+        None,
+        True,
+    )
+    assert (dolo_.timing, dolo_.printed_dose, dolo_.heard_doses) == (None, None, ())
+    assert [(c.number, c.words) for c in dolo_.clips] == [(2, "Stop the Dolo.")]
+    assert (visit_.part, visit_.words, visit_.day) == (
+        "next_visit",
+        "after two weeks",
+        date(2026, 12, 2),
+    )
+    # the finding nobody ticked is not kept
+    assert settled_from(settled_to_data([telma_, dolo_, visit_])) == [telma_, dolo_, visit_]
+
+
+def test_a_typed_day_is_the_day_that_is_kept():
+    found = made(sentences=said("Come back."), picks=[Pick("next_visit", (1,), "Come back")])
+    stored = record(found, {}, found[0], answer_for(found[0], "typed", "2026-12-18", None, DAY))
+    (kept,) = settle(answered(found, stored), stored)
+    assert (kept.choice, kept.day, kept.by_person) == ("typed", date(2026, 12, 18), True)
+
+
+def test_settled_lines_of_another_form_are_not_read():
+    with pytest.raises(ValueError):
+        settled_from({"version": 0, "lines": []})
