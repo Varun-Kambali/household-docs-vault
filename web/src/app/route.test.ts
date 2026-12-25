@@ -5,6 +5,11 @@ import { AREAS } from './areas.ts'
 import { hrefFor, parseRoute, type Route } from './route.ts'
 
 describe('parseRoute', () => {
+  test('/visits/<id> is the check of that recording', () => {
+    expect(parseRoute('/visits/doc-visit', '')).toEqual({ name: 'visit', id: 'doc-visit' })
+    expect(hrefFor({ name: 'visit', id: 'a b' })).toBe('/visits/a%20b')
+  })
+
   test('/people is the household', () => {
     expect(parseRoute('/people', '')).toEqual({ name: 'household' })
     expect(hrefFor({ name: 'household' })).toBe('/people')

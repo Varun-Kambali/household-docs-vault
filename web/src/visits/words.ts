@@ -1,0 +1,331 @@
+// Every sentence the check screen shows, and how a line is put into words. One place, so that the
+// words are tested as a table.
+import type {
+  VisitAnswerOut,
+  VisitChoiceOut,
+  VisitLineOut,
+  VisitOut,
+  VisitSettledOut,
+} from '../api/types.ts'
+
+export type Choice = VisitChoiceOut['choice']
+type Why = VisitLineOut['why'][number]
+export type Tone = 'ask' | 'done' | 'quiet'
+
+export const SAY = {
+  back: 'Back',
+  noisy: 'The room was loud, so more may be wrong or missing.',
+  dayUnknown: 'Day not known. Arca used the day the recording arrived.',
+  setDay: 'Set the day',
+  dayField: 'Day of the visit',
+  noPrescriptionFiled:
+    'No prescription is filed for this visit. With one, Arca can settle the medicines that match.',
+  notChecked: 'Not checked against a prescription.',
+  choosePrescription: 'Choose a prescription',
+  changePrescription: 'Change prescription',
+  whichOne: 'Which one is from this visit?',
+  noneOfThese: 'None of these',
+  lookAtIt: 'Look at it',
+  couldNotReadPart: 'Arca could not read this part.',
+  mayBeMissing: 'Some medicines may be missing from this list.',
+  medicines: 'Medicines',
+  unplaced: 'Heard, but not placed',
+  tests: 'Tests',
+  nextVisit: 'Next visit',
+  why: 'Why the visit, and what was found',
+  onPrescription: 'On the prescription',
+  inRecording: 'In the recording',
+  openPrescription: 'Open the prescription',
+  notSureSaid: 'Not sure anyone said this',
+  stop: 'Stop',
+  noSound: 'The recording could not be played.',
+  takeBack: 'Take this answer back',
+  wrongName: 'The name is wrong',
+  name: 'Name',
+  strength: 'Strength',
+  useThis: 'Use this',
+  addMedicine: 'Add a medicine',
+  addedByYou: 'Added by you',
+  takingIt: 'Taking it',
+  takeOut: 'Take it out',
+  missing:
+    'Arca could not read all the medicines of this visit. Play the recording and add what is missing.',
+  nothingMissing: 'Nothing is missing',
+  wholeRecording: 'The whole recording',
+  onlyNoise: 'that may only be noise',
+  ticked: 'Only the lines you tick go in the note.',
+  notHeard: 'with nothing written',
+  nobody: 'Nobody spoke here',
+  nothingWritten: 'Nothing written here',
+  save: 'Save the note',
+  hearAgain: 'Hear it again',
+  more: 'More',
+  cancel: 'Cancel',
+  tryAgain: 'Try again',
+  noVisitHere: "Arca did not hear a doctor's visit in this recording.",
+  checkVisit: 'Check the visit',
+  seeChecked: 'See the checked visit',
+  openVisit: 'Open the visit',
+  listening: 'Arca is listening to this visit.',
+  writing: 'Arca is writing down what was said.',
+  waiting: 'Waiting to be heard.',
+  readyToCheck: 'Ready to check',
+  beingHeard: 'Being heard',
+  notHeardList: 'Could not be heard',
+  papersWait: 'Papers wait until this visit is heard. Two hours of sound take about nine minutes.',
+} as const
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+
+export function longDay(iso: string, year = false): string {
+  const [y = 0, m = 1, d = 1] = iso.slice(0, 10).split('-').map(Number)
+  return `${d} ${MONTHS[m - 1]}${year ? ` ${y}` : ''}`
+}
+
+export function firstName(name: string): string {
+  return name.split(' ')[0] ?? name
+}
+
+export function visitTitle(person: string): string {
+  return `${firstName(person)}'s visit`
+}
+
+export function checkedAgainst(day: string, printed: boolean): string {
+  // A day that is only when the paper arrived is not called the prescription's day.
+  return printed
+    ? `Checked against the prescription of ${longDay(day)}.`
+    : `Checked against the prescription that arrived on ${longDay(day)}.`
+}
+
+export function severalOfTheDay(count: number): string {
+  const many = count === 2 ? 'two' : String(count)
+  return `There are ${many} prescriptions of this day. ${SAY.whichOne}`
+}
+
+export function checkedBy(name: string | null, at: string): string {
+  const when = new Date(at)
+  const day = `${when.getDate()} ${MONTHS[when.getMonth()]}`
+  return name === null ? `Checked on ${day}.` : `Checked by ${name} on ${day}.`
+}
+
+export function answersCleared(count: number): string {
+  return `Your ${count} ${count === 1 ? 'answer' : 'answers'} will be cleared.`
+}
+
+const TROUBLE: Record<string, string> = {
+  cannot_open: 'This recording cannot be opened.',
+  not_made: 'The sound could not be made ready. Try again.',
+  crashed: 'Listening stopped before the end. Try again.',
+  too_long: 'This recording is over two hours.',
+  not_set_up: 'Listening is not set up on this Mac.',
+}
+
+export function troubleWords(trouble: string | null): string {
+  // A visit heard by an earlier Arca has the whole sentence in it, and is shown as it is.
+  if (trouble?.includes(' ')) return trouble
+  return (trouble !== null && TROUBLE[trouble]) || 'Something went wrong. Try again.'
+}
+
+export function playWords(seconds: number): string {
+  if (seconds > 90) return `Play ${Math.round(seconds / 60)} min`
+  return `Play ${Math.max(1, Math.round(seconds))} s`
+}
+
+export function clockWords(seconds: number): string {
+  const whole = Math.floor(seconds)
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
+export function factOf(name: string | null, dose: string | null): string {
+  return [name, dose].filter(Boolean).join(' ')
+}
+
+export function timingWords(timing: string | null, duration: string | null): string {
+  return [timing, duration].filter(Boolean).join(', ')
+}
+
+/** As answered, with the strength; before that as printed; else as heard. */
+export function rowName(line: VisitLineOut): string {
+  const { answer, paper, heard } = line
+  if (answer?.text != null && line.part !== 'next_visit') return factOf(answer.text, answer.dose)
+  if (line.part === 'medicine' || line.part === 'added') {
+    if (paper?.name != null) return factOf(paper.name, paper.dose)
+    if (heard !== null) return factOf(heard.name, heard.doses.length === 1 ? heard.doses[0]! : null)
+    // A printed row whose name could not be read.
+    return factOf(paper?.dose ?? null, null) || 'A medicine'
+  }
+  if (line.part === 'next_visit') {
+    const day = answer?.choice === 'typed' ? answer.text : line.day
+    if (day != null) return longDay(day, true)
+  }
+  return line.words ?? ''
+}
+
+export const WHY_SENTENCES: Record<Exclude<Why, 'no_paper'>, string> = {
+  change: 'It sounds as if this was stopped.',
+  name: 'The two names are alike, but not the same.',
+  strength: 'The recording and the prescription give different strengths.',
+  doses: 'More than one strength was said.',
+  no_dose: 'No strength was heard.',
+  other_line: 'Another line says something else about this medicine.',
+  not_listed: 'This is on the prescription, and one line may be about it.',
+  not_on_paper: 'This was heard, but is not on the prescription.',
+  no_name: 'Arca could not read the name in this row of the prescription.',
+  doubt: 'Arca is not sure it heard this right.',
+  unplaced: 'A line that Arca could not place may be about this.',
+  another_day: 'This prescription is from another day.',
+  not_all_read: 'Arca could not read all of this visit.',
+}
+const WHY_ORDER = Object.keys(WHY_SENTENCES) as (keyof typeof WHY_SENTENCES)[]
+
+/** At most two, in the order above. The head already says that there is no prescription. */
+export function whySentences(line: VisitLineOut): string[] {
+  return WHY_ORDER.filter((why) => line.why.includes(why))
+    .slice(0, 2)
+    .map((why) =>
+      why === 'change' && line.heard?.change === 'mentioned'
+        ? 'It sounds as if this was only talked about.'
+        : WHY_SENTENCES[why],
+    )
+}
+
+const QUESTIONS: [Why, string][] = [
+  ['change', 'Stopped?'],
+  ['strength', 'Which strength?'],
+  ['doses', 'Which strength?'],
+  ['no_dose', 'Strength not heard'],
+  ['name', 'Which name?'],
+  ['no_paper', 'Only heard'],
+  ['not_on_paper', 'Only heard'],
+  ['not_listed', 'Heard differently?'],
+]
+
+function question(line: VisitLineOut): string {
+  if (line.part === 'test' || line.part === 'next_visit') return 'Keep it?'
+  const found = QUESTIONS.find(([why]) => line.why.includes(why))
+  if (found === undefined) return 'Check this'
+  if (found[0] === 'change' && line.heard?.change === 'mentioned') return 'Only talked about?'
+  return found[1]
+}
+
+const MEDICINE_ANSWERS: Record<Choice, string> = {
+  paper: 'As printed',
+  heard: 'As heard',
+  stopped: 'Stopped',
+  mentioned: 'Only talked about',
+  typed: 'Typed by you',
+  not_medicine: 'Not a medicine',
+  ask: 'Ask the doctor',
+  keep: 'Kept',
+  drop: 'Left out',
+  nothing: 'Nothing for the note',
+}
+
+export function answeredWords(choice: Choice): string {
+  return MEDICINE_ANSWERS[choice]
+}
+
+/** What stands at the right of a closed row. */
+export function rowState(line: VisitLineOut): { tone: Tone; text: string } {
+  const { answer } = line
+  if (answer !== null) {
+    if (line.state === 'same' && !line.needs && answer.choice === 'paper')
+      return { tone: 'done', text: 'Same in both' }
+    if (line.part === 'added')
+      return {
+        tone: 'done',
+        text: answer.choice === 'stopped' ? 'Stopped' : SAY.addedByYou,
+      }
+    return { tone: 'done', text: answeredWords(answer.choice) }
+  }
+  if (line.state === 'only_paper' && !line.needs)
+    return { tone: 'quiet', text: 'Printed, name not heard' }
+  return line.needs ? { tone: 'ask', text: question(line) } : { tone: 'quiet', text: '' }
+}
+
+/** A button says the fact it puts in the note. */
+export function choiceLabel(line: VisitLineOut, given: VisitChoiceOut): string {
+  const part = line.part
+  switch (given.choice) {
+    case 'paper':
+    case 'heard': {
+      const fact = factOf(given.name, given.dose)
+      const twice = line.choices.filter((c) => factOf(c.name, c.dose) === fact).length > 1
+      return twice && given.choice === 'paper' ? `${fact}, still taking it` : fact
+    }
+    case 'stopped':
+      return part === 'unplaced' || part === 'doubted' ? 'A medicine to stop' : 'Stopped'
+    case 'typed':
+      if (part === 'unplaced' || part === 'doubted') return 'A medicine to take'
+      if (part === 'test') return 'Change the words'
+      if (part === 'next_visit') return 'Another day'
+      return 'Something else'
+    case 'mentioned':
+      return 'Only talked about'
+    case 'not_medicine':
+      return 'Not a medicine'
+    case 'ask':
+      return 'Not sure, ask the doctor'
+    case 'keep':
+      return part === 'next_visit' && line.day !== null ? `Keep ${longDay(line.day)}` : 'Keep'
+    case 'drop':
+      return 'Leave out'
+    case 'nothing':
+      return part === 'missing' ? SAY.nothingMissing : 'Nothing for the note'
+  }
+}
+
+/** The answer given when the row showed something else. It is only said, never applied. */
+export function beforeWords(before: VisitAnswerOut, paper: boolean): string {
+  const fact =
+    before.text !== null && ['paper', 'heard', 'typed'].includes(before.choice)
+      ? factOf(before.text, before.dose)
+      : answeredWords(before.choice)
+  return `You said ${fact} before ${paper ? 'this prescription was here' : 'this line changed'}.`
+}
+
+function leftName(line: VisitLineOut): string {
+  switch (line.part) {
+    case 'test':
+      return 'the tests'
+    case 'next_visit':
+      return 'the next visit'
+    case 'missing':
+      return 'the missing medicines'
+    case 'unplaced':
+    case 'doubted':
+      return 'a line not placed'
+    default:
+      return line.paper?.name ?? line.heard?.name ?? 'a medicine'
+  }
+}
+
+export function leftWords(visit: VisitOut): string {
+  const names = [...new Set(visit.lines.filter((l) => l.needs && !l.answer).map(leftName))]
+  const shown = names.slice(0, 3)
+  if (names.length > 3) shown.push(`and ${names.length - 3} more`)
+  const count = `${visit.left} ${visit.left === 1 ? 'answer' : 'answers'} left`
+  return shown.length === 0 ? count : `${count}: ${shown.join(', ')}`
+}
+
+/** Both records, for a line the doctor is to be asked about. */
+export function bothRecords(line: VisitSettledOut): string {
+  const heard = line.heard_doses.join(' and ')
+  if (line.printed_dose !== null && heard !== '')
+    return `${line.printed_dose} on the prescription, ${heard} heard`
+  if (line.printed_dose !== null) return `${line.printed_dose} on the prescription`
+  return heard === '' ? '' : `${heard} heard`
+}
