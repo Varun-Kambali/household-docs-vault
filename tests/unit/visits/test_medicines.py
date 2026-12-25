@@ -1000,3 +1000,16 @@ def test_no_odd_number_stops_the_comparison(number: str) -> None:
     ]
     meds = [one_med("Telma", "forty", at=(0,)), one_med("Met", number, at=(4,))]
     assert through(lines, meds, [printed("Telma", "40 mg"), printed("Met", number)])
+
+
+@pytest.mark.parametrize("line", ["Take an D forty from Monday.", "Take an b forty from Monday."])
+def test_a_single_letter_after_a_harmless_word_is_still_a_name_going_on(line: str) -> None:
+    lines = said("Take Pan forty once a day.", line)
+    (row,) = run([spoken("Pan", "40")], [printed("Pan", "40")], sentences=lines)
+    assert "name" in row.why
+
+
+def test_a_word_off_the_list_is_still_harmless_as_a_place() -> None:
+    lines = said("Take Met forty once a day.", "Let me see.")
+    (row,) = run([spoken("Met", "40")], [printed("Met", "40")], sentences=lines)
+    assert row.why == ()
