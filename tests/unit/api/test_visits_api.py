@@ -675,3 +675,12 @@ def test_a_stop_answered_before_the_prescription_is_shown_and_not_replaced(world
     assert (row_["state"], row_["needs"], row_["answer"]) == ("same", True, None)
     assert row_["before"] == {"choice": "stopped", "text": None, "dose": None}
     assert world.confirm(world.get()["seen"]).status_code == 409
+
+
+def test_a_visit_whose_medicines_could_not_be_read_is_not_confirmed_unasked(world):
+    world.drafted(Draft([], [], [], ("medicines", "names")), SENTENCES[:2])
+    shown = world.get()
+    assert ([x["part"] for x in shown["lines"]], shown["left"]) == (["missing"], 1)
+    assert world.confirm(shown["seen"]).status_code == 409
+    assert world.answer(shown["lines"][0]["key"], "nothing").status_code == 200
+    assert world.confirm(world.get()["seen"]).status_code == 200

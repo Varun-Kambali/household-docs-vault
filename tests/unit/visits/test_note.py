@@ -639,3 +639,19 @@ def test_a_stopped_row_can_say_what_the_name_really_was():
     assert (kept.choice, kept.name, kept.heard_doses) == ("stopped", "Ecosprin", ())
     with pytest.raises(NotAChoice):
         answer_for(row, "stopped", "Ecosprin", "75", DAY)
+
+
+# -- when the medicines could not be read ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("failed", [("medicines",), ("names",), ("medicines", "names")])
+def test_a_visit_whose_medicines_were_not_read_has_a_line_to_answer(failed):
+    found = made([], None, said("Take Zyxadrine eighty."), failed=failed)
+    (line,) = only(found, "missing")
+    assert (line.needs, ids(line), line.clips) == (True, ["nothing", "ask"], ())
+    stored = record(found, {}, line, answer_for(line, "nothing", None, None, DAY))
+    assert left(answered(found, stored)) == 0
+
+
+def test_no_such_line_when_another_part_failed():
+    assert only(made([], None, said("Hello."), failed=("reason",)), "missing") == []

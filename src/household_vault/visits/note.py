@@ -41,7 +41,9 @@ from household_vault.visits.place import Place, places
 from household_vault.visits.strengths import _is_loose
 from household_vault.visits.when import day_said
 
-Part = Literal["medicine", "unplaced", "doubted", "test", "next_visit", "reason", "finding"]
+Part = Literal[
+    "medicine", "missing", "unplaced", "doubted", "test", "next_visit", "reason", "finding"
+]
 ChoiceId = Literal[
     "paper",
     "heard",
@@ -328,6 +330,8 @@ def _medicine_lines(
 
 # "stopped" takes the medicine's name on a line that shows none
 _UNSETTLED = (Choice("nothing"), Choice("stopped"), Choice("typed"), Choice("ask"))
+_MISSING = (Choice("nothing"), Choice("ask"))  # "I listened, nothing is missing"
+_UNREAD = {"medicines", "names"}  # the questions that find the medicines
 _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
 
 
@@ -377,7 +381,7 @@ def lines(
         tuple(sentences),
         tuple(draft.unplaced),
         same_day,
-        not {"medicines", "names"} & set(draft.failed),
+        not _UNREAD & set(draft.failed),
     )
     bands = places(tuple((m.name, m.dose) for m in paper or ()), tuple(printed))
     where = {(m.name, m.dose): band for m, band in zip(paper or (), bands, strict=True)}
@@ -385,6 +389,8 @@ def lines(
     for at, line in enumerate(out):
         if line.compared is not None and (on_paper := line.compared.paper) is not None:
             out[at] = replace(line, place=where[on_paper.name, on_paper.dose])
+    if unread := sorted(_UNREAD & set(draft.failed)):
+        out.append(Line(_key_of("missing", unread, ()), "missing", (), _MISSING, needs=True))
     for pick in draft.unplaced:
         clips = _clips(by_number, pick.sentences)
         words = " ".join(c.words for c in clips)
