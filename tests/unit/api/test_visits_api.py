@@ -1,6 +1,7 @@
 """Checking a visit over the API: what the page is given, what it may answer, and when the visit
 can be confirmed (ADR 0045). The visit and the people are made up."""
 
+import json
 import logging
 import threading
 from collections.abc import Iterator
@@ -886,7 +887,38 @@ def test_taking_an_answer_back_leaves_the_row_open(world):
     shown = world.answer(row_["key"], None).json()
     again = named(shown, "Zyxadrine")
     assert (again["state"], again["needs"], again["answer"]) == ("same", True, None)
+    assert again["before"]["choice"] == "stopped"  # a wrong tap loses no stop
+    assert again == row_
     assert world.confirm(shown["seen"]).status_code == 409
+
+
+@pytest.mark.parametrize("then", ["taken back", "heard again", "confirmed", "removed"])
+def test_what_an_answer_ended_goes_wherever_the_answer_goes(world, tmp_path, then):
+    number = "4111 1111 1111 1111"  # the usual test number
+    key = named(world.get(), "Zyxadrine")["key"]
+    world.answer(key, "typed", text=f"Brolizam {number}", dose=f"half {number}")
+    world.prescription("rx", ("Zyxadrine", "80 mg"))
+    row_ = named(world.get(), "Zyxadrine")
+    assert world.answer(row_["key"], "paper").status_code == 200
+    ended = world.stored().answers[row_["key"]]["ended"][key]
+    assert ended["text"].startswith("Brolizam") and number not in str(ended)
+
+    if then == "taken back":
+        shown = world.answer(row_["key"], None).json()
+        assert named(shown, "Zyxadrine")["before"]["text"] == ended["text"]
+        return
+    if then == "heard again":
+        r = world.mac.post(f"{world.url}/hear-again").json()
+        assert r["cleared_answers"] == 1  # one line was answered
+    elif then == "confirmed":
+        assert "Brolizam" not in json.dumps(world.get())  # the page is not given it either
+        assert world.confirm(world.settle()["seen"]).status_code == 200
+    else:
+        world.state.store.remove_document(world.doc_id)
+    if then != "removed":  # that one empties the log itself
+        world.state.store.empty_log()
+    files = [f.read_bytes() for f in tmp_path.rglob("vault.db*")]
+    assert files and not any(b"Brolizam" in data for data in files)
 
 
 def test_taking_an_answer_back_leaves_the_line_that_only_it_keeps(world):

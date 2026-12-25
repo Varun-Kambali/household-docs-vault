@@ -9,7 +9,8 @@ Nothing a person answered may be out of sight, whatever happens to the papers. A
 `answer` of the line with its own key, unless a later one was given about the same medicine on a
 row that is not there any more. Otherwise it is shown, never applied, as the `before` of the one
 open row that shows the same medicine and strength, and where there is not exactly one such row, on
-a line of its own. Lines that are there never reopen each other, so a visit can be finished.
+a line of its own. Lines that are there never reopen each other, so a visit can be finished. An
+answer holds those it ended, and taking it back puts them back.
 """
 
 from __future__ import annotations
@@ -512,16 +513,27 @@ def _own_key(key: str, entry: Mapping[str, Any]) -> str:
 
 
 def _kept_lines(stored: Mapping[str, Any], sentences: Mapping[int, Sentence]) -> list[Line]:
-    """A line for every stored answer about a medicine. `answered` keeps those that are needed."""
-    return [
-        replace(
-            _unsettled(_clips(sentences, entry["at"])),
-            key=_own_key(key, entry),
-            about=About(entry["about"]["name"], tuple(entry["about"]["strengths"])),
-            kept_for=key,
+    """A line for every stored answer about a medicine, in the order of what was said and never of
+    when it was stored. `answered` keeps those that are needed."""
+    kept = sorted(
+        (
+            entry["at"],
+            entry["about"]["name"],
+            entry["about"]["strengths"],
+            _own_key(key, entry),
+            key,
         )
         for key, entry in stored.items()
         if isinstance(entry, dict) and "about" in entry
+    )
+    return [
+        replace(
+            _unsettled(_clips(sentences, at)),
+            key=own_key,
+            about=About(name, tuple(strengths)),
+            kept_for=key,
+        )
+        for at, name, strengths, own_key, key in kept
     ]
 
 
@@ -702,7 +714,8 @@ def record(
     found: Sequence[Line], stored: Mapping[str, Any], line: Line, answer: Answer
 ) -> dict[str, Any]:
     """The stored answers with this one. It takes the place of the line's own earlier answer and
-    of the one the line shows as `before`. Only one next visit is kept."""
+    of the one the line shows as `before`, and holds them for `take_back`. Only one next visit is
+    kept."""
     order = _next_order(stored)
     out = {k: v for k, v in stored.items() if k not in (line.key, line.from_key)}
     if line.part == "next_visit" and answer.choice in ("keep", "typed"):
@@ -710,16 +723,34 @@ def record(
             if other.part == "next_visit" and out.get(other.key, {}).get("choice") != "drop":
                 out.pop(other.key, None)
     out[line.key] = _kept_as(line, asdict(answer) | {"order": order})
+    if ended := _ended(stored, line):
+        out[line.key]["ended"] = ended
     return out
 
 
+def _ended(stored: Mapping[str, Any], line: Line) -> dict[str, Any]:
+    """The stored answers, and marks of one, that answering this line ends. An answer in place of
+    the line's own ends nothing more than that one did."""
+    if line.answer is not None:
+        ended: dict[str, Any] = stored.get(line.key, {}).get("ended", {})
+        return ended
+    return {k: v for k, v in stored.items() if k in (line.key, line.from_key)}
+
+
 def take_back(found: Sequence[Line], stored: Mapping[str, Any], line: Line) -> dict[str, Any]:
-    """The stored answers without the line's own. A line that could go with the papers, or settle
-    itself again, keeps a mark that it was answered: it stays, and is open. The mark comes last in
-    the order, so an answer given before it does not stand for it."""
+    """The stored answers as they were before the line's own was given: what that one ended is
+    there again, but for what was answered anew since.
+
+    When it ended nothing, a line that could go with the papers, or settle itself again, keeps a
+    mark that it was answered: it stays, and is open. The mark comes last in the order, so an
+    answer given before it does not stand for it."""
     out = {k: v for k, v in stored.items() if k != line.key}
     entry = stored.get(line.key)
-    if entry is not None and line.part != "added" and ("about" in entry or "part" in entry):
+    if entry is not None and "ended" in entry:
+        for key, earlier in entry["ended"].items():
+            if key not in out or out[key]["choice"] is None:  # a mark is no answer
+                out[key] = earlier
+    elif entry is not None and line.part != "added" and ("about" in entry or "part" in entry):
         mark = {"choice": None, "text": None, "dose": None, "order": _next_order(stored)}
         out[line.key] = entry | mark
     return out
@@ -782,6 +813,9 @@ def _place_answers(
             given[key] = _answer(entry)
         else:
             pending.append((key, entry, about, replaced))
+    # An answer given on a line of its own leaves a row's `before` to the others, the newest above
+    # all: it must not go from the line on which a person has just given it.
+    pending.sort(key=lambda one: one[1]["order"] if one[1]["own"] else 0)
     for key, entry, about, replaced in pending:
         if entry["choice"] is None:
             # no line where an open row asks about that medicine, or it was answered since
