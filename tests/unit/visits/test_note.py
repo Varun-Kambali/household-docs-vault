@@ -571,3 +571,32 @@ def test_a_typed_day_is_the_day_that_is_kept():
 def test_settled_lines_of_another_form_are_not_read():
     with pytest.raises(ValueError):
         settled_from({"version": 0, "lines": []})
+
+
+# -- the band never shows another medicine's row ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("medicine", "texts"),
+    [
+        # a tilted photo: the strengths' column sits one row higher than the names'
+        (("Telma", "40 mg"), [("Telma", 0.30, 0.1), ("5 mg", 0.30, 0.6)]),
+        # the row was read as "T.", the name stands in the advice with another strength
+        (("Telma", "40 mg"), [("T. 40 mg 1-0-0", 0.3, 0.1), ("Stop Telma 20 mg", 0.7, 0.1)]),
+        # another medicine's name, not in the list
+        (("Telma", "40 mg"), [("Telma H 80 mg", 0.3, 0.1)]),
+        (("Glycomet", "500 mg"), [("Glycomel GP 2", 0.3, 0.1)]),
+    ],
+)
+def test_a_line_without_the_rows_strength_is_no_place(medicine, texts):
+    boxes = [box(n, text, top, x=x) for n, (text, top, x) in enumerate(texts)]
+    assert at(placed([printed(*medicine)], *boxes)) == [None]
+
+
+def test_two_medicines_side_by_side_each_have_their_own_band():
+    found = placed(
+        [printed("Telma", "40 mg"), printed("Amlong", "5 mg")],
+        box(0, "Telma 40 mg", 0.3, x=0.05),
+        box(1, "Amlong 5 mg", 0.3, x=0.6),
+    )
+    assert at(found) == [(1, 0.3, 0.32, 0.05, 0.35), (1, 0.3, 0.32, 0.6, 0.9)]

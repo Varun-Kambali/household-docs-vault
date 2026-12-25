@@ -49,6 +49,22 @@ def places(
     def printed_whole(name: str, text: str) -> int:
         return len(name) if f" {name} " in f" {text} " else 0
 
+    def others(mine: str, text: str) -> bool:
+        """It prints another row's name better than this one: "Telma H" is no line of "Telma"."""
+        return any(
+            printed_whole(other, text) > printed_whole(mine, text)
+            for other in names
+            if other != mine
+        )
+
+    def row_of(line: StoredLine, mine: str) -> list[StoredLine]:
+        """The boxes at its height, without those of a medicine printed beside it."""
+        return [
+            box
+            for box, text in zip(lines, normalised, strict=True)
+            if _same_height(line, box) and not others(mine, text)
+        ]
+
     found: list[StoredLine | None] = []
     for (name, dose), mine in zip(medicines, names, strict=True):
         spots = (
@@ -57,21 +73,15 @@ def places(
         candidates = [
             line
             for line, text in zip(lines, normalised, strict=True)
-            if (line.page, line.idx) in spots
-            # not a line that prints another row's name better: "Telma H" is no line of "Telma"
-            and all(
-                printed_whole(other, text) <= printed_whole(mine, text)
-                for other in names
-                if other != mine
-            )
+            if (line.page, line.idx) in spots and not others(mine, text)
         ]
-        if len(candidates) > 1 or names.count(mine) > 1:
+        # also of a single line: it may be a misreading's neighbour, or another strength's advice
+        if dose or len(candidates) > 1 or names.count(mine) > 1:
             wanted = _words(dose or "")
             candidates = [
                 line
                 for line in candidates
-                if wanted.strip()
-                and any(wanted in _words(b.text) for b in lines if _same_height(line, b))
+                if wanted.strip() and any(wanted in _words(b.text) for b in row_of(line, mine))
             ]
         found.append(candidates[0] if len(candidates) == 1 else None)
 
@@ -84,7 +94,7 @@ def places(
         if line is None or shared:
             out.append(None)
             continue
-        row = [b for b in lines if _same_height(line, b)]
+        row = row_of(line, names[at])
         x0, y0, x1, y1 = zip(*(b.bbox for b in row), strict=True)
         out.append(Place(line.page + 1, min(y0), max(y1), min(x0), max(x1)))
     return tuple(out)
