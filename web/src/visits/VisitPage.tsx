@@ -149,7 +149,7 @@ function countWords(lines: VisitLineOut[], of: boolean): string | undefined {
 }
 
 export function VisitPage({ id }: { id: string }) {
-  const { visit, error, reload, send, busy, problems } = useVisit(id)
+  const { visit, error, reload, send, busy, problems, clearProblem } = useVisit(id)
   const { audio, events, player, stop, failed } = useClipPlayer()
   const pages = usePageImages()
   const phone = usePhone()
@@ -208,7 +208,8 @@ export function VisitPage({ id }: { id: string }) {
   useLayoutEffect(() => {
     if (visit === null || read.current === visit) return
     read.current = visit
-    settleHeld(id, visit.lines, busy)
+    // The reply was lost and the Mac has it after all: there is nothing left to say about it.
+    for (const key of settleHeld(id, visit.lines, busy)) clearProblem(key)
   })
 
   const aimAt = useCallback((to: Aim) => {

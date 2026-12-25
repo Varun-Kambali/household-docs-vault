@@ -92,5 +92,21 @@ export function useVisit(id: string) {
     [base, reload],
   )
 
-  return { visit: visit?.id === id ? visit : null, error, reload, send, busy, problems }
+  // What went wrong with it is over.
+  const clearProblem = useCallback((tag: string) => {
+    setProblems((have) => {
+      const { [tag]: old, ...rest } = have
+      return old === undefined ? have : rest
+    })
+  }, [])
+
+  return {
+    visit: visit?.id === id ? visit : null,
+    error,
+    reload,
+    send,
+    busy,
+    problems,
+    clearProblem,
+  }
 }

@@ -1476,6 +1476,40 @@ describe('one row, two forms', () => {
   })
 })
 
+describe('a new medicine whose reply was lost', () => {
+  const added = line({
+    key: 'new',
+    part: 'added',
+    needs: false,
+    heard: null,
+    paper: null,
+    answer: { choice: 'typed', text: 'Ecosprin', dose: null },
+  })
+
+  test('keeps the form and its error until the visit is read, then neither', async () => {
+    let lost = false
+    let arrive: (reply: Reply) => void = () => undefined
+    const { user } = open(visit(), (call) => {
+      if (call.method === 'POST') {
+        lost = true
+        return { status: 502, body: { detail: 'No answer from the Mac.' } }
+      }
+      return lost && call.path === '/v1/visits/doc-visit'
+        ? new Promise<Reply>((done) => (arrive = done))
+        : undefined
+    })
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.click(button('Taking it'))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(textbox('Name')).toHaveValue('Ecosprin')
+    act(() => arrive({ body: visit({ lines: [added] }) }))
+    await screen.findByText('Added by hand')
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+})
+
 describe('the other states', () => {
   test('a locked phone can read and not answer', async () => {
     const { user } = open({ ...two(), locked: 'Only Meera can change this.' })
