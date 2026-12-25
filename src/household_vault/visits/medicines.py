@@ -443,6 +443,10 @@ def compare(
             why.append("no_name")
         else:
             lines = _naming(on_paper.name or "", said, NEAR, _SHORT_NEAR)
+            # a line the draft already took for a medicine is no everyday talk
+            lines |= _naming(on_paper.name or "", said, NEAR) & {
+                i for pick in unplaced for i in pick.sentences
+            }
             if named[n] in keys:  # another strength of a name that was heard
                 state = "close"
                 why.append("strength")

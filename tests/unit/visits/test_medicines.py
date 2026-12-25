@@ -844,3 +844,14 @@ def test_an_ordinary_word_after_the_strength_asks_nothing(after: str) -> None:
 def test_a_count_of_tablets_is_no_strength(heard: str, paper: str) -> None:
     (row,) = run([spoken("Glimepiride", heard)], [printed("Glimepiride", paper)])
     assert (row.ask, row.why) == (True, ("strength",))
+
+
+@pytest.mark.parametrize(
+    ("line", "name", "heard_as"),
+    [("Stop the Telna from today.", "Telma", "Telna"), ("Take Omes twenty mg.", "Omez", "Omes")],
+)
+def test_an_unplaced_line_keeps_the_looser_match_for_a_short_name(
+    line: str, name: str, heard_as: str
+) -> None:
+    (row,) = through([line], [], [printed(name, "20 mg")], names=[heard_as])
+    assert (row.state, row.ask, row.sentences) == ("close", True, (0,))
