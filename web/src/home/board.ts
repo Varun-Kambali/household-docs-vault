@@ -93,9 +93,7 @@ function visitTicket(visit: OpenVisitOut): TicketData {
     column: 'answer',
     title: `${visitTitle(visit.person_name)}, ${longDay(visit.day)}`,
     need: state,
-    full: failed
-      ? troubleWords(visit.trouble)
-      : 'Check what was heard against the prescription, then save the note.',
+    full: failed ? troubleWords(visit.trouble) : SAY.checkTicket,
     owners: [visit.person],
     maybe: false,
     status: state,

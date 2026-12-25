@@ -17,7 +17,7 @@ export function VisitRows({ version }: { version: number }) {
   if (visits.length === 0) return null
   const heard = visits.filter((v) => !['to_check', 'failed'].includes(v.state))
   return (
-    <section className="visit-rows" aria-label="Visits">
+    <section className="visit-rows" aria-label={SAY.visits}>
       <ul className="group">
         {visits.map((v) => {
           const words = `${visitTitle(v.person_name)}, ${longDay(v.day)}`

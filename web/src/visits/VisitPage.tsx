@@ -18,7 +18,16 @@ import { DayUnknown, HearAgain, Prescription } from './Head.tsx'
 import { AddMedicine, Gaps, Missing, Noise, TickRow } from './Parts.tsx'
 import { PagesContext, usePageImages } from './pages.ts'
 import { useVisit } from './useVisit.ts'
-import { byPerson, checkedBy, leftWords, longDay, SAY, troubleWords, visitTitle } from './words.ts'
+import {
+  byPerson,
+  checkedBy,
+  leftWords,
+  longDay,
+  SAY,
+  troubleWords,
+  visitTitle,
+  leftToSettle,
+} from './words.ts'
 
 // The row that was open when the person went to look at a prescription, to open again on the way
 // back. In memory only; a key holds no word of the visit.
@@ -88,8 +97,8 @@ function countWords(lines: VisitLineOut[], of: boolean): string | undefined {
   const asked = lines.filter((l) => l.needs)
   const left = asked.filter((l) => l.answer === null).length
   if (lines.length === 0) return undefined
-  if (left === 0) return 'Settled'
-  return of ? `${left} of ${lines.length} left to settle` : `${left} left`
+  if (left === 0) return SAY.settled
+  return leftToSettle(left, of ? lines.length : null)
 }
 
 export function VisitPage({ id }: { id: string }) {
@@ -108,7 +117,7 @@ export function VisitPage({ id }: { id: string }) {
     openNow.current = openKey
   })
 
-  usePageTitle('Visit')
+  usePageTitle(SAY.visit)
 
   const ready = visit !== null
   useLayoutEffect(() => {
@@ -164,7 +173,7 @@ export function VisitPage({ id }: { id: string }) {
     stop()
     void send('again', { method: 'POST', path: '/hear-again' })
   }
-  const title = visit === null ? 'Visit' : visitTitle(visit.person_name)
+  const title = visit === null ? SAY.visit : visitTitle(visit.person_name)
 
   const row = (line: VisitLineOut, of: VisitOut) => (
     <CheckLine

@@ -15,7 +15,7 @@ const SHEETS: { title: string; parts: Part[] }[] = [
 ]
 
 function name(line: VisitSettledOut): string {
-  if (line.part === 'missing') return 'Medicines Arca could not read'
+  if (line.part === 'missing') return SAY.unreadMedicines
   if (line.part === 'next_visit')
     return line.day === null ? (line.words ?? '') : longDay(line.day, true)
   if (line.name !== null) return factOf(line.name, line.dose)
@@ -25,8 +25,8 @@ function name(line: VisitSettledOut): string {
 function fact(line: VisitSettledOut): string {
   if (line.part === 'missing' && line.choice === 'nothing') return SAY.nothingMissing
   // The paper's, taken by itself because the recording agrees.
-  if (line.choice === 'paper' && !line.by_person) return 'Same in both'
-  if (line.part === 'added') return line.choice === 'stopped' ? 'Stopped' : SAY.addedByYou
+  if (line.choice === 'paper' && !line.by_person) return SAY.sameInBoth
+  if (line.part === 'added') return line.choice === 'stopped' ? SAY.stopped : SAY.addedByYou
   return answeredWords(line.choice)
 }
 

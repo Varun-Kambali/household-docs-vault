@@ -44,7 +44,7 @@ export function Missing({
               aria-disabled={busy || undefined}
               onClick={() => !busy && onAnswer({ choice: c.choice })}
             >
-              {c.choice === 'ask' ? 'Not sure, ask the doctor' : SAY.nothingMissing}
+              {c.choice === 'ask' ? SAY.askDoctor : SAY.nothingMissing}
             </button>
           ))}
           {line.answer !== null && (
@@ -98,7 +98,7 @@ export function AddMedicine({
             busy={busy}
             submit={[
               { value: 'typed', label: SAY.takingIt },
-              { value: 'stopped', label: 'Stopped' },
+              { value: 'stopped', label: SAY.stopped },
             ]}
             onUse={(text, dose, button) => {
               const choice = button === 'stopped' ? 'stopped' : 'typed'
@@ -198,7 +198,7 @@ export function Noise({ lines }: { lines: VisitLineOut[] }) {
 export function Gaps({ gaps }: { gaps: VisitOut['gaps'] }) {
   if (gaps.length === 0) return null
   return (
-    <section className="group visit-sheet" aria-label="What was not heard">
+    <section className="group visit-sheet" aria-label={SAY.whatWasNotHeard}>
       <details className="visit-row">
         <summary>
           <span className="visit-name visit-quiet">
