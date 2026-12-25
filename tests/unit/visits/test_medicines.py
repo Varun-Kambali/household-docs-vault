@@ -985,3 +985,18 @@ def test_a_near_name_with_a_suffix_is_still_asked_beside_harmless_words() -> Non
     lines = said("Take Telma forty once a day.", "Then Telna H from Monday.")
     (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
     assert "name" in row.why
+
+
+@pytest.mark.parametrize(
+    "number", ["200/6", "1/2", "0.5", "1/0", "12.", "1,000", "40/5", "9:30", "."]
+)
+def test_no_odd_number_stops_the_comparison(number: str) -> None:
+    lines = [
+        f"Take Telma forty at {number} twice a day.",
+        f"Keep it at {number} tablet.",
+        f"Take it by {number} and make it {number} a glass of water.",
+        f"Make it {number} katori and Telma {number} from Monday.",
+        f"It met at {number} last week.",
+    ]
+    meds = [one_med("Telma", "forty", at=(0,)), one_med("Met", number, at=(4,))]
+    assert through(lines, meds, [printed("Telma", "40 mg"), printed("Met", number)])

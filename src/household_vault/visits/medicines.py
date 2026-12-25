@@ -271,7 +271,9 @@ def _sentence_around(place: range, said: list[Token], lines: dict[int, str]) -> 
 
 def _clock_time(said: list[Token], at: int) -> bool:
     """Whether a time of day stands at `at`. A bare number there may be the strength."""
-    if at >= len(said) or not said[at].number or Decimal(said[at].canon) > 12:
+    if at >= len(said) or not said[at].number:
+        return False
+    if "/" in said[at].canon or Decimal(said[at].canon) > 12:  # "at 200/6" is a strength
         return False
     return any([t.canon for t in said[at + 1 : at + 1 + len(end)]] == end for end in _CLOCK)
 
