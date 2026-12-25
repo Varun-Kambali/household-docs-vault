@@ -536,9 +536,7 @@ describe('what a person was doing is not lost', () => {
     await user.click(summaryOf('old'))
     await user.click(screen.getByRole('button', { name: 'Stopped' }))
     expect(
-      await screen.findByText(
-        'Your answer for Dolo 650 was not saved: Stopped. The line has changed.',
-      ),
+      await screen.findByText('Your answer for Dolo was not saved: Stopped. The line has changed.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save the note' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Look again' }))
@@ -640,7 +638,7 @@ describe('what a person was doing is not lost', () => {
     view.unmount()
     render(<VisitPage id="doc-visit" />)
     expect(
-      await screen.findByText('Your answer for Telma 40 mg was not saved: Telma 80.'),
+      await screen.findByText('Your answer for Telma was not saved: Telma 80.'),
     ).toBeInTheDocument()
   })
 })

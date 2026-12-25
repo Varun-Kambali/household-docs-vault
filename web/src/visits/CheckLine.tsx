@@ -13,6 +13,7 @@ import {
   beforeWords,
   byPerson,
   choiceLabel,
+  medicineOf,
   rowName,
   rowState,
   SAY,
@@ -158,7 +159,7 @@ function Answers({
 }) {
   const form = held?.form ?? null
   const about = {
-    label: rowName(line),
+    label: medicineOf(line),
     names: [line.paper?.name, line.heard?.name].filter((n): n is string => n != null),
   }
   const setForm = (next: Form | null): void =>

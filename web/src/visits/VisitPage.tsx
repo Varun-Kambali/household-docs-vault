@@ -31,7 +31,7 @@ import {
   leftToSettle,
   didNotUse,
   notSaved,
-  rowName,
+  medicineOf,
   saidWords,
 } from './words.ts'
 
@@ -170,7 +170,7 @@ export function VisitPage({ id }: { id: string }) {
     const sent: Held | null =
       body.choice === null
         ? null
-        : { ...before, label: rowName(line), names, said: saidWords(line, body) }
+        : { ...before, label: medicineOf(line), names, said: saidWords(line, body) }
     if (sent !== null) hold(id, line.key, sent)
     setUnfinished(null)
     const found = await send(line.key, {

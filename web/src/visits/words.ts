@@ -176,9 +176,37 @@ export function timingWords(timing: string | null, duration: string | null): str
   return [timing, duration].filter(Boolean).join(', ')
 }
 
-/** As answered, with the strength; before that as printed; else as heard. */
+// Answers that hold no strength of their own, so that none is shown beside them.
+const NO_STRENGTH = new Set<Choice>(['stopped', 'mentioned', 'ask', 'not_medicine'])
+
+/** Every strength a row has, once each; "40" heard and "40 mg" printed are one. */
+function strengths({ paper, heard }: VisitLineOut): string[] {
+  const all = [paper?.dose, ...(heard?.doses ?? [])].filter((d): d is string => d != null)
+  const number = (dose: string): string => dose.toLowerCase().replace(/\s*(mg|milligrams?)$/, '')
+  return all.filter((dose, at) => all.findIndex((other) => number(other) === number(dose)) === at)
+}
+
+/** A button says the fact; a row's line must never say more than is known or was answered. */
 export function rowName(line: VisitLineOut): string {
   const { answer, paper, heard } = line
+  if (line.part === 'medicine' || line.part === 'added') {
+    const one = heard?.doses.length === 1 ? heard.doses[0]! : null
+    if (answer !== null && NO_STRENGTH.has(answer.choice as Choice)) {
+      const name = answer.text ?? heard?.name ?? paper?.name ?? SAY.aMedicine
+      return factOf(name, answer.dose)
+    }
+    if (answer === null && heard !== null && line.why.includes('change'))
+      return factOf(heard.name, one)
+    const named = paper?.name ?? heard?.name
+    if (
+      answer === null &&
+      named != null &&
+      (line.why.includes('strength') || line.why.includes('doses'))
+    ) {
+      const all = strengths(line)
+      if (all.length > 1) return `${named}, ${all.slice(0, -1).join(', ')} or ${all.at(-1)}?`
+    }
+  }
   if (answer?.text != null && line.part !== 'next_visit') return factOf(answer.text, answer.dose)
   if (line.part === 'medicine' || line.part === 'added') {
     if (paper?.name != null) return factOf(paper.name, paper.dose)
@@ -308,6 +336,11 @@ export function choiceLabel(line: VisitLineOut, given: VisitChoiceOut): string {
     case 'nothing':
       return part === 'missing' ? SAY.nothingMissing : 'Nothing for the note'
   }
+}
+
+/** The medicine or line a sentence is about, by name alone. */
+export function medicineOf(line: VisitLineOut): string {
+  return line.paper?.name ?? line.heard?.name ?? rowName(line)
 }
 
 /** An answer in words, as its button said it. */

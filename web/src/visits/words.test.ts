@@ -102,6 +102,32 @@ describe('the words of the check screen', () => {
     )
   })
 
+  test('an open stop is named as heard, never with the printed strength', () => {
+    const stop = (doses: string[]) =>
+      line({ why: ['change'], heard: said({ doses, change: 'stopped' }), paper: printed() })
+    expect(rowName(stop(['80']))).toBe('Telma 80')
+    expect(rowName(stop([]))).toBe('Telma')
+  })
+
+  test('an open row with two strengths names both', () => {
+    const two = (doses: string[]) => line({ why: ['strength'], heard: said({ doses }) })
+    expect(rowName(two(['80']))).toBe('Telma, 40 mg or 80?')
+    expect(rowName(two(['80', '20']))).toBe('Telma, 40 mg, 80 or 20?')
+    // The same number with and without its unit is one strength.
+    expect(rowName(two(['40']))).toBe('Telma 40 mg')
+  })
+
+  test('a row answered without a strength shows none', () => {
+    for (const choice of ['stopped', 'mentioned', 'ask', 'not_medicine'] as const) {
+      const answer = { choice, text: null, dose: null }
+      expect(rowName(line({ answer, heard: said({ name: 'Telma AM', doses: ['80'] }) }))).toBe(
+        'Telma AM',
+      )
+      expect(rowName(line({ answer, heard: null }))).toBe('Telma')
+      expect(rowName(line({ answer: { ...answer, text: 'Telmikind' } }))).toBe('Telmikind')
+    }
+  })
+
   test('the answers', () => {
     const row = line({
       paper: printed(),
