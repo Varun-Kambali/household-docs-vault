@@ -771,3 +771,43 @@ def test_a_name_that_goes_on_by_a_word_is_the_same_medicine():
         [med("Telma H", "forty", at=(2,))], None, said("The Telma goes on.", "x."), own=["Telma"]
     )
     assert only(found, "unplaced") == []
+
+
+# -- a stop beside another medicine ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Stop the Telma and start Amlong five.",
+        "Amlong five instead of the Telma.",
+        "Take Amlong five, no more Telma.",
+        "Amlong five in place of Telma.",
+        "Amlong five rather than Telma.",
+        "Amlong five replaces the Telma.",
+        "We are swapping Telma for Amlong five.",
+        "Switch from Telma to Amlong five.",
+        "Increase Amlong to five, Telma goes.",
+    ],
+)
+def test_a_line_in_a_row_that_stops_or_swaps_another_medicine_is_asked(text):
+    found = made(
+        [med("Amlong", "five", change="new")],
+        [printed("Amlong", "5 mg")],
+        said(text),
+        own=["Telma"],
+    )
+    assert [x.words for x in only(found, "unplaced")] == [text]
+
+
+def test_a_line_in_a_row_that_only_mentions_another_medicine_is_quiet():
+    talk = said("Take Amlong five with the Telma you have.")
+    found = made([med("Amlong", "five")], [printed("Amlong", "5 mg")], talk, own=["Telma"])
+    assert only(found, "unplaced") == []
+
+
+def test_such_a_line_that_is_already_unplaced_is_not_asked_twice():
+    talk = said("Stop the Telma and start Amlong five.")
+    pick = Pick("medicines", (1,), "Stop the Telma")
+    found = made([med("Amlong", "five")], None, talk, unplaced=[pick], own=["Telma"])
+    assert len(only(found, "unplaced")) == 1

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
@@ -40,7 +41,7 @@ from household_vault.visits.medicines import (
     word_stream,
 )
 from household_vault.visits.place import Place, places
-from household_vault.visits.strengths import STOP, is_loose
+from household_vault.visits.strengths import CHANGED, STOP, is_loose
 from household_vault.visits.when import day_said
 
 Part = Literal[
@@ -61,6 +62,7 @@ ChoiceId = Literal[
 
 _AFTER_END = 0.5  # seconds played past a line's end, which falls a little early
 _GAP, _GAP_AFTER_QUESTION = 2.0, 1.0
+_SWAPPED = re.compile(r"\b(instead|in place of|rather than|no more|replac\w*|swap\w*|switch\w*)\b")
 _SHORT_KEY = 4  # letters. So short a name is like short words: "Pan" and "pain"
 _PICKS: tuple[tuple[str, Part], ...] = (
     ("tests", "test"),
@@ -339,6 +341,11 @@ _ADDED = (Choice("typed"), Choice("stopped"))  # a medicine a person adds, on no
 _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
 
 
+def _stops_or_swaps(sentence: Sentence) -> bool:
+    words = " ".join(t.canon for t in word_stream([sentence]))
+    return any(found.search(words) for found in (STOP, CHANGED, _SWAPPED))
+
+
 def _least(name: str) -> float:
     """How alike a name must be to count: a short one must stand there as it is."""
     return 1.0 if len(name_key(name)) <= _SHORT_KEY else NEAR
@@ -454,15 +461,16 @@ def lines(
     rowless = tuple(name for name in names if not _has_row(name, rows))
     doubted, named = _searched(tuple(sentences), names, rowless)
     out += [_unsettled(_clips(by_number, pick.sentences)) for pick in draft.unplaced]
-    # A clear line that names a medicine with no row, and is in no row and on no unplaced line:
-    # the model may have missed a stop of it. Stops and changes of a medicine with a row are
+    # A clear line that names a medicine with no row, and is on no unplaced line: the model may
+    # have missed a stop of it. When the line is in a row of another medicine it is asked only if
+    # it speaks of a stop, a change or a swap. A medicine with a row has its own stops and changes
     # looked for by the comparison.
-    placed = {i for row in rows for i in row.sentences}
-    placed |= {i for pick in draft.unplaced for i in pick.sentences}
+    in_row = {i for row in rows for i in row.sentences}
+    picked = {i for pick in draft.unplaced for i in pick.sentences}
     out += [
         _unsettled(_clips(by_number, [s.idx]))
         for s in sentences
-        if s.idx in named and s.idx not in placed
+        if s.idx in named and s.idx not in picked and (s.idx not in in_row or _stops_or_swaps(s))
     ]
     for s in sentences:
         if s.heard:
