@@ -873,3 +873,27 @@ def test_what_was_said_goes_with_the_recording_and_what_was_kept_stays(world):
     assert {"Ecosprin", "Zyxadrine"} <= {line.name for line in lines}
     assert "half of 500" not in str(kept.answers)
     assert "from today" not in str(kept.answers)
+
+
+def test_taking_an_answer_back_leaves_the_row_open(world):
+    key = named(world.get(), "Zyxadrine")["key"]
+    world.answer(key, "stopped")
+    world.prescription("rx", ("Zyxadrine", "80 mg"))
+    row_ = named(world.get(), "Zyxadrine")
+    world.answer(row_["key"], "paper")
+    shown = world.answer(row_["key"], None).json()
+    again = named(shown, "Zyxadrine")
+    assert (again["state"], again["needs"], again["answer"]) == ("same", True, None)
+    assert world.confirm(shown["seen"]).status_code == 409
+
+
+def test_taking_an_answer_back_leaves_the_line_that_only_it_keeps(world):
+    world.prescription("old", ("Pan", "40 mg"), day=date(2026, 9, 1))
+    world.drafted(Draft([], [], [], ()), [Sentence(1, 0.0, 3.0, "Stop the Pan from today.", True)])
+    key = next(x["key"] for x in world.get()["lines"] if x["part"] == "unplaced")
+    world.answer(key, "stopped", text="Pan")
+    world.state.store.remove_document("old")
+    shown = world.answer(key, None).json()
+    (line,) = [x for x in shown["lines"] if x["key"] == key]
+    assert (line["needs"], line["answer"], shown["left"]) == (True, None, 1)
+    assert world.answer(key, "nothing").status_code == 200

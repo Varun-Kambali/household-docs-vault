@@ -313,7 +313,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             if line is None:
                 raise HTTPException(404, NO_LINE)
             if body.choice is None:
-                answers = {k: v for k, v in view.visit.answers.items() if k != key}
+                answers = note.take_back(found, view.visit.answers, line)
             else:
                 try:
                     given = note.answer_for(line, body.choice, body.text, body.dose, view.visit.day)
