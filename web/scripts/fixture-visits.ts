@@ -460,7 +460,7 @@ export async function answerVisits(
   else if (what === 'confirm') {
     if (body.seen !== shown(base, state).seen)
       return send(409, {
-        detail: 'Something changed since you looked. Look once more, then confirm.',
+        detail: 'Something changed since you looked. Look once more, then save the note.',
       })
     state.confirmed = true
   }

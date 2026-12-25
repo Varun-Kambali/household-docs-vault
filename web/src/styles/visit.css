@@ -189,6 +189,17 @@
   padding: var(--space-1) var(--space-4) var(--space-4);
 }
 
+/* A save the Mac refused. */
+.visit .visit-refused {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.visit .visit-refused .ic {
+  flex: none;
+}
+
 /* An answer that did not get into the note. */
 .visit .visit-lost {
   display: grid;
@@ -335,7 +346,16 @@
 }
 
 .visit .visit-answers .b[data-fact] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   font-weight: var(--weight-strong);
+}
+
+.visit .visit-from {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
 }
 
 .visit .visit-answers [data-wide],

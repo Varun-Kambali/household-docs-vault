@@ -195,4 +195,19 @@ describe('the words of the check screen', () => {
     expect(playWords(0.2)).toBe('Play 1 s')
     expect(playWords(150)).toBe('Play 3 min')
   })
+
+  test('two rows of one medicine count as two, and the count adds up', () => {
+    const open = (key: string, name: string) => line({ key, paper: printed({ name }) })
+    const lines = [
+      open('a', 'Telma'),
+      open('b', 'Telma'),
+      open('c', 'Glycomet'),
+      open('d', 'Ecosprin'),
+      open('e', 'Pan'),
+      open('f', 'Pan'),
+    ]
+    expect(leftWords(visit({ lines, left: 6 }))).toBe(
+      '6 answers left: Telma (2), Glycomet, Ecosprin, and 2 more',
+    )
+  })
 })

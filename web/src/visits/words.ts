@@ -30,6 +30,10 @@ export const SAY = {
   whichStopped: 'Which one was stopped?',
   anotherName: 'Another name',
   lookAgain: 'Look again',
+  notAllRead: 'Not all could be read',
+  printedUnder: 'printed',
+  heardUnder: 'heard',
+  arrived: 'Arrived',
   visits: 'Visits',
   visit: 'Visit',
   settled: 'Settled',
@@ -76,7 +80,6 @@ export const SAY = {
   nothingWritten: 'Nothing written here',
   save: 'Save the note',
   hearAgain: 'Hear it again',
-  more: 'More',
   cancel: 'Cancel',
   tryAgain: 'Try again',
   noVisitHere: "Arca did not hear a doctor's visit in this recording.",
@@ -313,6 +316,16 @@ export function rowState(line: VisitLineOut): { tone: Tone; text: string } {
   return line.needs ? { tone: 'ask', text: question(line) } : { tone: 'quiet', text: '' }
 }
 
+/** Which record a strength is from, where the two offered differ. */
+export function fromWords(line: VisitLineOut, given: VisitChoiceOut): string | null {
+  if (given.choice !== 'paper' && given.choice !== 'heard') return null
+  const dose = (of: Choice): string | null | undefined =>
+    line.choices.find((c) => c.choice === of)?.dose
+  const [paper, heard] = [dose('paper'), dose('heard')]
+  if (paper == null || heard == null || paper === heard) return null
+  return given.choice === 'paper' ? SAY.printedUnder : SAY.heardUnder
+}
+
 /** A button says the fact it puts in the note. */
 export function choiceLabel(line: VisitLineOut, given: VisitChoiceOut): string {
   const part = line.part
@@ -399,9 +412,14 @@ function leftName(line: VisitLineOut): string {
 }
 
 export function leftWords(visit: VisitOut): string {
-  const names = [...new Set(visit.lines.filter((l) => l.needs && !l.answer).map(leftName))]
-  const shown = names.slice(0, 3)
-  if (names.length > 3) shown.push(`and ${names.length - 3} more`)
+  // Two rows of one medicine are two answers: "Telma (2)", so that the count adds up.
+  const counts = new Map<string, number>()
+  for (const line of visit.lines.filter((l) => l.needs && !l.answer))
+    counts.set(leftName(line), (counts.get(leftName(line)) ?? 0) + 1)
+  const all = [...counts]
+  const shown = all.slice(0, 3).map(([name, n]) => (n > 1 ? `${name} (${n})` : name))
+  const rest = all.slice(3).reduce((sum, [, n]) => sum + n, 0)
+  if (rest > 0) shown.push(`and ${rest} more`)
   const count = `${visit.left} ${visit.left === 1 ? 'answer' : 'answers'} left`
   return shown.length === 0 ? count : `${count}: ${shown.join(', ')}`
 }

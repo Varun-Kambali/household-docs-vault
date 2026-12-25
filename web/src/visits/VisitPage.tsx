@@ -331,9 +331,19 @@ export function VisitPage({ id }: { id: string }) {
     const couldNot = <p className="visit-note">{SAY.couldNotReadPart}</p>
     return (
       <>
-        <Sheet title={SAY.medicines} count={countWords([...missing, ...medicines], true)}>
+        <Sheet
+          title={SAY.medicines}
+          count={
+            missing.length > 0 && medicines.length === 0
+              ? SAY.notAllRead
+              : countWords([...missing, ...medicines], true)
+          }
+        >
           {lostLines}
-          {failedPart('medicines', 'names') && <p className="visit-note">{SAY.mayBeMissing}</p>}
+          {/* The missing row says it, where there is one. */}
+          {failedPart('medicines', 'names') && missing.length === 0 && (
+            <p className="visit-note">{SAY.mayBeMissing}</p>
+          )}
           <ul>
             {missing.map((line) => (
               <Missing
@@ -436,7 +446,11 @@ export function VisitPage({ id }: { id: string }) {
           >
             {visit !== null && (
               <>
-                <p className="visit-meta">{longDay(visit.day, true)}</p>
+                <p className="visit-meta">
+                  {visit.day_known
+                    ? longDay(visit.day, true)
+                    : `${SAY.arrived} ${longDay(visit.day, true)}`}
+                </p>
                 {visit.locked !== null && <Locked why={visit.locked} />}
                 {(visit.state === 'waiting' ||
                   visit.state === 'hearing' ||
@@ -518,7 +532,8 @@ export function VisitPage({ id }: { id: string }) {
                       </p>
                     )}
                     {problems.confirm !== undefined && (
-                      <p className="region-error" role="alert">
+                      <p className="region-error visit-refused" role="alert">
+                        <Icon name="alert" />
                         {problems.confirm}
                       </p>
                     )}

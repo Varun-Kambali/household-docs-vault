@@ -7,7 +7,6 @@ export type Player = {
 }
 
 export const PlayerContext = createContext<Player>({ playing: null, toggle: () => undefined })
-export const PlayerProvider = PlayerContext.Provider
 
 export function useClipPlayer() {
   const audio = useRef<HTMLAudioElement>(null)

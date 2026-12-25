@@ -107,7 +107,7 @@ describe('rows', () => {
     await user.click(summaryOf('telma'))
     expect(isOpen('telma')).toBe(true)
     expect(isOpen('kft')).toBe(false)
-    await user.click(screen.getByRole('button', { name: 'Telma 40 mg' }))
+    await user.click(screen.getByRole('button', { name: 'Telma 40 mg printed' }))
     await waitFor(() => expect(isOpen('kft')).toBe(true))
     expect(isOpen('telma')).toBe(false)
     expect(summaryOf('kft')).toHaveFocus()
@@ -196,7 +196,7 @@ describe('rows', () => {
     )
     await screen.findByText('KFT')
     await user.click(summaryOf('telma'))
-    await user.click(screen.getByRole('button', { name: 'Telma 80' }))
+    await user.click(screen.getByRole('button', { name: 'Telma 80 heard' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
     expect(isOpen('telma')).toBe(true)
   })
@@ -470,7 +470,7 @@ describe('a tap that was meant for the row before', () => {
     const opened = open(first(), (call) => (call.method === 'PUT' ? { body: next() } : undefined))
     await screen.findByText('KFT')
     await opened.user.click(summaryOf('telma'))
-    await opened.user.click(screen.getByRole('button', { name: 'Telma 40 mg' }))
+    await opened.user.click(screen.getByRole('button', { name: 'Telma 40 mg printed' }))
     await waitFor(() => expect(isOpen('kft')).toBe(true))
     return opened
   }
@@ -490,7 +490,7 @@ describe('a tap that was meant for the row before', () => {
     const { user, api } = open(first())
     await screen.findByText('KFT')
     await user.click(summaryOf('telma'))
-    fireEvent.click(screen.getByRole('button', { name: 'Telma 80' }), { detail: 2 })
+    fireEvent.click(screen.getByRole('button', { name: 'Telma 80 heard' }), { detail: 2 })
     await new Promise((done) => setTimeout(done, 20))
     expect(writes(api.calls)).toHaveLength(0)
   })
@@ -569,7 +569,7 @@ describe('what a person was doing is not lost', () => {
     await user.click(screen.getByRole('button', { name: /14 December/ }))
     expect(screen.getByText('Saving.')).toBeInTheDocument()
     await user.click(summaryOf('telma'))
-    await user.click(screen.getByRole('button', { name: 'Telma 80' }))
+    await user.click(screen.getByRole('button', { name: 'Telma 80 heard' }))
     expect(writes(api.calls)).toHaveLength(1)
   })
 
@@ -624,7 +624,7 @@ describe('what a person was doing is not lost', () => {
     })
     await screen.findByText('KFT')
     await user.click(summaryOf('telma'))
-    await user.click(screen.getByRole('button', { name: 'Telma 40 mg' }))
+    await user.click(screen.getByRole('button', { name: 'Telma 40 mg printed' }))
     expect(await screen.findByText('As printed')).toBeInTheDocument()
   })
 
@@ -633,7 +633,7 @@ describe('what a person was doing is not lost', () => {
     const { user, view } = open(two(), (call) => (call.method === 'PUT' ? gate : undefined))
     await screen.findByText('KFT')
     await user.click(summaryOf('telma'))
-    await user.click(screen.getByRole('button', { name: 'Telma 80' }))
+    await user.click(screen.getByRole('button', { name: 'Telma 80 heard' }))
     await screen.findByText('Sign in to use Arca.')
     view.unmount()
     render(<VisitPage id="doc-visit" />)
@@ -760,6 +760,40 @@ describe('what cannot be read or done', () => {
   })
 })
 
+describe('said once, and where it came from', () => {
+  const missing = () =>
+    line({
+      key: 'gone',
+      part: 'missing',
+      state: null,
+      heard: null,
+      paper: null,
+      choices: [
+        { choice: 'nothing', name: null, dose: null },
+        { choice: 'ask', name: null, dose: null },
+      ],
+    })
+
+  test('with the missing row there, nothing else says medicines are missing', async () => {
+    open(visit({ failed: ['medicines'], lines: [missing()], left: 1 }))
+    expect(await screen.findByText('Not all could be read')).toBeInTheDocument()
+    expect(screen.queryByText('Some medicines may be missing from this list.')).toBeNull()
+  })
+
+  test('two strengths say which was printed and which heard', async () => {
+    const { user } = open(two())
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    expect(screen.getByRole('button', { name: 'Telma 40 mg printed' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Telma 80 heard' })).toBeInTheDocument()
+  })
+
+  test('a day nobody confirmed is the day the recording arrived', async () => {
+    open(visit({ day_known: false }))
+    expect(await screen.findByText('Arrived 14 December 2026')).toBeInTheDocument()
+  })
+})
+
 describe('the other states', () => {
   test('a locked phone can read and not answer', async () => {
     const { user } = open({ ...two(), locked: 'Only Meera can change this.' })
@@ -767,7 +801,7 @@ describe('the other states', () => {
     expect(screen.getByText('Only Meera can change this.')).toBeInTheDocument()
     await user.click(summaryOf('telma'))
     expect(screen.getByRole('button', { name: 'Play 6 s' })).toBeInTheDocument()
-    for (const name of ['Telma 40 mg', 'Save the note', 'Hear it again', 'Add a medicine'])
+    for (const name of ['Telma 40 mg printed', 'Save the note', 'Hear it again', 'Add a medicine'])
       expect(screen.queryByRole('button', { name })).toBeNull()
   })
 

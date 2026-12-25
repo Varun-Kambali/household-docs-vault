@@ -6,7 +6,6 @@ import type { PrintedMedicineOut } from '../api/types.ts'
 type Load = (url: string) => Promise<string>
 
 export const PagesContext = createContext<Load | null>(null)
-export const PagesProvider = PagesContext.Provider
 
 export function usePageImages(): Load {
   const held = useRef(new Map<string, Promise<string>>())

@@ -68,7 +68,7 @@ test('a whole visit by keyboard only', async ({ page, browserName }) => {
   await page.keyboard.press('Enter')
   const answers: [string, string][] = [
     ['a1', 'Stopped'],
-    ['a2', 'Telma 80'],
+    ['a2', 'Telma 80 heard'],
     ['a4', 'Stopped'],
     ['a7', 'Methylcobalamin with Alpha Lipoic Acid 1500 mcg'],
     ['a8', 'Not sure, ask the doctor'],
@@ -93,7 +93,7 @@ test('a whole visit by keyboard only', async ({ page, browserName }) => {
 test('answers are still there after a reload', async ({ page }) => {
   await page.goto('/visits/doc-visit')
   await summary(page, 'a2').click()
-  await page.getByRole('button', { name: 'Telma 80', exact: true }).click()
+  await page.getByRole('button', { name: 'Telma 80 heard', exact: true }).click()
   await expect(summary(page, 'a2')).toContainText('As heard')
   await page.getByRole('checkbox', { name: 'I came for my routine BP check' }).check()
   await expect(page.getByText(/answers left/)).toBeVisible()
@@ -111,6 +111,13 @@ test('the controls are a thumb high', async ({ page }) => {
     await summary(page, key).click()
     expect(await smallControls(page)).toEqual([])
   }
+  // "The name is wrong" comes with a stop only.
+  await summary(page, 'a4').click()
+  await page.locator('[data-key="a4"]').getByRole('button', { name: 'Stopped' }).click()
+  await expect(summary(page, 'a4')).toContainText('Stopped')
+  await summary(page, 'a4').click()
+  await expect(page.getByRole('button', { name: 'The name is wrong' })).toBeVisible()
+  expect(await smallControls(page)).toEqual([])
   await summary(page, 'a2').click()
   await page.getByRole('button', { name: 'Something else' }).click()
   await page.getByRole('button', { name: 'Add a medicine' }).click()
@@ -193,7 +200,7 @@ test('a visit with no prescription and no day', async ({ page }) => {
 
 test('a failed part, doubted lines and two next visits', async ({ page }) => {
   await page.goto('/visits/doc-visit-failed')
-  await expect(page.getByText('Some medicines may be missing from this list.')).toBeVisible()
+  await expect(page.getByText('Not all could be read')).toBeVisible()
   await expect(
     page.getByRole('region', { name: 'Tests' }).getByText('Arca could not read this part.'),
   ).toBeVisible()
@@ -214,7 +221,7 @@ test('a save refused because the visit changed reads it again', async ({ page })
   await page.route('**/v1/visits/doc-visit-plain/confirm', (route) =>
     route.fulfill({
       status: 409,
-      json: { detail: 'Something changed since you looked. Look once more, then confirm.' },
+      json: { detail: 'Something changed since you looked. Look once more, then save the note.' },
     }),
   )
   await page.goto('/visits/doc-visit-plain')

@@ -3,6 +3,7 @@
 import { type MouseEvent, useState, useEffect, useRef } from 'react'
 
 import type { LineAnswerIn, VisitChoiceOut, VisitLineOut, VisitOut } from '../api/types.ts'
+import { Icon } from '../app/icons.tsx'
 import { hrefFor } from '../app/route.ts'
 import { go } from '../home/go.ts'
 import { Clips } from './Clip.tsx'
@@ -13,6 +14,7 @@ import {
   beforeWords,
   byPerson,
   choiceLabel,
+  fromWords,
   medicineOf,
   rowName,
   rowState,
@@ -26,15 +28,7 @@ import {
 export function StateMark({ tone, text }: { tone: Tone; text: string }) {
   return (
     <span className="visit-state" data-tone={tone}>
-      {tone !== 'quiet' && (
-        <svg viewBox="0 0 24 24" className="ic" aria-hidden="true">
-          {tone === 'done' ? (
-            <path d="m5 12 4 4 10-10" />
-          ) : (
-            <path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3M12 9v4M12 17h.01" />
-          )}
-        </svg>
-      )}
+      {tone !== 'quiet' && <Icon name={tone === 'done' ? 'check' : 'alert'} />}
       <span>{text}</span>
     </span>
   )
@@ -236,6 +230,12 @@ function Answers({
             onClick={() => press(given)}
           >
             {choiceLabel(line, given)}
+            {fromWords(line, given) !== null && (
+              <>
+                {' '}
+                <span className="visit-from">{fromWords(line, given)}</span>
+              </>
+            )}
           </button>
         ))}
       </div>
