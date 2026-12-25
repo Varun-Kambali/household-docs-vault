@@ -168,8 +168,10 @@ function Answers({
     // A tap on what is open already changes nothing: the text stays.
     if (next !== null && next === form) return
     if (next !== null) onMoved()
-    hold(visit.id, line.key, next === null ? null : { ...about, form: next })
+    const drafts = held?.drafts
+    hold(visit.id, line.key, next === null ? null : { ...about, form: next, drafts })
   }
+  const draft = form === null ? undefined : held?.drafts?.[form]
   // `filled` is what the form had by itself; only a difference from it is typed.
   const typing =
     (name = '', dose = '') =>
@@ -177,9 +179,14 @@ function Answers({
       hold(visit.id, line.key, {
         ...about,
         form: form!,
-        name: typedName,
-        ...(typedDose !== undefined && { dose: typedDose }),
-        filled: { name: name.trim(), dose: dose.trim() },
+        drafts: {
+          ...held?.drafts,
+          [form!]: {
+            name: typedName,
+            ...(typedDose !== undefined && { dose: typedDose }),
+            filled: { name: name.trim(), dose: dose.trim() },
+          },
+        },
       })
   // A name can be wrong only for a stop: a medicine still taken is "Something else".
   const [tappedStop, setTappedStop] = useState(false)
@@ -299,7 +306,7 @@ function Answers({
       {form === 'typed' && part === 'test' && (
         <TextForm
           label={SAY.name}
-          value={held?.name ?? words}
+          value={draft?.name ?? words}
           busy={busy}
           note={note}
           onType={typing(words)}
@@ -311,7 +318,7 @@ function Answers({
           label={SAY.nextVisit}
           type="date"
           min={visit.day}
-          value={held?.name ?? answer?.text ?? ''}
+          value={draft?.name ?? answer?.text ?? ''}
           busy={busy}
           note={note}
           onType={typing(answer?.text ?? '')}
@@ -321,8 +328,8 @@ function Answers({
       {form === 'typed' && part !== 'test' && (
         <NameForm
           // A name is filled in only when both records have the same one, a strength never.
-          name={held?.name ?? filledName}
-          dose={held?.dose ?? filledDose}
+          name={draft?.name ?? filledName}
+          dose={draft?.dose ?? filledDose}
           busy={busy}
           note={note}
           onType={typing(filledName, filledDose)}
@@ -332,7 +339,7 @@ function Answers({
       {form === 'stopped' && (
         <NameForm
           strength={false}
-          name={held?.name}
+          name={draft?.name}
           busy={busy}
           note={note}
           onType={typing()}
@@ -344,7 +351,7 @@ function Answers({
           <legend>{SAY.whichStopped}</legend>
           <NameForm
             strength={false}
-            name={held?.name}
+            name={draft?.name}
             busy={busy}
             note={note}
             onType={typing()}

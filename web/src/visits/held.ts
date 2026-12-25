@@ -7,13 +7,18 @@ import type { VisitLineOut } from '../api/types.ts'
 
 export type Form = 'typed' | 'stopped' | 'which' | 'wrong' | 'day'
 
-export type Held = {
-  form?: Form
+export type Draft = {
   // As typed; absent while the person has typed nothing.
   name?: string
   dose?: string
   // What the form had filled in by itself: only a difference from it is typed.
   filled?: { name: string; dose: string }
+}
+
+export type Held = {
+  form?: Form // the one that is open
+  // What each form of the row holds: going to another does not drop it.
+  drafts?: Partial<Record<Form, Draft>>
   // The answer that was sent, in words, and whether the session ended before it got there.
   said?: string
   interrupted?: boolean
@@ -52,12 +57,24 @@ export function clearHeld(visit?: string): void {
   for (const listener of listeners) listener()
 }
 
-export function typedText(held: Held): string {
-  const name = held.name?.trim()
-  const dose = held.dose?.trim()
-  if (name !== undefined && name !== (held.filled?.name ?? ''))
+function draftText(draft: Draft = {}): string {
+  const name = draft.name?.trim()
+  const dose = draft.dose?.trim()
+  if (name !== undefined && name !== (draft.filled?.name ?? ''))
     return [name, dose].filter(Boolean).join(' ')
-  return dose !== undefined && dose !== (held.filled?.dose ?? '') ? dose : ''
+  return dose !== undefined && dose !== (draft.filled?.dose ?? '') ? dose : ''
+}
+
+/** The form that holds typed text: the open one if it does, else the first that does. */
+export function textForm(held: Held): Form | undefined {
+  const forms = Object.keys(held.drafts ?? {}) as Form[]
+  if (held.form !== undefined) forms.unshift(held.form)
+  return forms.find((form) => draftText(held.drafts?.[form]) !== '')
+}
+
+export function typedText(held: Held): string {
+  const form = textForm(held)
+  return form === undefined ? '' : draftText(held.drafts?.[form])
 }
 
 // How often the form for a new medicine was finished for the person, so that it starts again.
@@ -67,30 +84,40 @@ export function addRound(visit: string): number {
   return rounds.get(visit) ?? 0
 }
 
-/** The visit was read again: a draft the Mac holds after all is done. */
-export function settleHeld(visit: string, lines: VisitLineOut[], busy: string[]): void {
+/** Whether the line holds what one form of a row was given. */
+function holds(line: VisitLineOut | undefined, form: Form, draft: Draft): boolean {
+  const answer = line?.answer
+  if (answer == null || draft.name === undefined) return false
+  const stop = form === 'stopped' || form === 'which' || form === 'wrong'
+  return (
+    answer.choice === (stop ? 'stopped' : 'typed') &&
+    answer.text === draft.name.trim() &&
+    (stop || (answer.dose ?? '') === (draft.dose?.trim() ?? ''))
+  )
+}
+
+/** The visit was read again: a draft the Mac holds after all is done. Says which were. */
+export function settleHeld(visit: string, lines: VisitLineOut[], busy: string[]): string[] {
+  const done: string[] = []
   for (const [key, held] of Object.entries(visits.get(visit) ?? EMPTY)) {
-    if (busy.includes(key) || held.name === undefined) continue
-    const name = held.name.trim()
-    const dose = held.dose?.trim() ?? ''
+    if (busy.includes(key)) continue
+    const drafts = Object.entries(held.drafts ?? {}) as [Form, Draft][]
     if (key === 'add') {
+      const [name, dose] = [held.drafts?.typed?.name?.trim(), held.drafts?.typed?.dose?.trim()]
       const there = lines.some(
-        (l) => l.part === 'added' && l.answer?.text === name && (l.answer.dose ?? '') === dose,
+        (l) =>
+          l.part === 'added' && l.answer?.text === name && (l.answer?.dose ?? '') === (dose ?? ''),
       )
       if (held.said === undefined || !there) continue
       rounds.set(visit, addRound(visit) + 1)
     } else {
-      const answer = lines.find((l) => l.key === key)?.answer
-      const stop = held.form === 'stopped' || held.form === 'which' || held.form === 'wrong'
-      const there =
-        answer != null &&
-        answer.choice === (stop ? 'stopped' : 'typed') &&
-        answer.text === name &&
-        (stop || (answer.dose ?? '') === dose)
-      if (!there) continue
+      const line = lines.find((l) => l.key === key)
+      if (!drafts.some(([form, draft]) => holds(line, form, draft))) continue
     }
     hold(visit, key, null)
+    done.push(key)
   }
+  return done
 }
 
 export function useHeld(visit: string): Store {

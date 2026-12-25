@@ -1429,6 +1429,53 @@ describe('after a change to the whole page, the person sees it from the top', ()
   })
 })
 
+describe('one row, two forms', () => {
+  const loose = () =>
+    line({
+      key: 'kft',
+      part: 'unplaced',
+      state: null,
+      heard: null,
+      paper: null,
+      choices: [
+        { choice: 'stopped', name: null, dose: null },
+        { choice: 'typed', name: null, dose: null },
+      ],
+    })
+
+  test('switching keeps what was typed in each, and Save opens the one with text', async () => {
+    const { user, api } = open(visit({ lines: [loose()], left: 0 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('kft'))
+    await user.click(button('A medicine to take'))
+    await user.type(textbox('Name'), 'Aspirin')
+    await user.click(button('A medicine to stop'))
+    expect(textbox('Name')).toHaveValue('')
+    await user.click(button('A medicine to take'))
+    expect(textbox('Name')).toHaveValue('Aspirin')
+    await user.click(button('A medicine to stop'))
+    await user.click(summaryOf('kft'))
+    await user.click(button('Save the note'))
+    expect(textbox('Name')).toHaveValue('Aspirin')
+    expect(button('A medicine to take')).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('alert')).toHaveTextContent('You typed Aspirin but did not use it.')
+    expect(writes(api.calls)).toHaveLength(0)
+  })
+
+  test('with text in both, Save opens the one that is open', async () => {
+    const { user } = open(visit({ lines: [loose()], left: 0 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('kft'))
+    await user.click(button('A medicine to take'))
+    await user.type(textbox('Name'), 'Aspirin')
+    await user.click(button('A medicine to stop'))
+    await user.type(textbox('Name'), 'Pan')
+    await user.click(button('Save the note'))
+    expect(textbox('Name')).toHaveValue('Pan')
+    expect(screen.getByRole('alert')).toHaveTextContent('You typed Pan but did not use it.')
+  })
+})
+
 describe('the other states', () => {
   test('a locked phone can read and not answer', async () => {
     const { user } = open({ ...two(), locked: 'Only Meera can change this.' })

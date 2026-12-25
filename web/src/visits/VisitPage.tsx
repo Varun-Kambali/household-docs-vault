@@ -21,6 +21,7 @@ import {
   heldNow,
   hold,
   settleHeld,
+  textForm,
   typedText,
   useHeld,
 } from './held.ts'
@@ -310,7 +311,8 @@ export function VisitPage({ id }: { id: string }) {
   function leftTyped(): boolean {
     const found = Object.entries(holds).find(([, held]) => typedText(held) !== '')
     if (found === undefined) return false
-    const [key] = found
+    const [key, held] = found
+    hold(id, key, { ...held, form: textForm(held) })
     setUnfinished(key)
     if (key !== 'add') setOpenKey(key)
     moved()
