@@ -14,6 +14,7 @@ from fastapi.routing import APIRoute
 
 from household_vault.access.password import PASSWORD_KEY, hash_password
 from household_vault.access.who import SAY_WHOSE
+from household_vault.api.visits import DAY_TOO_EARLY
 from household_vault.api.who_may import ROUTES
 from household_vault.doctypes import DocType
 from household_vault.reading.lines import Line, PageText
@@ -772,3 +773,42 @@ def test_what_is_added_is_checked(world):
     assert add(world, "typed", "Hers", client=world.phone(KAVITA, "k@x")).status_code == 403
     assert world.confirm(world.settle()["seen"]).status_code == 200
     assert add(world, "typed", "Late").status_code == 409
+
+
+# -- small things ----------------------------------------------------------------------------------
+
+
+def test_hearing_again_queues_a_job_beside_one_that_is_just_ending(world):
+    store = world.state.store
+    item = store.document(world.doc_id).item_id
+    store.conn.execute("delete from jobs where item_id = ?", (item,))
+    store.enqueue(item, "hear")
+    store.conn.execute("update jobs set state = 'running' where item_id = ?", (item,))
+    world.visits.save(replace(world.stored(), state="failed", trouble="crashed"))
+    assert world.mac.post(f"{world.url}/hear-again").status_code == 200
+    states = store.conn.execute("select state from jobs where item_id = ?", (item,)).fetchall()
+    assert sorted(r["state"] for r in states) == ["queued", "running"]
+
+
+def test_a_recording_that_is_no_visit_is_not_in_the_list(world):
+    world.visits.save(replace(world.stored(), state="no_visit"))
+    assert world.mac.get("/v1/visits").json() == []
+
+
+def test_a_day_before_2000_is_refused_in_words(world):
+    world.visits.save(replace(world.stored(), day_known=False))
+    r = world.mac.put(f"{world.url}/day", json={"day": "1999-12-31"})
+    assert (r.status_code, r.json()["detail"]) == (422, DAY_TOO_EARLY)
+    assert world.stored().day == date(2026, 11, 18)
+
+
+@pytest.mark.parametrize("how", ["removed", "heard again"])
+def test_what_was_compared_is_dropped_with_the_recording(world, how):
+    world.get()
+    assert note._compared.cache_info().currsize and note._searched.cache_info().currsize
+    if how == "removed":
+        world.state.store.remove_document(world.doc_id)
+    else:
+        assert world.mac.post(f"{world.url}/hear-again").status_code == 200
+    assert note._compared.cache_info().currsize == 0
+    assert note._searched.cache_info().currsize == 0

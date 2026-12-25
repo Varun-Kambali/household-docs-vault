@@ -103,6 +103,9 @@ def forget_recording(conn: sqlite3.Connection, doc_id: str) -> None:
     """For a document that is about to be deleted, inside the same transaction. A visit of it that
     nobody confirmed goes, with its sentences. A confirmed one stays, with whose it was and when,
     and without the sentences."""
+    from household_vault.visits import note
+
+    note.forget()  # nor does what was said stay in memory
     conn.execute(
         "delete from sentences where visit_id in (select id from visits where recording = ?)",
         (doc_id,),
@@ -132,12 +135,13 @@ class Visits:
         return _visit(rows[0]) if rows else None
 
     def open_ones(self) -> list[OpenVisit]:
-        """The visits nobody has confirmed whose recording is there, newest day first. Cheap
+        """The visits that wait for something: not confirmed, not found to be no visit, and
+        with their recording there. Newest day first. Cheap
         whatever was said in them: no sentences are read, and of a draft only its version."""
         rows = self._rows(
             "select d.id, d.owner, d.doc_date, v.state, v.trouble,"
             " json_extract(v.draft, '$.version') as version from visits v"
-            " join documents d on d.id = v.recording where v.state != 'confirmed'"
+            " join documents d on d.id = v.recording where v.state not in ('confirmed', 'no_visit')"
             " order by d.doc_date desc, d.created_at desc, d.id"
         )
         return [

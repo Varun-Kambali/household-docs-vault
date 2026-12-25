@@ -1540,6 +1540,14 @@ class Store:
         return row is not None
 
     @_locked
+    def has_queued_job(self, item_id: int, kind: JobKind) -> bool:
+        row = self.conn.execute(
+            "select 1 from jobs where item_id = ? and kind = ? and state = 'queued' limit 1",
+            (item_id, kind),
+        ).fetchone()
+        return row is not None
+
+    @_locked
     def deferred_waiting_detail(self, item_id: int) -> str | None:
         """Latest `waiting` activity detail when `item_id` has a deferred queued job."""
         deferred = self.conn.execute(

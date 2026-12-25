@@ -11,6 +11,7 @@ import json
 import secrets
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
+from datetime import date
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
@@ -61,6 +62,8 @@ DAY_AHEAD = "The day of a visit cannot be in the future."
 BUSY = "This recording is being heard. Try again when it is done."
 NO_HEARING = "This recording cannot be heard again."
 HEAR_AGAIN = "This was heard by an earlier Arca. Hear it again."
+DAY_TOO_EARLY = "The day of a visit cannot be before 2000."
+_EARLIEST_DAY = date(2000, 1, 1)
 TOO_MANY = "That is as many medicines as can be added."
 _MOST_ADDED = 30
 _BEING_HEARD = ("waiting", "hearing", "drafting")
@@ -339,6 +342,8 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 raise HTTPException(409, DAY_KNOWN)
             if body.day > local_today(state.clock):
                 raise HTTPException(422, DAY_AHEAD)
+            if body.day < _EARLIEST_DAY:
+                raise HTTPException(422, DAY_TOO_EARLY)
             if body.day != doc.doc_date:
                 reading = Reading(
                     pages=[],
@@ -379,8 +384,10 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                     listener_ended=False,
                 )
             )
-            if not state.store.has_open_job(view.recording.item_id, "hear"):
+            # a job that is running may be ending: it does not count
+            if not state.store.has_queued_job(view.recording.item_id, "hear"):
                 state.store.enqueue(view.recording.item_id, "hear")
+        note.forget()  # the words that are cleared
         return HeardAgainOut(**shown_now(doc_id).model_dump(), cleared_answers=cleared)
 
     @app.post("/v1/visits/{doc_id}/confirm", response_model=VisitOut)
