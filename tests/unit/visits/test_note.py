@@ -13,6 +13,8 @@ from household_vault.visits.note import (
     Answer,
     Line,
     NotAChoice,
+    Printed,
+    Said,
     added_line,
     answer_for,
     answered,
@@ -562,14 +564,16 @@ def test_the_settled_lines_hold_what_was_shown_and_who_settled_it():
         False,
     )
     assert (telma_.timing, telma_.duration) == ("0-0-1", "30 days")
-    assert (telma_.printed_dose, telma_.heard_doses) == ("40 mg", ("forty",))
+    assert telma_.paper == Printed("Telma", "40 mg", "0-0-1", "30 days")
+    assert telma_.heard == Said("Telma", ("forty",), "at night", None, "continued")
     assert (dolo_.choice, dolo_.name, dolo_.dose, dolo_.by_person) == (
         "stopped",
         "Dolo",
         None,
         True,
     )
-    assert (dolo_.timing, dolo_.printed_dose, dolo_.heard_doses) == (None, None, ())
+    assert (dolo_.timing, dolo_.paper) == (None, None)
+    assert dolo_.heard == Said("Dolo", (), "if there is pain", None, "stopped")
     assert [(c.number, c.words) for c in dolo_.clips] == [(2, "Stop the Dolo.")]
     assert (visit_.part, visit_.words, visit_.day) == (
         "next_visit",
@@ -646,7 +650,7 @@ def test_a_stopped_row_can_say_what_the_name_really_was():
     given = answer_for(row, "stopped", "Ecosprin", None, DAY)
     stored = record(found, {}, row, given)
     (kept,) = settle(answered(found, stored), stored)
-    assert (kept.choice, kept.name, kept.heard_doses) == ("stopped", "Ecosprin", ())
+    assert (kept.choice, kept.name, kept.heard and kept.heard.doses) == ("stopped", "Ecosprin", ())
     with pytest.raises(NotAChoice):
         answer_for(row, "stopped", "Ecosprin", "75", DAY)
 
@@ -956,3 +960,50 @@ def test_an_earlier_answer_stays_until_no_other_row_needs_it():
     assert (other.needs, other.answer, other.before) == (True, None, Answer("stopped"))
     stored = record([one, other], stored, other, answer_for(other, "paper", None, None, DAY))
     assert sorted(entry["choice"] for entry in stored.values()) == ["paper", "paper"]
+
+
+# -- a settled line holds both records -------------------------------------------------------------
+
+
+def test_a_stop_of_a_row_with_two_names_says_which_medicine():
+    found = made(
+        [med("Telna", "forty", change="stopped")], [printed("Telma", "40 mg")], said("Stop Telna.")
+    )
+    row = found[0]
+    assert row.compared is not None and row.compared.paper is not None
+    with pytest.raises(NotAChoice, match=r"Say which medicine was stopped\."):
+        answer_for(row, "stopped", None, None, DAY)
+    for choice in ("ask", "mentioned"):
+        assert answer_for(row, choice, None, None, DAY) == Answer(choice)
+    given = answer_for(row, "stopped", "Telma", None, DAY)
+    stored = record(found, {}, row, given)
+    kept = settle(answered(found, stored), stored)[0]
+    assert (kept.choice, kept.name) == ("stopped", "Telma")
+    assert kept.heard and kept.paper and (kept.heard.name, kept.paper.name) == ("Telna", "Telma")
+
+
+def test_a_typed_answer_takes_no_timing_from_either_record():
+    found = made(
+        [med("Zyxadrine", "eighty", timing="twice a day")],
+        [printed("Zyxadrine", "40 mg", timing="1-0-0")],
+        said("Zyxadrine eighty twice a day."),
+    )
+    stored = record(found, {}, found[0], answer_for(found[0], "typed", "Zyxadrine", "60", DAY))
+    (kept,) = settle(answered(found, stored), stored)
+    assert (kept.dose, kept.timing, kept.duration) == ("60", None, None)
+    assert kept.heard and kept.paper
+    assert (kept.heard.timing, kept.paper.timing) == ("twice a day", "1-0-0")
+
+
+def test_a_medicine_that_is_only_on_the_paper_is_kept_as_not_heard():
+    found = made([], [printed("Ecosprin", "75 mg", timing="0-1-0")], said("Walk daily."))
+    (kept,) = settle(answered(found, {}), {})
+    assert (kept.choice, kept.name, kept.dose, kept.by_person) == (
+        "not_heard",
+        "Ecosprin",
+        None,
+        False,
+    )
+    assert kept.paper == Printed("Ecosprin", "75 mg", "0-1-0", None) and kept.heard is None
+    assert (kept.timing, kept.duration, kept.clips) == (None, None, ())
+    assert settled_from(settled_to_data([kept])) == [kept]

@@ -41,7 +41,7 @@ from household_vault.visits.medicines import (
     word_stream,
 )
 from household_vault.visits.place import Place, places
-from household_vault.visits.strengths import CHANGED, STOP, is_loose
+from household_vault.visits.strengths import CHANGED, STOP, Change, is_loose
 from household_vault.visits.when import day_said
 
 Part = Literal[
@@ -58,6 +58,7 @@ ChoiceId = Literal[
     "keep",
     "drop",
     "nothing",
+    "not_heard",  # never offered: a settled medicine that is only on the paper
 ]
 
 _AFTER_END = 0.5  # seconds played past a line's end, which falls a little early
@@ -117,6 +118,27 @@ class Line:
 
 
 @dataclass(frozen=True)
+class Said:
+    """A medicine as it was heard."""
+
+    name: str
+    doses: tuple[str, ...]
+    timing: str | None
+    duration: str | None
+    change: Change
+
+
+@dataclass(frozen=True)
+class Printed:
+    """A medicine as the prescription prints it."""
+
+    name: str | None
+    dose: str | None
+    timing: str | None
+    duration: str | None
+
+
+@dataclass(frozen=True)
 class Settled:
     """One line of a confirmed visit, as it stood when the visit was confirmed. The note is
     written from these and from nothing that is worked out later."""
@@ -127,10 +149,10 @@ class Settled:
     dose: str | None  # the strength the answer puts in the note
     words: str | None  # of the lines that are no medicine row
     day: date | None  # of a next visit
-    timing: str | None
+    timing: str | None  # of the record the choice names
     duration: str | None
-    printed_dose: str | None  # both records, for a question to the doctor
-    heard_doses: tuple[str, ...]
+    heard: Said | None  # both records whole, as they were shown
+    paper: Printed | None
     by_person: bool  # False when the answer followed by itself
     clips: tuple[Clip, ...]
 
@@ -568,6 +590,11 @@ def answer_for(
         if len(offered) != 1 or text not in (None, offered[0].name):
             raise NotAChoice("Choose one of the strengths shown.")
         return Answer(offered[0].choice, offered[0].name, offered[0].dose)
+    row = line.compared
+    if choice == "stopped" and text is None and row is not None:
+        heard, paper = row.heard, row.paper
+        if heard and paper and paper.name and name_key(heard.name) != name_key(paper.name):
+            raise NotAChoice("Say which medicine was stopped.")
     if choice == "stopped" and (dose is None or line.part == "added"):
         if text is None and line.part != "medicine":
             raise NotAChoice("Type the name of the medicine that was stopped.")
@@ -685,43 +712,49 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
 _SETTLED_VERSION = 1  # of the stored form
 
 
-def _settled(line: Line, answer: Answer, by_person: bool) -> Settled:
+def _settled(line: Line, answer: Answer | None, by_person: bool) -> Settled:
+    """`answer` is None for a medicine that is only on the paper."""
     row = line.compared
-    heard = None if row is None else row.heard
-    paper = None if row is None else row.paper
-    name = answer.text
-    source = heard or paper  # whose timing is shown beside the answer
-    if answer.choice == "paper":
-        source = paper
-    elif answer.choice == "heard":
-        source = heard
-    elif answer.choice != "typed":
-        if name is None and row is not None:
-            shown = heard or paper
-            name = None if shown is None else shown.name
-        source = None
+    heard = paper = None
+    if row is not None and row.heard is not None:
+        h = row.heard
+        heard = Said(h.name, tuple(d.words for d in h.doses), h.timing, h.duration, h.change)
+    if row is not None and row.paper is not None:
+        p = row.paper
+        paper = Printed(p.name, p.dose, p.timing, p.duration)
+    choice: ChoiceId = "not_heard" if answer is None else answer.choice
+    name = None if answer is None else answer.text
+    source = paper if choice == "paper" else heard if choice == "heard" else None
+    if name is None and choice not in ("typed", "drop", "keep") and row is not None:
+        shown = heard or paper
+        name = None if shown is None else shown.name
     day = line.day
-    if line.part == "next_visit" and answer.choice == "typed" and answer.text is not None:
-        day, name = date.fromisoformat(answer.text), None
+    if line.part == "next_visit" and choice == "typed" and name is not None:
+        day, name = date.fromisoformat(name), None
     return Settled(
         line.part,
-        answer.choice,
+        choice,
         name,
-        answer.dose,
+        None if answer is None else answer.dose,
         line.words,
         day,
         None if source is None else source.timing,
         None if source is None else source.duration,
-        None if paper is None else paper.dose,
-        () if heard is None else tuple(d.words for d in heard.doses),
+        heard,
+        paper,
         by_person,
         line.clips,
     )
 
 
 def settle(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Settled]:
-    """The answered lines as they are shown, for a visit that is being confirmed."""
-    return [_settled(x, x.answer, x.key in stored) for x in found if x.answer is not None]
+    """The answered lines as they are shown, and the medicines that are only on the paper, for a
+    visit that is being confirmed."""
+    return [
+        _settled(x, x.answer, x.key in stored)
+        for x in found
+        if x.answer is not None or (x.compared is not None and x.compared.heard is None)
+    ]
 
 
 def settled_to_data(settled: Sequence[Settled]) -> dict[str, Any]:
@@ -737,7 +770,10 @@ def settled_from(data: Mapping[str, Any]) -> list[Settled]:
             **{
                 **x,
                 "day": None if x["day"] is None else date.fromisoformat(x["day"]),
-                "heard_doses": tuple(x["heard_doses"]),
+                "heard": None
+                if x["heard"] is None
+                else Said(**{**x["heard"], "doses": tuple(x["heard"]["doses"])}),
+                "paper": None if x["paper"] is None else Printed(**x["paper"]),
                 "clips": tuple(Clip(**c) for c in x["clips"]),
             }
         )

@@ -835,3 +835,19 @@ def test_a_stop_is_still_there_when_another_prescription_arrives(world):
     assert line["answer"] == {"choice": "stopped", "text": "Pan", "dose": None}
     confirmed = world.confirm(world.settle()["seen"]).json()
     assert settled_of(confirmed, "Pan")["choice"] == "stopped"
+
+
+def test_a_settled_line_holds_both_records_and_the_printed_only_ones(world):
+    world.prescription("rx", ("Zyxadrine", "80 mg"), ("Ventol", "10 mg"))
+    confirmed = world.confirm(world.settle()["seen"]).json()
+    both = settled_of(confirmed, "Zyxadrine")
+    assert both["heard"]["doses"] == ["eighty"]
+    assert both["paper"] == {
+        "name": "Zyxadrine",
+        "dose": "80 mg",
+        "timing": None,
+        "duration": None,
+        "place": None,
+    }
+    unheard = settled_of(confirmed, "Ventol")
+    assert (unheard["choice"], unheard["heard"], unheard["by_person"]) == ("not_heard", None, False)

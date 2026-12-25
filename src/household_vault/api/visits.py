@@ -133,7 +133,13 @@ def _lines(view: _View) -> list[note.Line]:
 def _settled_out(visit: Visit) -> list[VisitSettledOut]:
     if visit.state != "confirmed" or _SETTLED not in visit.answers:
         return []
-    return [VisitSettledOut(**asdict(x)) for x in note.settled_from(visit.answers[_SETTLED])]
+    out = []
+    for x in note.settled_from(visit.answers[_SETTLED]):
+        line = asdict(x)
+        if line["paper"] is not None:
+            line["paper"]["place"] = None
+        out.append(VisitSettledOut(**line))
+    return out
 
 
 def _outdated(visit: OpenVisit) -> bool:
