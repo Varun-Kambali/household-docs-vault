@@ -218,3 +218,84 @@ def test_nothing_settled_is_before_of_or_another_name_and_nothing_given_is_lost(
                 n for n, text in enumerate(lines, 1) if number in [t.canon for t in tokens(text)]
             ]
             assert held or listed & set(said_in)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "No need to starve, just stick to one small katori of rice at lunch.",
+        "No, one bowl of curd is fine.",
+        "No sweets, but one roti more is all right.",
+        "Actually, drink two glasses of water with it.",
+        "No, two chapatis and one slice of papaya.",
+    ],
+)
+def test_a_measure_of_food_is_no_strength(line):
+    result = one(said("Take ORS at night.", "Walk daily.", "Sleep well.", line), medicine("ORS", 1))
+    assert result.unplaced == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["No, actually make it one.", "Actually make it two teaspoons.", "No, half a teaspoon."],
+)
+def test_a_new_count_or_spoon_of_medicine_is_still_listed_or_doubted(line):
+    result = one(said("Take Calpol five ml.", line), medicine("Calpol", 1, doses=["five ml"]))
+    (calpol,) = result.medicines
+    assert result.unplaced or any(d.doubt for d in calpol.doses)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ("No, make it eighty.", "A glass of warm milk at night is fine."),
+        ("Sorry, eighty, a full glass of water with it.",),
+        ("Make it eighty. A bowl of curd with lunch.",),
+        ("Make it eighty a glass of warm milk at night is fine.",),
+    ],
+)
+def test_food_said_after_a_strength_does_not_take_it_away(lines):
+    result = one(
+        said("Take Telma forty once a day.", *lines), medicine("Telma", 1, doses=["forty"])
+    )
+    (telma,) = result.medicines
+    # somebody is asked: the eighty is listed or kept, or the forty is doubted
+    assert result.unplaced or "eighty" in doses(telma) or any(d.doubt for d in telma.doses)
+
+
+def test_a_strength_before_food_in_the_next_sentence_is_still_one():
+    result = one(
+        said("Take Telma forty. A glass of milk at night."), medicine("Telma", 1, doses=["forty"])
+    )
+    assert doses(result.medicines[0]) == ("forty",)
+
+
+def test_a_whole_number_a_glass_is_no_count_of_glasses():
+    result = one(
+        said("Take Amlong five once a day.", "No, make it ten a glass of water with it."),
+        medicine("Amlong", 1, doses=["five"]),
+    )
+    (amlong,) = result.medicines
+    assert result.unplaced or "ten" in doses(amlong) or any(d.doubt for d in amlong.doses)
+
+
+@pytest.mark.parametrize("food", ["half a glass of water", "quarter of a roti", "1/2 a katori"])
+def test_a_fraction_of_a_food_is_still_a_count(food):
+    result = one(said(f"Take Telma forty with {food}."), medicine("Telma", 1, doses=["forty"]))
+    assert doses(result.medicines[0]) == ("forty",)
+
+
+@pytest.mark.parametrize("number", ["zero point five", "80/5"])
+def test_a_decimal_or_a_slashed_strength_before_a_glass_is_kept(number):
+    result = one(
+        said("Take Telma forty once a day.", f"Make it {number} a glass of warm milk helps too."),
+        medicine("Telma", 1, doses=["forty"]),
+    )
+    (telma,) = result.medicines
+    assert result.unplaced or len(doses(telma)) > 1 or any(d.doubt for d in telma.doses)
+
+
+@pytest.mark.parametrize("food", ["1/4 a glass of water", "3/4 a bowl of curd"])
+def test_the_usual_fractions_of_a_food_are_counts(food):
+    result = one(said(f"Take Telma forty with {food}."), medicine("Telma", 1, doses=["forty"]))
+    assert doses(result.medicines[0]) == ("forty",)

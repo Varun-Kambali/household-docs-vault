@@ -55,6 +55,9 @@ _COUNTED = {
     for w in ("tablet", "capsule", "drop", "spoon", "cup", "dose", "puff", "sachet")
     for s in ("", "s")
 }
+# food and its vessels, said after a number: they count no medicine. A spoon can, so it is not here
+_KITCHEN_WORDS = "katori katoris bowl bowls glass glasses roti rotis chapati chapatis slice slices"
+_KITCHEN = set(_KITCHEN_WORDS.split())
 _BETWEEN = {"a", "an", "small", "big", "full", "more", "whole"}  # "one small cup"
 _ARTICLES = {"a", "an", "the", "your", "my", "this", "that"}
 _NOT_A_STRENGTH = {  # what follows a number that is a count, a day, a time or another measure
@@ -72,7 +75,7 @@ _GENERIC_WORDS = (
 )
 _GENERIC = set(_GENERIC_WORDS.split())
 _CLAUSE_WORDS = {"and", "but", "then"}
-_STOP = re.compile(
+STOP = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
     r"discontinued|hold)\b|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
     r"|\b(not|cannot|cant|wont|no need to|need not)( to)? continue\b"
@@ -107,7 +110,7 @@ _NOT_NOW = re.compile(
     # perhaps later
     r"|\bif\b.*\b(will|would|may|might)\b|\b(will|would|may|might)\b.*\bif\b"
 )
-_CHANGED = re.compile(  # after these, a number is a new strength
+CHANGED = re.compile(  # after these, a number is a new strength
     r"\b(sorry|no|i mean|actually)\b"
     r"|\b(increase|increasing|increased|reduce|reducing|reduced|go up|goes up|going up|go down|"
     r"goes down)\b.*\bto\b"
@@ -127,6 +130,31 @@ def _is_rate(speech: Speech, at: int) -> bool:
     return speech.canon(at + 1) in ("a", "an") and _next_word(speech, at) in _TIME
 
 
+def _tablet_strength(speech: Speech, at: int) -> bool:
+    """ "Eighty tablet" is the 80 mg one. "Thirty tablets" and "one tablet" are counts."""
+    word = speech.canon(at)
+    if speech.canon(at + 1) not in ("tablet", "capsule") or not speech.token(at).number:
+        return False
+    return "/" not in word and Decimal(word) > 10
+
+
+def _counts_food(speech: Speech, at: int) -> bool:
+    """A small number with a food word beside it, no mark or line end between: "one katori"."""
+    word = speech.canon(at)
+    part = word in ("half", "quarter", "1/2", "1/4", "3/4")  # "80/5" is a strength
+    if not (part or ("/" not in word and Decimal(word) <= 10)):
+        return False
+    after = at + 1
+    # "half a glass" is a part of one; "ten a glass" is never ten glasses
+    between = _BETWEEN if part else _BETWEEN - {"a", "an"}
+    while speech.canon(after) in between:
+        after += 1
+    here = speech.token(at).idx
+    return speech.canon(after) in _KITCHEN and all(
+        speech.token(n).idx == here and not speech.token(n).stop for n in range(at + 1, after + 1)
+    )
+
+
 def _strength(speech: Speech, at: int) -> Span | None:
     """The number at `at` with its unit, unless it counts days, tablets or the like."""
     word = speech.canon(at)
@@ -134,7 +162,7 @@ def _strength(speech: Speech, at: int) -> Span | None:
         return None
     counted = _next_word(speech, at)
     small = word in ("1", "0.5", "half", "quarter") or "/" in word  # a fraction
-    if small and counted in _COUNTED:
+    if _counts_food(speech, at) or (small and counted in _COUNTED):
         return None
     if counted in _TIME and (small or (Decimal(word) < 100 and not _is_rate(speech, at))):
         return None
@@ -173,7 +201,8 @@ def _said_after(speech: Speech, own: list[Span], others: list[Span]) -> list[Spa
         for at in range(hit.end, len(speech.stream)):
             if speech.token(at).idx > last or at in starts:
                 break
-            if (span := _strength(speech, at)) is None or speech.canon(at + 1) in _COUNTED:
+            counts = speech.canon(at + 1) in _COUNTED and not _tablet_strength(speech, at)
+            if (span := _strength(speech, at)) is None or counts:
                 continue
             with_unit = span.end - span.start == 2
             straight = at == hit.end and not speech.token(at).stop
@@ -233,7 +262,7 @@ def _is_loose(speech: Speech, at: int) -> bool:
     if span is None or (speech.canon(at) == "1" and not _unit_of(speech, span)):
         return False  # a bare "one" is "that one", or one tablet
     after = {speech.canon(at + 1), _next_word(speech, at)}
-    return not after & _NOT_A_STRENGTH
+    return _tablet_strength(speech, at) or not after & _NOT_A_STRENGTH
 
 
 def _for_now(speech: Speech, at: int) -> bool:
@@ -265,7 +294,7 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
             cut_at_name = any(o.start == here[-1] + 1 < sentence.end for o in others)
             its = any(
                 _ITS_OBJECT.match(said, m.end()) and not (cut_at_name and m.end() == len(said))
-                for m in _STOP.finditer(said)
+                for m in STOP.finditer(said)
             )
             if not (its and _for_now(speech, at) and not _ends_course(since)):
                 continue
@@ -340,7 +369,7 @@ def _borne_out(speech: Speech, claimed: Change, own: list[Span], stopped: bool) 
             continue
         now = True
         stopped = stopped or _put_aside(speech, hit, own)
-        if _STOP.search(plain(speech, _clause(speech, hit.start))):
+        if STOP.search(plain(speech, _clause(speech, hit.start))):
             said = plain(speech, sentence_of(speech, hit.start))
             stopped = stopped or not _ends_course(said)
     if stopped:
@@ -540,7 +569,7 @@ def medicines_from(
         if at in used | attributed or _strength(speech, at) is None:
             continue
         before = " ".join(speech.canon(n) for n in range(at) if speech.token(n).idx == token.idx)
-        if speech.canon(at + 1) in LOOSE_STRENGTH or _CHANGED.search(before):
+        if speech.canon(at + 1) in LOOSE_STRENGTH or CHANGED.search(before):
             refused.add(token.idx)
     return medicines, [Pick("medicines", (i,), speech.text[i]) for i in sorted(refused)]
 
