@@ -527,15 +527,26 @@ def compare(
             split[key] = pairs
     taken = {n for n, key in enumerate(named) if key in split}
 
-    # then which of the others goes with which row: the same name first, then the closest
+    def strength_at(medicine: SpokenMedicine, n: int) -> float:
+        """Where one name is printed several times: which of the strengths heard this row has,
+        counted as they were said. None of them comes last."""
+        if named.count(named[n]) > 1:
+            on_paper = read_strength(printed[n].dose or "")
+            for at, dose in enumerate(medicine.doses):
+                if same_strength(read_strength(dose.words, joined=True), on_paper):
+                    return at
+        return math.inf
+
+    # then which of the others goes with which row: the same name first, then the closest, and of
+    # one name the row of the same strength, whatever the order on the paper
     partner: dict[int, int] = {}  # heard -> printed
     closest = sorted(
-        (named[n] != keys[h], -_likeness(m.name, p.name), h, n)
+        (named[n] != keys[h], -_likeness(m.name, p.name), strength_at(m, n), h, n)
         for h, m in enumerate(heard)
         for n, p in enumerate(printed)
         if p.name and named[n] and keys[h] not in split
     )
-    for _, unlikeness, h, n in closest:
+    for _, unlikeness, _, h, n in closest:
         if -unlikeness >= NEAR and h not in partner and n not in taken:
             partner[h] = n
             taken.add(n)

@@ -907,11 +907,12 @@ _TELMA = Draft([], [med("Telma", "forty", 1)], [])
 _TAKE_TELMA = [Sentence(1, 0.0, 3.0, "Take Telma forty.", True)]
 
 
-def test_a_medicine_printed_in_two_strengths_does_not_keep_a_visit_open(world):
+@pytest.mark.parametrize("other", ["80 mg", "40 mg"])  # or for the morning and the night
+def test_a_medicine_printed_twice_does_not_keep_a_visit_open(world, other):
     world.drafted(_TELMA, _TAKE_TELMA)
-    world.prescription("rx", ("Telma", "80 mg"), ("Telma", "40 mg"))
+    world.prescription("rx", ("Telma", other), ("Telma", "40 mg"))
     shown = world.settle()
-    assert [x["answer"]["dose"] for x in shown["lines"]] == ["80 mg", "40 mg"]
+    assert [x["answer"]["dose"] for x in shown["lines"]] == ["40 mg", other]
     assert world.confirm(shown["seen"]).status_code == 200
 
 

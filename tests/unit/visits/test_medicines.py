@@ -401,6 +401,31 @@ def test_a_strength_missing_or_extra_asks_every_row_of_the_name(
     assert [r.heard is not None for r in rows].count(True) == 1
 
 
+@pytest.mark.parametrize("name", ["Telma", "Telmaa"])  # and one that only comes near
+@pytest.mark.parametrize("doses", [("forty",), ("forty", "eighty")])
+def test_a_heard_medicine_stands_beside_the_printed_row_of_its_strength(
+    name: str, doses: tuple[str, ...]
+) -> None:
+    paper = [printed("Telma", d) for d in ("120 mg", "80 mg", "40 mg")]
+    one, other = (run([spoken(name, *doses)], order) for order in (paper, paper[::-1]))
+    assert one[0].heard and one[0].paper and one[0].paper.dose == "40 mg"
+    assert one[0] == other[0]
+    assert sorted(map(repr, one)) == sorted(map(repr, other))
+    assert all(r.ask for r in one)
+
+
+@pytest.mark.parametrize("other", [("sixty",), ()])
+def test_without_such_a_row_the_first_that_is_left_is_taken(other: tuple[str, ...]) -> None:
+    heard = [spoken("Telma", *other), spoken("Telma", "forty")]
+    rows = run(heard, [printed("Telma", "40 mg"), printed("Telma", "80 mg")])
+    assert [(r.paper.dose, r.ask) for r in rows if r.paper] == [("80 mg", True), ("40 mg", True)]
+    rows = run(heard[:1], [printed("Telma", "40 mg"), printed("Telma", "80 mg")])
+    assert [(r.heard is not None, r.paper and r.paper.dose) for r in rows] == [
+        (True, "40 mg"),
+        (False, "80 mg"),
+    ]
+
+
 def test_one_doubt_among_two_strengths_asks_both() -> None:
     medicine = SpokenMedicine(
         "Glycomet", (Dose("500", 0, False), Dose("1000", 0, True)), None, None, "new", "new", (0,)

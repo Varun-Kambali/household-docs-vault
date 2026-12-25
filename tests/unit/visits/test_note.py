@@ -1437,9 +1437,8 @@ def _answer(found, stored, line, choice, text=None, dose=None) -> dict:
 @pytest.mark.parametrize(
     ("medicines", "paper", "text"),
     [
-        # what was heard goes with the first row, and the second prints the same strength
-        ([med("Telma", "forty")], [printed("Telma", "80 mg"), printed("Telma", "40 mg")], "x."),
-        # one medicine for the morning and the night
+        # one medicine for the morning and the night, heard and only named
+        ([med("Telma", "forty")], [printed("Telma", "40 mg"), printed("Telma", "40 mg")], "x."),
         ([], [printed("Telma", "40 mg"), printed("Telma", "40 mg")], "The Telma as before."),
         # listed twice, once without a strength
         ([med("Telma", "forty"), med("Telma", at=(2,))], None, "x."),
