@@ -682,6 +682,36 @@ When the Mac keeps a Google calendar, one line above the devices says so.
 - **What is not there.** No page number, page size or zoom for a recording, and no choice of kind: a recording stays a recording, so the button says "Change person". There is no "Where the paper is" or "Where the login is" either, because there is no paper to put away.
 - **The player is at least as tall as anything else to be tapped.** A browser's own audio player can be thinner than a finger.
 
+## Checking a visit
+
+The harm I am designing against is a wrong medicine, strength or stop that gets saved because the screen made it easy not to look.
+
+- **The page is the note, in the order it prints.** One column, parts as sheets with hairline rows. Checking and reading the note are then the same walk, and nothing sits off to the side where it can be skipped.
+- **One row is open at a time.** The open row is the only place with buttons, so an answer cannot land on the wrong medicine. Answering opens the next row that asks and puts the keyboard focus on it.
+- **A button says the fact.** "Telma 80" or "Stopped", never Yes or Confirm. Nothing is chosen beforehand and no answer is green, so agreeing takes reading.
+- **The printed row is shown as printed.** It is cut from the prescription's page, starts at the name, is never smaller than a readable size, scrolls sideways if long, and stays light in the dark theme because it is paper.
+- **State is words and an icon, never colour alone.** A question is amber with a warning icon, a settled row is green with a tick, a row that needs nothing is muted.
+- **What is left is named, not counted by a bar.** "3 answers left: Telma, Glycomet, the tests" sits beside the disabled button.
+- **Every button is a full target, with a mouse too.** A slip on this page is a wrong note.
+- **The only motion is the row opening,** and there is none when motion is reduced.
+
+Contrast, measured in the browser at 375 px (text needs 4.5:1, control edges 3:1):
+
+| Pair | Light | Dark |
+|---|---|---|
+| Text on the page | 15.07 | 15.78 |
+| Muted text on the page | 5.76 | 8.27 |
+| Text on a sheet | 16.67 | 14.32 |
+| Muted text on a sheet | 6.38 | 7.51 |
+| A question (amber) on a sheet | 7.19 | 11.08 |
+| Brand text on a sheet | 9.97 | 8.64 |
+| Settled (green) on a sheet | 7.55 | 11.03 |
+| Error text on the page (from the tokens) | 7.54 | 9.83 |
+| Button edge on the page | 3.37 | 4.15 |
+| Button edge on a sheet | 3.73 | 3.77 |
+
+Keyboard: a whole visit is answered and saved with Tab and Enter in the browser tests, on Chromium and WebKit. Still to do by a person: a real phone, and a screen reader.
+
 ## Tried and rejected
 
 - **A first draft of the design system:**
