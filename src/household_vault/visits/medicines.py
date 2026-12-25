@@ -91,6 +91,9 @@ _ORDINARY_WORDS = (
     "dose doses"
 )
 _ORDINARY = frozenset(_ORDINARY_WORDS.split())
+# may end a name when said after one ("Telma AM"), and are still everyday words elsewhere
+_EVERYDAY_WORDS = "am me it mix regular see be are as or less yes each control controls complete"
+_EVERYDAY = _ORDINARY | frozenset(_EVERYDAY_WORDS.split())
 # "a" and "at" end real names ("Telma AT"), so what follows them decides
 _AFTER_AT_WORDS = (
     "morning afternoon evening night nights noon midnight bedtime breakfast lunch dinner meal "
@@ -271,7 +274,9 @@ def _sentence_around(place: range, said: list[Token], lines: dict[int, str]) -> 
 
 def _clock_time(said: list[Token], at: int) -> bool:
     """Whether a time of day stands at `at`. A bare number there may be the strength."""
-    if at >= len(said) or not said[at].number or Decimal(said[at].canon) > 12:
+    if at >= len(said) or not said[at].number:
+        return False
+    if "/" in said[at].canon or Decimal(said[at].canon) > 12:  # "at 200/6" is a strength
         return False
     return any([t.canon for t in said[at + 1 : at + 1 + len(end)]] == end for end in _CLOCK)
 
@@ -306,6 +311,20 @@ def _goes_on(place: range, said: list[Token], lines: dict[int, str]) -> bool:
     if len(word) == 1 and word.isalpha():
         return word != "i"
     return not (said[at].number or word in _UNITS or word in _FORMS or word in _ORDINARY)
+
+
+def _just_talk(place: range, said: list[Token]) -> bool:
+    """Whether a place near a name is everyday words ("an" is near "Pan"). A letter said straight
+    after them may be the end of a name."""
+    after = said[place.stop] if place.stop < len(said) else None
+    letter = (
+        after is not None
+        and not after.stop
+        and len(after.canon) == 1
+        and after.canon.isalpha()
+        and after.canon not in "ai"
+    )
+    return not letter and all(said[n].canon in _EVERYDAY for n in place)
 
 
 def name_places(
@@ -415,8 +434,7 @@ def compare(
             said[here.stop - 1].idx
             for here in places(medicine.name, NEAR, leading=False)
             if not any(o.start <= here.start and here.stop <= o.stop for o in others)
-            # "an" is near "Pan", and no part of it
-            and not all(said[n].canon in _ORDINARY for n in here)
+            and not _just_talk(here, said)
             and _goes_on(here, said, texts)
         }
 

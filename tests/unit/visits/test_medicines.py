@@ -985,3 +985,52 @@ def test_a_near_name_with_a_suffix_is_still_asked_beside_harmless_words() -> Non
     lines = said("Take Telma forty once a day.", "Then Telna H from Monday.")
     (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
     assert "name" in row.why
+
+
+@pytest.mark.parametrize(
+    "number", ["200/6", "1/2", "0.5", "1/0", "12.", "1,000", "40/5", "9:30", "."]
+)
+def test_no_odd_number_stops_the_comparison(number: str) -> None:
+    lines = [
+        f"Take Telma forty at {number} twice a day.",
+        f"Keep it at {number} tablet.",
+        f"Take it by {number} and make it {number} a glass of water.",
+        f"Make it {number} katori and Telma {number} from Monday.",
+        f"It met at {number} last week.",
+    ]
+    meds = [one_med("Telma", "forty", at=(0,)), one_med("Met", number, at=(4,))]
+    assert through(lines, meds, [printed("Telma", "40 mg"), printed("Met", number)])
+
+
+@pytest.mark.parametrize("line", ["Take an D forty from Monday.", "Take an b forty from Monday."])
+def test_a_single_letter_after_a_harmless_word_is_still_a_name_going_on(line: str) -> None:
+    lines = said("Take Pan forty once a day.", line)
+    (row,) = run([spoken("Pan", "40")], [printed("Pan", "40")], sentences=lines)
+    assert "name" in row.why
+
+
+def test_a_word_off_the_list_is_still_harmless_as_a_place() -> None:
+    lines = said("Take Met forty once a day.", "Let me see.")
+    (row,) = run([spoken("Met", "40")], [printed("Met", "40")], sentences=lines)
+    assert row.why == ()
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["Take Telma forty.", "Make it eighty tablet."],
+        ["Take Telma forty.", "From Monday make it eighty tablet."],
+        ["Take Telma forty.", "Take eighty tablet from Monday."],
+        ["Take Telma forty.", "Take eighty capsule from Monday."],
+    ],
+)
+def test_a_number_over_ten_before_one_tablet_is_a_strength_in_any_line(lines: list[str]) -> None:
+    (row,) = through(lines, [one_med("Telma", "forty", at=(0,))], [printed("Telma", "40 mg")])
+    assert row.ask
+
+
+@pytest.mark.parametrize("line", ["Take one tablet.", "Thirty tablets in all.", "Buy ten tablet."])
+def test_a_count_of_tablets_in_another_line_asks_nothing(line: str) -> None:
+    lines = ["Take Telma forty.", line]
+    (row,) = through(lines, [one_med("Telma", "forty", at=(0,))], [printed("Telma", "40 mg")])
+    assert row.why == ()
