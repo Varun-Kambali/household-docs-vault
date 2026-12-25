@@ -709,6 +709,7 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
 
 # -- what a confirmed visit keeps ------------------------------------------------------------------
 
+SETTLED = "settled"  # where a confirmed visit's answers keep its lines
 _SETTLED_VERSION = 1  # of the stored form
 
 
@@ -779,6 +780,22 @@ def settled_from(data: Mapping[str, Any]) -> list[Settled]:
         )
         for x in data["lines"]
     ]
+
+
+def without_words(answers: Mapping[str, Any]) -> dict[str, Any]:
+    """A confirmed visit's answers once its recording is removed: what was said goes with it.
+    Times and sentence numbers stay, and so does what a person kept or typed, which is the
+    note."""
+    if SETTLED not in answers:
+        return dict(answers)
+    lines = []
+    for line in answers[SETTLED]["lines"]:
+        unsaid = line["choice"] == "drop" or (
+            line["choice"] == "nothing" and line["part"] in ("unplaced", "doubted")
+        )
+        clips = [clip | {"words": ""} for clip in line["clips"]]
+        lines.append(line | {"clips": clips} | ({"words": ""} if unsaid else {}))
+    return {**answers, SETTLED: answers[SETTLED] | {"lines": lines}}
 
 
 # -- what was not heard ----------------------------------------------------------------------------

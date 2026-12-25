@@ -2,8 +2,11 @@
 
 A filed recording has one visit. While the recording is there, the visit's owner and day are the
 paper's, so the two cannot disagree; they are copied onto the visit only when the recording goes.
-What was said is kept in `sentences` and nowhere else: no search index and no vector is made from
-it, and it goes when the recording does.
+What was said is kept in `sentences`, and while a person checks a visit no other copy of it is
+kept: no search index and no vector is made from it. A confirmed visit also keeps the lines it was
+settled with. When the recording goes, so do the sentences and the words of the settled lines'
+clips. What a person kept or typed stays, because it is the note. So, for now, does the draft of a
+confirmed visit, with the words it picked.
 """
 
 from __future__ import annotations
@@ -102,7 +105,7 @@ class OpenVisit:
 def forget_recording(conn: sqlite3.Connection, doc_id: str) -> None:
     """For a document that is about to be deleted, inside the same transaction. A visit of it that
     nobody confirmed goes, with its sentences. A confirmed one stays, with whose it was and when,
-    and without the sentences."""
+    and without the sentences or the words that were said."""
     from household_vault.visits import note
 
     note.forget()  # nor does what was said stay in memory
@@ -111,6 +114,14 @@ def forget_recording(conn: sqlite3.Connection, doc_id: str) -> None:
         (doc_id,),
     )
     conn.execute("delete from visits where recording = ? and state != 'confirmed'", (doc_id,))
+    for visit_id, answers in conn.execute(
+        "select id, answers from visits where recording = ?", (doc_id,)
+    ).fetchall():
+        kept = note.without_words(json.loads(answers))
+        conn.execute(
+            "update visits set answers = ? where id = ?",
+            (json.dumps(kept, ensure_ascii=False), visit_id),
+        )
     conn.execute(
         "update visits set owner = (select owner from documents where id = recording),"
         " day = (select doc_date from documents where id = recording) where recording = ?",

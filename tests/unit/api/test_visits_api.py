@@ -851,3 +851,25 @@ def test_a_settled_line_holds_both_records_and_the_printed_only_ones(world):
     }
     unheard = settled_of(confirmed, "Ventol")
     assert (unheard["choice"], unheard["heard"], unheard["by_person"]) == ("not_heard", None, False)
+
+
+def test_what_was_said_goes_with_the_recording_and_what_was_kept_stays(world):
+    shown = world.get()
+    doubted = next(x for x in shown["lines"] if x["part"] == "doubted" and x["needs"])
+    assert world.answer(doubted["key"], "nothing").status_code == 200
+    finding = next(x for x in shown["lines"] if x["part"] == "finding")
+    assert world.answer(finding["key"], "keep").status_code == 200
+    add(world, "typed", "Ecosprin")
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+    visit_id = world.stored().id
+    world.state.store.remove_document(world.doc_id)
+    kept = world.visits.get(visit_id)
+    assert kept is not None
+    lines = note.settled_from(kept.answers["settled"])
+    assert all(clip.words == "" for line in lines for clip in line.clips)
+    assert any(line.clips and line.clips[0].end for line in lines)  # times and numbers stay
+    words = {line.part: line.words for line in lines}
+    assert (words["doubted"], words["finding"]) == ("", "Walk every day")
+    assert {"Ecosprin", "Zyxadrine"} <= {line.name for line in lines}
+    assert "half of 500" not in str(kept.answers)
+    assert "from today" not in str(kept.answers)
