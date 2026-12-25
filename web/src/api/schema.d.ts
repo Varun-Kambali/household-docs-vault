@@ -2798,6 +2798,8 @@ export interface components {
       heard: components['schemas']['SaidMedicineOut'] | null
       /** Name */
       name: string | null
+      /** Order */
+      order: number | null
       paper: components['schemas']['PrintedMedicineOut'] | null
       /**
        * Part

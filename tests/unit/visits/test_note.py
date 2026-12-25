@@ -1848,6 +1848,12 @@ def test_an_answer_taken_back_has_no_line_beside_a_row_of_its_medicine():
     assert left(answered(made([], paper, _STOP_PAN, stored=stored), stored)) == 0
 
 
+def test_an_answer_taken_back_is_not_settled_as_a_persons():
+    stored = _pan_taken_back()
+    (row,) = settle(answered(made([], _PAN, _STOP_PAN, stored=stored), stored), stored)
+    assert (row.choice, row.by_person, row.order) == ("not_heard", False, None)
+
+
 def test_two_lines_kept_for_one_sentence_say_which_medicine_each_is_about():
     talk = said("Stop the Ecosprin and the Pan.")
     found = made([], [printed("Ecosprin", "75 mg"), *_PAN], talk)
@@ -1954,6 +1960,30 @@ def test_a_line_about_two_strengths_names_both_and_guesses_none():
     assert kept.kept_about == "Telma forty / eighty"
     assert kept.before == Before("stopped", None, None, "Telma")
     assert answer_for(kept, "stopped", "Telma", None, DAY).dose is None
+
+
+def test_settled_lines_say_in_which_order_a_person_answered():
+    # one medicine on two lines, which are answered with the opposite of each other
+    talk = said("Telma forty at noon.", "Telma forty at night.", "Amlong five.")
+    twice = [med("Telma", "forty"), med("Telma", "forty", at=(2,)), med("Amlong", "five", at=(3,))]
+    paper = [printed("Telma", "40 mg"), printed("Amlong", "5 mg")]
+
+    def settled(*taps) -> list[tuple]:
+        stored: dict = {}
+        for n, choice in taps:
+            found = answered(made(twice, paper, talk, stored=stored), stored)
+            stored = _answer(found, stored, found[n], choice)
+        lines = settle(answered(made(twice, paper, talk, stored=stored), stored), stored)
+        assert settled_from(json.loads(json.dumps(settled_to_data(lines)))) == lines
+        assert [x.by_person for x in lines] == [x.order is not None for x in lines]
+        told = sorted((x for x in lines if x.order), key=lambda x: x.order)
+        assert [x.name for x in lines if x.order is None] == ["Amlong"]  # nobody was asked
+        return [(x.clips[0].number, x.choice) for x in told]
+
+    assert settled((0, "stopped"), (1, "heard")) == [(1, "stopped"), (2, "heard")]
+    assert settled((1, "heard"), (0, "stopped")) == [(2, "heard"), (1, "stopped")]
+    # an answer that is changed was given last
+    assert settled((0, "ask"), (1, "heard"), (0, "stopped")) == [(2, "heard"), (1, "stopped")]
 
 
 def test_one_printed_medicine_in_two_strengths_keeps_both_answers():

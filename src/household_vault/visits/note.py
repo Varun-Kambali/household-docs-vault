@@ -200,6 +200,7 @@ class Settled:
     paper: Printed | None
     why: tuple[Why, ...]  # why the medicine row was asked; empty for other lines
     by_person: bool  # False when the answer followed by itself
+    order: int | None  # a later answer has a higher one; None when no person gave it
     clips: tuple[Clip, ...]
 
 
@@ -986,8 +987,9 @@ SETTLED = "settled"  # where a confirmed visit's answers keep its lines
 _SETTLED_VERSION = 1  # of the stored form
 
 
-def _settled(line: Line, answer: Answer | None, by_person: bool) -> Settled:
-    """`answer` is None for a medicine that is only on the paper."""
+def _settled(line: Line, answer: Answer | None, order: int | None) -> Settled:
+    """`answer` is None for a medicine that is only on the paper, `order` when no person gave
+    it."""
     row = line.compared
     heard = paper = None
     if row is not None and row.heard is not None:
@@ -1018,7 +1020,8 @@ def _settled(line: Line, answer: Answer | None, by_person: bool) -> Settled:
         heard,
         paper,
         () if row is None else row.why,
-        by_person,
+        order is not None,
+        order,
         line.clips,
     )
 
@@ -1026,8 +1029,13 @@ def _settled(line: Line, answer: Answer | None, by_person: bool) -> Settled:
 def settle(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Settled]:
     """The answered lines as they are shown, and the medicines that are only on the paper, for a
     visit that is being confirmed."""
+    orders = {
+        key: entry["order"]
+        for key, entry in stored.items()
+        if isinstance(entry, dict) and entry["choice"] is not None
+    }
     return [
-        _settled(x, x.answer, stored.get(x.key, {}).get("choice") is not None)
+        _settled(x, x.answer, orders.get(x.key))
         for x in found
         if x.answer is not None or (x.compared is not None and x.compared.heard is None)
     ]

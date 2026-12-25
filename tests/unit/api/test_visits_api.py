@@ -257,6 +257,8 @@ def test_a_confirmed_visit_shows_what_it_was_confirmed_with(world, monkeypatch, 
     assert (before["lines"], before["left"]) == ([], 0)
     agrees = settled_of(before, "Zyxadrine")
     assert (agrees["choice"], agrees["dose"], agrees["by_person"]) == ("paper", "80 mg", False)
+    told = [x["order"] for x in before["settled"] if x["by_person"]]
+    assert agrees["order"] is None and told == sorted(told) and len(told) > 1
     assert agrees["clips"][0]["words"] == "Take Zyxadrine eighty from today."
     db = world.state.store.conn
     if since == "edited":

@@ -638,6 +638,7 @@ class VisitSettledOut(BaseModel):
     paper: PrintedMedicineOut | None  # without a place
     why: list[Why]  # why the row was asked: "another_day", "not_all_read", "no_name" and so on
     by_person: bool
+    order: int | None  # a later answer has a higher one; null when no person gave it
     clips: list[ClipOut]
 
 
