@@ -189,6 +189,14 @@
   padding: var(--space-1) var(--space-4) var(--space-4);
 }
 
+/* The second question of a stop, under the answers it came from. */
+.visit .visit-which {
+  min-width: 0;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .visit details[open] > .visit-body {
     animation: visit-open var(--dur-short) var(--ease);

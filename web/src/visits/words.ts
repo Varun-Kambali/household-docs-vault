@@ -26,6 +26,9 @@ export const SAY = {
   whichOne: 'Which one is from this visit?',
   noneOfThese: 'None of these',
   lookAtIt: 'Look at it',
+  onPaperNotHeard: 'On the prescription, not heard',
+  whichStopped: 'Which one was stopped?',
+  anotherName: 'Another name',
   visits: 'Visits',
   visit: 'Visit',
   settled: 'Settled',
@@ -336,13 +339,23 @@ export function leftWords(visit: VisitOut): string {
   return shown.length === 0 ? count : `${count}: ${shown.join(', ')}`
 }
 
+/** Whether the paper and the recording name a line differently. */
+export function namesDiffer(line: Pick<VisitLineOut, 'heard' | 'paper'>): boolean {
+  const heard = line.heard?.name
+  const paper = line.paper?.name
+  return heard != null && paper != null && heard.toLowerCase() !== paper.toLowerCase()
+}
+
 /** Both records, for a line the doctor is to be asked about. */
 export function bothRecords(line: VisitSettledOut): string {
-  const heard = line.heard_doses.join(' and ')
-  if (line.printed_dose !== null && heard !== '')
-    return `${line.printed_dose} on the prescription, ${heard} heard`
-  if (line.printed_dose !== null) return `${line.printed_dose} on the prescription`
-  return heard === '' ? '' : `${heard} heard`
+  const doses = line.heard?.doses.join(' and ') ?? ''
+  // With two names, each record says whose strength it is.
+  const two = namesDiffer(line)
+  const heard = two ? factOf(line.heard!.name, doses || null) : doses
+  const printed = two ? factOf(line.paper!.name, line.paper!.dose) : (line.paper?.dose ?? '')
+  return [printed && `${printed} on the prescription`, heard && `${heard} heard`]
+    .filter(Boolean)
+    .join(', ')
 }
 
 /** Whether a person gave this line's answer, so that it can be taken back. */

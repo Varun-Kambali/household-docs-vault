@@ -155,7 +155,9 @@ test('a clip plays and stops by itself', async ({ page }) => {
   await page.locator('[data-key="a1"]').getByRole('button', { name: 'Play 3 s' }).click()
   const audio = page.locator('audio')
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0, { timeout: 8_000 })
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0, {
+    timeout: 8_000,
+  })
   expect(await audio.evaluate((el: HTMLAudioElement) => el.paused)).toBe(true)
   expect(await audio.evaluate((el: HTMLAudioElement) => el.currentTime)).toBeGreaterThanOrEqual(
     10.9,
@@ -218,6 +220,26 @@ test('a save refused because the visit changed reads it again', async ({ page })
   await page.getByRole('button', { name: 'Dolo 650' }).click()
   await save(page).click()
   await expect(page.getByRole('alert')).toContainText('Something changed since you looked.')
+})
+
+test('a stop beside two names asks which one', async ({ page }) => {
+  await page.route('**/v1/visits/doc-visit', async (route) => {
+    const response = await route.fetch()
+    const json = (await response.json()) as {
+      lines: { key: string; heard: { name: string } | null }[]
+    }
+    const row = json.lines.find((l) => l.key === 'a2')!
+    row.heard!.name = 'Telma AM'
+    await route.fulfill({ response, json })
+  })
+  await page.goto('/visits/doc-visit')
+  await summary(page, 'a2').click()
+  const row = page.locator('[data-key="a2"]')
+  await row.locator('.visit-answers').getByRole('button', { name: 'Stopped' }).click()
+  const asked = row.getByRole('group', { name: 'Which one was stopped?' })
+  await expect(asked.getByRole('button', { name: 'Telma', exact: true })).toBeFocused()
+  expect(await smallControls(page)).toEqual([])
+  expect(await offTheSide(page)).toEqual([])
 })
 
 test('the way there from Home, the Inbox and the recording', async ({ page }) => {

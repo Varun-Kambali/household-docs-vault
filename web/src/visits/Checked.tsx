@@ -23,11 +23,17 @@ function name(line: VisitSettledOut): string {
 }
 
 function fact(line: VisitSettledOut): string {
+  if (line.choice === 'not_heard') return SAY.onPaperNotHeard
   if (line.part === 'missing' && line.choice === 'nothing') return SAY.nothingMissing
   // The paper's, taken by itself because the recording agrees.
   if (line.choice === 'paper' && !line.by_person) return SAY.sameInBoth
   if (line.part === 'added') return line.choice === 'stopped' ? SAY.stopped : SAY.addedByYou
   return answeredWords(line.choice)
+}
+
+function tone({ choice }: VisitSettledOut): 'ask' | 'done' | 'quiet' {
+  if (choice === 'not_heard') return 'quiet'
+  return choice === 'ask' ? 'ask' : 'done'
 }
 
 export function Checked({ visit }: { visit: VisitOut }) {
@@ -47,7 +53,7 @@ export function Checked({ visit }: { visit: VisitOut }) {
                   <p className="visit-line">
                     <span className="visit-name">{name(line)}</span>
                     {line.part !== 'reason' && line.part !== 'finding' && (
-                      <StateMark tone={line.choice === 'ask' ? 'ask' : 'done'} text={fact(line)} />
+                      <StateMark tone={tone(line)} text={fact(line)} />
                     )}
                   </p>
                   {line.choice === 'ask' && bothRecords(line) !== '' && <p>{bothRecords(line)}</p>}

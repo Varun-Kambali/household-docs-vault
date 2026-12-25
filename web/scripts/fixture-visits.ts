@@ -331,20 +331,20 @@ function shown(base: VisitOut, state: State): VisitOut {
   out.seen = createHash('sha256').update(JSON.stringify(out)).digest('hex')
   if (state.confirmed) {
     out.settled = lines.flatMap((l) =>
-      l.answer === null
+      l.answer === null && l.state !== 'only_paper'
         ? []
         : [
             {
               part: l.part,
-              choice: l.answer.choice,
-              name: l.answer.text ?? l.paper?.name ?? l.heard?.name ?? null,
-              dose: l.answer.dose,
+              choice: l.answer?.choice ?? ('not_heard' as const),
+              name: l.answer?.text ?? l.paper?.name ?? l.heard?.name ?? null,
+              dose: l.answer === null ? (l.paper?.dose ?? null) : l.answer.dose,
               words: l.words,
               day: l.day,
               timing: l.paper?.timing ?? null,
               duration: l.paper?.duration ?? null,
-              printed_dose: l.paper?.dose ?? null,
-              heard_doses: l.heard?.doses ?? [],
+              heard: l.heard,
+              paper: l.paper,
               by_person: state.answers.has(l.key),
               clips: l.clips,
             },
@@ -423,6 +423,11 @@ export async function answerVisits(
   if (request.method === 'GET') return send(200, shown(base, state))
   const body = (await readBody(request)) as Body
   if (what === 'lines') {
+    // As the Mac: a stop on a row with two names has to say which.
+    const row = base.lines.find((l) => l.key === key)
+    const [a, b] = [row?.heard?.name, row?.paper?.name]
+    if (body.choice === 'stopped' && body.text === undefined && a != null && b != null && a !== b)
+      return send(422, { detail: 'Say which medicine was stopped.' })
     if (key === undefined) {
       state.added.set(`added${state.added.size}`, {
         choice: body.choice!,

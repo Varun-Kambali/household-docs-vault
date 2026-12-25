@@ -348,16 +348,31 @@ describe('saving', () => {
             day: null,
             timing: null,
             duration: null,
-            printed_dose: '40 mg',
-            heard_doses: ['80'],
+            heard: said({ doses: ['80'] }),
+            paper: printed(),
             by_person: true,
             clips: [CLIP],
+          },
+          {
+            part: 'medicine',
+            choice: 'not_heard',
+            name: 'Pan',
+            dose: '40 mg',
+            words: null,
+            day: null,
+            timing: null,
+            duration: null,
+            heard: null,
+            paper: printed({ name: 'Pan' }),
+            by_person: false,
+            clips: [],
           },
         ],
       }),
     )
     expect(await screen.findByText('Checked by Asha on 15 December.')).toBeInTheDocument()
     expect(screen.getByText('40 mg on the prescription, 80 heard')).toBeInTheDocument()
+    expect(screen.getByText('On the prescription, not heard')).toBeInTheDocument()
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Back', 'Play 6 s'])
   })
 
@@ -372,6 +387,50 @@ describe('saving', () => {
     expect(writes(api.calls)).toHaveLength(0)
     await user.click(within(dialog).getByRole('button', { name: 'Hear it again' }))
     expect(await screen.findByText('Waiting to be heard.')).toBeInTheDocument()
+  })
+})
+
+describe('a stop beside two names', () => {
+  const differing = (): VisitOut =>
+    visit({
+      lines: [
+        strength({
+          why: ['name'],
+          heard: said({ name: 'Telma AM', doses: ['40'] }),
+        }),
+      ],
+      left: 1,
+    })
+
+  test('asks which one was stopped before it answers', async () => {
+    const { user, api } = open(differing(), (call) =>
+      call.method === 'PUT' ? { body: differing() } : undefined,
+    )
+    await screen.findByText('Which name?')
+    await user.click(summaryOf('telma'))
+    await user.click(screen.getByRole('button', { name: 'Stopped' }))
+    const asked = screen.getByRole('group', { name: 'Which one was stopped?' })
+    expect(writes(api.calls)).toHaveLength(0)
+    expect(
+      within(asked)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Telma', 'Telma AM', 'Another name'])
+    await user.click(within(asked).getByRole('button', { name: 'Telma AM' }))
+    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'stopped', text: 'Telma AM' })
+  })
+
+  test('another name is typed', async () => {
+    const { user, api } = open(differing(), (call) =>
+      call.method === 'PUT' ? { body: differing() } : undefined,
+    )
+    await screen.findByText('Which name?')
+    await user.click(summaryOf('telma'))
+    await user.click(screen.getByRole('button', { name: 'Stopped' }))
+    await user.click(screen.getByRole('button', { name: 'Another name' }))
+    await user.type(screen.getByLabelText('Name'), 'Telmikind')
+    await user.click(screen.getByRole('button', { name: 'Use this' }))
+    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'stopped', text: 'Telmikind' })
   })
 })
 

@@ -1,6 +1,6 @@
 // One row of the note: closed it is one line, open it holds both sources and the answers. A button
 // says the fact it puts in the note, and nothing is chosen until the person chooses.
-import { type MouseEvent, useState } from 'react'
+import { type MouseEvent, useState, useEffect, useRef } from 'react'
 
 import type { LineAnswerIn, VisitChoiceOut, VisitLineOut, VisitOut } from '../api/types.ts'
 import { hrefFor } from '../app/route.ts'
@@ -18,6 +18,7 @@ import {
   timingWords,
   type Tone,
   whySentences,
+  namesDiffer,
 } from './words.ts'
 
 export function StateMark({ tone, text }: { tone: Tone; text: string }) {
@@ -94,12 +95,50 @@ function Sources({
   )
 }
 
-type Form = 'typed' | 'stopped' | 'wrong' | 'day' | null
+type Form = 'typed' | 'stopped' | 'which' | 'wrong' | 'day' | null
 
 function sameName(line: VisitLineOut): string {
   const heard = line.heard?.name
   const paper = line.paper?.name
   return heard != null && paper != null && heard.toLowerCase() === paper.toLowerCase() ? paper : ''
+}
+
+function WhichStopped({
+  names,
+  busy,
+  onName,
+  onAnother,
+}: {
+  names: string[]
+  busy: boolean
+  onName: (name: string) => void
+  onAnother: () => void
+}) {
+  const first = useRef<HTMLButtonElement>(null)
+  useEffect(() => first.current?.focus(), [])
+  return (
+    <fieldset className="visit-which">
+      <legend>{SAY.whichStopped}</legend>
+      <div className="visit-answers">
+        {names.map((name, at) => (
+          <button
+            key={name}
+            ref={at === 0 ? first : undefined}
+            type="button"
+            className="b s"
+            data-fact
+            aria-disabled={busy || undefined}
+            onClick={() => !busy && onName(name)}
+          >
+            {name}
+          </button>
+        ))}
+        <button type="button" className="b s" onClick={onAnother}>
+          {SAY.anotherName}
+        </button>
+      </div>
+    </fieldset>
+  )
 }
 
 function Answers({
@@ -138,6 +177,9 @@ function Answers({
     if (given.choice === 'typed') return setForm(part === 'next_visit' ? 'day' : 'typed')
     // A line that shows no medicine has no name to stop yet.
     if (given.choice === 'stopped' && unplaced) return setForm('stopped')
+    // Two names on one row: the Mac will not guess which of them stopped.
+    if (given.choice === 'stopped' && part === 'medicine' && namesDiffer(line))
+      return setForm('which')
     setForm(null)
     if (given.choice === 'stopped' && part === 'added')
       return onAnswer({ choice: 'stopped', text: answer?.text, dose: answer?.dose })
@@ -187,6 +229,14 @@ function Answers({
         <button type="button" className="visit-link" onClick={() => setForm('wrong')}>
           {SAY.wrongName}
         </button>
+      )}
+      {form === 'which' && (
+        <WhichStopped
+          names={[line.paper!.name!, line.heard!.name]}
+          busy={busy}
+          onName={(name) => give(name, null, 'stopped')}
+          onAnother={() => setForm('wrong')}
+        />
       )}
       {form === 'typed' && part === 'test' && (
         <TextForm
