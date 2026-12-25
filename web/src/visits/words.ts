@@ -26,7 +26,6 @@ export const SAY = {
   whichOne: 'Which one is from this visit?',
   noneOfThese: 'None of these',
   lookAtIt: 'Look at it',
-  onPaperNotHeard: 'On the prescription, not heard',
   whichStopped: 'Which one was stopped?',
   anotherName: 'Another name',
   visits: 'Visits',
@@ -250,6 +249,7 @@ const MEDICINE_ANSWERS: Record<Choice, string> = {
   keep: 'Kept',
   drop: 'Left out',
   nothing: 'Nothing for the note',
+  not_heard: 'On the prescription, not heard',
 }
 
 export function answeredWords(choice: Choice): string {
@@ -301,6 +301,8 @@ export function choiceLabel(line: VisitLineOut, given: VisitChoiceOut): string {
       return part === 'next_visit' && line.day !== null ? `Keep ${longDay(line.day)}` : 'Keep'
     case 'drop':
       return 'Leave out'
+    case 'not_heard': // never offered as a button
+      return MEDICINE_ANSWERS.not_heard
     case 'nothing':
       return part === 'missing' ? SAY.nothingMissing : 'Nothing for the note'
   }

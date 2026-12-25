@@ -23,7 +23,6 @@ function name(line: VisitSettledOut): string {
 }
 
 function fact(line: VisitSettledOut): string {
-  if (line.choice === 'not_heard') return SAY.onPaperNotHeard
   if (line.part === 'missing' && line.choice === 'nothing') return SAY.nothingMissing
   // The paper's, taken by itself because the recording agrees.
   if (line.choice === 'paper' && !line.by_person) return SAY.sameInBoth

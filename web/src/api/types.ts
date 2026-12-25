@@ -51,20 +51,13 @@ export type SessionStatusOut = Schemas['SessionStatusOut']
 export type ServeCheckOut = Schemas['ServeCheckOut']
 export type GoogleCalendarOut = Schemas['GoogleCalendarOut']
 // Checking a doctor's visit (ADR 0045).
-// A settled line as the Mac is about to answer it: both records whole, and "not_heard" for a
-// medicine only on the paper. Take these two from the generated shapes once they have them.
-type Generated = Schemas['VisitSettledOut']
-export type VisitSettledOut = Omit<Generated, 'choice' | 'heard_doses' | 'printed_dose'> & {
-  choice: Generated['choice'] | 'not_heard'
-  heard: Schemas['VisitLineOut']['heard']
-  paper: Schemas['VisitLineOut']['paper']
-}
-export type VisitOut = Omit<Schemas['VisitOut'], 'settled'> & { settled: VisitSettledOut[] }
+export type VisitOut = Schemas['VisitOut']
 export type OpenVisitOut = Schemas['OpenVisitOut']
 export type VisitLineOut = Schemas['VisitLineOut']
 export type VisitChoiceOut = Schemas['VisitChoiceOut']
 export type VisitAnswerOut = Schemas['VisitAnswerOut']
 export type VisitPaperOut = Schemas['VisitPaperOut']
+export type VisitSettledOut = Schemas['VisitSettledOut']
 export type PrintedMedicineOut = Schemas['PrintedMedicineOut']
 export type ClipOut = Schemas['ClipOut']
 export type GapOut = Schemas['GapOut']
