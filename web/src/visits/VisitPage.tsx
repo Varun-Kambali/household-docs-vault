@@ -425,6 +425,7 @@ export function VisitPage({ id }: { id: string }) {
                 key={addRound(id)}
                 onOpen={() => moved()}
                 visit={id}
+                added={found.lines.filter((l) => l.part === 'added').map((l) => l.key)}
                 held={holds.add}
                 unfinished={notUsed('add')}
                 busy={moving || busy.includes('add')}

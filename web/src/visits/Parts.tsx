@@ -75,9 +75,11 @@ export function AddMedicine({
   unfinished,
   busy,
   problem,
+  added,
   onAdd,
   onOpen,
 }: {
+  added: string[] // the added lines there are now
   visit: string
   held: Held | undefined
   unfinished: string | undefined
@@ -129,7 +131,8 @@ export function AddMedicine({
               const choice = button === 'stopped' ? 'stopped' : 'typed'
               const said = button === 'stopped' ? SAY.stopped : SAY.takingIt
               const drafts = { typed: { name: text, dose: dose ?? '' } }
-              hold(visit, 'add', { label: text, names: [], form: 'typed', drafts, said })
+              const add = { choice, had: added }
+              hold(visit, 'add', { label: text, names: [], form: 'typed', drafts, said, add })
               void onAdd({ choice, text, ...(dose !== null && { dose }) }).then((done) => {
                 if (done === null) return
                 setOpen(false)

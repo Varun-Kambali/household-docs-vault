@@ -1569,3 +1569,26 @@ describe('the other states', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 })
+
+describe('a new medicine is done only by a line that was not there', () => {
+  const there = line({
+    key: 'old',
+    part: 'added',
+    needs: false,
+    heard: null,
+    paper: null,
+    answer: { choice: 'typed', text: 'Aspirin', dose: null },
+  })
+
+  test.each(['Stopped', 'Taking it'])('%s again, not stored: the form stays', async (tap) => {
+    const { user } = open(visit({ lines: [there] }), (call) =>
+      call.method === 'POST' ? { status: 500, body: { detail: 'No.' } } : undefined,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Aspirin')
+    await user.click(screen.getByRole('button', { name: tap }))
+    await screen.findByText('No.')
+    await act(() => new Promise<void>((done) => setTimeout(done, 20)))
+    expect(textbox('Name')).toHaveValue('Aspirin')
+  })
+})

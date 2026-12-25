@@ -22,6 +22,8 @@ export type Held = {
   // The answer that was sent, in words, and whether the session ended before it got there.
   said?: string
   interrupted?: boolean
+  // For a new medicine: which answer was sent, and the added lines there were then.
+  add?: { choice: string; had: string[] }
   // The row as it was: what it was called, and the names to find what took its place.
   label: string
   names: string[]
@@ -106,9 +108,13 @@ export function settleHeld(visit: string, lines: VisitLineOut[], busy: string[])
       const [name, dose] = [held.drafts?.typed?.name?.trim(), held.drafts?.typed?.dose?.trim()]
       const there = lines.some(
         (l) =>
-          l.part === 'added' && l.answer?.text === name && (l.answer?.dose ?? '') === (dose ?? ''),
+          l.part === 'added' &&
+          !held.add?.had.includes(l.key) &&
+          l.answer?.choice === held.add?.choice &&
+          l.answer?.text === name &&
+          (l.answer?.dose ?? '') === (dose ?? ''),
       )
-      if (held.said === undefined || !there) continue
+      if (held.add === undefined || !there) continue
       rounds.set(visit, addRound(visit) + 1)
     } else {
       const line = lines.find((l) => l.key === key)
