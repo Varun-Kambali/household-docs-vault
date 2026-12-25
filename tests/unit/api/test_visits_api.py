@@ -435,6 +435,8 @@ def test_confirm_is_refused_when_something_changed_since(world):  # S30
     assert world.answer(key, "ask").status_code == 200
     r = world.confirm(shown["seen"])
     assert r.status_code == 409 and "left" not in r.json()
+    # The page shows this sentence as it is, beside "Save the note".
+    assert r.json()["detail"].endswith("Look once more, then save the note.")
     world.prescription("rx", ("Zyxadrine", "80 mg"))
     assert world.confirm(world.get()["seen"]).status_code == 409
     assert world.stored().state == "to_check"

@@ -794,6 +794,112 @@ describe('said once, and where it came from', () => {
   })
 })
 
+describe('the smaller ones', () => {
+  test('a lost answer with nothing in its place is only closed', async () => {
+    let gone = false
+    const { user } = open(visit({ lines: [testLine()], left: 1 }), (call) => {
+      if (call.method === 'PUT') {
+        gone = true
+        return { status: 404, body: { detail: 'That line is not there any more.' } }
+      }
+      return gone && call.path === '/v1/visits/doc-visit' ? { body: visit() } : undefined
+    })
+    await screen.findByText('KFT')
+    await user.click(summaryOf('kft'))
+    await user.click(screen.getByRole('button', { name: 'Keep' }))
+    await user.click(await screen.findByRole('button', { name: 'Look again' }))
+    expect(screen.queryByText(/was not saved/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save the note' })).toBeEnabled()
+  })
+
+  test("the whole recording's player stops when the page is hidden", async () => {
+    const gone = line({
+      key: 'gone',
+      part: 'missing',
+      state: null,
+      heard: null,
+      paper: null,
+      choices: [{ choice: 'nothing', name: null, dose: null }],
+    })
+    open(visit({ lines: [gone], left: 1 }))
+    const whole = await screen.findByLabelText('The whole recording')
+    await (whole as HTMLAudioElement).play()
+    expect(paused).toBe(false)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(paused).toBe(true)
+  })
+
+  test('a name that could not be read links to the paper', async () => {
+    const { user } = open(
+      visit({
+        lines: [
+          strength({
+            state: 'only_paper',
+            why: ['no_name'],
+            needs: false,
+            heard: null,
+            paper: printed({ name: null }),
+            choices: [],
+          }),
+        ],
+      }),
+    )
+    await screen.findByText('Name could not be read')
+    await user.click(summaryOf('telma'))
+    const links = screen.getAllByRole('link', { name: 'Open the prescription' })
+    expect(links[0]).toHaveAttribute('href', '/doc/doc-pdf')
+  })
+
+  test('playing a clip leaves the focus where it is while the words are being changed', async () => {
+    const { user } = open(visit({ lines: [testLine({ clips: [CLIP] })], left: 1 }))
+    await screen.findByText('KFT')
+    await user.click(summaryOf('kft'))
+    await user.click(screen.getByRole('button', { name: 'Change the words' }))
+    const play = screen.getByRole('button', { name: 'Play 6 s' })
+    await user.click(play)
+    expect(screen.getByRole('button', { name: 'Stop' })).toHaveFocus()
+  })
+
+  test('a saved visit says added by hand, and every play button has its words', async () => {
+    const settled = (part: 'added' | 'next_visit', choice: 'typed' | 'keep') => ({
+      part,
+      choice,
+      name: part === 'added' ? 'Aspirin' : null,
+      dose: null,
+      words: part === 'added' ? null : 'after six weeks',
+      day: null,
+      timing: null,
+      duration: null,
+      heard: null,
+      paper: null,
+      by_person: true,
+      clips: [CLIP],
+    })
+    open(
+      visit({
+        state: 'confirmed',
+        settled: [settled('added', 'typed'), settled('next_visit', 'keep')],
+      }),
+    )
+    expect(await screen.findByText('Added by hand')).toBeInTheDocument()
+    expect(screen.getByText('Taking it')).toBeInTheDocument()
+    for (const play of screen.getAllByRole('button', { name: 'Play 6 s' })) {
+      const ids = (play.getAttribute('aria-describedby') ?? '').split(' ')
+      expect(ids).toHaveLength(1)
+      expect(document.getElementById(ids[0]!)).not.toBeNull()
+    }
+  })
+
+  test('a refused save carries the caution sign', async () => {
+    const { user } = open(visit(), (call) =>
+      call.method === 'POST' ? { status: 409, body: { detail: 'Not as it was.' } } : undefined,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Save the note' }))
+    expect((await screen.findByRole('alert')).querySelector('svg')).not.toBeNull()
+  })
+})
+
 describe('the other states', () => {
   test('a locked phone can read and not answer', async () => {
     const { user } = open({ ...two(), locked: 'Only Meera can change this.' })
