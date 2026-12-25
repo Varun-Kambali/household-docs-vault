@@ -186,18 +186,18 @@ def same_strength(a: _Strength | None, b: _Strength | None) -> bool:
     return True
 
 
-def _words(name: str) -> list[str]:
+def name_words(name: str) -> list[str]:
     every = [t.canon for t in tokens(name.replace("+", " plus "))]
     return [w for w in every if w not in _FORMS] or every
 
 
 def name_key(name: str) -> str:
-    return "".join(_words(name))
+    return "".join(name_words(name))
 
 
 def _leading(name: str) -> list[str]:
     """The leading words of a name, three letters or more: what is said when the rest is not."""
-    words = _words(name)
+    words = name_words(name)
     starts = ("".join(words[:end]) for end in range(len(words) - 1, 0, -1))
     return [start for start in starts if len(start) >= 3]
 
@@ -320,7 +320,7 @@ def name_places(
     up to six letters."""
     out: list[range] = []
     used: set[int] = set()
-    longest = len(_words(name)) + 1
+    longest = len(name_words(name)) + 1
     for key in (name_key(name), *(_leading(name) if leading and least < 1 else ())):
         near = short if short and len(key) <= 6 else least
         for bar in dict.fromkeys((1.0, near)):  # the name itself before what is like it

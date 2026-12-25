@@ -751,3 +751,23 @@ def test_a_stop_of_a_medicine_that_is_only_the_persons_own_stays_asked():
         own=["Telma 40"],
     )
     assert [x.words for x in only(found, "unplaced")] == ["Stop the Telma from today."]
+
+
+# -- one name that begins another by its letters is another medicine -------------------------------
+
+
+@pytest.mark.parametrize(("own", "row"), [("Pan", "Pantocid"), ("Dolo", "Dolopar")])
+@pytest.mark.parametrize("printed_only", [False, True])
+def test_a_name_that_only_shares_letters_with_a_row_is_asked(own, row, printed_only):
+    talk = said(f"Stop the {own} from today.", "Take the other one.")
+    heard = [] if printed_only else [med(row, "five", at=(2,))]
+    paper = [printed(row, "5 mg")] if printed_only else None
+    found = made(heard, paper, talk, own=[own])
+    assert [x.words for x in only(found, "unplaced")] == [f"Stop the {own} from today."]
+
+
+def test_a_name_that_goes_on_by_a_word_is_the_same_medicine():
+    found = made(
+        [med("Telma H", "forty", at=(2,))], None, said("The Telma goes on.", "x."), own=["Telma"]
+    )
+    assert only(found, "unplaced") == []

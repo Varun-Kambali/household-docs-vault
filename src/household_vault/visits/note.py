@@ -33,6 +33,7 @@ from household_vault.visits.medicines import (
     Compared,
     compare,
     name_key,
+    name_words,
     read_strength,
     same_strength,
     sentences_naming,
@@ -344,11 +345,16 @@ def _least(name: str) -> float:
 
 
 def _has_row(name: str, rows: Sequence[Compared]) -> bool:
-    """It has a medicine row, heard or printed. One name that begins the other is the same:
-    "Moxikind" and "Moxikind-CV"."""
-    key = name_key(name)
-    theirs = (other for row in rows for other in _names(row))
-    return any(key.startswith(other) or other.startswith(key) for other in theirs)
+    """It has a medicine row, heard or printed. One name that goes on by whole words is the same:
+    "Telma" and "Telma H", not "Pan" and "Pantocid"."""
+    mine = name_words(name)
+    theirs = (
+        name_words(one.name or "")
+        for row in rows
+        for one in (row.heard, row.paper)
+        if one is not None and one.name
+    )
+    return any(mine[: len(words)] == words[: len(mine)] for words in theirs if words)
 
 
 def _holds_medicine(sentence: Sentence, names: Sequence[str]) -> bool:
