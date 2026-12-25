@@ -691,9 +691,14 @@ The harm I am designing against is a wrong medicine, strength or stop that gets 
 - **A button says the fact.** "Telma 80" or "Stopped", never Yes or Confirm. Nothing is chosen beforehand and no answer is green, so agreeing takes reading.
 - **The printed row is shown as printed.** It is cut from the prescription's page, starts at the name, is never smaller than a readable size, scrolls sideways if long, and stays light in the dark theme because it is paper.
 - **State is words and an icon, never colour alone.** A question is amber with a warning icon, a settled row is green with a tick, a row that needs nothing is muted.
-- **What is left is named, not counted by a bar.** "3 answers left: Telma, Glycomet, the tests" sits beside the disabled button.
+- **What is left is named, not counted by a bar.** "4 answers left: Telma (2), Glycomet, the tests" sits beside the disabled button.
 - **Every button is a full target, with a mouse too.** A slip on this page is a wrong note.
 - **The only motion is the row opening,** and there is none when motion is reduced.
+- **A row never says more than is known.** After "Stopped" I show no printed strength, because the stop may have been about another one. An open row with two strengths names both.
+- **Each of two strengths says where it is from,** "printed" or "heard", so the choice is between two records and not between two numbers. I add no unit to what was heard.
+- **A tap has to be meant.** The next row opens where the last one was, so for half a second it takes nothing, and a double tap counts once. Enter does not pick between "Taking it" and "Stopped".
+- **What I was doing is kept until it is in the note or said to be lost.** A row can be replaced under my hands when the prescription arrives from another phone. It is held in memory only.
+- **A stop goes with a name.** Where the paper and the recording name a row differently, "Stopped" asks which one. The link for a wrong name shows only beside a stop, because a wrong name on a medicine still taken is "Something else".
 
 Contrast, measured in the browser at 375 px (text needs 4.5:1, control edges 3:1):
 
