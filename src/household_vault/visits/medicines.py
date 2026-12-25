@@ -58,17 +58,17 @@ _FORMS = frozenset(_FORM_WORDS.split())
 # word missing from it costs one question.
 _ORDINARY_WORDS = (
     # pronouns, joining words and answers
-    "i a an the you your he she it its his her him they them their we us our my me this that "
-    "these those one and or but so because cause if when while then than as like since "
-    "right okay ok yes no not please doctor sir madam "
+    "i a an the you your he she its his her him they them their we us our my this that "
+    "these those one and but so because cause if when while then than like since "
+    "right okay ok no not please doctor sir madam "
     # questions
     "what which who whom whose where why how whether whenever wherever whatever however "
     # being, taking and helping
-    "is are was were be been being am has have had do does did dont will would can could may "
+    "is was were been being has have had do does did dont will would can could may "
     "might should must shall continue continues take takes taken taking start started starts "
     "stop stopped give gives given use used using apply put get gets keep keeps help helps "
-    "work works need needs swallow chew mix shake finish complete avoid skip change see feel "
-    "come comes go goes stay stays suits control controls prevent causes "
+    "work works need needs swallow chew shake finish avoid skip change feel "
+    "come comes go goes stay stays suits prevent causes "
     # where
     "in on at with without for from to of by into over under about around near off up down "
     "out between along through per "
@@ -76,7 +76,7 @@ _ORDINARY_WORDS = (
     "after before during until till once twice thrice daily weekly monthly morning afternoon "
     "evening night nights noon midnight bedtime day days week weeks month months year years "
     "hour hours minute minutes today tomorrow tonight yesterday monday tuesday wednesday "
-    "thursday friday saturday sunday now later soon onwards ago next last first every each "
+    "thursday friday saturday sunday now later soon onwards ago next last first every "
     "alternate empty stomach food meal meals breakfast lunch dinner water milk "
     # body places
     "eye eyes ear ears nose mouth throat skin face arm arms leg legs knee knees back chest "
@@ -84,13 +84,30 @@ _ORDINARY_WORDS = (
     "joint joints area patch both "
     # how much and how
     "also too only just again still already always never sometimes usually instead actually "
-    "completely same new old full little more less half quarter whole regular fine good safe "
+    "completely same new old full little more half quarter whole fine good safe "
     "enough alone together any some all longer anymore lubricating "
     # what a dose is counted in
     "puff puffs spoon spoons teaspoon teaspoons tablespoon tablespoons cup cups sachet sachets "
     "dose doses"
 )
 _ORDINARY = frozenset(_ORDINARY_WORDS.split())
+# "a" and "at" end real names ("Telma AT"), so what follows them decides
+_AFTER_AT_WORDS = (
+    "morning afternoon evening night nights noon midnight bedtime breakfast lunch dinner meal "
+    "meals food the your this that any same first least home"
+)
+_AFTER_AT = frozenset(_AFTER_AT_WORDS.split())
+_AFTER_A_WORDS = (
+    "day week month year hour fortnight few little half quarter full small tablet tab capsule "
+    "cap spoon teaspoon tablespoon puff dose cup glass drop sachet"
+)
+_AFTER_A = frozenset(_AFTER_A_WORDS.split())
+_CLOCK = (["am"], ["pm"], ["oclock"], ["a", "m"], ["p", "m"])
+# written with a capital in the middle of a line, and still no part of a name
+_PLAIN_CAPITALS_WORDS = (
+    "i ok okay doctor sir madam monday tuesday wednesday thursday friday saturday sunday"
+)
+_PLAIN_CAPITALS = frozenset(_PLAIN_CAPITALS_WORDS.split())
 _SOLID_WORDS = "tab tablet cap capsule"  # may follow a strength over 10; a plural is a count
 _SOLIDS = frozenset(_SOLID_WORDS.split())
 _UNITS = {**UNIT, "gm": "g", "\u00b5g": "mcg", "\u03bcg": "mcg"}
@@ -252,7 +269,14 @@ def _sentence_around(place: range, said: list[Token], lines: dict[int, str]) -> 
     return " ".join(t.canon for t in said[start:end])
 
 
-def _goes_on(place: range, said: list[Token]) -> bool:
+def _clock_time(said: list[Token], at: int) -> bool:
+    """Whether a time of day stands at `at`. A bare number there may be the strength."""
+    if at >= len(said) or not said[at].number or Decimal(said[at].canon) > 12:
+        return False
+    return any([t.canon for t in said[at + 1 : at + 1 + len(end)]] == end for end in _CLOCK)
+
+
+def _goes_on(place: range, said: list[Token], lines: dict[int, str]) -> bool:
     """Whether the name, or its strength, is followed with no mark by a word that may be more of
     the name."""
     at = place.stop
@@ -262,9 +286,25 @@ def _goes_on(place: range, said: list[Token]) -> bool:
             at += 1
     if at >= len(said) or said[at].stop:
         return False
-    word = said[at].canon
+    token = said[at]
+    word = token.canon
+    line = lines[token.idx]
+    if (
+        line[token.start].isupper()
+        and line[: token.start].strip()  # a line starts with a capital whatever the word
+        and not (word in _PLAIN_CAPITALS or word in _UNITS or word in _FORMS)
+    ):
+        return True
+    after = said[at + 1] if at + 1 < len(said) and not said[at + 1].stop else None
+    then = after.canon if after else ""
+    if word == "a":
+        return then not in _AFTER_A
+    if word == "at":
+        return then not in _AFTER_AT and not _clock_time(said, at + 1)
+    if word in ("by", "per") and after and after.number:  # "20 by 10" is one strength
+        return True
     if len(word) == 1 and word.isalpha():
-        return word not in "ai"
+        return word != "i"
     return not (said[at].number or word in _UNITS or word in _FORMS or word in _ORDINARY)
 
 
@@ -368,7 +408,7 @@ def compare(
             said[here.stop - 1].idx
             for here in places(medicine.name, NEAR, leading=False)
             if not any(o.start <= here.start and here.stop <= o.stop for o in others)
-            and _goes_on(here, said)
+            and _goes_on(here, said, texts)
         }
 
     def words_of(idx: int) -> str:
