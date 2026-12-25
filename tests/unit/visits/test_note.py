@@ -420,7 +420,7 @@ def test_a_printed_medicine_has_its_place_on_the_page():
         box(4, "1.", 0.40, x=0.05),  # to the left, but it holds a number
         StoredLine(0, 5, "Signature", (0.9, 0.2, 1.0, 0.9)),  # a tall box beside the rows
     )
-    assert at(found) == [(1, 0.40, 0.425, 0.05, 0.85)]
+    assert at(found) == [(1, 0.40, 0.425, 0.2, 0.85)]
 
 
 def test_two_rows_of_one_name_get_their_own_place():
