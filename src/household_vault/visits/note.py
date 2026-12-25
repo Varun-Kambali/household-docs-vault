@@ -643,7 +643,7 @@ def answer_for(
         raise NotAChoice("That is not one of the answers for this line.")
     text = mask_card_numbers((text or "").strip()) or None
     dose = mask_card_numbers((dose or "").strip()) or None
-    if dose is not None and line.part not in ("medicine", "unplaced", "added"):
+    if dose is not None and line.part not in ("medicine", "unplaced", "doubted", "added"):
         raise NotAChoice("Only a medicine has a strength.")
     if choice == "typed":
         if text is None:

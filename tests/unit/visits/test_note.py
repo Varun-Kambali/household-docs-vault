@@ -254,6 +254,7 @@ def test_a_medicine_in_a_doubted_line_is_asked(text):
         True,
         ["nothing", "stopped", "typed", "ask"],
     )
+    assert answer_for(row, "typed", "Dolo", "500", DAY) == Answer("typed", "Dolo", "500")
 
 
 def test_a_doubted_line_that_names_a_printed_medicine_is_asked():
@@ -1230,7 +1231,7 @@ def _reply(rnd, line: Line, choice) -> Answer:
         text = "2026-12-30"
     elif choice.choice == "typed":
         text = rnd.choice(list(_SPOKEN))
-        dose = "9" if line.part in ("medicine", "unplaced", "added") else None
+        dose = None if line.part == "test" else "9"
     elif choice.choice == "stopped" and row is not None:
         text = (row.paper or row.heard).name
     elif choice.choice == "stopped":
