@@ -76,6 +76,7 @@ type Aim = {
   focus: boolean
   field?: boolean // the open form's first field, in the middle of the screen
   opened?: boolean // by the person: if the page then moves, only this row is free
+  heading?: boolean // the top of the page, and the focus on its heading
 }
 
 // What answers, ticks, saves or opens. A tap on one of these is weighed before it is taken;
@@ -97,6 +98,13 @@ function bring(root: HTMLElement | null, key: string, top: number | null, focus:
   if (by !== 0) scroller(line).scrollTop += by
   if (focus) line.focus({ preventScroll: true })
   return by !== 0
+}
+
+/** The whole page changed: shown from the top. */
+function toTop(root: HTMLElement | null): void {
+  const heading = root?.querySelector('h1')
+  for (let at = heading?.parentElement; at != null; at = at.parentElement) at.scrollTop = 0
+  heading?.focus({ preventScroll: true })
 }
 
 /** Puts the person at a form that holds what they typed. No animation. */
@@ -189,7 +197,8 @@ export function VisitPage({ id }: { id: string }) {
     if (to === null || !ready) return
     aim.current = null
     returnTo.delete(id)
-    if (to.key === null) save.current?.focus()
+    if (to.heading) toTop(root.current)
+    else if (to.key === null) save.current?.focus()
     else if (to.field) toField(root.current, to.key)
     else if (bring(root.current, to.key, to.top, to.focus) && to.opened) moved(to.key)
   })
@@ -315,6 +324,13 @@ export function VisitPage({ id }: { id: string }) {
   }
   // While these are compared anew, the rows are about to be replaced.
   const moving = ['prescription', 'day', 'confirm', 'again'].some((tag) => busy.includes(tag))
+
+  // After a change to the whole page the person is shown what changed, from its top.
+  const fromTheTop = (done: VisitOut | null): void => {
+    if (done === null) return
+    moved()
+    aimAt({ key: null, top: null, focus: true, heading: true })
+  }
 
   const locked = visit?.locked != null
   const back = () => {
@@ -532,7 +548,11 @@ export function VisitPage({ id }: { id: string }) {
                     busy={moving}
                     problem={problems.prescription}
                     onPick={(body) =>
-                      void send('prescription', { method: 'PUT', path: '/prescription', body })
+                      void send('prescription', {
+                        method: 'PUT',
+                        path: '/prescription',
+                        body,
+                      }).then(fromTheTop)
                     }
                     onLeave={() => openKey !== null && returnTo.set(id, openKey)}
                   />
@@ -570,7 +590,10 @@ export function VisitPage({ id }: { id: string }) {
                           method: 'POST',
                           path: '/confirm',
                           body: { seen: visit.seen },
-                        }).then((done) => done !== null && clearHeld(id))
+                        }).then((done) => {
+                          if (done !== null) clearHeld(id)
+                          fromTheTop(done)
+                        })
                       }}
                     >
                       {SAY.save}

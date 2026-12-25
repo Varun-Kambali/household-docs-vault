@@ -1396,6 +1396,38 @@ describe('the saved note folds its lines', () => {
   })
 })
 
+describe('after a change to the whole page, the person sees it from the top', () => {
+  const atTheTop = async () => {
+    const heading = screen.getByRole('heading', { level: 1 })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(document.querySelector<HTMLElement>('[data-scrolled]')!.scrollTop).toBe(0)
+  }
+  const scrolled = (opened: ReturnType<typeof open>) => {
+    opened.view.container.setAttribute('data-scrolled', '')
+    opened.view.container.scrollTop = 500
+    return opened
+  }
+
+  test('after Save', async () => {
+    const { user } = scrolled(
+      open(visit(), (call) =>
+        call.method === 'POST' ? { body: visit({ state: 'confirmed' }) } : undefined,
+      ),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Save the note' }))
+    await atTheTop()
+  })
+
+  test('after "None of these"', async () => {
+    const { user } = scrolled(
+      open(visit(), (call) => (call.method === 'PUT' ? { body: visit() } : undefined)),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Change prescription' }))
+    await user.click(screen.getByRole('button', { name: 'None of these' }))
+    await atTheTop()
+  })
+})
+
 describe('the other states', () => {
   test('a locked phone can read and not answer', async () => {
     const { user } = open({ ...two(), locked: 'Only Meera can change this.' })
