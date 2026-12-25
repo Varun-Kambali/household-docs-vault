@@ -616,6 +616,8 @@ def test_nothing_slow_is_done_while_the_store_is_locked(world, monkeypatch, call
         lines=[Line(text="Zyxadrine 80 mg", bbox=(0.1, 0.3, 0.6, 0.32))],
     )
     world.prescription("rx", ("Zyxadrine", "80 mg"), ("Ventol", "10 mg"), pages=[words])
+    # one of the person's own with no row in this visit, so that clear lines are searched
+    world.prescription("older", ("Amlong", "5 mg"), day=date(2026, 9, 1))
     shown = world.settle()
     held: dict[str, list[bool]] = {}
 

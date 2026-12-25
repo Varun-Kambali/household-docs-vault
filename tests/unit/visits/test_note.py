@@ -709,3 +709,45 @@ def test_a_doubted_stop_is_asked_without_a_name(text):
 def test_a_doubted_line_that_says_not_to_stop_is_only_shown():
     (line,) = made([], None, said("Don't stop walking.", unheard=(1,)))
     assert (line.needs, ids(line)) == (False, [])
+
+
+@pytest.mark.parametrize(
+    ("heard", "own", "text"),
+    [
+        ("Moxikind", "Moxikind-CV", "Is the Moxikind safe on the shelf?"),
+        ("Telma", "Telma 40 milligrams", "The Telma is working well."),
+        ("Telma", "Telma", "The Telma is working well."),
+    ],
+)
+def test_a_line_is_not_asked_for_a_medicine_that_has_a_row(heard, own, text):
+    found = made([med(heard, "five", at=(2,))], None, said(text, "Some other words."), own=[own])
+    assert only(found, "unplaced") == []
+
+
+def test_a_printed_medicine_has_a_row_although_it_was_not_heard():
+    found = made([], [printed("Telma", "40 mg")], said("The Telma is working well."), own=["Telma"])
+    assert only(found, "unplaced") == []
+
+
+@pytest.mark.parametrize("unheard", [(), (1,)])
+@pytest.mark.parametrize(("name", "text"), [("Pan", "Any chest pain?"), ("Pan-D", "And coffee?")])
+def test_a_name_of_four_letters_or_fewer_must_stand_there_exactly(name, text, unheard):
+    found = made([], None, said(text, unheard=unheard), own=[name])
+    assert [x for x in found if x.needs] == []
+
+
+@pytest.mark.parametrize("unheard", [(), (1,)])
+def test_a_short_name_that_stands_there_is_asked(unheard):
+    found = made([], None, said("The Pan can go.", unheard=unheard), own=["Pan"])
+    assert [x.needs for x in found] == [True]
+
+
+def test_a_stop_of_a_medicine_that_is_only_the_persons_own_stays_asked():
+    talk = said("Stop the Telma from today.", "Take Amlong five at night.")
+    found = made(
+        [med("Amlong", "five", at=(2,), change="new")],
+        [printed("Amlong", "5 mg")],
+        talk,
+        own=["Telma 40"],
+    )
+    assert [x.words for x in only(found, "unplaced")] == ["Stop the Telma from today."]

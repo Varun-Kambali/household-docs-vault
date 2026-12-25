@@ -60,6 +60,7 @@ ChoiceId = Literal[
 
 _AFTER_END = 0.5  # seconds played past a line's end, which falls a little early
 _GAP, _GAP_AFTER_QUESTION = 2.0, 1.0
+_SHORT_KEY = 4  # letters. So short a name is like short words: "Pan" and "pain"
 _PICKS: tuple[tuple[str, Part], ...] = (
     ("tests", "test"),
     ("next_visit", "next_visit"),
@@ -337,6 +338,19 @@ _ADDED = (Choice("typed"), Choice("stopped"))  # a medicine a person adds, on no
 _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
 
 
+def _least(name: str) -> float:
+    """How alike a name must be to count: a short one must stand there as it is."""
+    return 1.0 if len(_key(name)) <= _SHORT_KEY else NEAR
+
+
+def _has_row(name: str, rows: Sequence[Compared]) -> bool:
+    """It has a medicine row, heard or printed. One name that begins the other is the same:
+    "Moxikind" and "Moxikind-CV"."""
+    key = _key(name)
+    theirs = (other for row in rows for other in _names(row))
+    return any(key.startswith(other) or other.startswith(key) for other in theirs)
+
+
 def _holds_medicine(sentence: Sentence, names: Sequence[str]) -> bool:
     """A dose, a stop, or a name close to one of the paper's or the person's own."""
     if STOP.search(" ".join(t.canon for t in _stream([sentence]))):
@@ -345,23 +359,28 @@ def _holds_medicine(sentence: Sentence, names: Sequence[str]) -> bool:
     if any(_is_loose(speech, at) for at in range(len(speech.stream))):
         return True
     said = _stream([sentence])
-    return any(_key(name) and _naming(name, said, NEAR) for name in names)
+    return any(_key(name) and _naming(name, said, _least(name)) for name in names)
 
 
 def _names_one(sentence: Sentence, names: Sequence[str]) -> bool:
     """It names one of them, as closely as the comparison asks of a printed name."""
     said = _stream([sentence])
-    return any(_key(name) and _naming(name, said, NEAR, _SHORT_NEAR) for name in names)
+    return any(
+        _key(name)
+        and _naming(name, said, _least(name), None if _least(name) == 1.0 else _SHORT_NEAR)
+        for name in names
+    )
 
 
 @lru_cache(maxsize=8)
 def _searched(
-    sentences: tuple[Sentence, ...], names: tuple[str, ...]
+    sentences: tuple[Sentence, ...], names: tuple[str, ...], rowless: tuple[str, ...]
 ) -> tuple[frozenset[int], frozenset[int]]:
-    """The doubted lines that must be asked, and the clear lines that name a medicine. Kept in
-    memory like the comparison: with a long visit and many names it takes over a second."""
+    """The doubted lines that must be asked, and the clear lines that name a medicine with no
+    row. Kept in memory like the comparison: with a long visit and many names it takes over a
+    second."""
     doubted = frozenset(s.idx for s in sentences if not s.heard and _holds_medicine(s, names))
-    named = frozenset(s.idx for s in sentences if s.heard and _names_one(s, names))
+    named = frozenset(s.idx for s in sentences if s.heard and _names_one(s, rowless))
     return doubted, named
 
 
@@ -426,10 +445,12 @@ def lines(
         out.append(Line(_key_of("missing", unread, ()), "missing", (), _MISSING, needs=True))
     every = [*(m.name for m in paper or () if m.name), *own]
     names = tuple({name.strip().casefold(): name.strip() for name in reversed(every)}.values())
-    doubted, named = _searched(tuple(sentences), names)
+    rowless = tuple(name for name in names if not _has_row(name, rows))
+    doubted, named = _searched(tuple(sentences), names, rowless)
     out += [_unsettled(_clips(by_number, pick.sentences)) for pick in draft.unplaced]
-    # A clear line that names a medicine and is in no row and on no unplaced line: the model
-    # may have missed a stop of it.
+    # A clear line that names a medicine with no row, and is in no row and on no unplaced line:
+    # the model may have missed a stop of it. Stops and changes of a medicine with a row are
+    # looked for by the comparison.
     placed = {i for row in rows for i in row.sentences}
     placed |= {i for pick in draft.unplaced for i in pick.sentences}
     out += [
