@@ -133,8 +133,8 @@ def _is_rate(speech: Speech, at: int) -> bool:
 def _counts_food(speech: Speech, at: int) -> bool:
     """A small number with a food word beside it, no mark or line end between: "one katori"."""
     word = speech.canon(at)
-    part = word in ("0.5", "half", "quarter") or "/" in word
-    if not (part or Decimal(word) <= 10):
+    part = word in ("half", "quarter", "1/2", "1/4", "3/4")  # "80/5" is a strength
+    if not (part or ("/" not in word and Decimal(word) <= 10)):
         return False
     after = at + 1
     # "half a glass" is a part of one; "ten a glass" is never ten glasses
