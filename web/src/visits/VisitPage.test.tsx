@@ -1,0 +1,424 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import type { VisitLineOut, VisitOut } from '../api/types.ts'
+import { stubApi, type Call, type Reply } from '../test/api.ts'
+import { ROW_MIN } from './pages.ts'
+import { line, printed, said, visit } from './testData.ts'
+import { VisitPage } from './VisitPage.tsx'
+
+let paused = true
+let plays: number[] = []
+
+beforeEach(() => {
+  paused = true
+  plays = []
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    paused = false
+    plays.push(this.currentTime)
+    return Promise.resolve()
+  })
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {
+    paused = true
+  })
+  vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(() => paused)
+  URL.createObjectURL = vi.fn<() => string>(() => 'blob:page')
+  URL.revokeObjectURL = vi.fn<() => void>()
+})
+afterEach(() => window.history.replaceState(null, '', '/'))
+
+const CLIP = { number: 4, start: 12, end: 18, words: 'Make it eighty.', heard: true }
+
+const strength = (given: Partial<VisitLineOut> = {}): VisitLineOut =>
+  line({
+    key: 'telma',
+    why: ['strength'],
+    heard: said({ doses: ['80'], timing: 'in the morning' }),
+    paper: printed(),
+    clips: [CLIP],
+    choices: [
+      { choice: 'paper', name: 'Telma', dose: '40 mg' },
+      { choice: 'heard', name: 'Telma', dose: '80' },
+      { choice: 'stopped', name: null, dose: null },
+      { choice: 'typed', name: null, dose: null },
+      { choice: 'ask', name: null, dose: null },
+    ],
+    ...given,
+  })
+
+const testLine = (given: Partial<VisitLineOut> = {}): VisitLineOut =>
+  line({
+    key: 'kft',
+    part: 'test',
+    state: null,
+    heard: null,
+    paper: null,
+    words: 'KFT',
+    choices: [
+      { choice: 'keep', name: null, dose: null },
+      { choice: 'typed', name: null, dose: null },
+      { choice: 'drop', name: null, dose: null },
+    ],
+    ...given,
+  })
+
+function open(first: VisitOut, extra?: (call: Call) => Reply | undefined) {
+  let now = first
+  const api = stubApi((call) => {
+    const mine = extra?.(call)
+    if (mine !== undefined) return mine
+    if (call.path === '/v1/visits/doc-visit') return { body: now }
+    return undefined
+  })
+  const user = userEvent.setup()
+  const view = render(<VisitPage id="doc-visit" />)
+  return { api, user, view, set: (next: VisitOut) => (now = next) }
+}
+
+const rowOf = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!
+const summaryOf = (key: string) => rowOf(key).querySelector('summary')!
+const isOpen = (key: string) => rowOf(key).querySelector('details')!.open
+const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET')
+const two = () => visit({ lines: [strength(), testLine()], left: 2 })
+const answered = (given: VisitLineOut, choice: 'paper' | 'keep'): VisitLineOut => ({
+  ...given,
+  answer:
+    choice === 'paper'
+      ? { choice, text: 'Telma', dose: '40 mg' }
+      : { choice, text: null, dose: null },
+})
+
+describe('rows', () => {
+  test('one row is open and an answer opens the next', async () => {
+    const after = visit({ lines: [answered(strength(), 'paper'), testLine()], left: 1 })
+    const { user, api } = open(two(), (call) =>
+      call.method === 'PUT' ? { body: after } : undefined,
+    )
+    await screen.findByText('KFT')
+    expect(document.querySelectorAll('details[open]')).toHaveLength(0)
+    await user.click(summaryOf('kft'))
+    await user.click(summaryOf('telma'))
+    expect(isOpen('telma')).toBe(true)
+    expect(isOpen('kft')).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Telma 40 mg' }))
+    await waitFor(() => expect(isOpen('kft')).toBe(true))
+    expect(isOpen('telma')).toBe(false)
+    expect(summaryOf('kft')).toHaveFocus()
+    expect(writes(api.calls)[0]).toMatchObject({
+      path: '/v1/visits/doc-visit/lines/telma',
+      body: { choice: 'paper', dose: '40 mg' },
+    })
+  })
+
+  test('after the last answer the focus is on Save the note', async () => {
+    const after = visit({ lines: [answered(testLine(), 'keep')], left: 0 })
+    const { user } = open(visit({ lines: [testLine()], left: 1 }), (call) =>
+      call.method === 'PUT' ? { body: after } : undefined,
+    )
+    await screen.findByText('KFT')
+    await user.click(summaryOf('kft'))
+    await user.click(screen.getByRole('button', { name: 'Keep' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save the note' })).toHaveFocus())
+  })
+
+  test('a row has no yes button', async () => {
+    const { user } = open(two())
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    for (const button of within(rowOf('telma')).getAllByRole('button'))
+      expect(button.textContent).not.toMatch(/^(yes|correct|confirm)$/i)
+  })
+
+  test('nothing is chosen beforehand', async () => {
+    const { user } = open(two())
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    const pressed = rowOf('telma').querySelectorAll('[aria-pressed="true"]')
+    expect(pressed).toHaveLength(0)
+    // Not even the name field: the strength is never filled in.
+    await user.click(screen.getByRole('button', { name: 'Something else' }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Telma')
+    expect(screen.getByRole('textbox', { name: 'Strength' })).toHaveValue('')
+  })
+
+  test('a row only on the paper says the name was not heard', async () => {
+    open(
+      visit({
+        lines: [strength({ state: 'only_paper', needs: false, heard: null, choices: [] })],
+      }),
+    )
+    expect(await screen.findByText('Printed, name not heard')).toBeInTheDocument()
+  })
+
+  test('a stop stands beside what replaces it', async () => {
+    open(
+      visit({
+        lines: [
+          strength({ key: 'old', why: ['change'], heard: said({ change: 'stopped' }) }),
+          strength({ key: 'new', beside: 'old' }),
+        ],
+        left: 2,
+      }),
+    )
+    await screen.findByText('Stopped?')
+    const rows = [...document.querySelectorAll('[data-key]')].map((r) => r.getAttribute('data-key'))
+    expect(rows).toEqual(['old', 'new'])
+    expect(rowOf('new')).toHaveAttribute('data-partner')
+    expect(rowOf('old')).not.toHaveAttribute('data-partner')
+  })
+
+  test('said and printed timing are both shown', async () => {
+    const same = strength({
+      paper: printed({ place: { page: 1, top: 0.4, bottom: 0.415, left: 0.05, right: 0.95 } }),
+      state: 'same',
+      needs: false,
+      why: [],
+      answer: { choice: 'paper', text: 'Telma', dose: '40 mg' },
+    })
+    const { user } = open(visit({ lines: [same] }))
+    await screen.findByText('Same in both')
+    await user.click(summaryOf('telma'))
+    expect(screen.getByText('1-0-0, 30 days')).toBeInTheDocument()
+    expect(screen.getByText('in the morning')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Take this answer back' })).toBeNull()
+  })
+
+  test('a failed answer keeps the row open', async () => {
+    const { user } = open(two(), (call) =>
+      call.method === 'PUT' ? { status: 500, body: { detail: 'Not saved.' } } : undefined,
+    )
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    await user.click(screen.getByRole('button', { name: 'Telma 80' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
+    expect(isOpen('telma')).toBe(true)
+  })
+
+  test('two answers in a row are sent one after the other', async () => {
+    let release: (reply: Reply) => void = () => undefined
+    const reasons = ['a', 'b'].map((key) =>
+      line({
+        key,
+        part: 'reason',
+        state: null,
+        heard: null,
+        paper: null,
+        needs: false,
+        words: `reason ${key}`,
+        choices: [{ choice: 'keep', name: null, dose: null }],
+      }),
+    )
+    const { user, api } = open(visit({ lines: reasons }), (call) =>
+      call.method === 'PUT' && call.path.endsWith('/a')
+        ? new Promise<Reply>((resolve) => (release = resolve))
+        : call.method === 'PUT'
+          ? { body: visit({ lines: reasons }) }
+          : undefined,
+    )
+    await user.click(await screen.findByRole('checkbox', { name: 'reason a' }))
+    await user.click(screen.getByRole('checkbox', { name: 'reason b' }))
+    expect(writes(api.calls)).toHaveLength(1)
+    release({ body: visit({ lines: reasons }) })
+    await waitFor(() => expect(writes(api.calls)).toHaveLength(2))
+  })
+
+  test('an unticked finding needs no answer', async () => {
+    const finding = line({
+      key: 'bp',
+      part: 'finding',
+      state: null,
+      heard: null,
+      paper: null,
+      needs: false,
+      words: 'BP is 154 over 94',
+      choices: [{ choice: 'keep', name: null, dose: null }],
+    })
+    const { user, api } = open(visit({ lines: [finding], left: 0 }), (call) =>
+      call.method === 'PUT' ? { body: visit({ lines: [finding] }) } : undefined,
+    )
+    const box = await screen.findByRole('checkbox', { name: 'BP is 154 over 94' })
+    expect(box).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Save the note' })).toBeEnabled()
+    await user.click(box)
+    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'keep' })
+  })
+
+  test('the row left for the prescription opens again on the way back', async () => {
+    const { user, view } = open(two())
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    await user.click(screen.getByRole('link', { name: 'Open the prescription' }))
+    view.unmount()
+    render(<VisitPage id="doc-visit" />)
+    await screen.findByText('KFT')
+    await waitFor(() => expect(isOpen('telma')).toBe(true))
+  })
+})
+
+describe('playing', () => {
+  const both = () =>
+    visit({
+      lines: [
+        strength({
+          clips: [CLIP, { ...CLIP, number: 5, start: 30, end: 33, words: 'Once a day.' }],
+        }),
+      ],
+      left: 1,
+    })
+  const audio = () => document.querySelector('audio')!
+  const ready = async () => {
+    const opened = open(both())
+    await screen.findByText('Which strength?')
+    await opened.user.click(summaryOf('telma'))
+    return opened
+  }
+
+  test('a clip plays its seconds and stops', async () => {
+    const { user } = await ready()
+    expect(audio()).toHaveAttribute('preload', 'none')
+    await user.click(screen.getByRole('button', { name: 'Play 6 s' }))
+    expect(plays).toEqual([12])
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    audio().currentTime = 17
+    fireEvent.timeUpdate(audio())
+    expect(paused).toBe(false)
+    audio().currentTime = 18.1
+    await waitFor(() => expect(paused).toBe(true))
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+  })
+
+  test('another clip stops the first', async () => {
+    const { user } = await ready()
+    await user.click(screen.getByRole('button', { name: 'Play 6 s' }))
+    await user.click(screen.getByRole('button', { name: 'Play 3 s' }))
+    expect(plays).toEqual([12, 30])
+    expect(screen.getAllByRole('button', { name: 'Stop' })).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(paused).toBe(true)
+  })
+
+  test('the sound stops when the page is hidden', async () => {
+    const { user } = await ready()
+    await user.click(screen.getByRole('button', { name: 'Play 6 s' }))
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    fireEvent(document, new Event('visibilitychange'))
+    expect(paused).toBe(true)
+  })
+})
+
+describe('saving', () => {
+  test('save is disabled and names what is left', async () => {
+    open(two())
+    expect(await screen.findByRole('button', { name: 'Save the note' })).toBeDisabled()
+    expect(screen.getByText('2 answers left: Telma, the tests')).toBeInTheDocument()
+  })
+
+  test('a refused save reads the page again', async () => {
+    let reads = 0
+    const { user, api } = open(visit({ lines: [], left: 0 }), (call) => {
+      if (call.method === 'POST')
+        return { status: 409, body: { detail: 'Something changed since you looked.' } }
+      reads += 1
+      return reads > 1 ? { body: visit({ seen: 'seen-2', noisy: true }) } : undefined
+    })
+    await user.click(await screen.findByRole('button', { name: 'Save the note' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Something changed since you looked.',
+    )
+    expect(await screen.findByText(/The room was loud/)).toBeInTheDocument()
+    expect(writes(api.calls)[0]!.body).toEqual({ seen: 'seen-1' })
+  })
+
+  test('a saved visit has no controls and keeps its lines', async () => {
+    open(
+      visit({
+        state: 'confirmed',
+        confirmed_by: 'Asha',
+        confirmed_at: '2026-12-15T10:00:00+05:30',
+        settled: [
+          {
+            part: 'medicine',
+            choice: 'ask',
+            name: 'Telma',
+            dose: null,
+            words: null,
+            day: null,
+            timing: null,
+            duration: null,
+            printed_dose: '40 mg',
+            heard_doses: ['80'],
+            by_person: true,
+            clips: [CLIP],
+          },
+        ],
+      }),
+    )
+    expect(await screen.findByText('Checked by Asha on 15 December.')).toBeInTheDocument()
+    expect(screen.getByText('40 mg on the prescription, 80 heard')).toBeInTheDocument()
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Back', 'Play 6 s'])
+  })
+
+  test('hearing again asks first and counts the answers', async () => {
+    const { user, api } = open(
+      visit({ lines: [answered(strength(), 'paper'), answered(testLine(), 'keep')] }),
+      (call) => (call.method === 'POST' ? { body: visit({ state: 'waiting' }) } : undefined),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Hear it again' }))
+    const dialog = screen.getByRole('dialog', { name: 'Hear it again' })
+    expect(within(dialog).getByText('Your 2 answers will be cleared.')).toBeInTheDocument()
+    expect(writes(api.calls)).toHaveLength(0)
+    await user.click(within(dialog).getByRole('button', { name: 'Hear it again' }))
+    expect(await screen.findByText('Waiting to be heard.')).toBeInTheDocument()
+  })
+})
+
+describe('the other states', () => {
+  test('a locked phone can read and not answer', async () => {
+    const { user } = open({ ...two(), locked: 'Only Meera can change this.' })
+    await screen.findByText('KFT')
+    expect(screen.getByText('Only Meera can change this.')).toBeInTheDocument()
+    await user.click(summaryOf('telma'))
+    expect(screen.getByRole('button', { name: 'Play 6 s' })).toBeInTheDocument()
+    for (const name of ['Telma 40 mg', 'Save the note', 'Hear it again', 'Add a medicine'])
+      expect(screen.queryByRole('button', { name })).toBeNull()
+  })
+
+  test('a part that failed is not shown as empty', async () => {
+    open(visit({ failed: ['tests', 'medicines'] }))
+    const tests = await screen.findByRole('region', { name: 'Tests' })
+    expect(within(tests).getByText('Arca could not read this part.')).toBeInTheDocument()
+    expect(screen.getByText('Some medicines may be missing from this list.')).toBeInTheDocument()
+  })
+
+  test('the printed row is at least 12 px high', async () => {
+    const place = { page: 2, top: 0.4, bottom: 0.415, left: 0.05, right: 0.95 }
+    const { user, api } = open(
+      visit({ lines: [strength({ paper: printed({ place }) })], left: 1 }),
+      (call) => (call.path.includes('.png') ? { body: {} } : undefined),
+    )
+    await screen.findByText('Which strength?')
+    await user.click(summaryOf('telma'))
+    const image = await screen.findByRole('img', { name: 'Telma 40 mg 1-0-0 30 days' })
+    Object.defineProperty(image, 'naturalWidth', { value: 2000 })
+    Object.defineProperty(image, 'naturalHeight', { value: 2800 })
+    fireEvent.load(image)
+    const rowHigh = (0.415 - 0.4) * 2800 * (Number.parseFloat(image.style.width) / 2000)
+    expect(rowHigh).toBeGreaterThanOrEqual(ROW_MIN - 0.01)
+    expect(ROW_MIN).toBeGreaterThanOrEqual(12)
+    expect(api.calls.find((c) => c.path.includes('.png'))!.path).toBe(
+      '/v1/documents/doc-pdf/pages/1.png?width=2000',
+    )
+  })
+
+  test('a recording that is not there says so', async () => {
+    stubApi(() => ({ status: 404, body: { detail: 'That recording is not in the vault.' } }))
+    render(<VisitPage id="nothing" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That recording is not in the vault.',
+    )
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+})

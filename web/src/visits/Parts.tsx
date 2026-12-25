@@ -1,0 +1,227 @@
+// The parts of the page that are not rows of the accordion: what is missing, a medicine to add,
+// the lines to tick, what may only be noise and what was not heard.
+import { useRef, useState } from 'react'
+
+import type { LineAnswerIn, VisitAddIn, VisitLineOut, VisitOut } from '../api/types.ts'
+import { Recording } from '../common/Recording.tsx'
+import { Clips, PlayButton } from './Clip.tsx'
+import { NameForm } from './NameForm.tsx'
+import { clockWords, SAY } from './words.ts'
+
+export function Missing({
+  line,
+  visit,
+  busy,
+  problem,
+  onAnswer,
+  onPlayWhole,
+}: {
+  line: VisitLineOut
+  visit: VisitOut
+  busy: boolean
+  problem: string | undefined
+  onAnswer: (body: LineAnswerIn) => void
+  onPlayWhole: () => void
+}) {
+  return (
+    <li className="visit-row visit-block" data-key={line.key}>
+      <p>{SAY.missing}</p>
+      <div onPlayCapture={onPlayWhole}>
+        <Recording
+          src={`/v1/documents/${encodeURIComponent(visit.id)}/file`}
+          label={SAY.wholeRecording}
+        />
+      </div>
+      {visit.locked === null && (
+        <div className="visit-answers">
+          {line.choices.map((c) => (
+            <button
+              key={c.choice}
+              type="button"
+              className="b s"
+              data-wide={c.choice === 'ask' || undefined}
+              aria-pressed={line.answer?.choice === c.choice}
+              aria-disabled={busy || undefined}
+              onClick={() => !busy && onAnswer({ choice: c.choice })}
+            >
+              {c.choice === 'ask' ? 'Not sure, ask the doctor' : SAY.nothingMissing}
+            </button>
+          ))}
+          {line.answer !== null && (
+            <button
+              type="button"
+              className="visit-link"
+              onClick={() => !busy && onAnswer({ choice: null })}
+            >
+              {SAY.takeBack}
+            </button>
+          )}
+        </div>
+      )}
+      {problem !== undefined && (
+        <p className="region-error" role="alert">
+          {problem}
+        </p>
+      )}
+    </li>
+  )
+}
+
+export function AddMedicine({
+  busy,
+  problem,
+  onAdd,
+}: {
+  busy: boolean
+  problem: string | undefined
+  onAdd: (body: VisitAddIn) => Promise<unknown>
+}) {
+  const [open, setOpen] = useState(false)
+  // Raised after each one added, so that the form starts empty again.
+  const [round, setRound] = useState(0)
+  const opener = useRef<HTMLButtonElement>(null)
+  return (
+    <li className="visit-row visit-add">
+      <button
+        ref={opener}
+        type="button"
+        className="visit-add-open"
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+      >
+        {SAY.addMedicine}
+      </button>
+      {open && (
+        <div className="visit-body">
+          <NameForm
+            key={round}
+            busy={busy}
+            submit={[
+              { value: 'typed', label: SAY.takingIt },
+              { value: 'stopped', label: 'Stopped' },
+            ]}
+            onUse={(text, dose, button) => {
+              const choice = button === 'stopped' ? 'stopped' : 'typed'
+              void onAdd({ choice, text, ...(dose !== null && { dose }) }).then((done) => {
+                if (done === null) return
+                setOpen(false)
+                setRound((n) => n + 1)
+                opener.current?.focus()
+              })
+            }}
+          />
+        </div>
+      )}
+      {problem !== undefined && (
+        <p className="region-error" role="alert">
+          {problem}
+        </p>
+      )}
+    </li>
+  )
+}
+
+export function TickRow({
+  line,
+  locked,
+  busy,
+  problem,
+  onAnswer,
+}: {
+  line: VisitLineOut
+  locked: boolean
+  busy: boolean
+  problem: string | undefined
+  onAnswer: (body: LineAnswerIn) => void
+}) {
+  // While the Mac is asked, the box shows what was asked for.
+  const [wanted, setWanted] = useState<boolean | null>(null)
+  const checked = busy && wanted !== null ? wanted : line.answer?.choice === 'keep'
+  return (
+    <li className="visit-row visit-tick" data-key={line.key}>
+      <label>
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={locked}
+          aria-busy={busy || undefined}
+          onChange={(event) => {
+            if (busy) return
+            setWanted(event.target.checked)
+            onAnswer({ choice: event.target.checked ? 'keep' : null })
+          }}
+        />
+        <span>
+          {line.words}
+          {line.clips.some((c) => !c.heard) && (
+            <span className="visit-unsure">{SAY.notSureSaid}</span>
+          )}
+        </span>
+      </label>
+      {line.clips.map((clip) => (
+        <PlayButton
+          key={clip.number}
+          id={`${line.key}:${clip.number}`}
+          start={clip.start}
+          end={clip.end}
+        />
+      ))}
+      {problem !== undefined && (
+        <p className="region-error" role="alert">
+          {problem}
+        </p>
+      )}
+    </li>
+  )
+}
+
+export function Noise({ lines }: { lines: VisitLineOut[] }) {
+  if (lines.length === 0) return null
+  return (
+    <li className="visit-row">
+      <details>
+        <summary>
+          <span className="visit-name visit-quiet">
+            {`${lines.length} more ${lines.length === 1 ? 'line' : 'lines'} ${SAY.onlyNoise}`}
+          </span>
+        </summary>
+        <div className="visit-body">
+          {lines.map((line) => (
+            <Clips key={line.key} owner={line.key} clips={line.clips} />
+          ))}
+        </div>
+      </details>
+    </li>
+  )
+}
+
+export function Gaps({ gaps }: { gaps: VisitOut['gaps'] }) {
+  if (gaps.length === 0) return null
+  return (
+    <section className="group visit-sheet" aria-label="What was not heard">
+      <details className="visit-row">
+        <summary>
+          <span className="visit-name visit-quiet">
+            {`${gaps.length} ${gaps.length === 1 ? 'part' : 'parts'} ${SAY.notHeard}`}
+          </span>
+        </summary>
+        <ul className="visit-body visit-clips">
+          {gaps.map((gap, at) => (
+            <li key={gap.start} className="visit-clip">
+              <PlayButton
+                id={`gap:${at}`}
+                start={gap.start}
+                end={gap.end}
+                describedBy={`gap-${at}`}
+              />
+              <p id={`gap-${at}`}>
+                {`${clockWords(gap.start)} to ${clockWords(gap.end)}. `}
+                {gap.kind === 'nobody' ? SAY.nobody : SAY.nothingWritten}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
+  )
+}
