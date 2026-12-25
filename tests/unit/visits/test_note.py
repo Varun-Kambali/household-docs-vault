@@ -797,11 +797,87 @@ def test_a_name_that_only_shares_letters_with_a_row_is_asked(own, row, printed_o
     assert [x.words for x in only(found, "unplaced")] == [f"Stop the {own} from today."]
 
 
-def test_a_name_that_goes_on_by_a_word_is_the_same_medicine():
+def test_a_name_that_goes_on_by_a_word_is_another_medicine():
     found = made(
         [med("Telma H", "forty", at=(2,))], None, said("The Telma goes on.", "x."), own=["Telma"]
     )
+    assert [x.words for x in only(found, "unplaced")] == ["The Telma goes on."]
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("Telma", "Telma H"),
+        ("Telma H", "Telma"),
+        ("Pan", "Pan D"),
+        ("Telma", "Telmac"),
+        ("Pantocid", "Pantodac"),
+        ("Losar", "Losacar"),
+    ],
+)
+@pytest.mark.parametrize("paper", [None, "40 mg"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Stop the {old} and start {new} forty.",
+        "Take {new} forty instead of the {old}.",
+        "{new} forty in place of {old}.",
+        "{old} is over, now {new} forty.",
+        "Leave the {old}, take {new} forty.",
+        "The {old} is over.|Take {new} forty.",
+    ],
+)
+def test_the_old_one_of_two_medicines_with_near_names_is_asked(old, new, paper, text):
+    talk = said(*text.format(old=old, new=new).split("|"))
+    found = made(
+        [med(new, "forty", at=(len(talk),), change="new")],
+        None if paper is None else [printed(new, paper)],
+        talk,
+        own=[old],
+    )
+    assert [x.words for x in only(found, "unplaced")] == [talk[0].text]
+
+
+@pytest.mark.parametrize(
+    ("row", "own", "text"),
+    [
+        ("Telma H", "Telma", "Continue Telma H forty."),
+        ("Telma H", "Telma", "Take Telma-H 40 in the morning."),
+        ("Telma AM", "Telma", "Telma A M forty at night."),
+        ("Telma 40 H", "Telma", "Continue Telma forty H."),
+        ("Human Mixtard", "Mixtard", "Human Mixtard ten units."),  # nor as the end of one
+        ("Telma", "Telma H", "The Telma is doing its work."),
+        ("Telma H", "Telma", "The TelmaH is doing its work."),  # not there exactly
+        ("Foracort", "Foracort 200", "Is the Foracort safe?"),  # a strength is no part of a name
+        ("Foracort 200", "Foracort", "Is the Foracort safe?"),
+        ("Telma forty", "Telma 80 mg", "Is the Telma safe?"),
+    ],
+)
+def test_a_name_that_is_only_the_rows_own_is_not_asked(row, own, text):
+    found = made([med(row, "forty")], None, said(text), own=[own])
     assert only(found, "unplaced") == []
+
+
+@pytest.mark.parametrize(
+    ("row", "own"),
+    [("Vitamin B12", "Vitamin B6"), ("Telma", "Telma 40 H"), ("Telma 40 H", "Telma")],
+)
+def test_what_is_no_strength_in_a_name_is_part_of_it(row, own):
+    talk = said(f"Stop the {own} from today.", "Take the other one.")
+    found = made([med(row, "five", at=(2,))], None, talk, own=[own])
+    assert [x.words for x in only(found, "unplaced")] == [f"Stop the {own} from today."]
+
+
+def test_a_near_name_with_a_printed_strength_is_still_another_medicine():
+    talk = said("Stop the Telma and start Telmac forty.")
+    found = made([med("Telmac", "forty", change="new")], None, talk, own=["Telma 40 mg"])
+    assert [x.words for x in only(found, "unplaced")] == [talk[0].text]
+
+
+def test_a_printed_row_without_letters_excuses_no_other_name():
+    talk = said("Stop the Moxikind.")
+    found = made([], [printed("-", "5 mg")], talk, own=["Moxikind-CV"])
+    assert [x.words for x in only(found, "unplaced")] == [talk[0].text]
 
 
 # -- a stop beside another medicine ----------------------------------------------------------------

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
@@ -27,7 +28,7 @@ from household_vault.db import StoredLine
 from household_vault.schemas.medical import Medicine
 from household_vault.schemas.parse import mask_card_numbers
 from household_vault.visits.draft import VERSION, Dose, Draft, Pick, SpokenMedicine
-from household_vault.visits.evidence import Speech
+from household_vault.visits.evidence import UNIT, Speech
 from household_vault.visits.hear import Sentence
 
 # The same reading of a name and a strength as the comparison, so the two cannot disagree.
@@ -38,6 +39,7 @@ from household_vault.visits.medicines import (
     Why,
     compare,
     name_key,
+    name_places,
     name_words,
     offer,
     read_strength,
@@ -48,6 +50,7 @@ from household_vault.visits.medicines import (
 from household_vault.visits.place import Place, places
 from household_vault.visits.strengths import STOP, Change, is_loose
 from household_vault.visits.when import day_said
+from household_vault.visits.words import Token, tokens
 
 Part = Literal[
     "medicine", "added", "missing", "unplaced", "doubted", "test", "next_visit", "reason", "finding"
@@ -69,6 +72,7 @@ ChoiceId = Literal[
 _AFTER_END = 0.5  # seconds played past a line's end, which falls a little early
 _GAP, _GAP_AFTER_QUESTION = 2.0, 1.0
 _SHORT_KEY = 4  # letters. So short a name is like short words: "Pan" and "pain"
+_JOINED = re.compile(r"\b[^\W\d_]-?$")  # before a number that is part of a name: "B12", "D-3"
 _PICKS: tuple[tuple[str, Part], ...] = (
     ("tests", "test"),
     ("next_visit", "next_visit"),
@@ -408,28 +412,47 @@ def _least(name: str) -> float:
     return 1.0 if len(name_key(name)) <= _SHORT_KEY else NEAR
 
 
-def _row_names(rows: Sequence[Compared], number: int) -> list[str]:
-    """The names, heard and printed, of the rows that hold this sentence."""
-    return [
-        one.name
+def _without_strengths(text: str) -> str:
+    """A strength is no part of a name: "Foracort 200" is Foracort. The number of "B12" is."""
+    words = tokens(text)
+    for at in range(len(words) - 1, 0, -1):
+        number, after = words[at], words[at + 1 : at + 2]
+        if number.number and not _JOINED.search(text[: number.start]):
+            end = after[0].end if after and after[0].canon in UNIT else number.end
+            text = f"{text[: number.start]} {text[end:]}"
+    return text
+
+
+def _words_of(sentence: Sentence) -> list[Token]:
+    """Its words as names are looked for in them."""
+    return word_stream([replace(sentence, text=_without_strengths(sentence.text))])
+
+
+def _row_names(rows: Sequence[Compared], number: int | None = None) -> list[str]:
+    """The names, heard and printed, of the rows, or of those that hold this sentence."""
+    names = [
+        _without_strengths(one.name)
         for row in rows
-        if number in row.sentences
+        if number is None or number in row.sentences
         for one in (row.heard, row.paper)
         if one is not None and one.name
     ]
+    return [name for name in names if name_key(name)]
 
 
-def _has_row(name: str, rows: Sequence[Compared]) -> bool:
-    """It has a medicine row, heard or printed. One name that goes on by whole words is the same:
-    "Telma" and "Telma H", not "Pan" and "Pantocid"."""
+def _is_another(name: str, sentence: Sentence, rows: Sequence[str], here: Sequence[str]) -> bool:
+    """Whether this line speaks of a medicine that has no row, whose name it holds as it is or
+    nearly. `rows` are the names that have a row, `here` those of them whose row holds the line.
+
+    A name that stands there as it is counts, unless it is only a part of a longer one with a row:
+    "Telma" in "Telma H". One that only comes near may be a row's own name heard wrong."""
+    said = _words_of(sentence)
+    if places := [set(place) for place in name_places(name, said, 1.0)]:
+        longer = [set(place) for row in rows for place in name_places(row, said, 1.0)]
+        return any(not any(place < other for other in longer) for place in places)
     mine = name_words(name)
-    theirs = (
-        name_words(one.name or "")
-        for row in rows
-        for one in (row.heard, row.paper)
-        if one is not None and one.name
-    )
-    return any(mine[: len(words)] == words[: len(mine)] for words in theirs if words)
+    goes_on = any(mine[: len(row)] == row[: len(mine)] for row in map(name_words, rows))
+    return not (goes_on or offer(name, here))
 
 
 def _holds_medicine(sentence: Sentence, names: Sequence[str]) -> bool:
@@ -439,13 +462,13 @@ def _holds_medicine(sentence: Sentence, names: Sequence[str]) -> bool:
     speech = Speech([sentence])
     if any(is_loose(speech, at) for at in range(len(speech.stream))):
         return True
-    said = word_stream([sentence])
+    said = _words_of(sentence)
     return any(name_key(name) and sentences_naming(name, said, _least(name)) for name in names)
 
 
 def _named_in(sentence: Sentence, names: Sequence[str]) -> tuple[str, ...]:
     """Those of them it names, as closely as the comparison asks of a printed name."""
-    said = word_stream([sentence])
+    said = _words_of(sentence)
     return tuple(
         name
         for name in names
@@ -557,19 +580,22 @@ def lines(
             out[at] = replace(line, place=where[on_paper.name, on_paper.dose])
     if unread := sorted(_UNREAD & set(draft.failed)):
         out.append(Line(_key_of("missing", unread, ()), "missing", (), _MISSING, needs=True))
-    every = [*(m.name for m in paper or () if m.name), *own]
+    every = [_without_strengths(name) for name in (*(m.name for m in paper or ()), *own) if name]
     names = tuple({name.strip().casefold(): name.strip() for name in reversed(every)}.values())
-    rowless = tuple(name for name in names if not _has_row(name, rows))
+    have = _row_names(rows)
+    keys = set(map(name_key, have))
+    rowless = tuple(name for name in names if name_key(name) not in keys)
     doubted, named = _searched(tuple(sentences), names, rowless)
     out += [_unsettled(_clips(by_number, pick.sentences)) for pick in draft.unplaced]
     # A clear line that names a medicine with no row, and is on no unplaced line, is asked
-    # whatever else it says: there are too many ways to say a stop. Not when the name is only a
-    # misheard spelling of one that has a row in that very line.
+    # whatever else it says: there are too many ways to say a stop.
     picked = {i for pick in draft.unplaced for i in pick.sentences}
     asked_for = {
         number
         for number, found in named
-        if not all(offer(name, _row_names(rows, number)) for name in found)
+        if any(
+            _is_another(name, by_number[number], have, _row_names(rows, number)) for name in found
+        )
     }
     entries = [entry for entry in (stored or {}).values() if isinstance(entry, dict)]
     clear = _answered_numbers(entries, "unplaced")
