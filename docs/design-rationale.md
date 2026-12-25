@@ -696,8 +696,10 @@ The harm I am designing against is a wrong medicine, strength or stop that gets 
 - **The only motion is the row opening,** and there is none when motion is reduced.
 - **A row never says more than is known.** After "Stopped" I show no printed strength, because the stop may have been about another one. An open row with two strengths names both.
 - **Each of two strengths says where it is from,** "printed" or "heard", so the choice is between two records and not between two numbers. I add no unit to what was heard.
-- **A tap has to be meant.** The next row opens where the last one was, so for half a second it takes nothing, and a double tap counts once. Enter does not pick between "Taking it" and "Stopped".
+- **A tap has to be meant.** When I move the page under a finger, whatever lands there was not chosen, so for half a second nothing answers, ticks, saves or opens. A row the person opened is free, and a double tap counts once. Enter does not pick between "Taking it" and "Stopped".
 - **What I was doing is kept until it is in the note or said to be lost.** A row can be replaced under my hands when the prescription arrives from another phone. It is held in memory only.
+- **A warning has to be true.** A reason that does not fit the row teaches a person to skip all of them, so each sentence checks the row before it is shown.
+- **What needs the person is where the person looks.** A message above the screen is no message, so I scroll to it, without animation.
 - **A stop goes with a name.** Where the paper and the recording name a row differently, "Stopped" asks which one. The link for a wrong name shows only beside a stop, because a wrong name on a medicine still taken is "Something else".
 
 Contrast, measured in the browser at 375 px (text needs 4.5:1, control edges 3:1):
