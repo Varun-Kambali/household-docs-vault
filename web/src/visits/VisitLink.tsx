@@ -15,9 +15,11 @@ export function VisitLink({ id }: { id: string }) {
   if (data === null || data.id !== id) return null
   const href = hrefFor({ name: 'visit', id })
   const link = (words: string) => (
-    <a className="button" href={href} onClick={go(href)}>
-      {words}
-    </a>
+    <div className="actions">
+      <a className="button" href={href} onClick={go(href)}>
+        {words}
+      </a>
+    </div>
   )
   switch (data.state) {
     case 'to_check':

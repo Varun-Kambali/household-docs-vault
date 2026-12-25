@@ -26,6 +26,16 @@ export const SAY = {
   whichOne: 'Which one is from this visit?',
   noneOfThese: 'None of these',
   lookAtIt: 'Look at it',
+  visits: 'Visits',
+  visit: 'Visit',
+  settled: 'Settled',
+  stopped: 'Stopped',
+  askDoctor: 'Not sure, ask the doctor',
+  sameInBoth: 'Same in both',
+  aMedicine: 'A medicine',
+  whatWasNotHeard: 'What was not heard',
+  unreadMedicines: 'Medicines Arca could not read',
+  checkTicket: 'Check what was heard against the prescription, then save the note.',
   couldNotReadPart: 'Arca could not read this part.',
   mayBeMissing: 'Some medicines may be missing from this list.',
   medicines: 'Medicines',
@@ -94,6 +104,10 @@ const MONTHS = [
 export function longDay(iso: string, year = false): string {
   const [y = 0, m = 1, d = 1] = iso.slice(0, 10).split('-').map(Number)
   return `${d} ${MONTHS[m - 1]}${year ? ` ${y}` : ''}`
+}
+
+export function leftToSettle(left: number, of: number | null): string {
+  return of === null ? `${left} left` : `${left} of ${of} left to settle`
 }
 
 export function firstName(name: string): string {
@@ -166,7 +180,7 @@ export function rowName(line: VisitLineOut): string {
     if (paper?.name != null) return factOf(paper.name, paper.dose)
     if (heard !== null) return factOf(heard.name, heard.doses.length === 1 ? heard.doses[0]! : null)
     // A printed row whose name could not be read.
-    return factOf(paper?.dose ?? null, null) || 'A medicine'
+    return factOf(paper?.dose ?? null, null) || SAY.aMedicine
   }
   if (line.part === 'next_visit') {
     const day = answer?.choice === 'typed' ? answer.text : line.day
@@ -244,11 +258,11 @@ export function rowState(line: VisitLineOut): { tone: Tone; text: string } {
   const { answer } = line
   if (answer !== null) {
     if (line.state === 'same' && !line.needs && answer.choice === 'paper')
-      return { tone: 'done', text: 'Same in both' }
+      return { tone: 'done', text: SAY.sameInBoth }
     if (line.part === 'added')
       return {
         tone: 'done',
-        text: answer.choice === 'stopped' ? 'Stopped' : SAY.addedByYou,
+        text: answer.choice === 'stopped' ? SAY.stopped : SAY.addedByYou,
       }
     return { tone: 'done', text: answeredWords(answer.choice) }
   }
@@ -268,7 +282,7 @@ export function choiceLabel(line: VisitLineOut, given: VisitChoiceOut): string {
       return twice && given.choice === 'paper' ? `${fact}, still taking it` : fact
     }
     case 'stopped':
-      return part === 'unplaced' || part === 'doubted' ? 'A medicine to stop' : 'Stopped'
+      return part === 'unplaced' || part === 'doubted' ? 'A medicine to stop' : SAY.stopped
     case 'typed':
       if (part === 'unplaced' || part === 'doubted') return 'A medicine to take'
       if (part === 'test') return 'Change the words'
@@ -279,7 +293,7 @@ export function choiceLabel(line: VisitLineOut, given: VisitChoiceOut): string {
     case 'not_medicine':
       return 'Not a medicine'
     case 'ask':
-      return 'Not sure, ask the doctor'
+      return SAY.askDoctor
     case 'keep':
       return part === 'next_visit' && line.day !== null ? `Keep ${longDay(line.day)}` : 'Keep'
     case 'drop':

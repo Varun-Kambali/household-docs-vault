@@ -195,12 +195,7 @@ export function VisitPage({ id }: { id: string }) {
     return (
       <>
         <Sheet title={SAY.medicines} count={countWords([...missing, ...medicines], true)}>
-          {failedPart('medicines', 'names') && (
-            <>
-              {couldNot}
-              <p className="visit-note">{SAY.mayBeMissing}</p>
-            </>
-          )}
+          {failedPart('medicines', 'names') && <p className="visit-note">{SAY.mayBeMissing}</p>}
           <ul>
             {missing.map((line) => (
               <Missing
