@@ -1271,6 +1271,7 @@ class _Person:
     def __init__(self, rnd) -> None:
         self.rnd = rnd
         self.medicines, self.talk, self.picks, self.unplaced = _visit(rnd)
+        self.failed = rnd.choice([(), (), ("names",)])
         self.stored: dict = {}
         self.given: dict[str, _Given] = {}
         self.undone: dict[str, _Given] = {}  # the answers taken back
@@ -1292,6 +1293,7 @@ class _Person:
             self.talk,
             self.picks,
             self.unplaced,
+            self.failed,
             same_day=self.same_day,
             own=self.own,
             stored=stored,
@@ -1340,7 +1342,7 @@ class _Person:
             self.answer(self.rnd.choice([x for x in answerable if _is_open(x)] or answerable))
 
     def replaced(self, given: _Given) -> bool:
-        """A later answer about the medicine was given on a row that is not there any more."""
+        """A later answer about the medicine was given, or taken back, on a row that has gone."""
         there = {x.key for x in self.found}
         return given.medicine is not None and any(
             other.order > given.order
