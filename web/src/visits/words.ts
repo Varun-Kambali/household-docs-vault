@@ -28,6 +28,7 @@ export const SAY = {
   noneOfThese: 'None of these',
   lookAtIt: 'Look at it',
   whichStopped: 'Which one was stopped?',
+  changedNotUsed: 'You changed this but did not use it.',
   anotherName: 'Another name',
   lookAgain: 'Look again',
   notAllRead: 'Not all could be read',
@@ -429,6 +430,11 @@ function written(text: string): string {
 export function notSaved(medicine: string, answer: string, changed: boolean): string {
   const said = `Your answer for ${medicine} was not saved: ${written(answer)}.`
   return changed ? `${said} The line has changed.` : said
+}
+
+/** Something was only emptied, on a line that is not there any more. */
+export function changedAndGone(medicine: string): string {
+  return `You changed ${medicine} but did not use it. The line has changed.`
 }
 
 export function didNotUse(text: string, adding: boolean): string {

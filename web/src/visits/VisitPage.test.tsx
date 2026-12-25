@@ -1592,3 +1592,26 @@ describe('a new medicine is done only by a line that was not there', () => {
     expect(textbox('Name')).toHaveValue('Aspirin')
   })
 })
+
+describe('emptying what a form filled in is a change', () => {
+  const answeredWith = strength({ answer: { choice: 'typed', text: 'Telma', dose: '20' } })
+
+  test.each([
+    ['Strength', 'You changed this but did not use it.'],
+    ['Name', 'You typed 20 but did not use it.'],
+    [null, 'You changed this but did not use it.'],
+  ])('Save waits when the %s field was emptied', async (field, words) => {
+    const { user, api } = open(visit({ lines: [answeredWith], left: 0 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Something else'))
+    expect(textbox('Strength')).toHaveValue('20')
+    for (const name of field === null ? ['Name', 'Strength'] : [field])
+      await user.clear(textbox(name))
+    await user.click(summaryOf('telma'))
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)).toHaveLength(0)
+    expect(screen.getByRole('alert')).toHaveTextContent(words)
+    if (field !== 'Name') expect(textbox('Strength')).toHaveValue('')
+  })
+})

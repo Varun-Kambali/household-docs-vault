@@ -21,7 +21,7 @@ import {
   heldNow,
   hold,
   settleHeld,
-  textForm,
+  changedForm,
   typedText,
   useHeld,
 } from './held.ts'
@@ -41,6 +41,7 @@ import {
   leftToSettle,
   cannotListen,
   didNotUse,
+  changedAndGone,
   notSaved,
   medicineOf,
   saidWords,
@@ -222,7 +223,7 @@ export function VisitPage({ id }: { id: string }) {
       // A form nothing was typed in closes with its row.
       const was = openNow.current
       const held = was === null ? undefined : heldNow(id, was)
-      if (held !== undefined && held.said === undefined && typedText(held) === '')
+      if (held !== undefined && held.said === undefined && changedForm(held) === undefined)
         hold(id, was!, null)
       setOpenKey(open ? key : null)
       if (open) aimAt({ key, top: summary.getBoundingClientRect().top, focus: false, opened: true })
@@ -284,7 +285,7 @@ export function VisitPage({ id }: { id: string }) {
     visit === null
       ? []
       : Object.entries(holds).filter(([key, held]) => {
-          if (busy.includes(key) || (held.said === undefined && typedText(held) === ''))
+          if (busy.includes(key) || (held.said === undefined && changedForm(held) === undefined))
             return false
           if (held.interrupted) return true
           return key !== 'add' && !visit.lines.some((l) => l.key === key)
@@ -310,10 +311,10 @@ export function VisitPage({ id }: { id: string }) {
 
   /** Whether something typed was not sent; if so, its form is shown. */
   function leftTyped(): boolean {
-    const found = Object.entries(holds).find(([, held]) => typedText(held) !== '')
+    const found = Object.entries(holds).find(([, held]) => changedForm(held) !== undefined)
     if (found === undefined) return false
     const [key, held] = found
-    hold(id, key, { ...held, form: textForm(held) })
+    hold(id, key, { ...held, form: changedForm(held) })
     setUnfinished(key)
     if (key !== 'add') setOpenKey(key)
     moved()
@@ -322,8 +323,9 @@ export function VisitPage({ id }: { id: string }) {
   }
   const notUsed = (key: string): string | undefined => {
     const held = holds[key]
-    if (unfinished !== key || held === undefined || typedText(held) === '') return undefined
-    return didNotUse(typedText(held), key === 'add')
+    if (unfinished !== key || held === undefined || changedForm(held) === undefined) return undefined
+    const text = typedText(held)
+    return text === '' ? SAY.changedNotUsed : didNotUse(text, key === 'add')
   }
   // While these are compared anew, the rows are about to be replaced.
   const moving = ['prescription', 'day', 'confirm', 'again'].some((tag) => busy.includes(tag))
@@ -368,11 +370,13 @@ export function VisitPage({ id }: { id: string }) {
   const lostLines = lost.map(([key, held]) => (
     <div key={key} ref={shown} className="visit-note visit-lost" role="alert">
       <p>
-        {notSaved(
-          held.label,
-          held.said ?? typedText(held),
-          !(held.interrupted && (key === 'add' || visit!.lines.some((l) => l.key === key))),
-        )}
+        {held.said === undefined && typedText(held) === ''
+          ? changedAndGone(held.label)
+          : notSaved(
+              held.label,
+              held.said ?? typedText(held),
+              !(held.interrupted && (key === 'add' || visit!.lines.some((l) => l.key === key))),
+            )}
       </p>
       <button type="button" className="b s" onClick={() => lookAgain(key, held)}>
         {SAY.lookAgain}

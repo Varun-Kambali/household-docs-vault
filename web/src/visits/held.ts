@@ -59,7 +59,17 @@ export function clearHeld(visit?: string): void {
   for (const listener of listeners) listener()
 }
 
+/** Whether a form holds anything but what it filled in by itself: an emptied field counts. */
+function changed({ name, dose, filled }: Draft = {}): boolean {
+  return (
+    (name !== undefined && name.trim() !== (filled?.name ?? '')) ||
+    (dose !== undefined && dose.trim() !== (filled?.dose ?? ''))
+  )
+}
+
+/** The words of a changed form; none where something was only emptied. */
 function draftText(draft: Draft = {}): string {
+  if (!changed(draft)) return ''
   const name = draft.name?.trim()
   const dose = draft.dose?.trim()
   if (name !== undefined && name !== (draft.filled?.name ?? ''))
@@ -67,15 +77,16 @@ function draftText(draft: Draft = {}): string {
   return dose !== undefined && dose !== (draft.filled?.dose ?? '') ? dose : ''
 }
 
-/** The form that holds typed text: the open one if it does, else the first that does. */
-export function textForm(held: Held): Form | undefined {
+/** The form that holds something not sent: the open one if it does, else the first that does. */
+export function changedForm(held: Held): Form | undefined {
   const forms = Object.keys(held.drafts ?? {}) as Form[]
   if (held.form !== undefined) forms.unshift(held.form)
-  return forms.find((form) => draftText(held.drafts?.[form]) !== '')
+  return forms.find((form) => changed(held.drafts?.[form]))
 }
 
+/** The words typed there; none where something was only emptied. */
 export function typedText(held: Held): string {
-  const form = textForm(held)
+  const form = changedForm(held)
   return form === undefined ? '' : draftText(held.drafts?.[form])
 }
 
