@@ -580,6 +580,7 @@ class VisitLineOut(BaseModel):
     key: str
     part: Part
     words: str | None
+    about: str | None  # the medicine of a line that is there only to keep an answer about it
     day: date | None  # the next visit the words give
     state: State | None  # of a medicine row, and why it is asked
     why: list[Why]
@@ -627,6 +628,7 @@ class VisitSettledOut(BaseModel):
     choice: ChoiceId
     name: str | None
     dose: str | None
+    about: str | None  # as on the line
     words: str | None
     day: date | None
     timing: str | None

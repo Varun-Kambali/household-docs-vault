@@ -154,6 +154,7 @@ def _line_out(line: note.Line) -> VisitLineOut:
         key=line.key,
         part=line.part,
         words=line.words,
+        about=line.kept_about,
         day=line.day,
         state=None if row is None else row.state,
         why=[] if row is None else list(row.why),

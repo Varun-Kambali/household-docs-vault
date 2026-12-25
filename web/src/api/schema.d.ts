@@ -2633,6 +2633,8 @@ export interface components {
     }
     /** VisitLineOut */
     VisitLineOut: {
+      /** About */
+      about: string | null
       answer: components['schemas']['VisitAnswerOut'] | null
       before: components['schemas']['VisitBeforeOut'] | null
       /** Beside */
@@ -2765,6 +2767,8 @@ export interface components {
      * @description A line of a confirmed visit, as it stood when it was confirmed.
      */
     VisitSettledOut: {
+      /** About */
+      about: string | null
       /** By Person */
       by_person: boolean
       /**

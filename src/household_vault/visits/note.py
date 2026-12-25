@@ -6,9 +6,10 @@ A line's key is a hash of what it shows, so an answer belongs to exactly that: a
 show something else has a new key and is open again.
 
 Nothing a person answered may be out of sight, whatever happens to the papers. An answer is the
-`answer` of the line with its own key, as long as no later one was given about the same medicine.
-Otherwise it is shown, never applied, as the `before` of the one open row that shows the same
-medicine and strength, and where there is not exactly one such row, on a line of its own.
+`answer` of the line with its own key, unless a later one was given about the same medicine on a
+row that is not there any more. Otherwise it is shown, never applied, as the `before` of the one
+open row that shows the same medicine and strength, and where there is not exactly one such row, on
+a line of its own. Lines that are there never reopen each other, so a visit can be finished.
 """
 
 from __future__ import annotations
@@ -136,8 +137,13 @@ class Line:
     place: Place | None = None  # of the printed medicine; not part of the key
     about: About | None = None  # of a medicine row, and of a line kept for an answer to one
     before: Before | None = None
-    from_key: str | None = None  # the key of the stored answer that `before` shows
+    from_key: str | None = None  # of the stored answer, or its mark, that answering here ends
     kept_for: str | None = None  # of a line that is there only to keep an answer
+
+    @property
+    def kept_about(self) -> str | None:
+        """The medicine such a line is about. Its sentence may name another one too."""
+        return None if self.kept_for is None or self.about is None else self.about.name
 
 
 @dataclass(frozen=True)
@@ -170,6 +176,7 @@ class Settled:
     choice: ChoiceId
     name: str | None  # a medicine's, or the test that was typed
     dose: str | None  # the strength the answer puts in the note
+    about: str | None  # the medicine of a line that was there only to keep an answer
     words: str | None  # of the lines that are no medicine row
     day: date | None  # of a next visit
     timing: str | None  # of the record the choice names
@@ -682,11 +689,13 @@ def record(
 
 def take_back(found: Sequence[Line], stored: Mapping[str, Any], line: Line) -> dict[str, Any]:
     """The stored answers without the line's own. A line that could go with the papers, or settle
-    itself again, keeps a mark that it was answered: it stays, and is open."""
+    itself again, keeps a mark that it was answered: it stays, and is open. The mark comes last in
+    the order, so an answer given before it does not stand for it."""
     out = {k: v for k, v in stored.items() if k != line.key}
     entry = stored.get(line.key)
     if entry is not None and line.part != "added" and ("about" in entry or "part" in entry):
-        out[line.key] = entry | {"choice": None, "text": None, "dose": None}
+        mark = {"choice": None, "text": None, "dose": None, "order": _next_order(stored)}
+        out[line.key] = entry | mark
     return out
 
 
@@ -734,21 +743,26 @@ def _place_answers(
     given: dict[str, Answer] = {}
     shown: dict[str, tuple[str, Before]] = {}
     own: dict[str, tuple[Answer | None, Before | None]] = {}
-    later: list[About] = []
+    gone: list[About] = []  # answered later, on a row that is not there any more
     pending = []
     for key, entry, about in entries:  # the latest first
-        replaced = any(_overlaps(about, other) for other in later)
-        later.append(about)
+        replaced = any(_overlaps(about, other) for other in gone)
         row = rows.get(key)
+        if row is None and not entry["own"]:
+            gone.append(about)
         if row is not None and entry["choice"] is None:
             continue  # taken back: the row is there, and open
-        if row is not None and not replaced and not entry["own"] and _offers(row, entry["choice"]):
+        if row is not None and not replaced and _offers(row, entry["choice"]):
             given[key] = _answer(entry)
         else:
             pending.append((key, entry, about, replaced))
     for key, entry, about, replaced in pending:
         if entry["choice"] is None:
-            own[key] = (None, None)
+            # no line where an open row asks about that medicine, or it was answered since
+            asked = [r.about for r in rows.values() if r.about and r.choices and r.key not in given]
+            asked += [a for _, e, a in entries if e["choice"] and e["order"] > entry["order"]]
+            if not any(_overlaps(about, other) for other in asked):
+                own[key] = (None, None)
             continue
         answer = _answer(entry)
         name = about.name or answer.text
@@ -795,7 +809,7 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
         if line.kept_for is not None:
             if line.kept_for in own:
                 answer, before = own[line.kept_for]
-                from_key = None if before is None else line.kept_for
+                from_key = line.kept_for if answer is None else None
                 out.append(replace(line, answer=answer, before=before, from_key=from_key))
             continue
         answer = given.get(line.key)
@@ -846,6 +860,7 @@ def _settled(line: Line, answer: Answer | None, by_person: bool) -> Settled:
         choice,
         name,
         None if answer is None else answer.dose,
+        line.kept_about,
         line.words,
         day,
         None if source is None else source.timing,
@@ -906,7 +921,7 @@ def without_words(answers: Mapping[str, Any]) -> dict[str, Any]:
         if line["choice"] == "drop" or (
             line["choice"] == "nothing" and line["part"] in ("unplaced", "doubted")
         ):
-            kept["words"] = ""
+            kept |= {"words": "", "about": None}
         elif line["choice"] == "not_medicine":  # nor is what was heard of it
             kept |= {"words": "", "name": None, "heard": None}
         lines.append(kept)
