@@ -13,6 +13,7 @@ import {
   WHY_SENTENCES,
   whySentences,
 } from './words.ts'
+import type { VisitLineOut } from '../api/types.ts'
 import { line, printed, said, visit } from './testData.ts'
 
 describe('the words of the check screen', () => {
@@ -24,11 +25,10 @@ describe('the words of the check screen', () => {
 
   test.each([
     ['change', 'It sounds as if this was stopped.'],
-    ['name', 'The two names are alike, but not the same.'],
-    ['strength', 'The recording and the prescription give different strengths.'],
+    ['name', 'The name may be longer than what Arca wrote.'],
     ['doses', 'More than one strength was said.'],
     ['no_dose', 'No strength was heard.'],
-    ['other_line', 'Another line says something else about this medicine.'],
+    ['other_line', 'The lines say more about this medicine. Play them.'],
     ['not_listed', 'This is on the prescription, and one line may be about it.'],
     ['not_on_paper', 'This was heard, but is not on the prescription.'],
     ['no_name', 'Arca could not read the name in this row of the prescription.'],
@@ -45,10 +45,8 @@ describe('the words of the check screen', () => {
       'It sounds as if this was only talked about.',
     ])
     expect(whySentences(line({ why: ['no_paper'] }))).toEqual([])
-    expect(whySentences(line({ why: ['doubt', 'change', 'strength'] }))).toEqual([
-      WHY_SENTENCES.change,
-      WHY_SENTENCES.strength,
-    ])
+    const differs = line({ why: ['doubt', 'change', 'strength'], heard: said({ doses: ['80'] }) })
+    expect(whySentences(differs)).toEqual([WHY_SENTENCES.change, WHY_SENTENCES.strength])
   })
 
   test.each([
@@ -90,7 +88,14 @@ describe('the words of the check screen', () => {
     [['doubt'], 'new', 'Check this'],
     [['doubt', 'name'], 'new', 'Which name?'],
   ] as const)('an open row asks %s', (why, change, text) => {
-    const row = line({ why: [...why], heard: said({ change }) })
+    // Each question on a row it is true of.
+    const has = (reason: string) => (why as readonly string[]).includes(reason)
+    const heard = said({
+      change,
+      name: has('name') ? 'Telma AM' : 'Telma',
+      doses: has('strength') ? ['80'] : [],
+    })
+    const row = line({ why: [...why], heard })
     expect(rowState(row)).toEqual({ tone: 'ask', text })
   })
 
@@ -210,4 +215,63 @@ describe('the words of the check screen', () => {
       '6 answers left: Telma (2), Glycomet, Ecosprin, and 2 more',
     )
   })
+})
+
+const ALL = [...Object.keys(WHY_SENTENCES), 'no_paper'] as VisitLineOut['why']
+const RECORDS = {
+  'two names, two strengths': { heard: said({ name: 'Telma AM', doses: ['80'] }) },
+  'one name, two strengths': { heard: said({ doses: ['80'] }) },
+  'the same strength': { heard: said({ doses: ['40'] }) },
+  'no strength heard': { heard: said() },
+  'only heard': { heard: said({ doses: ['80'] }), paper: null },
+  'only printed': { heard: null },
+} satisfies Record<string, Partial<VisitLineOut>>
+
+describe('a sentence is only said when it is true of the row', () => {
+  const pairs = ALL.flatMap((a, at) => [[a], ...ALL.slice(at + 1).map((b) => [a, b])])
+
+  test.each(Object.entries(RECORDS))('%s', (_, records) => {
+    for (const why of pairs) {
+      const row = line({ why, ...records })
+      const { heard, paper } = row
+      const names = heard !== null && paper?.name != null && heard.name.toLowerCase() !== 'telma'
+      const strengths = paper !== null && (heard?.doses.some((d) => d !== '40') ?? false)
+      const sentences = whySentences(row)
+      const text = sentences.join(' ')
+      const asked = rowState(row).text
+      // What would be false of this row, and what one reason alone says.
+      const untrue = [
+        !names && 'two names',
+        !strengths && 'different strengths',
+        heard !== null && 'Another strength',
+      ].filter((words) => words !== false && text.includes(words))
+      expect({ why, untrue }).toEqual({ why, untrue: [] })
+      expect(names || asked !== 'Which name?').toBe(true)
+      expect(sentences.length).toBeLessThanOrEqual(2)
+      expect(new Set(sentences).size).toBe(sentences.length)
+      expect(!why.includes('change') || sentences[0] === WHY_SENTENCES.change).toBe(true)
+      const alone = why.length === 1 ? why[0] : undefined
+      const unsaid = alone === 'strength' && !strengths
+      const onlyPrinted = heard === null
+      const wanted = unsaid
+        ? onlyPrinted
+          ? ['Another strength of this medicine was heard.', 'Which strength?']
+          : ['', 'Check this']
+        : alone === 'name'
+          ? [text, names ? 'Which name?' : 'Whole name?']
+          : [text, asked]
+      expect([text, asked]).toEqual(wanted)
+    }
+  })
+
+  test('with the strengths the same, the next reason moves up', () => {
+    const row = line({ why: ['change', 'strength', 'doses'], heard: said({ doses: ['40'] }) })
+    expect(whySentences(row)).toEqual([WHY_SENTENCES.change, WHY_SENTENCES.doses])
+  })
+})
+
+test('a day in an answer from before is written as a day', () => {
+  expect(beforeWords({ choice: 'typed', text: '2027-01-20', dose: null })).toBe(
+    'Earlier answer: 20 January 2027, Typed in. The line has changed since.',
+  )
 })

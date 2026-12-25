@@ -189,10 +189,11 @@ export function timingWords(timing: string | null, duration: string | null): str
 // Answers that hold no strength of their own, so that none is shown beside them.
 const NO_STRENGTH = new Set<Choice>(['stopped', 'mentioned', 'ask', 'not_medicine'])
 
+const number = (dose: string): string => dose.toLowerCase().replace(/\s*(mg|milligrams?)$/, '')
+
 /** Every strength a row has, once each; "40" heard and "40 mg" printed are one. */
 function strengths({ paper, heard }: VisitLineOut): string[] {
   const all = [paper?.dose, ...(heard?.doses ?? [])].filter((d): d is string => d != null)
-  const number = (dose: string): string => dose.toLowerCase().replace(/\s*(mg|milligrams?)$/, '')
   return all.filter((dose, at) => all.findIndex((other) => number(other) === number(dose)) === at)
 }
 
@@ -233,11 +234,11 @@ export function rowName(line: VisitLineOut): string {
 
 export const WHY_SENTENCES: Record<Exclude<Why, 'no_paper'>, string> = {
   change: 'It sounds as if this was stopped.',
-  name: 'The two names are alike, but not the same.',
+  name: 'The two names are alike, but not the same.', // with a second name; see `sentence`
   strength: 'The recording and the prescription give different strengths.',
   doses: 'More than one strength was said.',
   no_dose: 'No strength was heard.',
-  other_line: 'Another line says something else about this medicine.',
+  other_line: 'The lines say more about this medicine. Play them.',
   not_listed: 'This is on the prescription, and one line may be about it.',
   not_on_paper: 'This was heard, but is not on the prescription.',
   no_name: 'Arca could not read the name in this row of the prescription.',
@@ -248,15 +249,27 @@ export const WHY_SENTENCES: Record<Exclude<Why, 'no_paper'>, string> = {
 }
 const WHY_ORDER = Object.keys(WHY_SENTENCES) as (keyof typeof WHY_SENTENCES)[]
 
+/** A reason as a sentence, or nothing where the sentence would not be true of this row. */
+function sentence(line: VisitLineOut, why: keyof typeof WHY_SENTENCES): string | null {
+  const { paper, heard } = line
+  if (why === 'change' && heard?.change === 'mentioned')
+    return 'It sounds as if this was only talked about.'
+  if (why === 'name' && !namesDiffer(line)) return 'The name may be longer than what Arca wrote.'
+  if (why === 'strength') {
+    if (heard === null)
+      return paper === null ? null : 'Another strength of this medicine was heard.'
+    const printed = paper?.dose
+    if (printed == null || !heard.doses.some((d) => number(d) !== number(printed))) return null
+  }
+  return WHY_SENTENCES[why]
+}
+
 /** At most two, in the order above. The head already says that there is no prescription. */
 export function whySentences(line: VisitLineOut): string[] {
   return WHY_ORDER.filter((why) => line.why.includes(why))
+    .map((why) => sentence(line, why))
+    .filter((said) => said !== null)
     .slice(0, 2)
-    .map((why) =>
-      why === 'change' && line.heard?.change === 'mentioned'
-        ? 'It sounds as if this was only talked about.'
-        : WHY_SENTENCES[why],
-    )
 }
 
 const QUESTIONS: [Why, string][] = [
@@ -272,8 +285,12 @@ const QUESTIONS: [Why, string][] = [
 
 function question(line: VisitLineOut): string {
   if (line.part === 'test' || line.part === 'next_visit') return 'Keep it?'
-  const found = QUESTIONS.find(([why]) => line.why.includes(why))
+  // A question is asked only where its sentence is said.
+  const found = QUESTIONS.find(
+    ([why]) => line.why.includes(why) && (why !== 'strength' || sentence(line, why) !== null),
+  )
   if (found === undefined) return 'Check this'
+  if (found[0] === 'name' && !namesDiffer(line)) return 'Whole name?'
   if (found[0] === 'change' && line.heard?.change === 'mentioned') return 'Only talked about?'
   return found[1]
 }
@@ -378,20 +395,25 @@ export function saidWords(line: VisitLineOut, body: LineAnswerIn): string {
   return given === undefined ? answeredWords(body.choice as Choice) : choiceLabel(line, given)
 }
 
+/** A day is written as a day, wherever it was stored or typed as figures. */
+function written(text: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? longDay(text, true) : text
+}
+
 export function notSaved(medicine: string, answer: string, changed: boolean): string {
-  const said = `Your answer for ${medicine} was not saved: ${answer}.`
+  const said = `Your answer for ${medicine} was not saved: ${written(answer)}.`
   return changed ? `${said} The line has changed.` : said
 }
 
 export function didNotUse(text: string, adding: boolean): string {
-  return `You typed ${text} but did not ${adding ? 'add' : 'use'} it.`
+  return `You typed ${written(text)} but did not ${adding ? 'add' : 'use'} it.`
 }
 
 /** The answer given when the row showed something else. It is only said, never applied, and no
  * reason is given that could be false. */
 export function beforeWords(before: VisitAnswerOut): string {
   const answer = answeredWords(before.choice as Choice)
-  const name = before.text === null ? null : factOf(before.text, before.dose)
+  const name = before.text === null ? null : written(factOf(before.text, before.dose))
   return `Earlier answer: ${name === null ? answer : `${name}, ${answer}`}. The line has changed since.`
 }
 
@@ -422,6 +444,12 @@ export function leftWords(visit: VisitOut): string {
   if (rest > 0) shown.push(`and ${rest} more`)
   const count = `${visit.left} ${visit.left === 1 ? 'answer' : 'answers'} left`
   return shown.length === 0 ? count : `${count}: ${shown.join(', ')}`
+}
+
+export function unsavedWords(count: number): string {
+  return count === 1
+    ? 'One answer was not saved. Look at it first.'
+    : `${count} answers were not saved. Look at them first.`
 }
 
 /** Whether the paper and the recording name a line differently. */
