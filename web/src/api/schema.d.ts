@@ -1114,6 +1114,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/visits/{doc_id}/lines': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Add Line */
+    post: operations['add_line_v1_visits__doc_id__lines_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/visits/{doc_id}/lines/{key}': {
     parameters: {
       query?: never
@@ -2515,6 +2532,21 @@ export interface components {
       /** Error Type */
       type: string
     }
+    /**
+     * VisitAddIn
+     * @description A medicine that is on no line.
+     */
+    VisitAddIn: {
+      /**
+       * Choice
+       * @enum {string}
+       */
+      choice: 'typed' | 'stopped'
+      /** Dose */
+      dose?: string | null
+      /** Text */
+      text: string
+    }
     /** VisitAnswerOut */
     VisitAnswerOut: {
       /**
@@ -2594,7 +2626,16 @@ export interface components {
        * Part
        * @enum {string}
        */
-      part: 'medicine' | 'unplaced' | 'doubted' | 'test' | 'next_visit' | 'reason' | 'finding'
+      part:
+        | 'medicine'
+        | 'added'
+        | 'missing'
+        | 'unplaced'
+        | 'doubted'
+        | 'test'
+        | 'next_visit'
+        | 'reason'
+        | 'finding'
       /** State */
       state: ('same' | 'close' | 'only_heard' | 'only_paper' | 'no_paper') | null
       /** Why */
@@ -2730,7 +2771,16 @@ export interface components {
        * Part
        * @enum {string}
        */
-      part: 'medicine' | 'unplaced' | 'doubted' | 'test' | 'next_visit' | 'reason' | 'finding'
+      part:
+        | 'medicine'
+        | 'added'
+        | 'missing'
+        | 'unplaced'
+        | 'doubted'
+        | 'test'
+        | 'next_visit'
+        | 'reason'
+        | 'finding'
       /** Printed Dose */
       printed_dose: string | null
       /** Timing */
@@ -4998,6 +5048,41 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HeardAgainOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  add_line_v1_visits__doc_id__lines_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitAddIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitOut']
         }
       }
       /** @description Validation Error */

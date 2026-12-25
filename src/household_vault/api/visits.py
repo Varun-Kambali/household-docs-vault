@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 from typing import Any
@@ -25,6 +26,7 @@ from household_vault.api.models import (
     PlaceOut,
     PrintedMedicineOut,
     SaidMedicineOut,
+    VisitAddIn,
     VisitAnswerOut,
     VisitChoiceOut,
     VisitConfirmIn,
@@ -59,6 +61,8 @@ DAY_AHEAD = "The day of a visit cannot be in the future."
 BUSY = "This recording is being heard. Try again when it is done."
 NO_HEARING = "This recording cannot be heard again."
 HEAR_AGAIN = "This was heard by an earlier Arca. Hear it again."
+TOO_MANY = "That is as many medicines as can be added."
+_MOST_ADDED = 30
 _BEING_HEARD = ("waiting", "hearing", "drafting")
 _CHECKED = ("to_check", "confirmed")
 # Kept among the answers, where no line's key can collide with them: the person's word that no
@@ -269,6 +273,24 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
 
     @app.get("/v1/visits/{doc_id}")
     def visit_get(doc_id: str) -> VisitOut:
+        return shown_now(doc_id)
+
+    @app.post("/v1/visits/{doc_id}/lines")
+    def add_line(doc_id: str, body: VisitAddIn) -> VisitOut:
+        with state.store.transaction():
+            view = open_to_change(doc_id)
+            if view.visit.state != "to_check":
+                raise HTTPException(409, NOT_TO_CHECK)
+            line = note.added_line(secrets.token_hex(16))
+            try:
+                given = note.answer_for(line, body.choice, body.text, body.dose, view.visit.day)
+            except note.NotAChoice as exc:
+                raise HTTPException(422, str(exc)) from None
+            stored = view.visit.answers.values()
+            if sum(isinstance(x, dict) and x.get("part") == "added" for x in stored) >= _MOST_ADDED:
+                raise HTTPException(422, TOO_MANY)
+            answers = note.record([line], view.visit.answers, line, given)
+            visits.save(replace(view.visit, answers=answers))
         return shown_now(doc_id)
 
     @app.put("/v1/visits/{doc_id}/lines/{key}")

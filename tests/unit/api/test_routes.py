@@ -1154,6 +1154,7 @@ _ROUTES_WITHOUT_BYTES = {
     ("DELETE", "/v1/push/subscription"),
     ("GET", "/v1/visits"),
     ("GET", "/v1/visits/{doc_id}"), ("PUT", "/v1/visits/{doc_id}/lines/{key}"),
+    ("POST", "/v1/visits/{doc_id}/lines"),
     ("PUT", "/v1/visits/{doc_id}/prescription"), ("PUT", "/v1/visits/{doc_id}/day"),
     ("POST", "/v1/visits/{doc_id}/hear-again"), ("POST", "/v1/visits/{doc_id}/confirm"),
 }  # fmt: skip

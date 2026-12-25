@@ -521,6 +521,7 @@ def test_every_visit_route_is_in_the_table(world):
         for method in route.methods - {"HEAD"}
     }
     changing = {
+        "POST /v1/visits/{doc_id}/lines",
         "PUT /v1/visits/{doc_id}/lines/{key}",
         "PUT /v1/visits/{doc_id}/prescription",
         "PUT /v1/visits/{doc_id}/day",
@@ -684,3 +685,61 @@ def test_a_visit_whose_medicines_could_not_be_read_is_not_confirmed_unasked(worl
     assert world.confirm(shown["seen"]).status_code == 409
     assert world.answer(shown["lines"][0]["key"], "nothing").status_code == 200
     assert world.confirm(world.get()["seen"]).status_code == 200
+
+
+# -- a medicine that is on no line -----------------------------------------------------------------
+
+
+def add(world: Visit, choice: str, text: str, dose: str | None = None, client: Any = None) -> Any:
+    body = {"choice": choice, "text": text, "dose": dose}
+    return (client or world.mac).post(f"{world.url}/lines", json=body)
+
+
+def added(shown: dict[str, Any]) -> list[dict[str, Any]]:
+    return [x for x in shown["lines"] if x["part"] == "added"]
+
+
+def test_a_person_can_add_a_medicine_that_is_on_no_line_and_take_it_out(world):
+    before = world.get()
+    r = add(world, "typed", "Ecosprin", "75")
+    assert r.status_code == 200, r.text
+    r = add(world, "stopped", "Dolo")
+    shown = r.json()
+    first, second = added(shown)
+    assert first["answer"] == {"choice": "typed", "text": "Ecosprin", "dose": "75"}
+    assert second["answer"] == {"choice": "stopped", "text": "Dolo", "dose": None}
+    assert (first["needs"], first["clips"]) == (False, [])
+    parts = [x["part"] for x in shown["lines"]]
+    assert parts.index("added") > max(n for n, p in enumerate(parts) if p == "medicine")
+    assert parts.index("added") < parts.index("doubted")
+    assert shown["seen"] != before["seen"] and shown["left"] == before["left"]
+    assert world.answer(first["key"], None).status_code == 200
+    assert [x["key"] for x in added(world.get())] == [second["key"]]
+
+
+def test_an_added_medicine_survives_a_new_prescription_and_is_confirmed(world):
+    add(world, "typed", "Ecosprin", "75")
+    world.prescription("rx", ("Zyxadrine", "80 mg"))
+    assert len(added(world.get())) == 1
+    confirmed = world.confirm(world.settle()["seen"]).json()
+    kept = settled_of(confirmed, "Ecosprin")
+    assert (kept["part"], kept["dose"], kept["by_person"]) == ("added", "75", True)
+
+
+def test_hearing_again_clears_what_was_added(world):
+    add(world, "typed", "Ecosprin")
+    assert world.mac.post(f"{world.url}/hear-again").json()["cleared_answers"] == 1
+    assert world.stored().answers == {}
+
+
+def test_what_is_added_is_checked(world):
+    assert add(world, "typed", "   ").status_code == 422
+    assert add(world, "ask", "Ecosprin").status_code == 422
+    masked = add(world, "typed", "4111 1111 1111 1111").json()
+    assert "4111 1111 1111" not in added(masked)[0]["answer"]["text"]
+    for n in range(29):
+        assert add(world, "typed", f"Medicine {n}").status_code == 200
+    assert add(world, "typed", "One too many").status_code == 422
+    assert add(world, "typed", "Hers", client=world.phone(KAVITA, "k@x")).status_code == 403
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+    assert add(world, "typed", "Late").status_code == 409

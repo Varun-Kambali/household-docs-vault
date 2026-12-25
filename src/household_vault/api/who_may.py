@@ -38,6 +38,7 @@ ROUTES: Final[dict[str, Rule]] = {
     "POST /v1/documents/{doc_id}/retype": "paper",
     "DELETE /v1/documents/{doc_id}/retype": "paper",
     "POST /v1/documents/{doc_id}/move": "paper",
+    "POST /v1/visits/{doc_id}/lines": "paper",
     "PUT /v1/visits/{doc_id}/lines/{key}": "paper",
     "PUT /v1/visits/{doc_id}/prescription": "paper",
     "PUT /v1/visits/{doc_id}/day": "paper",

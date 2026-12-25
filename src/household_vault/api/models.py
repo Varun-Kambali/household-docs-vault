@@ -668,6 +668,19 @@ class LineAnswerIn(Strict):
         return _plain_text(value)
 
 
+class VisitAddIn(Strict):
+    """A medicine that is on no line."""
+
+    choice: Literal["typed", "stopped"]
+    text: Annotated[str, Field(min_length=1, max_length=80)]
+    dose: Annotated[str, Field(max_length=40)] | None = None
+
+    @field_validator("text", "dose", mode="before")
+    @classmethod
+    def _plain(cls, value: object) -> object:
+        return _plain_text(value)
+
+
 class VisitPrescriptionIn(Strict):
     doc_id: Annotated[str, Field(max_length=80)] | None  # null: Arca chooses by the day
     none_of_these: bool = False  # no prescription is this visit's

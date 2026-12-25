@@ -42,7 +42,7 @@ from household_vault.visits.strengths import _is_loose
 from household_vault.visits.when import day_said
 
 Part = Literal[
-    "medicine", "missing", "unplaced", "doubted", "test", "next_visit", "reason", "finding"
+    "medicine", "added", "missing", "unplaced", "doubted", "test", "next_visit", "reason", "finding"
 ]
 ChoiceId = Literal[
     "paper",
@@ -332,6 +332,7 @@ def _medicine_lines(
 _UNSETTLED = (Choice("nothing"), Choice("stopped"), Choice("typed"), Choice("ask"))
 _MISSING = (Choice("nothing"), Choice("ask"))  # "I listened, nothing is missing"
 _UNREAD = {"medicines", "names"}  # the questions that find the medicines
+_ADDED = (Choice("typed"), Choice("stopped"))  # a medicine a person adds, on no line
 _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
 
 
@@ -434,7 +435,7 @@ def answer_for(
         raise NotAChoice("That is not one of the answers for this line.")
     text = mask_card_numbers((text or "").strip()) or None
     dose = mask_card_numbers((dose or "").strip()) or None
-    if dose is not None and line.part not in ("medicine", "unplaced"):
+    if dose is not None and line.part not in ("medicine", "unplaced", "added"):
         raise NotAChoice("Only a medicine has a strength.")
     if choice == "typed":
         if text is None:
@@ -454,10 +455,10 @@ def answer_for(
         if len(offered) != 1 or text not in (None, offered[0].name):
             raise NotAChoice("Choose one of the strengths shown.")
         return Answer(offered[0].choice, offered[0].name, offered[0].dose)
-    if choice == "stopped" and dose is None:
+    if choice == "stopped" and (dose is None or line.part == "added"):
         if text is None and line.part != "medicine":
             raise NotAChoice("Type the name of the medicine that was stopped.")
-        return Answer("stopped", text)  # a name, when it was heard wrong
+        return Answer("stopped", text, dose)  # a name, when it was heard wrong
     if text is not None or dose is not None:
         raise NotAChoice("That answer takes no words.")
     return Answer(offered[0].choice)
@@ -479,6 +480,8 @@ def record(
             if other.part == "next_visit" and out.get(other.key, {}).get("choice") != "drop":
                 out.pop(other.key, None)
     out[line.key] = asdict(answer) | ({} if line.said is None else {"said": line.said})
+    if line.part == "added":  # there is no line but what is stored
+        out[line.key]["part"] = "added"
     return out
 
 
@@ -500,10 +503,28 @@ def _earlier(line: Line, stored: Mapping[str, Any]) -> Answer | None:
     return found[-1] if found else None
 
 
+def added_line(key: str) -> Line:
+    """A medicine that a person adds. It has no line in the draft, so it is kept with its
+    answer. The key is made up by the caller and holds no word."""
+    return Line(key, "added", (), _ADDED, needs=False)
+
+
+def _with_added(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
+    """The lines, with those a person added after the medicines."""
+    added = [
+        added_line(key)
+        for key, entry in stored.items()
+        if isinstance(entry, dict) and entry.get("part") == "added"
+    ]
+    at = sum(x.part == "medicine" for x in found)  # the medicine rows stand first
+    return [*found[:at], *added, *found[at:]]
+
+
 def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
     """The lines with their answers. Two answers follow without a person giving them: a row that
     agrees and is not asked has the paper's, and beside a next visit that is kept the others are
     dropped."""
+    found = _with_added(found, stored)
     given: dict[str, Answer] = {}
     for line in found:
         if line.key in stored:
