@@ -205,17 +205,39 @@ def offer(name: str, known: Sequence[str]) -> str | None:
     return ranked[0][1]
 
 
+def _spoken(text: str) -> str:
+    return text.replace("+", " plus ")
+
+
 def _stream(sentences: Sequence[Sentence]) -> list[Token]:
     """All the words as one row. A line that ends without a mark runs on into the next."""
     out: list[Token] = []
     ended = False
     for s in sorted(sentences, key=lambda s: s.idx):
-        words = tokens(s.text.replace("+", " plus "), s.idx)
+        words = tokens(_spoken(s.text), s.idx)
         if words:
             words[0] = replace(words[0], stop=ended)
             ended = s.text.rstrip().endswith((".", ",", ";", ":", "?", "!"))
         out += words
     return out
+
+
+def _sentence_around(place: range, said: list[Token], lines: dict[int, str]) -> str:
+    """The words from the full stop before a place to the one after it, over line ends too."""
+
+    def ends(n: int) -> bool:  # whether a sentence ends between word n - 1 and word n
+        before, here = said[n - 1], said[n]
+        gap = lines[before.idx][before.end :]
+        if before.idx == here.idx:
+            gap = gap[: here.start - before.end]
+        return re.search(r"[.?!]", gap) is not None
+
+    start, end = place.start, place.stop
+    while start and not ends(start):
+        start -= 1
+    while end < len(said) and not ends(end):
+        end += 1
+    return " ".join(t.canon for t in said[start:end])
 
 
 def _goes_on(place: range, said: list[Token]) -> bool:
@@ -299,6 +321,7 @@ def compare(
     medicine and every heard strength is in exactly one row. `sentences` are all of them, the
     marked ones too. `complete` is False when "medicines" or "names" is in `Draft.failed`."""
     said = _stream(sentences)
+    texts = {s.idx: _spoken(s.text) for s in sentences}
     printed = list(paper or ())
     keys = [_key(m.name) for m in heard]
     own_places = {_key(m.name): _places(m.name, said, 1.0) for m in heard}
@@ -330,9 +353,13 @@ def compare(
     def words_of(idx: int) -> str:
         return " ".join(t.canon for t in said if t.idx == idx)
 
+    def speaks_of_change(words: str) -> bool:
+        return bool(STOP.search(words) or CHANGED.search(words))
+
     def other_lines(medicine: SpokenMedicine) -> set[int]:
-        """Lines with a number straight after the name that is none of its strengths, and lines
-        that name it, are not its own, and hold a stop or a word of change."""
+        """Lines with a number straight after the name that is none of its strengths; lines that
+        name it, are not its own, and hold a stop or a word of change; and any sentence that
+        holds one beside a name near this one and spelled otherwise."""
         words = [tokens(d.words) for d in medicine.doses]
         mine = [_figure(w, at) for w in words for at, t in enumerate(w) if t.number]
         numbered = {
@@ -342,11 +369,22 @@ def compare(
             and said[here.stop].number
             and not any(_equal(_figure(said, here.stop), one) for one in mine)
         }
-        return numbered | {
-            idx
-            for idx in _naming(medicine.name, said, NEAR) - set(medicine.sentences)
-            if STOP.search(words_of(idx)) or CHANGED.search(words_of(idx))
+        key = _key(medicine.name)
+        otherwise = {
+            said[here.start].idx
+            for here in _places(medicine.name, said, NEAR)
+            if "".join(said[n].canon for n in here) != key
+            and speaks_of_change(_sentence_around(here, said, texts))
         }
+        return (
+            numbered
+            | otherwise
+            | {
+                idx
+                for idx in _naming(medicine.name, said, NEAR) - set(medicine.sentences)
+                if speaks_of_change(words_of(idx))
+            }
+        )
 
     def changed(medicine: SpokenMedicine) -> bool:
         """Two strengths and a word of change: one of them may be the old one."""

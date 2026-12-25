@@ -855,3 +855,25 @@ def test_an_unplaced_line_keeps_the_looser_match_for_a_short_name(
 ) -> None:
     (row,) = through([line], [], [printed(name, "20 mg")], names=[heard_as])
     assert (row.state, row.ask, row.sentences) == ("close", True, (0,))
+
+
+@pytest.mark.parametrize(
+    ("lines", "own"),
+    [
+        (("Take Telma forty once a day.", "Walk daily.", "And stop the Telmaa."), (0, 2)),
+        (("Take Telma forty in the morning. And stop the Telmaa.",), (0,)),
+        (("Take Telma forty once a day.", "And stop the Telmaa, please."), (0, 1)),
+    ],
+)
+def test_a_stop_under_another_spelling_is_asked_in_an_own_line(
+    lines: tuple[str, ...], own: tuple[int, ...]
+) -> None:
+    (row,) = through(list(lines), [one_med("Telma", "forty", at=own)], [printed("Telma", "40")])
+    assert row.why == ("other_line",)
+    assert own[-1] in row.sentences
+
+
+def test_a_stop_in_another_sentence_of_the_line_is_not_the_other_spellings() -> None:
+    lines = said("Telma 40 daily. Is the Telmaa with you? Stop smoking.")
+    (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
+    assert row.why == ()
