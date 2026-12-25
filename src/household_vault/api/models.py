@@ -569,6 +569,13 @@ class PrintedMedicineOut(BaseModel):
     place: PlaceOut | None  # None: open the prescription
 
 
+class VisitBeforeOut(BaseModel):
+    choice: ChoiceId
+    text: str | None
+    dose: str | None
+    name: str | None  # of the medicine the answer was about
+
+
 class VisitLineOut(BaseModel):
     key: str
     part: Part
@@ -583,7 +590,7 @@ class VisitLineOut(BaseModel):
     needs: bool
     beside: str | None
     answer: VisitAnswerOut | None
-    before: VisitAnswerOut | None  # answered when the row showed something else; never applied
+    before: VisitBeforeOut | None  # answered when the row showed something else; never applied
 
 
 class VisitPaperOut(BaseModel):

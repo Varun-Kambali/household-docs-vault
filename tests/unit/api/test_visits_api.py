@@ -708,7 +708,7 @@ def test_a_stop_answered_before_the_prescription_is_shown_and_not_replaced(world
     world.prescription("rx", ("Zyxadrine", "80 mg"))
     row_ = named(world.get(), "Zyxadrine")
     assert (row_["state"], row_["needs"], row_["answer"]) == ("same", True, None)
-    assert row_["before"] == {"choice": "stopped", "text": None, "dose": None}
+    assert row_["before"] == {"choice": "stopped", "text": None, "dose": None, "name": "Zyxadrine"}
     assert world.confirm(world.get()["seen"]).status_code == 409
 
 

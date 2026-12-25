@@ -2570,6 +2570,31 @@ export interface components {
       /** Text */
       text: string | null
     }
+    /** VisitBeforeOut */
+    VisitBeforeOut: {
+      /**
+       * Choice
+       * @enum {string}
+       */
+      choice:
+        | 'paper'
+        | 'heard'
+        | 'stopped'
+        | 'mentioned'
+        | 'typed'
+        | 'not_medicine'
+        | 'ask'
+        | 'keep'
+        | 'drop'
+        | 'nothing'
+        | 'not_heard'
+      /** Dose */
+      dose: string | null
+      /** Name */
+      name: string | null
+      /** Text */
+      text: string | null
+    }
     /** VisitChoiceOut */
     VisitChoiceOut: {
       /**
@@ -2609,7 +2634,7 @@ export interface components {
     /** VisitLineOut */
     VisitLineOut: {
       answer: components['schemas']['VisitAnswerOut'] | null
-      before: components['schemas']['VisitAnswerOut'] | null
+      before: components['schemas']['VisitBeforeOut'] | null
       /** Beside */
       beside: string | null
       /** Choices */

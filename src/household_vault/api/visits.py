@@ -29,6 +29,7 @@ from household_vault.api.models import (
     SaidMedicineOut,
     VisitAddIn,
     VisitAnswerOut,
+    VisitBeforeOut,
     VisitChoiceOut,
     VisitConfirmIn,
     VisitDayIn,
@@ -176,7 +177,7 @@ def _line_out(line: note.Line) -> VisitLineOut:
         needs=line.needs,
         beside=line.beside,
         answer=None if line.answer is None else VisitAnswerOut(**asdict(line.answer)),
-        before=None if line.before is None else VisitAnswerOut(**asdict(line.before)),
+        before=None if line.before is None else VisitBeforeOut(**asdict(line.before)),
     )
 
 
@@ -379,7 +380,11 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 raise HTTPException(409, NO_HEARING)
             # what was said about the prescription stays, as a picked one does
             kept = {k: v for k, v in view.visit.answers.items() if k == _NO_PRESCRIPTION}
-            cleared = len(view.visit.answers) - len(kept)
+            # not counted: the marks of answers that were taken back
+            cleared = sum(
+                isinstance(v, dict) and v.get("choice") is not None
+                for v in view.visit.answers.values()
+            )
             visits.save(
                 replace(
                     view.visit,

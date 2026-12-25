@@ -1,6 +1,7 @@
 """The lines of a visit that a person checks: what each offers, which must be answered, and that an
 answer belongs to exactly what was shown (ADR 0045). The visits are made up."""
 
+import random
 from datetime import date
 
 import pytest
@@ -11,6 +12,7 @@ from household_vault.visits.draft import Dose, Draft, Pick, SpokenMedicine, to_d
 from household_vault.visits.hear import Sentence
 from household_vault.visits.note import (
     Answer,
+    Before,
     Line,
     NotAChoice,
     Printed,
@@ -467,6 +469,9 @@ def test_the_place_is_not_in_the_key():
 TELMA = said("Continue Telma forty.")
 
 
+STOPPED = Before("stopped", None, None, "Telma")
+
+
 def telma(paper=None, **more) -> list[Line]:
     return made([med("Telma", "forty")], paper, TELMA, **more)
 
@@ -487,35 +492,41 @@ def test_an_answer_from_before_the_paper_is_not_dropped_for_the_papers(choice, t
     (row,) = answered(telma([printed("Telma", "40 mg")]), stored)
     assert row.compared is not None and row.compared.state == "same"
     assert (row.needs, row.answer) == (True, None)
-    assert row.before == Answer(choice, text, dose)  # shown, never applied
+    assert row.before == Before(choice, text, dose, "Telma")  # shown, never applied
 
 
 @pytest.mark.parametrize(
     ("choice", "text", "dose"), [("heard", None, "forty"), ("typed", "telma", "40")]
 )
-def test_an_earlier_answer_with_the_papers_own_fact_lets_the_row_follow(choice, text, dose):
+def test_even_an_answer_with_the_papers_own_fact_leaves_the_row_open(choice, text, dose):
     before = telma()
-    stored = record(before, {}, before[0], answer_for(before[0], choice, text, dose, DAY))
+    given = answer_for(before[0], choice, text, dose, DAY)
+    stored = record(before, {}, before[0], given)
     (row,) = answered(telma([printed("Telma", "40 mg")]), stored)
-    assert (row.needs, row.answer, row.before) == (False, Answer("paper", "Telma", "40 mg"), None)
+    assert (row.needs, row.answer) == (True, None)
+    assert row.before == Before(given.choice, given.text, given.dose, "Telma")
 
 
 def test_an_answer_to_an_older_paper_that_was_taken_away_again_is_asked_again():
     older = telma([printed("Telma", "20 mg")], same_day=False)
     stored = record(older, {}, older[0], answer_for(older[0], "paper", None, None, DAY))
     (row,) = answered(telma([printed("Telma", "40 mg")]), stored)
-    assert (row.needs, row.answer, row.before) == (True, None, Answer("paper", "Telma", "20 mg"))
+    assert (row.needs, row.answer, row.before) == (
+        True,
+        None,
+        Before("paper", "Telma", "20 mg", "Telma"),
+    )
 
 
 def test_an_earlier_answer_is_shown_on_any_row_that_is_open_again():
     before = telma()
     stored = record(before, {}, before[0], answer_for(before[0], "stopped", None, None, DAY))
     (row,) = answered(telma([printed("Telma", "80 mg")]), stored)
-    assert (row.needs, row.answer, row.before) == (True, None, Answer("stopped"))
+    assert (row.needs, row.answer, row.before) == (True, None, STOPPED)
     again = record([row], stored, row, answer_for(row, "paper", None, None, DAY))
     assert len(again) == 1  # the older answer has been seen and replaced
     (row,) = answered(telma(), again)
-    assert row.before == Answer("paper", "Telma", "80 mg")
+    assert row.before == Before("paper", "Telma", "80 mg", "Telma")
 
 
 def test_nobody_answered_so_there_is_nothing_from_before():
@@ -523,14 +534,15 @@ def test_nobody_answered_so_there_is_nothing_from_before():
         assert [x.before for x in answered(found, {})] == [None]
 
 
-def test_two_strengths_that_the_paper_splits_both_remember_the_answer():
+def test_an_answer_about_two_strengths_has_its_own_line_when_the_paper_splits_them():
     talk = said("Telma forty and Telma eighty.")
     both = med("Telma", "forty", "eighty")
     before = made([both], None, talk)
     stored = record(before, {}, before[0], answer_for(before[0], "stopped", None, None, DAY))
     paper = [printed("Telma", "40 mg"), printed("Telma", "80 mg")]
-    after = answered(made([both], paper, talk), stored)
-    assert [(x.needs, x.answer, x.before) for x in after] == [(True, None, Answer("stopped"))] * 2
+    one, other, kept = answered(made([both], paper, talk, stored=stored), stored)
+    assert [(x.needs, x.answer, x.before) for x in (one, other)] == [(True, None, None)] * 2
+    assert (kept.part, kept.needs, kept.before) == ("unplaced", True, STOPPED)
 
 
 # -- what a confirmed visit keeps ------------------------------------------------------------------
@@ -905,7 +917,7 @@ def test_every_answer_is_still_there_whatever_the_papers_say(paper, own):
         numbers = {c.number for c in line.clips}
         assert any(
             (x.key == line.key and x.answer == said_it)
-            or (numbers and numbers <= {c.number for c in x.clips} and x.before == said_it)
+            or (numbers and numbers <= {c.number for c in x.clips} and _of(x.before) == said_it)
             for x in after
         ), (line.part, line.words, line.compared and line.compared.paper)
 
@@ -915,25 +927,33 @@ def test_a_row_that_was_only_printed_keeps_its_answer_and_can_be_answered_again(
     first = made([], [printed("Ecosprin", "75 mg")], talk)
     stored = record(first, {}, first[0], answer_for(first[0], "stopped", None, None, DAY))
     (line,) = answered(made([], None, talk, stored=stored), stored)
-    assert (line.part, line.needs, line.before) == ("unplaced", True, Answer("stopped"))
+    assert (line.part, line.needs, line.before) == (
+        "unplaced",
+        True,
+        Before("stopped", None, None, "Ecosprin"),
+    )
     again = record([line], stored, line, answer_for(line, "stopped", "Ecosprin", None, DAY))
     assert len(again) == 1
     (line,) = answered(made([], None, talk, stored=again), again)
     assert (line.answer, line.before) == (Answer("stopped", "Ecosprin"), None)
     back = made([], [printed("Ecosprin", "75 mg")], talk, stored=again)
     (row,) = answered(back, again)
-    assert (row.part, row.before) == ("medicine", Answer("stopped", "Ecosprin"))
+    assert (row.part, row.before) == (
+        "medicine",
+        Before("stopped", "Ecosprin", None, "Ecosprin"),
+    )
 
 
-def test_of_two_answers_that_become_one_row_the_stop_is_shown():
+def test_of_two_answers_about_rows_that_become_one_both_stay_in_sight():
     talk = said("Telma forty and Telma eighty.")
     both = med("Telma", "forty", "eighty")
     paper = [printed("Telma", "40 mg"), printed("Telma", "80 mg")]
     first = made([both], paper, talk)
     stored = record(first, {}, first[0], answer_for(first[0], "stopped", None, None, DAY))
     stored = record(first, stored, first[1], answer_for(first[1], "paper", None, None, DAY))
-    (row,) = answered(made([both], None, talk, stored=stored), stored)
-    assert row.before == Answer("stopped")
+    row, *kept = answered(made([both], None, talk, stored=stored), stored)
+    assert (row.answer, row.before) == (None, None)
+    assert sorted(x.before.choice for x in kept if x.before) == ["paper", "stopped"]
 
 
 # -- "before" is never from a row that is still there ----------------------------------------------
@@ -946,20 +966,20 @@ _SPLIT = [printed("Telma", "40 mg"), printed("Telma", "80 mg")]
 def test_an_answer_to_the_row_beside_is_not_from_before():
     first = made([_BOTH], _SPLIT, _TWO)
     stored = record(first, {}, first[0], answer_for(first[0], "stopped", None, None, DAY))
-    one, other = answered(made([_BOTH], _SPLIT, _TWO, stored=stored), stored)
+    one, other = answered(made([_BOTH], _SPLIT, _TWO, stored=stored), stored)[:2]
     assert (one.answer, other.before) == (Answer("stopped"), None)
     assert other.answer == Answer("paper", "Telma", "80 mg")
 
 
-def test_an_earlier_answer_stays_until_no_other_row_needs_it():
+def test_an_older_stop_does_not_come_back_over_a_newer_answer():
     whole = made([_BOTH], None, _TWO)
     stored = record(whole, {}, whole[0], answer_for(whole[0], "stopped", None, None, DAY))
-    rows = made([_BOTH], _SPLIT, _TWO, stored=stored)
+    rows = answered(made([_BOTH], _SPLIT, _TWO, stored=stored), stored)
     stored = record(rows, stored, rows[0], answer_for(rows[0], "paper", None, None, DAY))
-    one, other = answered(made([_BOTH], _SPLIT, _TWO, stored=stored), stored)
-    assert (other.needs, other.answer, other.before) == (True, None, Answer("stopped"))
-    stored = record([one, other], stored, other, answer_for(other, "paper", None, None, DAY))
-    assert sorted(entry["choice"] for entry in stored.values()) == ["paper", "paper"]
+    row, kept = answered(made([_BOTH], None, _TWO, stored=stored), stored)
+    assert (row.needs, row.answer) == (True, None)
+    assert row.before == Before("stopped", None, None, "Telma")
+    assert kept.before == Before("paper", "Telma", "40 mg", "Telma")
 
 
 # -- a settled line holds both records -------------------------------------------------------------
@@ -1050,3 +1070,191 @@ def test_a_box_to_the_left_is_taken_only_without_a_number_or_a_name():
         narrow(2, "Telma 40 mg", 0.3),
     )
     assert at(found) == [(1, 0.3, 0.32, 0.15, 0.4)]
+
+
+# -- the rule: nothing a person answered is out of sight ------------------------------------------
+
+_VISITS = [
+    (
+        [med("Amlong", "five", at=(2,), change="new")],
+        said("Stop the Ecosprin and the Pan.", "Take Amlong five at night."),
+    ),
+    (
+        [med("Telma", "forty", "eighty")],
+        said("Telma forty and Telma eighty.", "The Ecosprin seventy five, one fifty goes on."),
+    ),
+    (
+        [med("Telna", "forty", change="stopped"), med("Amlong", "five", at=(3,))],
+        said(
+            "Stop the Telna forty.",
+            "No more Pan.",
+            "Amlong five as before.",
+            "The Dolo you can leave.",
+        ),
+    ),
+]
+_PRINTABLE = [
+    printed("Telma", "40 mg"),
+    printed("Telma", "80 mg"),
+    printed("Ecosprin", "75 mg"),
+    printed("Ecosprin", "150 mg"),
+    printed("Pan", "40 mg"),
+    printed("Pantocid", "40 mg"),
+    printed("Amlong", "5 mg"),
+    printed("Dolo", "650 mg"),
+]
+_OWN = ["Pan", "Ecosprin", "Telma", "Dolo", "Amlong"]
+_SAME_STRENGTH = {
+    "forty": "40",
+    "eighty": "80",
+    "five": "5",
+    "40 mg": "40",
+    "80 mg": "80",
+    "5 mg": "5",
+    "75 mg": "75",
+    "150 mg": "150",
+    "650 mg": "650",
+}
+
+
+def _of(before) -> Answer | None:
+    return None if before is None else Answer(before.choice, before.text, before.dose)
+
+
+def _medicine_of(line: Line):
+    """The name and strengths a medicine line shows, worked out here and not by the code."""
+    row = line.compared
+    if row is None:
+        return None
+    if row.heard is not None:
+        return row.heard.name.lower(), {_SAME_STRENGTH[d.words] for d in row.heard.doses}
+    doses = {_SAME_STRENGTH[row.paper.dose]} if row.paper.dose else set()
+    return row.paper.name.lower(), doses
+
+
+def _overlap(a, b) -> bool:
+    return a[0] == b[0] and (not a[1] or not b[1] or bool(a[1] & b[1]))
+
+
+class _Person:
+    """Answers lines and remembers what was answered, apart from how the code stores it."""
+
+    def __init__(self, visit, rnd) -> None:
+        (self.medicines, self.talk), self.rnd = visit, rnd
+        self.stored: dict = {}
+        self.given: dict = {}  # key -> (order, answer, medicine, sentence numbers)
+        self.order = 0
+        self.found: list[Line] = []
+        self.change()
+
+    def change(self) -> None:
+        rnd = self.rnd
+        self.paper = None if rnd.random() < 0.2 else rnd.sample(_PRINTABLE, rnd.randint(1, 4))
+        self.same_day = rnd.random() < 0.7
+        self.own = _OWN if rnd.random() < 0.7 else []
+        self.look()
+
+    def look(self) -> None:
+        found = made(
+            self.medicines,
+            self.paper,
+            self.talk,
+            same_day=self.same_day,
+            own=self.own,
+            stored=self.stored,
+        )
+        self.found = answered(found, self.stored)
+
+    def answer(self, line: Line) -> None:
+        choice = self.rnd.choice(line.choices)
+        text = dose = None
+        if choice.choice in ("paper", "heard"):
+            text, dose = choice.name, choice.dose
+        elif choice.choice == "typed":
+            text, dose = "Zinc", "9"
+            if line.part not in ("medicine", "unplaced"):
+                text, dose = "2026-12-30", None
+        elif choice.choice == "stopped" and line.part != "medicine":
+            text = "Zinc"
+        elif choice.choice == "stopped":
+            text = (line.compared.paper or line.compared.heard).name
+        given = answer_for(line, choice.choice, text, dose, DAY)
+        self.stored = record(self.found, self.stored, line, given)
+        medicine = _medicine_of(line)
+        if line.before is not None:  # this line is where the earlier answer was: answered again
+            medicine = medicine or self.given[line.from_key][2]
+            del self.given[line.from_key]
+        elif line.key in self.given:
+            medicine = medicine or self.given[line.key][2]
+        self.order += 1
+        numbers = {c.number for c in line.clips}
+        self.given[line.key] = (self.order, given, medicine, numbers)
+        self.look()
+
+    def check(self) -> None:
+        left_ = left(self.found)
+        assert len({x.key for x in self.found}) == len(self.found)
+        for key, (order, answer, medicine, numbers) in self.given.items():
+            later = medicine is not None and any(
+                other[0] > order and other[2] is not None and _overlap(other[2], medicine)
+                for other in self.given.values()
+            )
+            own = [x for x in self.found if x.key == key and x.answer == answer]
+            before = [x for x in self.found if x.before is not None and x.from_key == key]
+            where = (self.paper, key, order, answer, medicine, self.found)
+            assert len(own) + len(before) == 1, where
+            if own:
+                assert not later, where
+                continue
+            (line,) = before
+            seen = line.before
+            assert (seen.choice, seen.text, seen.dose) == (answer.choice, answer.text, answer.dose)
+            assert line.needs and line.answer is None, where
+            assert seen.name or medicine is None, where
+            if line.part == "medicine":  # the same medicine and strength, and the only such row
+                assert medicine is not None and _medicine_of(line) == medicine, where
+                assert [_medicine_of(x) for x in self.found].count(medicine) == 1, where
+            else:
+                assert line.part == "unplaced", where
+                assert {c.number for c in line.clips} == numbers, where
+            if answer.choice == "stopped":
+                assert left_ > 0, where
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_nothing_a_person_answered_is_ever_out_of_sight(seed):
+    rnd = random.Random(seed)
+    for _ in range(50):
+        person = _Person(rnd.choice(_VISITS), rnd)
+        while open_ := [x for x in person.found if x.needs and x.answer is None]:
+            person.answer(rnd.choice(open_))
+            person.check()
+        for _ in range(2):
+            person.change()
+            person.check()
+            answerable = [x for x in person.found if x.choices]
+            if answerable:
+                person.answer(rnd.choice(answerable))
+                person.check()
+
+
+def test_one_printed_medicine_in_two_strengths_keeps_both_answers():
+    talk = said("The Ecosprin seventy five you stop, one fifty goes on.")
+    paper = [printed("Ecosprin", "75 mg"), printed("Ecosprin", "150 mg")]
+    first = made([], paper, talk)
+    stored = record(first, {}, first[0], answer_for(first[0], "stopped", None, None, DAY))
+    stored = record(first, stored, first[1], answer_for(first[1], "paper", None, None, DAY))
+    after = answered(made([], paper[1:], talk, stored=stored), stored)
+    (kept,) = [x for x in after if x.before and x.before.choice == "stopped"]
+    assert (kept.part, kept.needs, kept.before.name) == ("unplaced", True, "Ecosprin")
+
+
+def test_two_stopped_medicines_of_one_sentence_have_a_line_each():
+    talk = said("Stop the Ecosprin and the Pan.")
+    paper = [printed("Ecosprin", "75 mg"), printed("Pan", "40 mg")]
+    first = made([], paper, talk)
+    stored = record(first, {}, first[0], answer_for(first[0], "stopped", None, None, DAY))
+    stored = record(first, stored, first[1], answer_for(first[1], "stopped", None, None, DAY))
+    after = answered(made([], None, talk, stored=stored), stored)
+    assert sorted(x.before.name for x in after if x.before) == ["Ecosprin", "Pan"]
+    assert len({x.key for x in after}) == len(after)
