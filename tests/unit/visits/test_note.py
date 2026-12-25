@@ -1,6 +1,7 @@
 """The lines of a visit that a person checks: what each offers, which must be answered, and that an
 answer belongs to exactly what was shown (ADR 0045). The visits are made up."""
 
+import json
 import random
 from datetime import date
 
@@ -11,6 +12,7 @@ from household_vault.schemas.medical import Medicine
 from household_vault.visits.draft import Dose, Draft, Pick, SpokenMedicine, to_data
 from household_vault.visits.hear import Sentence
 from household_vault.visits.note import (
+    SETTLED,
     Answer,
     Before,
     Line,
@@ -27,6 +29,7 @@ from household_vault.visits.note import (
     settle,
     settled_from,
     settled_to_data,
+    without_words,
 )
 
 DAY = date(2026, 11, 18)
@@ -1300,3 +1303,20 @@ def test_a_misheard_spelling_of_the_rows_own_name_is_not_asked_twice():
         own=["Ecosprin"],
     )
     assert only(found, "unplaced") == []
+
+
+def test_a_row_that_was_no_medicine_keeps_nothing_that_was_said_of_it():
+    talk = said("Take Zinc forty after the fight.")
+    spoken = [med("Zinc", "forty", change="new", timing="after the fight")]
+    found = made(spoken, None, talk)
+    stored = record(found, {}, found[0], answer_for(found[0], "not_medicine", None, None, DAY))
+    lines = settled_to_data(settle(answered(found, stored), stored))
+    (line,) = without_words({SETTLED: lines})[SETTLED]["lines"]
+    assert (line["choice"], line["name"], line["heard"], line["words"]) == (
+        "not_medicine",
+        None,
+        None,
+        "",
+    )
+    assert [c["words"] for c in line["clips"]] == [""]
+    assert "Zinc" not in json.dumps(line) and "fight" not in json.dumps(line)

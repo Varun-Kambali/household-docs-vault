@@ -5,8 +5,8 @@ paper's, so the two cannot disagree; they are copied onto the visit only when th
 What was said is kept in `sentences`, and while a person checks a visit no other copy of it is
 kept: no search index and no vector is made from it. A confirmed visit also keeps the lines it was
 settled with. When the recording goes, so do the sentences and the words of the settled lines'
-clips. What a person kept or typed stays, because it is the note. So, for now, does the draft of a
-confirmed visit, with the words it picked.
+clips, and the draft, which holds the words it picked. What a person kept or typed stays, because it
+is the note.
 """
 
 from __future__ import annotations
@@ -105,7 +105,7 @@ class OpenVisit:
 def forget_recording(conn: sqlite3.Connection, doc_id: str) -> None:
     """For a document that is about to be deleted, inside the same transaction. A visit of it that
     nobody confirmed goes, with its sentences. A confirmed one stays, with whose it was and when,
-    and without the sentences or the words that were said."""
+    and without the sentences, the draft or the words that were said."""
     from household_vault.visits import note
 
     note.forget()  # nor does what was said stay in memory
@@ -119,7 +119,7 @@ def forget_recording(conn: sqlite3.Connection, doc_id: str) -> None:
     ).fetchall():
         kept = note.without_words(json.loads(answers))
         conn.execute(
-            "update visits set answers = ? where id = ?",
+            "update visits set draft = '{}', answers = ? where id = ?",
             (json.dumps(kept, ensure_ascii=False), visit_id),
         )
     conn.execute(

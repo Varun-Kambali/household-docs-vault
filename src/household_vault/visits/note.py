@@ -901,11 +901,15 @@ def without_words(answers: Mapping[str, Any]) -> dict[str, Any]:
         return dict(answers)
     lines = []
     for line in answers[SETTLED]["lines"]:
-        unsaid = line["choice"] == "drop" or (
-            line["choice"] == "nothing" and line["part"] in ("unplaced", "doubted")
-        )
         clips = [clip | {"words": ""} for clip in line["clips"]]
-        lines.append(line | {"clips": clips} | ({"words": ""} if unsaid else {}))
+        kept = line | {"clips": clips}
+        if line["choice"] == "drop" or (
+            line["choice"] == "nothing" and line["part"] in ("unplaced", "doubted")
+        ):
+            kept["words"] = ""
+        elif line["choice"] == "not_medicine":  # nor is what was heard of it
+            kept |= {"words": "", "name": None, "heard": None}
+        lines.append(kept)
     return {**answers, SETTLED: answers[SETTLED] | {"lines": lines}}
 
 
