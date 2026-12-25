@@ -2,7 +2,7 @@
 // words are tested as a table.
 import type {
   LineAnswerIn,
-  VisitAnswerOut,
+  VisitBeforeOut,
   VisitChoiceOut,
   VisitLineOut,
   VisitOut,
@@ -200,6 +200,9 @@ function strengths({ paper, heard }: VisitLineOut): string[] {
 /** A button says the fact; a row's line must never say more than is known or was answered. */
 export function rowName(line: VisitLineOut): string {
   const { answer, paper, heard } = line
+  // A line that is there only to keep an answer is called by the medicine the answer was about.
+  if (line.about !== null)
+    return answer?.text != null ? factOf(answer.text, answer.dose) : line.about
   if (line.part === 'medicine' || line.part === 'added') {
     const one = heard?.doses.length === 1 ? heard.doses[0]! : null
     if (answer !== null && NO_STRENGTH.has(answer.choice as Choice)) {
@@ -249,8 +252,24 @@ export const WHY_SENTENCES: Record<Exclude<Why, 'no_paper'>, string> = {
 }
 const WHY_ORDER = Object.keys(WHY_SENTENCES) as (keyof typeof WHY_SENTENCES)[]
 
+/** Whether the paper prints this medicine in another strength too, on a row of its own. */
+function printedTwice({ paper }: VisitLineOut, all: VisitLineOut[]): boolean {
+  const { name, dose } = paper ?? {}
+  if (name == null || dose == null) return false
+  return all.some(
+    (other) =>
+      other.paper?.name?.toLowerCase() === name.toLowerCase() &&
+      other.paper.dose != null &&
+      number(other.paper.dose) !== number(dose),
+  )
+}
+
 /** A reason as a sentence, or nothing where the sentence would not be true of this row. */
-function sentence(line: VisitLineOut, why: keyof typeof WHY_SENTENCES): string | null {
+function sentence(
+  line: VisitLineOut,
+  why: keyof typeof WHY_SENTENCES,
+  all: VisitLineOut[],
+): string | null {
   const { paper, heard } = line
   if (why === 'change' && heard?.change === 'mentioned')
     return 'It sounds as if this was only talked about.'
@@ -259,15 +278,19 @@ function sentence(line: VisitLineOut, why: keyof typeof WHY_SENTENCES): string |
     if (heard === null)
       return paper === null ? null : 'Another strength of this medicine was heard.'
     const printed = paper?.dose
-    if (printed == null || !heard.doses.some((d) => number(d) !== number(printed))) return null
+    if (printed == null) return null
+    if (!heard.doses.some((d) => number(d) !== number(printed)))
+      return printedTwice(line, all)
+        ? 'The prescription also prints another strength of this medicine.'
+        : null
   }
   return WHY_SENTENCES[why]
 }
 
 /** At most two, in the order above. The head already says that there is no prescription. */
-export function whySentences(line: VisitLineOut): string[] {
+export function whySentences(line: VisitLineOut, all: VisitLineOut[] = []): string[] {
   return WHY_ORDER.filter((why) => line.why.includes(why))
-    .map((why) => sentence(line, why))
+    .map((why) => sentence(line, why, all))
     .filter((said) => said !== null)
     .slice(0, 2)
 }
@@ -283,11 +306,11 @@ const QUESTIONS: [Why, string][] = [
   ['not_listed', 'Heard differently?'],
 ]
 
-function question(line: VisitLineOut): string {
+function question(line: VisitLineOut, all: VisitLineOut[]): string {
   if (line.part === 'test' || line.part === 'next_visit') return 'Keep it?'
   // A question is asked only where its sentence is said.
   const found = QUESTIONS.find(
-    ([why]) => line.why.includes(why) && (why !== 'strength' || sentence(line, why) !== null),
+    ([why]) => line.why.includes(why) && (why !== 'strength' || sentence(line, why, all) !== null),
   )
   if (found === undefined) return 'Check this'
   if (found[0] === 'name' && !namesDiffer(line)) return 'Whole name?'
@@ -314,7 +337,10 @@ export function answeredWords(choice: Choice): string {
 }
 
 /** What stands at the right of a closed row. */
-export function rowState(line: VisitLineOut): { tone: Tone; text: string } {
+export function rowState(
+  line: VisitLineOut,
+  all: VisitLineOut[] = [], // the visit's lines: what else the paper prints
+): { tone: Tone; text: string } {
   const { answer } = line
   if (answer !== null) {
     if (line.state === 'same' && !line.needs && answer.choice === 'paper')
@@ -330,7 +356,7 @@ export function rowState(line: VisitLineOut): { tone: Tone; text: string } {
   if (line.why.includes('no_name') && !line.needs) return { tone: 'ask', text: SAY.nameNotRead }
   if (line.state === 'only_paper' && !line.needs)
     return { tone: 'quiet', text: 'Printed, name not heard' }
-  return line.needs ? { tone: 'ask', text: question(line) } : { tone: 'quiet', text: '' }
+  return line.needs ? { tone: 'ask', text: question(line, all) } : { tone: 'quiet', text: '' }
 }
 
 /** Which record a strength is from, where the two offered differ. */
@@ -379,7 +405,7 @@ export function choiceLabel(line: VisitLineOut, given: VisitChoiceOut): string {
 
 /** The medicine or line a sentence is about, by name alone. */
 export function medicineOf(line: VisitLineOut): string {
-  return line.paper?.name ?? line.heard?.name ?? rowName(line)
+  return line.about ?? line.paper?.name ?? line.heard?.name ?? rowName(line)
 }
 
 /** An answer in words, as its button said it. */
@@ -411,13 +437,19 @@ export function didNotUse(text: string, adding: boolean): string {
 
 /** The answer given when the row showed something else. It is only said, never applied, and no
  * reason is given that could be false. */
-export function beforeWords(before: VisitAnswerOut): string {
+export function beforeWords(before: VisitBeforeOut, row: string): string {
   const answer = answeredWords(before.choice as Choice)
-  const name = before.text === null ? null : written(factOf(before.text, before.dose))
-  return `Earlier answer: ${name === null ? answer : `${name}, ${answer}`}. The line has changed since.`
+  const typed = before.text === null ? null : written(factOf(before.text, before.dose))
+  // The medicine is named where neither the row's name nor the answer already says it.
+  const other = [row, before.text ?? ''].every(
+    (said) => said.toLowerCase() !== before.name?.toLowerCase(),
+  )
+  const of = before.name !== null && other ? ` for ${before.name}` : ''
+  return `Your earlier answer${of}: ${typed === null ? answer : `${typed}, ${answer}`}.`
 }
 
 function leftName(line: VisitLineOut): string {
+  if (line.about !== null) return line.about
   switch (line.part) {
     case 'test':
       return 'the tests'

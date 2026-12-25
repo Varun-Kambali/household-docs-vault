@@ -489,10 +489,10 @@ export function CheckLine({
   onMoved: () => void
 }) {
   const locked = visit.locked !== null
-  const state = rowState(line)
+  const state = rowState(line, visit.lines)
   const name = rowName(line)
   const before = line.before
-  const why = line.part === 'medicine' ? whySentences(line) : []
+  const why = line.part === 'medicine' ? whySentences(line, visit.lines) : []
   const nameOnPaper = line.why.includes('no_name') && !line.needs && visit.prescription !== null
   const toggle = (event: MouseEvent<HTMLElement>): void => {
     // Opened by the page, so that the line stays where the eye is.
@@ -518,7 +518,11 @@ export function CheckLine({
         </summary>
         {open && (
           <div className="visit-body">
-            {before !== null && <p className="visit-before">{beforeWords(before)}</p>}
+            {before !== null && (
+              <p className="visit-before">
+                {beforeWords(before, line.about ?? line.paper?.name ?? line.heard?.name ?? name)}
+              </p>
+            )}
             {why.map((sentence) => (
               <p key={sentence} className="visit-why">
                 {sentence}

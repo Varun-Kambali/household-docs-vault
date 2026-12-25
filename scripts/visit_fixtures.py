@@ -209,12 +209,46 @@ def long_visit(world: Any) -> None:
     assert world.confirm(world.settle()["seen"]).status_code == 200
 
 
+def twice_printed_visit(world: Any) -> None:
+    """The forty was heard, and the paper prints the medicine as forty and as eighty."""
+    said = sentences("Continue Telma 40 in the morning.")
+    prescription(
+        world, "doc-rx-twice", date(2026, 11, 13), [("Telma", "40 mg"), ("Telma", "80 mg")]
+    )
+    world.drafted(Draft([], [medicine("Telma", "40", 1)], []), said)
+
+
+def kept_visit(world: Any) -> None:
+    """A stop answered on a printed row, and the prescription removed since: the answer keeps a
+    line of its own, called by its medicine."""
+    said = sentences("Stop the Ecosprin.")
+    world.drafted(Draft([], [], []), said)
+    prescription(world, "doc-rx-kept", date(2026, 11, 12), [("Ecosprin", "75 mg")])
+    line = next(x for x in world.get()["lines"] if x["choices"])
+    assert world.answer(line["key"], "stopped").status_code == 200
+    world.state.store.remove_document("doc-rx-kept")
+
+
+def renamed_visit(world: Any) -> None:
+    """An answer about the name heard, and the row now printed with another strength."""
+    said = sentences("Stop the Atorvas.")
+    world.drafted(Draft([], [medicine("Atorvas", None, 1, "stopped")], []), said)
+    prescription(world, "doc-rx-first", date(2026, 11, 11), [("Atorva", "10 mg")])
+    (line,) = world.get()["lines"]
+    assert world.answer(line["key"], "stopped", text="Atorvas").status_code == 200
+    world.state.store.remove_document("doc-rx-first")
+    prescription(world, "doc-rx-second", date(2026, 11, 11), [("Atorva", "20 mg")])
+
+
 VISITS = [
     ("doc-visit", dose_visit, date(2026, 11, 18)),
     ("doc-visit-plain", plain_visit, None),
     ("doc-visit-failed", failed_visit, date(2026, 11, 16)),
     ("doc-visit-again", answered_again_visit, date(2026, 11, 15)),
     ("doc-visit-long", long_visit, date(2026, 11, 14)),
+    ("doc-visit-twice", twice_printed_visit, date(2026, 11, 13)),
+    ("doc-visit-kept", kept_visit, date(2026, 11, 12)),
+    ("doc-visit-renamed", renamed_visit, date(2026, 11, 11)),
     ("doc-visit-odd", odd_rows_visit, date(2026, 11, 17)),
 ]
 PREFIX = {

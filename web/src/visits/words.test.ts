@@ -5,6 +5,7 @@ import {
   choiceLabel,
   leftWords,
   longDay,
+  medicineOf,
   playWords,
   rowName,
   rowState,
@@ -156,15 +157,10 @@ describe('the words of the check screen', () => {
   })
 
   test('an answer from before is said as a fact', () => {
-    expect(beforeWords({ choice: 'stopped', text: null, dose: null })).toBe(
-      'Earlier answer: Stopped. The line has changed since.',
-    )
-    expect(beforeWords({ choice: 'heard', text: 'Telma', dose: '80' })).toBe(
-      'Earlier answer: Telma 80, As heard. The line has changed since.',
-    )
-    // Which medicine was stopped is part of it.
-    expect(beforeWords({ choice: 'stopped', text: 'Telma AM', dose: null })).toBe(
-      'Earlier answer: Telma AM, Stopped. The line has changed since.',
+    const typed = { choice: 'typed' as const, text: 'Telma H', dose: '40', name: 'Telma' }
+    expect(beforeWords(typed, 'Telma')).toBe('Your earlier answer: Telma H 40, Typed in.')
+    expect(beforeWords({ ...typed, choice: 'heard', text: null, dose: null }, 'Telma')).toBe(
+      'Your earlier answer: As heard.',
     )
   })
 
@@ -271,7 +267,60 @@ describe('a sentence is only said when it is true of the row', () => {
 })
 
 test('a day in an answer from before is written as a day', () => {
-  expect(beforeWords({ choice: 'typed', text: '2027-01-20', dose: null })).toBe(
-    'Earlier answer: 20 January 2027, Typed in. The line has changed since.',
-  )
+  const before = { choice: 'typed' as const, text: '2027-01-20', dose: null, name: null }
+  expect(beforeWords(before, '')).toBe('Your earlier answer: 20 January 2027, Typed in.')
+})
+
+describe('a line that is there only to keep an answer', () => {
+  const kept = (given: Partial<VisitLineOut> = {}) =>
+    line({
+      part: 'unplaced',
+      state: null,
+      heard: null,
+      paper: null,
+      about: 'Ecosprin',
+      words: 'Stop the Ecosprin and the Pan.',
+      ...given,
+    })
+
+  test('is called by its medicine', () => {
+    expect(rowName(kept())).toBe('Ecosprin')
+    expect(medicineOf(kept())).toBe('Ecosprin')
+    expect(rowName(kept({ answer: { choice: 'ask', text: null, dose: null } }))).toBe('Ecosprin')
+    expect(leftWords(visit({ lines: [kept(), kept({ about: 'Pan' })], left: 2 }))).toBe(
+      '2 answers left: Ecosprin, Pan',
+    )
+  })
+
+  const stop = { choice: 'stopped' as const, text: null, dose: null, name: 'Telma' }
+
+  test('the earlier answer names the medicine only where the row is called otherwise', () => {
+    expect(beforeWords(stop, 'Telma')).toBe('Your earlier answer: Stopped.')
+    expect(beforeWords(stop, 'telma')).toBe('Your earlier answer: Stopped.')
+    expect(beforeWords({ ...stop, name: 'Telma H' }, 'Telma')).toBe(
+      'Your earlier answer for Telma H: Stopped.',
+    )
+  })
+})
+
+describe('a strength that agrees, on a paper with a second one', () => {
+  const forty = line({
+    why: ['strength'],
+    heard: said({ doses: ['40'] }),
+    paper: printed({ dose: '40 mg' }),
+  })
+  const eighty = line({ key: 'other', heard: null, paper: printed({ dose: '80 mg' }) })
+
+  test('says so, and asks which', () => {
+    expect(whySentences(forty, [forty, eighty])).toEqual([
+      'The prescription also prints another strength of this medicine.',
+    ])
+    expect(rowState(forty, [forty, eighty]).text).toBe('Which strength?')
+  })
+
+  test('is not said where the paper prints it once', () => {
+    const other = line({ key: 'other', heard: said({ doses: ['80'] }), paper: null })
+    expect(whySentences(forty, [forty, other])).toEqual([])
+    expect(rowState(forty, [forty, other]).text).toBe('Check this')
+  })
 })

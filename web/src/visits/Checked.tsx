@@ -30,7 +30,8 @@ function name(line: VisitSettledOut): string {
   if (line.part === 'next_visit')
     return line.day === null ? (line.words ?? '') : longDay(line.day, true)
   if (line.name !== null) return factOf(line.name, line.dose)
-  return line.words ?? ''
+  // A line kept for an answer is called by the medicine it was about.
+  return line.about ?? line.words ?? ''
 }
 
 function fact(line: VisitSettledOut): string {

@@ -246,7 +246,7 @@ test('a save refused because the visit changed reads it again', async ({ page })
 test('an answer from before the prescription is said, and not applied', async ({ page }) => {
   await page.goto('/visits/doc-visit-again')
   await summary(page, 'a1').click()
-  await expect(page.getByText('Earlier answer: Stopped.', { exact: false })).toBeVisible()
+  await expect(page.getByText('Your earlier answer: Stopped.')).toBeVisible()
   await expect(summary(page, 'a1')).not.toContainText('As heard')
 })
 
@@ -274,6 +274,22 @@ test('the printed row is cut at its own height, and is still a thumb to tap', as
   }))
   expect(heights.shown).toBeCloseTo(heights.place, 0)
   expect(heights.reach).toBeGreaterThanOrEqual(43.9)
+})
+
+test('a kept line is called by its medicine, and says the earlier answer', async ({ page }) => {
+  await page.goto('/visits/doc-visit-kept')
+  await expect(summary(page, 'c2')).toContainText('Ecosprin')
+  await summary(page, 'c2').click()
+  await expect(page.getByText('Your earlier answer: Stopped.')).toBeVisible()
+  await page.goto('/visits/doc-visit-twice')
+  await expect(summary(page, 'a1')).toContainText('Which strength?')
+  await summary(page, 'a1').click()
+  await expect(
+    page.getByText('The prescription also prints another strength of this medicine.'),
+  ).toBeVisible()
+  await page.goto('/visits/doc-visit-renamed')
+  await summary(page, 'a1').click()
+  await expect(page.getByText('Your earlier answer: Atorvas, Stopped.')).toBeVisible()
 })
 
 test('a stop beside two names asks which one', async ({ page }) => {

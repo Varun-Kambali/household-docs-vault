@@ -369,6 +369,8 @@ describe('saving', () => {
             heard: said({ doses: ['80'] }),
             paper: printed(),
             by_person: true,
+            about: null,
+            why: [],
             clips: [CLIP],
           },
           {
@@ -383,6 +385,8 @@ describe('saving', () => {
             heard: null,
             paper: printed({ name: 'Pan' }),
             by_person: false,
+            about: null,
+            why: [],
             clips: [],
           },
         ],
@@ -748,6 +752,8 @@ describe('what cannot be read or done', () => {
       heard: null,
       paper: null,
       by_person: false,
+      about: null,
+      why: [],
       clips: [],
       ...given,
     })
@@ -763,6 +769,8 @@ describe('what cannot be read or done', () => {
             heard: said({ name: 'Telma AM' }),
             paper: printed(),
             by_person: true,
+            about: null,
+            why: [],
           }),
         ],
       }),
@@ -889,6 +897,8 @@ describe('the smaller ones', () => {
       heard: null,
       paper: null,
       by_person: true,
+      about: null,
+      why: [],
       clips: [CLIP],
     })
     open(
@@ -1377,6 +1387,8 @@ describe('the saved note folds its lines', () => {
         heard: null,
         paper: null,
         by_person: false,
+        about: null,
+        why: [],
         clips,
       },
     ],

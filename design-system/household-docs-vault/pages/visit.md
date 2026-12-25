@@ -24,3 +24,5 @@
 - **The saved note is a note.** A saved row shows its name, its fact and its timing; what was heard stands behind "In the recording" with the number of lines, folded.
 - **After Save, or another prescription, the page is at its top** with the focus on the heading.
 - **A strip shows its own row only.** The link round it is a thumb high; the space above and below is empty.
+- **A line kept for an answer is called by its medicine.** The earlier answer is said as "Your earlier answer: Stopped.", with "for <name>" only where neither the row nor the answer names that medicine.
+- **A second printed strength is said as such:** "The prescription also prints another strength of this medicine.", and only where the paper has a row with it.

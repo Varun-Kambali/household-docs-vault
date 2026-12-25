@@ -23,6 +23,7 @@ export function line(given: Partial<VisitLineOut> = {}): VisitLineOut {
     key: 'k1',
     part: 'medicine',
     words: null,
+    about: null,
     day: null,
     state: 'close',
     why: [],

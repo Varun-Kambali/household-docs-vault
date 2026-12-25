@@ -34,6 +34,12 @@ def answers(settings, tmp_path, clock, fast_hashing) -> Iterator[dict[str, Any]]
     again = out["doc-visit-again"]["lines"]
     assert [x["before"]["choice"] for x in again if x["before"]] == ["stopped"]
     assert [x["answer"]["choice"] for x in again if x["part"] == "next_visit"] == ["keep", "drop"]
+    (kept,) = [x for x in out["doc-visit-kept"]["lines"] if x["about"]]
+    assert (kept["about"], kept["before"]["choice"]) == ("Ecosprin", "stopped")
+    (renamed,) = out["doc-visit-renamed"]["lines"]
+    assert (renamed["before"]["name"], renamed["paper"]["name"]) == ("Atorvas", "Atorva")
+    forty = out["doc-visit-twice"]["lines"][0]
+    assert "strength" in forty["why"] and forty["heard"]["doses"] == ["40"]
     # The last one as it reads once a person has answered and saved it.
     seen = world.settle()["seen"]
     assert world.confirm(seen).status_code == 200
