@@ -185,7 +185,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             doc = state.store.document(doc_id)
             if visit is None or doc is None:
                 raise HTTPException(404, NOT_A_VISIT)
-            if visit.state == "to_check" and visit.draft["version"] != VERSION:
+            if visit.state == "to_check" and visit.draft.get("version") != VERSION:
                 visit = replace(visit, state="failed", trouble=HEAR_AGAIN)
             papers = state.store.documents_of_owner(visit.owner)
             view = _View(
