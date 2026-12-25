@@ -417,7 +417,7 @@ def test_a_printed_medicine_has_its_place_on_the_page():
         box(1, "Tab. Ecosprin", 0.40, x=0.2),
         box(2, "75 mg at night", 0.405, x=0.55),
         box(3, "Walk daily", 0.43, x=0.0),
-        box(4, "1.", 0.40, x=0.05),  # to the left of the name, at its height
+        box(4, "1.", 0.40, x=0.05),  # to the left, but it holds a number
         StoredLine(0, 5, "Signature", (0.9, 0.2, 1.0, 0.9)),  # a tall box beside the rows
     )
     assert at(found) == [(1, 0.40, 0.425, 0.05, 0.85)]
@@ -1007,3 +1007,46 @@ def test_a_medicine_that_is_only_on_the_paper_is_kept_as_not_heard():
     assert kept.paper == Printed("Ecosprin", "75 mg", "0-1-0", None) and kept.heard is None
     assert (kept.timing, kept.duration, kept.clips) == (None, None, ())
     assert settled_from(settled_to_data([kept])) == [kept]
+
+
+# -- a strip runs from the name to before the next name --------------------------------------------
+
+
+def narrow(idx: int, text: str, x: float, top: float = 0.3) -> StoredLine:
+    return StoredLine(0, idx, text, (x, top, x + 0.1, top + 0.02))
+
+
+def test_of_four_boxes_at_one_height_each_medicine_has_its_own_two():
+    found = placed(
+        [printed("Telma", "40 mg"), printed("Amlong", "5 mg")],
+        narrow(0, "Telma", 0.05),
+        narrow(1, "40 mg", 0.25),
+        narrow(2, "Amlong", 0.55),
+        narrow(3, "5 mg", 0.75),
+    )
+    assert at(found) == [(1, 0.3, 0.32, 0.05, 0.35), (1, 0.3, 0.32, 0.55, 0.85)]
+
+
+@pytest.mark.parametrize("text", ["Telma 40", "Tab. Telma-40", "Telma 40 1-0-1"])
+def test_a_strength_without_its_unit_counts_right_after_the_name(text):
+    assert at(placed([printed("Telma", "40 mg")], box(0, text, 0.3))) == [(1, 0.3, 0.32, 0.1, 0.4)]
+
+
+def test_that_number_may_stand_in_the_box_after_the_name():
+    found = placed([printed("Telma", "40 mg")], narrow(0, "Telma", 0.05), narrow(1, "40", 0.25))
+    assert at(found) == [(1, 0.3, 0.32, 0.05, 0.35)]
+
+
+@pytest.mark.parametrize("text", ["Telma 40 mcg", "Telma H 40", "Telma 1-0-1 40", "40 Telma"])
+def test_a_number_elsewhere_or_with_another_unit_is_not_the_strength(text):
+    assert at(placed([printed("Telma", "40 mg")], box(0, text, 0.3))) == [None]
+
+
+def test_a_box_to_the_left_is_taken_only_without_a_number_or_a_name():
+    found = placed(
+        [printed("Telma", "40 mg")],
+        narrow(0, "1.", 0.0),
+        narrow(1, "Tab.", 0.15),
+        narrow(2, "Telma 40 mg", 0.3),
+    )
+    assert at(found) == [(1, 0.3, 0.32, 0.15, 0.4)]

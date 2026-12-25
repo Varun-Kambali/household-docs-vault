@@ -38,6 +38,22 @@ def _words(text: str) -> str:
     return " " + " ".join(UNIT.get(t.canon, t.canon) for t in tokens(text)) + " "
 
 
+def _prints(row: list[StoredLine], line: StoredLine, name: str, dose: str | None) -> bool:
+    """The row prints the strength: whole, or as its number alone right after the name."""
+    wanted = _words(dose or "")
+    if not wanted.strip():
+        return False
+    if any(wanted in _words(box.text) for box in row):
+        return True
+    number = next((t.canon for t in tokens(dose or "") if t.number), None)
+    if number is None:
+        return False
+    after = " ".join(_words(box.text).strip() for box in row[row.index(line) :])
+    found = f" {after} ".partition(f"{_words(name)}{number} ")
+    next_word = found[2].split(" ", 1)[0]
+    return bool(found[1]) and next_word not in UNIT.values()
+
+
 @lru_cache(maxsize=8)
 def places(
     medicines: tuple[tuple[str | None, str | None], ...], lines: tuple[StoredLine, ...]
@@ -58,12 +74,31 @@ def places(
         )
 
     def row_of(line: StoredLine, mine: str) -> list[StoredLine]:
-        """The boxes at its height, without those of a medicine printed beside it."""
-        return [
-            box
-            for box, text in zip(lines, normalised, strict=True)
-            if _same_height(line, box) and not others(mine, text)
-        ]
+        """The name's own box and those of its row, from left to right: to the right up to the
+        next medicine's name, to the left those that hold neither a number nor a name."""
+        level = sorted(
+            (
+                (box, text)
+                for box, text in zip(lines, normalised, strict=True)
+                if box != line and _same_height(line, box)
+            ),
+            key=lambda pair: pair[0].bbox[0],
+        )
+        before: list[StoredLine] = []
+        for box, text in reversed(level):
+            if box.bbox[0] >= line.bbox[0]:
+                continue
+            if others(mine, text) or any(t.number for t in tokens(box.text)):
+                break
+            before.insert(0, box)
+        after: list[StoredLine] = []
+        for box, text in level:
+            if box.bbox[0] < line.bbox[0]:
+                continue
+            if others(mine, text):
+                break
+            after.append(box)
+        return [*before, line, *after]
 
     found: list[StoredLine | None] = []
     for (name, dose), mine in zip(medicines, names, strict=True):
@@ -77,11 +112,8 @@ def places(
         ]
         # also of a single line: it may be a misreading's neighbour, or another strength's advice
         if dose or len(candidates) > 1 or names.count(mine) > 1:
-            wanted = _words(dose or "")
             candidates = [
-                line
-                for line in candidates
-                if wanted.strip() and any(wanted in _words(b.text) for b in row_of(line, mine))
+                line for line in candidates if _prints(row_of(line, mine), line, name or "", dose)
             ]
         found.append(candidates[0] if len(candidates) == 1 else None)
 
