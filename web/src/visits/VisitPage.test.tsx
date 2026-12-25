@@ -434,6 +434,64 @@ describe('a stop beside two names', () => {
   })
 })
 
+describe('the wrong name belongs to a stop', () => {
+  test('a row that has no stop offers no link for the name', async () => {
+    const { user } = open(two())
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    expect(screen.queryByRole('button', { name: 'The name is wrong' })).toBeNull()
+  })
+
+  test('a stopped row offers it, and the form asks which was stopped', async () => {
+    const stopped = visit({
+      lines: [strength({ answer: { choice: 'stopped', text: null, dose: null } })],
+    })
+    const { user, api } = open(stopped, (call) =>
+      call.method === 'PUT' ? { body: stopped } : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(screen.getByRole('button', { name: 'The name is wrong' }))
+    const asked = screen.getByRole('group', { name: 'Which one was stopped?' })
+    await user.type(within(asked).getByRole('textbox', { name: 'Name' }), 'Telmikind')
+    await user.click(within(asked).getByRole('button', { name: 'Use this' }))
+    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'stopped', text: 'Telmikind' })
+  })
+})
+
+describe('a tap that was meant for the row before', () => {
+  const first = () => visit({ lines: [strength(), testLine()], left: 2 })
+  const next = () => visit({ lines: [answered(strength(), 'paper'), testLine()], left: 1 })
+  const answerFirst = async () => {
+    const opened = open(first(), (call) => (call.method === 'PUT' ? { body: next() } : undefined))
+    await screen.findByText('KFT')
+    await opened.user.click(summaryOf('telma'))
+    await opened.user.click(screen.getByRole('button', { name: 'Telma 40 mg' }))
+    await waitFor(() => expect(isOpen('kft')).toBe(true))
+    return opened
+  }
+
+  test('a row the page opened takes no answer at once, and takes it after', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+    const { user, api } = await answerFirst()
+    now.mockReturnValue(1300)
+    await user.click(screen.getByRole('button', { name: 'Keep' }))
+    expect(writes(api.calls)).toHaveLength(1)
+    now.mockReturnValue(1600)
+    await user.click(screen.getByRole('button', { name: 'Keep' }))
+    expect(writes(api.calls)).toHaveLength(2)
+  })
+
+  test('the second click of a double click answers nothing', async () => {
+    const { user, api } = open(first())
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    fireEvent.click(screen.getByRole('button', { name: 'Telma 80' }), { detail: 2 })
+    await new Promise((done) => setTimeout(done, 20))
+    expect(writes(api.calls)).toHaveLength(0)
+  })
+})
+
 describe('the other states', () => {
   test('a locked phone can read and not answer', async () => {
     const { user } = open({ ...two(), locked: 'Only Meera can change this.' })

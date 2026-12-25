@@ -1,7 +1,7 @@
 // Checking a doctor's visit: the note in the order it prints, one row at a time, against what the
 // prescription prints and what was said. Nothing is kept on the phone, and no word of the visit
 // goes into the address or the title of the tab.
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { type MouseEvent, useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 import type { LineAnswerIn, VisitLineOut, VisitOut } from '../api/types.ts'
 import { canGoBack, navigate } from '../app/location.ts'
@@ -54,6 +54,12 @@ function scroller(el: HTMLElement): Element {
 }
 
 type Aim = { key: string | null; top: number | null; focus: boolean }
+
+// What puts something in the note. A tap on one of these is weighed before it is taken.
+const ANSWERS =
+  '.visit-answers button, .visit-form button[type=submit], .visit-tick label, .visit-tick input, [data-answer], .visit-end .button-primary'
+const HELD_MS = 500
+const clock = (): number => performance.now()
 
 /** Brings a row's line to where it is wanted, but never under the top bar, and high enough to
  * leave room for what opens below it. */
@@ -113,6 +119,8 @@ export function VisitPage({ id }: { id: string }) {
   const root = useRef<HTMLDivElement>(null)
   const save = useRef<HTMLButtonElement>(null)
   const openNow = useRef(openKey)
+  // The row the page has just opened by itself; its buttons are where the last ones were.
+  const held = useRef<{ key: string | null; until: number } | null>(null)
   useLayoutEffect(() => {
     openNow.current = openKey
   })
@@ -160,8 +168,24 @@ export function VisitPage({ id }: { id: string }) {
     )
     const row = root.current?.querySelector<HTMLElement>(`[data-key="${line.key}"]`)
     const top = row?.getBoundingClientRect().top ?? null
+    held.current = { key: next?.key ?? null, until: clock() + HELD_MS }
     setOpenKey(next?.key ?? null)
     aimAt({ key: next?.key ?? null, top, focus: true })
+  }
+
+  // A second tap of a double tap, or one that meant the row that was just here, answers nothing.
+  // A click made by a key has no count and is always taken.
+  const weigh = (event: MouseEvent<HTMLElement>): void => {
+    const control = (event.target as Element).closest(ANSWERS)
+    if (control === null || event.detail === 0) return
+    const now = held.current
+    const early =
+      now !== null &&
+      clock() < now.until &&
+      (control.closest('[data-key]')?.getAttribute('data-key') ?? null) === now.key
+    if (event.detail === 1 && !early) return
+    event.preventDefault()
+    event.stopPropagation()
   }
 
   const locked = visit?.locked != null
@@ -274,7 +298,8 @@ export function VisitPage({ id }: { id: string }) {
   return (
     <PagesContext value={pages}>
       <PlayerContext value={player}>
-        <div className="visit" ref={root}>
+        {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+        <div className="visit" ref={root} onClickCapture={weigh}>
           {!phone && (
             <button type="button" className="visit-back" onClick={back}>
               <Icon name="back" />

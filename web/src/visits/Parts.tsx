@@ -51,6 +51,7 @@ export function Missing({
             <button
               type="button"
               className="visit-link"
+              data-answer
               onClick={() => !busy && onAnswer({ choice: null })}
             >
               {SAY.takeBack}

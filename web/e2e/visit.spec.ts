@@ -200,6 +200,8 @@ test('a failed part, doubted lines and two next visits', async ({ page }) => {
   await expect(page.getByText('2 more lines that may only be noise')).toBeVisible()
   await page.getByRole('button', { name: 'Nothing is missing' }).click()
   await expect(summary(page, 'c1')).toBeFocused()
+  // The page opened this row itself, and holds its buttons for half a second.
+  await page.waitForTimeout(600)
   await page.getByRole('button', { name: 'A medicine to stop' }).click()
   await page.getByLabel('Name').fill('Aspirin')
   await page.getByRole('button', { name: 'Use this' }).click()
@@ -218,6 +220,7 @@ test('a save refused because the visit changed reads it again', async ({ page })
   await page.goto('/visits/doc-visit-plain')
   await summary(page, 'b1').click()
   await page.getByRole('button', { name: 'Dolo 650' }).click()
+  await page.waitForTimeout(600)
   await save(page).click()
   await expect(page.getByRole('alert')).toContainText('Something changed since you looked.')
 })
@@ -241,6 +244,36 @@ test('a stop beside two names asks which one', async ({ page }) => {
   expect(await smallControls(page)).toEqual([])
   expect(await offTheSide(page)).toEqual([])
 })
+
+// Two taps on one spot, as a thumb makes them. The second lands on whatever is there by then.
+for (const gap of [120, 200, 300])
+  test(`two taps ${gap} ms apart answer one medicine`, async ({ page, isMobile }) => {
+    for (let go = 0; go < 10; go += 1) {
+      await page
+        .context()
+        .addCookies([
+          { name: 'vrun', value: randomUUID(), url: `http://127.0.0.1:${FIXTURE_PORT}` },
+        ])
+      const sent: string[] = []
+      page.removeAllListeners('request')
+      page.on('request', (r) => r.method() === 'PUT' && sent.push(r.url()))
+      await page.goto('/visits/doc-visit')
+      await summary(page, 'a7').click()
+      const button = page
+        .locator('[data-key="a7"] .visit-answers')
+        .getByRole('button', { name: 'Stopped', exact: true })
+      await button.scrollIntoViewIfNeeded()
+      const box = (await button.boundingBox())!
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+      const tap = () => (isMobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+      await tap()
+      await page.waitForTimeout(gap)
+      await tap()
+      await expect(summary(page, 'a7')).toContainText('Stopped')
+      await page.waitForTimeout(300)
+      expect(sent).toHaveLength(1)
+    }
+  })
 
 test('the way there from Home, the Inbox and the recording', async ({ page }) => {
   await page.goto('/inbox')

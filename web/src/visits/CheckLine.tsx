@@ -128,6 +128,7 @@ function WhichStopped({
             className="b s"
             data-fact
             aria-disabled={busy || undefined}
+            data-answer
             onClick={() => !busy && onName(name)}
           >
             {name}
@@ -155,6 +156,8 @@ function Answers({
   takeBack: boolean
 }) {
   const [form, setForm] = useState<Form>(null)
+  // A name can be wrong only for a stop: a medicine still taken is "Something else".
+  const [tappedStop, setTappedStop] = useState(false)
   const { answer, part } = line
   const unplaced = part === 'unplaced' || part === 'doubted'
 
@@ -174,6 +177,7 @@ function Answers({
 
   function press(given: VisitChoiceOut): void {
     if (busy) return
+    if (given.choice === 'stopped') setTappedStop(true)
     if (given.choice === 'typed') return setForm(part === 'next_visit' ? 'day' : 'typed')
     // A line that shows no medicine has no name to stop yet.
     if (given.choice === 'stopped' && unplaced) return setForm('stopped')
@@ -225,7 +229,7 @@ function Answers({
           </button>
         ))}
       </div>
-      {part === 'medicine' && line.choices.some((c) => c.choice === 'stopped') && (
+      {part === 'medicine' && (tappedStop || answer?.choice === 'stopped') && form !== 'which' && (
         <button type="button" className="visit-link" onClick={() => setForm('wrong')}>
           {SAY.wrongName}
         </button>
@@ -265,13 +269,20 @@ function Answers({
           onUse={(name, dose) => give(name, dose, 'typed')}
         />
       )}
-      {(form === 'stopped' || form === 'wrong') && (
+      {form === 'stopped' && (
         <NameForm strength={false} busy={busy} onUse={(name) => give(name, null, 'stopped')} />
+      )}
+      {form === 'wrong' && (
+        <fieldset className="visit-which">
+          <legend>{SAY.whichStopped}</legend>
+          <NameForm strength={false} busy={busy} onUse={(name) => give(name, null, 'stopped')} />
+        </fieldset>
       )}
       {part === 'added' ? (
         <button
           type="button"
           className="visit-link"
+          data-answer
           onClick={() => !busy && onAnswer({ choice: null })}
         >
           {SAY.takeOut}
@@ -281,6 +292,7 @@ function Answers({
           <button
             type="button"
             className="visit-link"
+            data-answer
             onClick={() => !busy && onAnswer({ choice: null })}
           >
             {SAY.takeBack}
