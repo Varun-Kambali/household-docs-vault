@@ -386,12 +386,13 @@ def compare(
             }
         )
 
-    def changed(medicine: SpokenMedicine) -> bool:
-        """Two strengths and a word of change: one of them may be the old one."""
-        return len(medicine.doses) > 1 and any(
-            CHANGED.search(words_of(idx))
-            for idx in range(min(medicine.sentences), max(medicine.sentences) + 1)
-        )
+    def changed(medicine: SpokenMedicine) -> set[int]:
+        """With two strengths, one may be the old one: the lines that hold a word of change, from
+        the medicine's first line to the one after its last."""
+        if len(medicine.doses) < 2:
+            return set()
+        span = range(min(medicine.sentences), max(medicine.sentences) + 2)
+        return {idx for idx in span if CHANGED.search(words_of(idx))}
 
     def row(
         medicine: SpokenMedicine,
@@ -404,8 +405,9 @@ def compare(
         if not complete:
             why.append("not_all_read")
         lines = open_lines(medicine)
-        if changed(medicine) and "doses" not in why:
-            why.append("doses")
+        if words := changed(medicine):
+            why += [] if "doses" in why else ["doses"]
+            lines |= words
         if any(d.doubt for d in medicine.doses):
             why.append("doubt")
         if medicine.change not in ("new", "continued"):

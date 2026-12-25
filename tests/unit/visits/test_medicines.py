@@ -877,3 +877,19 @@ def test_a_stop_in_another_sentence_of_the_line_is_not_the_other_spellings() -> 
     lines = said("Telma 40 daily. Is the Telmaa with you? Stop smoking.")
     (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
     assert row.why == ()
+
+
+def test_a_word_of_change_one_line_after_the_last_own_line_is_seen_and_played() -> None:
+    lines = said(
+        "Telma forty in the morning and Telma eighty at night.", "No, sorry, only the eighty."
+    )
+    heard = [spoken("Telma", "forty", "eighty")]
+    rows = run(heard, [printed("Telma", "40"), printed("Telma", "80")], sentences=lines)
+    assert [("doses" in r.why, r.sentences) for r in rows] == [(True, (0, 1))] * 2
+
+
+def test_the_line_that_holds_the_word_of_change_is_played() -> None:
+    lines = ["Take Telma forty.", "No.", "Make it eighty."]
+    meds = [one_med("Telma", "forty", "eighty", at=(0, 2))]
+    rows = through(lines, meds, [printed("Telma", "40 mg"), printed("Telma", "80 mg")])
+    assert [r.sentences for r in rows] == [(0, 1, 2)] * 2
