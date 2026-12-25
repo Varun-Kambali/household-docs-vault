@@ -3,6 +3,8 @@
 // disappears without a word. Memory only: nothing of a visit is kept on the phone.
 import { useCallback, useSyncExternalStore } from 'react'
 
+import type { VisitLineOut } from '../api/types.ts'
+
 export type Form = 'typed' | 'stopped' | 'which' | 'wrong' | 'day'
 
 export type Held = {
@@ -10,6 +12,8 @@ export type Held = {
   // As typed; absent while the person has typed nothing.
   name?: string
   dose?: string
+  // What the form had filled in by itself: only a difference from it is typed.
+  filled?: { name: string; dose: string }
   // The answer that was sent, in words, and whether the session ended before it got there.
   said?: string
   interrupted?: boolean
@@ -44,14 +48,49 @@ export function heldNow(visit: string, key: string): Held | undefined {
 export function clearHeld(visit?: string): void {
   if (visit === undefined) visits.clear()
   else visits.delete(visit)
+  if (visit === undefined) rounds.clear()
   for (const listener of listeners) listener()
 }
 
 export function typedText(held: Held): string {
-  return [held.name, held.dose]
-    .map((part) => part?.trim())
-    .filter(Boolean)
-    .join(' ')
+  const name = held.name?.trim()
+  const dose = held.dose?.trim()
+  if (name !== undefined && name !== (held.filled?.name ?? ''))
+    return [name, dose].filter(Boolean).join(' ')
+  return dose !== undefined && dose !== (held.filled?.dose ?? '') ? dose : ''
+}
+
+// How often the form for a new medicine was finished for the person, so that it starts again.
+const rounds = new Map<string, number>()
+
+export function addRound(visit: string): number {
+  return rounds.get(visit) ?? 0
+}
+
+/** The visit was read again: a draft the Mac holds after all is done. */
+export function settleHeld(visit: string, lines: VisitLineOut[], busy: string[]): void {
+  for (const [key, held] of Object.entries(visits.get(visit) ?? EMPTY)) {
+    if (busy.includes(key) || held.name === undefined) continue
+    const name = held.name.trim()
+    const dose = held.dose?.trim() ?? ''
+    if (key === 'add') {
+      const there = lines.some(
+        (l) => l.part === 'added' && l.answer?.text === name && (l.answer.dose ?? '') === dose,
+      )
+      if (held.said === undefined || !there) continue
+      rounds.set(visit, addRound(visit) + 1)
+    } else {
+      const answer = lines.find((l) => l.key === key)?.answer
+      const stop = held.form === 'stopped' || held.form === 'which' || held.form === 'wrong'
+      const there =
+        answer != null &&
+        answer.choice === (stop ? 'stopped' : 'typed') &&
+        answer.text === name &&
+        (stop || (answer.dose ?? '') === dose)
+      if (!there) continue
+    }
+    hold(visit, key, null)
+  }
 }
 
 export function useHeld(visit: string): Store {
