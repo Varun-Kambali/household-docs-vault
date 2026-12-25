@@ -2570,6 +2570,31 @@ export interface components {
       /** Text */
       text: string | null
     }
+    /** VisitBeforeOut */
+    VisitBeforeOut: {
+      /**
+       * Choice
+       * @enum {string}
+       */
+      choice:
+        | 'paper'
+        | 'heard'
+        | 'stopped'
+        | 'mentioned'
+        | 'typed'
+        | 'not_medicine'
+        | 'ask'
+        | 'keep'
+        | 'drop'
+        | 'nothing'
+        | 'not_heard'
+      /** Dose */
+      dose: string | null
+      /** Name */
+      name: string | null
+      /** Text */
+      text: string | null
+    }
     /** VisitChoiceOut */
     VisitChoiceOut: {
       /**
@@ -2608,8 +2633,10 @@ export interface components {
     }
     /** VisitLineOut */
     VisitLineOut: {
+      /** About */
+      about: string | null
       answer: components['schemas']['VisitAnswerOut'] | null
-      before: components['schemas']['VisitAnswerOut'] | null
+      before: components['schemas']['VisitBeforeOut'] | null
       /** Beside */
       beside: string | null
       /** Choices */
@@ -2740,6 +2767,8 @@ export interface components {
      * @description A line of a confirmed visit, as it stood when it was confirmed.
      */
     VisitSettledOut: {
+      /** About */
+      about: string | null
       /** By Person */
       by_person: boolean
       /**
@@ -2786,6 +2815,23 @@ export interface components {
         | 'finding'
       /** Timing */
       timing: string | null
+      /** Why */
+      why: (
+        | 'not_all_read'
+        | 'no_paper'
+        | 'not_on_paper'
+        | 'not_listed'
+        | 'no_name'
+        | 'name'
+        | 'no_dose'
+        | 'doses'
+        | 'strength'
+        | 'doubt'
+        | 'change'
+        | 'other_line'
+        | 'unplaced'
+        | 'another_day'
+      )[]
       /** Words */
       words: string | null
     }

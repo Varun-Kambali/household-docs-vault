@@ -107,10 +107,11 @@ def test_a_visit_nobody_confirmed_goes_with_its_recording(visits, store):
     assert store.conn.execute("select count(*) from sentences").fetchone()[0] == 0
 
 
-def test_a_confirmed_visit_stays_without_its_recording_and_its_transcript(visits, store):
+def test_a_confirmed_visit_stays_without_recording_transcript_or_draft(visits, store, tmp_path):
     visit = visits.start("r1")
     visits.set_sentences(visit.id, SAID)
-    visits.save(dataclasses.replace(visit, state="confirmed", draft={"a": 1}, answers={"b": 2}))
+    said = {"words": "Zyxadrine at night"}
+    visits.save(dataclasses.replace(visit, state="confirmed", draft=said, answers={"b": 2}))
     store.replace_document(
         row("r1", owner="p2", doc_type=DocType.visit_recording, doc_date=date(2026, 10, 3)),
         [],
@@ -119,8 +120,11 @@ def test_a_confirmed_visit_stays_without_its_recording_and_its_transcript(visits
     store.remove_document("r1")
     left = visits.get(visit.id)
     assert (left.recording, left.owner, left.day) == (None, "p2", date(2026, 10, 3))
-    assert (left.state, left.draft, left.answers) == ("confirmed", {"a": 1}, {"b": 2})
+    assert (left.state, left.draft, left.answers) == ("confirmed", {}, {"b": 2})
     assert visits.sentences(visit.id) == []
+    files = list((tmp_path / "db").glob("vault.db*"))
+    assert files
+    assert not any(b"Zyxadrine at night" in f.read_bytes() for f in files)
 
 
 def test_a_note_or_prescription_that_goes_is_forgotten(visits, store):

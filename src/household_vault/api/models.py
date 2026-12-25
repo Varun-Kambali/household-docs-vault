@@ -569,10 +569,18 @@ class PrintedMedicineOut(BaseModel):
     place: PlaceOut | None  # None: open the prescription
 
 
+class VisitBeforeOut(BaseModel):
+    choice: ChoiceId
+    text: str | None
+    dose: str | None
+    name: str | None  # of the medicine the answer was about
+
+
 class VisitLineOut(BaseModel):
     key: str
     part: Part
     words: str | None
+    about: str | None  # the medicine of a line that is there only to keep an answer about it
     day: date | None  # the next visit the words give
     state: State | None  # of a medicine row, and why it is asked
     why: list[Why]
@@ -583,7 +591,7 @@ class VisitLineOut(BaseModel):
     needs: bool
     beside: str | None
     answer: VisitAnswerOut | None
-    before: VisitAnswerOut | None  # answered when the row showed something else; never applied
+    before: VisitBeforeOut | None  # answered when the row showed something else; never applied
 
 
 class VisitPaperOut(BaseModel):
@@ -620,12 +628,14 @@ class VisitSettledOut(BaseModel):
     choice: ChoiceId
     name: str | None
     dose: str | None
+    about: str | None  # as on the line
     words: str | None
     day: date | None
     timing: str | None
     duration: str | None
     heard: SaidMedicineOut | None  # both records whole, as they were shown
     paper: PrintedMedicineOut | None  # without a place
+    why: list[Why]  # why the row was asked: "another_day", "not_all_read", "no_name" and so on
     by_person: bool
     clips: list[ClipOut]
 

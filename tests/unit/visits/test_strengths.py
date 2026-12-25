@@ -283,3 +283,19 @@ def test_a_whole_number_a_glass_is_no_count_of_glasses():
 def test_a_fraction_of_a_food_is_still_a_count(food):
     result = one(said(f"Take Telma forty with {food}."), medicine("Telma", 1, doses=["forty"]))
     assert doses(result.medicines[0]) == ("forty",)
+
+
+@pytest.mark.parametrize("number", ["zero point five", "80/5"])
+def test_a_decimal_or_a_slashed_strength_before_a_glass_is_kept(number):
+    result = one(
+        said("Take Telma forty once a day.", f"Make it {number} a glass of warm milk helps too."),
+        medicine("Telma", 1, doses=["forty"]),
+    )
+    (telma,) = result.medicines
+    assert result.unplaced or len(doses(telma)) > 1 or any(d.doubt for d in telma.doses)
+
+
+@pytest.mark.parametrize("food", ["1/4 a glass of water", "3/4 a bowl of curd"])
+def test_the_usual_fractions_of_a_food_are_counts(food):
+    result = one(said(f"Take Telma forty with {food}."), medicine("Telma", 1, doses=["forty"]))
+    assert doses(result.medicines[0]) == ("forty",)

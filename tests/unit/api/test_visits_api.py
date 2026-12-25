@@ -121,7 +121,9 @@ class Visit(World):
     def settle(self) -> dict[str, Any]:
         """Answer every line that needs one, each with its first choice."""
         shown = self.get()
+        most = 20  # a visit that is never finished fails, and does not hang
         while open_ := [x for x in shown["lines"] if x["needs"] and x["answer"] is None]:
+            assert (most := most - 1), "answering a line opens another"
             first = open_[0]["choices"][0]
             body = {"dose": first["dose"]} if first["dose"] else {}
             r = self.answer(open_[0]["key"], first["choice"], **body)
@@ -714,7 +716,7 @@ def test_a_stop_answered_before_the_prescription_is_shown_and_not_replaced(world
     world.prescription("rx", ("Zyxadrine", "80 mg"))
     row_ = named(world.get(), "Zyxadrine")
     assert (row_["state"], row_["needs"], row_["answer"]) == ("same", True, None)
-    assert row_["before"] == {"choice": "stopped", "text": None, "dose": None}
+    assert row_["before"] == {"choice": "stopped", "text": None, "dose": None, "name": "Zyxadrine"}
     assert world.confirm(world.get()["seen"]).status_code == 409
 
 
@@ -879,3 +881,70 @@ def test_what_was_said_goes_with_the_recording_and_what_was_kept_stays(world):
     assert {"Ecosprin", "Zyxadrine"} <= {line.name for line in lines}
     assert "half of 500" not in str(kept.answers)
     assert "from today" not in str(kept.answers)
+
+
+def test_taking_an_answer_back_leaves_the_row_open(world):
+    key = named(world.get(), "Zyxadrine")["key"]
+    world.answer(key, "stopped")
+    world.prescription("rx", ("Zyxadrine", "80 mg"))
+    row_ = named(world.get(), "Zyxadrine")
+    world.answer(row_["key"], "paper")
+    shown = world.answer(row_["key"], None).json()
+    again = named(shown, "Zyxadrine")
+    assert (again["state"], again["needs"], again["answer"]) == ("same", True, None)
+    assert world.confirm(shown["seen"]).status_code == 409
+
+
+def test_taking_an_answer_back_leaves_the_line_that_only_it_keeps(world):
+    world.prescription("old", ("Pan", "40 mg"), day=date(2026, 9, 1))
+    world.drafted(Draft([], [], [], ()), [Sentence(1, 0.0, 3.0, "Stop the Pan from today.", True)])
+    key = next(x["key"] for x in world.get()["lines"] if x["part"] == "unplaced")
+    world.answer(key, "stopped", text="Pan")
+    world.state.store.remove_document("old")
+    shown = world.answer(key, None).json()
+    (line,) = [x for x in shown["lines"] if x["key"] == key]
+    assert (line["needs"], line["answer"], shown["left"]) == (True, None, 1)
+    assert world.answer(key, "nothing").status_code == 200
+
+
+# -- a visit can always be finished ----------------------------------------------------------------
+
+_TELMA = Draft([], [med("Telma", "forty", 1)], [])
+_TAKE_TELMA = [Sentence(1, 0.0, 3.0, "Take Telma forty.", True)]
+
+
+@pytest.mark.parametrize("other", ["80 mg", "40 mg"])  # or for the morning and the night
+def test_a_medicine_printed_twice_does_not_keep_a_visit_open(world, other):
+    world.drafted(_TELMA, _TAKE_TELMA)
+    world.prescription("rx", ("Telma", other), ("Telma", "40 mg"))
+    shown = world.settle()
+    assert [x["answer"]["dose"] for x in shown["lines"]] == ["40 mg", other]
+    assert world.confirm(shown["seen"]).status_code == 200
+
+
+def test_an_answer_taken_back_before_the_paper_came_leaves_one_row_to_answer(world):
+    world.drafted(_TELMA, _TAKE_TELMA)
+    key = named(world.get(), "Telma")["key"]
+    world.answer(key, "stopped")
+    world.answer(key, None)
+    world.prescription("rx", ("Telma", "40 mg"))
+    (row_,) = world.get()["lines"]
+    assert (row_["part"], row_["needs"], row_["answer"]) == ("medicine", True, None)
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+
+
+def test_two_medicines_of_one_sentence_are_told_apart_also_once_confirmed(world):
+    stop = "Stop the Ecosprin and the Pan."
+    world.drafted(Draft([], [], []), [Sentence(1, 0.0, 3.0, stop, True)])
+    world.prescription("rx", ("Ecosprin", "75 mg"), ("Pan", "40 mg"))
+    for line in world.get()["lines"]:
+        assert line["about"] is None  # a medicine row shows its own names
+        world.answer(line["key"], "stopped")
+    world.state.store.remove_document("rx")
+    for line in world.get()["lines"]:
+        assert line["before"]["name"] == line["about"]
+        world.answer(line["key"], "ask")
+    shown = world.get()
+    assert {(x["about"], x["words"]) for x in shown["lines"]} == {("Ecosprin", stop), ("Pan", stop)}
+    settled = world.confirm(shown["seen"]).json()["settled"]
+    assert {(x["about"], x["choice"]) for x in settled} == {("Ecosprin", "ask"), ("Pan", "ask")}

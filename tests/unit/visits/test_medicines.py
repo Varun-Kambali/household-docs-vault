@@ -401,6 +401,31 @@ def test_a_strength_missing_or_extra_asks_every_row_of_the_name(
     assert [r.heard is not None for r in rows].count(True) == 1
 
 
+@pytest.mark.parametrize("name", ["Telma", "Telmaa"])  # and one that only comes near
+@pytest.mark.parametrize("doses", [("forty",), ("forty", "eighty")])
+def test_a_heard_medicine_stands_beside_the_printed_row_of_its_strength(
+    name: str, doses: tuple[str, ...]
+) -> None:
+    paper = [printed("Telma", d) for d in ("120 mg", "80 mg", "40 mg")]
+    one, other = (run([spoken(name, *doses)], order) for order in (paper, paper[::-1]))
+    assert one[0].heard and one[0].paper and one[0].paper.dose == "40 mg"
+    assert one[0] == other[0]
+    assert sorted(map(repr, one)) == sorted(map(repr, other))
+    assert all(r.ask for r in one)
+
+
+@pytest.mark.parametrize("other", [("sixty",), ()])
+def test_without_such_a_row_the_first_that_is_left_is_taken(other: tuple[str, ...]) -> None:
+    heard = [spoken("Telma", *other), spoken("Telma", "forty")]
+    rows = run(heard, [printed("Telma", "40 mg"), printed("Telma", "80 mg")])
+    assert [(r.paper.dose, r.ask) for r in rows if r.paper] == [("80 mg", True), ("40 mg", True)]
+    rows = run(heard[:1], [printed("Telma", "40 mg"), printed("Telma", "80 mg")])
+    assert [(r.heard is not None, r.paper and r.paper.dose) for r in rows] == [
+        (True, "40 mg"),
+        (False, "80 mg"),
+    ]
+
+
 def test_one_doubt_among_two_strengths_asks_both() -> None:
     medicine = SpokenMedicine(
         "Glycomet", (Dose("500", 0, False), Dose("1000", 0, True)), None, None, "new", "new", (0,)
@@ -985,3 +1010,52 @@ def test_a_near_name_with_a_suffix_is_still_asked_beside_harmless_words() -> Non
     lines = said("Take Telma forty once a day.", "Then Telna H from Monday.")
     (row,) = run([spoken("Telma", "40")], [printed("Telma", "40")], sentences=lines)
     assert "name" in row.why
+
+
+@pytest.mark.parametrize(
+    "number", ["200/6", "1/2", "0.5", "1/0", "12.", "1,000", "40/5", "9:30", "."]
+)
+def test_no_odd_number_stops_the_comparison(number: str) -> None:
+    lines = [
+        f"Take Telma forty at {number} twice a day.",
+        f"Keep it at {number} tablet.",
+        f"Take it by {number} and make it {number} a glass of water.",
+        f"Make it {number} katori and Telma {number} from Monday.",
+        f"It met at {number} last week.",
+    ]
+    meds = [one_med("Telma", "forty", at=(0,)), one_med("Met", number, at=(4,))]
+    assert through(lines, meds, [printed("Telma", "40 mg"), printed("Met", number)])
+
+
+@pytest.mark.parametrize("line", ["Take an D forty from Monday.", "Take an b forty from Monday."])
+def test_a_single_letter_after_a_harmless_word_is_still_a_name_going_on(line: str) -> None:
+    lines = said("Take Pan forty once a day.", line)
+    (row,) = run([spoken("Pan", "40")], [printed("Pan", "40")], sentences=lines)
+    assert "name" in row.why
+
+
+def test_a_word_off_the_list_is_still_harmless_as_a_place() -> None:
+    lines = said("Take Met forty once a day.", "Let me see.")
+    (row,) = run([spoken("Met", "40")], [printed("Met", "40")], sentences=lines)
+    assert row.why == ()
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["Take Telma forty.", "Make it eighty tablet."],
+        ["Take Telma forty.", "From Monday make it eighty tablet."],
+        ["Take Telma forty.", "Take eighty tablet from Monday."],
+        ["Take Telma forty.", "Take eighty capsule from Monday."],
+    ],
+)
+def test_a_number_over_ten_before_one_tablet_is_a_strength_in_any_line(lines: list[str]) -> None:
+    (row,) = through(lines, [one_med("Telma", "forty", at=(0,))], [printed("Telma", "40 mg")])
+    assert row.ask
+
+
+@pytest.mark.parametrize("line", ["Take one tablet.", "Thirty tablets in all.", "Buy ten tablet."])
+def test_a_count_of_tablets_in_another_line_asks_nothing(line: str) -> None:
+    lines = ["Take Telma forty.", line]
+    (row,) = through(lines, [one_med("Telma", "forty", at=(0,))], [printed("Telma", "40 mg")])
+    assert row.why == ()

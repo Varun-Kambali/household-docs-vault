@@ -8,6 +8,7 @@ another's: where two places are possible there is none.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -16,6 +17,20 @@ from household_vault.people import normalise_name
 from household_vault.search.answer import locate, normalised_lines
 from household_vault.visits.evidence import UNIT
 from household_vault.visits.words import tokens
+
+# What may follow the number of a strength, after marks or none: nothing, when to take it, or for
+# how long. A percent sign is a unit, and no mark.
+_ENDS = re.compile(
+    r"[^\w%]*("
+    r"$"
+    r"|[\d½](\s*-\s*[\d½]){2}(?!\d)"
+    r"|(x|for)?\s*\d+\s*(days?|weeks?|months?)\b"
+    r"|(od|bd|bid|tds|tid|qid|hs|sos|stat|daily|once|twice|thrice"
+    r"|morning|afternoon|evening|night|after|before)\b"
+    r"|(at|with)\s+(night|noon|bed|bedtime|food|meals?|breakfast|lunch|dinner|milk|water)\b"
+    r")",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -38,20 +53,37 @@ def _words(text: str) -> str:
     return " " + " ".join(UNIT.get(t.canon, t.canon) for t in tokens(text)) + " "
 
 
+def _ends_there(rest: str, bare: bool) -> bool:
+    """What follows its number leaves it this strength: "Telma 40-AM" and "Telma 40 + 12.5" are
+    other medicines. After one that was read without a unit (`bare`), its unit may stand. After
+    any other a unit is judged with the number, as the whole strength."""
+    unit = tokens(rest)[:1] if bare else []
+    if unit and unit[0].canon in UNIT:
+        rest = rest[unit[0].end :]
+    return _ENDS.match(rest) is not None
+
+
 def _prints(row: list[StoredLine], line: StoredLine, name: str, dose: str | None) -> bool:
     """The row prints the strength: whole, or as its number alone right after the name."""
     wanted = _words(dose or "")
     if not wanted.strip():
         return False
-    if any(wanted in _words(box.text) for box in row):
+    parts = tokens(dose or "")
+    bare = len(parts) == 1 and parts[0].number  # printed without a unit
+    if not bare and any(wanted in _words(box.text) for box in row):
         return True
-    number = next((t.canon for t in tokens(dose or "") if t.number), None)
+    number = next((t.canon for t in parts if t.number), None)
     if number is None:
         return False
-    after = " ".join(_words(box.text).strip() for box in row[row.index(line) :])
-    found = f" {after} ".partition(f"{_words(name)}{number} ")
-    next_word = found[2].split(" ", 1)[0]
-    return bool(found[1]) and next_word not in UNIT.values()
+    # A strength without a unit may stand anywhere in the row, one with a unit only after the name.
+    text = " ".join(box.text for box in (row if bare else row[row.index(line) :]))
+    said = tokens(text)
+    before = [] if bare else _words(name).split()
+    return any(
+        [UNIT.get(t.canon, t.canon) for t in said[i : i + len(before) + 1]] == [*before, number]
+        and _ends_there(text[said[i + len(before)].end :], bare)
+        for i in range(len(said) - len(before))
+    )
 
 
 @lru_cache(maxsize=8)

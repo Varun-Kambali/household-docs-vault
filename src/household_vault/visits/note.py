@@ -3,9 +3,13 @@ be answered, and which must be (ADR 0045). Nothing here reads the database, and 
 as the likely answer.
 
 A line's key is a hash of what it shows, so an answer belongs to exactly that: a row that comes to
-show something else has a new key and is open again. Each answer of a medicine row also keeps a
-hash of what was heard alone, so that the row knows what was answered before: an answer is shown
-then, and never applied.
+show something else has a new key and is open again.
+
+Nothing a person answered may be out of sight, whatever happens to the papers. An answer is the
+`answer` of the line with its own key, unless a later one was given about the same medicine on a
+row that is not there any more. Otherwise it is shown, never applied, as the `before` of the one
+open row that shows the same medicine and strength, and where there is not exactly one such row, on
+a line of its own. Lines that are there never reopen each other, so a visit can be finished.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ from household_vault.db import StoredLine
 from household_vault.schemas.medical import Medicine
 from household_vault.schemas.parse import mask_card_numbers
 from household_vault.visits.draft import VERSION, Dose, Draft, Pick, SpokenMedicine
-from household_vault.visits.evidence import Speech
+from household_vault.visits.evidence import UNIT, Speech
 from household_vault.visits.hear import Sentence
 
 # The same reading of a name and a strength as the comparison, so the two cannot disagree.
@@ -32,17 +36,21 @@ from household_vault.visits.medicines import (
     NEAR,
     SHORT_NEAR,
     Compared,
+    Why,
     compare,
     name_key,
+    name_places,
     name_words,
+    offer,
     read_strength,
     same_strength,
     sentences_naming,
     word_stream,
 )
 from household_vault.visits.place import Place, places
-from household_vault.visits.strengths import CHANGED, STOP, Change, is_loose
+from household_vault.visits.strengths import STOP, Change, is_loose
 from household_vault.visits.when import day_said
+from household_vault.visits.words import Token, tokens
 
 Part = Literal[
     "medicine", "added", "missing", "unplaced", "doubted", "test", "next_visit", "reason", "finding"
@@ -63,8 +71,8 @@ ChoiceId = Literal[
 
 _AFTER_END = 0.5  # seconds played past a line's end, which falls a little early
 _GAP, _GAP_AFTER_QUESTION = 2.0, 1.0
-_SWAPPED = re.compile(r"\b(instead|in place of|rather than|no more|replac\w*|swap\w*|switch\w*)\b")
 _SHORT_KEY = 4  # letters. So short a name is like short words: "Pan" and "pain"
+_JOINED = re.compile(r"\b[^\W\d_]-?$")  # before a number that is part of a name: "B12", "D-3"
 _PICKS: tuple[tuple[str, Part], ...] = (
     ("tests", "test"),
     ("next_visit", "next_visit"),
@@ -101,6 +109,24 @@ class Answer:
 
 
 @dataclass(frozen=True)
+class About:
+    """The medicine an answer is about. The strength is part of which medicine it is."""
+
+    name: str
+    strengths: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Before:
+    """An answer given earlier, to a line that showed something else."""
+
+    choice: ChoiceId
+    text: str | None
+    dose: str | None
+    name: str | None  # of the medicine the answer was about
+
+
+@dataclass(frozen=True)
 class Line:
     key: str
     part: Part
@@ -113,8 +139,15 @@ class Line:
     beside: str | None = None  # the key of the row this one belongs to
     answer: Answer | None = None
     place: Place | None = None  # of the printed medicine; not part of the key
-    said: str | None = None  # of a medicine row: a hash of what was heard, the paper apart
-    before: Answer | None = None  # to the same words heard, when the row showed something else
+    about: About | None = None  # of a medicine row, and of a line kept for an answer to one
+    before: Before | None = None
+    from_key: str | None = None  # of the stored answer, or its mark, that answering here ends
+    kept_for: str | None = None  # of a line that is there only to keep an answer
+
+    @property
+    def kept_about(self) -> str | None:
+        """The medicine such a line is about. Its sentence may name another one too."""
+        return None if self.kept_for is None or self.about is None else self.about.name
 
 
 @dataclass(frozen=True)
@@ -147,12 +180,14 @@ class Settled:
     choice: ChoiceId
     name: str | None  # a medicine's, or the test that was typed
     dose: str | None  # the strength the answer puts in the note
+    about: str | None  # the medicine of a line that was there only to keep an answer
     words: str | None  # of the lines that are no medicine row
     day: date | None  # of a next visit
     timing: str | None  # of the record the choice names
     duration: str | None
     heard: Said | None  # both records whole, as they were shown
     paper: Printed | None
+    why: tuple[Why, ...]  # why the medicine row was asked; empty for other lines
     by_person: bool  # False when the answer followed by itself
     clips: tuple[Clip, ...]
 
@@ -293,35 +328,39 @@ def _groups(rows: Sequence[Compared]) -> list[list[int]]:
     return sorted(groups)
 
 
-def _hashed(content: Any) -> str:
-    return hashlib.sha256(json.dumps(content).encode()).hexdigest()[:32]
+def _about(row: Compared) -> About:
+    if row.heard is not None:
+        return About(row.heard.name, tuple(d.words for d in row.heard.doses))
+    assert row.paper is not None
+    return About(row.paper.name or "", tuple(filter(None, [row.paper.dose])))
 
 
-def _said_key(
-    row: Compared, heard: Sequence[SpokenMedicine], clips: tuple[Clip, ...]
-) -> str | None:
-    """A hash of what was heard in this row. Two strengths that the paper splits into two rows
-    are one thing heard, so it is taken from the medicine as a whole."""
-    part = row.heard
-    words = [(c.number, c.words) for c in clips]
-    if part is None:  # a printed medicine that a line seems to name
-        name = "" if row.paper is None else name_key(row.paper.name or "")
-        return _hashed(["paper", name, words])
-    whole = next(
-        m
-        for m in heard
-        if (m.name, m.sentences, m.change) == (part.name, part.sentences, part.change)
-        and set(part.doses) <= set(m.doses)
+def _same_strength(a: str, b: str) -> bool:
+    read = read_strength(a, joined=True)
+    return a.casefold() == b.casefold() or (
+        read is not None and same_strength(read, read_strength(b, joined=True))
     )
-    shown = [whole.name, [d.words for d in whole.doses], whole.change]
-    return _hashed([shown, words])
 
 
-def _medicine_lines(
-    rows: Sequence[Compared],
-    heard_all: Sequence[SpokenMedicine],
-    sentences: Mapping[int, Sentence],
-) -> list[Line]:
+def _same_medicine(a: About, b: About) -> bool:
+    """The same name and the same strengths: the row an earlier answer can be shown on."""
+    return (
+        name_key(a.name) == name_key(b.name)
+        and len(a.strengths) == len(b.strengths)
+        and all(any(_same_strength(x, y) for y in b.strengths) for x in a.strengths)
+    )
+
+
+def _overlaps(a: About, b: About) -> bool:
+    """Answers about these two may be about one thing."""
+    if name_key(a.name) != name_key(b.name):
+        return False
+    if not a.strengths or not b.strengths:
+        return True
+    return any(_same_strength(x, y) for x in a.strengths for y in b.strengths)
+
+
+def _medicine_lines(rows: Sequence[Compared], sentences: Mapping[int, Sentence]) -> list[Line]:
     out: list[Line] = []
     for group in _groups(rows):
         first: str | None = None
@@ -351,7 +390,7 @@ def _medicine_lines(
                 needs=row.ask and row.state != "only_paper",
                 compared=row,
                 beside=first,
-                said=_said_key(row, heard_all, clips),
+                about=_about(row),
             )
             first = first or line.key
             out.append(line)
@@ -368,27 +407,52 @@ _ADDED = (Choice("typed"), Choice("stopped"))  # a medicine a person adds, on no
 _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
 
 
-def _stops_or_swaps(sentence: Sentence) -> bool:
-    words = " ".join(t.canon for t in word_stream([sentence]))
-    return any(found.search(words) for found in (STOP, CHANGED, _SWAPPED))
-
-
 def _least(name: str) -> float:
     """How alike a name must be to count: a short one must stand there as it is."""
     return 1.0 if len(name_key(name)) <= _SHORT_KEY else NEAR
 
 
-def _has_row(name: str, rows: Sequence[Compared]) -> bool:
-    """It has a medicine row, heard or printed. One name that goes on by whole words is the same:
-    "Telma" and "Telma H", not "Pan" and "Pantocid"."""
-    mine = name_words(name)
-    theirs = (
-        name_words(one.name or "")
+def _without_strengths(text: str) -> str:
+    """A strength is no part of a name: "Foracort 200" is Foracort. The number of "B12" is."""
+    words = tokens(text)
+    for at in range(len(words) - 1, 0, -1):
+        number, after = words[at], words[at + 1 : at + 2]
+        if number.number and not _JOINED.search(text[: number.start]):
+            end = after[0].end if after and after[0].canon in UNIT else number.end
+            text = f"{text[: number.start]} {text[end:]}"
+    return text
+
+
+def _words_of(sentence: Sentence) -> list[Token]:
+    """Its words as names are looked for in them."""
+    return word_stream([replace(sentence, text=_without_strengths(sentence.text))])
+
+
+def _row_names(rows: Sequence[Compared], number: int | None = None) -> list[str]:
+    """The names, heard and printed, of the rows, or of those that hold this sentence."""
+    names = [
+        _without_strengths(one.name)
         for row in rows
+        if number is None or number in row.sentences
         for one in (row.heard, row.paper)
         if one is not None and one.name
-    )
-    return any(mine[: len(words)] == words[: len(mine)] for words in theirs if words)
+    ]
+    return [name for name in names if name_key(name)]
+
+
+def _is_another(name: str, sentence: Sentence, rows: Sequence[str], here: Sequence[str]) -> bool:
+    """Whether this line speaks of a medicine that has no row, whose name it holds as it is or
+    nearly. `rows` are the names that have a row, `here` those of them whose row holds the line.
+
+    A name that stands there as it is counts, unless it is only a part of a longer one with a row:
+    "Telma" in "Telma H". One that only comes near may be a row's own name heard wrong."""
+    said = _words_of(sentence)
+    if places := [set(place) for place in name_places(name, said, 1.0)]:
+        longer = [set(place) for row in rows for place in name_places(row, said, 1.0)]
+        return any(not any(place < other for other in longer) for place in places)
+    mine = name_words(name)
+    goes_on = any(mine[: len(row)] == row[: len(mine)] for row in map(name_words, rows))
+    return not (goes_on or offer(name, here))
 
 
 def _holds_medicine(sentence: Sentence, names: Sequence[str]) -> bool:
@@ -398,29 +462,30 @@ def _holds_medicine(sentence: Sentence, names: Sequence[str]) -> bool:
     speech = Speech([sentence])
     if any(is_loose(speech, at) for at in range(len(speech.stream))):
         return True
-    said = word_stream([sentence])
+    said = _words_of(sentence)
     return any(name_key(name) and sentences_naming(name, said, _least(name)) for name in names)
 
 
-def _names_one(sentence: Sentence, names: Sequence[str]) -> bool:
-    """It names one of them, as closely as the comparison asks of a printed name."""
-    said = word_stream([sentence])
-    return any(
-        name_key(name)
-        and sentences_naming(name, said, _least(name), None if _least(name) == 1.0 else SHORT_NEAR)
+def _named_in(sentence: Sentence, names: Sequence[str]) -> tuple[str, ...]:
+    """Those of them it names, as closely as the comparison asks of a printed name."""
+    said = _words_of(sentence)
+    return tuple(
+        name
         for name in names
+        if name_key(name)
+        and sentences_naming(name, said, _least(name), None if _least(name) == 1.0 else SHORT_NEAR)
     )
 
 
 @lru_cache(maxsize=8)
 def _searched(
     sentences: tuple[Sentence, ...], names: tuple[str, ...], rowless: tuple[str, ...]
-) -> tuple[frozenset[int], frozenset[int]]:
-    """The doubted lines that must be asked, and the clear lines that name a medicine with no
-    row. Kept in memory like the comparison: with a long visit and many names it takes over a
-    second."""
+) -> tuple[frozenset[int], tuple[tuple[int, tuple[str, ...]], ...]]:
+    """The doubted lines that must be asked, and of the clear lines the names they hold of
+    medicines with no row. Kept in memory like the comparison: with a long visit and many names
+    it takes over a second."""
     doubted = frozenset(s.idx for s in sentences if not s.heard and _holds_medicine(s, names))
-    named = frozenset(s.idx for s in sentences if s.heard and _names_one(s, rowless))
+    named = tuple((s.idx, found) for s in sentences if s.heard and (found := _named_in(s, rowless)))
     return doubted, named
 
 
@@ -433,28 +498,31 @@ def forget() -> None:
 def _answered_numbers(entries: Sequence[Mapping[str, Any]], part: Part) -> frozenset[int]:
     """The sentences of the answered lines of one part that are a sentence each."""
     return frozenset(
-        entry["at"][0]
-        for entry in entries
-        if entry.get("part") == part and "said" not in entry and len(entry["at"]) == 1
+        entry["at"][0] for entry in entries if entry.get("part") == part and len(entry["at"]) == 1
     )
 
 
-def _keep_answered(
-    out: list[Line], entries: Sequence[Mapping[str, Any]], sentences: Mapping[int, Sentence]
-) -> None:
-    """A printed medicine that a line named, and that was answered, may be on no paper any more.
-    Its sentences then stay as a line to settle, which shows the answer."""
-    for entry in entries:
-        if "at" not in entry or "said" not in entry:
-            continue
-        if any(line.said == entry["said"] for line in out):
-            continue
-        line = replace(_unsettled(_clips(sentences, entry["at"])), said=entry["said"])
-        same = next((n for n, other in enumerate(out) if other.key == line.key), None)
-        if same is None:
-            out.append(line)
-        else:
-            out[same] = replace(out[same], said=entry["said"])
+def _own_key(key: str, entry: Mapping[str, Any]) -> str:
+    """The key of the line that keeps the answer stored under `key`. It holds the medicine, so two
+    medicines of one sentence have a line each."""
+    if entry["own"]:  # answered on that very line
+        return key
+    content = [key, entry["order"], entry["about"]]
+    return hashlib.sha256(json.dumps(["kept", content]).encode()).hexdigest()[:32]
+
+
+def _kept_lines(stored: Mapping[str, Any], sentences: Mapping[int, Sentence]) -> list[Line]:
+    """A line for every stored answer about a medicine. `answered` keeps those that are needed."""
+    return [
+        replace(
+            _unsettled(_clips(sentences, entry["at"])),
+            key=_own_key(key, entry),
+            about=About(entry["about"]["name"], tuple(entry["about"]["strengths"])),
+            kept_for=key,
+        )
+        for key, entry in stored.items()
+        if isinstance(entry, dict) and "about" in entry
+    ]
 
 
 def _unsettled(clips: tuple[Clip, ...]) -> Line:
@@ -506,31 +574,37 @@ def lines(
     )
     bands = places(tuple((m.name, m.dose) for m in paper or ()), tuple(printed))
     where = {(m.name, m.dose): band for m, band in zip(paper or (), bands, strict=True)}
-    out = _medicine_lines(rows, draft.medicines, by_number)
+    out = _medicine_lines(rows, by_number)
     for at, line in enumerate(out):
         if line.compared is not None and (on_paper := line.compared.paper) is not None:
             out[at] = replace(line, place=where[on_paper.name, on_paper.dose])
     if unread := sorted(_UNREAD & set(draft.failed)):
         out.append(Line(_key_of("missing", unread, ()), "missing", (), _MISSING, needs=True))
-    every = [*(m.name for m in paper or () if m.name), *own]
+    every = [_without_strengths(name) for name in (*(m.name for m in paper or ()), *own) if name]
     names = tuple({name.strip().casefold(): name.strip() for name in reversed(every)}.values())
-    rowless = tuple(name for name in names if not _has_row(name, rows))
+    have = _row_names(rows)
+    keys = set(map(name_key, have))
+    rowless = tuple(name for name in names if name_key(name) not in keys)
     doubted, named = _searched(tuple(sentences), names, rowless)
     out += [_unsettled(_clips(by_number, pick.sentences)) for pick in draft.unplaced]
-    # A clear line that names a medicine with no row, and is on no unplaced line: the model may
-    # have missed a stop of it. When the line is in a row of another medicine it is asked only if
-    # it speaks of a stop, a change or a swap. A medicine with a row has its own stops and changes
-    # looked for by the comparison.
-    in_row = {i for row in rows for i in row.sentences}
+    # A clear line that names a medicine with no row, and is on no unplaced line, is asked
+    # whatever else it says: there are too many ways to say a stop.
     picked = {i for pick in draft.unplaced for i in pick.sentences}
+    asked_for = {
+        number
+        for number, found in named
+        if any(
+            _is_another(name, by_number[number], have, _row_names(rows, number)) for name in found
+        )
+    }
     entries = [entry for entry in (stored or {}).values() if isinstance(entry, dict)]
     clear = _answered_numbers(entries, "unplaced")
     out += [
         _unsettled(_clips(by_number, [s.idx]))
         for s in sentences
-        if s.idx not in picked
-        and (s.idx in clear or (s.idx in named and (s.idx not in in_row or _stops_or_swaps(s))))
+        if s.idx not in picked and (s.idx in clear or s.idx in asked_for)
     ]
+    out += _kept_lines(stored or {}, by_number)
     doubted |= _answered_numbers(entries, "doubted")
     for s in sentences:
         if s.heard:
@@ -549,7 +623,6 @@ def lines(
         )
     for field, part in _PICKS:
         out += [_pick_line(part, p, by_number, day) for p in draft.picks if p.field == field]
-    _keep_answered(out, entries, by_number)
     seen: Counter[str] = Counter()
     for at, line in enumerate(out):  # lines that show the same still have a key each
         seen[line.key] += 1
@@ -570,7 +643,7 @@ def answer_for(
         raise NotAChoice("That is not one of the answers for this line.")
     text = mask_card_numbers((text or "").strip()) or None
     dose = mask_card_numbers((dose or "").strip()) or None
-    if dose is not None and line.part not in ("medicine", "unplaced", "added"):
+    if dose is not None and line.part not in ("medicine", "unplaced", "doubted", "added"):
         raise NotAChoice("Only a medicine has a strength.")
     if choice == "typed":
         if text is None:
@@ -604,55 +677,56 @@ def answer_for(
     return Answer(offered[0].choice)
 
 
+def _next_order(stored: Mapping[str, Any]) -> int:
+    orders = (entry["order"] for entry in stored.values() if isinstance(entry, dict))
+    return max(orders, default=0) + 1
+
+
+def _kept_as(line: Line, answer: Mapping[str, Any]) -> dict[str, Any]:
+    """An answer as stored, with what keeps it in sight whatever the papers say later."""
+    entry = dict(answer)
+    if line.about is not None:
+        entry |= {
+            "about": {"name": line.about.name, "strengths": list(line.about.strengths)},
+            "at": [c.number for c in line.clips],
+            "own": line.kept_for is not None,
+        }
+    elif line.part == "added":  # there is no line but what is stored
+        entry["part"] = "added"
+    elif line.part in ("unplaced", "doubted"):  # whether it is asked depends on the papers
+        entry |= {"part": line.part, "at": [c.number for c in line.clips]}
+    return entry
+
+
 def record(
     found: Sequence[Line], stored: Mapping[str, Any], line: Line, answer: Answer
 ) -> dict[str, Any]:
-    """The stored answers with this one. Only one next visit is kept, and of one thing heard no
-    answer to a row that is not there any more, unless a row beside this one is still open."""
-    here = {x.key for x in found}
-    # a row that shows an earlier answer, or may yet, keeps it
-    needed = any(x.said == line.said and x.key != line.key and x.key not in stored for x in found)
-    out = {
-        key: entry
-        for key, entry in stored.items()
-        if key != line.key
-        and (key in here or needed or line.said is None or _said_of(entry) != line.said)
-    }
+    """The stored answers with this one. It takes the place of the line's own earlier answer and
+    of the one the line shows as `before`. Only one next visit is kept."""
+    order = _next_order(stored)
+    out = {k: v for k, v in stored.items() if k not in (line.key, line.from_key)}
     if line.part == "next_visit" and answer.choice in ("keep", "typed"):
         for other in found:
             if other.part == "next_visit" and out.get(other.key, {}).get("choice") != "drop":
                 out.pop(other.key, None)
-    entry = asdict(answer) | ({} if line.said is None else {"said": line.said})
-    if line.part == "added":  # there is no line but what is stored
-        entry["part"] = "added"
-    elif line.part in ("unplaced", "doubted") or (
-        line.compared is not None and line.compared.heard is None
-    ):  # whether such a line is there depends on the papers: keep what brings it back
-        entry |= {"part": line.part, "at": [c.number for c in line.clips]}
-    out[line.key] = entry
+    out[line.key] = _kept_as(line, asdict(answer) | {"order": order})
     return out
 
 
-def _said_of(entry: Any) -> str | None:
-    return entry.get("said") if isinstance(entry, dict) else None
+def take_back(found: Sequence[Line], stored: Mapping[str, Any], line: Line) -> dict[str, Any]:
+    """The stored answers without the line's own. A line that could go with the papers, or settle
+    itself again, keeps a mark that it was answered: it stays, and is open. The mark comes last in
+    the order, so an answer given before it does not stand for it."""
+    out = {k: v for k, v in stored.items() if k != line.key}
+    entry = stored.get(line.key)
+    if entry is not None and line.part != "added" and ("about" in entry or "part" in entry):
+        mark = {"choice": None, "text": None, "dose": None, "order": _next_order(stored)}
+        out[line.key] = entry | mark
+    return out
 
 
 def _answer(entry: Mapping[str, Any]) -> Answer:
     return Answer(entry["choice"], entry["text"], entry["dose"])
-
-
-def _earlier(line: Line, stored: Mapping[str, Any], here: set[str]) -> Answer | None:
-    """The answer to the same words heard, given to a line that showed something else: the last
-    one, but a stop before any other. An answer to a line that is `here` is that line's."""
-    found = [
-        _answer(entry)
-        for key, entry in stored.items()
-        if line.said is not None and key not in here and _said_of(entry) == line.said
-    ]
-    stops = [answer for answer in found if answer.choice == "stopped"]
-    if stops:
-        return stops[-1]
-    return found[-1] if found else None
 
 
 def added_line(key: str) -> Line:
@@ -672,38 +746,113 @@ def _with_added(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
     return [*found[:at], *added, *found[at:]]
 
 
+def _offers(line: Line, choice: str | None) -> bool:
+    return any(c.choice == choice for c in line.choices)
+
+
+def _place_answers(
+    rows: Mapping[str, Line], stored: Mapping[str, Any]
+) -> tuple[
+    dict[str, Answer], dict[str, tuple[str, Before]], dict[str, tuple[Answer | None, Before | None]]
+]:
+    """Where each stored answer about a medicine is seen: as a row's own `answer`, as a row's
+    `before`, or on a line of its own. By row key the first two, by stored key the last."""
+    entries = sorted(
+        (
+            (key, entry, About(entry["about"]["name"], tuple(entry["about"]["strengths"])))
+            for key, entry in stored.items()
+            if isinstance(entry, dict) and "about" in entry
+        ),
+        key=lambda one: one[1]["order"],
+        reverse=True,
+    )
+    given: dict[str, Answer] = {}
+    shown: dict[str, tuple[str, Before]] = {}
+    own: dict[str, tuple[Answer | None, Before | None]] = {}
+    gone: list[About] = []  # answered later, on a row that is not there any more
+    pending = []
+    for key, entry, about in entries:  # the latest first
+        replaced = any(_overlaps(about, other) for other in gone)
+        row = rows.get(key)
+        if row is None and not entry["own"]:
+            gone.append(about)
+        if row is not None and entry["choice"] is None:
+            continue  # taken back: the row is there, and open
+        if row is not None and not replaced and _offers(row, entry["choice"]):
+            given[key] = _answer(entry)
+        else:
+            pending.append((key, entry, about, replaced))
+    for key, entry, about, replaced in pending:
+        if entry["choice"] is None:
+            # no line where an open row asks about that medicine, or it was answered since
+            asked = [r.about for r in rows.values() if r.about and r.choices and r.key not in given]
+            asked += [a for _, e, a in entries if e["choice"] and e["order"] > entry["order"]]
+            if not any(_overlaps(about, other) for other in asked):
+                own[key] = (None, None)
+            continue
+        answer = _answer(entry)
+        name = about.name or answer.text
+        before = Before(answer.choice, answer.text, answer.dose, name)
+        same = [r for r in rows.values() if r.about and _same_medicine(r.about, about)]
+        if len(same) == 1 and same[0].choices and same[0].key not in (*given, *shown):
+            shown[same[0].key] = (key, before)
+        elif entry["own"] and not replaced:
+            own[key] = (answer, None)
+        else:
+            own[key] = (None, before)
+    return given, shown, own
+
+
 def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
     """The lines with their answers. Two answers follow without a person giving them: a row that
-    agrees and is not asked has the paper's, and beside a next visit that is kept the others are
-    dropped."""
+    agrees, is not asked and was never answered has the paper's, and beside a next visit that is
+    kept the others are dropped."""
     found = _with_added(found, stored)
-    given: dict[str, Answer] = {}
+    rows = {x.key: x for x in found if x.part == "medicine"}
+    given, shown, own = _place_answers(rows, stored)
     for line in found:
-        if line.key in stored:
-            stored_one = _answer(stored[line.key])
-            if stored_one.choice in {c.choice for c in line.choices}:
-                given[line.key] = stored_one
+        entry = stored.get(line.key)
+        if (
+            line.kept_for is None
+            and line.part != "medicine"
+            and isinstance(entry, dict)
+            and "about" not in entry
+            and _offers(line, entry["choice"])
+        ):
+            given[line.key] = _answer(entry)
+    answered_about = [
+        About(entry["about"]["name"], tuple(entry["about"]["strengths"]))
+        for entry in stored.values()
+        if isinstance(entry, dict) and "about" in entry
+    ]
     kept = any(
         line.part == "next_visit" and given[line.key].choice in ("keep", "typed")
         for line in found
         if line.key in given
     )
-    here = {x.key for x in found}
     out = []
     for line in found:
+        if line.kept_for is not None:
+            if line.kept_for in own:
+                answer, before = own[line.kept_for]
+                from_key = line.kept_for if answer is None else None
+                out.append(replace(line, answer=answer, before=before, from_key=from_key))
+            continue
         answer = given.get(line.key)
-        before = None if answer is not None else _earlier(line, stored, here)
-        if answer is None and line.compared is not None and line.compared.state == "same":
-            paper = line.compared.paper
-            assert paper is not None
-            # an earlier answer that says something else is not dropped for the paper's
-            if before is None or _is_fact(before, paper):
-                answer, before = Answer("paper", paper.name, paper.dose), None
-            else:
+        from_key, before = shown.get(line.key, (None, None))
+        row = line.compared
+        if before is not None:
+            line = replace(line, needs=True)
+        elif answer is None and row is not None and row.state == "same":
+            paper = row.paper
+            assert paper is not None and line.about is not None
+            if any(_overlaps(line.about, other) for other in answered_about):
                 line = replace(line, needs=True)
+            else:
+                answer = Answer("paper", paper.name, paper.dose)
         if answer is None and line.part == "next_visit" and kept:
             answer = Answer("drop")
-        out.append(replace(line, answer=answer, before=before))
+        out.append(replace(line, answer=answer, before=before, from_key=from_key))
     return out
 
 
@@ -737,12 +886,14 @@ def _settled(line: Line, answer: Answer | None, by_person: bool) -> Settled:
         choice,
         name,
         None if answer is None else answer.dose,
+        line.kept_about,
         line.words,
         day,
         None if source is None else source.timing,
         None if source is None else source.duration,
         heard,
         paper,
+        () if row is None else row.why,
         by_person,
         line.clips,
     )
@@ -752,7 +903,7 @@ def settle(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Settled]:
     """The answered lines as they are shown, and the medicines that are only on the paper, for a
     visit that is being confirmed."""
     return [
-        _settled(x, x.answer, x.key in stored)
+        _settled(x, x.answer, stored.get(x.key, {}).get("choice") is not None)
         for x in found
         if x.answer is not None or (x.compared is not None and x.compared.heard is None)
     ]
@@ -771,6 +922,7 @@ def settled_from(data: Mapping[str, Any]) -> list[Settled]:
             **{
                 **x,
                 "day": None if x["day"] is None else date.fromisoformat(x["day"]),
+                "why": tuple(x["why"]),
                 "heard": None
                 if x["heard"] is None
                 else Said(**{**x["heard"], "doses": tuple(x["heard"]["doses"])}),
@@ -790,11 +942,15 @@ def without_words(answers: Mapping[str, Any]) -> dict[str, Any]:
         return dict(answers)
     lines = []
     for line in answers[SETTLED]["lines"]:
-        unsaid = line["choice"] == "drop" or (
-            line["choice"] == "nothing" and line["part"] in ("unplaced", "doubted")
-        )
         clips = [clip | {"words": ""} for clip in line["clips"]]
-        lines.append(line | {"clips": clips} | ({"words": ""} if unsaid else {}))
+        kept = line | {"clips": clips}
+        if line["choice"] == "drop" or (
+            line["choice"] == "nothing" and line["part"] in ("unplaced", "doubted")
+        ):
+            kept |= {"words": "", "about": None}
+        elif line["choice"] == "not_medicine":  # nor is what was heard of it
+            kept |= {"words": "", "name": None, "heard": None}
+        lines.append(kept)
     return {**answers, SETTLED: answers[SETTLED] | {"lines": lines}}
 
 
