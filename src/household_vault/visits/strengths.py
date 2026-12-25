@@ -133,10 +133,13 @@ def _is_rate(speech: Speech, at: int) -> bool:
 def _counts_food(speech: Speech, at: int) -> bool:
     """A small number with a food word beside it, no mark or line end between: "one katori"."""
     word = speech.canon(at)
-    if not (word in ("half", "quarter") or "/" in word or Decimal(word) <= 10):
+    part = word in ("0.5", "half", "quarter") or "/" in word
+    if not (part or Decimal(word) <= 10):
         return False
     after = at + 1
-    while speech.canon(after) in _BETWEEN:
+    # "half a glass" is a part of one; "ten a glass" is never ten glasses
+    between = _BETWEEN if part else _BETWEEN - {"a", "an"}
+    while speech.canon(after) in between:
         after += 1
     here = speech.token(at).idx
     return speech.canon(after) in _KITCHEN and all(

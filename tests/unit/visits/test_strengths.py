@@ -268,3 +268,18 @@ def test_a_strength_before_food_in_the_next_sentence_is_still_one():
         said("Take Telma forty. A glass of milk at night."), medicine("Telma", 1, doses=["forty"])
     )
     assert doses(result.medicines[0]) == ("forty",)
+
+
+def test_a_whole_number_a_glass_is_no_count_of_glasses():
+    result = one(
+        said("Take Amlong five once a day.", "No, make it ten a glass of water with it."),
+        medicine("Amlong", 1, doses=["five"]),
+    )
+    (amlong,) = result.medicines
+    assert result.unplaced or "ten" in doses(amlong) or any(d.doubt for d in amlong.doses)
+
+
+@pytest.mark.parametrize("food", ["half a glass of water", "quarter of a roti", "1/2 a katori"])
+def test_a_fraction_of_a_food_is_still_a_count(food):
+    result = one(said(f"Take Telma forty with {food}."), medicine("Telma", 1, doses=["forty"]))
+    assert doses(result.medicines[0]) == ("forty",)
