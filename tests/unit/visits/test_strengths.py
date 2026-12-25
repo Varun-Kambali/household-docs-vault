@@ -243,3 +243,28 @@ def test_a_new_count_or_spoon_of_medicine_is_still_listed_or_doubted(line):
     result = one(said("Take Calpol five ml.", line), medicine("Calpol", 1, doses=["five ml"]))
     (calpol,) = result.medicines
     assert result.unplaced or any(d.doubt for d in calpol.doses)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ("No, make it eighty.", "A glass of warm milk at night is fine."),
+        ("Sorry, eighty, a full glass of water with it.",),
+        ("Make it eighty. A bowl of curd with lunch.",),
+        ("Make it eighty a glass of warm milk at night is fine.",),
+    ],
+)
+def test_food_said_after_a_strength_does_not_take_it_away(lines):
+    result = one(
+        said("Take Telma forty once a day.", *lines), medicine("Telma", 1, doses=["forty"])
+    )
+    (telma,) = result.medicines
+    # somebody is asked: the eighty is listed or kept, or the forty is doubted
+    assert result.unplaced or "eighty" in doses(telma) or any(d.doubt for d in telma.doses)
+
+
+def test_a_strength_before_food_in_the_next_sentence_is_still_one():
+    result = one(
+        said("Take Telma forty. A glass of milk at night."), medicine("Telma", 1, doses=["forty"])
+    )
+    assert doses(result.medicines[0]) == ("forty",)
