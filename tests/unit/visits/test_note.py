@@ -443,3 +443,74 @@ def test_a_confirmed_visit_has_only_the_answers_it_was_confirmed_with():
         [med("Telma", "forty")], [printed("Telma", "40 mg")], said("Continue Telma forty.")
     )
     assert answered(found, {}, confirmed=True)[0].answer is None
+
+
+# -- an answer given before the prescription came -------------------------------------------------
+
+TELMA = said("Continue Telma forty.")
+
+
+def telma(paper=None, **more) -> list[Line]:
+    return made([med("Telma", "forty")], paper, TELMA, **more)
+
+
+@pytest.mark.parametrize(
+    ("choice", "text", "dose"),
+    [
+        ("stopped", None, None),
+        ("ask", None, None),
+        ("not_medicine", None, None),
+        ("typed", "Telma H", "40"),
+        ("typed", "Telma", None),
+    ],
+)
+def test_an_answer_from_before_the_paper_is_not_dropped_for_the_papers(choice, text, dose):
+    before = telma()
+    stored = record(before, {}, before[0], answer_for(before[0], choice, text, dose, DAY))
+    (row,) = answered(telma([printed("Telma", "40 mg")]), stored)
+    assert row.compared is not None and row.compared.state == "same"
+    assert (row.needs, row.answer) == (True, None)
+    assert row.before == Answer(choice, text, dose)  # shown, never applied
+
+
+@pytest.mark.parametrize(
+    ("choice", "text", "dose"), [("heard", None, "forty"), ("typed", "telma", "40")]
+)
+def test_an_earlier_answer_with_the_papers_own_fact_lets_the_row_follow(choice, text, dose):
+    before = telma()
+    stored = record(before, {}, before[0], answer_for(before[0], choice, text, dose, DAY))
+    (row,) = answered(telma([printed("Telma", "40 mg")]), stored)
+    assert (row.needs, row.answer, row.before) == (False, Answer("paper", "Telma", "40 mg"), None)
+
+
+def test_an_answer_to_an_older_paper_that_was_taken_away_again_is_asked_again():
+    older = telma([printed("Telma", "20 mg")], same_day=False)
+    stored = record(older, {}, older[0], answer_for(older[0], "paper", None, None, DAY))
+    (row,) = answered(telma([printed("Telma", "40 mg")]), stored)
+    assert (row.needs, row.answer, row.before) == (True, None, Answer("paper", "Telma", "20 mg"))
+
+
+def test_an_earlier_answer_is_shown_on_any_row_that_is_open_again():
+    before = telma()
+    stored = record(before, {}, before[0], answer_for(before[0], "stopped", None, None, DAY))
+    (row,) = answered(telma([printed("Telma", "80 mg")]), stored)
+    assert (row.needs, row.answer, row.before) == (True, None, Answer("stopped"))
+    again = record([row], stored, row, answer_for(row, "paper", None, None, DAY))
+    assert len(again) == 1  # the older answer has been seen and replaced
+    (row,) = answered(telma(), again)
+    assert row.before == Answer("paper", "Telma", "80 mg")
+
+
+def test_nobody_answered_so_there_is_nothing_from_before():
+    for found in (telma(), telma([printed("Telma", "40 mg")]), telma([printed("Telma", "80 mg")])):
+        assert [x.before for x in answered(found, {})] == [None]
+
+
+def test_two_strengths_that_the_paper_splits_both_remember_the_answer():
+    talk = said("Telma forty and Telma eighty.")
+    both = med("Telma", "forty", "eighty")
+    before = made([both], None, talk)
+    stored = record(before, {}, before[0], answer_for(before[0], "stopped", None, None, DAY))
+    paper = [printed("Telma", "40 mg"), printed("Telma", "80 mg")]
+    after = answered(made([both], paper, talk), stored)
+    assert [(x.needs, x.answer, x.before) for x in after] == [(True, None, Answer("stopped"))] * 2

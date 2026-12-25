@@ -152,6 +152,7 @@ def _line_out(line: note.Line) -> VisitLineOut:
         needs=line.needs,
         beside=line.beside,
         answer=None if line.answer is None else VisitAnswerOut(**asdict(line.answer)),
+        before=None if line.before is None else VisitAnswerOut(**asdict(line.before)),
     )
 
 

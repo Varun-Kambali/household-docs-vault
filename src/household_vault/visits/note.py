@@ -3,7 +3,9 @@ be answered, and which must be (ADR 0045). Nothing here reads the database, and 
 as the likely answer.
 
 A line's key is a hash of what it shows, so an answer belongs to exactly that: a row that comes to
-show something else has a new key and is open again.
+show something else has a new key and is open again. Each answer of a medicine row also keeps a
+hash of what was heard alone, so that the row knows what was answered before: an answer is shown
+then, and never applied.
 """
 
 from __future__ import annotations
@@ -103,6 +105,8 @@ class Line:
     beside: str | None = None  # the key of the row this one belongs to
     answer: Answer | None = None
     place: Place | None = None  # of the printed medicine; not part of the key
+    said: str | None = None  # of a medicine row: a hash of what was heard, the paper apart
+    before: Answer | None = None  # to the same words heard, when the row showed something else
 
 
 @dataclass(frozen=True)
@@ -177,6 +181,15 @@ def _same_fact(name: str, dose: str, paper: Medicine) -> bool:
     )
 
 
+def _is_fact(answer: Answer, paper: Medicine) -> bool:
+    """The answer puts in the note what this row of the paper prints."""
+    if answer.choice not in ("paper", "heard", "typed"):
+        return False
+    if answer.text is None or answer.dose is None:
+        return False
+    return _same_fact(answer.text, answer.dose, paper)
+
+
 def _medicine_choices(row: Compared) -> tuple[Choice, ...]:
     heard, paper = row.heard, row.paper
     if heard is None and row.state == "only_paper":
@@ -232,7 +245,30 @@ def _groups(rows: Sequence[Compared]) -> list[list[int]]:
     return sorted(groups)
 
 
-def _medicine_lines(rows: Sequence[Compared], sentences: Mapping[int, Sentence]) -> list[Line]:
+def _said_key(
+    row: Compared, heard: Sequence[SpokenMedicine], clips: tuple[Clip, ...]
+) -> str | None:
+    """A hash of what was heard in this row. Two strengths that the paper splits into two rows
+    are one thing heard, so it is taken from the medicine as a whole."""
+    part = row.heard
+    if part is None:
+        return None
+    whole = next(
+        m
+        for m in heard
+        if (m.name, m.sentences, m.change) == (part.name, part.sentences, part.change)
+        and set(part.doses) <= set(m.doses)
+    )
+    shown = [whole.name, [d.words for d in whole.doses], whole.change]
+    content = [shown, [(c.number, c.words) for c in clips]]
+    return hashlib.sha256(json.dumps(content).encode()).hexdigest()[:32]
+
+
+def _medicine_lines(
+    rows: Sequence[Compared],
+    heard_all: Sequence[SpokenMedicine],
+    sentences: Mapping[int, Sentence],
+) -> list[Line]:
     out: list[Line] = []
     for group in _groups(rows):
         first: str | None = None
@@ -262,6 +298,7 @@ def _medicine_lines(rows: Sequence[Compared], sentences: Mapping[int, Sentence])
                 needs=row.ask and row.state != "only_paper",
                 compared=row,
                 beside=first,
+                said=_said_key(row, heard_all, clips),
             )
             first = first or line.key
             out.append(line)
@@ -324,7 +361,7 @@ def lines(
     )
     bands = places(tuple((m.name, m.dose) for m in paper or ()), tuple(printed))
     where = {(m.name, m.dose): band for m, band in zip(paper or (), bands, strict=True)}
-    out = _medicine_lines(rows, by_number)
+    out = _medicine_lines(rows, draft.medicines, by_number)
     for at, line in enumerate(out):
         if line.compared is not None and (on_paper := line.compared.paper) is not None:
             out[at] = replace(line, place=where[on_paper.name, on_paper.dose])
@@ -399,14 +436,38 @@ def answer_for(
 def record(
     found: Sequence[Line], stored: Mapping[str, Any], line: Line, answer: Answer
 ) -> dict[str, Any]:
-    """The stored answers with this one. Only one next visit is kept."""
-    out = dict(stored)
+    """The stored answers with this one. Only one next visit is kept, and of one thing heard no
+    answer to a row that is not there any more."""
+    here = {x.key for x in found}
+    out = {
+        key: entry
+        for key, entry in stored.items()
+        if key != line.key and (key in here or line.said is None or _said_of(entry) != line.said)
+    }
     if line.part == "next_visit" and answer.choice in ("keep", "typed"):
         for other in found:
             if other.part == "next_visit" and out.get(other.key, {}).get("choice") != "drop":
                 out.pop(other.key, None)
-    out[line.key] = asdict(answer)
+    out[line.key] = asdict(answer) | ({} if line.said is None else {"said": line.said})
     return out
+
+
+def _said_of(entry: Any) -> str | None:
+    return entry.get("said") if isinstance(entry, dict) else None
+
+
+def _answer(entry: Mapping[str, Any]) -> Answer:
+    return Answer(entry["choice"], entry["text"], entry["dose"])
+
+
+def _earlier(line: Line, stored: Mapping[str, Any]) -> Answer | None:
+    """The last answer to the same words heard, given to a row that showed something else."""
+    found = [
+        _answer(entry)
+        for key, entry in stored.items()
+        if line.said is not None and key != line.key and _said_of(entry) == line.said
+    ]
+    return found[-1] if found else None
 
 
 def answered(
@@ -418,7 +479,7 @@ def answered(
     given: dict[str, Answer] = {}
     for line in found:
         if line.key in stored:
-            stored_one = Answer(**stored[line.key])
+            stored_one = _answer(stored[line.key])
             if stored_one.choice in {c.choice for c in line.choices}:
                 given[line.key] = stored_one
     kept = any(
@@ -431,12 +492,18 @@ def answered(
     out = []
     for line in found:
         answer = given.get(line.key)
+        before = None if answer is not None else _earlier(line, stored)
         if answer is None and line.compared is not None and line.compared.state == "same":
-            paper = line.choices[0]
-            answer = Answer("paper", paper.name, paper.dose)
+            paper = line.compared.paper
+            assert paper is not None
+            # an earlier answer that says something else is not dropped for the paper's
+            if before is None or _is_fact(before, paper):
+                answer, before = Answer("paper", paper.name, paper.dose), None
+            else:
+                line = replace(line, needs=True)
         if answer is None and line.part == "next_visit" and kept:
             answer = Answer("drop")
-        out.append(replace(line, answer=answer))
+        out.append(replace(line, answer=answer, before=before))
     return out
 
 

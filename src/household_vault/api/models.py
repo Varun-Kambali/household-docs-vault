@@ -583,6 +583,7 @@ class VisitLineOut(BaseModel):
     needs: bool
     beside: str | None
     answer: VisitAnswerOut | None
+    before: VisitAnswerOut | None  # answered when the row showed something else; never applied
 
 
 class VisitPaperOut(BaseModel):

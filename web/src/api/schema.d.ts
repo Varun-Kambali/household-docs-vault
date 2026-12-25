@@ -2573,6 +2573,7 @@ export interface components {
     /** VisitLineOut */
     VisitLineOut: {
       answer: components['schemas']['VisitAnswerOut'] | null
+      before: components['schemas']['VisitAnswerOut'] | null
       /** Beside */
       beside: string | null
       /** Choices */

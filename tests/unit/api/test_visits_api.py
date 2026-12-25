@@ -624,3 +624,13 @@ def test_none_of_these_stays_through_hearing_again_and_confirming(world):
     assert world.confirm(world.settle()["seen"]).status_code == 200
     after = world.get()
     assert (after["prescription"], after["no_prescription"]) == (None, True)
+
+
+def test_a_stop_answered_before_the_prescription_is_shown_and_not_replaced(world):
+    key = named(world.get(), "Zyxadrine")["key"]
+    assert world.answer(key, "stopped").status_code == 200
+    world.prescription("rx", ("Zyxadrine", "80 mg"))
+    row_ = named(world.get(), "Zyxadrine")
+    assert (row_["state"], row_["needs"], row_["answer"]) == ("same", True, None)
+    assert row_["before"] == {"choice": "stopped", "text": None, "dose": None}
+    assert world.confirm(world.get()["seen"]).status_code == 409
