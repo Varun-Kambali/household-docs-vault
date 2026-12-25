@@ -1152,6 +1152,7 @@ _ROUTES_WITHOUT_BYTES = {
     ("DELETE", "/v1/calendar-links/{token_hash}"), ("GET", "/cal/{token}.ics"),
     ("GET", "/v1/push/key"), ("PUT", "/v1/push/subscription"),
     ("DELETE", "/v1/push/subscription"),
+    ("GET", "/v1/visits"),
     ("GET", "/v1/visits/{doc_id}"), ("PUT", "/v1/visits/{doc_id}/lines/{key}"),
     ("PUT", "/v1/visits/{doc_id}/prescription"), ("PUT", "/v1/visits/{doc_id}/day"),
     ("POST", "/v1/visits/{doc_id}/hear-again"), ("POST", "/v1/visits/{doc_id}/confirm"),

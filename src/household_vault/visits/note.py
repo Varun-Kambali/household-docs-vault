@@ -17,6 +17,7 @@ from datetime import date
 from functools import lru_cache
 from typing import Any, Literal
 
+from household_vault.db import StoredLine
 from household_vault.schemas.medical import Medicine
 from household_vault.schemas.parse import mask_card_numbers
 from household_vault.visits.draft import VERSION, Dose, Draft, Pick, SpokenMedicine
@@ -34,6 +35,7 @@ from household_vault.visits.medicines import (
     _strength,
     compare,
 )
+from household_vault.visits.place import Place, places
 from household_vault.visits.strengths import _is_loose
 from household_vault.visits.when import day_said
 
@@ -100,6 +102,7 @@ class Line:
     day: date | None = None  # the next visit the words give
     beside: str | None = None  # the key of the row this one belongs to
     answer: Answer | None = None
+    place: Place | None = None  # of the printed medicine; not part of the key
 
 
 @dataclass(frozen=True)
@@ -139,7 +142,7 @@ def _compared(
     same_day: bool,
     complete: bool,
 ) -> tuple[Compared, ...]:
-    """Kept in memory: two hours of talk take up to three seconds."""
+    """Kept in memory: two hours of talk take several seconds."""
     rows = None
     if paper is not None:
         rows = [Medicine(name=n, dose=d, timing=t, duration=u) for n, d, t, u in paper]
@@ -305,9 +308,11 @@ def lines(
     same_day: bool,
     day: date,
     own: Sequence[str] = (),
+    printed: Sequence[StoredLine] = (),
 ) -> list[Line]:
     """The lines of a visit in the order of the note. `paper` holds the medicines of the
-    prescription in use, None when there is none; `own`, the names of the person's medicines."""
+    prescription in use, None when there is none; `own`, the names of the person's medicines;
+    `printed`, the stored lines of that prescription."""
     by_number = {s.idx: s for s in sentences}
     rows = _compared(
         tuple(draft.medicines),
@@ -317,7 +322,12 @@ def lines(
         same_day,
         not {"medicines", "names"} & set(draft.failed),
     )
+    bands = places(tuple((m.name, m.dose) for m in paper or ()), tuple(printed))
+    where = {(m.name, m.dose): band for m, band in zip(paper or (), bands, strict=True)}
     out = _medicine_lines(rows, by_number)
+    for at, line in enumerate(out):
+        if line.compared is not None and (on_paper := line.compared.paper) is not None:
+            out[at] = replace(line, place=where[on_paper.name, on_paper.dose])
     for pick in draft.unplaced:
         clips = _clips(by_number, pick.sentences)
         words = " ".join(c.words for c in clips)
@@ -361,6 +371,8 @@ def answer_for(
         raise NotAChoice("That is not one of the answers for this line.")
     text = mask_card_numbers((text or "").strip()) or None
     dose = mask_card_numbers((dose or "").strip()) or None
+    if dose is not None and line.part not in ("medicine", "unplaced"):
+        raise NotAChoice("Only a medicine has a strength.")
     if choice == "typed":
         if text is None:
             raise NotAChoice("Type what it should say.")
@@ -371,6 +383,7 @@ def answer_for(
                 raise NotAChoice("Type the next visit as a date.") from None
             if typed_day < visit_day:
                 raise NotAChoice("The next visit cannot be before this one.")
+            text = typed_day.isoformat()
         return Answer("typed", text, dose)
     if choice in ("paper", "heard"):
         if dose is not None:
@@ -396,10 +409,12 @@ def record(
     return out
 
 
-def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
+def answered(
+    found: Sequence[Line], stored: Mapping[str, Any], *, confirmed: bool = False
+) -> list[Line]:
     """The lines with their answers. Two answers follow without a person giving them: a row that
     agrees and is not asked has the paper's, and beside a next visit that is kept the others are
-    dropped."""
+    dropped. A confirmed visit has only what it was confirmed with."""
     given: dict[str, Answer] = {}
     for line in found:
         if line.key in stored:
@@ -411,6 +426,8 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
         for line in found
         if line.key in given
     )
+    if confirmed:
+        return [replace(line, answer=given.get(line.key)) for line in found]
     out = []
     for line in found:
         answer = given.get(line.key)

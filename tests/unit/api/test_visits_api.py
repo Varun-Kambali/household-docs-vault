@@ -16,12 +16,14 @@ from household_vault.access.password import PASSWORD_KEY, hash_password
 from household_vault.access.who import SAY_WHOSE
 from household_vault.api.who_may import ROUTES
 from household_vault.doctypes import DocType
+from household_vault.reading.lines import Line, PageText
+from household_vault.visits import note
 from household_vault.visits.draft import Dose, Draft, Pick, SpokenMedicine, to_data
 from household_vault.visits.hear import Sentence
 from household_vault.visits.store import Visits
 from tests.conftest import HOUSEHOLD_PASSWORD, item_id, row
 from tests.unit.api.conftest import _build
-from tests.unit.api.test_own_papers import KAVITA, RAVI, TS, World
+from tests.unit.api.test_own_papers import KAVITA, KAVITAS, RAVI, TS, World
 from tests.visit_world import file_visit
 
 VISIT_DAY = date(2026, 11, 18)
@@ -82,6 +84,7 @@ class Visit(World):
         owner: str = RAVI,
         day: date = VISIT_DAY,
         source: str = "document",
+        pages: Any = (),
     ) -> str:
         store = self.state.store
         fields = {"medicines": [{"name": n, "dose": d} for n, d in medicines]}
@@ -98,7 +101,7 @@ class Visit(World):
                 description=f"Prescription {doc_id}",
             ),
             [(owner, "owner")],
-            [],
+            pages,
         )
         return doc_id
 
@@ -210,6 +213,40 @@ def test_the_prescription_of_the_day_is_used(world):
         "paper",
     )
     assert named(shown, "Ventol")["choices"] == []
+
+
+def test_a_printed_medicine_comes_with_its_place(world):
+    world.prescription("rx", ("Zyxadrine", "80 mg"))
+    key = named(world.get(), "Zyxadrine")["key"]
+    world.answer(key, "ask")
+    assert named(world.get(), "Zyxadrine")["paper"]["place"] is None
+    words = PageText(
+        page=0,
+        width=1,
+        height=1,
+        lines=[Line(text="Zyxadrine 80 mg", bbox=(0.1, 0.3, 0.6, 0.32))],
+    )
+    world.state.store.conn.execute("delete from documents where id = 'rx'")
+    world.prescription("rx", ("Zyxadrine", "80 mg"), pages=[words])
+    row_ = named(world.get(), "Zyxadrine")
+    assert row_["paper"]["place"] == {
+        "page": 1,
+        "top": 0.3,
+        "bottom": 0.32,
+        "left": 0.1,
+        "right": 0.6,
+    }
+    assert (row_["key"], row_["answer"]["choice"]) == (key, "ask")
+
+
+def test_an_edited_prescription_puts_no_new_answer_on_a_confirmed_visit(world):
+    world.prescription("rx", ("Zyxadrine", "80 mg"))
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+    world.state.store.conn.execute(
+        "update documents set fields = ? where id = 'rx'",
+        ('{"medicines": [{"name": "Zyxadrine", "dose": "80 mg", "timing": "1-0-1"}]}',),
+    )
+    assert named(world.get(), "Zyxadrine")["answer"] is None
 
 
 def test_two_prescriptions_of_one_day_are_both_offered(world):  # S27
@@ -463,3 +500,127 @@ def test_no_word_of_a_visit_is_logged(world, caplog):
     activity = world.mac.get("/v1/activity").text
     for word in ("Zyxadrine", "Quorvan", "Walk every"):
         assert word not in caplog.text and word not in activity
+
+
+# -- the visits that are still open ----------------------------------------------------------------
+
+
+def test_the_open_visits_are_listed_newest_first(world):
+    store = world.state.store
+    for doc_id, day, owner in (
+        ("v-old", date(2026, 9, 1), KAVITA),
+        ("v-new", date(2026, 11, 19), RAVI),
+    ):
+        store.add_document(
+            row(
+                doc_id,
+                item_id=item_id(store),
+                doc_type=DocType.visit_recording,
+                area="medical",
+                owner=owner,
+                doc_date=day,
+            ),
+            [(owner, "owner")],
+            [],
+        )
+        world.visits.start(doc_id)
+    listed = world.mac.get("/v1/visits").json()
+    assert [v["id"] for v in listed] == ["v-new", world.doc_id, "v-old"]
+    assert listed[2] == {
+        "id": "v-old",
+        "person": KAVITA,
+        "person_name": "Kavita Rao",
+        "day": "2026-09-01",
+        "state": "waiting",
+        "trouble": None,
+        "locked": None,
+    }
+    locked = {v["id"]: v["locked"] for v in world.phone(RAVI).get("/v1/visits").json()}
+    assert locked["v-old"] == KAVITAS and locked[world.doc_id] is None
+
+
+def test_a_confirmed_visit_is_not_in_the_list(world):
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+    assert world.mac.get("/v1/visits").json() == []
+
+
+def test_a_visit_whose_recording_was_removed_is_not_in_the_list(world):
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+    world.state.store.remove_document(world.doc_id)
+    assert world.mac.get("/v1/visits").json() == []
+
+
+def test_the_list_compares_nothing(world, monkeypatch):
+    def no(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the list read what was said")
+
+    monkeypatch.setattr(note, "lines", no)
+    monkeypatch.setattr(note, "read_draft", no)
+    monkeypatch.setattr(Visits, "sentences", no)
+    monkeypatch.setattr(Visits, "of_recording", no)
+    assert [v["id"] for v in world.mac.get("/v1/visits").json()] == [world.doc_id]
+
+
+# -- the store's lock ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("call", ["answer", "confirm"])
+def test_nothing_is_compared_while_the_store_is_locked(world, monkeypatch, call):
+    shown = world.settle()
+    held: list[bool] = []
+    compare = note.compare
+
+    def watched(*args: Any, **kwargs: Any) -> Any:
+        def try_it() -> None:
+            free = world.state.store.lock.acquire(blocking=False)
+            if free:
+                world.state.store.lock.release()
+            held.append(not free)
+
+        other = threading.Thread(target=try_it)
+        other.start()
+        other.join()
+        return compare(*args, **kwargs)
+
+    monkeypatch.setattr(note, "compare", watched)
+    note._compared.cache_clear()  # as after a restart
+    if call == "answer":
+        assert world.answer(shown["lines"][0]["key"], "ask").status_code == 200
+    else:
+        assert world.confirm(shown["seen"]).status_code == 200
+    assert held == [False]
+
+
+# -- none of these ---------------------------------------------------------------------------------
+
+
+def test_a_person_can_say_that_no_prescription_is_this_visits(world):
+    world.prescription("rx", ("Zyxadrine", "80 mg"))
+    url = f"{world.url}/prescription"
+    assert world.get()["no_prescription"] is False
+    r = world.mac.put(url, json={"doc_id": None, "none_of_these": True})
+    assert r.status_code == 200, r.text
+    shown = r.json()
+    assert (shown["prescription"], shown["no_prescription"]) == (None, True)
+    assert [p["id"] for p in shown["others"]] == ["rx"]
+    assert named(shown, "Zyxadrine")["state"] == "no_paper"
+    back = world.mac.put(url, json={"doc_id": None}).json()
+    assert (back["prescription"]["id"], back["no_prescription"]) == ("rx", False)
+    world.mac.put(url, json={"doc_id": None, "none_of_these": True})
+    picked = world.mac.put(url, json={"doc_id": "rx"}).json()
+    assert (picked["prescription"]["id"], picked["no_prescription"]) == ("rx", False)
+    both = world.mac.put(url, json={"doc_id": "rx", "none_of_these": True})
+    assert both.status_code == 422
+
+
+def test_none_of_these_stays_through_hearing_again_and_confirming(world):
+    world.prescription("rx", ("Zyxadrine", "80 mg"))
+    url = f"{world.url}/prescription"
+    world.mac.put(url, json={"doc_id": None, "none_of_these": True})
+    heard = world.mac.post(f"{world.url}/hear-again").json()
+    assert heard["cleared_answers"] == 0
+    world.drafted()
+    assert world.get()["no_prescription"] is True
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+    after = world.get()
+    assert (after["prescription"], after["no_prescription"]) == (None, True)

@@ -1026,6 +1026,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/visits': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Visit List */
+    get: operations['visit_list_v1_visits_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/visits/{doc_id}': {
     parameters: {
       query?: never
@@ -1611,6 +1628,8 @@ export interface components {
       lines: components['schemas']['VisitLineOut'][]
       /** Locked */
       locked: string | null
+      /** No Prescription */
+      no_prescription: boolean
       /** Noisy */
       noisy: boolean
       /** Others */
@@ -1789,6 +1808,32 @@ export interface components {
       /** Paper */
       paper: string
     }
+    /**
+     * OpenVisitOut
+     * @description A visit that nobody has confirmed, for the lists that say it waits.
+     */
+    OpenVisitOut: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string
+      /** Id */
+      id: string
+      /** Locked */
+      locked: string | null
+      /** Person */
+      person: string
+      /** Person Name */
+      person_name: string
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'waiting' | 'hearing' | 'drafting' | 'to_check' | 'confirmed' | 'no_visit' | 'failed'
+      /** Trouble */
+      trouble: string | null
+    }
     /** OptionOut */
     OptionOut: {
       /** Label */
@@ -1885,6 +1930,22 @@ export interface components {
       /** Papers */
       papers: number
     }
+    /**
+     * PlaceOut
+     * @description One printed row on a page of the prescription, as `bbox` of the page lines counts it.
+     */
+    PlaceOut: {
+      /** Bottom */
+      bottom: number
+      /** Left */
+      left: number
+      /** Page */
+      page: number
+      /** Right */
+      right: number
+      /** Top */
+      top: number
+    }
     /** PrintedMedicineOut */
     PrintedMedicineOut: {
       /** Dose */
@@ -1893,6 +1954,7 @@ export interface components {
       duration: string | null
       /** Name */
       name: string | null
+      place: components['schemas']['PlaceOut'] | null
       /** Timing */
       timing: string | null
     }
@@ -2577,6 +2639,8 @@ export interface components {
       lines: components['schemas']['VisitLineOut'][]
       /** Locked */
       locked: string | null
+      /** No Prescription */
+      no_prescription: boolean
       /** Noisy */
       noisy: boolean
       /** Others */
@@ -2617,6 +2681,11 @@ export interface components {
     VisitPrescriptionIn: {
       /** Doc Id */
       doc_id: string | null
+      /**
+       * None Of These
+       * @default false
+       */
+      none_of_these: boolean
     }
   }
   responses: never
@@ -4735,6 +4804,26 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  visit_list_v1_visits_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OpenVisitOut'][]
         }
       }
     }

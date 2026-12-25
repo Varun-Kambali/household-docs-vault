@@ -87,6 +87,17 @@ def _visit(r: sqlite3.Row) -> Visit:
     )
 
 
+@dataclass(frozen=True)
+class OpenVisit:
+    """A visit that is not confirmed, without anything that was said in it."""
+
+    recording: str
+    owner: str
+    day: date
+    state: VisitState
+    trouble: str | None
+
+
 def forget_recording(conn: sqlite3.Connection, doc_id: str) -> None:
     """For a document that is about to be deleted, inside the same transaction. A visit of it that
     nobody confirmed goes, with its sentences. A confirmed one stays, with whose it was and when,
@@ -118,6 +129,21 @@ class Visits:
     def of_recording(self, doc_id: str) -> Visit | None:
         rows = self._rows(f"{_SELECT} where v.recording = ?", (doc_id,))
         return _visit(rows[0]) if rows else None
+
+    def open_ones(self) -> list[OpenVisit]:
+        """The visits nobody has confirmed whose recording is there, newest day first. Cheap
+        whatever was said in them: neither sentences nor drafts are read."""
+        rows = self._rows(
+            "select d.id, d.owner, d.doc_date, v.state, v.trouble from visits v"
+            " join documents d on d.id = v.recording where v.state != 'confirmed'"
+            " order by d.doc_date desc, d.created_at desc, d.id"
+        )
+        return [
+            OpenVisit(
+                r["id"], r["owner"], date.fromisoformat(r["doc_date"]), r["state"], r["trouble"]
+            )
+            for r in rows
+        ]
 
     def start(self, doc_id: str) -> Visit:
         """The visit of a filed recording, made now if it has none. `KeyError` when there is no

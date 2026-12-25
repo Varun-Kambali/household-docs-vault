@@ -551,11 +551,22 @@ class SaidMedicineOut(BaseModel):
     change: Change
 
 
+class PlaceOut(BaseModel):
+    """One printed row on a page of the prescription, as `bbox` of the page lines counts it."""
+
+    page: int  # from 1
+    top: float
+    bottom: float
+    left: float
+    right: float
+
+
 class PrintedMedicineOut(BaseModel):
     name: str | None
     dose: str | None
     timing: str | None
     duration: str | None
+    place: PlaceOut | None  # None: open the prescription
 
 
 class VisitLineOut(BaseModel):
@@ -589,6 +600,18 @@ class GapOut(BaseModel):
     end: float
 
 
+class OpenVisitOut(BaseModel):
+    """A visit that nobody has confirmed, for the lists that say it waits."""
+
+    id: str  # the recording's document id
+    person: str
+    person_name: str
+    day: date
+    state: VisitState
+    trouble: str | None
+    locked: str | None  # why this phone may not change it
+
+
 class VisitOut(BaseModel):
     id: str  # the recording's document id
     person: str
@@ -601,6 +624,7 @@ class VisitOut(BaseModel):
     seen: str  # sent back to confirm exactly this
     locked: str | None  # why this phone may not change it
     prescription: VisitPaperOut | None
+    no_prescription: bool  # a person said that none of them is this visit's
     others: list[VisitPaperOut]
     lines: list[VisitLineOut]
     left: int  # lines that still need an answer
@@ -626,7 +650,14 @@ class LineAnswerIn(Strict):
 
 
 class VisitPrescriptionIn(Strict):
-    doc_id: Annotated[str, Field(max_length=80)] | None
+    doc_id: Annotated[str, Field(max_length=80)] | None  # null: Arca chooses by the day
+    none_of_these: bool = False  # no prescription is this visit's
+
+    @model_validator(mode="after")
+    def _one_or_none(self) -> VisitPrescriptionIn:
+        if self.none_of_these and self.doc_id is not None:
+            raise ValueError("none of these names no prescription")
+        return self
 
 
 class VisitDayIn(Strict):

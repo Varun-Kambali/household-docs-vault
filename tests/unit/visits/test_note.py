@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from household_vault.db import StoredLine
 from household_vault.schemas.medical import Medicine
 from household_vault.visits.draft import Dose, Draft, Pick, SpokenMedicine, to_data
 from household_vault.visits.hear import Sentence
@@ -341,3 +342,104 @@ def test_gaps_are_shown_where_nothing_was_written():
     assert [(g.kind, g.start, g.end) for g in gaps(sentences[3:], [])] == [
         ("nothing_written", 0.0, 17.0)
     ]
+
+
+def test_only_a_medicine_takes_a_typed_strength():
+    picks = [Pick("tests", (1,), "TSH"), Pick("next_visit", (1,), "next month")]
+    found = made(sentences=said("TSH, and come next month."), picks=picks)
+    for line, text in zip(found, ("TSH", "2026-12-18"), strict=True):
+        with pytest.raises(NotAChoice):
+            answer_for(line, "typed", text, "5 mg", DAY)
+
+
+def test_a_typed_day_is_kept_in_one_form():
+    (row,) = made(
+        sentences=said("Come next month."), picks=[Pick("next_visit", (1,), "next month")]
+    )
+    assert answer_for(row, "typed", "20261218", None, DAY).text == "2026-12-18"
+
+
+# -- the place of a printed medicine on the prescription -------------------------------------------
+
+
+def box(idx: int, text: str, top: float, x: float = 0.1, page: int = 0) -> StoredLine:
+    return StoredLine(page, idx, text, (x, top, x + 0.3, top + 0.02))
+
+
+def placed(medicines, *boxes, **more) -> list[Line]:
+    draft = Draft([], list(more.get("heard", [])), [])
+    return lines(
+        draft, medicines, sentences=more.get("sentences", []), same_day=True, day=DAY, printed=boxes
+    )
+
+
+def at(found: list[Line]) -> list[tuple[float, ...] | None]:
+    """Page, top, bottom, left and right of each line's place."""
+    return [
+        None
+        if x.place is None
+        else tuple(
+            round(n, 4)
+            for n in (x.place.page, x.place.top, x.place.bottom, x.place.left, x.place.right)
+        )
+        for x in found
+    ]
+
+
+def test_a_printed_medicine_has_its_place_on_the_page():
+    found = placed(
+        [printed("Ecosprin", "75 mg")],
+        box(0, "City Clinic", 0.1),
+        box(1, "Tab. Ecosprin", 0.40, x=0.2),
+        box(2, "75 mg at night", 0.405, x=0.55),
+        box(3, "Walk daily", 0.43, x=0.0),
+        box(4, "1.", 0.40, x=0.05),  # to the left of the name, at its height
+        StoredLine(0, 5, "Signature", (0.9, 0.2, 1.0, 0.9)),  # a tall box beside the rows
+    )
+    assert at(found) == [(1, 0.40, 0.425, 0.05, 0.85)]
+
+
+def test_two_rows_of_one_name_get_their_own_place():
+    rows = [printed("Telma", "40 mg"), printed("Telma", "80 mg")]
+    found = placed(
+        rows,
+        box(0, "Telma", 0.3),
+        box(1, "40 mg", 0.3, x=0.5),
+        box(2, "Telma 80mg", 0.5, page=1),
+        box(3, "Continue Telma", 0.7),
+    )
+    assert at(found) == [(1, 0.3, 0.32, 0.1, 0.8), (2, 0.5, 0.52, 0.1, 0.4)]
+
+
+@pytest.mark.parametrize(
+    ("rows", "texts"),
+    [
+        ([printed("Telma", "40 mg")], ["Amlong 5 mg"]),  # not found
+        ([printed("Telma", "40 mg")], ["Telma 40 mg", "Telma 40 mg"]),  # two are possible
+        ([printed("Telma")], ["Telma in the morning", "Telma at night"]),
+        # the other row of the name was not read: its line is no guess
+        ([printed("Telma", "40 mg"), printed("Telma", "80 mg")], ["Telma 80 mg"]),
+        ([printed("Telma", "40 mg"), printed("Telma", "40 mg")], ["Telma 40 mg"]),
+        ([printed("Telma", "40 mg"), printed("Telma H", "40 mg")], ["Telma H 40 mg"]),
+        ([printed(None, "40 mg")], ["40 mg"]),
+    ],
+)
+def test_a_name_that_is_not_found_has_no_place(rows, texts):
+    found = placed(rows, *(box(n, text, 0.2 + n / 10) for n, text in enumerate(texts)))
+    assert at(found)[0] is None
+
+
+def test_the_place_is_not_in_the_key():
+    rows = [printed("Telma", "40 mg")]
+    more = {"heard": [med("Telma", "eighty")], "sentences": said("Take Telma eighty now.")}
+    (without,) = placed(rows, **more)
+    (with_it,) = placed(rows, box(0, "Telma 40 mg", 0.2), **more)
+    assert with_it.place is not None and without.place is None
+    assert with_it.key == without.key
+
+
+def test_a_confirmed_visit_has_only_the_answers_it_was_confirmed_with():
+    found = made(
+        [med("Telma", "forty")], [printed("Telma", "40 mg")], said("Continue Telma forty.")
+    )
+    assert answered(found, {}, confirmed=True)[0].answer is None
