@@ -21,10 +21,10 @@ A drafted visit ([ADR 0044](0044-how-a-visit-is-drafted.md)) is compared with th
 - **The row of a printed medicine that a line seems to name is asked**, although no medicine was heard for it: the line may say to stop it.
 - **A heard medicine stands beside the printed row of its own strength** when the paper prints that name in several, whatever their order on the paper. The rows are asked all the same, because the strengths heard and printed are not the same ones.
 - **The model can miss a stop, so code looks too.** A clear line is asked when it names one of the person's medicines that has no row in this visit, neither as heard nor as printed, and is on no unplaced line, whatever else it says: there are too many ways to say a stop for a list of words. A medicine with a row has its stops and changes looked for by the comparison.
-  - Only a row of that very name counts as its row: Telma H is another medicine than Telma, and Pantodac than Pantocid, and a person who goes from one to the other must not be left taking both. A strength is no part of a name, so "Foracort 200" is Foracort; the number of "Vitamin B12" is.
+  - Only a row of that very name counts as its row: Telma H is another medicine than Telma, and Pantodac than Pantocid, and a person who goes from one to the other must not be left taking both. A strength is no part of a name, so "Foracort 200" is Foracort and "Calcirol D3 60k" is Calcirol D3; the number of "Vitamin B12" is. The two halves of a mixed insulin, which make 100, are part of its name, said or written: Mixtard 30/70 is not Mixtard 50/50. The "'s" of "Telma's over" is no part of one.
   - A name that stands in the line as it is is asked, unless it stands there only as a part of a longer name that has a row: "Continue Telma H forty" asks nothing about the Telma of an older paper.
   - A name that only comes near is not asked when it can be a misheard spelling: of a name with a row in that very line, or of one that goes on from it or stops before it.
-  - A name of four letters or fewer must stand in the line exactly, here and in a doubted line, so that "Pan" is not found in "pain".
+  - A name of four letters or fewer must stand in the line exactly, here and in a doubted line, so that "Pan" is not found in "pain". A clear line that holds it nearly is asked when its printed strength stands beside it: "Dollo 650 you can leave" is about Dolo 650. That does not count where the words are the name of a medicine that has a row.
 
   A doubted line that says to stop is asked too, although it names nothing. "Stopped" can be answered on those lines with the medicine's name, and on a row with the right name when it was heard wrong. On a row whose heard and printed names differ it needs one.
 - **When the medicines could not be read, one line says so and must be answered:** nothing is missing, or ask the doctor. A person can also add a medicine that is on no line, up to 30 of them.
@@ -41,8 +41,8 @@ A drafted visit ([ADR 0044](0044-how-a-visit-is-drafted.md)) is compared with th
 ## Limits
 - The length of a recording is not stored, so a stretch after the last sentence with nothing written for it is not shown.
 - The kept comparisons and searches hold words of a visit in the app's memory until newer ones push them out, a recording is removed or heard again, or the app stops.
-- A name that is misheard in a line, and is near one with a row there or begins or continues any name with a row, is not asked on its own: "Stop the Pantocit and start Pantodac forty." The comparison may still ask the row.
-- Two medicines that differ only by a number written apart ("Mixtard 30" and "Mixtard 50", "Vitamin B 6" and "Vitamin B 12") are one name here. The comparison asks when another number follows the name.
+- A name that is misheard in a line, and is near one with a row there or begins or continues any name with a row, is not asked on its own: "Stop the Pantocit and start Pantodac forty." The comparison may still ask the row. Nor is a name of four letters or fewer that is misheard without its strength: "The Dollo is over."
+- Two medicines that differ only by one number written apart ("Mixtard 30" and "Mixtard 50", "Vitamin B 6" and "Vitamin B 12") are one name here, so the old one has no line of its own. The comparison asks the row when another number follows the name.
 - A strip is missing where a harmless word follows the number, such as "Telma 40 tab" or the generic name in brackets. The page then offers the whole prescription.
 - The line's own words stay when the recording is removed where it was answered "ask", "stopped" or with a typed name (its clips are emptied).
 - A stop that names no medicine, in a line that was heard clearly and that the model missed, is not asked.

@@ -82,7 +82,7 @@ class Visit(World):
     def prescription(
         self,
         doc_id: str,
-        *medicines: tuple[str, str],
+        *medicines: tuple[str, str | None],
         owner: str = RAVI,
         day: date = VISIT_DAY,
         source: str = "document",
@@ -838,6 +838,19 @@ def test_a_stop_is_still_there_when_another_prescription_arrives(world):
     assert line["answer"] == {"choice": "stopped", "text": "Pan", "dose": None}
     confirmed = world.confirm(world.settle()["seen"]).json()
     assert settled_of(confirmed, "Pan")["choice"] == "stopped"
+
+
+@pytest.mark.parametrize("dose", ["650 mg", "650 mg SOS", None])
+def test_a_short_name_is_looked_for_with_the_strength_printed_beside_it(world, dose):
+    world.prescription("old", ("Dolo", dose), day=date(2026, 9, 1))
+    said = "Dollo 650 you can leave."
+    world.drafted(
+        Draft([], [med("Amlong", "five", 1)], []),
+        [Sentence(1, 0.0, 3.0, "Amlong five.", True), Sentence(2, 3.0, 6.0, said, True)],
+    )
+    world.prescription("rx", ("Amlong", "5 mg"))
+    asked = [x["words"] for x in world.get()["lines"] if x["part"] == "unplaced"]
+    assert asked == ([] if dose is None else [said])
 
 
 def test_a_settled_line_holds_both_records_and_the_printed_only_ones(world):

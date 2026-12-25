@@ -19,10 +19,12 @@ import hashlib
 import json
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import date
+from decimal import Decimal
 from functools import lru_cache
+from itertools import pairwise
 from typing import Any, Literal
 
 from household_vault.db import StoredLine
@@ -74,6 +76,7 @@ _AFTER_END = 0.5  # seconds played past a line's end, which falls a little early
 _GAP, _GAP_AFTER_QUESTION = 2.0, 1.0
 _SHORT_KEY = 4  # letters. So short a name is like short words: "Pan" and "pain"
 _JOINED = re.compile(r"\b[^\W\d_]-?$")  # before a number that is part of a name: "B12", "D-3"
+_POSSESSIVE = re.compile(r"(?<=\w)['\u2019]s\b", re.IGNORECASE)  # "Telma's over"
 _PICKS: tuple[tuple[str, Part], ...] = (
     ("tests", "test"),
     ("next_visit", "next_visit"),
@@ -413,26 +416,50 @@ def _least(name: str) -> float:
     return 1.0 if len(name_key(name)) <= _SHORT_KEY else NEAR
 
 
-def _without_strengths(text: str) -> str:
-    """A strength is no part of a name: "Foracort 200" is Foracort. The number of "B12" is."""
+def _with_mixes(text: str) -> str:
+    """The halves of a mixed insulin as they are printed: "thirty seventy" is "30/70"."""
+    out, done = "", 0
+    for one, two in pairwise(tokens(text)):
+        if one.start < done or two.stop or not (one.number and two.number):
+            continue
+        if _is_mix(mix := f"{one.canon}/{two.canon}"):
+            out, done = f"{out}{text[done : one.start]}{mix}", two.end
+    return out + text[done:]
+
+
+def _is_mix(number: str) -> bool:
+    """Whether this is the two halves of a mixed insulin, which make 100."""
+    halves = number.split("/")
+    return len(halves) == 2 and sum(map(Decimal, halves)) == 100
+
+
+def _bare(text: str) -> str:
+    """The text as names are compared in it. A strength is no part of a name, nor is "'s":
+    "Foracort 200" is Foracort. The number of "B12" is, and so is a mix: "Mixtard 30/70"."""
+    text = _with_mixes(_POSSESSIVE.sub(" ", text))
     words = tokens(text)
     for at in range(len(words) - 1, 0, -1):
-        number, after = words[at], words[at + 1 : at + 2]
-        if number.number and not _JOINED.search(text[: number.start]):
-            end = after[0].end if after and after[0].canon in UNIT else number.end
-            text = f"{text[: number.start]} {text[end:]}"
+        number, after = words[at], words[at + 1 : at + 3]
+        if not number.number or _is_mix(number.canon) or _JOINED.search(text[: number.start]):
+            continue
+        end = number.end
+        if after and after[0].canon == "k" and after[0].start == end:  # "60k"
+            end = after.pop(0).end
+        if after and after[0].canon in UNIT:
+            end = after[0].end
+        text = f"{text[: number.start]} {text[end:]}"
     return text
 
 
 def _words_of(sentence: Sentence) -> list[Token]:
     """Its words as names are looked for in them."""
-    return word_stream([replace(sentence, text=_without_strengths(sentence.text))])
+    return word_stream([replace(sentence, text=_bare(sentence.text))])
 
 
 def _row_names(rows: Sequence[Compared], number: int | None = None) -> list[str]:
     """The names, heard and printed, of the rows, or of those that hold this sentence."""
     names = [
-        _without_strengths(one.name)
+        _bare(one.name)
         for row in rows
         if number is None or number in row.sentences
         for one in (row.heard, row.paper)
@@ -478,16 +505,57 @@ def _named_in(sentence: Sentence, names: Sequence[str]) -> tuple[str, ...]:
     )
 
 
+def own_names(medicines: Iterable[Medicine]) -> list[str]:
+    """The names of a person's medicines, as `lines` takes them. A short one comes with each
+    number of its strength, which is kept apart from the name: it is looked for with that too."""
+    out: list[str] = []
+    for m in medicines:
+        if m.name:
+            short = _least(m.name) == 1.0
+            numbers = [t.canon for t in tokens(m.dose or "") if t.number] if short else []
+            out += [f"{m.name} {number}" for number in numbers] or [m.name]
+    return out
+
+
+def _short_with_strength(own: Sequence[str], rows: Collection[str]) -> tuple[tuple[str, str], ...]:
+    """The names that must stand in a line exactly, and have no row, each with a strength it was
+    printed with. `rows` are the keys of the names that have one."""
+    out: dict[tuple[str, str], None] = {}
+    for name in own:
+        bare = _bare(name).strip()
+        if _least(bare) == 1.0 and name_key(bare) and name_key(bare) not in rows:
+            out |= {(bare, t.canon): None for t in tokens(name) if t.number}
+    return tuple(out)
+
+
+def _nearly(sentence: Sentence, short: Sequence[tuple[str, str]], rows: Sequence[str]) -> bool:
+    """Whether it holds such a name nearly, with its strength: "Dollo 650". Not where the name
+    stands as it is, or one that has a row: the line is judged by those."""
+    said = word_stream([sentence])
+    for name, strength in short:
+        near = name_places(f"{name} {strength}", said, NEAR, SHORT_NEAR, leading=False)
+        if near:
+            exact = [place for x in (name, *rows) for place in name_places(x, said, 1.0)]
+            if any(all(set(here).isdisjoint(place) for place in exact) for here in near):
+                return True
+    return False
+
+
 @lru_cache(maxsize=8)
 def _searched(
-    sentences: tuple[Sentence, ...], names: tuple[str, ...], rowless: tuple[str, ...]
-) -> tuple[frozenset[int], tuple[tuple[int, tuple[str, ...]], ...]]:
-    """The doubted lines that must be asked, and of the clear lines the names they hold of
-    medicines with no row. Kept in memory like the comparison: with a long visit and many names
-    it takes over a second."""
+    sentences: tuple[Sentence, ...],
+    names: tuple[str, ...],
+    rowless: tuple[str, ...],
+    short: tuple[tuple[str, str], ...],
+    rows: tuple[str, ...],
+) -> tuple[frozenset[int], tuple[tuple[int, tuple[str, ...]], ...], frozenset[int]]:
+    """The doubted lines that must be asked, of the clear lines the names they hold of medicines
+    with no row, and the clear lines that hold a short one nearly. Kept in memory like the
+    comparison: with a long visit and many names it takes over a second."""
+    clear = [s for s in sentences if s.heard]
     doubted = frozenset(s.idx for s in sentences if not s.heard and _holds_medicine(s, names))
-    named = tuple((s.idx, found) for s in sentences if s.heard and (found := _named_in(s, rowless)))
-    return doubted, named
+    named = tuple((s.idx, found) for s in clear if (found := _named_in(s, rowless)))
+    return doubted, named, frozenset(s.idx for s in clear if _nearly(s, short, rows))
 
 
 def forget() -> None:
@@ -572,7 +640,7 @@ def lines(
     stored: Mapping[str, Any] | None = None,
 ) -> list[Line]:
     """The lines of a visit in the order of the note. `paper` holds the medicines of the
-    prescription in use, None when there is none; `own`, the names of the person's medicines;
+    prescription in use, None when there is none; `own`, those of `own_names`;
     `printed`, the stored lines of that prescription; `stored`, the answers given so far: a line
     that was answered stays, whatever the papers say now."""
     by_number = {s.idx: s for s in sentences}
@@ -592,17 +660,18 @@ def lines(
             out[at] = replace(line, place=where[on_paper.name, on_paper.dose])
     if unread := sorted(_UNREAD & set(draft.failed)):
         out.append(Line(_key_of("missing", unread, ()), "missing", (), _MISSING, needs=True))
-    every = [_without_strengths(name) for name in (*(m.name for m in paper or ()), *own) if name]
+    every = [_bare(name) for name in (*(m.name for m in paper or ()), *own) if name]
     names = tuple({name.strip().casefold(): name.strip() for name in reversed(every)}.values())
     have = _row_names(rows)
     keys = set(map(name_key, have))
     rowless = tuple(name for name in names if name_key(name) not in keys)
-    doubted, named = _searched(tuple(sentences), names, rowless)
+    short = _short_with_strength(own, keys)
+    doubted, named, nearly = _searched(tuple(sentences), names, rowless, short, tuple(have))
     out += [_unsettled(_clips(by_number, pick.sentences)) for pick in draft.unplaced]
     # A clear line that names a medicine with no row, and is on no unplaced line, is asked
     # whatever else it says: there are too many ways to say a stop.
     picked = {i for pick in draft.unplaced for i in pick.sentences}
-    asked_for = {
+    asked_for = nearly | {
         number
         for number, found in named
         if any(

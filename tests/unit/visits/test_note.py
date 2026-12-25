@@ -25,6 +25,7 @@ from household_vault.visits.note import (
     answered,
     gaps,
     lines,
+    own_names,
     read_draft,
     record,
     settle,
@@ -861,7 +862,12 @@ def test_a_name_that_is_only_the_rows_own_is_not_asked(row, own, text):
 
 @pytest.mark.parametrize(
     ("row", "own"),
-    [("Vitamin B12", "Vitamin B6"), ("Telma", "Telma 40 H"), ("Telma 40 H", "Telma")],
+    [
+        ("Vitamin B12", "Vitamin B6"),
+        ("Telma", "Telma 40 H"),
+        ("Telma 40 H", "Telma"),
+        ("Telma", "Telma 40 K"),  # only "40K" would be a number
+    ],
 )
 def test_what_is_no_strength_in_a_name_is_part_of_it(row, own):
     talk = said(f"Stop the {own} from today.", "Take the other one.")
@@ -879,6 +885,97 @@ def test_a_printed_row_without_letters_excuses_no_other_name():
     talk = said("Stop the Moxikind.")
     found = made([], [printed("-", "5 mg")], talk, own=["Moxikind-CV"])
     assert [x.words for x in only(found, "unplaced")] == [talk[0].text]
+
+
+# -- a name is found in the forms people say it in -------------------------------------------------
+
+
+@pytest.mark.parametrize("mark", ["'", "\u2019"])
+@pytest.mark.parametrize(
+    ("old", "new", "text"),
+    [
+        ("Telma", "Telma H", "Telma{}s over, now Telma H forty."),
+        ("Telma 40", "Telma H", "Take Telma H forty.|Telma{}s done now."),
+        ("Pan 40", "Pan D", "Pan{}s over, now Pan D forty."),
+        ("Dolo 650", "Amlong", "Take Amlong forty.|DOLO{}S done now."),
+        ("Pantocid", "Pantodac", "Pantocid{}s over, now Pantodac forty."),
+    ],
+)
+def test_an_s_after_a_name_is_no_part_of_it(old, new, text, mark):
+    talk = said(*text.format(mark).split("|"))
+    found = made([med(new, "forty")], [printed(new, "40 mg")], talk, own=[old])
+    assert [x.words for x in only(found, "unplaced")] == [talk[-1].text]
+
+
+@pytest.mark.parametrize("name", ["Mixtard", "Insulin", "Humalog", "Wosulin", "Insugen"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Take {0} 50/50 ten units.|The {0} 30/70 is over.",
+        "{0} 30/70 is over, now {0} 50/50 ten units.",
+        "{0} 50/50 ten units, not the {0} thirty seventy.",
+        "{0} 30-70 is over, now {0} 50-50 ten units.",
+        "{0} 50/50 ten units.|You can leave the {0}.",
+    ],
+)
+def test_the_halves_of_a_mixed_insulin_are_part_of_its_name(name, text):
+    talk = said(*text.format(name).split("|"))
+    row, old = f"{name} 50/50", f"{name} 30/70"
+    found = made([med(row, "ten units")], [printed(row, "10 units")], talk, own=[old])
+    assert [x.words for x in only(found, "unplaced")] == [talk[-1].text]
+
+
+@pytest.mark.parametrize(
+    ("row", "own", "text"),
+    [
+        ("Mixtard 30/70", "Mixtard 30/70", "Mixtard thirty seventy before food."),
+        ("Mixtard", "Mixtard 30/70", "The Mixtard before food."),
+        ("Ecosprin AV", "Ecosprin AV 75/10", "The Ecosprin AV at night."),  # two strengths
+        ("Calcirol D3", "Calcirol D3 60K", "Calcirol D3 60k weekly."),
+        ("Uprise D3", "Uprise D3 60K IU", "Uprise D3 60K IU with milk."),
+    ],
+)
+def test_a_strength_in_two_parts_or_in_thousands_is_no_part_of_a_name(row, own, text):
+    found = made([med(row, "five")], None, said(text), own=[own])
+    assert only(found, "unplaced") == []
+
+
+@pytest.mark.parametrize(
+    ("own", "text"),
+    [
+        ("Dolo 650", "Dollo 650 you can leave."),
+        ("Dolo 650 mg", "The dollo six fifty is over."),
+        ("Zifi 200", "The Ziffi 200 is over."),
+        ("Pan 40", "The Pann forty is over."),
+        ("Pan 40", "Take Pan D and leave the Pann forty."),
+    ],
+)
+def test_so_short_a_name_is_also_found_nearly_with_its_strength(own, text):
+    found = made([med("Pan D", "five", at=(2,))], None, said(text, "x."), own=[own])
+    assert [x.words for x in only(found, "unplaced")] == [text]
+
+
+def test_only_a_short_name_comes_with_the_strength_printed_beside_it():
+    # with it "Mixtard" would be another medicine than the one in its own row
+    papers = [("Dolo", "650 mg"), ("Eco", "75/10"), ("Pan", None), ("Mixtard", "30/70")]
+    medicines = [printed(name, dose) for name, dose in (*papers, (None, "5 mg"))]
+    assert own_names(medicines) == ["Dolo 650", "Eco 75/10", "Pan", "Mixtard"]
+
+
+@pytest.mark.parametrize(
+    ("row", "own", "text"),
+    [
+        ("Pan D", "Pan 40", "Any chest pain?"),
+        ("Pan D", "Pan 40", "Take Pan D forty."),  # its row's own name and strength
+        ("Pan D", "Pan 40", "Take Pan forty D."),
+        ("Dolopar", "Dolo 650", "Dolopar six fifty at night."),
+        ("Dollo", "Dolo 650", "Dollo six fifty at night."),  # heard so, and it has a row
+        ("Pan", "Pan 40", "The Pann forty is over."),  # the comparison looks for its changes
+    ],
+)
+def test_a_strength_does_not_find_a_short_name_in_other_words(row, own, text):
+    found = made([med(row, "five", at=(2,))], None, said(text, "x."), own=[own])
+    assert only(found, "unplaced") == []
 
 
 # -- a stop beside another medicine ----------------------------------------------------------------

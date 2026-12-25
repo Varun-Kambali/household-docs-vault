@@ -205,7 +205,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                     key=lambda d: (d.doc_date, d.created_at, d.id),
                     reverse=True,
                 ),
-                [m.name for d in papers for m in _medicines(d) if m.name],
+                note.own_names(m for d in papers for m in _medicines(d)),
             )
             if visit.state == "confirmed":
                 return view
