@@ -30,6 +30,7 @@ export const SAY = {
   whichStopped: 'Which one was stopped?',
   changedNotUsed: 'You changed this but did not use it.',
   leaveOut: 'Leave it out',
+  leaveIn: 'Leave it in',
   notStopped: 'Not stopped',
   tappedStopped: 'You tapped Stopped but did not say which one.',
   anotherName: 'Another name',
@@ -450,18 +451,40 @@ function written(text: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(text) ? longDay(text, true) : text
 }
 
-export function notSaved(medicine: string, answer: string, changed: boolean): string {
-  const said = `Your answer for ${medicine} was not saved: ${written(answer)}.`
-  return changed ? `${said} The line has changed.` : said
+export const quoted = (text: string): string => `“${text}”`
+
+/** A line with no medicine is called by what was said, which is a sentence of its own. */
+export const callIt = (label: string): string => (/[.?!]$/.test(label) ? quoted(label) : label)
+
+export const lineChanged = (words: string): string => `${words} The line has changed.`
+
+export function notSaved(medicine: string, answer: string, gone: boolean): string {
+  const words = `Your answer for ${callIt(medicine)} was not saved: ${written(answer)}.`
+  return gone ? lineChanged(words) : words
 }
 
-/** Something was only emptied, on a line that is not there any more. */
+/** A tick, or its taking away, that failed: what the note holds now. */
+export function notTicked(line: string, back: boolean): string {
+  return `Your answer was not saved: ${quoted(line)} is ${back ? 'still' : 'not'} in the note.`
+}
+
+/** Something was only emptied. */
 export function changedNotSent(medicine: string): string {
-  return `You changed ${medicine} but did not use it.`
+  return `You changed ${callIt(medicine)} but did not use it.`
 }
 
-export function changedAndGone(medicine: string): string {
-  return `${changedNotSent(medicine)} The line has changed.`
+export function stopNotSaid(medicine: string): string {
+  return `You tapped Stopped for ${callIt(medicine)} but did not say which one.`
+}
+
+/** Of a note that cannot be changed here any more. */
+export const CLOSED = {
+  saved: 'This note is saved.',
+  locked: 'This visit can no longer be changed here.',
+  still: (what: string): string => `${what} is still in it.`,
+  not: (what: string): string => `${what} is not in it.`,
+  notAs: (what: string, words: string): string => `${what} is not in it: ${written(words)}.`,
+  notStopped: (name: string): string => `It does not say that ${name} was stopped.`,
 }
 
 export function alsoTyped(text: string): string {
@@ -472,8 +495,9 @@ export function addWords(name: string, stopped: boolean): string {
   return stopped ? `Add ${name}, stopped` : `Add ${name}`
 }
 
-export function didNotUse(text: string, adding: boolean): string {
-  return `You typed ${written(text)} but did not ${adding ? 'add' : 'use'} it.`
+export function didNotUse(text: string, adding: boolean, medicine?: string): string {
+  const of = medicine === undefined ? '' : ` for ${callIt(medicine)}`
+  return `You typed ${written(text)}${of} but did not ${adding ? 'add' : 'use'} it.`
 }
 
 /** The answer given when the row showed something else. It is only said, never applied, and no

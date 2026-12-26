@@ -536,6 +536,14 @@
   min-height: var(--hit-target);
 }
 
+/* What is not in the note yet, one under the other. */
+.visit .visit-waits {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex-basis: 100%;
+  gap: var(--space-3);
+}
+
 .visit .visit-again {
   margin-block-start: var(--space-6);
 }

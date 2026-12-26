@@ -1,9 +1,17 @@
-// What a person was doing on a visit and has not got into the note: a form with something typed, or
-// an answer on its way. It outlives the row it was in, the page and a sign-in, so that none of it
-// disappears without a word. Memory only: nothing of a visit is kept on the phone.
+// What a person was doing on a visit and has not got into the note: a form with something typed, a
+// stop that has no name yet, or an answer on its way. It outlives the row it was in, the page and
+// a sign-in, so that none of it disappears without a word. Memory only: nothing of a visit is
+// kept on the phone. What of it the page has to say is decided in waiting.ts.
 import { useCallback, useSyncExternalStore } from 'react'
 
-import type { LineAnswerIn, VisitAddIn, VisitAnswerOut, VisitLineOut } from '../api/types.ts'
+import type {
+  LineAnswerIn,
+  VisitAddIn,
+  VisitAnswerOut,
+  VisitLineOut,
+  VisitOut,
+  VisitSettledOut,
+} from '../api/types.ts'
 
 export type Form = 'typed' | 'stopped' | 'which' | 'wrong' | 'day'
 
@@ -13,7 +21,12 @@ export type Draft = {
   dose?: string
   // What the form had filled in by itself: only a difference from it is typed.
   filled?: { name: string; dose: string }
+  // "Stopped" was tapped, and the note had no stop: which one is still to be said.
+  asked?: true
+  // The entry it was, where it was begun on a row that is gone.
+  from?: string
 }
+type Drafts = Partial<Record<Form, Draft>>
 
 export type Sent = {
   body: LineAnswerIn | VisitAddIn
@@ -22,18 +35,18 @@ export type Sent = {
   was: VisitAnswerOut | null
   had: string[]
   // What the row's forms held when it was sent.
-  drafts?: Held['drafts']
+  drafts?: Drafts
 }
 
-export type Held = {
+/** The row as it was: what it was called, and the names to find what took its place. */
+export type About = { label: string; names: string[]; part?: VisitLineOut['part'] }
+
+export type Held = About & {
   form?: Form // the one that is open
   // What each form of the row holds: going to another does not drop it.
-  drafts?: Partial<Record<Form, Draft>>
+  drafts?: Drafts
   // The answer that was sent and is not yet seen in the visit.
   sent?: Sent
-  // The row as it was: what it was called, and the names to find what took its place.
-  label: string
-  names: string[]
 }
 
 export type Store = Readonly<Record<string, Held>>
@@ -59,35 +72,23 @@ export function heldNow(visit: string, key: string): Held | undefined {
   return visits.get(visit)?.[key]
 }
 
-export function clearHeld(visit?: string): void {
-  if (visit === undefined) visits.clear()
-  else visits.delete(visit)
-  if (visit === undefined) rounds.clear()
-  for (const listener of listeners) listener()
+export function useHeld(visit: string): Store {
+  return useSyncExternalStore(
+    subscribe,
+    useCallback(() => visits.get(visit) ?? EMPTY, [visit]),
+  )
 }
 
-/** Whether a form holds anything but what it filled in by itself: an emptied field counts. */
-function changed({ name, dose, filled }: Draft = {}): boolean {
-  return (
-    (name !== undefined && name.trim() !== (filled?.name ?? '')) ||
-    (dose !== undefined && dose.trim() !== (filled?.dose ?? ''))
-  )
+// How often the form for a new medicine was finished for the person, so that it starts again.
+const rounds = new Map<string, number>()
+
+export function addRound(visit: string): number {
+  return rounds.get(visit) ?? 0
 }
 
 /** A form that stops a medicine. */
 export const isStop = (form: Form): boolean =>
   form === 'stopped' || form === 'which' || form === 'wrong'
-
-/** A stop was tapped and its form stands open with no name in it, and the note has no stop. */
-export function stopAsked(held: Held, line: VisitLineOut): boolean {
-  const { form } = held
-  return (
-    form !== undefined &&
-    isStop(form) &&
-    draftText(held.drafts?.[form]) === '' &&
-    line.answer?.choice !== 'stopped'
-  )
-}
 
 // A line that may name two medicines: an answer about one says nothing about the other.
 export const loose = (line: VisitLineOut): boolean =>
@@ -100,8 +101,16 @@ export const addKey = (row: string, form: Form, name: string): string =>
 /** The row a key belongs to. */
 export const rowKey = (key: string): string => (key.startsWith('add|') ? key.split('|')[1]! : key)
 
+/** Whether a form holds anything but what it filled in by itself: an emptied field counts. */
+export function changed({ name, dose, filled }: Draft): boolean {
+  return (
+    (name !== undefined && name.trim() !== (filled?.name ?? '')) ||
+    (dose !== undefined && dose.trim() !== (filled?.dose ?? ''))
+  )
+}
+
 /** The words of a changed form; none where something was only emptied. */
-export function draftText(draft: Draft = {}): string {
+export function draftText(draft: Draft): string {
   if (!changed(draft)) return ''
   const name = draft.name?.trim()
   const dose = draft.dose?.trim()
@@ -110,36 +119,14 @@ export function draftText(draft: Draft = {}): string {
   return dose !== undefined && dose !== (draft.filled?.dose ?? '') ? dose : ''
 }
 
-/** The form that holds something not sent: the open one if it does, else the first that does. */
-export function changedForm(held: Held): Form | undefined {
-  const forms = Object.keys(held.drafts ?? {}) as Form[]
-  if (held.form !== undefined) forms.unshift(held.form)
-  return forms.find((form) => changed(held.drafts?.[form]))
+export function draftsOf(held: Held | undefined): [Form, Draft][] {
+  return Object.entries(held?.drafts ?? {}) as [Form, Draft][]
 }
 
-/** All that stands in the changed form, to be said where the form itself cannot be seen. */
-export function formWords(held: Held): string {
-  const form = changedForm(held)
-  if (form === undefined || typedText(held) === '') return ''
-  const { name, dose } = held.drafts![form]!
-  return [name?.trim(), dose?.trim()].filter(Boolean).join(' ')
-}
-
-/** The words typed there; none where something was only emptied. */
-export function typedText(held: Held): string {
-  const form = changedForm(held)
-  return form === undefined ? '' : draftText(held.drafts?.[form])
-}
-
-// How often the form for a new medicine was finished for the person, so that it starts again.
-const rounds = new Map<string, number>()
-
-export function addRound(visit: string): number {
-  return rounds.get(visit) ?? 0
-}
+type Given = { choice: string | null; text?: string | null; dose?: string | null }
 
 /** Whether the answer is the one that was sent: choice, words and strength. */
-function matches(answer: VisitAnswerOut | null | undefined, body: Sent['body']): boolean {
+function matches(answer: Given | null | undefined, body: Sent['body']): boolean {
   if (answer == null || answer.choice !== body.choice) return false
   if (body.text != null && answer.text !== body.text) return false
   if (body.dose != null) return answer.dose === body.dose
@@ -147,137 +134,164 @@ function matches(answer: VisitAnswerOut | null | undefined, body: Sent['body']):
   return body.text == null || body.choice === 'stopped' || answer.dose === null
 }
 
+/** Whether a form says what an answer says: its choice, name and strength. The form for a new
+ * medicine has a button for each choice. */
+export function says(form: Form, draft: Draft, given: Given, either = false): boolean {
+  return (
+    (either || given.choice === (isStop(form) ? 'stopped' : 'typed')) &&
+    given.text != null &&
+    draft.name?.trim() === given.text &&
+    (isStop(form) || (draft.dose?.trim() ?? '') === (given.dose ?? ''))
+  )
+}
+
+export const alike = (a: string | null | undefined, b: string): boolean =>
+  a?.toLowerCase() === b.toLowerCase()
+
+/** Whether a line of a saved note is about this medicine. */
+export const isIn = (l: VisitSettledOut, name = ''): boolean =>
+  [l.about, l.name, l.heard?.name, l.paper?.name].some((n) => alike(n, name))
+
+/** The answers of a saved note about what is held here. Its lines have no keys any more. */
+function saved(visit: VisitOut, held: Held, name = held.label): Given[] {
+  return visit.settled
+    .filter((l) => alike(l.words, held.label) || [name, ...held.names].some((n) => isIn(l, n)))
+    .map((l) => ({ choice: l.choice, text: l.name ?? l.day, dose: l.dose }))
+}
+
 /** Whether the visit has what was sent. */
-function inVisit(key: string, sent: Sent, lines: VisitLineOut[]): boolean {
+function inVisit(visit: VisitOut, key: string, held: Held, { body, was, had }: Sent): boolean {
+  if (visit.state === 'confirmed') {
+    const now = saved(visit, held, body.text ?? held.label)
+    const taken = was === null ? undefined : { ...was, dose: was.dose ?? undefined }
+    return body.choice === null
+      ? taken === undefined || !now.some((given) => matches(given, taken))
+      : now.some((given) => matches(given, body))
+  }
   if (isAdd(key))
-    return lines.some(
-      (l) => l.part === 'added' && !sent.had.includes(l.key) && matches(l.answer, sent.body),
+    return visit.lines.some(
+      (l) => l.part === 'added' && !had.includes(l.key) && matches(l.answer, body),
     )
-  const line = lines.find((l) => l.key === key)
-  if (sent.body.choice !== null) return matches(line?.answer, sent.body)
+  const answer = visit.lines.find((l) => l.key === key)?.answer
+  if (body.choice !== null) return matches(answer, body)
   // Taken back: the line is gone, or holds what it did not hold before.
   return (
-    line?.answer == null ||
-    line.answer.choice !== sent.was?.choice ||
-    line.answer.text !== sent.was?.text ||
-    line.answer.dose !== sent.was?.dose
+    answer == null ||
+    answer.choice !== was?.choice ||
+    answer.text !== was?.text ||
+    answer.dose !== was?.dose
   )
 }
 
-/** Whether the words and strength of one form are these. */
-function says(
-  form: Form,
-  draft: Draft,
-  choice: string | null,
-  text: string,
-  dose: string,
-): boolean {
-  return (
-    choice === (isStop(form) ? 'stopped' : 'typed') &&
-    draft.name?.trim() === text &&
-    (isStop(form) || (draft.dose?.trim() ?? '') === dose)
-  )
+/** Keeps what is not over. Nothing is kept of a row with nothing in it. */
+function keep(
+  visit: string,
+  key: string,
+  held: Held,
+  stays: (form: Form, draft: Draft) => boolean,
+): void {
+  const drafts: Drafts = Object.fromEntries(draftsOf(held).filter((at) => stays(...at)))
+  // A form that is open stays, unless what it held is over.
+  const open = held.form
+  const form =
+    open !== undefined && (held.drafts?.[open] === undefined || drafts[open]) ? open : undefined
+  const empty = form === undefined && Object.keys(drafts).length === 0 && held.sent === undefined
+  hold(visit, key, empty ? null : { ...held, form, drafts })
+  // Done with: the form for a new medicine starts again.
+  if (empty && key === 'add') rounds.set(visit, addRound(visit) + 1)
 }
 
-/** The row without the forms that are done. Nothing is kept of a row with nothing in it. */
-function without(visit: string, key: string, done: (form: Form, draft: Draft) => boolean): void {
-  const held = heldNow(visit, key)
-  if (held === undefined) return
-  const all = Object.entries(held.drafts ?? {}) as [Form, Draft][]
-  const drafts = Object.fromEntries(all.filter(([form, draft]) => !done(form, draft)))
-  // A form that is open stays, unless what it held is done.
-  const gone = all.some(([form, draft]) => form === held.form && done(form, draft))
-  const open = gone ? undefined : held.form
-  const empty = open === undefined && Object.keys(drafts).length === 0 && held.sent === undefined
-  hold(visit, key, empty ? null : { ...held, form: open, drafts })
-}
+// What ends an entry. All of it is here, and nothing else ends one: not a row that changes,
+// settles by itself, folds into "only noise" or goes.
+//
+// (a) The Mac has that very answer. What is dropped with it is only what says the same.
+// (b) On a row of one medicine, a test or a day, another answer of the person got through. What
+//     was typed or asked there after that answer was sent is no part of it, and stays.
+// (c) The person's own tap on something that says so ("Leave it out", "Not stopped", another
+//     form in place of the stop, "Hear it again", signing out), or emptying what they typed.
 
-/** "Not stopped": the question and what was typed in it are dropped. */
-export function notStopped(visit: string, key: string): void {
-  const held = heldNow(visit, key)
-  if (held === undefined) return
-  const all = Object.entries(held.drafts ?? {}) as [Form, Draft][]
-  const drafts = Object.fromEntries(all.filter(([form]) => !isStop(form)))
-  const empty = Object.keys(drafts).length === 0 && held.sent === undefined
-  hold(visit, key, empty ? null : { ...held, form: undefined, drafts })
-}
-
-/** The person drops what one form holds. */
-export function leaveOut(visit: string, key: string, form: Form): void {
-  without(visit, key, (at) => at === form)
-}
-
-/** What was sent for this key is in the visit. `line` is the row as it was when it was sent. */
+/** (a) and (b): what was sent for this key is in the visit. `line` is the row as it was then. */
 export function gotThrough(visit: string, key: string, line: VisitLineOut | undefined): void {
   const held = heldNow(visit, key)
-  const body = held?.sent?.body
-  if (held === undefined) return
+  if (held?.sent === undefined) return
+  const { body, drafts: then } = held.sent
+  const rest = { ...held, sent: undefined }
   if (isAdd(key)) {
-    hold(visit, key, null)
-    const [, row, form] = key.split('|')
-    if (row !== undefined) without(visit, row, (at) => at === form)
-  } else if (body?.choice === null) {
-    // Taking back says nothing about what was typed.
-    hold(visit, key, { ...held, sent: undefined })
-  } else if (line === undefined || !loose(line)) {
-    // One medicine, one answer: the person has chosen.
-    hold(visit, key, null)
+    const from = key === 'add' ? rest : heldNow(visit, rowKey(key))
+    if (key !== 'add') hold(visit, key, null)
+    if (from === undefined) return
+    const later = (form: Form, draft: Draft) => !says(form, draft, body, key === 'add')
+    // A strength typed in the form since belongs to the medicine that is there now.
+    const names = key === 'add' ? [body.text!] : from.names
+    keep(visit, rowKey(key), { ...from, names }, later)
+  } else if (body.choice === null) {
+    keep(visit, key, rest, () => true) // taking back says nothing about what was typed
   } else {
-    // A stop that was tapped and not said is not answered by another answer about such a line.
-    const asked =
-      held.form !== undefined && isStop(held.form) && !draftText(held.drafts?.[held.form])
-    const stays = asked && body?.choice !== 'stopped' ? held.form : undefined
-    hold(visit, key, { ...held, sent: undefined, form: stays })
-    without(
-      visit,
-      key,
-      (form, draft) =>
-        !changed(draft) ||
-        says(form, draft, body?.choice ?? null, body?.text ?? '', body?.dose ?? ''),
-    )
+    const one = line === undefined || !loose(line)
+    const stays = (form: Form, draft: Draft): boolean =>
+      (changed(draft) || draft.asked === true) &&
+      (one ? then?.[form] !== draft : !says(form, draft, body))
+    // An open form closes with the answer; a stop that has no name yet stays open.
+    const open = held.form === undefined ? undefined : held.drafts?.[held.form]
+    const form = open !== undefined && (one || open.asked) && stays(held.form!, open)
+    keep(visit, key, { ...rest, form: form ? held.form : undefined }, stays)
   }
 }
 
-/** What was typed since the answer was sent is no part of it, whoever's answer the Mac has. */
-function keepLater(visit: string, key: string, held: Held): void {
-  const all = Object.entries(held.drafts ?? {}) as [Form, Draft][]
-  const later = all.filter(([form, d]) => changed(d) && held.sent!.drafts?.[form] !== d)
-  if (later.length === 0) return
-  const drafts = Object.fromEntries(later)
-  const form = held.form !== undefined && drafts[held.form] ? held.form : undefined
-  hold(visit, key, { label: held.label, names: held.names, form, drafts })
-}
-
-/** The visit was read again: what the Mac has is done. Says which keys were. */
-export function settleHeld(visit: string, lines: VisitLineOut[], busy: string[]): string[] {
-  const done: string[] = []
-  for (const [key, held] of Object.entries(visits.get(visit) ?? EMPTY)) {
+/** (a): the visit was read again. Says which keys are over. */
+export function settleHeld(visit: VisitOut, busy: string[]): string[] {
+  const over: string[] = []
+  for (const [key, held] of Object.entries(visits.get(visit.id) ?? EMPTY)) {
     if (busy.includes(key)) continue
-    const line = lines.find((l) => l.key === rowKey(key))
-    if (held.sent !== undefined) {
-      if (!inVisit(key, held.sent, lines)) continue
-      if (key === 'add') rounds.set(visit, addRound(visit) + 1)
+    const line = visit.lines.find((l) => l.key === rowKey(key))
+    if (held.sent !== undefined && inVisit(visit, key, held, held.sent)) {
+      over.push(key)
       // It was the answer already: that it is there says nothing about what else was typed.
-      if (matches(held.sent.was, held.sent.body)) hold(visit, key, { ...held, sent: undefined })
-      else {
-        gotThrough(visit, key, line)
-        if (!isAdd(key)) keepLater(visit, key, held)
-      }
-      done.push(key)
-    } else if (line?.answer != null) {
-      // Only the form whose answer the Mac has.
-      const { choice, text, dose } = line.answer
-      const has = (form: Form, draft: Draft) => says(form, draft, choice, text ?? '', dose ?? '')
-      const drafts = Object.entries(held.drafts ?? {}) as [Form, Draft][]
-      if (drafts.some(([form, draft]) => has(form, draft))) without(visit, key, has)
+      if (matches(held.sent.was, held.sent.body)) hold(visit.id, key, { ...held, sent: undefined })
+      else gotThrough(visit.id, key, line)
     }
+    // The same given by somebody else.
+    const now = heldNow(visit.id, key)
+    const answers = visit.state === 'confirmed' ? saved(visit, held) : [line?.answer]
+    const same = (form: Form, draft: Draft): boolean =>
+      answers.some((given) => given != null && says(form, draft, given))
+    if (now !== undefined && draftsOf(now).some((at) => same(...at)))
+      keep(visit.id, key, now, (form, draft) => !same(form, draft))
   }
-  return done
+  return over
 }
 
-export function useHeld(visit: string): Store {
-  return useSyncExternalStore(
-    subscribe,
-    useCallback(() => visits.get(visit) ?? EMPTY, [visit]),
-  )
+/** (c): the person drops one form of a row, or the answer that was sent and what says the same. */
+export function leaveOut(visit: string, key: string, form?: Form): void {
+  const held = heldNow(visit, key)
+  if (held === undefined) return
+  if (form !== undefined) return keep(visit, key, held, (at) => at !== form)
+  const body = held.sent?.body
+  const row = rowKey(key)
+  const stays = (at: Form, draft: Draft): boolean =>
+    body === undefined || !says(at, draft, body, key === 'add')
+  keep(visit, key, { ...held, sent: undefined }, stays)
+  const from = row === key ? undefined : heldNow(visit, row)
+  if (from !== undefined) keep(visit, row, from, stays)
+}
+
+/** A refused answer is looked at again: it is given anew, and what its forms hold stays. */
+export function unsend(visit: string, key: string): void {
+  const held = heldNow(visit, key)
+  if (held !== undefined) keep(visit, key, { ...held, sent: undefined }, () => true)
+}
+
+/** (c): "Not stopped" drops the question and what was typed in it. */
+export function notStopped(visit: string, key: string): void {
+  const held = heldNow(visit, key)
+  if (held !== undefined) keep(visit, key, { ...held, form: undefined }, (form) => !isStop(form))
+}
+
+/** (c): signing out, or "Hear it again". */
+export function clearHeld(visit?: string): void {
+  if (visit === undefined) {
+    visits.clear()
+    rounds.clear()
+  } else visits.delete(visit)
+  for (const listener of listeners) listener()
 }

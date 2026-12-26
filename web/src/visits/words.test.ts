@@ -297,8 +297,8 @@ describe('what is said of a strength', () => {
   })
 
   test('nor is a second strength on the paper kept quiet, where none was heard', () => {
-    const row = (key: string, dose: string, heard: VisitLineOut['heard'] = null) =>
-      line({ key, why: ['strength'], heard, paper: printed({ dose }) })
+    const row = (key: string, dose: string, spoken: VisitLineOut['heard'] = null) =>
+      line({ key, why: ['strength'], heard: spoken, paper: printed({ dose }) })
     const eighty = row('b', '80 mg')
     const all = [row('a', '40 mg', said({ doses: [] })), eighty]
     expect(whySentences(eighty, all)).toEqual([

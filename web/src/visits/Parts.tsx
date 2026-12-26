@@ -1,11 +1,11 @@
 // The parts of the page that are not rows of the accordion: what is missing, a medicine to add,
 // the lines to tick, what may only be noise and what was not heard.
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 
 import type { LineAnswerIn, VisitAddIn, VisitLineOut, VisitOut } from '../api/types.ts'
 import { Recording } from '../common/Recording.tsx'
 import { Clips, PlayButton } from './Clip.tsx'
-import { type Held, hold, typedText } from './held.ts'
+import { draftText, type Held, hold } from './held.ts'
 import { NameForm } from './NameForm.tsx'
 import { clockWords, SAY } from './words.ts'
 
@@ -88,25 +88,22 @@ export function AddMedicine({
   unfinished: string | undefined
   busy: boolean
   problem: string | undefined
-  onAdd: (body: VisitAddIn) => Promise<unknown>
+  onAdd: (body: VisitAddIn) => void
   onOpen: () => void // the page grows under the finger
 }) {
   const [opened, setOpen] = useState(false)
-  const open = opened || (held !== undefined && typedText(held) !== '')
   const draft = held?.drafts?.typed
-  // Raised after each one added, so that the form starts empty again.
-  const [round, setRound] = useState(0)
-  const opener = useRef<HTMLButtonElement>(null)
+  const text = draftText(draft ?? {})
+  const open = opened || text !== ''
   return (
     <li className="visit-row visit-add">
       <button
-        ref={opener}
         type="button"
         className="visit-add-open"
         aria-expanded={open}
         onClick={() => {
           // With text in it the form stays; an empty one is closed by this button.
-          if (held !== undefined && typedText(held) !== '') return
+          if (text !== '') return
           if (!open) onOpen()
           setOpen(!open)
         }}
@@ -116,31 +113,24 @@ export function AddMedicine({
       {open && (
         <div className="visit-body">
           <NameForm
-            key={round}
             name={draft?.name}
             dose={draft?.dose}
             busy={busy}
             note={unfinished}
             onType={(name, dose) => {
               setOpen(true) // emptying the field does not close the form
+              // What was sent stays with it until the form is empty: it may have got through.
+              const sent = `${name}${dose}`.trim() === '' ? undefined : held?.sent
               const drafts = { typed: { name, dose } }
-              hold(visit, 'add', { label: name, names: [], form: 'typed', drafts })
+              hold(visit, 'add', { label: name, names: [], form: 'typed', drafts, sent })
             }}
             submit={[
               { value: 'typed', label: SAY.takingIt },
               { value: 'stopped', label: SAY.stopped },
             ]}
-            onUse={(text, dose, button) => {
+            onUse={(name, dose, button) => {
               const choice = button === 'stopped' ? 'stopped' : 'typed'
-              const drafts = { typed: { name: text, dose: dose ?? '' } }
-              const body = { choice, text, ...(dose !== null && { dose }) } as VisitAddIn
-              hold(visit, 'add', { label: text, names: [], form: 'typed', drafts })
-              void onAdd(body).then((done) => {
-                if (done === null) return
-                setOpen(false)
-                setRound((n) => n + 1)
-                opener.current?.focus()
-              })
+              onAdd({ choice, text: name, ...(dose !== null && { dose }) })
             }}
           />
         </div>

@@ -8,24 +8,24 @@ import { hrefFor } from '../app/route.ts'
 import { go } from '../home/go.ts'
 import { Clips } from './Clip.tsx'
 import {
-  type Draft,
+  alike,
+  draftsOf,
   draftText,
   type Form,
   type Held,
   hold,
   isStop,
-  leaveOut,
-  loose,
   notStopped,
 } from './held.ts'
 import { NameForm } from './NameForm.tsx'
 import { Strip } from './Strip.tsx'
+import { type Act, Told } from './Told.tsx'
+import { aboutOf, type Entry, isSpare, place } from './waiting.ts'
 import {
   beforeWords,
   byPerson,
   choiceLabel,
   fromWords,
-  medicineOf,
   rowName,
   rowState,
   SAY,
@@ -33,8 +33,6 @@ import {
   type Tone,
   whySentences,
   namesDiffer,
-  alsoTyped,
-  addWords,
 } from './words.ts'
 
 export function StateMark({ tone, text }: { tone: Tone; text: string }) {
@@ -113,6 +111,12 @@ function sameName(line: VisitLineOut): string {
   return heard != null && paper != null && heard.toLowerCase() === paper.toLowerCase() ? paper : ''
 }
 
+/** The names a stop on this row can be about, once each. */
+function namesOf(line: VisitLineOut): string[] {
+  const { names } = aboutOf(line)
+  return names.filter((n, at) => names.findIndex((m) => alike(m, n)) === at)
+}
+
 function WhichStopped({
   names,
   busy,
@@ -179,16 +183,21 @@ function Answers({
   onMoved: () => void // a form opened: the page moved under the finger
 }) {
   const form = held?.form ?? null
-  const about = {
-    label: medicineOf(line),
-    names: [line.paper?.name, line.heard?.name].filter((n): n is string => n != null),
-  }
-  const setForm = (next: Form | null): void => {
+  const about = aboutOf(line)
+  const setForm = (next: Form): void => {
     // A tap on what is open already changes nothing: the text stays.
-    if (next !== null && next === form) return
-    if (next !== null) onMoved()
-    const drafts = held?.drafts
-    hold(visit.id, line.key, next === null ? null : { ...held, ...about, form: next, drafts })
+    if (next === form) return
+    onMoved()
+    // Another form takes the place of a stop that was not said; the words in each stay.
+    const drafts = Object.fromEntries(
+      draftsOf(held).map(([at, given]) => {
+        const { asked, ...rest } = given
+        return [at, asked ? rest : given]
+      }),
+    ) as NonNullable<Held['drafts']>
+    if (isStop(next) && line.answer?.choice !== 'stopped')
+      drafts[next] = { ...drafts[next], asked: true }
+    hold(visit.id, line.key, { ...held, ...about, form: next, drafts })
   }
   const draft = form === null ? undefined : held?.drafts?.[form]
   // `filled` is what the form had by itself; only a difference from it is typed.
@@ -202,6 +211,7 @@ function Answers({
         drafts: {
           ...held?.drafts,
           [form!]: {
+            ...draft,
             name: typedName,
             ...(typedDose !== undefined && { dose: typedDose }),
             filled: { name: name.trim(), dose: dose.trim() },
@@ -238,7 +248,7 @@ function Answers({
 
   // After a tap on "Stopped", a stop in the note, or a name typed there and not sent.
   const offerName =
-    tappedStop || answer?.choice === 'stopped' || draftText(held?.drafts?.wrong) !== ''
+    tappedStop || answer?.choice === 'stopped' || draftText(held?.drafts?.wrong ?? {}) !== ''
 
   // What the fields hold before anything is typed.
   const typed = answer?.choice === 'typed'
@@ -249,7 +259,8 @@ function Answers({
   function press(given: VisitChoiceOut): void {
     if (busy) return
     // Its question is open, or the name it asked for is being typed.
-    if (given.choice === 'stopped' && (form === 'which' || form === 'wrong')) return
+    if (given.choice === 'stopped' && (form === 'wrong' || (form === 'which' && namesDiffer(line))))
+      return
     if (given.choice === 'stopped') setTappedStop(true)
     if (given.choice === 'typed') return setForm(part === 'next_visit' ? 'day' : 'typed')
     // A line that shows no medicine has no name to stop yet.
@@ -322,7 +333,7 @@ function Answers({
       {form === 'which' && (
         <WhichStopped
           note={note}
-          names={[line.paper!.name!, line.heard!.name]}
+          names={namesOf(line)}
           busy={busy}
           onName={(name) => give(name, null, 'stopped')}
           onAnother={() => setForm('wrong')}
@@ -352,6 +363,7 @@ function Answers({
       )}
       {form === 'typed' && part !== 'test' && (
         <NameForm
+          key={draft?.from}
           // A name is filled in only when both records have the same one, a strength never.
           name={draft?.name ?? filledName}
           dose={draft?.dose ?? filledDose}
@@ -363,6 +375,7 @@ function Answers({
       )}
       {form === 'stopped' && (
         <NameForm
+          key={draft?.from}
           strength={false}
           name={draft?.name}
           busy={busy}
@@ -375,6 +388,7 @@ function Answers({
         <fieldset className="visit-which">
           <legend>{SAY.whichStopped}</legend>
           <NameForm
+            key={draft?.from}
             strength={false}
             name={draft?.name}
             busy={busy}
@@ -502,53 +516,6 @@ function NameOnPaper({ doc, onLeave }: { doc: string; onLeave: () => void }) {
   )
 }
 
-/** What else was typed on a line that may name two medicines: it can be added as its own. */
-function Also({
-  held,
-  open,
-  adding,
-  onAdd,
-  onLeave,
-}: {
-  held: Held | undefined
-  open: boolean
-  adding: string[]
-  onAdd: (form: Form, draft: Draft) => void
-  onLeave: (form: Form) => void
-}) {
-  const drafts = Object.entries(held?.drafts ?? {}) as [Form, Draft][]
-  return drafts
-    .filter(
-      ([form, draft]) =>
-        // The form that is open shows it itself.
-        !(open && form === held?.form) && draftText(draft) !== '' && draft.name?.trim(),
-    )
-    .map(([form, draft]) => {
-      const busy = adding.includes(form)
-      return (
-        <div key={form} className="visit-note visit-also">
-          <p>{alsoTyped(draftText(draft))}</p>
-          <button
-            type="button"
-            className="b s"
-            aria-disabled={busy || undefined}
-            onClick={() => !busy && onAdd(form, draft)}
-          >
-            {addWords(draft.name!.trim(), isStop(form))}
-          </button>
-          <button
-            type="button"
-            className="b s"
-            aria-disabled={busy || undefined}
-            onClick={() => !busy && onLeave(form)}
-          >
-            {SAY.leaveOut}
-          </button>
-        </div>
-      )
-    })
-}
-
 export function CheckLine({
   line,
   visit,
@@ -562,12 +529,14 @@ export function CheckLine({
   onLeave,
   onMoved,
   told,
-  adding,
-  onAlso,
+  waits,
+  wait,
+  onAct,
 }: {
-  adding: string[] // what of this row is on its way as a new medicine
-  onAlso: (form: Form, draft: Draft) => void // send it as one
   told: ReactNode // an answer of this line that was not saved
+  waits: Entry[] // what is held of this row and not in the note
+  wait: boolean // the rows are about to be replaced
+  onAct: Act
   line: VisitLineOut
   visit: VisitOut
   open: boolean
@@ -580,7 +549,7 @@ export function CheckLine({
   onLeave: () => void // on the way to the prescription; the row is opened again on the way back
   onMoved: () => void
 }) {
-  const locked = visit.locked !== null
+  const takes = place(visit, line.key) !== undefined
   const state = rowState(line, visit.lines)
   const name = rowName(line)
   const before = line.before
@@ -622,7 +591,7 @@ export function CheckLine({
             ))}
             <Sources line={line} visit={visit} onLeave={onLeave} linked={nameOnPaper} />
             {nameOnPaper && <NameOnPaper doc={visit.prescription!.id} onLeave={onLeave} />}
-            {!locked && line.choices.length > 0 && (
+            {takes && (
               <Answers
                 line={line}
                 visit={visit}
@@ -643,15 +612,14 @@ export function CheckLine({
           </div>
         )}
       </details>
-      {!locked && line.answer !== null && loose(line) && (
-        <Also
-          held={held}
-          open={open}
-          adding={adding}
-          onAdd={onAlso}
-          onLeave={(form) => leaveOut(visit.id, line.key, form)}
-        />
-      )}
+      {/* What else was typed on a line that may name two medicines and holds one answer. The form
+          that is open shows it itself. */}
+      {waits
+        .filter((entry) => isSpare(visit, entry) && !(open && entry.form === held?.form))
+        .filter(({ form }) => draftText(held!.drafts![form!]!) !== '')
+        .map((entry) => (
+          <Told key={entry.id} visit={visit} entry={entry} also wait={wait} onAct={onAct} />
+        ))}
       {told}
     </li>
   )
