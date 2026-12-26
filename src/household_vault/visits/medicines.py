@@ -128,6 +128,8 @@ class Compared:
     why: tuple[Why, ...]  # empty when the row is not asked
     # with "other_name": what the medicine may be called on the other side, with the strength
     other_names: tuple[str, ...] = ()
+    # those of the lines that "name", "other_line" and "not_listed" come from
+    raised: frozenset[int] = frozenset()
 
 
 def number_said(words: str) -> Decimal | None:
@@ -563,7 +565,10 @@ def compare(
         if on_paper is None:
             state = "no_paper" if paper is None else "only_heard"
         lines |= set(shown.sentences)
-        return Compared(state, shown, on_paper, bool(why), tuple(sorted(lines)), tuple(why))
+        raised = frozenset(longer | others)
+        return Compared(
+            state, shown, on_paper, bool(why), tuple(sorted(lines)), tuple(why), raised=raised
+        )
 
     named = [name_key(p.name or "") for p in printed]
     # names whose strengths agree on both sides first: their rows are spoken for
@@ -627,6 +632,7 @@ def compare(
         state: State = "only_paper"
         why = []
         lines: set[int] = set()
+        raised: frozenset[int] = frozenset()
         if not name_key(on_paper.name or ""):
             why.append("no_name")
         else:
@@ -642,9 +648,14 @@ def compare(
             elif lines:
                 state = "close"
                 why.append("not_listed")
+                raised = frozenset(lines)
         if not same_day:
             why.append("another_day")
         if not complete:
             why.append("not_all_read")
-        out.append(Compared(state, None, on_paper, bool(why), tuple(sorted(lines)), tuple(why)))
+        out.append(
+            Compared(
+                state, None, on_paper, bool(why), tuple(sorted(lines)), tuple(why), raised=raised
+            )
+        )
     return _with_other_names(out)

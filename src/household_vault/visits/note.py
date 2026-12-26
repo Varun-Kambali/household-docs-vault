@@ -393,24 +393,26 @@ class _SpokenOf:
     names: tuple[str, ...]  # heard and printed
     doses: tuple[Dose, ...]
     why: tuple[Why, ...]
+    raised: frozenset[int]
 
 
 def _spoken_of(row: Compared) -> _SpokenOf:
     names = [x.name for x in (row.heard, row.paper) if x is not None and x.name]
     doses = row.heard.doses if row.heard else ()
-    return _SpokenOf(row.sentences, tuple(filter(name_key, names)), doses, row.why)
+    return _SpokenOf(row.sentences, tuple(filter(name_key, names)), doses, row.why, row.raised)
 
 
 def _telling(
     sentences: Mapping[int, Sentence], row: _SpokenOf, held: frozenset[str]
 ) -> frozenset[int]:
     """Those of a row's sentences that name its medicine, or hold one of its strengths as heard, a
-    stop or a word of change. Where a strength is doubted, also those with a number that is not
-    among `held`, the strengths heard of all medicines: it may be the new one. Where a change is
-    asked for that no sentence says, all of them: something in them was taken for it."""
+    stop or a word of change, and those that raised a question in the comparison. Where a strength
+    is doubted, also those with a number that is not among `held`, the strengths heard of all
+    medicines: it may be the new one. Where a change is asked for that no sentence says, all of
+    them: something in them was taken for it."""
     beside = {n + step for n in row.sentences for step in (-1, 0, 1)}  # a name can run on
     said = word_stream([sentences[n] for n in sorted(beside & sentences.keys())])
-    out = {dose.sentence for dose in row.doses}
+    out = {dose.sentence for dose in row.doses} | row.raised
     for name in row.names:
         out |= sentences_naming(name, said, _least(name))
     own = _numbers_of(dose.words for dose in row.doses)

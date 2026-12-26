@@ -2374,6 +2374,34 @@ def test_everyday_words_do_not_name_a_short_medicine(name):
     assert main_of(row) == [1, 6]
 
 
+@pytest.mark.parametrize(
+    ("name", "dose", "paper", "line", "why"),
+    [
+        ("Dolo", "six fifty", "650 mg", "The Dollo one thousand from Monday.", "other_line"),
+        ("Omez", "twenty", "20 mg", "Omes forty from Monday.", "other_line"),
+        ("Pan D", "forty", "40 mg", "Pan eighty from Monday.", "other_line"),
+        ("Pan", "forty", "40 mg", "Paan MV at night.", "name"),
+    ],
+)
+def test_the_line_with_a_name_heard_wrong_that_is_asked_about_is_main(name, dose, paper, line, why):
+    talk = said(f"Take {name} {dose}.", "The pain is less.", "Do lots of walking.", "Good.", line)
+    (row,) = made([med(name, dose, at=(1, 2, 3, 4))], [printed(name, paper)], talk)
+    assert (row.compared.why, main_of(row)) == ((why,), [1, 5])
+
+
+@pytest.mark.parametrize("name", ["Telmaa", "Tellma"])
+def test_and_so_is_its_number_in_the_next_line(name):
+    talk = said("Take Telma forty.", "Sleep well.", f"The {name}", "eighty from Monday.")
+    (row,) = made([med("Telma", "forty")], [printed("Telma", "40 mg")], talk)
+    assert (row.compared.why, main_of(row)) == (("other_line",), [1, 4])
+
+
+def test_the_lines_that_seem_to_name_a_printed_medicine_are_main():
+    talk = said("The Dollo six fifty at night.", "Do lots of walking.", "The Dollo, you know.")
+    (row,) = made([], [printed("Dolo", "650 mg")], talk)
+    assert (row.compared.why, main_of(row)) == (("not_listed",), [1, 3])
+
+
 @pytest.mark.parametrize("change", ["stopped", "mentioned"])
 def test_all_lines_are_main_when_none_says_the_change_that_is_asked(change):
     talk = said("Take Telma forty.", "Leave that one.", "Only when it hurts.")
