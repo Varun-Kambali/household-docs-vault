@@ -370,6 +370,29 @@ def test_answers_stay_until_tomorrow_and_can_be_taken_back(world):  # S31
     assert world.answer(key, None).json()["left"] == 4
 
 
+def test_taking_back_twice_does_not_take_back_an_earlier_stop(world):
+    talk = [Sentence(1, 0.0, 3.0, "Take Telma forty.", True)]
+    world.drafted(Draft([], [med("Telma", "forty", 1)], []), talk)
+    world.prescription("rx", ("Telma", "40 mg"), ("Telma", "40 mg"), day=date(2026, 11, 1))
+
+    def pick(doc_id: str | None) -> dict[str, Any]:
+        body = {"doc_id": doc_id, "none_of_these": doc_id is None}
+        r = world.mac.put(f"{world.url}/prescription", json=body)
+        assert r.status_code == 200, r.text
+        return next(x for x in r.json()["lines"] if x["part"] == "medicine")
+
+    assert world.answer(pick(None)["key"], "stopped").status_code == 200
+    assert world.answer(pick("rx")["key"], "paper").status_code == 200
+    key = pick(None)["key"]  # the row of the stop again, which has a line of its own now
+    assert world.answer(key, "heard").status_code == 200
+    once = world.answer(key, None).json()
+    stops = [x for x in once["lines"] if (x["before"] or {}).get("choice") == "stopped"]
+    assert ([x["part"] for x in stops], once["left"]) == (["unplaced"], 2)
+    twice = world.answer(key, None)  # sent again, or by another person
+    assert twice.status_code == 200, twice.text
+    assert (twice.json()["lines"], twice.json()["left"]) == (once["lines"], 2)
+
+
 def test_what_a_line_does_not_offer_is_refused(world):
     key = named(world.get(), "Zyxadrine")["key"]
     for choice, more in (("keep", {}), ("yes", {}), ("typed", {}), ("paper", {})):

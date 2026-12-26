@@ -313,7 +313,9 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             line = next((x for x in found if x.key == key), None)
             if line is None:
                 raise HTTPException(404, NO_LINE)
-            if body.choice is None:
+            if body.choice is None and line.answer is None:
+                answers = view.visit.answers  # sent twice, or by two people
+            elif body.choice is None:
                 answers = note.take_back(found, view.visit.answers, line)
             else:
                 try:
