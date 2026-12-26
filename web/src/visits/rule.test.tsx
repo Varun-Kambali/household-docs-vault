@@ -1,12 +1,14 @@
-// One rule for the check screen, walked at random. Whatever a person sent or typed is at every
-// moment (a) in the visit as the Mac has it, (b) in sight on the page as not in the note yet, or
-// (c) dropped by their own tap on something that says so. While anything is in (b), "Save the
-// note" saves nothing. The test keeps its own record of what was sent and typed.
+// One rule for the check screen, walked at random. Whatever a person sent, typed or tapped is at
+// every moment (a) in the visit as the Mac has it, (b) said beside Save as not in the note yet,
+// with a button that does something about it, or (c) dropped by their own tap on what says so.
+// While anything is in (b), Save waits, and else it does not. The test keeps its own record of
+// what the person did, and a stand-in for the Mac that refuses, loses and delays, and in which
+// other people answer, file another prescription and save the note.
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import served from '../../fixtures/visits.json'
-import type { VisitLineOut, VisitOut } from '../api/types.ts'
+import type { VisitAnswerOut, VisitLineOut, VisitOut } from '../api/types.ts'
 import { stubApi, type Call, type Reply } from '../test/api.ts'
 import { clearHeld } from './held.ts'
 import { VisitPage } from './VisitPage.tsx'
@@ -15,17 +17,18 @@ const WALKS = Number(import.meta.env.VITE_RULE_WALKS ?? 30)
 const FIRST = Number(import.meta.env.VITE_RULE_FIRST ?? 1)
 const STEPS = 45
 const SERVED = served as unknown as Record<string, VisitOut>
-const VISITS = ['doc-visit', 'doc-visit-failed', 'doc-visit-kept', 'doc-visit-twice']
-const NAMES = ['Telma', 'Clopidogrel', 'Ecosprin', '']
-const DOSES = ['', '20']
+// With a line that may name two medicines, one that is there to keep an answer, two rows of one
+// medicine, and a row of two names.
+const VISITS = ['', '-failed', '-kept', '-twice', '-odd'].map((name) => `doc-visit${name}`)
+const FIRST_PAPER = SERVED['doc-visit']!.lines[0]!.paper!
+const NAMES = ['Telma', 'Clopidogrel', 'Ecosprin', 'Atorvas', '']
+const DOSES = ['', '20', '75']
+const DAYS: Record<string, string> = { '2027-01-05': '5 January', '2027-01-09': '9 January' }
 
 beforeEach(() => {
-  vi.spyOn(performance, 'now').mockImplementation(
-    (() => {
-      let at = 0
-      return () => (at += 1000)
-    })(),
-  )
+  let at = 0
+  // A person is slower than the half second a moved page holds its buttons for.
+  vi.spyOn(performance, 'now').mockImplementation(() => (at += 1000))
   Element.prototype.scrollIntoView = vi.fn<() => void>()
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined)
   URL.createObjectURL = vi.fn<() => string>(() => 'blob:page')
@@ -34,636 +37,604 @@ beforeEach(() => {
 afterEach(() => clearHeld())
 
 function random(seed: number) {
-  let at = seed * 2654435761
+  let at = Math.imul(seed, 2654435761)
   const next = (): number => {
     at = (at + 0x6d2b79f5) | 0
     let t = Math.imul(at ^ (at >>> 15), 1 | at)
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-  const below = (n: number): number => Math.floor(next() * n)
-  return { next, below, of: <T,>(list: readonly T[]): T => list[below(list.length)]! }
+  next()
+  return { next, of: <T,>(list: readonly T[]): T => list[Math.floor(next() * list.length)]! }
 }
-type Random = ReturnType<typeof random>
 
 type Body = { choice: string | null; text?: string; dose?: string }
-type Sent = {
-  key: string
-  label: string
-  body: Body
-  before: string[] // the added lines there were
-  was: string // the line's answer when it was sent
-  typedThen: Typed[] // what had been typed there by then
-}
-type Typed = {
-  key: string
-  label: string
-  form: string
+/** What one form of a row holds. */
+type Form = {
+  row: string // its key, or "add"
+  kind: string
   name: string
   dose: string
-  filled: string
+  filled: string // what it held before the person typed
+  asked: boolean // "Stopped" was tapped, and which one is still to be said
+}
+type Sent = {
+  id: string
+  row: string
+  body: Body
+  was: VisitAnswerOut | null
+  lines: VisitLineOut[] // the visit when it was tapped, and what the forms held
+  forms: Form[]
+}
+/** One thing that is not in the note. */
+type Item = { id: string; row: string; sent?: Sent; form?: Form }
+
+const all = <T extends HTMLElement>(selector: string, root: ParentNode = document) => [
+  ...root.querySelectorAll<T>(selector),
+]
+const words = (el: Element): string => el.textContent?.trim() ?? ''
+const byWords = (text: string) =>
+  all<HTMLButtonElement>('button').find((button) => words(button) === text)
+const rowEl = (key: string) =>
+  document.querySelector<HTMLElement>(key === 'add' ? '.visit-add' : `[data-key="${key}"]`)
+const openRow = () =>
+  document.querySelector('.visit-row details[open]')?.closest<HTMLElement>('[data-key]') ?? null
+const keyOf = (row: HTMLElement): string => row.dataset['key'] ?? 'add'
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 3; i += 1) await act(() => new Promise<void>((done) => setTimeout(done, 0)))
 }
 
-const labelOf = (l: VisitLineOut): string =>
-  l.about ?? (l.part === 'added' ? l.answer?.text : null) ?? l.paper?.name ?? l.heard?.name ?? ''
+const unplaced = (l: VisitLineOut): boolean => l.part === 'unplaced' || l.part === 'doubted'
 // A line that may name two medicines: an answer about one of them says nothing about the other.
-const loose = (l: VisitLineOut): boolean => l.part === 'unplaced' || l.part === 'doubted'
+const loose = (l: VisitLineOut): boolean => unplaced(l) || l.about !== null
+const isTick = (l: VisitLineOut | undefined): boolean =>
+  l?.part === 'reason' || l?.part === 'finding'
+const isStop = (kind: string): boolean => ['stopped', 'which', 'wrong'].includes(kind)
+const textOf = ({ name, dose, filled }: Form): string => {
+  if (`${name}|${dose}` === filled) return ''
+  return name === filled.split('|')[0] ? dose : [name, dose].filter(Boolean).join(' ')
+}
+const isChanged = ({ name, dose, filled }: Form): boolean => `${name}|${dose}` !== filled
 
-/** The Mac, keeping one visit in memory, and the person's own record beside it. */
-function world(base: VisitOut, rng: Random, log: string[], found: Set<string>) {
-  let now: VisitOut = { ...structuredClone(base), id: 'doc-visit', others: [] }
-  let made = 0
-  let signedOut = false
+/** Whether an answer says what a form says. The form for a new medicine gives both answers. */
+function says(form: Form, given: Body | VisitAnswerOut): boolean {
+  if (form.asked && textOf(form) === '') return given.choice === 'stopped'
+  const stop = isStop(form.kind)
+  return (
+    (form.row === 'add' || given.choice === (stop ? 'stopped' : 'typed')) &&
+    given.text === form.name &&
+    (stop || (given.dose ?? '') === form.dose)
+  )
+}
+const isAnswer = (answer: VisitAnswerOut | null | undefined, { choice, text, dose }: Body) =>
+  answer != null &&
+  answer.choice === choice &&
+  (text === undefined || answer.text === text) &&
+  // A stop sent without a strength can come back with the row's own.
+  (dose === undefined
+    ? text === undefined || choice === 'stopped' || answer.dose === null
+    : answer.dose === dose)
+
+async function walk(seed: number) {
+  const rng = random(seed)
+  const log: string[] = []
+  const visit = rng.of(VISITS)
+  let now: VisitOut = { ...structuredClone(SERVED[visit]!), id: 'doc-visit', others: [] }
+  // The person's own record.
   const sent = new Map<string, Sent>()
-  const typed = new Map<string, Typed>()
+  const forms = new Map<string, Form>()
+  const tapped = new Map<string, Pick<Sent, 'lines' | 'forms'>>() // on each row, at its last tap
+  const added = new Map<string, string>() // what a tap on "Add ..." adds, and from where
+  const faults: string[] = []
+  let made = 0
+  let sends = 0
+  let signedOut = false
+  let release: (() => void) | null = null // a reply that is on its way
+
   const fail = (what: string): void => {
-    found.add(what)
+    faults.push(what)
     log.push(`BROKEN ${what}`)
   }
-  const count = (): void => {
-    made += 1
-    now = {
-      ...now,
-      seen: `seen-${made}`,
-      left: now.lines.filter((l) => l.needs && l.answer === null).length,
-    }
-  }
   const lineAt = (key: string) => now.lines.find((l) => l.key === key)
+  const isOpen = (): boolean => now.state === 'to_check' && now.locked === null
+  const change = (lines: VisitLineOut[], more: Partial<VisitOut> = {}): void => {
+    made += 1
+    const left = lines.filter((l) => l.needs && l.answer === null).length
+    now = { ...now, ...more, lines, left, seen: `seen-${made}` }
+  }
 
-  const inNote = (record: Sent): boolean => {
-    const { body, key } = record
-    if (key === 'add' || key.startsWith('add '))
+  // The Mac.
+
+  const newLine = (answer: VisitAnswerOut): VisitLineOut => ({
+    ...structuredClone(SERVED['doc-visit']!.lines[0]!),
+    ...{ key: `added${made}`, part: 'added', state: null, why: [], heard: null, paper: null },
+    ...{ clips: [], needs: false, about: null, answer },
+    choices: [
+      { choice: 'typed', name: null, dose: null },
+      { choice: 'stopped', name: null, dose: null },
+    ],
+  })
+  const store = (key: string | null, { choice, text, dose }: Body): void => {
+    const answer = choice && ({ choice, text: text ?? null, dose: dose ?? null } as VisitAnswerOut)
+    if (key === null) {
+      const at = now.lines.filter((l) => l.part === 'medicine' || l.part === 'added').length
+      return change(now.lines.toSpliced(at, 0, newLine(answer as VisitAnswerOut)))
+    }
+    const line = lineAt(key)
+    if (line === undefined) return
+    if (!answer) {
+      const rest = now.lines.filter((l) => l !== line)
+      return change(
+        line.part === 'added'
+          ? rest
+          : now.lines.map((l) => (l === line ? { ...l, answer: null } : l)),
+      )
+    }
+    const offered = line.choices.find((c) => c.choice === choice && (!dose || c.dose === dose))
+    answer.text ??= offered?.name ?? null
+    answer.dose ??= offered?.dose ?? null
+    // A stop about the row's own medicine has the strength of the row.
+    const own = [null, line.paper?.name, line.heard?.name].includes(answer.text)
+    if (choice === 'stopped' && own) answer.dose ??= line.paper?.dose ?? null
+    change(now.lines.map((l) => (l === line ? { ...l, answer } : l)))
+  }
+
+  // The record: what ends a thing the person did.
+
+  const forget = (row: string, over: (form: Form) => boolean): void => {
+    for (const [id, form] of forms) if (form.row === row && over(form)) forms.delete(id)
+  }
+  const arrived = ({ id, row, body, lines, forms: then }: Sent): void => {
+    sent.delete(id)
+    if (body.choice === null) return
+    const line = lines.find((l) => l.key === row)
+    const one = id === `${row} sent` && line !== undefined && !loose(line)
+    // On a row of one medicine it ends what was there when it was tapped, not what came after.
+    forget(row, (form) => (one ? then.includes(form) : says(form, body)))
+  }
+  const inNote = ({ id, row, body, was, lines }: Sent): boolean => {
+    if (id !== `${row} sent` || row === 'add')
       return now.lines.some(
         (l) =>
-          l.part === 'added' &&
-          !record.before.includes(l.key) &&
-          l.answer?.text === body.text &&
-          l.answer?.choice === body.choice &&
-          (body.dose === undefined && body.choice === 'stopped'
-            ? true
-            : (l.answer?.dose ?? '') === (body.dose ?? '')),
+          l.part === 'added' && !lines.some((had) => had.key === l.key) && isAnswer(l.answer, body),
       )
-    const line = lineAt(key)
-    // Taken back: what was taken back is not there any more.
-    if (body.choice === null)
-      return line?.answer == null || JSON.stringify(line.answer) !== record.was
-    const answer = line?.answer
-    return (
-      answer != null &&
-      answer.choice === body.choice &&
-      (body.text === undefined || answer.text === body.text) &&
-      // A stop sent without a strength can come back with the row's own.
-      (body.dose === undefined
-        ? body.text === undefined || body.choice === 'stopped' || answer.dose === null
-        : answer.dose === body.dose)
-    )
+    const answer = lineAt(row)?.answer
+    if (body.choice !== null) return isAnswer(answer, body)
+    return answer == null || JSON.stringify(answer) !== JSON.stringify(was)
   }
-
-  // What the person's own answer, once the Mac has it, leaves nothing to say about.
-  const arrived = (key: string, body: Body, form: string | null): void => {
-    sent.delete(key)
-    if (body.choice === null) return
-    const line = lineAt(key)
-    for (const [tag, t] of typed) {
-      if (t.key !== key) continue
-      const own =
-        t.form === form && t.name.trim() === body.text && (t.dose.trim() || undefined) === body.dose
-      if (own || (line !== undefined && !loose(line))) typed.delete(tag)
+  /** What the Mac has by now, whoever told it, is over. */
+  const sync = (): void => {
+    if (now.state === 'confirmed') return // done when it was saved: a saved note has no lines
+    for (const one of sent.values())
+      if (inNote(one)) {
+        // It was the answer already: that says nothing about what else was typed.
+        if (isAnswer(one.was, one.body)) sent.delete(one.id)
+        else arrived(one)
+      }
+    for (const [id, form] of forms) {
+      const answer = lineAt(form.row)?.answer
+      if (answer != null && says(form, answer)) forms.delete(id)
     }
   }
-
-  // As the Mac does: a stop about the row's own medicine has the row's strength.
-  const ownStrength = (l: VisitLineOut, body: Body): string | null => {
-    const own = [undefined, l.paper?.name, l.heard?.name].includes(body.text)
-    return body.choice === 'stopped' && own ? (l.paper?.dose ?? null) : null
+  /** What waits: one thing is listed once, though it was typed and then sent. */
+  const items = (): Item[] => {
+    const typed = [...forms.values()].filter(isChanged)
+    const by = (form: Form) =>
+      [...sent.values()].find((s) => s.row === form.row && says(form, s.body))
+    const out: Item[] = typed
+      .filter((form) => by(form) === undefined)
+      .map((form) => ({ id: `${form.row} ${form.kind}`, row: form.row, form }))
+    for (const form of forms.values())
+      if (form.asked && textOf(form) === '' && by(form) === undefined)
+        out.push({ id: `${form.row} ${form.kind}`, row: form.row, form })
+    for (const one of sent.values())
+      // What the form for a new medicine says now stands in place of what was sent from it.
+      if (one.id !== 'add sent' || !out.some(({ row }) => row === 'add'))
+        out.push({ id: one.id, row: one.row, sent: one })
+    return out
   }
 
-  const apply = (key: string | null, body: Body): void => {
-    if (key === null) {
-      made += 1
-      const added: VisitLineOut = {
-        ...structuredClone(SERVED['doc-visit']!.lines[0]!),
-        key: `added${made}`,
-        part: 'added',
-        state: null,
-        why: [],
-        heard: null,
-        paper: null,
-        clips: [],
-        needs: false,
-        about: null,
-        answer: { choice: body.choice as 'typed', text: body.text!, dose: body.dose ?? null },
-        choices: [
-          { choice: 'typed', name: null, dose: null },
-          { choice: 'stopped', name: null, dose: null },
-        ],
-      }
-      const at = now.lines.filter((l) => l.part === 'medicine' || l.part === 'added').length
-      now = { ...now, lines: now.lines.toSpliced(at, 0, added) }
-    } else {
-      const gone = body.choice === null && lineAt(key)?.part === 'added'
-      now = {
-        ...now,
-        lines: now.lines.flatMap((l) => {
-          if (l.key !== key) return [l]
-          if (gone) return []
-          if (body.choice === null) return [{ ...l, answer: null }]
-          const offered = l.choices.find(
-            (c) => c.choice === body.choice && (body.dose === undefined || c.dose === body.dose),
-          )
-          return [
-            {
-              ...l,
-              answer: {
-                choice: body.choice as 'typed',
-                text: body.text ?? offered?.name ?? null,
-                dose: body.dose ?? offered?.dose ?? ownStrength(l, body),
-              },
-            },
-          ]
-        }),
-      }
-    }
-    count()
-  }
-
-  // Which form the person was in when they sent, told by the test as it taps.
-  let fromForm: string | null = null
-
-  const handle = (call: Call): Reply | undefined => {
+  const handle = (call: Call): Reply | Promise<Reply> | undefined => {
     if (call.path === '/v1/visits/doc-visit') return { body: now }
     const path = /^\/v1\/visits\/doc-visit\/(lines|confirm)(?:\/(.+))?$/.exec(call.path)
     if (path === null) return undefined
     if (path[1] === 'confirm') {
-      const waiting = [...sent.values()].map((s) => `${s.key} ${JSON.stringify(s.body)}`)
-      const held = [...typed.values()].map((t) => `${t.key} ${t.form} "${t.name}" "${t.dose}"`)
-      if (waiting.length + held.length > 0) {
-        log.push(`saved with ${[...waiting, ...held].join('; ')}`)
-        fail('saved over something not in the note')
-      }
-      now = { ...now, state: 'confirmed', lines: [], left: 0, confirmed_at: null }
+      sync()
+      const held = items().map(({ id }) => id)
+      if (held.length > 0) fail(`saved over ${held.join('; ')}`)
+      change([], { state: 'confirmed' })
       return { body: now }
     }
     const key = path[2] === undefined ? null : decodeURIComponent(path[2])
     const body = call.body as Body
-    const outcome = rng.of(['ok', 'ok', 'refused', 'refused', 'lost', 'signed out'] as const)
-    log.push(`send ${key ?? 'new'} ${JSON.stringify(body)} from ${fromForm}: ${outcome}`)
-    const fromRow = key === null && fromForm?.startsWith('line:') === true
-    const tag = key ?? (fromRow ? `add ${fromForm} ${body.text}` : 'add')
-    const line = key === null ? undefined : lineAt(key)
-    const record: Sent = {
-      key: tag,
-      label: key === null ? body.text! : line === undefined ? '' : labelOf(line),
-      body,
-      before: now.lines.filter((l) => l.part === 'added').map((l) => l.key),
-      was: JSON.stringify(line?.answer ?? null),
-      typedThen: [...typed.values()].filter((t) => t.key === key),
+    const what = JSON.stringify([body.choice, body.text])
+    const from = key === null ? added.get(what) : undefined
+    added.delete(what)
+    const row = key ?? from?.split('|')[1] ?? 'add'
+    const was = lineAt(row)?.answer ?? null
+    const one: Sent = { id: `${from ?? row} sent`, row, body, was, ...tapped.get(row)! }
+    sent.set(one.id, one)
+    sends += 1
+    const outcome = rng.of([
+      'ok',
+      'ok',
+      'slow',
+      'refused',
+      'refused',
+      'lost',
+      'signed out',
+    ] as const)
+    log.push(`send ${one.id} ${JSON.stringify(body)}: ${outcome}`)
+    const take = (): Reply => {
+      if (!isOpen()) return { status: 409, body: { detail: 'It is saved already.' } }
+      store(key, body)
+      arrived(one)
+      return { body: now }
     }
-    sent.set(tag, record)
-    if (outcome === 'ok' || outcome === 'lost') {
-      apply(key, body)
-      arrived(tag, body, fromForm)
-      if (key === null && !fromRow) typed.delete('add|typed')
-      if (fromRow)
-        for (const [held, t] of typed)
-          if (t.key === fromForm!.slice(5) && t.name.trim() === body.text) typed.delete(held)
-    }
-    if (outcome === 'ok') return { body: now }
+    if (outcome === 'ok') return take()
+    if (outcome === 'slow')
+      return new Promise<Reply>((done) => {
+        release = () => {
+          release = null
+          log.push('the slow reply comes')
+          done(take())
+        }
+      })
     if (outcome === 'refused') return { status: 422, body: { detail: 'The Mac said no.' } }
     if (outcome === 'signed out') {
       signedOut = true
       return { status: 401, body: { detail: 'Sign in to use Arca.' } }
     }
+    store(key, body) // and nobody is told
     const gone = Promise.reject<Reply>(new TypeError('Failed to fetch'))
     gone.catch(() => undefined)
     return gone
   }
 
-  return {
-    handle,
-    sent,
-    typed,
-    fail,
-    lineAt,
-    inNote,
-    lines: () => now.lines,
-    change: (lines: VisitLineOut[]) => {
-      now = { ...now, lines }
-      count()
-    },
-    from: (form: string | null) => {
-      fromForm = form
-    },
-    tookSignOut: () => {
-      const was = signedOut
-      signedOut = false
-      return was
-    },
-    confirmed: () => now.state === 'confirmed',
-  }
-}
-type World = ReturnType<typeof world>
+  // The person.
 
-const all = <T extends Element>(selector: string, root: ParentNode = document) => [
-  ...root.querySelectorAll<T>(selector),
-]
-const words = (el: Element): string => el.textContent?.trim() ?? ''
-const byWords = (text: string, root: ParentNode = document) =>
-  all<HTMLButtonElement>('button', root).find((b) => words(b) === text)
-const rowEl = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)
-const addRow = () => document.querySelector<HTMLElement>('.visit-add')
-const openRow = () => document.querySelector<HTMLDetailsElement>('.visit-row details[open]')
-const lost = () => all<HTMLElement>('.visit-lost')
+  const formIn = (row: HTMLElement | null) => {
+    const form = row?.querySelector<HTMLFormElement>('.visit-form')
+    if (row == null || form == null) return null
+    const [name, dose] = all<HTMLInputElement>('input', form)
+    const key = keyOf(row)
+    let kind = 'stopped'
+    if (form.closest('.visit-which') !== null) kind = 'wrong'
+    else if (name!.type === 'date') kind = 'day'
+    else if (dose !== undefined || lineAt(key)?.part === 'test') kind = 'typed'
+    return { form, key, kind, name: name!, dose }
+  }
+  const kindIn = (row: HTMLElement | null): string | null =>
+    formIn(row)?.kind ?? (row?.querySelector('.visit-which') ? 'which' : null)
 
-async function settle(): Promise<void> {
-  for (let i = 0; i < 3; i += 1) await act(() => new Promise<void>((done) => setTimeout(done, 0)))
-}
-async function tap(el: HTMLElement): Promise<void> {
-  fireEvent.click(el)
-  await settle()
-}
-
-/** The fields of the form that is in this part of the page, and which of the row's forms it is. */
-function formIn(mac: World, row: HTMLElement) {
-  const form = row.querySelector<HTMLFormElement>('.visit-form')
-  if (form === null) return null
-  const [name, dose] = all<HTMLInputElement>('input', form)
-  const key = row.classList.contains('visit-add') ? 'add' : row.getAttribute('data-key')!
-  const line = mac.lineAt(key)
-  const kind =
-    key === 'add'
-      ? 'typed'
-      : form.closest('.visit-which') !== null
-        ? 'wrong'
-        : name!.type === 'date'
-          ? 'day'
-          : dose !== undefined || line?.part === 'test'
-            ? 'typed'
-            : 'stopped'
-  return { form, key, kind, name: name!, dose }
-}
-
-async function type(mac: World, rng: Random, log: string[], row: HTMLElement): Promise<void> {
-  const form = formIn(mac, row)
-  if (form === null || form.name.readOnly) return
-  const { key, kind } = form
-  const tag = `${key}|${kind}`
-  const field = form.dose !== undefined && rng.next() < 0.4 ? form.dose : form.name
-  const before = `${form.name.value}|${form.dose?.value ?? ''}`
-  const value =
-    field.type === 'date'
-      ? rng.of(['2027-01-05', '2027-01-09', ''])
-      : rng.of(field === form.name ? NAMES : DOSES)
-  if (value === field.value) return
-  fireEvent.change(field, { target: { value } })
-  await settle()
-  const line = mac.lineAt(key)
-  const t: Typed = {
-    key,
-    label: key === 'add' ? form.name.value.trim() : line === undefined ? '' : labelOf(line),
-    form: kind,
-    name: form.name.value,
-    dose: form.dose?.value ?? '',
-    filled: mac.typed.get(tag)?.filled ?? (key === 'add' ? '|' : before),
-  }
-  log.push(`type ${tag} "${t.name}" "${t.dose}"`)
-  if (`${t.name}|${t.dose}` === t.filled) mac.typed.delete(tag)
-  else mac.typed.set(tag, t)
-  // An answer for a new medicine that did not get through is what the form says now.
-  if (key === 'add') mac.sent.delete('add')
-}
-
-const shows = (mac: World, row: HTMLElement, t: Typed): boolean => {
-  const form = formIn(mac, row)
-  const inForm =
-    form !== null &&
-    form.kind === t.form &&
-    form.name.value === t.name &&
-    (form.dose?.value ?? '') === t.dose
-  return inForm || (t.name.trim() !== '' && words(row).includes(`You also typed ${t.name.trim()}`))
-}
-
-/** (b) for typed text: it can still be come to, where it was typed or in words about it. */
-async function findTyped(mac: World, t: Typed): Promise<boolean> {
-  const typedWords = [t.name, t.dose].join(' ').trim()
-  const emptied = `You changed ${t.label} but did not use it.`
-  const told = lost().some((m) => words(m).includes(typedWords || emptied))
-  if (t.key === 'add') {
-    const add = addRow()
-    if (add === null) return told
-    if (add.querySelector('.visit-form') === null) await tap(add.querySelector('button')!)
-    return shows(mac, add, t) || told
-  }
-  const row = rowEl(t.key)
-  if (row === null) return told
-  const details = row.querySelector('details')
-  if (details !== null && !details.open) await tap(row.querySelector('summary')!)
-  const there = () => rowEl(t.key)!
-  if (shows(mac, there(), t)) return true
-  for (let round = 0; round < 2; round += 1) {
-    const openers = all<HTMLButtonElement>('button[aria-expanded]', there()).map(words)
-    const another = byWords('Another name', there())
-    if (another !== undefined) openers.push('Another name')
-    for (const opener of openers) {
-      const button = byWords(opener, there())
-      if (button === undefined) continue
-      await tap(button)
-      if (shows(mac, there(), t)) return true
-    }
-  }
-  return told
-}
-
-async function check(mac: World, log: string[]): Promise<void> {
-  // Sent: in the note as it was sent, or said on the page not to be.
-  for (const [tag, record] of mac.sent) {
-    if (!mac.inNote(record)) continue
-    mac.sent.delete(tag)
-    const line = mac.lineAt(tag)
-    if (
-      line !== undefined &&
-      !loose(line) &&
-      record.body.choice !== null &&
-      record.was !== JSON.stringify(line.answer)
-    )
-      for (const [held, t] of mac.typed) if (record.typedThen.includes(t)) mac.typed.delete(held)
-    // A medicine that is in the visit is in the note, whichever tap put it there.
-    if (tag !== 'add' && !tag.startsWith('add ')) continue
-    const from = tag === 'add' ? 'add' : tag.split(' ')[1]!.slice(5)
-    for (const [held, t] of mac.typed)
-      if (t.key === from && t.name.trim() === record.body.text) mac.typed.delete(held)
-  }
-  for (const [tag, record] of mac.sent) {
-    const about = [...mac.sent.values()].filter((s) => s.label === record.label)
-    const said = lost().filter((m) => words(m).includes(`for ${record.label}`))
-    const add = addRow()
-    const held =
-      tag === 'add' &&
-      add !== null &&
-      add.querySelector<HTMLInputElement>('input')?.value.trim() === record.body.text
-    if (said.length >= about.length || held) continue
-    log.push(`sent, not in the note and not said: ${tag} ${JSON.stringify(record.body)}`)
-    const line = mac.lineAt(tag)
-    const again = log.findLast((l) => l.startsWith('tap '))?.startsWith('tap "Look again"')
-    mac.fail(
-      again
-        ? 'Look again'
-        : tag === 'add'
-          ? 'a new medicine is out of sight'
-          : line === undefined
-            ? 'a sent answer on a row that is gone'
-            : 'a sent answer is out of sight',
-    )
-    mac.sent.delete(tag)
-  }
-  // Typed: a key at a time, since one message stands for all the forms of a row that is gone.
-  const gone = new Set<string>()
-  for (const [tag, t] of mac.typed) {
-    const answer = mac.lineAt(t.key)?.answer
-    if (answer?.text === t.name.trim() && (answer.dose ?? '') === t.dose.trim()) {
-      mac.typed.delete(tag)
-      continue
-    }
-    const vanished = t.key !== 'add' && mac.lineAt(t.key) === undefined
-    if (vanished && gone.has(t.key)) continue
-    if (await findTyped(mac, t)) {
-      if (vanished) gone.add(t.key)
-      continue
-    }
-    if (vanished) {
-      const others = [...mac.typed.values()].filter((o) => o.key === t.key)
-      let any = false
-      for (const other of others) any ||= await findTyped(mac, other)
-      if (any) continue
-    }
-    log.push(`typed and gone: ${tag} "${t.name}" "${t.dose}"`)
-    const [name, dose] = t.filled.split('|')
-    mac.fail(
-      (name !== '' && t.name === '') || (dose !== '' && t.dose === '')
-        ? 'an emptied field is out of sight'
-        : 'typed words are out of sight',
-    )
-    mac.typed.delete(tag)
-  }
-}
-
-/** A tap, and what the person has dropped by it: only what the button says. */
-async function press(mac: World, log: string[], button: HTMLElement): Promise<void> {
-  const what = words(button)
-  const of = button.closest<HTMLElement>('.visit-lost')?.dataset['of']
-  const here = button.closest('[data-key]')?.getAttribute('data-key') ?? undefined
-  const also = button.closest('.visit-also')
-  const message = words(button.closest('.visit-lost, .visit-also') ?? button)
-  log.push(`tap ${of ?? here ?? ''} "${what}"`)
-  mac.from(
-    also !== null ? `line:${here}` : button.closest('.visit-which') !== null ? 'which' : null,
-  )
-  const forget = (key: string, named?: string): void => {
-    for (const [tag, t] of mac.typed)
-      if (t.key === key && (named === undefined || named.includes(t.name))) mac.typed.delete(tag)
-  }
-  // An added medicine that was sent from a row has that row in its name.
-  const sentOf = (key: string): string[] => {
-    const [first, row] = key.split('|')
-    return first === 'add' && row !== undefined
-      ? [...mac.sent.keys()].filter((tag) => tag.startsWith(`add line:${row} `))
-      : [key]
-  }
-  await tap(button)
-  if (what === 'Not stopped' && here !== undefined) {
-    mac.typed.delete(`${here}|stopped`)
-    mac.typed.delete(`${here}|wrong`)
-  }
-  if (what === 'Leave it out') {
-    if (also !== null) forget(here!, message)
-    else if (of !== undefined) {
-      for (const tag of sentOf(of)) mac.sent.delete(tag)
-      forget(of)
-    }
-  }
-  if (what !== 'Look again' || of === undefined) return
-  if (of === 'add') {
-    // Its form opens with the words: they are still the person's to send.
-    const record = mac.sent.get('add')
-    mac.sent.delete('add')
-    if (record !== undefined && !mac.typed.has('add|typed')) {
-      const name = record.body.text!
-      const dose = record.body.dose ?? ''
-      mac.typed.set('add|typed', {
-        key: 'add',
-        label: name,
-        form: 'typed',
-        name,
-        dose,
-        filled: '|',
-      })
-    }
-    return
-  }
-  // A row was shown: that is the person's own dropping of the answer.
-  const row = of.startsWith('add|') ? of.split('|')[1]! : of
-  const shown = rowEl(row)
-  if (openRow() === null && (shown === null || shown.querySelector('details') !== null)) return
-  for (const tag of sentOf(of)) mac.sent.delete(tag)
-  if (shown === null) forget(of)
-}
-
-/** A medicine added from start to end: names come back, taken or stopped. */
-async function addOne(mac: World, rng: Random, log: string[]): Promise<void> {
-  if (addRow() === null) return
-  if (addRow()!.querySelector('form') === null) await tap(addRow()!.querySelector('button')!)
-  if (addRow()?.querySelector('form') == null) return
-  const form = formIn(mac, addRow()!)!
-  if (form.name.readOnly) return
-  if (form.name.value === '') await type(mac, rng, log, addRow()!)
-  const button = rng.of(all<HTMLButtonElement>('button[type=submit]', addRow()!))
-  log.push(`submit add "${words(button)}"`)
-  mac.from('typed')
-  await tap(button)
-}
-
-async function step(mac: World, rng: Random, log: string[]): Promise<void> {
-  const open = openRow()?.closest<HTMLElement>('[data-key]') ?? null
-  const add = addRow()
-  if (rng.next() < 0.07) return addOne(mac, rng, log)
-  const roll = rng.next()
-  if (roll < 0.15) {
-    const rows = all<HTMLElement>('.visit-row summary').filter((s) => s.closest('[data-key]'))
-    if (rows.length > 0) await tap(rng.of(rows))
-    return
-  }
-  if (roll < 0.5 && open !== null) {
-    // A tap on something in the open row: a form, an answer, a name, a link.
-    const buttons = all<HTMLButtonElement>('button', open).filter(
-      (b) => !b.matches('.visit-play, [type=submit]'),
-    )
-    if (buttons.length > 0) await press(mac, log, rng.of(buttons))
-    return
-  }
-  if (roll < 0.66) {
-    const rows = [open, add].filter((r): r is HTMLElement => r?.querySelector('form') != null)
-    if (rows.length > 0) await type(mac, rng, log, rng.of(rows))
-    return
-  }
-  if (roll < 0.75) {
-    const rows = [open, add].filter((r): r is HTMLElement => r?.querySelector('form') != null)
-    if (rows.length === 0) return
-    const form = formIn(mac, rng.of(rows))!
-    const button = rng.of(all<HTMLButtonElement>('button[type=submit]', form.form))
-    log.push(`submit ${form.key}|${form.kind} "${words(button)}"`)
-    mac.from(form.kind)
-    await tap(button)
-    return
-  }
-  if (roll < 0.8) {
-    if (add !== null) await tap(add.querySelector('button')!)
-    return
-  }
-  if (roll < 0.85) {
-    // The boxes to tick, and whatever is offered about something not in the note.
-    const offered = [
-      ...all<HTMLElement>('.visit-tick input, .visit-block button'),
-      ...all<HTMLElement>('.visit-lost button, .visit-also button, .visit-row button').filter((b) =>
-        /^(Look again|Leave it out|Not stopped|Add .+)$/.test(words(b)),
-      ),
-    ].filter((b) => words(b) !== 'Add a medicine' && !b.matches('.visit-play'))
-    if (offered.length > 0) await press(mac, log, rng.of(offered))
-    return
-  }
-  if (roll < 0.89) {
-    log.push('read again')
+  const read = async (): Promise<void> => {
     act(() => void document.dispatchEvent(new Event('visibilitychange')))
     await settle()
-    return
   }
-  if (roll < 0.91) {
-    const rows = mac.lines().filter((l) => l.choices.length > 0 && l.part !== 'added')
-    if (rows.length === 0) return
-    const row = rng.of(rows)
-    const choice = rng.of(row.choices.filter((c) => !['typed', 'stopped'].includes(c.choice)))
-    if (choice === undefined) return
-    log.push(`another person answers ${row.key} ${choice.choice}`)
-    const answer = { choice: choice.choice, text: choice.name, dose: choice.dose }
-    mac.change(mac.lines().map((l) => (l === row ? { ...l, answer } : l)) as VisitLineOut[])
-    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  const comeBack = async (): Promise<void> => {
+    cleanup()
+    render(<VisitPage id="doc-visit" />)
     await settle()
-    return
   }
-  if (roll < 0.93) {
-    const rows = mac.lines().filter((l) => l.part === 'medicine')
-    if (rows.length === 0) return
-    const row = rng.of(rows)
-    const gone = rng.next() < 0.5
-    log.push(`the prescription ${gone ? 'drops' : 'replaces'} ${row.key}`)
-    mac.change(
-      mac
-        .lines()
-        .flatMap((l) =>
-          l !== row ? [l] : gone ? [] : [{ ...l, key: `${l.key}r`, answer: null, about: null }],
-        ),
-    )
-    act(() => void document.dispatchEvent(new Event('visibilitychange')))
-    await settle()
-    return
-  }
-  const save = byWords('Save the note')
-  if (save !== undefined && !save.disabled) {
-    log.push('Save')
-    mac.from(null)
-    await tap(save)
-  }
-}
+  const messages = () => all('.visit-waits .visit-lost')
 
-async function walk(seed: number) {
-  const rng = random(seed)
-  const log: string[] = []
-  const found = new Set<string>()
-  const name = VISITS[seed % VISITS.length]!
-  const base = structuredClone(SERVED[name]!)
-  // Every other walk has nothing left to settle, so that Save can be tried from the start.
-  if (seed % 2 === 0)
-    for (const l of base.lines)
-      if (l.answer === null && l.choices.length > 0)
-        l.answer = { choice: l.choices.at(-1)!.choice, text: null, dose: null } as never
-  base.left = base.lines.filter((l) => l.needs && l.answer === null).length
-  const mac = world(base, rng, log, found)
-  stubApi(mac.handle)
-  render(<VisitPage id="doc-visit" />)
-  await settle()
-  for (let at = 0; at < STEPS && found.size === 0 && !mac.confirmed(); at += 1) {
-    await step(mac, rng, log)
-    if (mac.tookSignOut()) {
-      log.push('signs in again')
-      cleanup()
-      render(<VisitPage id="doc-visit" />)
+  /** What was begun on one row goes on on the row that was opened for it. */
+  const follow = ({ id, row, form, sent: one }: Item): void => {
+    const to = openRow()?.dataset['key']
+    const line = to === undefined ? undefined : lineAt(to)
+    if (line === undefined || to === row || messages().some((m) => m.dataset['id'] === id)) return
+    log.push(`  ${id} goes on on ${to}`)
+    drop({ id, row, form, sent: one })
+    const stop = form ? isStop(form.kind) : one!.body.choice === 'stopped'
+    const name = form?.name ?? one!.body.text ?? ''
+    if (!stop && name === '' && !form?.dose) return
+    const kind = !stop ? 'typed' : unplaced(line) ? 'stopped' : name === '' ? 'which' : 'wrong'
+    const dose = stop ? '' : (form?.dose ?? one!.body.dose ?? '')
+    const asked = stop && line.answer?.choice !== 'stopped'
+    const moved = { row: line.key, kind, name, dose, filled: form?.filled ?? '|', asked }
+    if (line.answer !== null && says(moved, line.answer)) return
+    if (asked || isChanged(moved)) forms.set(`${line.key} ${kind}`, moved)
+  }
+  /** The person drops one form, or what was sent and what says the same. */
+  const drop = ({ row, form, sent: one }: Item): void => {
+    if (form !== undefined) return void forms.delete(`${row} ${form.kind}`)
+    sent.delete(one!.id)
+    forget(row, (at) => says(at, one!.body))
+  }
+
+  const press = async (button: HTMLElement): Promise<void> => {
+    if (button.getAttribute('aria-disabled') === 'true') return
+    const message = button.closest<HTMLElement>('.visit-lost, .visit-also')
+    const item = items().find(({ id }) => id === message?.dataset['id'])
+    const row = message?.dataset['of'] ?? keyOf(button.closest<HTMLElement>('.visit-row')!)
+    const line = lineAt(item?.row ?? row)
+    const what = words(button)
+    log.push(`tap ${message?.dataset['id'] ?? row} "${what}"`)
+    if (rowEl(item?.row ?? row)?.querySelector('.visit-working') == null)
+      tapped.set(item?.row ?? row, { lines: now.lines, forms: [...forms.values()] })
+    const before = kindIn(rowEl(row))
+    const addTo = /^Add (.+?)(, stopped)?$/.exec(what)
+    if (message !== null && addTo !== null) {
+      const body = [addTo[2] ? 'stopped' : 'typed', addTo[1]]
+      const kind = item?.form?.kind ?? body[0]
+      added.set(JSON.stringify(body), `add|${item!.row}|${kind}|${addTo[1]}`)
+      // Where its row is gone, what is sent takes the place of what was held.
+      if (line === undefined || line.choices.length === 0) drop(item!)
+    }
+    button.focus()
+    fireEvent.click(button)
+    await settle()
+    if (message !== null) {
+      if (item === undefined) return fail(`words about nothing: ${words(message)}`)
+      if (what.startsWith('Leave it')) drop(item)
+      if (what === 'Look again') {
+        // Looked at on its own row, an answer is given anew there.
+        const own = item.row === 'add' || (line !== undefined && line.choices.length > 0)
+        if (own && item.sent !== undefined) sent.delete(item.id)
+        else follow(item)
+      }
+      if (document.activeElement === document.body) fail(`no focus after "${what}"`)
+      return
+    }
+    if (what === 'Not stopped') return forget(row, ({ kind }) => isStop(kind))
+    // Another form was opened: in place of a stop that was not said, or to ask for one.
+    const kind = kindIn(rowEl(row))
+    if (kind === null || kind === before || row === 'add') return
+    const asked = isStop(kind) && lineAt(row)?.answer?.choice !== 'stopped'
+    for (const [id, form] of forms) {
+      if (form.row !== row || !form.asked) continue
+      if (isChanged(form)) forms.set(id, { ...form, asked: false })
+      else forms.delete(id)
+    }
+    const had = forms.get(`${row} ${kind}`) ?? { row, kind, name: '', dose: '', filled: '|' }
+    if (asked) forms.set(`${row} ${kind}`, { ...had, asked })
+  }
+
+  const type = async (row: HTMLElement): Promise<void> => {
+    const at = formIn(row)
+    if (at === null || at.name.readOnly) return
+    const { key, kind, name, dose } = at
+    const id = `${key} ${kind}`
+    const field = dose !== undefined && rng.next() < 0.4 ? dose : name
+    const filled = `${name.value}|${dose?.value ?? ''}`
+    const list = field.type === 'date' ? [...Object.keys(DAYS), ''] : field === name ? NAMES : DOSES
+    const value = rng.of(list)
+    if (value === field.value) return
+    fireEvent.change(field, { target: { value } })
+    await settle()
+    const had = forms.get(id)
+    const form = {
+      ...{ row: key, kind, name: name.value, dose: dose?.value ?? '' },
+      ...{ filled: had?.filled ?? filled, asked: had?.asked ?? false },
+    }
+    log.push(`type ${id} "${form.name}" "${form.dose}"`)
+    if (isChanged(form) || form.asked) forms.set(id, form)
+    else forms.delete(id)
+    // An emptied form for a new medicine is a new one.
+    if (key === 'add' && !isChanged(form)) sent.delete('add sent')
+  }
+
+  const submit = async (row: HTMLElement): Promise<void> => {
+    const at = formIn(row)
+    if (at === null || at.name.readOnly) return
+    const { key, kind, form } = at
+    const button = rng.of(all('button[type=submit]', form))
+    log.push(`submit ${key} ${kind} "${words(button)}"`)
+    tapped.set(key, { lines: now.lines, forms: [...forms.values()] })
+    const item = items().find(({ id }) => id === `${key} ${kind}`)
+    const before = sends
+    fireEvent.click(button)
+    await settle()
+    // The medicine is a row by now: what was typed since goes on there.
+    if (key === 'add' && item && sends === before && release === null) follow(item)
+  }
+
+  // What else happens.
+
+  /** Mostly a row on which something waits: that is where a change can lose it. */
+  const rowOf = (lines: VisitLineOut[]): VisitLineOut | undefined => {
+    const waits = items().map(({ row }) => row)
+    const held = lines.filter((l) => waits.includes(l.key))
+    return rng.of(held.length > 0 && rng.next() < 0.7 ? held : lines)
+  }
+  const somebodyElse = async (): Promise<void> => {
+    const roll = rng.next()
+    const { lines } = now
+    if (roll < 0.07) {
+      const locked = rng.next() < 0.5
+      log.push(`another person ${locked ? 'takes the visit over' : 'saves the note'}`)
+      sync()
+      if (locked) now = { ...now, locked: 'This is Meera’s recording.' }
+      else
+        change([], {
+          state: 'confirmed',
+          settled: lines
+            .filter((l) => l.answer !== null)
+            .map((l, order) => ({
+              ...{ order, part: l.part, choice: l.answer!.choice, about: l.about, words: l.words },
+              ...{ name: l.answer!.text, dose: l.answer!.dose, heard: l.heard, paper: l.paper },
+              ...{ day: null, timing: null, duration: null, by_person: true, clips: [], why: [] },
+            })) as VisitOut['settled'],
+        })
+    } else if (roll < 0.4) {
+      const line = rowOf(lines.filter((l) => l.choices.length > 0))
+      if (line === undefined) return
+      const offers = line.choices.filter((c) => !['typed', 'stopped'].includes(c.choice))
+      const choice = rng.next() < 0.3 && line.answer !== null ? null : rng.of(offers)?.choice
+      if (choice === undefined) return
+      log.push(`another person answers ${line.key} ${choice}`)
+      store(line.key, { choice })
+    } else if (roll < 0.5) {
+      const text = rng.of(NAMES.slice(0, 4))
+      log.push(`another person adds ${text}`)
+      store(null, { choice: 'typed', text })
+    } else if (roll < 0.7) {
+      // What the prescription says decides whether a line is only noise.
+      const line = rowOf(lines.filter((l) => l.part === 'doubted'))
+      if (line === undefined) return
+      const { choices } = SERVED['doc-visit-failed']!.lines.find((l) => l.part === 'doubted')!
+      const noise = line.choices.length > 0
+      log.push(`${line.key} is ${noise ? 'only noise' : 'asked'}`)
+      const as = { needs: !noise, answer: null, choices: noise ? [] : choices }
+      change(lines.map((l) => (l === line ? { ...l, ...as } : l)))
+    } else {
+      const line = rowOf(lines.filter((l) => l.part === 'medicine'))
+      if (line === undefined) return
+      const how = rng.of(['drops', 'replaces', 'settles'] as const)
+      log.push(`another prescription ${how} ${line.key}`)
+      const paper = {
+        ...FIRST_PAPER,
+        ...line.paper,
+        name: line.heard?.name ?? line.paper!.name,
+        dose: '10 mg',
+      }
+      const agrees = { choice: 'paper', text: paper.name, dose: paper.dose }
+      const row = {
+        ...{ ...line, key: `${line.key}r`, about: null, answer: null, needs: true },
+        ...(how === 'settles' && { state: 'same', why: [], needs: false, paper, answer: agrees }),
+      } as VisitLineOut
+      change(lines.flatMap((l) => (l !== line ? [l] : how === 'drops' ? [] : [row])))
+    }
+    await read()
+  }
+
+  /** While an answer is on its way, more is typed on the row it came from. */
+  const typeMore = async (key: string): Promise<void> => {
+    const row = rowEl(key)
+    if (row === null) return
+    if (key !== 'add' && openRow() !== row) {
+      const line = row.querySelector('summary')
+      if (line !== null) fireEvent.click(line)
       await settle()
     }
-    if (!mac.confirmed()) await check(mac, log)
+    await type(rowEl(key)!)
   }
+  const step = async (): Promise<void> => {
+    if (release !== null && rng.next() < 0.5) return typeMore([...sent.values()].at(-1)!.row)
+    const roll = rng.next()
+    const open = openRow()
+    const rows = [open, rowEl('add')].filter((row) => formIn(row) !== null) as HTMLElement[]
+    if (roll < 0.14) {
+      const lines = all('.visit-row summary').filter((el) => el.closest('[data-key]'))
+      if (lines.length > 0) fireEvent.click(rng.of(lines))
+      await settle()
+    } else if (roll < 0.42) {
+      const buttons = open === null ? [] : all('button:not(.visit-play, [type=submit])', open)
+      if (buttons.length > 0) await press(rng.of(buttons))
+    } else if (roll < 0.6) {
+      if (rows.length > 0) await type(rng.of(rows))
+    } else if (roll < 0.7) {
+      if (rows.length > 0) await submit(rng.of(rows))
+    } else if (roll < 0.74) {
+      const add = rowEl('add')?.querySelector<HTMLElement>('.visit-add-open')
+      if (add != null) await press(add)
+    } else if (roll < 0.84) {
+      const offered = all('.visit-tick input, .visit-lost button, .visit-also button')
+      if (offered.length > 0) await press(rng.of(offered))
+    } else if (roll < 0.87) {
+      log.push('leaves the page and comes back')
+      if (release === null) await comeBack()
+    } else if (roll < 0.95) await somebodyElse()
+    else {
+      const save = byWords('Save the note')
+      if (save === undefined || save.disabled) return
+      log.push('Save')
+      fireEvent.click(save)
+      await settle()
+    }
+  }
+
+  /** What the page gets wrong about what waits, if anything. */
+  const wrong = (): string | null => {
+    sync()
+    const waits = items()
+    const save = byWords('Save the note')
+    const blocked = save?.getAttribute('aria-disabled') === 'true'
+    if (isOpen() && blocked !== waits.length > 0)
+      return blocked ? 'Save waits for nothing' : `Save does not wait for ${waits[0]!.id}`
+    for (const { id, row, form, sent: one } of waits) {
+      const line = lineAt(row)
+      // The note was saved with the same from somebody else.
+      const name = form?.name || one?.body.text
+      if (now.state === 'confirmed' && now.settled.some((l) => l.name === name || !name)) continue
+      const said = messages().find((m) => m.dataset['id'] === id)
+      if (said === undefined) return `not said: ${id}`
+      const text = words(said.querySelector('p')!)
+      const typed = form === undefined ? (one!.body.text ?? '') : textOf(form)
+      const parts = (DAYS[typed] ?? typed).split(' ').filter(Boolean)
+      if (text === '' || !parts.every((part) => text.includes(part))) return `not in words: ${id}`
+      const ways = all('button', said).map(words)
+      if (ways.length === 0) return `nothing to do about ${id}`
+      if (!isOpen() && ways.join() !== 'Leave it out' && ways.join() !== 'Leave it in')
+        return `cannot be done any more: ${ways.join()}`
+      if (isTick(line) && isOpen()) {
+        const kept = line!.answer !== null
+        if (text.includes('still in the note') !== kept) return 'a tick that failed says it wrong'
+        if (kept === ways.includes('Leave it out')) return 'a tick that failed offers it wrong'
+      }
+    }
+    if (messages().length > waits.length) return 'words about what does not wait'
+    return null
+  }
+
+  // Half of the walks have nothing left to answer, so that Save can be tried from the start.
+  if (rng.next() < 0.5)
+    for (const l of now.lines)
+      if (l.answer === null && l.needs)
+        l.answer = { choice: l.choices.at(-1)!.choice, text: null, dose: null } as VisitAnswerOut
+  change(now.lines)
+  stubApi(handle)
+  render(<VisitPage id="doc-visit" />)
+  await settle()
+  for (let at = 0; at < STEPS && faults.length === 0 && isOpen(); at += 1) {
+    await step()
+    const reply = release as (() => void) | null
+    if (reply !== null) {
+      if (at < STEPS - 1 && !signedOut && isOpen() && rng.next() < 0.6) continue
+      reply()
+      await settle()
+    }
+    if (signedOut) {
+      signedOut = false
+      log.push('signs in again')
+      await comeBack()
+    }
+    if (release !== null || wrong() === null) continue
+    // A reply that was lost is found out by reading the visit again.
+    await read()
+    const what = wrong()
+    if (what !== null) fail(what)
+  }
+  // Where nothing can be changed any more, all of it can still be dropped.
+  while (!isOpen() && faults.length === 0 && messages().length > 0)
+    await press(messages()[0]!.querySelector('button')!)
   cleanup()
   clearHeld()
   vi.clearAllMocks()
-  return { found, log, name }
+  return { fault: faults[0] ?? null, log, visit }
 }
 
 test(
-  'nothing a person sent or typed goes out of sight, and nothing is saved over it',
+  'nothing a person sent, typed or tapped goes out of sight, and nothing is saved over it',
   { timeout: 1_800_000 },
   async () => {
-    const broken = new Map<string, { seed: number; visit: string; log: string[] }>()
-    let count = 0
+    const broken = new Map<string, { count: number; seed: number; visit: string; log: string[] }>()
     for (let seed = FIRST; seed < FIRST + WALKS; seed += 1) {
-      const { found, log, name } = await walk(seed)
-      if (found.size > 0) count += 1
-      for (const what of found) {
-        const had = broken.get(what)
-        if (had === undefined || had.log.length > log.length)
-          broken.set(what, { seed, visit: name, log })
-      }
+      const { fault, log, visit } = await walk(seed)
+      if (fault === null) continue
+      const had = broken.get(fault)
+      const count = (had?.count ?? 0) + 1
+      broken.set(
+        fault,
+        had && had.log.length <= log.length ? { ...had, count } : { count, seed, visit, log },
+      )
     }
     const report = [...broken]
-      .map(([what, b]) => `${what} (seed ${b.seed}, ${b.visit})\n  ${b.log.join('\n  ')}`)
+      .map(
+        ([what, b]) => `${what}: ${b.count} (seed ${b.seed}, ${b.visit})\n  ${b.log.join('\n  ')}`,
+      )
       .join('\n')
-    expect(report, `${count} of ${WALKS} walks`).toBe('')
+    expect(report, `of ${WALKS} walks`).toBe('')
   },
 )
