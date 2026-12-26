@@ -272,6 +272,52 @@ def test_a_stop_with_more_before_the_next_name_is_asked():
     assert (result.medicines[0].change, ask[0]) == ("continued", True)
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Stop tomorrow, Tramadol fifty.",
+        "Stop it, that Tramadol fifty.",
+        "Not to be taken till Monday, the Tramadol fifty.",
+        "Hold on, stop it, the Tramadol fifty.",
+        "Stop Telma from today, stop on Monday, the Tramadol fifty.",
+        # no mark between, and the end of a course
+        "After five days you can stop the Tramadol fifty.",
+    ],
+)
+def test_a_stop_before_the_name_in_its_sentence_is_asked(line):
+    result, ask = run([line], m("Tramadol", 1, dose="fifty"), m("Telma", 1))
+    (only,) = [x for x in result.medicines if x.name == "Tramadol"]
+    assert (only.change, only.doses[0].doubt, ask[0]) == ("continued", True, True)
+
+
+@pytest.mark.parametrize("line", ["Should I stop the Tramadol?", "Avoid the Tramadol today."])
+def test_a_stop_before_the_name_that_may_not_be_for_now_is_asked(line):
+    result, ask = run(["Tramadol fifty at night.", line], m("Tramadol", 1, 2, dose="fifty"))
+    (only,) = result.medicines
+    assert (only.change, only.doses[0].doubt, ask) == ("continued", True, [True])
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "We stop. Tramadol fifty at night.",
+        "Stop smoking, Tramadol fifty at night.",
+        "Hold on, Tramadol fifty at night.",
+        "Stop Telma, Tramadol fifty at night.",
+        "Tomorrow we stop Telma and start Tramadol fifty.",
+    ],
+)
+def test_a_stop_before_the_name_that_is_not_its_own_is_not_asked(line):
+    result, _ = run([line], m("Tramadol", 1, dose="fifty"), m("Telma", 1))
+    (only,) = [x for x in result.medicines if x.name == "Tramadol"]
+    assert (only.change, only.doses[0].doubt) == ("continued", False)
+
+
+def test_a_stop_in_the_medicines_own_clause_leaves_its_strength_sure():
+    result, _ = run(["From today, stop the Tramadol fifty."], m("Tramadol", 1, dose="fifty"))
+    assert (result.medicines[0].change, result.medicines[0].doses[0].doubt) == ("stopped", False)
+
+
 def test_a_name_inside_a_longer_listed_one_is_judged_place_by_place():
     lines = said("Take Telma H in the morning.", "Telma forty we stop.")
     result = draft(

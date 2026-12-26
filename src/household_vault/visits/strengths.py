@@ -402,6 +402,22 @@ def _of_something_else(speech: Speech, span: Span, stop: re.Match[str], named: b
     )
 
 
+def _may_stop(speech: Speech, span: Span, named: bool) -> bool:
+    """Whether the words of `span` hold a stop that is not known to be of something else."""
+    said = plain(speech, span)
+    return not all(
+        _of_something_else(speech, span, m, named)
+        for m in (*STOP.finditer(said), *_NOT_TO_TAKE.finditer(said))
+    )
+
+
+def _may_stop_before(speech: Speech, hit: Span, others: list[Span]) -> bool:
+    """The same for what stands before a name: in its sentence, and after any other name."""
+    ends = [o.end for o in others if o.end <= hit.start]
+    start = max(sentence_of(speech, hit.start).start, *ends, 0)
+    return _may_stop(speech, Span(start, hit.start), named=False)
+
+
 def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[set[int], set[int]]:
     """The sentences that stop a medicine after naming it, and those that may. The first kind
     says "stop it" and the like, for now, and leaves no choice between several medicines of the
@@ -421,20 +437,16 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
             since = plain(speech, Span(hit.start, here[-1] + 1))
             # "stop Ecosprin": a stop word with another name next in its sentence is that one's
             cut_at_name = any(o.start == here[-1] + 1 < sentence.end for o in others)
-            stops = list(STOP.finditer(said))
             its = any(
                 _ITS_OBJECT.match(said, m.end()) and not (cut_at_name and m.end() == len(said))
-                for m in stops
+                for m in STOP.finditer(said)
             )
             # "stop that one and keep the Ecosprin" may mean the other
             either = speech.token(at).idx != line and together
             sure = not either or _EVERY_ONE.search(plain(speech, sentence))
             if its and sure and _for_now(speech, at) and not _ends_course(since):
                 out.add(speech.token(at).idx)
-            elif not all(
-                _of_something_else(speech, span, m, cut_at_name)
-                for m in (*stops, *_NOT_TO_TAKE.finditer(said))
-            ):
+            elif _may_stop(speech, span, cut_at_name):
                 unsure.add(speech.token(at).idx)
     return out, unsure
 
@@ -682,6 +694,13 @@ def medicines_from(
         loose = {at for at in near - used if is_loose(speech, at, strengths)}
         attributed |= {at for at in loose if speech.canon(at + 1) not in LOOSE_STRENGTH}
         stops, may_stop = _stops_near(speech, one.own, others)
+        change = _borne_out(speech, claimed, one.own, bool(stops))
+        if change in ("new", "continued"):  # the others are asked as they are
+            may_stop |= {
+                speech.token(hit.start).idx
+                for hit in one.own
+                if _may_stop_before(speech, hit, others)
+            }
         doubted = bool(loose or may_stop) or unkept[key] is not None
         kept = [(span, doubt or doubted) for span, doubt in spans[key]]
         raised = {speech.token(at).idx for at in loose} | stops | may_stop
@@ -691,7 +710,7 @@ def medicines_from(
             _each_dose_once(speech, kept),
             _beside(speech, one.timing, within, strengths, one.own, others),
             _beside(speech, one.duration, within, strengths, one.own, others),
-            _borne_out(speech, claimed, one.own, bool(stops)),
+            change,
             claimed,
             tuple(sorted(within | raised)),
         )
