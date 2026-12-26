@@ -123,6 +123,10 @@ def test_the_stored_form_of_a_draft_is_read_back():
         ("Lamotrigine", "fifty", "50 mg", "Increase it to 100 over 45 days."),
         ("Seroflo", "250", "250", "From now 100 over 50, two puffs."),
         ("Seroflo", "250", "250", "With this reading I want 100 over 50."),
+        ("Seroflo", "250", "250", "From now nothing above 100 over 50."),
+        ("Seroflo", "250", "250", "We go one step below 100 over 50."),
+        ("Seroflo", "250", "250", "Keep it under 200 over 50."),
+        ("Seroflo", "250", "250", "With this reading 100 over 50 from now."),
         ("Metoprolol", "fifty", "50 mg", "For the pressure we go to hundred over sixty."),
         (
             *("Ecosprin", "seventy five", "75 mg"),

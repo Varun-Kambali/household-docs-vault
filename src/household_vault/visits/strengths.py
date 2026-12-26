@@ -305,7 +305,8 @@ def _is_pressure(speech: Speech, at: int, held: Collection[str]) -> bool:
     after = {speech.canon(end + 1), _next_word(speech, end)}
     if after & (_TIME | _NOT_A_STRENGTH | set(UNIT.values())) or "/" in "".join(numbers):
         return False
-    return 90 <= Decimal(first.canon) <= 230 and 40 <= Decimal(last.canon) < Decimal(first.canon)
+    # the second part of an inhaler's strength is 50 or less: "100 over 50"
+    return 90 <= Decimal(first.canon) <= 230 and 50 < Decimal(last.canon) < Decimal(first.canon)
 
 
 def is_loose(speech: Speech, at: int, held: Collection[str]) -> bool:

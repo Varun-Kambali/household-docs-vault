@@ -322,6 +322,7 @@ def telma_forty(*lines):
         "Your bp was 148 over 92.",
         "The pressure now stays at about 150 over 90.",
         "Let the pressure be 130 over 80.",
+        "The pressure is 90 over 51.",
         "The B P is 150 over 90 today.",
         "Your B.P. is 150 over 90.",
         "The b. p. 150 over 90 is high.",
