@@ -2814,6 +2814,26 @@ describe('only what says the same goes with an answer', () => {
     expect(screen.getByText(/You also typed Clopidogrel/)).toBeInTheDocument()
   })
 
+  test('a strength without a name beside another answer opens in its form', async () => {
+    const { user } = open(visit({ lines: [unsettled()], left: 1 }), (call) =>
+      call.method === 'PUT'
+        ? { body: visit({ seen: 's2', lines: [unsettled({ answer: given('nothing') })] }) }
+        : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('l'))
+    await user.click(button('A medicine to take'))
+    await user.type(textbox('Strength'), '75')
+    await user.click(button('Nothing for the note'))
+    await screen.findByText('Nothing for the note', { selector: '.visit-state *, .visit-state' })
+    await user.click(button('Save the note'))
+    const also = screen.getByText(/You also typed 75\./).parentElement!
+    expect(also).toContainElement(document.activeElement as HTMLElement)
+    await user.click(within(also).getByRole('button', { name: 'Look again' }))
+    expect(textbox('Strength')).toHaveValue('75')
+    expect(textbox('Name')).toHaveFocus()
+  })
+
   test('a strength the Mac does not have stays', async () => {
     const { user, set } = open(visit({ lines: [unsettled()], left: 1 }))
     await screen.findByRole('button', { name: 'Save the note' })

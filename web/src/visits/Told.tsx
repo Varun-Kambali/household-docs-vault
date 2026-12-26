@@ -7,7 +7,8 @@ import { draftText } from './held.ts'
 import { type Entry, place, said, ways } from './waiting.ts'
 import { addWords, alsoTyped, SAY } from './words.ts'
 
-export type Act = (entry: Entry, way: 'look' | 'again' | 'leave' | VisitAddIn) => void
+// "look" shows where an entry stands, "open" its form.
+export type Act = (entry: Entry, way: 'look' | 'open' | 'again' | 'leave' | VisitAddIn) => void
 
 export function Told({
   visit,
@@ -38,7 +39,7 @@ export function Told({
   else if (here && way.add) {
     const stopped = way.add.choice === 'stopped'
     buttons.push([addWords(way.add.text, stopped), way.add])
-  } else if (way.look !== undefined) buttons.push([SAY.lookAgain, 'look'])
+  } else if (way.look !== undefined) buttons.push([SAY.lookAgain, also ? 'open' : 'look'])
   if (here && way.leave) buttons.push([way.leave === 'in' ? SAY.leaveIn : SAY.leaveOut, 'leave'])
   return (
     <div

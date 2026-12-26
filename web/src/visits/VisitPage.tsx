@@ -310,7 +310,7 @@ export function VisitPage({ id }: { id: string }) {
     [...root.current!.querySelectorAll<HTMLElement>(kind)].find((el) => el.dataset['id'] === of)
 
   /** Opens the row an entry leads to, with its form or its question. */
-  function look(entry: Entry): void {
+  function look(entry: Entry, open = false): void {
     const { key, kind, form, held } = entry
     const to = ways(visit!, entry).look
     if (to === undefined) return
@@ -324,9 +324,9 @@ export function VisitPage({ id }: { id: string }) {
       )
     else if (kind === 'sent') unsend(id, key)
     else {
-      // Said beside its row already, with what can be done about it.
+      // Said at its line already, with what can be done about it.
       const beside = messageOf(entry, '.visit-also')
-      if (held.form === undefined && beside !== undefined)
+      if (!open && held.form === undefined && beside !== undefined)
         return lead(beside.querySelector('button'), beside)
       hold(id, key, { ...held, form })
     }
@@ -346,7 +346,7 @@ export function VisitPage({ id }: { id: string }) {
 
   const act: Act = (entry, way) => {
     const { key, form, held } = entry
-    if (way === 'look') return look(entry)
+    if (way === 'look' || way === 'open') return look(entry, way === 'open')
     if (way === 'again') {
       const line = visit!.lines.find((l) => l.key === key)!
       return void answer(line, held.sent!.body)
