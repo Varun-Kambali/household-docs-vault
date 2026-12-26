@@ -318,7 +318,15 @@ def telma_forty(*lines):
         "So that is three different tablets.",
         "Aim for below 130 over 80.",
         "The reading is around one fifty over ninety four on most days.",
-        "It is 148 over 92, and it was 160 over 100.",
+        "Your BP is 150 over 90.",
+        "Your bp was 148 over 92 and then 160 over 100.",
+        "The B P is 150 over 90 today.",
+        "Your B.P. is 150 over 90.",
+        "The b. p. 150 over 90 is high.",
+        "Readings of 150 over 90 are too high.",
+        "Keep it under one thirty over eighty.",
+        "Above 150 over 90 you call me.",
+        "The pressure is 130 over 80 to 140 over 90.",
         "No headache? Good. The pressure is 130 over 80.",  # after a word of change
         "No, take them at four different times.",
     ],
@@ -342,16 +350,34 @@ def test_a_count_and_a_blood_pressure_put_no_doubt_on_a_strength(line):
         ("Eighty, different days.",),
         ("Then eighty", "different times are fine."),
         # one strength rather than another, or two parts of one, and no blood pressure
-        ("I like eighty over forty.",),
+        ("For the pressure eighty over fifty.",),
         ("No, I like eighty over forty.",),
-        ("I like one sixty over two hundred.",),
-        ("Eight seventy five over one twenty five.",),
-        ("One sixty over twelve point five.",),
-        ("One fifty over seventy five mg.",),
+        ("For the pressure one sixty over two hundred.",),
+        ("For the pressure eight seventy five over one twenty five.",),
+        ("For the pressure one sixty over twelve point five.",),
+        # a unit, a time or something counted after it
+        ("For the pressure one fifty over seventy five mg.",),
+        ("For the pressure one fifty over sixty days.",),
+        ("For the pressure one fifty over sixty full days.",),
+        ("For the pressure one fifty over sixty to ninety days.",),
+        ("For the pressure one fifty over sixty or seventy tablets.",),
+        ("For the pressure one fifty over ninety tablets.",),
         # and not two numbers with only "over" between them
-        ("The course of one is over, eighty from now.",),
-        ("One sixty over. Eighty at night.",),
-        ("Ninety over", "eighty at night."),
+        ("The pressure course of one is over, eighty from now.",),
+        ("For the pressure one sixty over. Eighty at night.",),
+        ("For the pressure ninety over", "eighty at night."),
+        # nothing says straight before it that it is a pressure
+        ("It was 160 over 100 at home.",),
+        ("I like one sixty over ninety.",),
+        ("One sixty over ninety is the pressure.",),
+        ("Your pressure is high, one sixty over ninety from now.",),
+        ("Your BP is high. One sixty over ninety from now.",),
+        ("Because of your pressure", "one sixty over ninety from now."),
+        ("Below that one sixty over ninety.",),
+        ("Under, one sixty over ninety.",),
+        ("For the depression one sixty over ninety.",),
+        # two strengths
+        ("Morning and night are two different doses.",),
     ],
 )
 def test_what_only_looks_like_one_still_leaves_a_question(lines):
@@ -375,5 +401,16 @@ def test_a_small_strength_before_the_word_different_still_leaves_a_question(line
 
 
 def test_a_strength_that_the_name_stands_before_is_kept_although_it_reads_as_a_pressure():
-    result = one(said("Take Seroflo 100 over 50."), medicine("Seroflo", 1, doses=["100"]))
+    line = "For the pressure take Seroflo 100 over 50."
+    result = one(said(line), medicine("Seroflo", 1, doses=["100"]))
     assert "100" in doses(result.medicines[0])
+
+
+@pytest.mark.parametrize("strength", ["eighty", "one thirty", "80/5"])
+def test_a_pressure_with_a_number_that_a_medicine_holds_leaves_a_question(strength):
+    talk = said(f"Take Telma {strength}.", "And Amlong five.", "Aim for below 130 over 80.")
+    result = one(
+        talk, medicine("Telma", 1, doses=[strength]), medicine("Amlong", 2, doses=["five"])
+    )
+    amlong = result.medicines[1]
+    assert (amlong.sentences, amlong.doses[0].doubt) == ((2, 3), True)

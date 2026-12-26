@@ -10,7 +10,7 @@ import pytest
 
 from household_vault.db import StoredLine
 from household_vault.schemas.medical import Medicine
-from household_vault.visits.draft import Dose, Draft, Pick, SpokenMedicine, to_data
+from household_vault.visits.draft import Dose, Draft, Pick, SpokenMedicine, draft, to_data
 from household_vault.visits.hear import Sentence
 from household_vault.visits.note import (
     SETTLED,
@@ -89,6 +89,20 @@ def left(found: list[Line]) -> int:
     return sum(x.needs and x.answer is None for x in found)
 
 
+def drafted(name: str, dose: str, paper: str, *talk: str) -> list[Line]:
+    """The lines when only "Take <name> <dose>" was found and the paper agrees with it."""
+    sentences = said(f"Take {name} {dose} at night.", *talk)
+    answer = {"name": name, "doses": [dose], "timing": None, "duration": None}
+    answer |= {"change": "new", "sentences": [1]}
+    found = draft(
+        sentences,
+        lambda system, user, schema: {"found": [answer] if schema["title"] == "medicines" else []},
+    )
+    return answered(
+        made(found.medicines, [printed(name, paper)], sentences, unplaced=found.unplaced), {}
+    )
+
+
 def test_the_stored_form_of_a_draft_is_read_back():
     draft = Draft(
         [Pick("tests", (1,), "TSH")],
@@ -97,6 +111,37 @@ def test_the_stored_form_of_a_draft_is_read_back():
         ("reason",),
     )
     assert read_draft(to_data(draft)) == draft
+
+
+@pytest.mark.parametrize(
+    ("name", "dose", "paper", "line"),
+    [
+        ("Pregabalin", "seventy five", "75 mg", "We go up to one fifty over sixty days."),
+        ("Ecosprin", "seventy five", "75 mg", "For you I prefer one fifty over seventy five."),
+        ("Ecosprin", "seventy five", "75 mg", "No, one fifty over seventy five."),
+        ("Thyronorm", "seventy five", "75 mcg", "I would go with hundred over seventy five now."),
+        ("Lamotrigine", "fifty", "50 mg", "Increase it to 100 over 45 days."),
+        ("Seroflo", "250", "250", "From now 100 over 50, two puffs."),
+        (
+            *("Ecosprin", "seventy five", "75 mg"),
+            "Your pressure is high so Ecosprin goes to one fifty over seventy five.",
+        ),
+        ("Telma", "forty", "40 mg", "Morning and night are two different doses."),
+    ],
+)
+def test_a_new_strength_that_the_draft_missed_never_settles_by_itself(name, dose, paper, line):
+    assert left(drafted(name, dose, paper, line)) > 0
+
+
+def test_nor_when_it_is_said_far_from_the_name():
+    talk = ["With water.", "After dinner.", "No driving."]
+    talk.append("We increase it to one fifty over sixty days.")
+    assert left(drafted("Pregabalin", "seventy five", "75 mg", *talk)) > 0
+
+
+@pytest.mark.parametrize("line", ["Aim for below 130 over 80.", "Your BP is 150 over 90."])
+def test_a_pressure_asks_nothing_about_a_medicine(line):
+    assert left(drafted("Telma", "forty", "40 mg", line)) == 0
 
 
 def test_a_row_that_agrees_needs_nothing_and_gets_the_paper():
@@ -250,7 +295,8 @@ def test_an_unplaced_line_needs_an_answer():
         "then half of 500 mg.",
         "take forty at night.",
         "the telmaa goes on.",
-        "one fifty over seventy five mg.",
+        "it is 130 over 80.",
+        "for the pressure one fifty over seventy five mg.",
     ],
 )
 def test_a_medicine_in_a_doubted_line_is_asked(text):
@@ -269,8 +315,17 @@ def test_a_doubted_line_that_names_a_printed_medicine_is_asked():
     assert only(found, "doubted")[0].needs
 
 
+@pytest.mark.parametrize(
+    ("medicines", "paper"),
+    [([med("Ecosprin", "seventy five")], None), ([], [printed("Ecosprin", "75 mg")])],
+)
+def test_a_doubted_pressure_with_the_strength_of_a_medicine_is_asked(medicines, paper):
+    talk = said("Take Ecosprin seventy five.", "for the pressure 150 over 75.", unheard=(2,))
+    assert only(made(medicines, paper, talk), "doubted")[0].needs
+
+
 def test_other_doubted_lines_are_shown_and_need_nothing():
-    talk = said("come after 10 days.", "okay then.", "it is 130 over 80.", unheard=(1, 2, 3))
+    talk = said("come after 10 days.", "okay then.", "the BP is 130 over 80.", unheard=(1, 2, 3))
     found = made([], None, talk, own=["Telma"])
     assert [(x.part, x.needs, x.choices) for x in found] == [("doubted", False, ())] * 3
     assert [x.clips[0].heard for x in found] == [False, False, False]

@@ -6,6 +6,7 @@ change is shown beside what the model claimed, and nothing is settled here.
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal
@@ -67,7 +68,8 @@ _NOT_A_STRENGTH = {  # what follows a number that is a count, a day, a time or a
     *("august", "september", "october", "november", "december"),
     *_COUNTED,
 }
-_SEVERAL = {word for word in _TIME | _COUNTED if word.endswith("s")}
+# "two different doses" are two strengths
+_SEVERAL = {word for word in _TIME | _COUNTED if word.endswith("s")} - {"doses"}
 _GENERIC_WORDS = (
     "the a an your my this that these those new old small big one two other same second third "
     "tablet tablets capsule capsules pill pills medicine medicines medication medications syrup "
@@ -115,6 +117,10 @@ CHANGED = re.compile(  # after these, a number is a new strength
     r"\b(sorry|no|i mean|actually)\b"
     r"|\b(increase|increasing|increased|reduce|reducing|reduced|go up|goes up|going up|go down|"
     r"goes down)\b.*\bto\b"
+)
+# before two numbers with "over" between them, and no mark in between: they are a blood pressure
+_SAYS_PRESSURE = re.compile(
+    r"\b((pressure|bp|b p|readings?)\b|b\. ?p\b\.?)[^.,;:?!]*$|\b(below|under|above) $", re.I
 )
 
 
@@ -273,27 +279,38 @@ def _put_aside(speech: Speech, hit: Span, own: list[Span]) -> bool:
     return bool(before) and bool(_PUT_ASIDE.search(plain(speech, Span(min(before), hit.start))))
 
 
-def _is_pressure(speech: Speech, at: int) -> bool:
-    """One of the two numbers of a blood pressure, "130 over 80". Two that no pressure has, such
-    as "eighty over forty", can be one strength liked better than another."""
+def _is_pressure(speech: Speech, at: int, held: Collection[str]) -> bool:
+    """One of the two numbers of a blood pressure: "below 130 over 80". Something before it must
+    say so, and neither may be among `held`, the strengths of the visit's medicines: "one fifty
+    over seventy five" can be one strength liked better than another, and "one fifty over sixty
+    days" a new one."""
     high = at if speech.canon(at + 1) == "over" else at - 2
     low = high + 2
     if high < 0 or low >= len(speech.stream) or speech.canon(high + 1) != "over":
         return False
-    numbers = [speech.token(high), speech.token(low)]
-    if not _in_one_go(speech, high, low) or any(not n.number or "/" in n.canon for n in numbers):
+    first, last = speech.token(high), speech.token(low)
+    if not (first.number and last.number and _in_one_go(speech, high, low)):
         return False
-    upper, lower = (Decimal(n.canon) for n in numbers)
-    likely = 90 <= upper <= 230 and 40 <= lower < upper
-    return likely and speech.canon(low + 1) not in UNIT.values()
+    if not _SAYS_PRESSURE.search(speech.text[first.idx][: first.start]):
+        return False
+    numbers = {first.canon, last.canon}
+    if numbers & {part for strength in held for part in strength.split("/")}:
+        return False
+    ranges = speech.canon(low + 1) in ("to", "or") and speech.canon(low + 2)[:1].isdigit()
+    end = low + 2 if ranges else low  # "over sixty to ninety days"
+    after = {speech.canon(end + 1), _next_word(speech, end)}
+    if after & (_TIME | _NOT_A_STRENGTH | set(UNIT.values())) or "/" in "".join(numbers):
+        return False
+    return 90 <= Decimal(first.canon) <= 230 and 40 <= Decimal(last.canon) < Decimal(first.canon)
 
 
-def is_loose(speech: Speech, at: int) -> bool:
-    """A number that could be a strength: not a count, a day, a time or a blood pressure."""
+def is_loose(speech: Speech, at: int, held: Collection[str]) -> bool:
+    """A number that could be a strength: not a count, a day, a time or a blood pressure. `held`
+    are the numbers of the strengths that the medicines of the visit have."""
     span = _strength(speech, at)
     if span is None or (speech.canon(at) == "1" and not _unit_of(speech, span)):
         return False  # a bare "one" is "that one", or one tablet
-    if _is_pressure(speech, at):
+    if _is_pressure(speech, at, held):
         return False
     after = {speech.canon(at + 1), _next_word(speech, at)}
     return _tablet_strength(speech, at) or not after & _NOT_A_STRENGTH
@@ -580,7 +597,7 @@ def medicines_from(
         first = min((h for h in one.own if speech.ids(h) & within), key=lambda h: h.start)
         # doubt goes onto the medicine, and the lines that raise it go with it
         near = _near(speech, one.own, others) | _before_in_line(speech, one.own)
-        loose = {at for at in near - used if is_loose(speech, at)}
+        loose = {at for at in near - used if is_loose(speech, at, strengths)}
         attributed |= {at for at in loose if speech.canon(at + 1) not in LOOSE_STRENGTH}
         stops, may_stop = _stops_near(speech, one.own, others)
         doubted = bool(loose or may_stop) or unkept[key] is not None
@@ -600,7 +617,9 @@ def medicines_from(
     medicines = [m for _, m in sorted(out, key=lambda pair: pair[0])]
     # a strength that no medicine holds is not lost: one with a unit, or one that corrects
     for at, token in enumerate(speech.stream):
-        if at in used | attributed or _strength(speech, at) is None or _is_pressure(speech, at):
+        if at in used | attributed or _strength(speech, at) is None:
+            continue
+        if _is_pressure(speech, at, strengths):
             continue
         before = " ".join(speech.canon(n) for n in range(at) if speech.token(n).idx == token.idx)
         if speech.canon(at + 1) in LOOSE_STRENGTH or CHANGED.search(before):

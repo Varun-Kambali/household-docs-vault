@@ -404,13 +404,16 @@ def _telling(sentences: Mapping[int, Sentence], row: _SpokenOf) -> frozenset[int
     out = {dose.sentence for dose in doses}
     for name in names:
         out |= sentences_naming(name, said, NEAR)
-    strengths = {t.canon for dose in doses for t in tokens(dose.words) if t.number}
+    strengths = _numbers_of(dose.words for dose in doses)
     for n in sentences.keys() & set(numbers):
         speech = Speech([sentences[n]])
         words = " ".join(t.canon for t in speech.stream)
         if STOP.search(words) or CHANGED.search(words):
             out.add(n)
-        if any(t.canon in strengths and is_loose(speech, at) for at, t in enumerate(speech.stream)):
+        if any(
+            t.canon in strengths and is_loose(speech, at, strengths)
+            for at, t in enumerate(speech.stream)
+        ):
             out.add(n)
     return frozenset(out.intersection(numbers))
 
@@ -532,6 +535,16 @@ def _row_names(rows: Sequence[Compared], number: int | None = None) -> list[str]
     return [name for name in names if name_key(name)]
 
 
+def _numbers_of(strengths: Iterable[str]) -> frozenset[str]:
+    return frozenset(t.canon for words in strengths for t in tokens(words) if t.number)
+
+
+def _held(rows: Sequence[Compared]) -> frozenset[str]:
+    """The numbers of every strength of the visit's medicines, heard and printed."""
+    heard = [dose.words for row in rows if row.heard for dose in row.heard.doses]
+    return _numbers_of(heard + [row.paper.dose or "" for row in rows if row.paper])
+
+
 def _is_another(name: str, sentence: Sentence, rows: Sequence[str], here: Sequence[str]) -> bool:
     """Whether this line speaks of a medicine that has no row, whose name it holds as it is or
     nearly. `rows` are the names that have a row, `here` those of them whose row holds the line.
@@ -547,12 +560,12 @@ def _is_another(name: str, sentence: Sentence, rows: Sequence[str], here: Sequen
     return not (goes_on or offer(name, here))
 
 
-def _holds_medicine(sentence: Sentence, names: Sequence[str]) -> bool:
+def _holds_medicine(sentence: Sentence, names: Sequence[str], held: frozenset[str]) -> bool:
     """A dose, a stop, or a name close to one of the paper's or the person's own."""
     if STOP.search(" ".join(t.canon for t in word_stream([sentence]))):
         return True
     speech = Speech([sentence])
-    if any(is_loose(speech, at) for at in range(len(speech.stream))):
+    if any(is_loose(speech, at, held) for at in range(len(speech.stream))):
         return True
     said = _words_of(sentence)
     return any(name_key(name) and sentences_naming(name, said, _least(name)) for name in names)
@@ -612,12 +625,13 @@ def _searched(
     rowless: tuple[str, ...],
     short: tuple[tuple[str, str], ...],
     rows: tuple[str, ...],
+    held: frozenset[str],
 ) -> tuple[frozenset[int], tuple[tuple[int, tuple[str, ...]], ...], frozenset[int]]:
     """The doubted lines that must be asked, of the clear lines the names they hold of medicines
     with no row, and the clear lines that hold a short one nearly. Kept in memory like the
     comparison: with a long visit and many names it takes over a second."""
     clear = [s for s in sentences if s.heard]
-    doubted = frozenset(s.idx for s in sentences if not s.heard and _holds_medicine(s, names))
+    doubted = frozenset(s.idx for s in sentences if not s.heard and _holds_medicine(s, names, held))
     named = tuple((s.idx, found) for s in clear if (found := _named_in(s, rowless)))
     return doubted, named, frozenset(s.idx for s in clear if _nearly(s, short, rows))
 
@@ -731,7 +745,9 @@ def lines(
     keys = set(map(name_key, have))
     rowless = tuple(name for name in names if name_key(name) not in keys)
     short = _short_with_strength(own, keys)
-    doubted, named, nearly = _searched(tuple(sentences), names, rowless, short, tuple(have))
+    doubted, named, nearly = _searched(
+        tuple(sentences), names, rowless, short, tuple(have), _held(rows)
+    )
     out += [_unsettled(_clips(by_number, pick.sentences)) for pick in draft.unplaced]
     # A clear line that names a medicine with no row, and is on no unplaced line, is asked
     # whatever else it says: there are too many ways to say a stop.
