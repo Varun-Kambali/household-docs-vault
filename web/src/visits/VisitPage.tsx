@@ -301,6 +301,13 @@ export function VisitPage({ id }: { id: string }) {
   }
 
   function lookAgain(key: string, held: Held): void {
+    // A new medicine goes back into its form, to be sent again.
+    if (key === 'add') {
+      hold(id, key, { ...held, sent: undefined })
+      moved()
+      aimAt({ key, top: null, focus: false, field: true })
+      return
+    }
     const took = takes(key, held)
     // On its own row what stands in the forms stays; on another row it has no place.
     const own = took?.key === key && held.form !== undefined
@@ -395,7 +402,7 @@ export function VisitPage({ id }: { id: string }) {
     >
       <p>{lostWords(key, held)}</p>
       <button type="button" className="b s" onClick={() => lookAgain(key, held)}>
-        {takes(key, held) !== undefined || key === 'add' ? SAY.lookAgain : SAY.leaveOut}
+        {key === 'add' || takes(key, held) !== undefined ? SAY.lookAgain : SAY.leaveOut}
       </button>
     </div>
   )

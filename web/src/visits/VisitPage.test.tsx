@@ -1714,3 +1714,28 @@ describe('a line with no name is still called something', () => {
     ).toHaveLength(2)
   })
 })
+
+describe('"Look again" for a new medicine', () => {
+  test.each([
+    ['refused', { status: 500, body: { detail: 'No.' } }],
+    ['the session ended', { status: 401, body: { detail: 'Sign in to use Arca.' } }],
+  ])('opens its form with the words: %s', async (_case, reply) => {
+    const { user, view, api } = open(visit(), (call) =>
+      call.method === 'POST' ? reply : undefined,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.click(button('Stopped'))
+    await screen.findAllByText(/for Ecosprin was not saved: Stopped\./)
+    view.unmount()
+    render(<VisitPage id="doc-visit" />)
+    await screen.findAllByText(/for Ecosprin was not saved: Stopped\./)
+    await user.click(button('Look again'))
+    expect(screen.queryByText(/was not saved/)).toBeNull()
+    expect(textbox('Name')).toHaveValue('Ecosprin')
+    expect(textbox('Name')).toHaveFocus()
+    await user.click(button('Save the note'))
+    expect(screen.getByRole('alert')).toHaveTextContent('You typed Ecosprin but did not add it.')
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+})
