@@ -1955,6 +1955,23 @@ def test_a_stopped_row_takes_the_one_strength_it_shows(heard, paper, dose):
     assert (settled.name, settled.dose, settled.choice) == ("Telma", dose, "stopped")
 
 
+@pytest.mark.parametrize(
+    ("heard", "paper", "strengths"),
+    [
+        (("Pantodac",), ("Pantocid", "20 mg"), {"Pantodac": None, "Pantocid": "20 mg"}),
+        (("Pantodac", "forty"), ("Pantocid", None), {"Pantodac": "forty", "Pantocid": None}),
+        (("Telma", "forty"), ("Telma H", "40 mg"), {"Telma": "forty", "Telma H": "40 mg"}),
+        (("Telma", "forty"), ("Telma H", "80 mg"), {"Telma": "forty", "Telma H": "80 mg"}),
+    ],
+)
+def test_a_stop_on_a_row_of_two_names_takes_the_strength_of_the_one_typed(heard, paper, strengths):
+    found = made([med(*heard)], [printed(*paper)], said(f"Take {' '.join(heard)}."))
+    (row,) = [x for x in only(found, "medicine") if x.compared and x.compared.heard]
+    assert row.compared and row.compared.paper  # one row with both
+    given = {name: answer_for(row, "stopped", name, None, DAY).dose for name in strengths}
+    assert given == strengths
+
+
 def test_a_line_about_two_strengths_names_both_and_guesses_none():
     stored = _answer(first := made([_BOTH], None, _TWO), {}, first[0], "stopped")
     found = answered(made([_BOTH], _SPLIT, _TWO, stored=stored), stored)

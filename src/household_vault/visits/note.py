@@ -764,20 +764,26 @@ def answer_for(
         two = heard and paper and paper.name and name_key(heard.name) != name_key(paper.name)
         if two and text is None:
             raise NotAChoice("Say which medicine was stopped.")
-        # a name, when it was heard wrong; the row's strength is not another medicine's
-        mine = text is None or name_key(text) in _names(row)
-        return Answer("stopped", text, _one_strength(row) if mine else None)
+        return Answer("stopped", text, _one_strength(row, text))  # a name, when heard wrong
     if text is not None or dose is not None:
         raise NotAChoice("That answer takes no words.")
     return Answer(offered[0].choice)
 
 
-def _one_strength(row: Compared) -> str | None:
-    """The strength a medicine row shows, as it is printed. None when it shows none, or two that
-    are not the same: nobody knows then which of them was stopped."""
-    printed = [] if row.paper is None or not row.paper.dose else [row.paper.dose]
-    known = printed + ([] if row.heard is None else [d.words for d in row.heard.doses])
+def _one_strength(row: Compared, name: str | None) -> str | None:
+    """The strength a medicine row shows, as it is printed. With a name only what was printed or
+    heard under that very name counts: another medicine's strength is not its own. None when the
+    row shows none, or two that are not the same: nobody knows then which of them was stopped."""
+    known: list[str] = []
+    if row.paper and row.paper.dose and _is_name(name, row.paper.name):
+        known.append(row.paper.dose)
+    if row.heard and _is_name(name, row.heard.name):
+        known += [d.words for d in row.heard.doses]
     return known[0] if known and all(_same_strength(known[0], x) for x in known) else None
+
+
+def _is_name(typed: str | None, name: str | None) -> bool:
+    return typed is None or name_key(typed) == name_key(name or "")
 
 
 def _next_order(stored: Mapping[str, Any]) -> int:
