@@ -31,6 +31,12 @@
   font-size: var(--text-sm);
 }
 
+/* It takes a tap, to go to what it waits for, and looks as if it waits. */
+.visit .button[aria-disabled='true'] {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
 .visit .visit-against,
 .visit .visit-day {
   display: flex;
