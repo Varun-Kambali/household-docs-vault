@@ -2538,6 +2538,14 @@ def test_a_form_or_a_timing_printed_behind_the_unit_hides_no_strength(dose):
     assert (names, left(found)) == ([(f"Amlong {dose}",), ("amlodipine 5 mg",)], 2)
 
 
+@pytest.mark.parametrize("dose", ["80 mg-5", "80 mg 5", "80 mg/5", "80/5 mg OD"])
+def test_a_strength_in_two_parts_is_seen_however_it_is_printed(dose):
+    found = heard_and_printed(
+        [med("Telma AM", "80/5")], [printed("Telsartan A", dose)], "Take Telma AM 80/5."
+    )
+    assert [x.compared.other_names for x in found] == [(f"Telsartan A {dose}",), ("Telma AM 80/5",)]
+
+
 def test_with_several_of_the_strength_each_row_names_all_it_could_be():
     talk = "Telma forty and Losar forty at night."
     medicines = [med("Telma", "forty"), med("Losar", "forty")]

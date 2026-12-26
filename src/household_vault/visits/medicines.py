@@ -386,27 +386,30 @@ def _split(
     return pairs
 
 
-def _printed_strength(dose: str) -> _Strength | None:
-    """The one strength printed, whatever form or timing stands behind its unit: "5 mg tab", "5 mg
-    1-0-1". Only for a question: elsewhere a strength that holds more is not taken as read."""
+def _printed_strengths(dose: str) -> list[_Strength]:
+    """The one strength printed, as it can be read: with all that stands there, and without the
+    form or timing behind its unit. "5 mg 1-0-1" is 5 mg, and "80 mg-5" is 80/5 or 80 mg. Only for
+    a question: elsewhere a strength that holds more is not taken as read."""
     units = [t.end for t in tokens(dose) if t.canon in _UNITS]
+    ways = [dose]
     if len(units) == 1 and not dose[units[0] :].lstrip().startswith(("/", "+", "&")):
-        dose = dose[: units[0]]  # "40 mg/12.5" has a second part
-    return read_strength(dose)
+        ways.append(dose[: units[0]])  # "40 mg/12.5" has a second part
+    return [read for way in ways if (read := read_strength(way)) is not None]
 
 
-def _on_one_side(row: Compared) -> tuple[str, _Strength] | None:
+def _on_one_side(row: Compared) -> tuple[str, list[_Strength]] | None:
     """Of a medicine that was only heard, or is only printed, the name and one strength as they
-    stand there, and that strength."""
+    stand there, and the ways to read that strength."""
     if row.heard is not None and row.paper is None and len(row.heard.doses) == 1:
         name, dose = row.heard.name, row.heard.doses[0].words
-        strength = read_strength(dose, joined=True)
+        said = read_strength(dose, joined=True)
+        ways = [] if said is None else [said]
     elif row.heard is None and row.paper is not None and name_key(row.paper.name or ""):
         name, dose = row.paper.name or "", row.paper.dose or ""
-        strength = _printed_strength(dose)
+        ways = _printed_strengths(dose)
     else:
         return None
-    return None if strength is None else (f"{name} {dose}", strength)
+    return (f"{name} {dose}", ways) if ways else None
 
 
 def may_be_one(a: Compared, b: Compared) -> bool:
@@ -415,7 +418,7 @@ def may_be_one(a: Compared, b: Compared) -> bool:
     one, other = _on_one_side(a), _on_one_side(b)
     if one is None or other is None or (a.heard is None) == (b.heard is None):
         return False
-    return same_strength(one[1], other[1])
+    return any(same_strength(x, y) for x in one[1] for y in other[1])
 
 
 def _with_other_names(rows: Sequence[Compared]) -> list[Compared]:
