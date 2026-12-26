@@ -176,7 +176,13 @@ def test_a_number_in_a_name_is_still_taken_for_its_strength(name, dose):
 
 @pytest.mark.parametrize(
     "line",
-    ["Take it for 2/3 days.", "Come back in 2/3 weeks.", "1/2 an hour before food.", "1/2 tablet."],
+    [
+        "Take it for 2/3 days.",
+        "Come back in 2/3 weeks.",
+        "1/2 an hour before food.",
+        "1/2 tablet.",
+        "1.5 tablets.",
+    ],
 )
 def test_a_fraction_is_read(line):
     result, ask = run(["Take Telma forty.", line], m("Telma", 1, 2, dose="forty"))

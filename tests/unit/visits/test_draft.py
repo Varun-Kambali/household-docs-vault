@@ -584,6 +584,26 @@ def test_a_round_number_said_alone_is_a_number(words, number):
 
 
 @pytest.mark.parametrize(
+    ("words", "read"),
+    [
+        ("40/12.5", ["40/12.5"]),
+        ("40/12.5 mg.", ["40/12.5", "mg"]),
+        ("5/40/12.5", ["5/40", "12.5"]),
+        ("80/5.", ["80/5"]),
+        ("1/2 tablet", ["1/2", "tablet"]),
+        ("on 12/5", ["on", "12/5"]),
+        ("on 12/5. 30 days", ["on", "12/5", "30", "days"]),
+        ("12/5/2027", ["12/5", "2027"]),
+        ("at 8.30", ["at", "8.3"]),
+        ("8.30/9.30", ["8.3", "9.3"]),
+        ("2.5/12.5", ["2.5", "12.5"]),
+    ],
+)
+def test_a_slashed_number_may_end_in_a_decimal(words, read):
+    assert [t.canon for t in tokens(words)] == read
+
+
+@pytest.mark.parametrize(
     ("words", "claimed"),
     [
         ("Hold the Telma for now.", "stopped"),

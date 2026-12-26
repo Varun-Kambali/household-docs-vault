@@ -2546,6 +2546,52 @@ def test_a_strength_in_two_parts_is_seen_however_it_is_printed(dose):
     assert [x.compared.other_names for x in found] == [(f"Telsartan A {dose}",), ("Telma AM 80/5",)]
 
 
+@pytest.mark.parametrize(
+    ("dose", "paper"),
+    [
+        ("40/12.5", "40 mg/12.5 mg"),
+        ("40/12.5", "40 mg-12.5"),
+        ("40/12.5", "40/12.5 mg"),
+        ("40 mg/12.5 mg", "40/12.5"),
+    ],
+)
+def test_a_second_part_with_a_decimal_is_one_number(dose, paper):
+    found = heard_and_printed(
+        [med("Telma H", dose)], [printed("Telsartan H", paper)], f"Take Telma H {dose}."
+    )
+    names = [x.compared.other_names for x in found]
+    assert names == [(f"Telsartan H {paper}",), (f"Telma H {dose}",)]
+    assert left(found) == 2
+
+
+@pytest.mark.parametrize("paper", ["40/12.5 mg", "40 mg/12.5 mg", "40 mg-12.5"])
+def test_a_strength_with_a_decimal_that_the_paper_prints_is_not_asked(paper):
+    (line,) = drafted("Telma H", "40/12.5", paper)
+    assert (line.compared.state, line.compared.why, line.needs) == ("same", (), False)
+
+
+@pytest.mark.parametrize("paper", ["80/12.5 mg", "80 mg/12.5 mg"])
+def test_a_strength_with_a_decimal_is_asked_when_the_paper_prints_another(paper):
+    (line,) = drafted("Telma H", "40/12.5", paper)
+    assert ("strength" in line.compared.why, line.needs) == (True, True)
+
+
+@pytest.mark.parametrize(
+    "talk",
+    [
+        "From now the 80/12.5 tablet.",
+        "From now 80/12.5 tablets.",
+        "From now 80/12.5 a day.",
+        "80/12.5 days and nights.",
+        "80/12.5 from Monday.",
+        "Take 80/12.5 daily.",
+        "No, 80/12.5.",
+    ],
+)
+def test_a_number_like_80_12_5_is_never_a_count(talk):
+    assert left(drafted("Telma H", "40/12.5", "40/12.5 mg", talk))
+
+
 def test_with_several_of_the_strength_each_row_names_all_it_could_be():
     talk = "Telma forty and Losar forty at night."
     medicines = [med("Telma", "forty"), med("Losar", "forty")]

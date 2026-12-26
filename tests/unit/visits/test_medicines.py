@@ -220,6 +220,14 @@ def test_an_empty_prescription_is_not_no_prescription() -> None:
         ("500", "0.5 g", False),
         ("120", "120/10 mg", False),
         ("120/10", "10/120 mg", False),
+        ("40/12.5", "40/12.5 mg", True),
+        ("40/12.5", "40 mg/12.5 mg", True),
+        ("40/12.5", "40 mg-12.5", True),
+        ("40 mg/12.5 mg", "40/12.50", True),
+        ("80/12.5", "40/12.5 mg", False),
+        ("40/12.5", "80 mg/12.5 mg", False),
+        ("40/12.5", "40/12 mg", False),
+        ("40/12.5", "40 mg", False),
         ("500 mg", None, False),
         ("500 mg", "500 mg twice", False),
         ("one forty", "140 mg", True),  # the paper settles which of the two was said
@@ -1024,7 +1032,7 @@ def test_a_near_name_with_a_suffix_is_still_asked_beside_harmless_words() -> Non
 
 
 @pytest.mark.parametrize(
-    "number", ["200/6", "1/2", "0.5", "1/0", "12.", "1,000", "40/5", "9:30", "."]
+    "number", ["200/6", "1/2", "0.5", "1/0", "12.", "1,000", "40/5", "40/12.5", "9:30", "."]
 )
 def test_no_odd_number_stops_the_comparison(number: str) -> None:
     lines = [

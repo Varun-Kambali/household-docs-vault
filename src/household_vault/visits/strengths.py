@@ -164,9 +164,17 @@ def _is_rate(speech: Speech, at: int) -> bool:
     return speech.canon(at + 1) in ("a", "an") and _next_word(speech, at) in _TIME
 
 
+def _in_two_parts(word: str) -> bool:
+    """ "40/12.5" counts nothing, whatever follows it. "1/2" is a fraction."""
+    return "/" in word and "." in word
+
+
 def _tablet_strength(speech: Speech, at: int) -> bool:
-    """ "Eighty tablet" is the 80 mg one. "Thirty tablets" and "one tablet" are counts."""
+    """ "Eighty tablet" is the 80 mg one, and "80/12.5 tablets" are of that strength. "Thirty
+    tablets" and "one tablet" are counts."""
     word = speech.canon(at)
+    if _in_two_parts(word):
+        return True
     if speech.canon(at + 1) not in ("tablet", "capsule") or not speech.token(at).number:
         return False
     return "/" not in word and Decimal(word) > 10
@@ -191,7 +199,7 @@ def _strength(speech: Speech, at: int) -> Span | None:
     word = speech.canon(at)
     if not (speech.token(at).number or word in ("half", "quarter")) or speech.glued(at):
         return None
-    counted = _next_word(speech, at)
+    counted = "" if _in_two_parts(word) else _next_word(speech, at)
     small = word in ("1", "0.5", "half", "quarter") or "/" in word  # a fraction
     if _counts_food(speech, at) or (small and counted in _COUNTED):
         return None

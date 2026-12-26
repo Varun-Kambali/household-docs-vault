@@ -285,7 +285,7 @@ def test_a_fraction_of_a_food_is_still_a_count(food):
     assert doses(result.medicines[0]) == ("forty",)
 
 
-@pytest.mark.parametrize("number", ["zero point five", "80/5"])
+@pytest.mark.parametrize("number", ["zero point five", "80/5", "80/12.5"])
 def test_a_decimal_or_a_slashed_strength_before_a_glass_is_kept(number):
     result = one(
         said("Take Telma forty once a day.", f"Make it {number} a glass of warm milk helps too."),
@@ -423,7 +423,7 @@ def test_a_strength_that_the_name_stands_before_is_kept_although_it_reads_as_a_p
     assert "120" in doses(result.medicines[0])
 
 
-@pytest.mark.parametrize("strength", ["eighty", "one thirty", "80/5"])
+@pytest.mark.parametrize("strength", ["eighty", "one thirty", "80/5", "80/12.5"])
 def test_a_pressure_with_a_number_that_a_medicine_holds_leaves_a_question(strength):
     talk = said(f"Take Telma {strength}.", "And Amlong five.", "Aim for below 130 over 80.")
     result = one(
