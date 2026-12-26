@@ -246,7 +246,7 @@ test('a save refused because the visit changed reads it again', async ({ page })
 test('an answer from before the prescription is said, and not applied', async ({ page }) => {
   await page.goto('/visits/doc-visit-again')
   await summary(page, 'a1').click()
-  await expect(page.getByText('Your earlier answer: Stopped.')).toBeVisible()
+  await expect(page.getByText('Earlier answer: Stopped.')).toBeVisible()
   await expect(summary(page, 'a1')).not.toContainText('As heard')
 })
 
@@ -280,7 +280,7 @@ test('a kept line is called by its medicine, and says the earlier answer', async
   await page.goto('/visits/doc-visit-kept')
   await expect(summary(page, 'c2')).toContainText('Ecosprin')
   await summary(page, 'c2').click()
-  await expect(page.getByText('Your earlier answer: Stopped.')).toBeVisible()
+  await expect(page.getByText('Earlier answer: Stopped.')).toBeVisible()
   await page.goto('/visits/doc-visit-twice')
   await expect(summary(page, 'a1')).toContainText('Which strength?')
   await summary(page, 'a1').click()
@@ -289,7 +289,7 @@ test('a kept line is called by its medicine, and says the earlier answer', async
   ).toBeVisible()
   await page.goto('/visits/doc-visit-renamed')
   await summary(page, 'a1').click()
-  await expect(page.getByText('Your earlier answer: Atorvas, Stopped.')).toBeVisible()
+  await expect(page.getByText('Earlier answer: Atorvas, Stopped.')).toBeVisible()
 })
 
 test('a stop beside two names asks which one', async ({ page }) => {

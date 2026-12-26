@@ -159,9 +159,9 @@ describe('the words of the check screen', () => {
 
   test('an answer from before is said as a fact', () => {
     const typed = { choice: 'typed' as const, text: 'Telma H', dose: '40', name: 'Telma' }
-    expect(beforeWords(typed, 'Telma')).toBe('Your earlier answer: Telma H 40, Typed in.')
+    expect(beforeWords(typed, 'Telma')).toBe('Earlier answer: Telma H 40, Typed in.')
     expect(beforeWords({ ...typed, choice: 'heard', text: null, dose: null }, 'Telma')).toBe(
-      'Your earlier answer: As heard.',
+      'Earlier answer: As heard.',
     )
   })
 
@@ -269,7 +269,7 @@ describe('a sentence is only said when it is true of the row', () => {
 
 test('a day in an answer from before is written as a day', () => {
   const before = { choice: 'typed' as const, text: '2027-01-20', dose: null, name: null }
-  expect(beforeWords(before, '')).toBe('Your earlier answer: 20 January 2027, Typed in.')
+  expect(beforeWords(before, '')).toBe('Earlier answer: 20 January 2027, Typed in.')
 })
 
 describe('what is said of a strength', () => {
@@ -330,10 +330,10 @@ describe('a line that is there only to keep an answer', () => {
   const stop = { choice: 'stopped' as const, text: null, dose: null, name: 'Telma' }
 
   test('the earlier answer names the medicine only where the row is called otherwise', () => {
-    expect(beforeWords(stop, 'Telma')).toBe('Your earlier answer: Stopped.')
-    expect(beforeWords(stop, 'telma')).toBe('Your earlier answer: Stopped.')
+    expect(beforeWords(stop, 'Telma')).toBe('Earlier answer: Stopped.')
+    expect(beforeWords(stop, 'telma')).toBe('Earlier answer: Stopped.')
     expect(beforeWords({ ...stop, name: 'Telma H' }, 'Telma')).toBe(
-      'Your earlier answer for Telma H: Stopped.',
+      'Earlier answer for Telma H: Stopped.',
     )
   })
 })

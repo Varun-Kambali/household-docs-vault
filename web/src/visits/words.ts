@@ -476,7 +476,7 @@ export function beforeWords(before: VisitBeforeOut, row: string): string {
     (said) => said.toLowerCase() !== before.name?.toLowerCase(),
   )
   const of = before.name !== null && other ? ` for ${before.name}` : ''
-  return `Your earlier answer${of}: ${typed === null ? answer : `${typed}, ${answer}`}.`
+  return `Earlier answer${of}: ${typed === null ? answer : `${typed}, ${answer}`}.`
 }
 
 function leftName(line: VisitLineOut): string {
