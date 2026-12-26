@@ -2322,6 +2322,58 @@ def test_the_heard_and_the_printed_name_of_a_row_both_count():
     assert (row.compared.state, main_of(row)) == ("close", [1, 2])
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Eighty from Monday.",
+        "We double it to eighty.",
+        "Then from Monday half of it.",
+        "Reduce it, twenty is enough.",
+    ],
+)
+def test_the_line_that_raised_the_doubt_is_main(line):
+    (row,) = drafted("Telma", "forty", "40 mg", line, "Sleep well.")
+    assert ("doubt" in row.compared.why, main_of(row)) == (True, [1, 2])
+
+
+def test_a_line_with_the_strength_of_another_medicine_is_not():
+    talk = said("Take Telma forty.", "Then five after lunch.", "Then nine.", "Amlong five.")
+    found = made(
+        [med("Telma", "forty", at=(1, 2, 3), doubt=True), med("Amlong", "five", at=(4,))],
+        None,
+        talk,
+    )
+    assert main_of(found[0]) == [1, 3]
+
+
+@pytest.mark.parametrize("name", ["Pan", "Omez", "Dolo"])
+def test_everyday_words_do_not_name_a_short_medicine(name):
+    talk = said(
+        f"Take {name} forty.",
+        "Half an hour before food.",
+        "The pain is less.",
+        "Come some day, home food is good.",
+        "Do lots of walking.",
+        f"And {name} on Sundays too.",
+    )
+    (row,) = made([med(name, "forty", at=(1, 2, 3, 4, 5, 6))], None, talk)
+    assert main_of(row) == [1, 6]
+
+
+@pytest.mark.parametrize("change", ["stopped", "mentioned"])
+def test_all_lines_are_main_when_none_says_the_change_that_is_asked(change):
+    talk = said("Take Telma forty.", "Leave that one.", "Only when it hurts.")
+    (row,) = made([med("Telma", "forty", at=(1, 2, 3), change=change)], None, talk)
+    assert ("change" in row.compared.why, main_of(row)) == (True, [1, 2, 3])
+
+
+@pytest.mark.parametrize("line", ["We stop that one.", "Actually leave it."])
+def test_the_line_that_says_the_change_is_enough(line):
+    talk = said("Take Telma forty.", line, "Only when it hurts.")
+    (row,) = made([med("Telma", "forty", at=(1, 2, 3), change="stopped")], None, talk)
+    assert main_of(row) == [1, 2]
+
+
 def test_the_only_line_of_a_row_is_main():
     (row,) = made([med("Telma", at=(1,))], None, said("The white one in the morning."))
     assert main_of(row) == [1]

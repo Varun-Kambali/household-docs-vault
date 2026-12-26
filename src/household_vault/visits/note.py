@@ -385,37 +385,47 @@ def _overlaps(a: About, b: About) -> bool:
     return any(_same_strength(x, y) for x in a.strengths for y in b.strengths)
 
 
-_SpokenOf = tuple[tuple[int, ...], tuple[str, ...], tuple[Dose, ...]]
+@dataclass(frozen=True)
+class _SpokenOf:
+    """What decides which of a medicine row's sentences are main."""
+
+    sentences: tuple[int, ...]
+    names: tuple[str, ...]  # heard and printed
+    doses: tuple[Dose, ...]
+    why: tuple[Why, ...]
 
 
 def _spoken_of(row: Compared) -> _SpokenOf:
-    """A row's sentences, with the names and the strengths that are looked for in them."""
     names = [x.name for x in (row.heard, row.paper) if x is not None and x.name]
     doses = row.heard.doses if row.heard else ()
-    return row.sentences, tuple(name for name in names if name_key(name)), doses
+    return _SpokenOf(row.sentences, tuple(filter(name_key, names)), doses, row.why)
 
 
-def _telling(sentences: Mapping[int, Sentence], row: _SpokenOf) -> frozenset[int]:
-    """Those of a row's sentences that name its medicine, as nearly as the comparison finds it,
-    or hold one of its strengths as heard, a stop or a word of change."""
-    numbers, names, doses = row
-    beside = {n + step for n in numbers for step in (-1, 0, 1)}  # a name can run over a line's end
+def _telling(
+    sentences: Mapping[int, Sentence], row: _SpokenOf, held: frozenset[str]
+) -> frozenset[int]:
+    """Those of a row's sentences that name its medicine, or hold one of its strengths as heard, a
+    stop or a word of change. Where a strength is doubted, also those with a number that is not
+    among `held`, the strengths heard of all medicines: it may be the new one. Where a change is
+    asked for that no sentence says, all of them: something in them was taken for it."""
+    beside = {n + step for n in row.sentences for step in (-1, 0, 1)}  # a name can run on
     said = word_stream([sentences[n] for n in sorted(beside & sentences.keys())])
-    out = {dose.sentence for dose in doses}
-    for name in names:
-        out |= sentences_naming(name, said, NEAR)
-    strengths = _numbers_of(dose.words for dose in doses)
-    for n in sentences.keys() & set(numbers):
+    out = {dose.sentence for dose in row.doses}
+    for name in row.names:
+        out |= sentences_naming(name, said, _least(name))
+    own = _numbers_of(dose.words for dose in row.doses)
+    changes: set[int] = set()
+    for n in sentences.keys() & set(row.sentences):
         speech = Speech([sentences[n]])
         words = " ".join(t.canon for t in speech.stream)
         if STOP.search(words) or CHANGED.search(words):
+            changes.add(n)
+        loose = {t.canon for at, t in enumerate(speech.stream) if is_loose(speech, at, held)}
+        if loose & own or ("doubt" in row.why and loose - held):
             out.add(n)
-        if any(
-            t.canon in strengths and is_loose(speech, at, strengths)
-            for at, t in enumerate(speech.stream)
-        ):
-            out.add(n)
-    return frozenset(out.intersection(numbers))
+    if "change" in row.why and not changes:
+        return frozenset(row.sentences)
+    return frozenset((out | changes).intersection(row.sentences))
 
 
 @lru_cache(maxsize=8)
@@ -425,7 +435,8 @@ def _main_lines(
     """Of each medicine row the sentences to show first. The others stay in the row, since a doubt
     that comes from one must be playable. Kept in memory like the comparison."""
     by_number = {s.idx: s for s in sentences}
-    return tuple(_telling(by_number, row) for row in rows)
+    held = _numbers_of(dose.words for row in rows for dose in row.doses)
+    return tuple(_telling(by_number, row, held) for row in rows)
 
 
 def _medicine_lines(rows: Sequence[Compared], sentences: Mapping[int, Sentence]) -> list[Line]:
