@@ -295,7 +295,9 @@ def test_a_decimal_or_a_slashed_strength_before_a_glass_is_kept(number):
     assert result.unplaced or len(doses(telma)) > 1 or any(d.doubt for d in telma.doses)
 
 
-@pytest.mark.parametrize("food", ["1/4 a glass of water", "3/4 a bowl of curd"])
+@pytest.mark.parametrize(
+    "food", ["1/4 a glass of water", "3/4 a bowl of curd", "1/3 a glass of milk", "2/3 a katori"]
+)
 def test_the_usual_fractions_of_a_food_are_counts(food):
     result = one(said(f"Take Telma forty with {food}."), medicine("Telma", 1, doses=["forty"]))
     assert doses(result.medicines[0]) == ("forty",)

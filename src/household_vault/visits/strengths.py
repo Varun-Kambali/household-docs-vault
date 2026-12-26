@@ -59,6 +59,10 @@ _COUNTED = {
 # food and its vessels, said after a number: they count no medicine. A spoon can, so it is not here
 _KITCHEN_WORDS = "katori katoris bowl bowls glass glasses roti rotis chapati chapatis slice slices"
 _KITCHEN = set(_KITCHEN_WORDS.split())
+_FRACTIONS = {"1/2", "1/4", "3/4", "1/3", "2/3"}  # nothing else with a slash is a count
+_PARTS = {"half", "quarter"} | _FRACTIONS
+# straight before a day and a month: "till 12/5"
+_BEFORE_A_DATE = {"on", "till", "until", "by", "since"}
 _BETWEEN = {"a", "an", "small", "big", "full", "more", "whole"}  # "one small cup"
 _ARTICLES = {"a", "an", "the", "your", "my", "this", "that"}
 _NOT_A_STRENGTH = {  # what follows a number that is a count, a day, a time or another measure
@@ -159,18 +163,20 @@ def _next_word(speech: Speech, at: int) -> str:
     return speech.canon(after)
 
 
+def _in_two_parts(word: str) -> bool:
+    """ "80/5" counts nothing, whatever follows it."""
+    return "/" in word and word not in _FRACTIONS
+
+
 def _is_rate(speech: Speech, at: int) -> bool:
     """ "40 a day": a strength, or a count of something taken that often. It is doubted."""
+    if _in_two_parts(speech.canon(at)):
+        return False
     return speech.canon(at + 1) in ("a", "an") and _next_word(speech, at) in _TIME
 
 
-def _in_two_parts(word: str) -> bool:
-    """ "40/12.5" counts nothing, whatever follows it. "1/2" is a fraction."""
-    return "/" in word and "." in word
-
-
 def _tablet_strength(speech: Speech, at: int) -> bool:
-    """ "Eighty tablet" is the 80 mg one, and "80/12.5 tablets" are of that strength. "Thirty
+    """ "Eighty tablet" is the 80 mg one, and "80/5 tablets" are of that strength. "Thirty
     tablets" and "one tablet" are counts."""
     word = speech.canon(at)
     if _in_two_parts(word):
@@ -183,7 +189,7 @@ def _tablet_strength(speech: Speech, at: int) -> bool:
 def _counts_food(speech: Speech, at: int) -> bool:
     """A small number with a food word beside it, no mark or line end between: "one katori"."""
     word = speech.canon(at)
-    part = word in ("half", "quarter", "1/2", "1/4", "3/4")  # "80/5" is a strength
+    part = word in _PARTS
     if not (part or ("/" not in word and Decimal(word) <= 10)):
         return False
     after = at + 1
@@ -200,7 +206,7 @@ def _strength(speech: Speech, at: int) -> Span | None:
     if not (speech.token(at).number or word in ("half", "quarter")) or speech.glued(at):
         return None
     counted = "" if _in_two_parts(word) else _next_word(speech, at)
-    small = word in ("1", "0.5", "half", "quarter") or "/" in word  # a fraction
+    small = word in ("1", "0.5") or word in _PARTS
     if _counts_food(speech, at) or (small and counted in _COUNTED):
         return None
     if counted in _TIME and (small or (Decimal(word) < 100 and not _is_rate(speech, at))):
@@ -322,13 +328,30 @@ def _is_pressure(speech: Speech, at: int, held: Collection[str]) -> bool:
     return 90 <= Decimal(first.canon) <= 230 and 50 < Decimal(last.canon) < Decimal(first.canon)
 
 
+def _is_date(speech: Speech, at: int, held: Collection[str]) -> bool:
+    """A day and a month: "till 12/5". Beside a medicine that has a strength in two parts, or one
+    of these two numbers, they can be its new strength: "you are on 10/5"."""
+    word = speech.canon(at)
+    parts = word.split("/")
+    if not _in_two_parts(word) or "." in word:  # "on 1/2" can be half a tablet
+        return False
+    if speech.canon(at - 1) not in _BEFORE_A_DATE or not _in_one_go(speech, at - 1, at):
+        return False
+    if any(_in_two_parts(strength) or strength in parts for strength in held):
+        return False
+    after = {speech.canon(at + 1), _next_word(speech, at)}
+    if after & (_TIME | _NOT_A_STRENGTH | set(UNIT.values())):
+        return False
+    return 1 <= int(parts[0]) <= 31 and 1 <= int(parts[1]) <= 12
+
+
 def is_loose(speech: Speech, at: int, held: Collection[str]) -> bool:
-    """A number that could be a strength: not a count, a day, a time or a blood pressure. `held`
+    """A number that could be a strength: not a count, a date, a time or a blood pressure. `held`
     are the numbers of the strengths that the medicines of the visit have."""
     span = _strength(speech, at)
     if span is None or (speech.canon(at) == "1" and not _unit_of(speech, span)):
         return False  # a bare "one" is "that one", or one tablet
-    if _is_pressure(speech, at, held):
+    if _is_pressure(speech, at, held) or _is_date(speech, at, held):
         return False
     after = {speech.canon(at + 1), _next_word(speech, at)}
     return _tablet_strength(speech, at) or not after & _NOT_A_STRENGTH

@@ -2564,9 +2564,18 @@ def test_a_second_part_with_a_decimal_is_one_number(dose, paper):
     assert left(found) == 2
 
 
-@pytest.mark.parametrize("paper", ["40/12.5 mg", "40 mg/12.5 mg", "40 mg-12.5"])
-def test_a_strength_with_a_decimal_that_the_paper_prints_is_not_asked(paper):
-    (line,) = drafted("Telma H", "40/12.5", paper)
+@pytest.mark.parametrize(
+    ("dose", "paper"),
+    [
+        ("40/12.5", "40/12.5 mg"),
+        ("40/12.5", "40 mg/12.5 mg"),
+        ("40/12.5", "40 mg-12.5"),
+        ("2.5/12.5", "2.5/12.5 mg"),
+        ("2.5/12.5", "2.5 mg/12.5 mg"),
+    ],
+)
+def test_a_strength_with_a_decimal_that_the_paper_prints_is_not_asked(dose, paper):
+    (line,) = drafted("Telma H", dose, paper)
     assert (line.compared.state, line.compared.why, line.needs) == ("same", (), False)
 
 
@@ -2576,20 +2585,80 @@ def test_a_strength_with_a_decimal_is_asked_when_the_paper_prints_another(paper)
     assert ("strength" in line.compared.why, line.needs) == (True, True)
 
 
+@pytest.mark.parametrize(("dose", "other"), [("40/5", "80/5"), ("40/12.5", "80/12.5")])
 @pytest.mark.parametrize(
     "talk",
     [
-        "From now the 80/12.5 tablet.",
-        "From now 80/12.5 tablets.",
-        "From now 80/12.5 a day.",
-        "80/12.5 days and nights.",
-        "80/12.5 from Monday.",
-        "Take 80/12.5 daily.",
-        "No, 80/12.5.",
+        "From now the {} tablet.",
+        "From now {} tablets.",
+        "From now {} a day.",
+        "The {} capsule from now.",
+        "{} days and nights.",
+        "{} from Monday.",
+        "Take {} daily.",
     ],
 )
-def test_a_number_like_80_12_5_is_never_a_count(talk):
-    assert left(drafted("Telma H", "40/12.5", "40/12.5 mg", talk))
+def test_a_strength_in_two_parts_is_never_a_count(talk, dose, other):
+    paper = f"{dose} mg"
+    assert left(drafted("Telma AM", dose, paper, talk.format(other)))
+    assert left(drafted("Telma AM", dose, paper, talk.format(dose))) == 0
+
+
+@pytest.mark.parametrize(
+    "talk",
+    [
+        "Take half a tablet.",
+        "Take 1/2 tablet.",
+        "Take 1 1/2 tablets.",
+        "Take 1/4 tablet.",
+        "Take 3/4 tablet.",
+        "Take 1/3 tablet.",
+        "Take it for 2/3 days.",
+        "Drink 2/3 a glass of water.",
+    ],
+)
+def test_a_fraction_beside_a_strength_in_two_parts_is_a_count(talk):
+    assert left(drafted("Telma AM", "40/5", "40/5 mg", talk)) == 0
+
+
+@pytest.mark.parametrize("talk", ["Take 5/6 tablets.", "Take 1/1 tablet.", "For 10/15 days."])
+def test_any_other_number_with_a_slash_is_asked(talk):
+    assert left(drafted("Telma AM", "40/5", "40/5 mg", talk))
+
+
+@pytest.mark.parametrize("word", ["till", "until", "on", "by", "since"])
+def test_a_day_and_a_month_after_one_of_a_few_words_is_a_date(word):
+    assert left(drafted("Telma", "forty", "40 mg", f"Take it {word} 12/5.")) == 0
+    assert left(drafted("Telma", "forty", "40 mg", f"Take it {word} 31/12 as before.")) == 0
+
+
+@pytest.mark.parametrize(
+    "talk",
+    [
+        "Come back 12/5.",
+        "Now 12/5.",
+        "Keep on, 12/5.",
+        "Take it till 32/5.",
+        "Take it till 0/5.",
+        "Take it on 12/13.",
+        "Take it on 12/0.",
+        "You are on 10/2.5.",
+        "You are on 1/2 now.",
+        "No, come on 12/5.",
+        "You are on 10/5 mg.",
+        "You are on 10/5 tablets.",
+        "You are on 10/5 a day.",
+    ],
+)
+def test_what_may_be_no_date_is_asked(talk):
+    assert left(drafted("Telma", "forty", "40 mg", talk))
+
+
+@pytest.mark.parametrize(
+    ("name", "dose", "paper"), [("Telma AM", "40/2", "40/2 mg"), ("Amlong", "five", "5 mg")]
+)
+def test_a_date_that_may_be_the_new_strength_is_asked(name, dose, paper):
+    assert left(drafted(name, dose, paper, "From now you are on 10/5."))
 
 
 def test_with_several_of_the_strength_each_row_names_all_it_could_be():

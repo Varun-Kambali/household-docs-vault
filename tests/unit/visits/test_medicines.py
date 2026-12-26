@@ -228,6 +228,8 @@ def test_an_empty_prescription_is_not_no_prescription() -> None:
         ("40/12.5", "80 mg/12.5 mg", False),
         ("40/12.5", "40/12 mg", False),
         ("40/12.5", "40 mg", False),
+        ("2.5/12.5", "2.5 mg/12.5 mg", True),
+        ("2.5/12.5", "5/12.5 mg", False),
         ("500 mg", None, False),
         ("500 mg", "500 mg twice", False),
         ("one forty", "140 mg", True),  # the paper settles which of the two was said
