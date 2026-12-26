@@ -588,6 +588,9 @@ class VisitLineOut(BaseModel):
     day: date | None  # the next visit the words give
     state: State | None  # of a medicine row, and why it is asked
     why: list[Why]
+    # with "other_name": the names of the other side it may be known by, each with its strength as
+    # printed or as said. It is never said that they are one medicine.
+    other_names: list[str]
     heard: SaidMedicineOut | None
     paper: PrintedMedicineOut | None
     clips: list[ClipOut]

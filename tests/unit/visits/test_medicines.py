@@ -172,13 +172,24 @@ def test_cefixime_and_cefuroxime_are_never_the_same() -> None:
         assert any(r.heard and r.ask for r in rows)
 
 
-def test_a_brand_and_its_generic_name_stand_side_by_side() -> None:  # S24
+def test_a_brand_and_its_generic_name_are_both_asked() -> None:  # S24
     rows = run([spoken("Crocin", "650")], [printed("Paracetamol", "650 mg")])
     assert shown(rows) == [
         ("only_heard", "Crocin", None, True),
-        ("only_paper", None, "Paracetamol", False),
+        ("only_paper", None, "Paracetamol", True),
     ]
-    assert rows[1].why == () and rows[1].sentences == ()
+    assert [r.why for r in rows] == [("not_on_paper", "other_name"), ("other_name",)]
+    assert [r.other_names for r in rows] == [("Paracetamol 650 mg",), ("Crocin 650",)]
+    assert rows[1].sentences == ()
+
+
+def test_in_another_strength_they_are_two_medicines() -> None:
+    rows = run([spoken("Crocin", "500")], [printed("Paracetamol", "650 mg")])
+    assert [(r.state, r.ask, r.other_names) for r in rows] == [
+        ("only_heard", True, ()),
+        ("only_paper", False, ()),
+    ]
+    assert rows[1].why == ()
 
 
 def test_without_a_prescription_every_medicine_is_asked() -> None:  # S25

@@ -41,6 +41,7 @@ from household_vault.visits.medicines import (
     Compared,
     Why,
     compare,
+    may_be_one,
     name_key,
     name_places,
     name_words,
@@ -288,9 +289,14 @@ def _is_fact(answer: Answer, paper: Medicine) -> bool:
     return _same_fact(answer.text, answer.dose, paper)
 
 
+def _has_no_question(row: Compared) -> bool:
+    """A medicine that is only on the paper has none, unless it may be one that was heard."""
+    return row.state == "only_paper" and not row.other_names
+
+
 def _medicine_choices(row: Compared) -> tuple[Choice, ...]:
     heard, paper = row.heard, row.paper
-    if heard is None and row.state == "only_paper":
+    if _has_no_question(row):
         return ()
     printed = [] if paper is None else [Choice("paper", paper.name, paper.dose)]
     as_heard: list[Choice] = []
@@ -327,14 +333,18 @@ def _replaces(old: Compared, new: Compared) -> bool:
 
 
 def _groups(rows: Sequence[Compared]) -> list[list[int]]:
-    """The rows that belong together: one name's, and a stop with what replaces it."""
+    """The rows that belong together: one name's, a stop with what replaces it, and those that may
+    be one medicine under two names."""
     groups: list[list[int]] = []
     for at, row in enumerate(rows):
         joined = [
             g
             for g in groups
             if any(
-                _names(rows[n]) & _names(row) or _replaces(rows[n], row) or _replaces(row, rows[n])
+                _names(rows[n]) & _names(row)
+                or _replaces(rows[n], row)
+                or _replaces(row, rows[n])
+                or (row.other_names and may_be_one(rows[n], row))
                 for n in g
             )
         ]
@@ -426,6 +436,7 @@ def _medicine_lines(rows: Sequence[Compared], sentences: Mapping[int, Sentence])
             shown: list[Any] = [
                 row.state,
                 row.why,
+                row.other_names,
                 None
                 if heard is None
                 else [
@@ -444,7 +455,7 @@ def _medicine_lines(rows: Sequence[Compared], sentences: Mapping[int, Sentence])
                 "medicine",
                 clips,
                 _medicine_choices(row),
-                needs=row.ask and row.state != "only_paper",
+                needs=row.ask and not _has_no_question(row),
                 compared=row,
                 beside=first,
                 about=_about(row),

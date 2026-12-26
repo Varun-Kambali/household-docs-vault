@@ -46,6 +46,7 @@ Why = Literal[
     "other_line",  # a line says another number after the name, or stops or changes it
     "unplaced",  # a line that was heard and not placed may be about it
     "another_day",  # the prescription is not of the day of the visit
+    "other_name",  # only heard or only printed, and the other is there in the same strength
 ]
 
 _FORM_WORDS = (
@@ -125,6 +126,8 @@ class Compared:
     ask: bool
     sentences: tuple[int, ...]  # the lines to play
     why: tuple[Why, ...]  # empty when the row is not asked
+    # with "other_name": what the medicine may be called on the other side, with the strength
+    other_names: tuple[str, ...] = ()
 
 
 def number_said(words: str) -> Decimal | None:
@@ -381,6 +384,42 @@ def _split(
     return pairs
 
 
+def _on_one_side(row: Compared) -> tuple[str, _Strength] | None:
+    """Of a medicine that was only heard, or is only printed, the name and one strength as they
+    stand there, and that strength."""
+    if row.heard is not None and row.paper is None and len(row.heard.doses) == 1:
+        name, dose = row.heard.name, row.heard.doses[0].words
+        strength = read_strength(dose, joined=True)
+    elif row.heard is None and row.paper is not None and name_key(row.paper.name or ""):
+        name, dose = row.paper.name or "", row.paper.dose or ""
+        strength = read_strength(dose)
+    else:
+        return None
+    return None if strength is None else (f"{name} {dose}", strength)
+
+
+def may_be_one(a: Compared, b: Compared) -> bool:
+    """Whether one was only heard and the other is only printed, in the same strength: "amlodipine
+    5 mg" and "Amlong 5 mg". Nothing here says that they are one medicine."""
+    one, other = _on_one_side(a), _on_one_side(b)
+    if one is None or other is None or (a.heard is None) == (b.heard is None):
+        return False
+    return same_strength(one[1], other[1])
+
+
+def _with_other_names(rows: Sequence[Compared]) -> list[Compared]:
+    """Both rows of such a pair are asked, whatever else they are asked for. Otherwise the note
+    could hold one medicine twice, and somebody could take both."""
+    out = []
+    for row in rows:
+        others = [_on_one_side(other) for other in rows if may_be_one(row, other)]
+        if names := tuple(dict.fromkeys(other[0] for other in others if other)):
+            why: tuple[Why, ...] = (*row.why, "other_name")
+            row = replace(row, ask=True, why=why, other_names=names)
+        out.append(row)
+    return out
+
+
 def compare(
     heard: Sequence[SpokenMedicine],
     paper: Sequence[Medicine] | None,
@@ -599,4 +638,4 @@ def compare(
         if not complete:
             why.append("not_all_read")
         out.append(Compared(state, None, on_paper, bool(why), tuple(sorted(lines)), tuple(why)))
-    return out
+    return _with_other_names(out)

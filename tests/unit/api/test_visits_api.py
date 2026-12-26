@@ -1056,3 +1056,19 @@ def test_a_line_says_which_of_its_sentences_to_show_first(world):
     confirmed = world.confirm(world.settle()["seen"]).json()
     kept = settled_of(confirmed, "Zyxadrine")
     assert kept["clips"] == row_["clips"]
+
+
+def test_a_row_says_which_other_name_it_may_be_known_by(world):
+    world.prescription("rx", ("Zyxadrine", "80 mg"), ("Ventol", "5 mg"))
+    shown = world.get()
+    told = {n: named(shown, n)["other_names"] for n in ("Zyxadrine", "Quorvan", "Ventol")}
+    assert told == {"Zyxadrine": [], "Quorvan": ["Ventol 5 mg"], "Ventol": ["Quorvan 5"]}
+    assert "other_name" in named(shown, "Quorvan")["why"]
+    assert (named(shown, "Ventol")["state"], named(shown, "Ventol")["needs"]) == (
+        "only_paper",
+        True,
+    )
+    assert world.answer(named(shown, "Quorvan")["key"], "stopped").status_code == 200
+    after = world.get()
+    assert named(after, "Ventol") == named(shown, "Ventol")
+    assert after["left"] == shown["left"] - 1

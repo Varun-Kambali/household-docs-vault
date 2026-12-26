@@ -2652,6 +2652,8 @@ export interface components {
       key: string
       /** Needs */
       needs: boolean
+      /** Other Names */
+      other_names: string[]
       paper: components['schemas']['PrintedMedicineOut'] | null
       /**
        * Part
@@ -2685,6 +2687,7 @@ export interface components {
         | 'other_line'
         | 'unplaced'
         | 'another_day'
+        | 'other_name'
       )[]
       /** Words */
       words: string | null
@@ -2835,6 +2838,7 @@ export interface components {
         | 'other_line'
         | 'unplaced'
         | 'another_day'
+        | 'other_name'
       )[]
       /** Words */
       words: string | null

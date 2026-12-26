@@ -158,6 +158,7 @@ def _line_out(line: note.Line) -> VisitLineOut:
         day=line.day,
         state=None if row is None else row.state,
         why=[] if row is None else list(row.why),
+        other_names=[] if row is None else list(row.other_names),
         heard=None
         if heard is None
         else SaidMedicineOut(
