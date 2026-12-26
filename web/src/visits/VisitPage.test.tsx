@@ -211,7 +211,7 @@ describe('rows', () => {
     await screen.findByText('KFT')
     await user.click(summaryOf('telma'))
     await user.click(screen.getByRole('button', { name: 'Telma 80 heard' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
+    expect(await screen.findByText('Not saved.')).toBeInTheDocument()
     expect(isOpen('telma')).toBe(true)
   })
 
@@ -554,9 +554,14 @@ describe('what a person was doing is not lost', () => {
     await user.click(summaryOf('old'))
     await user.click(screen.getByRole('button', { name: 'Stopped' }))
     expect(
-      await screen.findByText('Your answer for Dolo was not saved: Stopped. The line has changed.'),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save the note' })).toBeDisabled()
+      await screen.findAllByText(
+        'Your answer for Dolo was not saved: Stopped. The line has changed.',
+      ),
+    ).toHaveLength(2) // the row and Save
+    expect(screen.getByRole('button', { name: 'Save the note' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
     await user.click(screen.getByRole('button', { name: 'Look again' }))
     expect(isOpen('new')).toBe(true)
     expect(screen.queryByText(/was not saved/)).toBeNull()
@@ -571,7 +576,7 @@ describe('what a person was doing is not lost', () => {
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Calpol')
     set(replaced())
     act(() => void document.dispatchEvent(new Event('visibilitychange')))
-    expect(await screen.findByText(/was not saved: Calpol/)).toBeInTheDocument()
+    expect(await screen.findAllByText(/was not saved: Calpol/)).toHaveLength(2) // the row and Save
   })
 
   test('the rows take no answer while the prescription is being changed', async () => {
@@ -656,8 +661,8 @@ describe('what a person was doing is not lost', () => {
     view.unmount()
     render(<VisitPage id="doc-visit" />)
     expect(
-      await screen.findByText('Your answer for Telma was not saved: Telma 80.'),
-    ).toBeInTheDocument()
+      await screen.findAllByText('Your answer for Telma was not saved: Telma 80.'),
+    ).toHaveLength(2) // the row and Save
   })
 })
 
@@ -817,7 +822,7 @@ describe('said once, and where it came from', () => {
 })
 
 describe('the smaller ones', () => {
-  test('a lost answer with nothing in its place is only closed', async () => {
+  test('a lost answer with nothing in its place is left out by the person', async () => {
     let gone = false
     const { user } = open(visit({ lines: [testLine()], left: 1 }), (call) => {
       if (call.method === 'PUT') {
@@ -829,7 +834,7 @@ describe('the smaller ones', () => {
     await screen.findByText('KFT')
     await user.click(summaryOf('kft'))
     await user.click(screen.getByRole('button', { name: 'Keep' }))
-    await user.click(await screen.findByRole('button', { name: 'Look again' }))
+    await user.click(await screen.findByRole('button', { name: 'Leave it out' }))
     expect(screen.queryByText(/was not saved/)).toBeNull()
     expect(screen.getByRole('button', { name: 'Save the note' })).toBeEnabled()
   })
@@ -1224,33 +1229,33 @@ describe('what needs the person is where the person looks', () => {
     expect(screen.getByRole('alert').closest('form')).not.toBeNull()
   })
 
-  test.each([
-    [['old'], 'One answer was not saved. Look at it first.'],
-    [['old', 'other'], '2 answers were not saved. Look at them first.'],
-  ])('an answer not saved is brought into view, and Save says so', async (keys, words) => {
-    let failed = 0
-    const first = visit({ lines: keys.map((key) => testLine({ key })), left: keys.length })
-    const { user } = open(first, (call) => {
-      if (call.method === 'PUT') {
-        failed += 1
-        return { status: 404, body: { detail: 'Not there.' } }
+  test.each([[['old']], [['old', 'other']]])(
+    'an answer not saved is brought into view, and Save says it too: %s',
+    async (keys) => {
+      let failed = 0
+      const first = visit({ lines: keys.map((key) => testLine({ key })), left: keys.length })
+      const { user } = open(first, (call) => {
+        if (call.method === 'PUT') {
+          failed += 1
+          return { status: 404, body: { detail: 'Not there.' } }
+        }
+        return call.path === '/v1/visits/doc-visit'
+          ? { body: visit({ lines: first.lines.slice(failed), left: keys.length - failed }) }
+          : undefined
+      })
+      await screen.findAllByText('KFT')
+      for (const key of keys) {
+        await user.click(summaryOf(key))
+        await user.click(button('Keep'))
+        await waitFor(() => expect(document.querySelector(`[data-key="${key}"]`)).toBeNull())
       }
-      return call.path === '/v1/visits/doc-visit'
-        ? { body: visit({ lines: first.lines.slice(failed), left: keys.length - failed }) }
-        : undefined
-    })
-    await screen.findAllByText('KFT')
-    for (const key of keys) {
-      await user.click(summaryOf(key))
-      await user.click(button('Keep'))
-      await waitFor(() => expect(document.querySelector(`[data-key="${key}"]`)).toBeNull())
-    }
-    const messages = screen.getAllByRole('alert')
-    expect(messages).toHaveLength(keys.length)
-    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(messages[0])
-    expect(button('Save the note')).toHaveAccessibleDescription(words)
-    expect(screen.getByText(words)).toBeInTheDocument()
-  })
+      const messages = screen.getAllByRole('alert')
+      expect(messages).toHaveLength(keys.length)
+      expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(messages[0])
+      const sentences = messages.map((m) => m.querySelector('p')!.textContent)
+      expect(button('Save the note')).toHaveAccessibleDescription(sentences.join(' '))
+    },
+  )
 })
 
 describe('a draft is done, or was never one', () => {
@@ -1329,7 +1334,7 @@ describe('a draft is done, or was never one', () => {
       target: { value: '2027-01-20' },
     })
     await user.click(button('Use this'))
-    expect(await screen.findByText(/was not saved: 20 January 2027\./)).toBeInTheDocument()
+    expect(await screen.findAllByText(/was not saved: 20 January 2027\./)).toHaveLength(2) // the row and Save
   })
 })
 
@@ -1355,7 +1360,7 @@ describe('the form for a new medicine', () => {
     await screen.findByText('Sign in to use Arca.')
     view.unmount()
     render(<VisitPage id="doc-visit" />)
-    expect(await screen.findByText(/for Ecosprin was not saved: Taking it\./)).toBeInTheDocument()
+    expect(await screen.findAllByText(/for Ecosprin was not saved: Taking it\./)).toHaveLength(2) // the row and Save
   })
 })
 
@@ -1612,6 +1617,100 @@ describe('emptying what a form filled in is a change', () => {
     await user.click(button('Save the note'))
     expect(writes(api.calls)).toHaveLength(0)
     expect(screen.getByRole('alert')).toHaveTextContent(words)
-    if (field !== 'Name') expect(textbox('Strength')).toHaveValue('')
+    expect(textbox('Strength')).toHaveValue(field === 'Name' ? '20' : '')
+  })
+})
+
+describe('a sent answer that is not in the visit is not saved over', () => {
+  const settled = () =>
+    visit({ lines: [answered(strength(), 'paper'), answered(testLine(), 'keep')], left: 0 })
+  const words = 'Your answer for Telma was not saved: Stopped.'
+
+  async function stopped(reply: Reply) {
+    const opened = open(settled(), (call) => (call.method === 'PUT' ? reply : undefined))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await opened.user.click(summaryOf('telma'))
+    await opened.user.click(button('Stopped'))
+    return opened
+  }
+
+  test('on a row that is still there it stands with the row and beside Save', async () => {
+    const { user, api } = await stopped({ status: 500, body: { detail: 'No.' } })
+    await waitFor(() => expect(within(rowOf('telma')).getAllByText(words)).toHaveLength(1))
+    expect(screen.getAllByText(words)).toHaveLength(2)
+    expect(button('Save the note')).toHaveAccessibleDescription(words)
+    expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
+    vi.mocked(Element.prototype.scrollIntoView).mockClear()
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)).toHaveLength(1)
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toHaveClass('visit-lost')
+    expect(button('Look again')).toHaveFocus()
+  })
+
+  test('looking again opens the row, and Save goes', async () => {
+    const { user } = await stopped({ status: 500, body: { detail: 'No.' } })
+    await user.click(await screen.findByRole('button', { name: 'Look again' }))
+    expect(screen.queryByText(words)).toBeNull()
+    expect(isOpen('telma')).toBe(true)
+    expect(button('Save the note')).not.toHaveAttribute('aria-disabled')
+  })
+
+  test('a tapped answer that arrived, with its reply lost, is done and so is the error', async () => {
+    let stored = false
+    const stop = {
+      ...strength(),
+      answer: { choice: 'stopped' as const, text: null, dose: null },
+    }
+    const { user } = open(settled(), (call) => {
+      if (call.method === 'PUT') {
+        stored = true
+        return { status: 502, body: { detail: 'No answer from the Mac.' } }
+      }
+      return stored && call.path === '/v1/visits/doc-visit'
+        ? { body: visit({ lines: [stop], left: 0 }) }
+        : undefined
+    })
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Stopped'))
+    await waitFor(() => expect(summaryOf('telma')).toHaveTextContent('Stopped'))
+    expect(screen.queryByText(/was not saved/)).toBeNull()
+    expect(screen.queryByText('No answer from the Mac.')).toBeNull()
+  })
+
+  test('a take-back that did not get through is said too', async () => {
+    const { user } = open(settled(), (call) =>
+      call.method === 'PUT' ? { status: 500, body: { detail: 'No.' } } : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Take this answer back'))
+    expect(
+      await within(rowOf('telma')).findByText(
+        'Your answer for Telma was not saved: Take this answer back.',
+      ),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('a line with no name is still called something', () => {
+  test('a missing-medicines answer that was not saved', async () => {
+    const gone = line({
+      key: 'gone',
+      part: 'missing',
+      state: null,
+      heard: null,
+      paper: null,
+      choices: [{ choice: 'ask', name: null, dose: null }],
+    })
+    const { user } = open(visit({ lines: [gone], left: 1 }), (call) =>
+      call.method === 'PUT' ? { status: 500, body: { detail: 'No.' } } : undefined,
+    )
+    await user.click(await screen.findByRole('button', { name: /ask the doctor/ }))
+    expect(
+      await screen.findAllByText(
+        'Your answer for the missing medicines was not saved: Not sure, ask the doctor.',
+      ),
+    ).toHaveLength(2)
   })
 })

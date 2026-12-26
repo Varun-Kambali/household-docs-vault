@@ -1,6 +1,6 @@
 // One row of the note: closed it is one line, open it holds both sources and the answers. A button
 // says the fact it puts in the note, and nothing is chosen until the person chooses.
-import { type MouseEvent, useState, useEffect, useRef } from 'react'
+import { type MouseEvent, type ReactNode, useState, useEffect, useRef } from 'react'
 
 import type { LineAnswerIn, VisitChoiceOut, VisitLineOut, VisitOut } from '../api/types.ts'
 import { Icon } from '../app/icons.tsx'
@@ -169,7 +169,7 @@ function Answers({
     if (next !== null && next === form) return
     if (next !== null) onMoved()
     const drafts = held?.drafts
-    hold(visit.id, line.key, next === null ? null : { ...about, form: next, drafts })
+    hold(visit.id, line.key, next === null ? null : { ...held, ...about, form: next, drafts })
   }
   const draft = form === null ? undefined : held?.drafts?.[form]
   // `filled` is what the form had by itself; only a difference from it is typed.
@@ -177,6 +177,7 @@ function Answers({
     (name = '', dose = '') =>
     (typedName: string, typedDose?: string): void =>
       hold(visit.id, line.key, {
+        ...held,
         ...about,
         form: form!,
         drafts: {
@@ -475,7 +476,9 @@ export function CheckLine({
   onAnswer,
   onLeave,
   onMoved,
+  told,
 }: {
+  told: ReactNode // an answer of this line that was not saved
   line: VisitLineOut
   visit: VisitOut
   open: boolean
@@ -551,6 +554,7 @@ export function CheckLine({
           </div>
         )}
       </details>
+      {told}
     </li>
   )
 }

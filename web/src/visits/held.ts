@@ -3,7 +3,7 @@
 // disappears without a word. Memory only: nothing of a visit is kept on the phone.
 import { useCallback, useSyncExternalStore } from 'react'
 
-import type { VisitLineOut } from '../api/types.ts'
+import type { LineAnswerIn, VisitAddIn, VisitAnswerOut, VisitLineOut } from '../api/types.ts'
 
 export type Form = 'typed' | 'stopped' | 'which' | 'wrong' | 'day'
 
@@ -15,15 +15,20 @@ export type Draft = {
   filled?: { name: string; dose: string }
 }
 
+export type Sent = {
+  body: LineAnswerIn | VisitAddIn
+  words: string
+  // What the line's answer was, and the added lines there were, when it was sent.
+  was: VisitAnswerOut | null
+  had: string[]
+}
+
 export type Held = {
   form?: Form // the one that is open
   // What each form of the row holds: going to another does not drop it.
   drafts?: Partial<Record<Form, Draft>>
-  // The answer that was sent, in words, and whether the session ended before it got there.
-  said?: string
-  interrupted?: boolean
-  // For a new medicine: which answer was sent, and the added lines there were then.
-  add?: { choice: string; had: string[] }
+  // The answer that was sent and is not yet seen in the visit.
+  sent?: Sent
   // The row as it was: what it was called, and the names to find what took its place.
   label: string
   names: string[]
@@ -97,6 +102,31 @@ export function addRound(visit: string): number {
   return rounds.get(visit) ?? 0
 }
 
+/** Whether the answer is the one that was sent: choice, words and strength. */
+function matches(answer: VisitAnswerOut | null | undefined, body: Sent['body']): boolean {
+  if (answer == null || answer.choice !== body.choice) return false
+  if (body.text != null)
+    return answer.text === body.text && (answer.dose ?? '') === (body.dose ?? '')
+  return body.dose == null || answer.dose === body.dose
+}
+
+/** Whether the visit has what was sent. */
+function arrived(key: string, sent: Sent, lines: VisitLineOut[]): boolean {
+  if (key === 'add')
+    return lines.some(
+      (l) => l.part === 'added' && !sent.had.includes(l.key) && matches(l.answer, sent.body),
+    )
+  const line = lines.find((l) => l.key === key)
+  if (sent.body.choice !== null) return matches(line?.answer, sent.body)
+  // Taken back: the line is gone, or holds what it did not hold before.
+  return (
+    line?.answer == null ||
+    line.answer.choice !== sent.was?.choice ||
+    line.answer.text !== sent.was?.text ||
+    line.answer.dose !== sent.was?.dose
+  )
+}
+
 /** Whether the line holds what one form of a row was given. */
 function holds(line: VisitLineOut | undefined, form: Form, draft: Draft): boolean {
   const answer = line?.answer
@@ -109,27 +139,18 @@ function holds(line: VisitLineOut | undefined, form: Form, draft: Draft): boolea
   )
 }
 
-/** The visit was read again: a draft the Mac holds after all is done. Says which were. */
+/** The visit was read again: what the Mac has is done. Says which keys were. */
 export function settleHeld(visit: string, lines: VisitLineOut[], busy: string[]): string[] {
   const done: string[] = []
   for (const [key, held] of Object.entries(visits.get(visit) ?? EMPTY)) {
     if (busy.includes(key)) continue
-    const drafts = Object.entries(held.drafts ?? {}) as [Form, Draft][]
-    if (key === 'add') {
-      const [name, dose] = [held.drafts?.typed?.name?.trim(), held.drafts?.typed?.dose?.trim()]
-      const there = lines.some(
-        (l) =>
-          l.part === 'added' &&
-          !held.add?.had.includes(l.key) &&
-          l.answer?.choice === held.add?.choice &&
-          l.answer?.text === name &&
-          (l.answer?.dose ?? '') === (dose ?? ''),
-      )
-      if (held.add === undefined || !there) continue
-      rounds.set(visit, addRound(visit) + 1)
+    if (held.sent !== undefined && arrived(key, held.sent, lines)) {
+      if (key === 'add') rounds.set(visit, addRound(visit) + 1)
     } else {
       const line = lines.find((l) => l.key === key)
-      if (!drafts.some(([form, draft]) => holds(line, form, draft))) continue
+      const drafts = Object.entries(held.drafts ?? {}) as [Form, Draft][]
+      if (held.sent !== undefined || !drafts.some(([form, draft]) => holds(line, form, draft)))
+        continue
     }
     hold(visit, key, null)
     done.push(key)

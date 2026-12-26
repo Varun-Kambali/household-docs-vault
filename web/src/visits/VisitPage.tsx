@@ -29,7 +29,6 @@ import { DayUnknown, HearAgain, Prescription } from './Head.tsx'
 import { AddMedicine, Gaps, Missing, Noise, TickRow } from './Parts.tsx'
 import { PagesContext, usePageImages } from './pages.ts'
 import { useVisit } from './useVisit.ts'
-import { SignInNeeded } from '../api/client.ts'
 import {
   byPerson,
   checkedBy,
@@ -45,7 +44,6 @@ import {
   notSaved,
   medicineOf,
   saidWords,
-  unsavedWords,
 } from './words.ts'
 
 // The row that was open when the person went to look at a prescription, to open again on the way
@@ -223,7 +221,7 @@ export function VisitPage({ id }: { id: string }) {
       // A form nothing was typed in closes with its row.
       const was = openNow.current
       const held = was === null ? undefined : heldNow(id, was)
-      if (held !== undefined && held.said === undefined && changedForm(held) === undefined)
+      if (held !== undefined && held.sent === undefined && changedForm(held) === undefined)
         hold(id, was!, null)
       setOpenKey(open ? key : null)
       if (open) aimAt({ key, top: summary.getBoundingClientRect().top, focus: false, opened: true })
@@ -234,20 +232,15 @@ export function VisitPage({ id }: { id: string }) {
   async function answer(line: VisitLineOut, body: LineAnswerIn): Promise<void> {
     const before = heldNow(id, line.key)
     const names = [line.paper?.name, line.heard?.name].filter((n): n is string => n != null)
-    const sent: Held | null =
-      body.choice === null
-        ? null
-        : { ...before, label: medicineOf(line), names, said: saidWords(line, body) }
-    if (sent !== null) hold(id, line.key, sent)
+    const takenBack = line.part === 'added' ? SAY.takeOut : SAY.takeBack
+    const words = body.choice === null ? takenBack : saidWords(line, body)
+    const sent = { body, words, was: line.answer, had: [] }
+    hold(id, line.key, { ...before, label: medicineOf(line), names, sent })
     setUnfinished(null)
     const found = await send(line.key, {
       method: 'PUT',
       path: `/lines/${encodeURIComponent(line.key)}`,
       body,
-      onFail: (reason) => {
-        if (sent !== null && reason instanceof SignInNeeded)
-          hold(id, line.key, { ...sent, interrupted: true })
-      },
     })
     if (found !== null) hold(id, line.key, null)
     // Taking an answer back and ticking leave the page where it is.
@@ -280,33 +273,50 @@ export function VisitPage({ id }: { id: string }) {
     event.stopPropagation()
   }
 
-  // What a person answered or typed on a row that is not there any more, or that the Mac never got.
+  const present = (key: string): boolean => key === 'add' || visit!.lines.some((l) => l.key === key)
+
+  // What a person sent that is not in the visit, and what they typed on a row that is not there.
   const lost =
     visit === null
       ? []
-      : Object.entries(holds).filter(([key, held]) => {
-          if (busy.includes(key) || (held.said === undefined && changedForm(held) === undefined))
-            return false
-          if (held.interrupted) return true
-          return key !== 'add' && !visit.lines.some((l) => l.key === key)
-        })
+      : Object.entries(holds).filter(
+          ([key, held]) =>
+            !busy.includes(key) &&
+            (held.sent !== undefined || (!present(key) && changedForm(held) !== undefined)),
+        )
 
-  function lookAgain(key: string, held: Held): void {
+  /** The row a lost answer is looked at on: its own, or the one that took its place. */
+  function takes(key: string, held: Held): VisitLineOut | undefined {
     const same = (name: string | undefined): boolean =>
       name !== undefined && held.names.some((n) => n.toLowerCase() === name.toLowerCase())
     const rows = inOrder(visit!.lines)
-    const took =
+    return (
       rows.find((l) => l.key === key) ??
       rows.find(
         (l) =>
           l.needs && l.answer === null && (same(l.paper?.name ?? undefined) || same(l.heard?.name)),
       ) ??
       rows.find((l) => same(l.paper?.name ?? undefined) || same(l.heard?.name))
-    hold(id, key, null)
+    )
+  }
+
+  function lookAgain(key: string, held: Held): void {
+    const took = takes(key, held)
+    // On its own row what stands in the forms stays; on another row it has no place.
+    const own = took?.key === key && held.form !== undefined
+    hold(id, key, own ? { ...held, sent: undefined } : null)
     moved()
     if (took === undefined) return
     setOpenKey(took.key)
     aimAt({ key: took.key, top: null, focus: true })
+  }
+
+  /** Puts the person at the first answer that was not saved. */
+  function toLost(): void {
+    const message = root.current?.querySelector<HTMLElement>('.visit-lost')
+    moved()
+    message?.querySelector('button')?.focus({ preventScroll: true })
+    message?.scrollIntoView({ block: 'center', behavior: 'instant' })
   }
 
   /** Whether something typed was not sent; if so, its form is shown. */
@@ -323,7 +333,8 @@ export function VisitPage({ id }: { id: string }) {
   }
   const notUsed = (key: string): string | undefined => {
     const held = holds[key]
-    if (unfinished !== key || held === undefined || changedForm(held) === undefined) return undefined
+    if (unfinished !== key || held === undefined || changedForm(held) === undefined)
+      return undefined
     const text = typedText(held)
     return text === '' ? SAY.changedNotUsed : didNotUse(text, key === 'add')
   }
@@ -364,25 +375,37 @@ export function VisitPage({ id }: { id: string }) {
       onAnswer={(body) => void answer(line, body)}
       onLeave={() => returnTo.set(id, line.key)}
       onMoved={moved}
+      told={toldAt(line.key)}
     />
   )
 
-  const lostLines = lost.map(([key, held]) => (
-    <div key={key} ref={shown} className="visit-note visit-lost" role="alert">
-      <p>
-        {held.said === undefined && typedText(held) === ''
-          ? changedAndGone(held.label)
-          : notSaved(
-              held.label,
-              held.said ?? typedText(held),
-              !(held.interrupted && (key === 'add' || visit!.lines.some((l) => l.key === key))),
-            )}
-      </p>
+  const lostWords = (key: string, held: Held): string => {
+    const gone = !present(key)
+    if (held.sent !== undefined) return notSaved(held.label, held.sent.words, gone)
+    const text = typedText(held)
+    return text === '' ? changedAndGone(held.label) : notSaved(held.label, text, gone)
+  }
+  const told = ([key, held]: [string, Held]) => (
+    <div
+      key={`${key} ${lostWords(key, held)}`}
+      data-of={key}
+      ref={shown}
+      className="visit-note visit-lost"
+      role="alert"
+    >
+      <p>{lostWords(key, held)}</p>
       <button type="button" className="b s" onClick={() => lookAgain(key, held)}>
-        {SAY.lookAgain}
+        {takes(key, held) !== undefined || key === 'add' ? SAY.lookAgain : SAY.leaveOut}
       </button>
     </div>
-  ))
+  )
+  // On its row while the page shows one; else above the lists.
+  const onRow = (key: string): boolean => visit?.state === 'to_check' && present(key)
+  const toldAt = (key: string) => {
+    const found = lost.find(([at]) => at === key)
+    return found !== undefined && onRow(key) ? told(found) : null
+  }
+  const lostLines = lost.filter(([key]) => !onRow(key)).map(told)
 
   function lines(found: VisitOut) {
     const of = (...parts: VisitLineOut['part'][]) =>
@@ -421,6 +444,7 @@ export function VisitPage({ id }: { id: string }) {
                 problem={problems[line.key]}
                 onAnswer={(body) => void answer(line, body)}
                 onPlayWhole={stop}
+                told={toldAt(line.key)}
               />
             ))}
             {medicines.map((line) => row(line, found))}
@@ -429,6 +453,7 @@ export function VisitPage({ id }: { id: string }) {
                 key={addRound(id)}
                 onOpen={() => moved()}
                 visit={id}
+                told={toldAt('add')}
                 added={found.lines.filter((l) => l.part === 'added').map((l) => l.key)}
                 held={holds.add}
                 unfinished={notUsed('add')}
@@ -436,16 +461,7 @@ export function VisitPage({ id }: { id: string }) {
                 problem={problems.add}
                 onAdd={async (body) => {
                   setUnfinished(null)
-                  const done = await send('add', {
-                    method: 'POST',
-                    path: '/lines',
-                    body,
-                    onFail: (reason) => {
-                      const held = heldNow(id, 'add')
-                      if (held !== undefined && reason instanceof SignInNeeded)
-                        hold(id, 'add', { ...held, interrupted: true })
-                    },
-                  })
+                  const done = await send('add', { method: 'POST', path: '/lines', body })
                   if (done !== null) hold(id, 'add', null)
                   return done
                 }}
@@ -487,6 +503,7 @@ export function VisitPage({ id }: { id: string }) {
                     sending={busy.includes(line.key)}
                     problem={problems[line.key]}
                     onAnswer={(body) => void answer(line, body)}
+                    told={toldAt(line.key)}
                   />
                 ))}
               </ul>
@@ -587,12 +604,15 @@ export function VisitPage({ id }: { id: string }) {
                       ref={save}
                       type="button"
                       className="button button-primary"
-                      disabled={visit.left > 0 || busy.length > 0 || lost.length > 0}
+                      disabled={visit.left > 0 || busy.length > 0}
+                      // It waits, and a tap on it goes to what it waits for.
+                      aria-disabled={lost.length > 0 || undefined}
                       aria-describedby={
                         visit.left > 0 || lost.length > 0 ? 'visit-left' : undefined
                       }
                       onClick={() => {
                         stop()
+                        if (lost.length > 0) return toLost()
                         if (leftTyped()) return
                         void send('confirm', {
                           method: 'POST',
@@ -607,9 +627,13 @@ export function VisitPage({ id }: { id: string }) {
                       {SAY.save}
                     </button>
                     {(visit.left > 0 || lost.length > 0) && (
-                      <p id="visit-left" className="visit-left">
-                        {lost.length > 0 ? unsavedWords(lost.length) : leftWords(visit)}
-                      </p>
+                      <div id="visit-left" className="visit-left">
+                        {lost.length > 0 ? (
+                          lost.map(([key, held]) => <p key={key}>{lostWords(key, held)}</p>)
+                        ) : (
+                          <p>{leftWords(visit)}</p>
+                        )}
+                      </div>
                     )}
                     {problems.confirm !== undefined && (
                       <p className="region-error visit-refused" role="alert">

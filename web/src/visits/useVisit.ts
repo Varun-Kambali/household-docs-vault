@@ -14,8 +14,6 @@ export type Change = {
   method: 'PUT' | 'POST'
   path: string // after /v1/visits/<id>
   body?: unknown
-  // Told why it did not get through.
-  onFail?: (reason: unknown) => void
 }
 
 export function useVisit(id: string) {
@@ -59,6 +57,18 @@ export function useVisit(id: string) {
     return () => clearInterval(timer)
   }, [beingHeard, reload])
 
+  const readAgain = useCallback(async () => {
+    try {
+      const found = await api<VisitOut>(base)
+      setVisit(found)
+      setError(null)
+    } catch (reason) {
+      const gone = reason instanceof ApiError && reason.status === 404
+      if (gone) setVisit(null)
+      setError({ words: (reason as Error).message, gone })
+    }
+  }, [base])
+
   // `tag` says which part of the page is working, and where a refusal is shown.
   const send = useCallback(
     (tag: string, change: Change): Promise<VisitOut | null> => {
@@ -75,9 +85,9 @@ export function useVisit(id: string) {
           return found
         } catch (reason) {
           setProblems((have) => ({ ...have, [tag]: (reason as Error).message }))
-          change.onFail?.(reason)
-          // Refused, or no reply at all: show the visit as the Mac has it now.
-          if (!(reason instanceof SignInNeeded)) reload()
+          // Refused, or no reply at all: the visit as the Mac has it now, before the page says
+          // that anything was not saved.
+          if (!(reason instanceof SignInNeeded)) await readAgain()
           return null
         } finally {
           setBusy((have) => {
@@ -89,7 +99,7 @@ export function useVisit(id: string) {
       queue.current = run
       return run
     },
-    [base, reload],
+    [base, readAgain],
   )
 
   // What went wrong with it is over.

@@ -1,6 +1,6 @@
 // The parts of the page that are not rows of the accordion: what is missing, a medicine to add,
 // the lines to tick, what may only be noise and what was not heard.
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 
 import type { LineAnswerIn, VisitAddIn, VisitLineOut, VisitOut } from '../api/types.ts'
 import { Recording } from '../common/Recording.tsx'
@@ -16,6 +16,7 @@ export function Missing({
   problem,
   onAnswer,
   onPlayWhole,
+  told,
 }: {
   line: VisitLineOut
   visit: VisitOut
@@ -23,6 +24,7 @@ export function Missing({
   problem: string | undefined
   onAnswer: (body: LineAnswerIn) => void
   onPlayWhole: () => void
+  told: ReactNode // an answer of this line that was not saved
 }) {
   return (
     <li className="visit-row visit-block" data-key={line.key}>
@@ -65,6 +67,7 @@ export function Missing({
           {problem}
         </p>
       )}
+      {told}
     </li>
   )
 }
@@ -76,9 +79,11 @@ export function AddMedicine({
   busy,
   problem,
   added,
+  told,
   onAdd,
   onOpen,
 }: {
+  told: ReactNode
   added: string[] // the added lines there are now
   visit: string
   held: Held | undefined
@@ -131,9 +136,10 @@ export function AddMedicine({
               const choice = button === 'stopped' ? 'stopped' : 'typed'
               const said = button === 'stopped' ? SAY.stopped : SAY.takingIt
               const drafts = { typed: { name: text, dose: dose ?? '' } }
-              const add = { choice, had: added }
-              hold(visit, 'add', { label: text, names: [], form: 'typed', drafts, said, add })
-              void onAdd({ choice, text, ...(dose !== null && { dose }) }).then((done) => {
+              const body = { choice, text, ...(dose !== null && { dose }) } as VisitAddIn
+              const sent = { body, words: said, was: null, had: added }
+              hold(visit, 'add', { label: text, names: [], form: 'typed', drafts, sent })
+              void onAdd(body).then((done) => {
                 if (done === null) return
                 setOpen(false)
                 setRound((n) => n + 1)
@@ -148,6 +154,7 @@ export function AddMedicine({
           {problem}
         </p>
       )}
+      {told}
     </li>
   )
 }
@@ -159,7 +166,9 @@ export function TickRow({
   sending,
   problem,
   onAnswer,
+  told,
 }: {
+  told: ReactNode
   line: VisitLineOut
   locked: boolean
   busy: boolean
@@ -204,6 +213,7 @@ export function TickRow({
           {problem}
         </p>
       )}
+      {told}
     </li>
   )
 }

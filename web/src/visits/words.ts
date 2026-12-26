@@ -29,6 +29,7 @@ export const SAY = {
   lookAtIt: 'Look at it',
   whichStopped: 'Which one was stopped?',
   changedNotUsed: 'You changed this but did not use it.',
+  leaveOut: 'Leave it out',
   anotherName: 'Another name',
   lookAgain: 'Look again',
   notAllRead: 'Not all could be read',
@@ -406,7 +407,7 @@ export function choiceLabel(line: VisitLineOut, given: VisitChoiceOut): string {
 
 /** The medicine or line a sentence is about, by name alone. */
 export function medicineOf(line: VisitLineOut): string {
-  return line.about ?? line.paper?.name ?? line.heard?.name ?? rowName(line)
+  return line.about ?? line.paper?.name ?? line.heard?.name ?? (rowName(line) || leftName(line))
 }
 
 /** An answer in words, as its button said it. */
@@ -482,12 +483,6 @@ export function leftWords(visit: VisitOut): string {
   if (rest > 0) shown.push(`and ${rest} more`)
   const count = `${visit.left} ${visit.left === 1 ? 'answer' : 'answers'} left`
   return shown.length === 0 ? count : `${count}: ${shown.join(', ')}`
-}
-
-export function unsavedWords(count: number): string {
-  return count === 1
-    ? 'One answer was not saved. Look at it first.'
-    : `${count} answers were not saved. Look at them first.`
 }
 
 /** Whether the paper and the recording name a line differently. */
