@@ -52,7 +52,7 @@ from household_vault.visits.medicines import (
     word_stream,
 )
 from household_vault.visits.place import Place, places
-from household_vault.visits.strengths import CHANGED, STOP, Change, is_loose
+from household_vault.visits.strengths import CHANGED, Change, is_loose, speaks_of_a_stop
 from household_vault.visits.when import day_said
 from household_vault.visits.words import Token, tokens
 
@@ -420,7 +420,7 @@ def _telling(
     for n in sentences.keys() & set(row.sentences):
         speech = Speech([sentences[n]])
         words = " ".join(t.canon for t in speech.stream)
-        if STOP.search(words) or CHANGED.search(words):
+        if speaks_of_a_stop(words) or CHANGED.search(words):
             changes.add(n)
         loose = {t.canon for at, t in enumerate(speech.stream) if is_loose(speech, at, held)}
         if loose & own or ("doubt" in row.why and loose - held):
@@ -575,7 +575,7 @@ def _is_another(name: str, sentence: Sentence, rows: Sequence[str], here: Sequen
 
 def _holds_medicine(sentence: Sentence, names: Sequence[str], held: frozenset[str]) -> bool:
     """A dose, a stop, or a name close to one of the paper's or the person's own."""
-    if STOP.search(" ".join(t.canon for t in word_stream([sentence]))):
+    if speaks_of_a_stop(" ".join(t.canon for t in word_stream([sentence]))):
         return True
     speech = Speech([sentence])
     if any(is_loose(speech, at, held) for at in range(len(speech.stream))):

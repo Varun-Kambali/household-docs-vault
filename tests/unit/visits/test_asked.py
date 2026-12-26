@@ -244,7 +244,10 @@ def test_no_stop_for_a_course_a_question_or_another_medicine(lines):
     assert result.medicines[0].change == "continued"
 
 
-@pytest.mark.parametrize("line", ["Stop smoking.", "Stop tomorrow's test.", "Stop tomorrow."])
+@pytest.mark.parametrize(
+    "line",
+    ["Stop smoking.", "Stop tomorrow's test.", "Stop tomorrow.", "Avoid it.", "Not to be taken."],
+)
 def test_a_stop_of_something_else_bears_none_out(line):
     lines = ["Take Tramadol fifty.", line]
     heard, _ = run(lines, m("Tramadol", 1, dose="fifty"))

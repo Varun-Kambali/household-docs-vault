@@ -86,6 +86,8 @@ STOP = re.compile(  # "skipping" is no such word: "every day without skipping"
     r"|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
     r"|\b(not|cannot|cant|wont|no need to|need not)( to)? continue\b"
 )
+# asked about like a stop, but it makes no medicine stopped
+_NOT_TO_TAKE = re.compile(r"\bavoid\b|\bnot to be taken\b")
 _COURSE_END = re.compile(  # a stop after a length of time ends a course
     r"\b((for|after) (\d+|a) (day|week|month|fortnight)s?|until|till)\b.*\bstop\b"
 )
@@ -369,6 +371,10 @@ def _ends_course(said: str) -> bool:
     return bool(_COURSE_END.search(said)) and not _UNDER_WAY.search(said)
 
 
+def speaks_of_a_stop(words: str) -> bool:
+    return bool(STOP.search(words) or _NOT_TO_TAKE.search(words))
+
+
 def _of_something_else(said: str, stop: re.Match[str], named: bool) -> bool:
     """Whether a stop is of food, a habit or a complaint, with nothing unknown after it in the
     sentence, or of another medicine: `named` when the name of one follows `said`."""
@@ -407,7 +413,10 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
             sure = not either or _EVERY_ONE.search(plain(speech, sentence))
             if its and sure and _for_now(speech, at) and not _ends_course(since):
                 out.add(speech.token(at).idx)
-            elif not all(_of_something_else(said, m, cut_at_name) for m in stops):
+            elif not all(
+                _of_something_else(said, m, cut_at_name)
+                for m in (*stops, *_NOT_TO_TAKE.finditer(said))
+            ):
                 unsure.add(speech.token(at).idx)
     return out, unsure
 

@@ -829,7 +829,13 @@ def test_a_word_of_change_between_the_medicines_lines_is_seen(own: tuple[int, ..
 
 @pytest.mark.parametrize(
     "last",
-    ["And stop the Telmaa.", "No, not the Telmaa any longer.", "Actually, about that Telmaa."],
+    [
+        "And stop the Telmaa.",
+        "No, not the Telmaa any longer.",
+        "Actually, about that Telmaa.",
+        "Avoid the Telmaa till Monday.",
+        "The Telmaa is not to be taken till Monday.",
+    ],
 )
 def test_a_line_that_is_not_its_own_and_stops_or_changes_it_is_asked(last: str) -> None:
     lines = ["Take Telma forty once a day.", "Eat less salt.", last]

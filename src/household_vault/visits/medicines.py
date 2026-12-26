@@ -21,7 +21,7 @@ from household_vault.schemas.medical import Medicine
 from household_vault.visits.draft import Pick, SpokenMedicine
 from household_vault.visits.evidence import UNIT
 from household_vault.visits.hear import Sentence
-from household_vault.visits.strengths import CHANGED, STOP
+from household_vault.visits.strengths import CHANGED, speaks_of_a_stop
 from household_vault.visits.words import Token, tokens
 
 NEAR = 0.75  # how alike two names must be to be shown as one, and asked
@@ -495,7 +495,7 @@ def compare(
         return " ".join(line_words.get(idx, ()))
 
     def speaks_of_change(words: str) -> bool:
-        return bool(STOP.search(words) or CHANGED.search(words))
+        return speaks_of_a_stop(words) or bool(CHANGED.search(words))
 
     def other_lines(medicine: SpokenMedicine) -> set[int]:
         """Lines with a number straight after the name that is none of its strengths; lines that

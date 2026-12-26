@@ -817,7 +817,10 @@ def test_a_short_name_is_not_heard_in_a_word_like_it():
     assert made([], None, said("Come back soon."), own=["Omez"]) == []
 
 
-@pytest.mark.parametrize("text", ["Stop that tablet from tomorrow.", "Stop it."])
+@pytest.mark.parametrize(
+    "text",
+    ["Stop that tablet from tomorrow.", "Stop it.", "Avoid it.", "Not to be taken till Monday."],
+)
 def test_a_doubted_stop_is_asked_without_a_name(text):
     (line,) = made([], None, said(text, unheard=(1,)))
     assert (line.part, line.needs, "stopped" in ids(line)) == ("doubted", True, True)
@@ -2808,6 +2811,10 @@ def test_a_stop_for_a_time_is_the_medicines(talk):
         "Stop the sugar tablet.",
         "Stop the pain killer.",
         "Stop drinking it.",
+        "Avoid till Monday.",
+        "Avoid it for now.",
+        "Not to be taken till Monday.",
+        "Avoid the salt tablet.",
         "The vomiting has stopped, so stop tomorrow.",
         # words this code does not know
         "There is a pause in your breathing.",
@@ -2829,6 +2836,8 @@ def test_a_stop_that_may_be_the_medicines_is_asked(talk):
         "Stop all sweets and coffee from today.",
         "Stop the salt for two weeks.",
         "Stop smoking and drinking.",
+        "Avoid salt and pickles.",
+        "To be taken after food.",
         "Do not take tension.",
         "This will stop the bleeding.",
         "The vomiting has stopped yesterday.",
