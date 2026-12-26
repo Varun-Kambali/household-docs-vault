@@ -122,6 +122,8 @@ def test_the_stored_form_of_a_draft_is_read_back():
         ("Thyronorm", "seventy five", "75 mcg", "I would go with hundred over seventy five now."),
         ("Lamotrigine", "fifty", "50 mg", "Increase it to 100 over 45 days."),
         ("Seroflo", "250", "250", "From now 100 over 50, two puffs."),
+        ("Seroflo", "250", "250", "With this reading I want 100 over 50."),
+        ("Metoprolol", "fifty", "50 mg", "For the pressure we go to hundred over sixty."),
         (
             *("Ecosprin", "seventy five", "75 mg"),
             "Your pressure is high so Ecosprin goes to one fifty over seventy five.",
@@ -139,7 +141,15 @@ def test_nor_when_it_is_said_far_from_the_name():
     assert left(drafted("Pregabalin", "seventy five", "75 mg", *talk)) > 0
 
 
-@pytest.mark.parametrize("line", ["Aim for below 130 over 80.", "Your BP is 150 over 90."])
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Aim for below 130 over 80.",
+        "Your BP is 150 over 90.",
+        "Your BP today is still 150 over 90.",
+        "The pressure is around 130 over 80.",
+    ],
+)
 def test_a_pressure_asks_nothing_about_a_medicine(line):
     assert left(drafted("Telma", "forty", "40 mg", line)) == 0
 

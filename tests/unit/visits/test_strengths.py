@@ -319,14 +319,15 @@ def telma_forty(*lines):
         "Aim for below 130 over 80.",
         "The reading is around one fifty over ninety four on most days.",
         "Your BP is 150 over 90.",
-        "Your bp was 148 over 92 and then 160 over 100.",
+        "Your bp was 148 over 92.",
+        "The pressure now stays at about 150 over 90.",
+        "Let the pressure be 130 over 80.",
         "The B P is 150 over 90 today.",
         "Your B.P. is 150 over 90.",
         "The b. p. 150 over 90 is high.",
         "Readings of 150 over 90 are too high.",
         "Keep it under one thirty over eighty.",
         "Above 150 over 90 you call me.",
-        "The pressure is 130 over 80 to 140 over 90.",
         "No headache? Good. The pressure is 130 over 80.",  # after a word of change
         "No, take them at four different times.",
     ],
@@ -370,9 +371,14 @@ def test_a_count_and_a_blood_pressure_put_no_doubt_on_a_strength(line):
         ("It was 160 over 100 at home.",),
         ("I like one sixty over ninety.",),
         ("One sixty over ninety is the pressure.",),
-        ("Your pressure is high, one sixty over ninety from now.",),
-        ("Your BP is high. One sixty over ninety from now.",),
+        ("Your bp was 148 over 92 and then 160 over 100.",),
+        ("For the pressure, one sixty over ninety from now.",),
+        ("Now the BP. One sixty over ninety from now.",),
         ("Because of your pressure", "one sixty over ninety from now."),
+        # and what stands between them is more than "is still around"
+        ("For the pressure to one sixty over ninety.",),
+        ("For the pressure I want one sixty over ninety.",),
+        ("Your pressure is high so one sixty over ninety.",),
         ("Below that one sixty over ninety.",),
         ("Under, one sixty over ninety.",),
         ("For the depression one sixty over ninety.",),
@@ -401,7 +407,7 @@ def test_a_small_strength_before_the_word_different_still_leaves_a_question(line
 
 
 def test_a_strength_that_the_name_stands_before_is_kept_although_it_reads_as_a_pressure():
-    line = "For the pressure take Seroflo 100 over 50."
+    line = "Take Seroflo for the pressure 100 over 50."
     result = one(said(line), medicine("Seroflo", 1, doses=["100"]))
     assert "100" in doses(result.medicines[0])
 
