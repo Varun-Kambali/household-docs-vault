@@ -764,7 +764,9 @@ def answer_for(
         two = heard and paper and paper.name and name_key(heard.name) != name_key(paper.name)
         if two and text is None:
             raise NotAChoice("Say which medicine was stopped.")
-        return Answer("stopped", text, _one_strength(row))  # a name, when it was heard wrong
+        # a name, when it was heard wrong; the row's strength is not another medicine's
+        mine = text is None or name_key(text) in _names(row)
+        return Answer("stopped", text, _one_strength(row) if mine else None)
     if text is not None or dose is not None:
         raise NotAChoice("That answer takes no words.")
     return Answer(offered[0].choice)

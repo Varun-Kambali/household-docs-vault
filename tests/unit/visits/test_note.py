@@ -1947,7 +1947,9 @@ def test_an_earlier_answer_without_words_shows_the_strength_it_was_about(choice,
 def test_a_stopped_row_takes_the_one_strength_it_shows(heard, paper, dose):
     spoken = [med("Telma", *heard, change="stopped")]
     found = made(spoken, paper and [printed("Telma", paper)], said("Stop the Telma."))
-    assert answer_for(found[0], "stopped", "Telmisar", None, DAY).dose == dose
+    assert answer_for(found[0], "stopped", "telma", None, DAY).dose == dose
+    # a near name can be another medicine
+    assert answer_for(found[0], "stopped", "Telmisar", None, DAY).dose is None
     stored = _answer(found, {}, found[0], "stopped")
     settled = settle(answered(found, stored), stored)[0]
     assert (settled.name, settled.dose, settled.choice) == ("Telma", dose, "stopped")

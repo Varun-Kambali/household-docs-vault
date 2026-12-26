@@ -722,6 +722,19 @@ def test_a_stop_answered_before_the_prescription_is_shown_and_not_replaced(world
     assert world.confirm(world.get()["seen"]).status_code == 409
 
 
+def test_a_stop_of_another_medicine_does_not_take_the_strength_of_the_row(world):
+    talk = [Sentence(1, 0.0, 3.5, "Pantodac forty in place of Pantocid.", True)]
+    world.drafted(Draft([], [med("Pantodac", "forty", 1)], []), talk)
+    world.prescription("old", ("Pantocid", "20 mg"), day=date(2026, 9, 1))
+    world.prescription("rx", ("Pantodac", "40 mg"))
+    key = named(world.get(), "Pantodac")["key"]
+    r = world.answer(key, "stopped", text="Pantocid")
+    assert r.status_code == 200, r.text
+    settled = world.confirm(world.settle()["seen"]).json()
+    stop = settled_of(settled, "Pantocid")
+    assert (stop["choice"], stop["dose"]) == ("stopped", None)
+
+
 def test_a_visit_whose_medicines_could_not_be_read_is_not_confirmed_unasked(world):
     world.drafted(Draft([], [], [], ("medicines", "names")), SENTENCES[:2])
     shown = world.get()
