@@ -102,17 +102,20 @@ _ITS_OBJECT = re.compile(
 # what is no medicine when somebody says to stop it. A word that is missing costs a question:
 # "fish" (oil), "pan" (Pan) and "thyroid" (the tablet) are missing on purpose
 _COMPLAINT = r"(pain|bleeding|vomiting|cough|fever|itching|swelling|headache|burning|giddiness)"
-_NO_MEDICINE = (
-    r"((the|a|an|your|his|her|my|this|that|these|those|all|any|extra|oily|having) )*"
+_FOOD = (
+    r"((too much|spicy|oily|fried|outside|junk|cold|sweet|heavy) ((and|or) )?){0,2}"
     r"(salt|sugar|sweets?|oil|ghee|butter|rice|bread|rotis?|chapatis?|pickles?|foods?|snacks"
-    r"|breakfast|lunch|dinner|tea|coffee|milk|curd|juice|alcohol|beer"
-    r"|smoking|cigarettes|tobacco|drinking|eating|outside|walks?|walking|running|exercise|driving"
-    rf"|worrying|tension|stress|{_COMPLAINT})"
+    r"|breakfast|lunch|dinner|tea|coffee|milk|curd|juice|alcohol|beer|water|drinks?)"
+)
+_NO_MEDICINE = (
+    r"((the|a|an|your|his|her|my|this|that|these|those|all|any|extra|having) )*"
+    rf"({_FOOD}|{_COMPLAINT}|smoking|cigarettes|tobacco|drinking|eating|outside|walks?|walking"
+    r"|running|exercise|driving|worrying|tension|stress)"
 )
 # to the end of the sentence: "stop the sugar tablet" and "stop smoking and this one" are asked
 _SOMETHING_ELSE = re.compile(
-    rf" {_NO_MEDICINE}( ((and|or) )?{_NO_MEDICINE}"
-    r"| (for|from|till|until|on|now|today|tomorrow|completely|please|too|also)"
+    rf" {_NO_MEDICINE}( (, )?((and|or) )?{_NO_MEDICINE}"
+    r"| (, )?(for|from|till|until|on|now|today|tomorrow|completely|please|too|also)"
     r"| ((a|that|\d+) )?(day|week|month)s?)*$"
 )
 _COMPLAINT_STOPPED = re.compile(  # "the vomiting has stopped"
@@ -393,7 +396,7 @@ def _of_something_else(speech: Speech, span: Span, stop: re.Match[str], named: b
     after = _with_marks(speech, Span(span.start + words, span.end))
     return bool(
         (stop[0] == "hold" and _WAIT.match(after))
-        or _SOMETHING_ELSE.match(said, stop.end())
+        or _SOMETHING_ELSE.match(after)
         or (named and _UP_TO_A_NAME.match(said, stop.end()))
         or _COMPLAINT_STOPPED.fullmatch(said, 0, stop.end())
     )
