@@ -394,6 +394,9 @@ def test_a_count_and_a_blood_pressure_put_no_doubt_on_a_strength(line):
         ("For your BP one fifty over hundred from Monday.",),
         ("For his B.P. two hundred over hundred.",),
         ("For your high blood pressure 200 over 100 twice a day.",),
+        ("For my father's pressure 200 over 100.",),
+        ("For my father\u2019s pressure 200 over 100.",),
+        ("For his very high blood pressure 200 over 100.",),
         ("For the pressure one fifty over sixty or so days.",),
         # two strengths
         ("Morning and night are two different doses.",),

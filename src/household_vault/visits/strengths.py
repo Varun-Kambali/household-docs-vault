@@ -129,7 +129,7 @@ _SAYS_PRESSURE = re.compile(
 )
 # what a medicine is for: "for the pressure now 200 over 100". With "is" or "of" it is a reading
 _FOR_PRESSURE = re.compile(
-    rf"\bfor( \w+){{0,3}} {_PRESSURE}( (at|around|about|today|now|still))* $", re.I
+    rf"\bfor( [\w'\u2019]+){{0,4}} {_PRESSURE}( (at|around|about|today|now|still))* $", re.I
 )
 
 
