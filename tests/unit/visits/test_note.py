@@ -2481,6 +2481,17 @@ def test_rows_that_stand_between_keep_the_two_side_by_side():
     )
 
 
+@pytest.mark.parametrize(
+    "dose", ["5 mg tab", "5 mg tablet", "5 mg OD", "5mg tab. OD", "5 mg 1-0-1", "5 mg x 30 days"]
+)
+def test_a_form_or_a_timing_printed_behind_the_unit_hides_no_strength(dose):
+    found = heard_and_printed(
+        [med("amlodipine", "5 mg")], [printed("Amlong", dose)], "I am starting amlodipine 5 mg."
+    )
+    names = [x.compared.other_names for x in found]
+    assert (names, left(found)) == ([(f"Amlong {dose}",), ("amlodipine 5 mg",)], 2)
+
+
 def test_with_several_of_the_strength_each_row_names_all_it_could_be():
     talk = "Telma forty and Losar forty at night."
     medicines = [med("Telma", "forty"), med("Losar", "forty")]
@@ -2502,6 +2513,12 @@ def test_with_several_of_the_strength_each_row_names_all_it_could_be():
         (med("Telma", "forty"), printed("Pan")),
         (med("Telma", "forty", "eighty"), printed("Pan", "40 mg")),
         (med("Telma", "forty"), printed("Pan", "40/12.5 mg")),
+        (med("Telma", "forty"), printed("Pan", "40/12.5 mg tab")),
+        (med("Telma", "forty"), printed("Pan", "40 mg + 5 mg tab")),
+        (med("Telma", "forty"), printed("Pan", "40 mg OD, 20 mg at night")),
+        (med("Telma", "forty"), printed("Pan", "40 mg/12.5")),
+        (med("Telma", "forty"), printed("Pan", "40 mg + 12.5 OD")),
+        (med("Telma", "forty"), printed("Pan", "as before OD")),
         (med("Telma", "forty"), printed(None, "40 mg")),  # it has no name to be another one
     ],
 )

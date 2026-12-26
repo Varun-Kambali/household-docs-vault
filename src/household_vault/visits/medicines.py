@@ -384,6 +384,15 @@ def _split(
     return pairs
 
 
+def _printed_strength(dose: str) -> _Strength | None:
+    """The one strength printed, whatever form or timing stands behind its unit: "5 mg tab", "5 mg
+    1-0-1". Only for a question: elsewhere a strength that holds more is not taken as read."""
+    units = [t.end for t in tokens(dose) if t.canon in _UNITS]
+    if len(units) == 1 and not dose[units[0] :].lstrip().startswith(("/", "+", "&")):
+        dose = dose[: units[0]]  # "40 mg/12.5" has a second part
+    return read_strength(dose)
+
+
 def _on_one_side(row: Compared) -> tuple[str, _Strength] | None:
     """Of a medicine that was only heard, or is only printed, the name and one strength as they
     stand there, and that strength."""
@@ -392,7 +401,7 @@ def _on_one_side(row: Compared) -> tuple[str, _Strength] | None:
         strength = read_strength(dose, joined=True)
     elif row.heard is None and row.paper is not None and name_key(row.paper.name or ""):
         name, dose = row.paper.name or "", row.paper.dose or ""
-        strength = read_strength(dose)
+        strength = _printed_strength(dose)
     else:
         return None
     return None if strength is None else (f"{name} {dose}", strength)
