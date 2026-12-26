@@ -94,9 +94,10 @@ class Speech:
         return self.stream[at]
 
     def glued(self, at: int) -> bool:
-        """A figure written onto a word, as the 3 of "D3": part of a name, not a dose."""
+        """A figure written onto a word, as the 3 of "D3": part of a name, not a dose. Two of
+        them are a strength: "AM80/5"."""
         t = self.stream[at]
-        return t.start > 0 and self.text[t.idx][t.start - 1].isalpha()
+        return "/" not in t.canon and self.text[t.idx][: t.start][-1:].isalpha()
 
 
 def piece(speech: Speech, at: int, ends: Callable[[int], bool]) -> Span:

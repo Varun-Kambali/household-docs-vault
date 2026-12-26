@@ -116,7 +116,9 @@ def _one_strength(text: str, first: Token, last: Token) -> bool:
     """Whether two joined numbers are the parts of one strength. "5-7 days" and "2-3 tablets" are
     a range, "one by one" is a way to take them, and the 3 of "D3-60000" is part of a name."""
     both = f"{first.canon}/{last.canon}"
-    if both.count("/") > 1 or both == "1/1" or text[: first.start][-1:].isalpha():
+    if both.count("/") > 1 or both == "1/1":
+        return False
+    if text[: first.start][-1:].isalpha() and Decimal(first.canon) <= 12:  # "B12"
         return False
     if text[first.end : last.start].strip().lower() in ("by", "slash", "/"):
         return True

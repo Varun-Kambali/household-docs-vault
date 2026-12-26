@@ -458,7 +458,7 @@ def _name(words: str) -> tuple[str, list[str]]:
     start = 0
     while end > start:
         last = parts[end - 1]
-        glued = last.start > 0 and words[last.start - 1].isalpha()
+        glued = "/" not in last.canon and words[: last.start][-1:].isalpha()
         if not (
             last.canon in _GENERIC
             or UNIT.get(last.canon)

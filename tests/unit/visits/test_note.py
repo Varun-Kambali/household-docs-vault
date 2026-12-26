@@ -2681,6 +2681,34 @@ def test_a_strength_in_two_parts_is_the_same_however_it_is_written(form):
     assert left(drafted("Telma AM", "40/5", "40/5 mg", f"From now {other} tablets."))
 
 
+@pytest.mark.parametrize("form", ["AM{}", "AM{} tablets", "the AM{} tablet", "Telma AM{} at night"])
+@pytest.mark.parametrize(("dose", "other"), [("40/5", "80/5"), ("40 by 5", "80 by 5")])
+def test_a_strength_in_two_parts_that_is_written_onto_the_name_is_one(form, dose, other):
+    asked = drafted("Telma AM", "40/5", "40/5 mg", f"From now {form.format(other)}.")
+    same = drafted("Telma AM", "40/5", "40/5 mg", f"From now {form.format(dose)}.")
+    assert (left(asked) > 0, left(same)) == (True, 0)
+
+
+@pytest.mark.parametrize("name", ["Telma AM", "Telma AM40/5"])
+@pytest.mark.parametrize(("paper", "asks"), [("40/5 mg", 0), ("80/5 mg", 1)])
+def test_a_medicine_said_with_its_strength_written_onto_it_is_compared(name, paper, asks):
+    talk = said("Take Telma AM40/5 at night.")
+    given = {"name": name, "doses": ["40/5"], "timing": None, "duration": None}
+    given |= {"change": "new", "sentences": [1]}
+    found = draft(
+        talk,
+        lambda system, user, schema: {"found": [given] if schema["title"] == "medicines" else []},
+    )
+    rows = made(found.medicines, [printed("Telma AM", paper)], talk, unplaced=found.unplaced)
+    assert [m.name for m in found.medicines] == ["Telma AM"]
+    assert left(answered(rows, {})) == asks
+
+
+@pytest.mark.parametrize("talk", ["Vitamin D3 is low.", "Take B12 too."])
+def test_a_number_of_a_name_is_no_strength(talk):
+    assert left(drafted("Telma", "forty", "40 mg", talk)) == 0
+
+
 @pytest.mark.parametrize("talk", ["Walk 40-45 minutes.", "For 40-45 days.", "Not one by one."])
 def test_a_length_of_time_beside_the_same_number_is_not_asked(talk):
     assert left(drafted("Telma", "forty", "40 mg", talk)) == 0
