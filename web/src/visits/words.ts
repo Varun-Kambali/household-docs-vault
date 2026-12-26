@@ -69,6 +69,8 @@ export const SAY = {
   thisOne: 'Use this',
   addMedicine: 'Add a medicine',
   addedByHand: 'Added by hand',
+  bothAgree: 'The recording and the prescription say the same.',
+  notSettled: 'Arca could not settle this by itself.',
   nameNotRead: 'Name could not be read',
   putNameRight: 'Put the name right on the prescription.',
   takingIt: 'Taking it',
@@ -256,16 +258,13 @@ export const WHY_SENTENCES: Record<Exclude<Why, 'no_paper'>, string> = {
 }
 const WHY_ORDER = Object.keys(WHY_SENTENCES) as (keyof typeof WHY_SENTENCES)[]
 
-/** Whether the paper prints this medicine in another strength too, on a row of its own. */
-function printedTwice({ paper }: VisitLineOut, all: VisitLineOut[]): boolean {
+/** How many strengths of this medicine the paper prints, each on a row of its own. */
+function printedStrengths({ paper }: VisitLineOut, all: VisitLineOut[]): number {
   const { name, dose } = paper ?? {}
-  if (name == null || dose == null) return false
-  return all.some(
-    (other) =>
-      other.paper?.name?.toLowerCase() === name.toLowerCase() &&
-      other.paper.dose != null &&
-      number(other.paper.dose) !== number(dose),
-  )
+  if (name == null || dose == null) return 0
+  const same = all.filter((other) => other.paper?.name?.toLowerCase() === name.toLowerCase())
+  const doses = same.flatMap((other) => other.paper!.dose ?? [])
+  return new Set([dose, ...doses].map(number)).size
 }
 
 /** Whether a row of this medicine was heard with a strength. */
@@ -290,29 +289,36 @@ function sentence(
     return 'It sounds as if this was only talked about.'
   if (why === 'name' && !namesDiffer(line)) return 'The name may be longer than what Arca wrote.'
   if (why === 'strength') {
-    if (heard === null)
-      return heardStrength(paper?.name, all) ? 'Another strength of this medicine was heard.' : null
+    const count = printedStrengths(line, all)
+    if (heard === null) {
+      if (heardStrength(paper?.name, all)) return 'Another strength of this medicine was heard.'
+      const many = count === 2 ? 'two' : String(count)
+      return count > 1 ? `The prescription prints ${many} strengths of this medicine.` : null
+    }
     const printed = paper?.dose
     if (printed == null)
       return paper !== null && heard.doses.length > 0
         ? 'The prescription prints no strength.'
         : null
     if (!heard.doses.some((d) => number(d) !== number(printed)))
-      return printedTwice(line, all)
-        ? 'The prescription also prints another strength of this medicine.'
-        : null
+      return count > 1 ? 'The prescription also prints another strength of this medicine.' : null
   }
   return WHY_SENTENCES[why]
 }
 
-/** At most two, in the order above. The head already says that there is no prescription. */
+/** At most two, in the order above. The head already says that there is no prescription. "Check
+ * this" never stands without a reason. */
 export function whySentences(line: VisitLineOut, all: VisitLineOut[] = []): string[] {
-  return WHY_ORDER.filter((why) => line.why.includes(why))
+  const said = WHY_ORDER.filter((why) => line.why.includes(why))
     .map((why) => sentence(line, why, all))
-    .filter((said) => said !== null)
+    .filter((words) => words !== null)
     .slice(0, 2)
+  if (said.length > 0 || rowState(line, all).text !== CHECK) return said
+  return [line.state === 'same' ? SAY.bothAgree : SAY.notSettled]
 }
 
+// Where no reason has a question of its own.
+const CHECK = 'Check this'
 const QUESTIONS: [Why, string][] = [
   ['change', 'Stopped?'],
   ['strength', 'Which strength?'],
@@ -330,7 +336,7 @@ function question(line: VisitLineOut, all: VisitLineOut[]): string {
   const found = QUESTIONS.find(
     ([why]) => line.why.includes(why) && (why !== 'strength' || sentence(line, why, all) !== null),
   )
-  if (found === undefined) return 'Check this'
+  if (found === undefined) return CHECK
   if (found[0] === 'name' && !namesDiffer(line)) return 'Whole name?'
   if (found[0] === 'change' && line.heard?.change === 'mentioned') return 'Only talked about?'
   return found[1]

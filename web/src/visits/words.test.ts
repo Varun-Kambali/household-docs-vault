@@ -253,7 +253,7 @@ describe('a sentence is only said when it is true of the row', () => {
       // A row that is only printed says nothing of a heard strength unless a row of its name has one.
       const wanted =
         unsaid || (alone === 'strength' && onlyPrinted)
-          ? ['', 'Check this']
+          ? ['Arca could not settle this by itself.', 'Check this']
           : alone === 'name'
             ? [text, names ? 'Which name?' : 'Whole name?']
             : [text, asked]
@@ -281,7 +281,9 @@ describe('what is said of a strength', () => {
     expect(whySentences(only, [only, heard(['40'])])).toEqual([
       'Another strength of this medicine was heard.',
     ])
-    expect(whySentences(only, [only, heard([])])).toEqual([])
+    expect(whySentences(only, [only, heard([])])).toEqual([
+      'The prescription prints two strengths of this medicine.',
+    ])
   })
 
   test('where the paper prints none and one was heard', () => {
@@ -294,15 +296,38 @@ describe('what is said of a strength', () => {
     expect(rowState(none).text).toBe('Which strength?')
   })
 
+  test('nor is a second strength on the paper kept quiet, where none was heard', () => {
+    const row = (key: string, dose: string, heard: VisitLineOut['heard'] = null) =>
+      line({ key, why: ['strength'], heard, paper: printed({ dose }) })
+    const eighty = row('b', '80 mg')
+    const all = [row('a', '40 mg', said({ doses: [] })), eighty]
+    expect(whySentences(eighty, all)).toEqual([
+      'The prescription prints two strengths of this medicine.',
+    ])
+    expect(rowState(eighty, all).text).toBe('Which strength?')
+    expect(whySentences(eighty, [...all, row('c', '20 mg')])).toEqual([
+      'The prescription prints 3 strengths of this medicine.',
+    ])
+  })
+
+  test('a row that had settled by itself and is asked again says that both agree', () => {
+    const row = line({ state: 'same', why: [], needs: true, answer: null })
+    expect(rowState(row).text).toBe('Check this')
+    expect(whySentences(row)).toEqual(['The recording and the prescription say the same.'])
+    expect(whySentences({ ...row, needs: false })).toEqual([])
+  })
+
   // A line that was not placed stands under a heading that says so; its own words are shown.
-  test('no medicine row of the fixtures says "Check this" without a reason', () => {
+  test('no medicine row of the fixtures says "Check this" without a reason, asked or asked again', () => {
     const rows = Object.values(served as unknown as Record<string, VisitOut>).flatMap((v) =>
       v.lines
-        .filter((l) => l.part === 'medicine' && rowState(l, v.lines).text === 'Check this')
-        .map((l) => [v.lines, l]),
-    ) as [VisitLineOut[], VisitLineOut][]
-    const unsaid = rows.filter(([all, l]) => whySentences(l, all).length === 0)
-    expect(unsaid.map(([, l]) => l)).toEqual([])
+        .filter((l) => l.part === 'medicine' && l.choices.length > 0)
+        .flatMap((l) => [l, { ...l, needs: true, answer: null }])
+        .filter((l) => rowState(l, v.lines).text === 'Check this')
+        .map((l) => ({ line: l, said: whySentences(l, v.lines) })),
+    )
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.filter(({ said: sentences }) => sentences.length === 0)).toEqual([])
   })
 })
 
@@ -355,7 +380,7 @@ describe('a strength that agrees, on a paper with a second one', () => {
 
   test('is not said where the paper prints it once', () => {
     const other = line({ key: 'other', heard: said({ doses: ['80'] }), paper: null })
-    expect(whySentences(forty, [forty, other])).toEqual([])
+    expect(whySentences(forty, [forty, other])).toEqual(['Arca could not settle this by itself.'])
     expect(rowState(forty, [forty, other]).text).toBe('Check this')
   })
 })
