@@ -28,7 +28,7 @@ NEAR = 0.75  # how alike two names must be to be shown as one, and asked
 LEAD = 0.08  # how far the closest known name must be ahead of the next one to be offered
 # Before a printed name of up to six letters counts as said, so that "come" is not Omez. Only
 # where a match makes a row less like "not heard"; a search that asks more keeps NEAR.
-_SHORT_NEAR = math.nextafter(0.81, 1)
+SHORT_NEAR = math.nextafter(0.81, 1)
 
 State = Literal["same", "close", "only_heard", "only_paper", "no_paper"]
 Why = Literal[
@@ -142,7 +142,7 @@ def number_said(words: str) -> Decimal | None:
 _Strength = tuple[tuple[Decimal, str], ...]
 
 
-def _strength(text: str, *, joined: bool = False) -> _Strength | None:
+def read_strength(text: str, *, joined: bool = False) -> _Strength | None:
     """The numbers of a strength, or None when the text holds anything but numbers, units and a
     last "tablet" or "capsule" after a number over 10. `joined` reads "one twenty" as 120, for
     the paper to settle."""
@@ -171,10 +171,10 @@ def _strength(text: str, *, joined: bool = False) -> _Strength | None:
 def _figure(said: list[Token], at: int) -> _Strength | None:
     """The number at `at` with the unit said after it."""
     unit = said[at + 1].canon if at + 1 < len(said) else ""
-    return _strength(f"{said[at].canon} {unit if unit in _UNITS else ''}", joined=True)
+    return read_strength(f"{said[at].canon} {unit if unit in _UNITS else ''}", joined=True)
 
 
-def _equal(a: _Strength | None, b: _Strength | None) -> bool:
+def same_strength(a: _Strength | None, b: _Strength | None) -> bool:
     """A unit missing on one side is no difference; the numbers are then taken as written."""
     if a is None or b is None or len(a) != len(b):
         return False
@@ -189,18 +189,18 @@ def _equal(a: _Strength | None, b: _Strength | None) -> bool:
     return True
 
 
-def _words(name: str) -> list[str]:
+def name_words(name: str) -> list[str]:
     every = [t.canon for t in tokens(name.replace("+", " plus "))]
     return [w for w in every if w not in _FORMS] or every
 
 
-def _key(name: str) -> str:
-    return "".join(_words(name))
+def name_key(name: str) -> str:
+    return "".join(name_words(name))
 
 
 def _leading(name: str) -> list[str]:
     """The leading words of a name, three letters or more: what is said when the rest is not."""
-    words = _words(name)
+    words = name_words(name)
     starts = ("".join(words[:end]) for end in range(len(words) - 1, 0, -1))
     return [start for start in starts if len(start) >= 3]
 
@@ -222,13 +222,13 @@ def _as_alike_as(a: str, b: str, bar: float) -> bool:
 
 def _likeness(a: str, b: str) -> float:
     """How alike two names are. A name that only goes on further is always alike enough."""
-    ratio = _alike(_key(a), _key(b))
-    return max(ratio, NEAR) if _key(a) in _leading(b) or _key(b) in _leading(a) else ratio
+    ratio = _alike(name_key(a), name_key(b))
+    return max(ratio, NEAR) if name_key(a) in _leading(b) or name_key(b) in _leading(a) else ratio
 
 
 def offer(name: str, known: Sequence[str]) -> str | None:
     """The one known name that `name` is clearly closest to. It is only ever a question."""
-    closest = {_key(k): (_alike(_key(name), _key(k)), k) for k in reversed(known)}
+    closest = {name_key(k): (_alike(name_key(name), name_key(k)), k) for k in reversed(known)}
     ranked = sorted(closest.values(), reverse=True)
     if not ranked or ranked[0][0] < NEAR:
         return None
@@ -241,7 +241,7 @@ def _spoken(text: str) -> str:
     return text.replace("+", " plus ")
 
 
-def _stream(sentences: Sequence[Sentence]) -> list[Token]:
+def word_stream(sentences: Sequence[Sentence]) -> list[Token]:
     """All the words as one row. A line that ends without a mark runs on into the next."""
     out: list[Token] = []
     ended = False
@@ -327,7 +327,7 @@ def _just_talk(place: range, said: list[Token]) -> bool:
     return not letter and all(said[n].canon in _EVERYDAY for n in place)
 
 
-def _places(
+def name_places(
     name: str,
     said: list[Token],
     least: float,
@@ -339,8 +339,8 @@ def _places(
     up to six letters."""
     out: list[range] = []
     used: set[int] = set()
-    longest = len(_words(name)) + 1
-    for key in (_key(name), *(_leading(name) if leading and least < 1 else ())):
+    longest = len(name_words(name)) + 1
+    for key in (name_key(name), *(_leading(name) if leading and least < 1 else ())):
         near = short if short and len(key) <= 6 else least
         for bar in dict.fromkeys((1.0, near)):  # the name itself before what is like it
             for size in range(1, longest + 1):
@@ -355,6 +355,13 @@ def _places(
     return out
 
 
+def sentences_naming(
+    name: str, said: list[Token], least: float, short: float | None = None
+) -> set[int]:
+    """The sentences that hold a stretch at least `least` like the name (see `name_places`)."""
+    return {said[n].idx for here in name_places(name, said, least, short) for n in here}
+
+
 def _split(
     heard: Sequence[SpokenMedicine], paper: Sequence[Medicine]
 ) -> list[tuple[SpokenMedicine, Medicine]] | None:
@@ -365,8 +372,8 @@ def _split(
     left = list(paper)
     pairs = []
     for dose in heard[0].doses:
-        said = _strength(dose.words, joined=True)
-        row = next((p for p in left if _equal(said, _strength(p.dose or ""))), None)
+        said = read_strength(dose.words, joined=True)
+        row = next((p for p in left if same_strength(said, read_strength(p.dose or ""))), None)
         if row is None:
             return None
         left.remove(row)
@@ -386,13 +393,13 @@ def compare(
     """The rows as heard, then the paper's own that were not heard, in its order. Every printed
     medicine and every heard strength is in exactly one row. `sentences` are all of them, the
     marked ones too. `complete` is False when "medicines" or "names" is in `Draft.failed`."""
-    said = _stream(sentences)
+    said = word_stream(sentences)
     texts = {s.idx: _spoken(s.text) for s in sentences}
     printed = list(paper or ())
-    keys = [_key(m.name) for m in heard]
+    keys = [name_key(m.name) for m in heard]
     # a long visit is searched once for each way a name is looked for
     places = functools.cache(
-        lambda name, least, short=None, leading=True: _places(
+        lambda name, least, short=None, leading=True: name_places(
             name, said, least, short, leading=leading
         )
     )
@@ -404,12 +411,12 @@ def compare(
     line_words: dict[int, list[str]] = {}
     for token in said:
         line_words.setdefault(token.idx, []).append(token.canon)
-    own_places = {_key(m.name): places(m.name, 1.0) for m in heard}
+    own_places = {name_key(m.name): places(m.name, 1.0) for m in heard}
     exact = {key: {said[n].idx for here in ps for n in here} for key, ps in own_places.items()}
 
     def open_lines(medicine: SpokenMedicine) -> set[int]:
         """Unplaced lines that name it, or follow one of its own before another is named."""
-        key = _key(medicine.name)
+        key = name_key(medicine.name)
         named = naming(medicine.name, NEAR)
         own = named | set(medicine.sentences)
         others = {i for k, ids in exact.items() if k != key for i in ids}
@@ -421,7 +428,7 @@ def compare(
 
     def cut_short(medicine: SpokenMedicine) -> set[int]:
         """Lines where the name goes on: the model may have left the end of it off."""
-        key = _key(medicine.name)
+        key = name_key(medicine.name)
         others = [here for k, ps in own_places.items() if k != key for here in ps]
         return {
             said[here.stop - 1].idx
@@ -448,9 +455,9 @@ def compare(
             for here in places(medicine.name, NEAR)
             if here.stop < len(said)
             and said[here.stop].number
-            and not any(_equal(_figure(said, here.stop), one) for one in mine)
+            and not any(same_strength(_figure(said, here.stop), one) for one in mine)
         }
-        key = _key(medicine.name)
+        key = name_key(medicine.name)
         otherwise = {
             said[here.start].idx
             for here in places(medicine.name, NEAR)
@@ -510,7 +517,7 @@ def compare(
         lines |= set(shown.sentences)
         return Compared(state, shown, on_paper, bool(why), tuple(sorted(lines)), tuple(why))
 
-    named = [_key(p.name or "") for p in printed]
+    named = [name_key(p.name or "") for p in printed]
     # names whose strengths agree on both sides first: their rows are spoken for
     split = {}
     for key in keys:
@@ -520,15 +527,26 @@ def compare(
             split[key] = pairs
     taken = {n for n, key in enumerate(named) if key in split}
 
-    # then which of the others goes with which row: the same name first, then the closest
+    def strength_at(medicine: SpokenMedicine, n: int) -> float:
+        """Where one name is printed several times: which of the strengths heard this row has,
+        counted as they were said. None of them comes last."""
+        if named.count(named[n]) > 1:
+            on_paper = read_strength(printed[n].dose or "")
+            for at, dose in enumerate(medicine.doses):
+                if same_strength(read_strength(dose.words, joined=True), on_paper):
+                    return at
+        return math.inf
+
+    # then which of the others goes with which row: the same name first, then the closest, and of
+    # one name the row of the same strength, whatever the order on the paper
     partner: dict[int, int] = {}  # heard -> printed
     closest = sorted(
-        (named[n] != keys[h], -_likeness(m.name, p.name), h, n)
+        (named[n] != keys[h], -_likeness(m.name, p.name), strength_at(m, n), h, n)
         for h, m in enumerate(heard)
         for n, p in enumerate(printed)
         if p.name and named[n] and keys[h] not in split
     )
-    for _, unlikeness, h, n in closest:
+    for _, unlikeness, _, h, n in closest:
         if -unlikeness >= NEAR and h not in partner and n not in taken:
             partner[h] = n
             taken.add(n)
@@ -561,10 +579,10 @@ def compare(
         state: State = "only_paper"
         why = []
         lines: set[int] = set()
-        if not _key(on_paper.name or ""):
+        if not name_key(on_paper.name or ""):
             why.append("no_name")
         else:
-            lines = naming(on_paper.name or "", NEAR, _SHORT_NEAR)
+            lines = naming(on_paper.name or "", NEAR, SHORT_NEAR)
             # a line the draft already took for a medicine is no everyday talk
             lines |= naming(on_paper.name or "", NEAR) & {
                 i for pick in unplaced for i in pick.sentences
@@ -572,7 +590,7 @@ def compare(
             if named[n] in keys:  # another strength of a name that was heard
                 state = "close"
                 why.append("strength")
-                lines |= {i for m in heard if _key(m.name) == named[n] for i in m.sentences}
+                lines |= {i for m in heard if name_key(m.name) == named[n] for i in m.sentences}
             elif lines:
                 state = "close"
                 why.append("not_listed")

@@ -2,8 +2,11 @@
 
 A filed recording has one visit. While the recording is there, the visit's owner and day are the
 paper's, so the two cannot disagree; they are copied onto the visit only when the recording goes.
-What was said is kept in `sentences` and nowhere else: no search index and no vector is made from
-it, and it goes when the recording does.
+What was said is kept in `sentences`, and while a person checks a visit no other copy of it is
+kept: no search index and no vector is made from it. A confirmed visit also keeps the lines it was
+settled with. When the recording goes, so do the sentences and the words of the settled lines'
+clips, and the draft, which holds the words it picked. What a person kept or typed stays, because it
+is the note.
 """
 
 from __future__ import annotations
@@ -87,15 +90,38 @@ def _visit(r: sqlite3.Row) -> Visit:
     )
 
 
+@dataclass(frozen=True)
+class OpenVisit:
+    """A visit that is not confirmed, without anything that was said in it."""
+
+    recording: str
+    owner: str
+    day: date
+    state: VisitState
+    trouble: str | None
+    version: int | None  # of the stored draft, None when there is none
+
+
 def forget_recording(conn: sqlite3.Connection, doc_id: str) -> None:
     """For a document that is about to be deleted, inside the same transaction. A visit of it that
     nobody confirmed goes, with its sentences. A confirmed one stays, with whose it was and when,
-    and without the sentences."""
+    and without the sentences, the draft or the words that were said."""
+    from household_vault.visits import note
+
+    note.forget()  # nor does what was said stay in memory
     conn.execute(
         "delete from sentences where visit_id in (select id from visits where recording = ?)",
         (doc_id,),
     )
     conn.execute("delete from visits where recording = ? and state != 'confirmed'", (doc_id,))
+    for visit_id, answers in conn.execute(
+        "select id, answers from visits where recording = ?", (doc_id,)
+    ).fetchall():
+        kept = note.without_words(json.loads(answers))
+        conn.execute(
+            "update visits set draft = '{}', answers = ? where id = ?",
+            (json.dumps(kept, ensure_ascii=False), visit_id),
+        )
     conn.execute(
         "update visits set owner = (select owner from documents where id = recording),"
         " day = (select doc_date from documents where id = recording) where recording = ?",
@@ -118,6 +144,28 @@ class Visits:
     def of_recording(self, doc_id: str) -> Visit | None:
         rows = self._rows(f"{_SELECT} where v.recording = ?", (doc_id,))
         return _visit(rows[0]) if rows else None
+
+    def open_ones(self) -> list[OpenVisit]:
+        """The visits that wait for something: not confirmed, not found to be no visit, and
+        with their recording there. Newest day first. Cheap
+        whatever was said in them: no sentences are read, and of a draft only its version."""
+        rows = self._rows(
+            "select d.id, d.owner, d.doc_date, v.state, v.trouble,"
+            " json_extract(v.draft, '$.version') as version from visits v"
+            " join documents d on d.id = v.recording where v.state not in ('confirmed', 'no_visit')"
+            " order by d.doc_date desc, d.created_at desc, d.id"
+        )
+        return [
+            OpenVisit(
+                r["id"],
+                r["owner"],
+                date.fromisoformat(r["doc_date"]),
+                r["state"],
+                r["trouble"],
+                r["version"],
+            )
+            for r in rows
+        ]
 
     def start(self, doc_id: str) -> Visit:
         """The visit of a filed recording, made now if it has none. `KeyError` when there is no

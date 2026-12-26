@@ -71,6 +71,7 @@ from household_vault.api.retype import add_retype_routes
 from household_vault.api.search import add_search_routes, drive_path
 from household_vault.api.share import ShareFallback
 from household_vault.api.summary import add_summary_routes
+from household_vault.api.visits import add_visit_routes
 from household_vault.api.web import add_web_routes
 from household_vault.api.who_may import NotYours, Owners, who_may
 from household_vault.app_state import AppState
@@ -646,6 +647,7 @@ def create_app(
     add_search_routes(app, state)
     add_reminder_routes(app, state)
     add_retype_routes(app, state)
+    add_visit_routes(app, state)
     add_people_routes(app, state)
     add_summary_routes(app, state)
     add_page_routes(

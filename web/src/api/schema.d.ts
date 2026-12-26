@@ -1026,6 +1026,145 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/visits': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Visit List */
+    get: operations['visit_list_v1_visits_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/visits/{doc_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Visit Get */
+    get: operations['visit_get_v1_visits__doc_id__get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/visits/{doc_id}/confirm': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Confirm */
+    post: operations['confirm_v1_visits__doc_id__confirm_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/visits/{doc_id}/day': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Day
+     * @description The day of a visit is the recording's own, so the paper is filed again under it.
+     */
+    put: operations['day_v1_visits__doc_id__day_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/visits/{doc_id}/hear-again': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Hear Again */
+    post: operations['hear_again_v1_visits__doc_id__hear_again_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/visits/{doc_id}/lines': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Add Line */
+    post: operations['add_line_v1_visits__doc_id__lines_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/visits/{doc_id}/lines/{key}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Answer */
+    put: operations['answer_v1_visits__doc_id__lines__key__put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/visits/{doc_id}/prescription': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Prescription */
+    put: operations['prescription_v1_visits__doc_id__prescription_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -1223,6 +1362,19 @@ export interface components {
       /** Label */
       label: string
       value: components['schemas']['JsonValue']
+    }
+    /** ClipOut */
+    ClipOut: {
+      /** End */
+      end: number
+      /** Heard */
+      heard: boolean
+      /** Number */
+      number: number
+      /** Start */
+      start: number
+      /** Words */
+      words: string
     }
     /** ComingUpOut */
     ComingUpOut: {
@@ -1425,6 +1577,18 @@ export interface components {
       /** Page */
       page: number
     }
+    /** GapOut */
+    GapOut: {
+      /** End */
+      end: number
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'nobody' | 'nothing_written'
+      /** Start */
+      start: number
+    }
     /**
      * GoogleCalendarOut
      * @description Never the script's address or its secret, and `problem` is one of a fixed set of words.
@@ -1454,6 +1618,56 @@ export interface components {
       /** Version */
       version: string
     }
+    /** HeardAgainOut */
+    HeardAgainOut: {
+      /** Cleared Answers */
+      cleared_answers: number
+      /** Confirmed At */
+      confirmed_at: string | null
+      /** Confirmed By */
+      confirmed_by: string | null
+      /**
+       * Day
+       * Format: date
+       */
+      day: string
+      /** Day Known */
+      day_known: boolean
+      /** Failed */
+      failed: string[]
+      /** Gaps */
+      gaps: components['schemas']['GapOut'][]
+      /** Id */
+      id: string
+      /** Left */
+      left: number
+      /** Lines */
+      lines: components['schemas']['VisitLineOut'][]
+      /** Locked */
+      locked: string | null
+      /** No Prescription */
+      no_prescription: boolean
+      /** Noisy */
+      noisy: boolean
+      /** Others */
+      others: components['schemas']['VisitPaperOut'][]
+      /** Person */
+      person: string
+      /** Person Name */
+      person_name: string
+      prescription: components['schemas']['VisitPaperOut'] | null
+      /** Seen */
+      seen: string
+      /** Settled */
+      settled: components['schemas']['VisitSettledOut'][]
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'waiting' | 'hearing' | 'drafting' | 'to_check' | 'confirmed' | 'no_visit' | 'failed'
+      /** Trouble */
+      trouble: string | null
+    }
     /** ItemOut */
     ItemOut: {
       /** Id */
@@ -1480,6 +1694,15 @@ export interface components {
       days?: number | null
       /** Months */
       months?: number | null
+    }
+    /** LineAnswerIn */
+    LineAnswerIn: {
+      /** Choice */
+      choice: string | null
+      /** Dose */
+      dose?: string | null
+      /** Text */
+      text?: string | null
     }
     /** LineOut */
     LineOut: {
@@ -1604,6 +1827,32 @@ export interface components {
       /** Paper */
       paper: string
     }
+    /**
+     * OpenVisitOut
+     * @description A visit that nobody has confirmed, for the lists that say it waits.
+     */
+    OpenVisitOut: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string
+      /** Id */
+      id: string
+      /** Locked */
+      locked: string | null
+      /** Person */
+      person: string
+      /** Person Name */
+      person_name: string
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'waiting' | 'hearing' | 'drafting' | 'to_check' | 'confirmed' | 'no_visit' | 'failed'
+      /** Trouble */
+      trouble: string | null
+    }
     /** OptionOut */
     OptionOut: {
       /** Label */
@@ -1699,6 +1948,34 @@ export interface components {
       name: string
       /** Papers */
       papers: number
+    }
+    /**
+     * PlaceOut
+     * @description One printed row on a page of the prescription, as `bbox` of the page lines counts it.
+     */
+    PlaceOut: {
+      /** Bottom */
+      bottom: number
+      /** Left */
+      left: number
+      /** Page */
+      page: number
+      /** Right */
+      right: number
+      /** Top */
+      top: number
+    }
+    /** PrintedMedicineOut */
+    PrintedMedicineOut: {
+      /** Dose */
+      dose: string | null
+      /** Duration */
+      duration: string | null
+      /** Name */
+      name: string | null
+      place: components['schemas']['PlaceOut'] | null
+      /** Timing */
+      timing: string | null
     }
     /** ProgressOut */
     ProgressOut: {
@@ -2043,6 +2320,22 @@ export interface components {
       /** Score */
       score: number
     }
+    /** SaidMedicineOut */
+    SaidMedicineOut: {
+      /**
+       * Change
+       * @enum {string}
+       */
+      change: 'new' | 'continued' | 'stopped' | 'mentioned'
+      /** Doses */
+      doses: string[]
+      /** Duration */
+      duration: string | null
+      /** Name */
+      name: string
+      /** Timing */
+      timing: string | null
+    }
     /** SearchIn */
     SearchIn: {
       change?: components['schemas']['PartChange'] | null
@@ -2238,6 +2531,311 @@ export interface components {
       msg: string
       /** Error Type */
       type: string
+    }
+    /**
+     * VisitAddIn
+     * @description A medicine that is on no line.
+     */
+    VisitAddIn: {
+      /**
+       * Choice
+       * @enum {string}
+       */
+      choice: 'typed' | 'stopped'
+      /** Dose */
+      dose?: string | null
+      /** Text */
+      text: string
+    }
+    /** VisitAnswerOut */
+    VisitAnswerOut: {
+      /**
+       * Choice
+       * @enum {string}
+       */
+      choice:
+        | 'paper'
+        | 'heard'
+        | 'stopped'
+        | 'mentioned'
+        | 'typed'
+        | 'not_medicine'
+        | 'ask'
+        | 'keep'
+        | 'drop'
+        | 'nothing'
+        | 'not_heard'
+      /** Dose */
+      dose: string | null
+      /** Text */
+      text: string | null
+    }
+    /** VisitBeforeOut */
+    VisitBeforeOut: {
+      /**
+       * Choice
+       * @enum {string}
+       */
+      choice:
+        | 'paper'
+        | 'heard'
+        | 'stopped'
+        | 'mentioned'
+        | 'typed'
+        | 'not_medicine'
+        | 'ask'
+        | 'keep'
+        | 'drop'
+        | 'nothing'
+        | 'not_heard'
+      /** Dose */
+      dose: string | null
+      /** Name */
+      name: string | null
+      /** Text */
+      text: string | null
+    }
+    /** VisitChoiceOut */
+    VisitChoiceOut: {
+      /**
+       * Choice
+       * @enum {string}
+       */
+      choice:
+        | 'paper'
+        | 'heard'
+        | 'stopped'
+        | 'mentioned'
+        | 'typed'
+        | 'not_medicine'
+        | 'ask'
+        | 'keep'
+        | 'drop'
+        | 'nothing'
+        | 'not_heard'
+      /** Dose */
+      dose: string | null
+      /** Name */
+      name: string | null
+    }
+    /** VisitConfirmIn */
+    VisitConfirmIn: {
+      /** Seen */
+      seen: string
+    }
+    /** VisitDayIn */
+    VisitDayIn: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string
+    }
+    /** VisitLineOut */
+    VisitLineOut: {
+      /** About */
+      about: string | null
+      answer: components['schemas']['VisitAnswerOut'] | null
+      before: components['schemas']['VisitBeforeOut'] | null
+      /** Beside */
+      beside: string | null
+      /** Choices */
+      choices: components['schemas']['VisitChoiceOut'][]
+      /** Clips */
+      clips: components['schemas']['ClipOut'][]
+      /** Day */
+      day: string | null
+      heard: components['schemas']['SaidMedicineOut'] | null
+      /** Key */
+      key: string
+      /** Needs */
+      needs: boolean
+      paper: components['schemas']['PrintedMedicineOut'] | null
+      /**
+       * Part
+       * @enum {string}
+       */
+      part:
+        | 'medicine'
+        | 'added'
+        | 'missing'
+        | 'unplaced'
+        | 'doubted'
+        | 'test'
+        | 'next_visit'
+        | 'reason'
+        | 'finding'
+      /** State */
+      state: ('same' | 'close' | 'only_heard' | 'only_paper' | 'no_paper') | null
+      /** Why */
+      why: (
+        | 'not_all_read'
+        | 'no_paper'
+        | 'not_on_paper'
+        | 'not_listed'
+        | 'no_name'
+        | 'name'
+        | 'no_dose'
+        | 'doses'
+        | 'strength'
+        | 'doubt'
+        | 'change'
+        | 'other_line'
+        | 'unplaced'
+        | 'another_day'
+      )[]
+      /** Words */
+      words: string | null
+    }
+    /** VisitOut */
+    VisitOut: {
+      /** Confirmed At */
+      confirmed_at: string | null
+      /** Confirmed By */
+      confirmed_by: string | null
+      /**
+       * Day
+       * Format: date
+       */
+      day: string
+      /** Day Known */
+      day_known: boolean
+      /** Failed */
+      failed: string[]
+      /** Gaps */
+      gaps: components['schemas']['GapOut'][]
+      /** Id */
+      id: string
+      /** Left */
+      left: number
+      /** Lines */
+      lines: components['schemas']['VisitLineOut'][]
+      /** Locked */
+      locked: string | null
+      /** No Prescription */
+      no_prescription: boolean
+      /** Noisy */
+      noisy: boolean
+      /** Others */
+      others: components['schemas']['VisitPaperOut'][]
+      /** Person */
+      person: string
+      /** Person Name */
+      person_name: string
+      prescription: components['schemas']['VisitPaperOut'] | null
+      /** Seen */
+      seen: string
+      /** Settled */
+      settled: components['schemas']['VisitSettledOut'][]
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'waiting' | 'hearing' | 'drafting' | 'to_check' | 'confirmed' | 'no_visit' | 'failed'
+      /** Trouble */
+      trouble: string | null
+    }
+    /**
+     * VisitPaperOut
+     * @description A prescription of the person, in use or one that could be meant.
+     */
+    VisitPaperOut: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string
+      /** Day Printed */
+      day_printed: boolean
+      /** Description */
+      description: string
+      /** Id */
+      id: string
+    }
+    /** VisitPrescriptionIn */
+    VisitPrescriptionIn: {
+      /** Doc Id */
+      doc_id: string | null
+      /**
+       * None Of These
+       * @default false
+       */
+      none_of_these: boolean
+    }
+    /**
+     * VisitSettledOut
+     * @description A line of a confirmed visit, as it stood when it was confirmed.
+     */
+    VisitSettledOut: {
+      /** About */
+      about: string | null
+      /** By Person */
+      by_person: boolean
+      /**
+       * Choice
+       * @enum {string}
+       */
+      choice:
+        | 'paper'
+        | 'heard'
+        | 'stopped'
+        | 'mentioned'
+        | 'typed'
+        | 'not_medicine'
+        | 'ask'
+        | 'keep'
+        | 'drop'
+        | 'nothing'
+        | 'not_heard'
+      /** Clips */
+      clips: components['schemas']['ClipOut'][]
+      /** Day */
+      day: string | null
+      /** Dose */
+      dose: string | null
+      /** Duration */
+      duration: string | null
+      heard: components['schemas']['SaidMedicineOut'] | null
+      /** Name */
+      name: string | null
+      /** Order */
+      order: number | null
+      paper: components['schemas']['PrintedMedicineOut'] | null
+      /**
+       * Part
+       * @enum {string}
+       */
+      part:
+        | 'medicine'
+        | 'added'
+        | 'missing'
+        | 'unplaced'
+        | 'doubted'
+        | 'test'
+        | 'next_visit'
+        | 'reason'
+        | 'finding'
+      /** Timing */
+      timing: string | null
+      /** Why */
+      why: (
+        | 'not_all_read'
+        | 'no_paper'
+        | 'not_on_paper'
+        | 'not_listed'
+        | 'no_name'
+        | 'name'
+        | 'no_dose'
+        | 'doses'
+        | 'strength'
+        | 'doubt'
+        | 'change'
+        | 'other_line'
+        | 'unplaced'
+        | 'another_day'
+      )[]
+      /** Words */
+      words: string | null
     }
   }
   responses: never
@@ -4347,6 +4945,264 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['SummarySettingsIO']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  visit_list_v1_visits_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OpenVisitOut'][]
+        }
+      }
+    }
+  }
+  visit_get_v1_visits__doc_id__get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  confirm_v1_visits__doc_id__confirm_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitConfirmIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  day_v1_visits__doc_id__day_put: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitDayIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  hear_again_v1_visits__doc_id__hear_again_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HeardAgainOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  add_line_v1_visits__doc_id__lines_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitAddIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  answer_v1_visits__doc_id__lines__key__put: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+        key: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LineAnswerIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitOut']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  prescription_v1_visits__doc_id__prescription_put: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitPrescriptionIn']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VisitOut']
         }
       }
       /** @description Validation Error */
