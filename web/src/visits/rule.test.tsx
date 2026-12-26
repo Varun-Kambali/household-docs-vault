@@ -53,6 +53,7 @@ type Sent = {
   body: Body
   before: string[] // the added lines there were
   was: string // the line's answer when it was sent
+  typedThen: Typed[] // what had been typed there by then
 }
 type Typed = {
   key: string
@@ -98,7 +99,9 @@ function world(base: VisitOut, rng: Random, log: string[], found: Set<string>) {
           !record.before.includes(l.key) &&
           l.answer?.text === body.text &&
           l.answer?.choice === body.choice &&
-          (l.answer?.dose ?? '') === (body.dose ?? ''),
+          (body.dose === undefined && body.choice === 'stopped'
+            ? true
+            : (l.answer?.dose ?? '') === (body.dose ?? '')),
       )
     const line = lineAt(key)
     // Taken back: what was taken back is not there any more.
@@ -214,6 +217,7 @@ function world(base: VisitOut, rng: Random, log: string[], found: Set<string>) {
       body,
       before: now.lines.filter((l) => l.part === 'added').map((l) => l.key),
       was: JSON.stringify(line?.answer ?? null),
+      typedThen: [...typed.values()].filter((t) => t.key === key),
     }
     sent.set(tag, record)
     if (outcome === 'ok' || outcome === 'lost') {
@@ -341,7 +345,9 @@ const shows = (mac: World, row: HTMLElement, t: Typed): boolean => {
 
 /** (b) for typed text: it can still be come to, where it was typed or in words about it. */
 async function findTyped(mac: World, t: Typed): Promise<boolean> {
-  const told = lost().some((m) => words(m).includes([t.name, t.dose].join(' ').trim() || '\0'))
+  const typedWords = [t.name, t.dose].join(' ').trim()
+  const emptied = `You changed ${t.label} but did not use it.`
+  const told = lost().some((m) => words(m).includes(typedWords || emptied))
   if (t.key === 'add') {
     const add = addRow()
     if (add === null) return told
@@ -373,6 +379,14 @@ async function check(mac: World, log: string[]): Promise<void> {
   for (const [tag, record] of mac.sent) {
     if (!mac.inNote(record)) continue
     mac.sent.delete(tag)
+    const line = mac.lineAt(tag)
+    if (
+      line !== undefined &&
+      !loose(line) &&
+      record.body.choice !== null &&
+      record.was !== JSON.stringify(line.answer)
+    )
+      for (const [held, t] of mac.typed) if (record.typedThen.includes(t)) mac.typed.delete(held)
     // A medicine that is in the visit is in the note, whichever tap put it there.
     if (tag !== 'add' && !tag.startsWith('add ')) continue
     const from = tag === 'add' ? 'add' : tag.split(' ')[1]!.slice(5)
