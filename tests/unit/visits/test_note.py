@@ -246,7 +246,12 @@ def test_an_unplaced_line_needs_an_answer():
 
 @pytest.mark.parametrize(
     "text",
-    ["then half of 500 mg.", "take forty at night.", "the telmaa goes on."],
+    [
+        "then half of 500 mg.",
+        "take forty at night.",
+        "the telmaa goes on.",
+        "one fifty over seventy five mg.",
+    ],
 )
 def test_a_medicine_in_a_doubted_line_is_asked(text):
     found = made([], None, said(text, unheard=(1,)), own=["Telma"])
@@ -265,9 +270,10 @@ def test_a_doubted_line_that_names_a_printed_medicine_is_asked():
 
 
 def test_other_doubted_lines_are_shown_and_need_nothing():
-    found = made([], None, said("come after 10 days.", "okay then.", unheard=(1, 2)), own=["Telma"])
-    assert [(x.part, x.needs, x.choices) for x in found] == [("doubted", False, ())] * 2
-    assert [x.clips[0].heard for x in found] == [False, False]
+    talk = said("come after 10 days.", "okay then.", "it is 130 over 80.", unheard=(1, 2, 3))
+    found = made([], None, talk, own=["Telma"])
+    assert [(x.part, x.needs, x.choices) for x in found] == [("doubted", False, ())] * 3
+    assert [x.clips[0].heard for x in found] == [False, False, False]
 
 
 def test_a_clip_goes_on_for_half_a_second():

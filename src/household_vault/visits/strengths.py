@@ -67,6 +67,7 @@ _NOT_A_STRENGTH = {  # what follows a number that is a count, a day, a time or a
     *("august", "september", "october", "november", "december"),
     *_COUNTED,
 }
+_SEVERAL = {word for word in _TIME | _COUNTED if word.endswith("s")}
 _GENERIC_WORDS = (
     "the a an your my this that these those new old small big one two other same second third "
     "tablet tablets capsule capsules pill pills medicine medicines medication medications syrup "
@@ -117,8 +118,27 @@ CHANGED = re.compile(  # after these, a number is a new strength
 )
 
 
+def _in_one_go(speech: Speech, first: int, last: int) -> bool:
+    """No mark and no line end between the words from `first` to `last`."""
+    line = speech.token(first).idx
+    rest = [speech.token(n) for n in range(first + 1, last + 1)]
+    return all(word.idx == line and not word.stop for word in rest)
+
+
+def _counts_different(speech: Speech, at: int) -> bool:
+    """ "4 different times": a small number of several things. "Eighty, a different tablet" is a
+    strength."""
+    word = speech.canon(at)
+    if speech.canon(at + 1) != "different" or speech.canon(at + 2) not in _SEVERAL:
+        return False
+    small = speech.token(at).number and "/" not in word and Decimal(word) <= 10
+    return small and _in_one_go(speech, at, at + 2)
+
+
 def _next_word(speech: Speech, at: int) -> str:
     """The word after `at` that says what the number counts."""
+    if _counts_different(speech, at):
+        return speech.canon(at + 2)
     after = at + 1
     while speech.canon(after) in _BETWEEN:
         after += 1
@@ -149,10 +169,7 @@ def _counts_food(speech: Speech, at: int) -> bool:
     between = _BETWEEN if part else _BETWEEN - {"a", "an"}
     while speech.canon(after) in between:
         after += 1
-    here = speech.token(at).idx
-    return speech.canon(after) in _KITCHEN and all(
-        speech.token(n).idx == here and not speech.token(n).stop for n in range(at + 1, after + 1)
-    )
+    return speech.canon(after) in _KITCHEN and _in_one_go(speech, at, after)
 
 
 def _strength(speech: Speech, at: int) -> Span | None:
@@ -256,11 +273,28 @@ def _put_aside(speech: Speech, hit: Span, own: list[Span]) -> bool:
     return bool(before) and bool(_PUT_ASIDE.search(plain(speech, Span(min(before), hit.start))))
 
 
+def _is_pressure(speech: Speech, at: int) -> bool:
+    """One of the two numbers of a blood pressure, "130 over 80". Two that no pressure has, such
+    as "eighty over forty", can be one strength liked better than another."""
+    high = at if speech.canon(at + 1) == "over" else at - 2
+    low = high + 2
+    if high < 0 or low >= len(speech.stream) or speech.canon(high + 1) != "over":
+        return False
+    numbers = [speech.token(high), speech.token(low)]
+    if not _in_one_go(speech, high, low) or any(not n.number or "/" in n.canon for n in numbers):
+        return False
+    upper, lower = (Decimal(n.canon) for n in numbers)
+    likely = 90 <= upper <= 230 and 40 <= lower < upper
+    return likely and speech.canon(low + 1) not in UNIT.values()
+
+
 def is_loose(speech: Speech, at: int) -> bool:
-    """A number that could be a strength: not a count, a day or a time."""
+    """A number that could be a strength: not a count, a day, a time or a blood pressure."""
     span = _strength(speech, at)
     if span is None or (speech.canon(at) == "1" and not _unit_of(speech, span)):
         return False  # a bare "one" is "that one", or one tablet
+    if _is_pressure(speech, at):
+        return False
     after = {speech.canon(at + 1), _next_word(speech, at)}
     return _tablet_strength(speech, at) or not after & _NOT_A_STRENGTH
 
@@ -566,7 +600,7 @@ def medicines_from(
     medicines = [m for _, m in sorted(out, key=lambda pair: pair[0])]
     # a strength that no medicine holds is not lost: one with a unit, or one that corrects
     for at, token in enumerate(speech.stream):
-        if at in used | attributed or _strength(speech, at) is None:
+        if at in used | attributed or _strength(speech, at) is None or _is_pressure(speech, at):
             continue
         before = " ".join(speech.canon(n) for n in range(at) if speech.token(n).idx == token.idx)
         if speech.canon(at + 1) in LOOSE_STRENGTH or CHANGED.search(before):

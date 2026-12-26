@@ -299,3 +299,81 @@ def test_a_decimal_or_a_slashed_strength_before_a_glass_is_kept(number):
 def test_the_usual_fractions_of_a_food_are_counts(food):
     result = one(said(f"Take Telma forty with {food}."), medicine("Telma", 1, doses=["forty"]))
     assert doses(result.medicines[0]) == ("forty",)
+
+
+def telma_forty(*lines):
+    """What becomes of "Telma forty" when these lines follow it."""
+    result = one(
+        said("Take Telma forty in the morning.", *lines), medicine("Telma", 1, doses=["forty"])
+    )
+    (telma,) = result.medicines
+    return result, telma
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Four tablets at four different times.",
+        "Yes, 4 tablets at 4 different times. I will keep the box ready.",
+        "So that is three different tablets.",
+        "Aim for below 130 over 80.",
+        "The reading is around one fifty over ninety four on most days.",
+        "It is 148 over 92, and it was 160 over 100.",
+        "No headache? Good. The pressure is 130 over 80.",  # after a word of change
+        "No, take them at four different times.",
+    ],
+)
+def test_a_count_and_a_blood_pressure_put_no_doubt_on_a_strength(line):
+    result, telma = telma_forty(line)
+    assert [(d.words, d.doubt) for d in telma.doses] == [("forty", False)]
+    assert (telma.sentences, result.unplaced) == ((1,), [])
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ("Eighty by five from tomorrow.",),  # two parts of one strength
+        # "different" only after the number itself, and before what is counted
+        ("Eighty, a different tablet.",),
+        ("Eighty a different tablet now.",),
+        ("Eighty different tablet now.",),
+        ("Eighty different tablets this time.",),
+        ("Eighty. Different times do not matter.",),
+        ("Eighty, different days.",),
+        ("Then eighty", "different times are fine."),
+        # one strength rather than another, or two parts of one, and no blood pressure
+        ("I like eighty over forty.",),
+        ("No, I like eighty over forty.",),
+        ("I like one sixty over two hundred.",),
+        ("Eight seventy five over one twenty five.",),
+        ("One sixty over twelve point five.",),
+        ("One fifty over seventy five mg.",),
+        # and not two numbers with only "over" between them
+        ("The course of one is over, eighty from now.",),
+        ("One sixty over. Eighty at night.",),
+        ("Ninety over", "eighty at night."),
+    ],
+)
+def test_what_only_looks_like_one_still_leaves_a_question(lines):
+    result, telma = telma_forty(*lines)
+    assert result.unplaced or len(telma.doses) > 1 or any(d.doubt for d in telma.doses)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ("Ten, different days do not matter.",),
+        ("Ten. Different times are fine.",),
+        ("Then ten", "different times are fine."),
+        ("Ten different tablet now.",),
+    ],
+)
+def test_a_small_strength_before_the_word_different_still_leaves_a_question(lines):
+    result = one(said("Take Amlong five.", *lines), medicine("Amlong", 1, doses=["five"]))
+    (amlong,) = result.medicines
+    assert result.unplaced or len(amlong.doses) > 1 or any(d.doubt for d in amlong.doses)
+
+
+def test_a_strength_that_the_name_stands_before_is_kept_although_it_reads_as_a_pressure():
+    result = one(said("Take Seroflo 100 over 50."), medicine("Seroflo", 1, doses=["100"]))
+    assert "100" in doses(result.medicines[0])
