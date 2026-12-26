@@ -773,7 +773,7 @@
         "answer": null,
         "before": {
           "choice": "stopped",
-          "dose": null,
+          "dose": "80",
           "name": "Telma",
           "text": null
         },
@@ -1028,6 +1028,7 @@
           "timing": null
         },
         "name": "Atorva",
+        "order": 1,
         "paper": {
           "dose": "10 mg",
           "duration": null,
@@ -1066,6 +1067,7 @@
           "timing": null
         },
         "name": "Quorvan",
+        "order": 2,
         "paper": null,
         "part": "medicine",
         "timing": null,
@@ -1086,6 +1088,7 @@
         "duration": null,
         "heard": null,
         "name": null,
+        "order": null,
         "paper": {
           "dose": "5 mg",
           "duration": null,
@@ -1110,6 +1113,7 @@
         "duration": null,
         "heard": null,
         "name": "Pan",
+        "order": null,
         "paper": {
           "dose": "40 mg",
           "duration": null,
@@ -1470,11 +1474,11 @@
         "words": "Stop the Ecosprin."
       },
       {
-        "about": "Ecosprin",
+        "about": "Ecosprin 75 mg",
         "answer": null,
         "before": {
           "choice": "stopped",
-          "dose": null,
+          "dose": "75 mg",
           "name": "Ecosprin",
           "text": null
         },
@@ -1682,6 +1686,7 @@
           "timing": null
         },
         "name": "Telma",
+        "order": 1,
         "paper": {
           "dose": "40 mg",
           "duration": "30 days",
@@ -1722,6 +1727,7 @@
           "timing": null
         },
         "name": "Ecosprin",
+        "order": null,
         "paper": {
           "dose": "75 mg",
           "duration": "30 days",
@@ -1760,6 +1766,7 @@
           "timing": null
         },
         "name": "Glycomet",
+        "order": null,
         "paper": {
           "dose": "500 mg",
           "duration": "30 days",
@@ -1798,6 +1805,7 @@
           "timing": null
         },
         "name": "Pan",
+        "order": null,
         "paper": {
           "dose": "40 mg",
           "duration": "15 days",
@@ -1836,6 +1844,7 @@
           "timing": null
         },
         "name": "Rosuvas",
+        "order": null,
         "paper": {
           "dose": "10 mg",
           "duration": "30 days",
@@ -1874,6 +1883,7 @@
           "timing": null
         },
         "name": "Shelcal",
+        "order": 2,
         "paper": null,
         "part": "medicine",
         "timing": null,
@@ -1900,6 +1910,7 @@
         "duration": null,
         "heard": null,
         "name": null,
+        "order": 3,
         "paper": null,
         "part": "test",
         "timing": null,
@@ -1924,6 +1935,7 @@
         "duration": null,
         "heard": null,
         "name": null,
+        "order": 4,
         "paper": null,
         "part": "next_visit",
         "timing": null,

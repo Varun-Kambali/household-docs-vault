@@ -99,6 +99,7 @@ function shown(base: VisitOut, state: State): VisitOut {
               heard: l.heard,
               paper: l.paper,
               by_person: state.answers.has(l.key),
+              order: null,
               clips: l.clips,
             },
           ],

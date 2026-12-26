@@ -205,7 +205,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                     key=lambda d: (d.doc_date, d.created_at, d.id),
                     reverse=True,
                 ),
-                [m.name for d in papers for m in _medicines(d) if m.name],
+                note.own_names(m for d in papers for m in _medicines(d)),
             )
             if visit.state == "confirmed":
                 return view
@@ -313,7 +313,9 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             line = next((x for x in found if x.key == key), None)
             if line is None:
                 raise HTTPException(404, NO_LINE)
-            if body.choice is None:
+            if body.choice is None and line.answer is None:
+                answers = view.visit.answers  # sent twice, or by two people
+            elif body.choice is None:
                 answers = note.take_back(found, view.visit.answers, line)
             else:
                 try:

@@ -1,6 +1,7 @@
 """Checking a visit over the API: what the page is given, what it may answer, and when the visit
 can be confirmed (ADR 0045). The visit and the people are made up."""
 
+import json
 import logging
 import threading
 from collections.abc import Iterator
@@ -260,6 +261,8 @@ def test_a_confirmed_visit_shows_what_it_was_confirmed_with(world, monkeypatch, 
     assert (before["lines"], before["left"]) == ([], 0)
     agrees = settled_of(before, "Zyxadrine")
     assert (agrees["choice"], agrees["dose"], agrees["by_person"]) == ("paper", "80 mg", False)
+    told = [x["order"] for x in before["settled"] if x["by_person"]]
+    assert agrees["order"] is None and told == sorted(told) and len(told) > 1
     assert agrees["clips"][0]["words"] == "Take Zyxadrine eighty from today."
     db = world.state.store.conn
     if since == "edited":
@@ -369,6 +372,29 @@ def test_answers_stay_until_tomorrow_and_can_be_taken_back(world):  # S31
     kept = named(world.get(), "Zyxadrine")["answer"]
     assert kept == {"choice": "typed", "text": "Zyxadrine SR", "dose": "80"}
     assert world.answer(key, None).json()["left"] == 4
+
+
+def test_taking_back_twice_does_not_take_back_an_earlier_stop(world):
+    talk = [Sentence(1, 0.0, 3.0, "Take Telma forty.", True)]
+    world.drafted(Draft([], [med("Telma", "forty", 1)], []), talk)
+    world.prescription("rx", ("Telma", "40 mg"), ("Telma", "40 mg"), day=date(2026, 11, 1))
+
+    def pick(doc_id: str | None) -> dict[str, Any]:
+        body = {"doc_id": doc_id, "none_of_these": doc_id is None}
+        r = world.mac.put(f"{world.url}/prescription", json=body)
+        assert r.status_code == 200, r.text
+        return next(x for x in r.json()["lines"] if x["part"] == "medicine")
+
+    assert world.answer(pick(None)["key"], "stopped").status_code == 200
+    assert world.answer(pick("rx")["key"], "paper").status_code == 200
+    key = pick(None)["key"]  # the row of the stop again, which has a line of its own now
+    assert world.answer(key, "heard").status_code == 200
+    once = world.answer(key, None).json()
+    stops = [x for x in once["lines"] if (x["before"] or {}).get("choice") == "stopped"]
+    assert ([x["part"] for x in stops], once["left"]) == (["unplaced"], 2)
+    twice = world.answer(key, None)  # sent again, or by another person
+    assert twice.status_code == 200, twice.text
+    assert (twice.json()["lines"], twice.json()["left"]) == (once["lines"], 2)
 
 
 def test_what_a_line_does_not_offer_is_refused(world):
@@ -716,8 +742,26 @@ def test_a_stop_answered_before_the_prescription_is_shown_and_not_replaced(world
     world.prescription("rx", ("Zyxadrine", "80 mg"))
     row_ = named(world.get(), "Zyxadrine")
     assert (row_["state"], row_["needs"], row_["answer"]) == ("same", True, None)
-    assert row_["before"] == {"choice": "stopped", "text": None, "dose": None, "name": "Zyxadrine"}
+    assert row_["before"] == {
+        "choice": "stopped",
+        "text": None,
+        "dose": "eighty",
+        "name": "Zyxadrine",
+    }
     assert world.confirm(world.get()["seen"]).status_code == 409
+
+
+def test_a_stop_of_another_medicine_does_not_take_the_strength_of_the_row(world):
+    talk = [Sentence(1, 0.0, 3.5, "Pantodac forty in place of Pantocid.", True)]
+    world.drafted(Draft([], [med("Pantodac", "forty", 1)], []), talk)
+    world.prescription("old", ("Pantocid", "20 mg"), day=date(2026, 9, 1))
+    world.prescription("rx", ("Pantodac", "40 mg"))
+    key = named(world.get(), "Pantodac")["key"]
+    r = world.answer(key, "stopped", text="Pantocid")
+    assert r.status_code == 200, r.text
+    settled = world.confirm(world.settle()["seen"]).json()
+    stop = settled_of(settled, "Pantocid")
+    assert (stop["choice"], stop["dose"]) == ("stopped", None)
 
 
 def test_a_visit_whose_medicines_could_not_be_read_is_not_confirmed_unasked(world):
@@ -845,6 +889,19 @@ def test_a_stop_is_still_there_when_another_prescription_arrives(world):
     assert settled_of(confirmed, "Pan")["choice"] == "stopped"
 
 
+@pytest.mark.parametrize("dose", ["650 mg", "650 mg SOS", None])
+def test_a_short_name_is_looked_for_with_the_strength_printed_beside_it(world, dose):
+    world.prescription("old", ("Dolo", dose), day=date(2026, 9, 1))
+    said = "Dollo 650 you can leave."
+    world.drafted(
+        Draft([], [med("Amlong", "five", 1)], []),
+        [Sentence(1, 0.0, 3.0, "Amlong five.", True), Sentence(2, 3.0, 6.0, said, True)],
+    )
+    world.prescription("rx", ("Amlong", "5 mg"))
+    asked = [x["words"] for x in world.get()["lines"] if x["part"] == "unplaced"]
+    assert asked == ([] if dose is None else [said])
+
+
 def test_a_settled_line_holds_both_records_and_the_printed_only_ones(world):
     world.prescription("rx", ("Zyxadrine", "80 mg"), ("Ventol", "10 mg"))
     confirmed = world.confirm(world.settle()["seen"]).json()
@@ -892,7 +949,38 @@ def test_taking_an_answer_back_leaves_the_row_open(world):
     shown = world.answer(row_["key"], None).json()
     again = named(shown, "Zyxadrine")
     assert (again["state"], again["needs"], again["answer"]) == ("same", True, None)
+    assert again["before"]["choice"] == "stopped"  # a wrong tap loses no stop
+    assert again == row_
     assert world.confirm(shown["seen"]).status_code == 409
+
+
+@pytest.mark.parametrize("then", ["taken back", "heard again", "confirmed", "removed"])
+def test_what_an_answer_ended_goes_wherever_the_answer_goes(world, tmp_path, then):
+    number = "4111 1111 1111 1111"  # the usual test number
+    key = named(world.get(), "Zyxadrine")["key"]
+    world.answer(key, "typed", text=f"Brolizam {number}", dose=f"half {number}")
+    world.prescription("rx", ("Zyxadrine", "80 mg"))
+    row_ = named(world.get(), "Zyxadrine")
+    assert world.answer(row_["key"], "paper").status_code == 200
+    ended = world.stored().answers[row_["key"]]["ended"][key]
+    assert ended["text"].startswith("Brolizam") and number not in str(ended)
+
+    if then == "taken back":
+        shown = world.answer(row_["key"], None).json()
+        assert named(shown, "Zyxadrine")["before"]["text"] == ended["text"]
+        return
+    if then == "heard again":
+        r = world.mac.post(f"{world.url}/hear-again").json()
+        assert r["cleared_answers"] == 1  # one line was answered
+    elif then == "confirmed":
+        assert "Brolizam" not in json.dumps(world.get())  # the page is not given it either
+        assert world.confirm(world.settle()["seen"]).status_code == 200
+    else:
+        world.state.store.remove_document(world.doc_id)
+    if then != "removed":  # that one empties the log itself
+        world.state.store.empty_log()
+    files = [f.read_bytes() for f in tmp_path.rglob("vault.db*")]
+    assert files and not any(b"Brolizam" in data for data in files)
 
 
 def test_taking_an_answer_back_leaves_the_line_that_only_it_keeps(world):
@@ -941,10 +1029,15 @@ def test_two_medicines_of_one_sentence_are_told_apart_also_once_confirmed(world)
         assert line["about"] is None  # a medicine row shows its own names
         world.answer(line["key"], "stopped")
     world.state.store.remove_document("rx")
-    for line in world.get()["lines"]:
-        assert line["before"]["name"] == line["about"]
-        world.answer(line["key"], "ask")
-    shown = world.get()
-    assert {(x["about"], x["words"]) for x in shown["lines"]} == {("Ecosprin", stop), ("Pan", stop)}
-    settled = world.confirm(shown["seen"]).json()["settled"]
-    assert {(x["about"], x["choice"]) for x in settled} == {("Ecosprin", "ask"), ("Pan", "ask")}
+    both = {("Ecosprin", "75 mg"), ("Pan", "40 mg")}
+    found = world.get()["lines"]
+    assert {(x["before"]["name"], x["before"]["dose"]) for x in found} == both
+    assert {x["about"] for x in found} == {"Ecosprin 75 mg", "Pan 40 mg"}
+    world.answer(found[0]["key"], "ask")
+    r = world.answer(found[1]["key"], "stopped", text="Pan", dose="40 mg")
+    assert r.status_code == 200, r.text
+    settled = world.confirm(r.json()["seen"]).json()["settled"]
+    assert [(x["about"], x["choice"], x["name"], x["dose"], x["words"]) for x in settled] == [
+        ("Ecosprin 75 mg", "ask", None, None, stop),
+        ("Pan 40 mg", "stopped", "Pan", "40 mg", stop),
+    ]

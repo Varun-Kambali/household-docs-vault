@@ -470,13 +470,25 @@ export function didNotUse(text: string, adding: boolean): string {
  * reason is given that could be false. */
 export function beforeWords(before: VisitBeforeOut, row: string): string {
   const answer = answeredWords(before.choice as Choice)
-  const typed = before.text === null ? null : written(factOf(before.text, before.dose))
-  // The medicine is named where neither the row's name nor the answer already says it.
-  const other = [row, before.text ?? ''].every(
-    (said) => said.toLowerCase() !== before.name?.toLowerCase(),
+  // A strength without words of the answer's own is that of the medicine it was about.
+  const about = before.text ?? (before.dose === null ? null : before.name)
+  if (about !== null) {
+    const fact = written(factOf(about, before.dose))
+    const other = [row, about].every((said) => !calls(said, before.name))
+    const of = before.name !== null && other ? ` for ${before.name}` : ''
+    return `Earlier answer${of}: ${fact}, ${answer.charAt(0).toLowerCase()}${answer.slice(1)}.`
+  }
+  const of = before.name !== null && !calls(row, before.name) ? ` for ${before.name}` : ''
+  return `Earlier answer${of}: ${answer}.`
+}
+
+/** Whether these words are the medicine's name, alone or with its strength. */
+function calls(said: string, name: string | null): boolean {
+  if (name === null) return false
+  const [words, called] = [said.toLowerCase(), name.toLowerCase()]
+  return (
+    words === called || (words.startsWith(`${called} `) && /\d/.test(words[called.length + 1]!))
   )
-  const of = before.name !== null && other ? ` for ${before.name}` : ''
-  return `Earlier answer${of}: ${typed === null ? answer : `${typed}, ${answer}`}.`
 }
 
 function leftName(line: VisitLineOut): string {

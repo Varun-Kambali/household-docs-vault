@@ -159,7 +159,7 @@ describe('the words of the check screen', () => {
 
   test('an answer from before is said as a fact', () => {
     const typed = { choice: 'typed' as const, text: 'Telma H', dose: '40', name: 'Telma' }
-    expect(beforeWords(typed, 'Telma')).toBe('Earlier answer: Telma H 40, Typed in.')
+    expect(beforeWords(typed, 'Telma')).toBe('Earlier answer: Telma H 40, typed in.')
     expect(beforeWords({ ...typed, choice: 'heard', text: null, dose: null }, 'Telma')).toBe(
       'Earlier answer: As heard.',
     )
@@ -269,7 +269,7 @@ describe('a sentence is only said when it is true of the row', () => {
 
 test('a day in an answer from before is written as a day', () => {
   const before = { choice: 'typed' as const, text: '2027-01-20', dose: null, name: null }
-  expect(beforeWords(before, '')).toBe('Earlier answer: 20 January 2027, Typed in.')
+  expect(beforeWords(before, '')).toBe('Earlier answer: 20 January 2027, typed in.')
 })
 
 describe('what is said of a strength', () => {
@@ -357,5 +357,20 @@ describe('a strength that agrees, on a paper with a second one', () => {
     const other = line({ key: 'other', heard: said({ doses: ['80'] }), paper: null })
     expect(whySentences(forty, [forty, other])).toEqual([])
     expect(rowState(forty, [forty, other]).text).toBe('Check this')
+  })
+})
+
+describe('an earlier answer with its strength', () => {
+  const stop = { choice: 'stopped' as const, text: null, dose: '75 mg', name: 'Ecosprin' }
+
+  test('is said with the medicine and the strength', () => {
+    expect(beforeWords(stop, 'Ecosprin 75 mg')).toBe('Earlier answer: Ecosprin 75 mg, stopped.')
+    expect(beforeWords(stop, 'Telma')).toBe('Earlier answer: Ecosprin 75 mg, stopped.')
+  })
+
+  test('without one, a row called by name and strengths needs no "for"', () => {
+    const none = { ...stop, dose: null }
+    expect(beforeWords(none, 'Ecosprin 40 mg / 75 mg')).toBe('Earlier answer: Stopped.')
+    expect(beforeWords(none, 'Ecosprin AV')).toBe('Earlier answer for Ecosprin: Stopped.')
   })
 })
