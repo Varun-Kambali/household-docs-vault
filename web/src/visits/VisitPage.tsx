@@ -425,7 +425,7 @@ export function VisitPage({ id }: { id: string }) {
         const choice = isStop(form) ? 'stopped' : 'typed'
         const body = { choice, text: name, ...(dose && { dose }) } as VisitAddIn
         const names = [line.paper?.name, line.heard?.name].filter((n): n is string => n != null)
-        void addMedicine(addKey(line.key, form), body, { label: name, names })
+        void addMedicine(addKey(line.key, form, name), body, { label: name, names })
       }}
     />
   )

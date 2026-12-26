@@ -82,7 +82,8 @@ export const loose = (line: VisitLineOut): boolean =>
 
 // A new medicine: from its own form, or from what was typed on a row.
 export const isAdd = (key: string): boolean => key === 'add' || key.startsWith('add|')
-export const addKey = (row: string, form: Form): string => `add|${row}|${form}`
+export const addKey = (row: string, form: Form, name: string): string =>
+  `add|${row}|${form}|${name}`
 /** The row a key belongs to. */
 export const rowKey = (key: string): string => (key.startsWith('add|') ? key.split('|')[1]! : key)
 

@@ -228,6 +228,10 @@ function Answers({
     return undefined
   }
 
+  // After a tap on "Stopped", a stop in the note, or a name typed there and not sent.
+  const offerName =
+    tappedStop || answer?.choice === 'stopped' || draftText(held?.drafts?.wrong) !== ''
+
   // What the fields hold before anything is typed.
   const typed = answer?.choice === 'typed'
   const words = answer?.text ?? line.words ?? ''
@@ -297,7 +301,7 @@ function Answers({
           </button>
         ))}
       </div>
-      {part === 'medicine' && (tappedStop || answer?.choice === 'stopped') && form !== 'which' && (
+      {part === 'medicine' && offerName && form !== 'which' && (
         <button
           type="button"
           className="visit-link"

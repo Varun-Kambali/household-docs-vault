@@ -1904,3 +1904,68 @@ describe('typed text on a row that is gone is said in full', () => {
     ).toHaveLength(2)
   })
 })
+
+describe('what was typed stays within reach', () => {
+  const misheard = () =>
+    strength({
+      heard: said({ name: 'Telma H', doses: ['80'] }),
+      answer: { choice: 'paper', text: 'Telma', dose: '40 mg' },
+    })
+
+  test('the form for another name, after signing in again', async () => {
+    const gate = { status: 401, body: { detail: 'Sign in to use Arca.' } }
+    const { user, view } = open(visit({ lines: [misheard()], left: 0 }), (call) =>
+      call.method === 'PUT' ? gate : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Stopped'))
+    await user.click(button('Another name'))
+    await user.type(textbox('Name'), 'Telma')
+    await user.click(button('Telma 80 heard'))
+    await screen.findAllByText(/was not saved/)
+    view.unmount()
+    render(<VisitPage id="doc-visit" />)
+    await screen.findAllByText(/was not saved/)
+    await user.click(summaryOf('telma'))
+    await user.click(summaryOf('telma'))
+    await user.click(summaryOf('telma'))
+    expect(screen.getByRole('button', { name: 'The name is wrong' })).toBeInTheDocument()
+  })
+
+  test('a new medicine from a row that was refused is still said after another one', async () => {
+    let now = visit({
+      lines: [
+        line({
+          key: 'kft',
+          part: 'unplaced',
+          state: null,
+          heard: null,
+          paper: null,
+          answer: { choice: 'nothing', text: null, dose: null },
+          choices: [{ choice: 'typed', name: null, dose: null }],
+        }),
+      ],
+      left: 0,
+    })
+    const { user } = open(now, (call) => {
+      if (call.method === 'POST') return { status: 500, body: { detail: 'No.' } }
+      return call.path === '/v1/visits/doc-visit' ? { body: now } : undefined
+    })
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('kft'))
+    await user.click(button('A medicine to take'))
+    await user.type(textbox('Name'), 'Aspirin')
+    await user.click(summaryOf('kft'))
+    await user.click(button('Add Aspirin'))
+    await screen.findAllByText(/for Aspirin was not saved/)
+    await user.click(summaryOf('kft'))
+    await user.click(button('A medicine to take'))
+    await user.clear(textbox('Name'))
+    await user.type(textbox('Name'), 'Pan')
+    await user.click(summaryOf('kft'))
+    await user.click(button('Add Pan'))
+    await screen.findAllByText(/for Pan was not saved/)
+    expect(screen.getAllByText(/for Aspirin was not saved/)).toHaveLength(2)
+  })
+})
