@@ -215,11 +215,11 @@ export function VisitPage({ id }: { id: string }) {
     } else if (bring(root.current, to.key, to.top, to.focus) && to.opened) moved(to.key)
   })
 
-  const read = useRef<VisitOut | null>(null)
+  const read = useRef<{ visit: VisitOut; busy: string[] } | null>(null)
   useLayoutEffect(() => {
-    if (visit === null || read.current === visit) return
-    const before = read.current
-    read.current = visit
+    if (visit === null || (read.current?.visit === visit && read.current.busy === busy)) return
+    const before = read.current?.visit ?? null
+    read.current = { visit, busy }
     // The reply was lost and the Mac has it after all: there is nothing left to say about it.
     const over = settleHeld(visit, busy)
     for (const key of over) clearProblem(key)

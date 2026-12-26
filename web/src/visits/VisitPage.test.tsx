@@ -2763,6 +2763,26 @@ describe('where nothing can be changed any more, what waits is said and can be d
   })
 })
 
+test('an answer that was seen in the visit before its reply was lost is not said to be missing', async () => {
+  let lose: () => void = () => undefined
+  let away = false
+  const { user, set } = open(visit({ lines: [strength()], left: 1 }), (call) => {
+    if (call.method === 'PUT')
+      return new Promise<Reply>((_done, fail) => (lose = () => fail(new TypeError('Failed'))))
+    return away ? sorry : undefined
+  })
+  await screen.findByRole('button', { name: 'Save the note' })
+  await user.click(summaryOf('telma'))
+  await user.click(button('Telma 40 mg printed'))
+  set(visit({ seen: 's2', lines: [answered(strength(), 'paper')] }))
+  await read()
+  away = true
+  await act(async () => lose())
+  await act(() => new Promise((done) => setTimeout(done, 30)))
+  expect(screen.queryByText(/was not saved/)).toBeNull()
+  expect(button('Save the note')).not.toHaveAttribute('aria-disabled')
+})
+
 describe('only what says the same goes with an answer', () => {
   test('an open stop question stays when another answer got through', async () => {
     const { user, api } = open(visit({ lines: [unsettled()], left: 1 }), (call) =>

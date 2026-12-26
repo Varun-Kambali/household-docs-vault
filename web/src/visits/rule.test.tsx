@@ -131,6 +131,7 @@ async function walk(seed: number) {
   let sends = 0
   let signedOut = false
   let release: (() => void) | null = null // a reply that is on its way
+  let flying: Sent | null = null
 
   const fail = (what: string): void => {
     faults.push(what)
@@ -207,7 +208,7 @@ async function walk(seed: number) {
   const sync = (): void => {
     if (now.state === 'confirmed') return // done when it was saved: a saved note has no lines
     for (const one of sent.values())
-      if (inNote(one)) {
+      if (one !== flying && inNote(one)) {
         // It was the answer already: that says nothing about what else was typed.
         if (isAnswer(one.was, one.body)) sent.delete(one.id)
         else arrived(one)
@@ -236,7 +237,10 @@ async function walk(seed: number) {
   }
 
   const handle = (call: Call): Reply | Promise<Reply> | undefined => {
-    if (call.path === '/v1/visits/doc-visit') return { body: now }
+    if (call.path === '/v1/visits/doc-visit') {
+      sync()
+      return { body: now }
+    }
     const path = /^\/v1\/visits\/doc-visit\/(lines|confirm)(?:\/(.+))?$/.exec(call.path)
     if (path === null) return undefined
     if (path[1] === 'confirm') {
@@ -275,8 +279,10 @@ async function walk(seed: number) {
     if (outcome === 'ok') return take()
     if (outcome === 'slow')
       return new Promise<Reply>((done) => {
+        flying = one
         release = () => {
           release = null
+          flying = null
           log.push('the slow reply comes')
           done(take())
         }
@@ -539,6 +545,8 @@ async function walk(seed: number) {
     else {
       const save = byWords('Save the note')
       if (save === undefined || save.disabled) return
+      // A visit that is saved is over: not too soon.
+      if (items().length === 0 && rng.next() < 0.7) return
       log.push('Save')
       fireEvent.click(save)
       await settle()
