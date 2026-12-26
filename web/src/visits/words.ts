@@ -268,6 +268,17 @@ function printedTwice({ paper }: VisitLineOut, all: VisitLineOut[]): boolean {
   )
 }
 
+/** Whether a row of this medicine was heard with a strength. */
+function heardStrength(name: string | null | undefined, all: VisitLineOut[]): boolean {
+  const called = name?.toLowerCase()
+  return all.some(
+    (other) =>
+      called != null &&
+      (other.heard?.doses.length ?? 0) > 0 &&
+      [other.heard!.name, other.paper?.name].some((n) => n?.toLowerCase() === called),
+  )
+}
+
 /** A reason as a sentence, or nothing where the sentence would not be true of this row. */
 function sentence(
   line: VisitLineOut,
@@ -280,9 +291,12 @@ function sentence(
   if (why === 'name' && !namesDiffer(line)) return 'The name may be longer than what Arca wrote.'
   if (why === 'strength') {
     if (heard === null)
-      return paper === null ? null : 'Another strength of this medicine was heard.'
+      return heardStrength(paper?.name, all) ? 'Another strength of this medicine was heard.' : null
     const printed = paper?.dose
-    if (printed == null) return null
+    if (printed == null)
+      return paper !== null && heard.doses.length > 0
+        ? 'The prescription prints no strength.'
+        : null
     if (!heard.doses.some((d) => number(d) !== number(printed)))
       return printedTwice(line, all)
         ? 'The prescription also prints another strength of this medicine.'

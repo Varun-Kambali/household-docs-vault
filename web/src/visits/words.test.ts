@@ -14,7 +14,8 @@ import {
   WHY_SENTENCES,
   whySentences,
 } from './words.ts'
-import type { VisitLineOut } from '../api/types.ts'
+import served from '../../fixtures/visits.json'
+import type { VisitLineOut, VisitOut } from '../api/types.ts'
 import { line, printed, said, visit } from './testData.ts'
 
 describe('the words of the check screen', () => {
@@ -249,13 +250,13 @@ describe('a sentence is only said when it is true of the row', () => {
       const alone = why.length === 1 ? why[0] : undefined
       const unsaid = alone === 'strength' && !strengths
       const onlyPrinted = heard === null
-      const wanted = unsaid
-        ? onlyPrinted
-          ? ['Another strength of this medicine was heard.', 'Which strength?']
-          : ['', 'Check this']
-        : alone === 'name'
-          ? [text, names ? 'Which name?' : 'Whole name?']
-          : [text, asked]
+      // A row that is only printed says nothing of a heard strength unless a row of its name has one.
+      const wanted =
+        unsaid || (alone === 'strength' && onlyPrinted)
+          ? ['', 'Check this']
+          : alone === 'name'
+            ? [text, names ? 'Which name?' : 'Whole name?']
+            : [text, asked]
       expect([text, asked]).toEqual(wanted)
     }
   })
@@ -269,6 +270,40 @@ describe('a sentence is only said when it is true of the row', () => {
 test('a day in an answer from before is written as a day', () => {
   const before = { choice: 'typed' as const, text: '2027-01-20', dose: null, name: null }
   expect(beforeWords(before, '')).toBe('Your earlier answer: 20 January 2027, Typed in.')
+})
+
+describe('what is said of a strength', () => {
+  const only = line({ why: ['strength'], heard: null, paper: printed({ dose: '80 mg' }) })
+  const heard = (doses: string[]) =>
+    line({ key: 'other', heard: said({ doses }), paper: printed({ dose: '40 mg' }) })
+
+  test('another was heard only where a heard row of that name has one', () => {
+    expect(whySentences(only, [only, heard(['40'])])).toEqual([
+      'Another strength of this medicine was heard.',
+    ])
+    expect(whySentences(only, [only, heard([])])).toEqual([])
+  })
+
+  test('where the paper prints none and one was heard', () => {
+    const none = line({
+      why: ['strength'],
+      heard: said({ doses: ['40'] }),
+      paper: printed({ dose: null }),
+    })
+    expect(whySentences(none)).toEqual(['The prescription prints no strength.'])
+    expect(rowState(none).text).toBe('Which strength?')
+  })
+
+  // A line that was not placed stands under a heading that says so; its own words are shown.
+  test('no medicine row of the fixtures says "Check this" without a reason', () => {
+    const rows = Object.values(served as unknown as Record<string, VisitOut>).flatMap((v) =>
+      v.lines
+        .filter((l) => l.part === 'medicine' && rowState(l, v.lines).text === 'Check this')
+        .map((l) => [v.lines, l]),
+    ) as [VisitLineOut[], VisitLineOut][]
+    const unsaid = rows.filter(([all, l]) => whySentences(l, all).length === 0)
+    expect(unsaid.map(([, l]) => l)).toEqual([])
+  })
 })
 
 describe('a line that is there only to keep an answer', () => {
