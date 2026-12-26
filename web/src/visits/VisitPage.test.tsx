@@ -2049,3 +2049,109 @@ describe('a stop that was tapped and not said', () => {
     expect(isOpen('telma')).toBe(true)
   })
 })
+
+describe('the page holds its buttons for half a second after it moved', () => {
+  const settled = () =>
+    visit({ lines: [answered(strength(), 'paper'), answered(testLine(), 'keep')], left: 0 })
+  const held = () => vi.spyOn(performance, 'now').mockReturnValue(1000)
+
+  test('after "Add a medicine" opened its form', async () => {
+    const { user, api } = open(settled(), () => undefined)
+    await screen.findByRole('button', { name: 'Save the note' })
+    const now = held()
+    await user.click(button('Add a medicine'))
+    now.mockReturnValue(1300)
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)).toHaveLength(0)
+    now.mockReturnValue(1600)
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('after an answer that was not saved was brought into view', async () => {
+    const { user, api } = open(settled(), (call) =>
+      call.method === 'PUT' ? { status: 500, body: { detail: 'No.' } } : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    const now = held()
+    await user.click(button('Stopped'))
+    await screen.findAllByText(/was not saved/)
+    now.mockReturnValue(1300)
+    await user.click(button('Take this answer back'))
+    expect(writes(api.calls)).toHaveLength(1)
+    now.mockReturnValue(1600)
+    await user.click(button('Take this answer back'))
+    expect(writes(api.calls)).toHaveLength(2)
+  })
+
+  test('after the page went to its top', async () => {
+    const { user, api } = open(settled(), (call) =>
+      call.method === 'PUT' ? { body: settled() } : undefined,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Change prescription' }))
+    const now = held()
+    await user.click(button('None of these'))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
+    now.mockReturnValue(1300)
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)).toHaveLength(1)
+    now.mockReturnValue(1600)
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)).toHaveLength(2)
+  })
+})
+
+describe('the visit read while a new medicine is on its way', () => {
+  test('leaves its form until the reply', async () => {
+    const same = line({
+      key: 'new',
+      part: 'added',
+      needs: false,
+      heard: null,
+      paper: null,
+      answer: { choice: 'typed', text: 'Ecosprin', dose: null },
+    })
+    let now = visit()
+    const { user } = open(now, (call) => {
+      if (call.method === 'POST') return 'hang'
+      return call.path === '/v1/visits/doc-visit' ? { body: now } : undefined
+    })
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.click(button('Taking it'))
+    now = visit({ lines: [same] })
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    await screen.findByText('Added by hand')
+    expect(textbox('Name')).toHaveValue('Ecosprin')
+  })
+})
+
+describe('a new medicine is the same one only with its name and its strength', () => {
+  test.each([
+    ['another strength', 'Ecosprin', '75 mg'],
+    ['another name', 'Aspirin', '20'],
+  ])('%s: still not saved', async (_case, text, dose) => {
+    const other = line({
+      key: 'new',
+      part: 'added',
+      needs: false,
+      heard: null,
+      paper: null,
+      answer: { choice: 'typed', text, dose },
+    })
+    let now = visit()
+    const { user } = open(now, (call) => {
+      if (call.method === 'POST') {
+        now = visit({ lines: [other] })
+        return { status: 502, body: { detail: 'No answer from the Mac.' } }
+      }
+      return call.path === '/v1/visits/doc-visit' ? { body: now } : undefined
+    })
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.type(textbox('Strength'), '20')
+    await user.click(button('Taking it'))
+    expect(await screen.findAllByText(/for Ecosprin was not saved/)).toHaveLength(2)
+  })
+})
