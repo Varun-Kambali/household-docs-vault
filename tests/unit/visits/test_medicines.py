@@ -834,7 +834,7 @@ def test_a_word_of_change_between_the_medicines_lines_is_seen(own: tuple[int, ..
 def test_a_line_that_is_not_its_own_and_stops_or_changes_it_is_asked(last: str) -> None:
     lines = ["Take Telma forty once a day.", "Eat less salt.", last]
     (row,) = through(lines, [one_med("Telma", "forty")], [printed("Telma", "40")])
-    assert (row.why, row.sentences) == (("other_line",), (0, 2))
+    assert ("other_line" in row.why, row.sentences) == (True, (0, 2))
 
 
 def test_a_line_that_only_names_it_again_asks_nothing() -> None:
@@ -916,7 +916,7 @@ def test_a_stop_under_another_spelling_is_asked_in_an_own_line(
     lines: tuple[str, ...], own: tuple[int, ...]
 ) -> None:
     (row,) = through(list(lines), [one_med("Telma", "forty", at=own)], [printed("Telma", "40")])
-    assert row.why == ("other_line",)
+    assert "other_line" in row.why
     assert own[-1] in row.sentences
 
 

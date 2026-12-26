@@ -97,6 +97,26 @@ _ITS_OBJECT = re.compile(
     r"|the (first|second|third|other|last)"
     r"|the (tablet|tablets|capsule|capsules|medicine|syrup|drops))\b"
 )
+# what is no medicine when somebody says to stop it. A word that is missing costs a question:
+# "fish" (oil), "pan" (Pan) and "thyroid" (the tablet) are missing on purpose
+_COMPLAINT = r"(pain|bleeding|vomiting|cough|fever|itching|swelling|headache|burning|giddiness)"
+_NO_MEDICINE = (
+    r"((the|a|an|your|his|her|my|this|that|these|those|all|any|extra|oily|having) )*"
+    r"(salt|sugar|sweets?|oil|ghee|butter|rice|bread|rotis?|chapatis?|pickles?|foods?|snacks"
+    r"|breakfast|lunch|dinner|tea|coffee|milk|curd|juice|alcohol|beer"
+    r"|smoking|cigarettes|tobacco|drinking|eating|outside|walks?|walking|running|exercise|driving"
+    rf"|worrying|tension|stress|{_COMPLAINT})"
+)
+# to the end of the sentence: "stop the sugar tablet" and "stop smoking and this one" are asked
+_SOMETHING_ELSE = re.compile(
+    rf" {_NO_MEDICINE}( ((and|or) )?{_NO_MEDICINE}"
+    r"| (for|from|till|until|on|now|today|tomorrow|completely|please|too|also)"
+    r"| ((a|that|\d+) )?(day|week|month)s?)*$"
+)
+_COMPLAINT_STOPPED = re.compile(  # "the vomiting has stopped"
+    rf"((and|so|now|then|the|your|his|her|my) )*{_COMPLAINT} ((has|have|had|also|just) )*stopped"
+)
+_UP_TO_A_NAME = re.compile(r"( (the|your|his|her|my|this|that))*$")
 _EVERY_ONE = re.compile(r"\b(both|all|them)\b")  # a stop for each medicine of a line
 # said straight before a name that does not come again in its line: that one is stopped
 _PUT_ASIDE = re.compile(
@@ -349,10 +369,21 @@ def _ends_course(said: str) -> bool:
     return bool(_COURSE_END.search(said)) and not _UNDER_WAY.search(said)
 
 
+def _of_something_else(said: str, stop: re.Match[str], named: bool) -> bool:
+    """Whether a stop is of food, a habit or a complaint, with nothing unknown after it in the
+    sentence, or of another medicine: `named` when the name of one follows `said`."""
+    return bool(
+        _SOMETHING_ELSE.match(said, stop.end())
+        or (named and _UP_TO_A_NAME.match(said, stop.end()))
+        or _COMPLAINT_STOPPED.fullmatch(said, 0, stop.end())
+    )
+
+
 def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[set[int], set[int]]:
-    """The sentences that stop a medicine after naming it, and those that may: a later line's
-    stop after a line of several medicines, unless it is for each of them, says not for sure
-    which it means."""
+    """The sentences that stop a medicine after naming it, and those that may. The first kind
+    says "stop it" and the like, for now, and leaves no choice between several medicines of the
+    line before. Every other stop is of the second kind, unless it is of something else: a word
+    this code does not know is a question, not silence."""
     out: set[int] = set()
     unsure: set[int] = set()
     for hit in own:
@@ -366,16 +397,17 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
             since = plain(speech, Span(hit.start, here[-1] + 1))
             # "stop Ecosprin": a stop word with another name next in its sentence is that one's
             cut_at_name = any(o.start == here[-1] + 1 < sentence.end for o in others)
+            stops = list(STOP.finditer(said))
             its = any(
                 _ITS_OBJECT.match(said, m.end()) and not (cut_at_name and m.end() == len(said))
-                for m in STOP.finditer(said)
+                for m in stops
             )
-            if not (its and _for_now(speech, at) and not _ends_course(since)):
-                continue
-            later = speech.token(at).idx != line
-            if not (later and together) or _EVERY_ONE.search(plain(speech, sentence)):
+            # "stop that one and keep the Ecosprin" may mean the other
+            either = speech.token(at).idx != line and together
+            sure = not either or _EVERY_ONE.search(plain(speech, sentence))
+            if its and sure and _for_now(speech, at) and not _ends_course(since):
                 out.add(speech.token(at).idx)
-            else:  # "stop that one and keep the Ecosprin" may mean the other
+            elif not all(_of_something_else(said, m, cut_at_name) for m in stops):
                 unsure.add(speech.token(at).idx)
     return out, unsure
 

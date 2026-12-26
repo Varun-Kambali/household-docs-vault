@@ -244,6 +244,31 @@ def test_no_stop_for_a_course_a_question_or_another_medicine(lines):
     assert result.medicines[0].change == "continued"
 
 
+@pytest.mark.parametrize("line", ["Stop smoking.", "Stop tomorrow's test.", "Stop tomorrow."])
+def test_a_stop_of_something_else_bears_none_out(line):
+    lines = ["Take Tramadol fifty.", line]
+    heard, _ = run(lines, m("Tramadol", 1, dose="fifty"))
+    assert heard.medicines[0].change == "continued"
+    # a stop that only the draft claims is asked, and "stop smoking" is not shown as its reason
+    claimed, ask = run(lines, m("Tramadol", 1, dose="fifty", change="stopped"))
+    assert (claimed.medicines[0].change, ask) == ("stopped", [True])
+    assert claimed.medicines[0].sentences == ((1,) if "smoking" in line else (1, 2))
+
+
+@pytest.mark.parametrize("line", ["Stop Telma.", "Stop the Telma.", "Tomorrow stop your Telma."])
+def test_a_stop_of_another_medicine_named_right_there_asks_nothing(line):
+    result, _ = run(
+        ["Tramadol fifty at night.", line], m("Tramadol", 1, dose="fifty"), m("Telma", 2)
+    )
+    assert (result.medicines[0].change, result.medicines[0].doses[0].doubt) == ("continued", False)
+
+
+def test_a_stop_with_more_before_the_next_name_is_asked():
+    lines = ["Tramadol fifty at night.", "On Monday stop and start Telma."]
+    result, ask = run(lines, m("Tramadol", 1, dose="fifty"), m("Telma", 2, change="new"))
+    assert (result.medicines[0].change, ask[0]) == ("continued", True)
+
+
 def test_a_name_inside_a_longer_listed_one_is_judged_place_by_place():
     lines = said("Take Telma H in the morning.", "Telma forty we stop.")
     result = draft(

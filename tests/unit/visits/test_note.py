@@ -2635,7 +2635,6 @@ def test_any_other_number_with_a_slash_is_asked(talk):
         "Do not pause it.",
         "Skip breakfast on that day.",
         "Every day without skipping it.",
-        "There is a pause in your breathing.",
         "Leave it there.",
     ],
 )
@@ -2784,6 +2783,59 @@ def test_a_date_hides_no_stop_and_no_change(talk):
 def test_a_stop_for_a_time_is_the_medicines(talk):
     (line,) = drafted("Telma", "forty", "40 mg", talk)
     assert ("change" in line.compared.why, line.needs) == (True, True)
+
+
+@pytest.mark.parametrize(
+    "talk",
+    [
+        "Stop tomorrow.",
+        "Stop on Monday.",
+        "Stop before the surgery.",
+        "Stop at once.",
+        "Stop because of the cough.",
+        "Stop and come back.",
+        "Stop, please.",
+        "You no longer need this.",
+        "Stop the small tablet.",
+        # not for sure about now, or the end of a course
+        "Should I stop it?",
+        "Stop it, and if the pain comes I will see you.",
+        "Take it for five days and then stop.",
+        "Stop it, your son takes it too.",
+        # what is harmless is not all that is stopped, or only the first word of a medicine
+        "Stop smoking and this one.",
+        "Stop the salt and that too.",
+        "Stop the sugar tablet.",
+        "Stop the pain killer.",
+        "Stop drinking it.",
+        "The vomiting has stopped, so stop tomorrow.",
+        # words this code does not know
+        "There is a pause in your breathing.",
+        "Hold on.",
+    ],
+)
+def test_a_stop_that_may_be_the_medicines_is_asked(talk):
+    (line,) = drafted("Telma", "forty", "40 mg", talk)
+    assert (line.compared.why, line.needs) == (("doubt",), True)
+    assert [clip.words for clip in line.clips if clip.main][1:] == [talk]
+
+
+@pytest.mark.parametrize(
+    "talk",
+    [
+        "Stop smoking.",
+        "Stop the salt.",
+        "Stop eating outside.",
+        "Stop all sweets and coffee from today.",
+        "Stop the salt for two weeks.",
+        "Stop smoking and drinking.",
+        "Do not take tension.",
+        "This will stop the bleeding.",
+        "The vomiting has stopped yesterday.",
+    ],
+)
+def test_a_stop_of_food_a_habit_or_a_complaint_is_not_asked(talk):
+    assert left(drafted("Telma", "forty", "40 mg", talk)) == 0
 
 
 def test_with_several_of_the_strength_each_row_names_all_it_could_be():
