@@ -61,8 +61,6 @@ _KITCHEN_WORDS = "katori katoris bowl bowls glass glasses roti rotis chapati cha
 _KITCHEN = set(_KITCHEN_WORDS.split())
 _FRACTIONS = {"1/2", "1/4", "3/4", "1/3", "2/3"}  # nothing else with a slash is a count
 _PARTS = {"half", "quarter"} | _FRACTIONS
-# straight before a day and a month. Not "on" or "by": "you are on 10/5", "go up by 10/5"
-_BEFORE_A_DATE = {"till", "until", "since"}
 _BETWEEN = {"a", "an", "small", "big", "full", "more", "whole"}  # "one small cup"
 _ARTICLES = {"a", "an", "the", "your", "my", "this", "that"}
 _NOT_A_STRENGTH = {  # what follows a number that is a count, a day, a time or another measure
@@ -93,7 +91,7 @@ _COURSE_END = re.compile(  # a stop after a length of time ends a course
 # past the name's own clause, a stop is the medicine's only when nothing else is its object:
 # "now stop it" is, "stop smoking" is not
 _ITS_OBJECT = re.compile(
-    r"$| (it|that|this|them|both|now|today|from|for|taking|using|completely"
+    r"$| (it|that|this|them|both|now|today|from|for|till|until|since|taking|using|completely"
     r"|all (of )?(them|these|those)"
     r"|the (first|second|third|other|last)"
     r"|the (tablet|tablets|capsule|capsules|medicine|syrup|drops))\b"
@@ -328,30 +326,13 @@ def _is_pressure(speech: Speech, at: int, held: Collection[str]) -> bool:
     return 90 <= Decimal(first.canon) <= 230 and 50 < Decimal(last.canon) < Decimal(first.canon)
 
 
-def _is_date(speech: Speech, at: int, held: Collection[str]) -> bool:
-    """A day and a month: "till 12/5". Beside a medicine that has a strength in two parts, or one
-    of these two numbers, they can be its new strength: "we go up till 10/5"."""
-    word = speech.canon(at)
-    parts = word.split("/")
-    if not _in_two_parts(word) or "." in word:  # "till 1/2" can be half a tablet
-        return False
-    if speech.canon(at - 1) not in _BEFORE_A_DATE or not _in_one_go(speech, at - 1, at):
-        return False
-    if any(_in_two_parts(strength) or strength in parts for strength in held):
-        return False
-    after = {speech.canon(at + 1), _next_word(speech, at)}
-    if after & (_TIME | _NOT_A_STRENGTH | set(UNIT.values())):
-        return False
-    return 1 <= int(parts[0]) <= 31 and 1 <= int(parts[1]) <= 12
-
-
 def is_loose(speech: Speech, at: int, held: Collection[str]) -> bool:
-    """A number that could be a strength: not a count, a date, a time or a blood pressure. `held`
+    """A number that could be a strength: not a count, a day, a time or a blood pressure. `held`
     are the numbers of the strengths that the medicines of the visit have."""
     span = _strength(speech, at)
     if span is None or (speech.canon(at) == "1" and not _unit_of(speech, span)):
         return False  # a bare "one" is "that one", or one tablet
-    if _is_pressure(speech, at, held) or _is_date(speech, at, held):
+    if _is_pressure(speech, at, held):
         return False
     after = {speech.canon(at + 1), _next_word(speech, at)}
     return _tablet_strength(speech, at) or not after & _NOT_A_STRENGTH

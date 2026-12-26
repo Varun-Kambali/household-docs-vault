@@ -2626,43 +2626,68 @@ def test_any_other_number_with_a_slash_is_asked(talk):
     assert left(drafted("Telma AM", "40/5", "40/5 mg", talk))
 
 
-@pytest.mark.parametrize("word", ["till", "until", "since"])
-def test_a_day_and_a_month_after_one_of_a_few_words_is_a_date(word):
-    assert left(drafted("Telma", "forty", "40 mg", f"Take it {word} 12/5.")) == 0
-    assert left(drafted("Telma", "forty", "40 mg", f"Take it {word} 31/12 as before.")) == 0
+@pytest.mark.parametrize("word", ["till", "until", "since", "on", "by"])
+def test_a_day_and_a_month_are_asked_like_a_strength(word):
+    assert left(drafted("Telma", "forty", "40 mg", f"Take it {word} 12/5."))
+    assert left(drafted("Telma", "forty", "40 mg", f"Take it {word} 31/12 as before."))
 
 
 @pytest.mark.parametrize(
     "talk",
     [
-        "Come back 12/5.",
-        "Now 12/5.",
-        "Come back on 12/5.",
         "From now you are on 10/5.",
         "I put you on 10/5 at night.",
         "You go up by 10/5.",
-        "Not till, 12/5.",
-        "Take it till 32/5.",
-        "Take it till 0/5.",
-        "Take it till 12/13.",
-        "Take it till 12/0.",
-        "Take it till 10/2.5.",
-        "Take it till 1/2 now.",
-        "No, till 12/5.",
-        "We go up till 10/5 mg.",
+        "We go up till 10/5.",
         "We go up till 10/5 tablets.",
-        "We go up till 10/5 a day.",
     ],
 )
-def test_what_may_be_no_date_is_asked(talk):
+@pytest.mark.parametrize(
+    ("name", "dose", "paper"),
+    [("Telma", "forty", "40 mg"), ("Telma AM", "40/2", "40/2 mg"), ("Amlong", "five", "5 mg")],
+)
+def test_a_new_strength_that_could_be_a_date_is_asked(talk, name, dose, paper):
+    assert left(drafted(name, dose, paper, talk))
+
+
+@pytest.mark.parametrize(
+    "talk",
+    [
+        "Stop till 12/5.",
+        "Hold till 12/5.",
+        "Now stop till 12/5.",
+        "Stop until 12/5, then start again.",
+        "Do not take till 12/5.",
+        "Do not continue until 12/5.",
+        "Not to be taken till 12/5.",
+        "Skip till 12/5.",
+        "Nothing till 12/5.",
+        "Double till 12/5.",
+        "Twice a day till 12/5.",
+        "Take till 12/5 and then stop.",
+        "Stopped since 12/5.",
+        "I have not taken it since 12/5.",
+        "I stopped since 12/5, doctor.",
+    ],
+)
+def test_a_date_hides_no_stop_and_no_change(talk):
     assert left(drafted("Telma", "forty", "40 mg", talk))
 
 
 @pytest.mark.parametrize(
-    ("name", "dose", "paper"), [("Telma AM", "40/2", "40/2 mg"), ("Amlong", "five", "5 mg")]
+    "talk",
+    [
+        "Stop till Monday.",
+        "Hold until the surgery.",
+        "Do not take till the 12th of May.",
+        "Do not continue until Monday.",
+        "Stopped since Monday.",
+        "I stopped since the surgery, doctor.",
+    ],
 )
-def test_a_date_that_may_be_the_new_strength_is_asked(name, dose, paper):
-    assert left(drafted(name, dose, paper, "We go up till 10/5."))
+def test_a_stop_for_a_time_is_the_medicines(talk):
+    (line,) = drafted("Telma", "forty", "40 mg", talk)
+    assert ("change" in line.compared.why, line.needs) == (True, True)
 
 
 def test_with_several_of_the_strength_each_row_names_all_it_could_be():
