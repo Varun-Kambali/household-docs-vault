@@ -156,10 +156,10 @@ def read_strength(text: str, *, joined: bool = False) -> _Strength | None:
     for token in said:
         if token.number:
             raw = text[token.start : token.end]
-            if "/" in raw:
-                out += [(Decimal(n), "") for n in raw.split("/")]
-                continue
             figure = joined or raw[0] in "0123456789."
+            if "/" in token.canon and figure:
+                out += [(Decimal(n), "") for n in token.canon.split("/")]
+                continue
             value = Decimal(token.canon) if figure else number_said(raw)
             if value is None:
                 return None
@@ -311,7 +311,7 @@ def _goes_on(place: range, said: list[Token], lines: dict[int, str]) -> bool:
         return then not in _AFTER_A
     if word == "at":
         return then not in _AFTER_AT and not _clock_time(said, at + 1)
-    if word in ("by", "per") and after and after.number:  # "20 by 10" is one strength
+    if word in ("by", "per") and after and after.number:  # "40 by 5 by 12.5" is one strength
         return True
     if len(word) == 1 and word.isalpha():
         return word != "i"

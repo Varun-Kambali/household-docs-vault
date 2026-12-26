@@ -23,7 +23,7 @@ from household_vault.visits.evidence import (
     sentence_of,
 )
 from household_vault.visits.hear import Sentence
-from household_vault.visits.words import tokens
+from household_vault.visits.words import FRACTIONS, tokens
 
 if TYPE_CHECKING:
     from household_vault.visits.questions import Medicine
@@ -59,8 +59,7 @@ _COUNTED = {
 # food and its vessels, said after a number: they count no medicine. A spoon can, so it is not here
 _KITCHEN_WORDS = "katori katoris bowl bowls glass glasses roti rotis chapati chapatis slice slices"
 _KITCHEN = set(_KITCHEN_WORDS.split())
-_FRACTIONS = {"1/2", "1/4", "3/4", "1/3", "2/3"}  # nothing else with a slash is a count
-_PARTS = {"half", "quarter"} | _FRACTIONS
+_PARTS = {"half", "quarter"} | FRACTIONS  # nothing else with a slash is a count
 _BETWEEN = {"a", "an", "small", "big", "full", "more", "whole"}  # "one small cup"
 _ARTICLES = {"a", "an", "the", "your", "my", "this", "that"}
 _NOT_A_STRENGTH = {  # what follows a number that is a count, a day, a time or another measure
@@ -163,7 +162,7 @@ def _next_word(speech: Speech, at: int) -> str:
 
 def _in_two_parts(word: str) -> bool:
     """ "80/5" counts nothing, whatever follows it."""
-    return "/" in word and word not in _FRACTIONS
+    return "/" in word and word not in FRACTIONS
 
 
 def _is_rate(speech: Speech, at: int) -> bool:

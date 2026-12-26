@@ -2626,6 +2626,49 @@ def test_any_other_number_with_a_slash_is_asked(talk):
     assert left(drafted("Telma AM", "40/5", "40/5 mg", talk))
 
 
+JOINED = [
+    *("{a} / {b}", "{a} by {b}", "{a}-{b}", "{a} slash {b}", "{a} plus {b}", "{a}+{b}"),
+    *("{A} by {B}", "{A} slash {B}"),
+]
+IN_WORDS = {"40": "forty", "5": "five", "12.5": "twelve point five", "80": "eighty"}
+
+
+def joined(form: str, a: str, b: str) -> str:
+    return form.format(a=a, b=b, A=IN_WORDS[a], B=IN_WORDS[b])
+
+
+@pytest.mark.parametrize("form", JOINED)
+@pytest.mark.parametrize(
+    ("dose", "paper", "a", "b", "talk"),
+    [
+        ("forty", "40 mg", "40", "5", "From now the {} tablet."),
+        ("forty", "40 mg", "40", "5", "From now {} tablets."),
+        ("forty", "40 mg", "40", "5", "Take the {} capsule from tomorrow."),
+        ("40", "40 mg", "40", "12.5", "From now {} tablets."),
+        ("five", "5 mg", "5", "40", "From now {} tablets."),
+    ],
+)
+def test_a_second_part_is_no_count_however_it_is_written(form, dose, paper, a, b, talk):
+    assert left(drafted("Telma", dose, paper, talk.format(joined(form, a, b))))
+
+
+@pytest.mark.parametrize("form", JOINED)
+def test_a_strength_in_two_parts_is_the_same_however_it_is_written(form):
+    dose = joined(form, "40", "5")
+    (line,) = drafted("Telma AM", dose, "40/5 mg")
+    assert (line.compared.state, line.compared.why, line.needs) == ("same", (), False)
+    assert [x.words for x in line.compared.heard.doses] == [dose]
+    assert left(drafted("Telma AM", dose, "80/5 mg"))
+    assert left(drafted("Telma AM", "40/5", "40/5 mg", f"From now {dose} tablets.")) == 0
+    other = joined(form, "80", "5")
+    assert left(drafted("Telma AM", "40/5", "40/5 mg", f"From now {other} tablets."))
+
+
+@pytest.mark.parametrize("talk", ["Walk 40-45 minutes.", "For 40-45 days.", "Not one by one."])
+def test_a_length_of_time_beside_the_same_number_is_not_asked(talk):
+    assert left(drafted("Telma", "forty", "40 mg", talk)) == 0
+
+
 @pytest.mark.parametrize("word", ["till", "until", "since", "on", "by"])
 def test_a_day_and_a_month_are_asked_like_a_strength(word):
     assert left(drafted("Telma", "forty", "40 mg", f"Take it {word} 12/5."))

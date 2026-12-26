@@ -16,7 +16,7 @@ from household_vault.db import StoredLine
 from household_vault.people import normalise_name
 from household_vault.search.answer import locate, normalised_lines
 from household_vault.visits.evidence import UNIT
-from household_vault.visits.words import tokens
+from household_vault.visits.words import Token, tokens
 
 # What may follow the number of a strength, after marks or none: nothing, when to take it, or for
 # how long. A percent sign is a unit, and no mark.
@@ -49,15 +49,20 @@ def _same_height(a: StoredLine, b: StoredLine) -> bool:
     )
 
 
+def _printed(text: str) -> list[Token]:
+    """The words of a row. "40 - 30 days" holds a strength and a number of days."""
+    return tokens(text, parts=False)
+
+
 def _words(text: str) -> str:
-    return " " + " ".join(UNIT.get(t.canon, t.canon) for t in tokens(text)) + " "
+    return " " + " ".join(UNIT.get(t.canon, t.canon) for t in _printed(text)) + " "
 
 
 def _ends_there(rest: str, bare: bool) -> bool:
     """What follows its number leaves it this strength: "Telma 40-AM" and "Telma 40 + 12.5" are
     other medicines. After one that was read without a unit (`bare`), its unit may stand. After
     any other a unit is judged with the number, as the whole strength."""
-    unit = tokens(rest)[:1] if bare else []
+    unit = _printed(rest)[:1] if bare else []
     if unit and unit[0].canon in UNIT:
         rest = rest[unit[0].end :]
     return _ENDS.match(rest) is not None
@@ -68,7 +73,7 @@ def _prints(row: list[StoredLine], line: StoredLine, name: str, dose: str | None
     wanted = _words(dose or "")
     if not wanted.strip():
         return False
-    parts = tokens(dose or "")
+    parts = _printed(dose or "")
     bare = len(parts) == 1 and parts[0].number  # printed without a unit
     if not bare and any(wanted in _words(box.text) for box in row):
         return True
@@ -77,7 +82,7 @@ def _prints(row: list[StoredLine], line: StoredLine, name: str, dose: str | None
         return False
     # A strength without a unit may stand anywhere in the row, one with a unit only after the name.
     text = " ".join(box.text for box in (row if bare else row[row.index(line) :]))
-    said = tokens(text)
+    said = _printed(text)
     before = [] if bare else _words(name).split()
     return any(
         [UNIT.get(t.canon, t.canon) for t in said[i : i + len(before) + 1]] == [*before, number]
@@ -120,7 +125,7 @@ def places(
         for box, text in reversed(level):
             if box.bbox[0] >= line.bbox[0]:
                 continue
-            if others(mine, text) or any(t.number for t in tokens(box.text)):
+            if others(mine, text) or any(t.number for t in _printed(box.text)):
                 break
             before.insert(0, box)
         after: list[StoredLine] = []

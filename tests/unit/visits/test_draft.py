@@ -605,6 +605,45 @@ def test_either_part_of_a_slashed_number_may_hold_a_decimal(words, read):
 
 
 @pytest.mark.parametrize(
+    "words",
+    [
+        *("40 by 5", "forty by five", "40 slash 5", "Forty Slash Five", "40 plus 5", "40+5"),
+        *("40-5", "40 - 5", "40\u20135", "40 / 5", "40/ 5", "40/5"),
+    ],
+)
+def test_two_numbers_that_are_joined_are_one_strength(words):
+    (first, only, last) = tokens(f"now {words} tablets")
+    assert (first.canon, only.canon, only.number, last.canon) == ("now", "40/5", True, "tablets")
+    assert f"now {words} tablets"[only.start : only.end] == words
+
+
+@pytest.mark.parametrize(
+    ("words", "read"),
+    [
+        ("for 5-7 days", ["for", "5", "7", "days"]),
+        ("40-45 more minutes", ["40", "45", "more", "minutes"]),
+        ("5-6 times a day", ["5", "6", "times", "a", "day"]),
+        ("2-3 tablets", ["2", "3", "tablets"]),
+        ("1 plus 2 tablets", ["1", "plus", "2", "tablets"]),
+        ("one by one", ["1", "by", "1"]),
+        ("1-0-1", ["1", "0", "1"]),
+        ("12-5-2027", ["12", "5", "2027"]),
+        ("40/5-12.5", ["40/5", "12.5"]),
+        ("40-5 days", ["40/5", "days"]),  # no length of time goes down
+        ("5 by 40 days", ["5/40", "days"]),
+        ("2 by 3 tablets", ["2/3", "tablets"]),
+        ("40 by 5 by 12.5", ["40", "by", "5", "by", "12.5"]),
+        ("D3-60000", ["d", "3", "60000"]),
+        ("40, 5", ["40", "5"]),
+        ("40. By 5", ["40", "by", "5"]),
+        ("40 or 5", ["40", "or", "5"]),
+    ],
+)
+def test_a_range_and_three_in_a_row_are_not_joined(words, read):
+    assert [t.canon for t in tokens(words)] == read
+
+
+@pytest.mark.parametrize(
     ("words", "claimed"),
     [
         ("Hold the Telma for now.", "stopped"),

@@ -236,6 +236,8 @@ def test_an_empty_prescription_is_not_no_prescription() -> None:
         ("one twenty", "120 mg", True),
         ("one twenty", "20 mg", False),
         ("one forty", "40 mg", False),
+        ("one forty by five", "140/5 mg", True),
+        ("140/5", "one forty by five", False),  # 140, or one of the 40
         ("650 tablet", "650 mg", True),
         ("six fifty tablet", "650 mg", True),
         ("500 capsules", "500 mg", False),
@@ -977,13 +979,19 @@ def test_a_word_that_ends_a_real_name_is_asked_however_it_is_written(line: str) 
         ("Lipicure", "Start Lipicure AS forty."),
         ("Humalog", "Start Humalog Mix forty."),
         ("Humalog", "Start Humalog mix forty."),
-        ("Montek", "Take Montek forty by ten tablet daily."),
+        ("Montek", "Take Montek forty by ten by five daily."),
         ("Montek", "Take Montek forty per 10 daily."),
     ],
 )
 def test_the_real_names_the_review_found_are_asked(name: str, line: str) -> None:
     (row,) = run([spoken(name, "40")], [printed(name, "40")], sentences=said(line))
     assert "name" in row.why
+
+
+def test_a_strength_that_has_a_second_part_in_its_line_is_asked() -> None:
+    line = said("Take Montek forty by ten tablet daily.")
+    (row,) = run([spoken("Montek", "40")], [printed("Montek", "40")], sentences=line)
+    assert (row.ask, row.why) == (True, ("other_line",))
 
 
 @pytest.mark.parametrize(

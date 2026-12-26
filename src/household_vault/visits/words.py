@@ -1,5 +1,6 @@
 """Words as they are compared: lower case, no punctuation, and a number is the same number
-whether it was said or written ("forty", "40").
+whether it was said or written ("forty", "40"). Two numbers that are joined are one: "40 by 5" is
+"40/5".
 
 Each token keeps where it stood, so that what is kept is copied from the sentence itself.
 """
@@ -9,11 +10,15 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from itertools import pairwise
 
 _TOKEN = re.compile(
     r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/\d+(?:\.\d+)?|\d+(?:\.\d+)?"
     r"|(?<![\w.])\.\d+|[^\W\d_]+(?:['\u2019][^\W\d_]+)*|%"
 )
+FRACTIONS = {"1/2", "1/4", "3/4", "1/3", "2/3"}
+_JOINS = re.compile(r"\s*([-\u2013+/]|by|slash|plus)\s*", re.IGNORECASE)
+_LASTS = re.compile(r"\s*(more )?(minute|hour|day|week|month|year|time)s?\b", re.IGNORECASE)
 _STOPS = re.compile(r"[.,;:?!]")
 _SMALL = (
     "zero one two three four five six seven eight nine ten "
@@ -107,7 +112,36 @@ def _number(tokens: list[Token], at: int) -> tuple[Decimal, int] | None:
     return value, used
 
 
-def tokens(text: str, idx: int = 0) -> list[Token]:
+def _one_strength(text: str, first: Token, last: Token) -> bool:
+    """Whether two joined numbers are the parts of one strength. "5-7 days" and "2-3 tablets" are
+    a range, "one by one" is a way to take them, and the 3 of "D3-60000" is part of a name."""
+    both = f"{first.canon}/{last.canon}"
+    if both.count("/") > 1 or both == "1/1" or text[: first.start][-1:].isalpha():
+        return False
+    if text[first.end : last.start].strip().lower() in ("by", "slash", "/"):
+        return True
+    rises = Decimal(first.canon) < Decimal(last.canon)
+    return both not in FRACTIONS and not (rises and _LASTS.match(text, last.end))
+
+
+def _with_parts(text: str, said: list[Token]) -> list[Token]:
+    """Two numbers of one strength as one. Of three in a row ("1-0-1") nobody knows."""
+    numbers = [at for at, token in enumerate(said) if token.number]
+    joined = [
+        _JOINS.fullmatch(text, said[a].end, said[b].start) is not None for a, b in pairwise(numbers)
+    ]
+    out = list(said)
+    for n in reversed(range(len(joined))):
+        first, last = said[numbers[n]], said[numbers[n + 1]]
+        alone = joined[n] and not any(joined[max(n - 1, 0) : n] + joined[n + 1 : n + 2])
+        if alone and _one_strength(text, first, last):
+            one = replace(first, canon=f"{first.canon}/{last.canon}", end=last.end)
+            out[numbers[n] : numbers[n + 1] + 1] = [one]
+    return out
+
+
+def tokens(text: str, idx: int = 0, *, parts: bool = True) -> list[Token]:
+    """`parts` takes the two numbers of "40 by 5" for one."""
     plain = _plain(text, idx)
     out: list[Token] = []
     at = 0
@@ -121,4 +155,4 @@ def tokens(text: str, idx: int = 0) -> list[Token]:
         end = plain[at + used - 1].end
         out.append(replace(plain[at], canon=_figures(value), end=end, number=True))
         at += used
-    return out
+    return _with_parts(text, out) if parts else out
