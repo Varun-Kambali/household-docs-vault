@@ -583,3 +583,13 @@
 .visit-rows a:focus-visible {
   outline-offset: var(--outline-inset);
 }
+
+/* On a row, a lost answer keeps the row's own margins. */
+.visit .visit-row > .visit-lost {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.visit .visit-which .visit-said {
+  margin-block: 0 var(--space-2);
+}
