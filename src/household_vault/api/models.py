@@ -529,6 +529,9 @@ class ClipOut(BaseModel):
     end: float
     words: str
     heard: bool  # False: not sure anyone said this
+    # False: a line of a medicine row that says nothing about the medicine itself, to be folded
+    # away. A row can have no main line, and then all are shown.
+    main: bool
 
 
 class VisitChoiceOut(BaseModel):

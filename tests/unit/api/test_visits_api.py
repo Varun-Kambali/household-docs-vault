@@ -167,7 +167,14 @@ def test_the_page_is_given_the_lines_the_gaps_and_what_is_left(world):
     assert shown["left"] == 4 and shown["prescription"] is None and shown["others"] == []
     assert shown["lines"][3]["day"] == "2026-12-02"
     assert shown["lines"][0]["clips"] == [
-        {"number": 1, "start": 0.0, "end": 3.5, "words": SENTENCES[0].text, "heard": True}
+        {
+            "number": 1,
+            "start": 0.0,
+            "end": 3.5,
+            "words": SENTENCES[0].text,
+            "heard": True,
+            "main": True,
+        }
     ]
     assert shown["gaps"] == [{"kind": "nobody", "start": 9.0, "end": 12.0}]
     assert shown["failed"] == [] and shown["locked"] is None
@@ -1035,3 +1042,17 @@ def test_two_medicines_of_one_sentence_are_told_apart_also_once_confirmed(world)
         ("Ecosprin 75 mg", "ask", None, None, stop),
         ("Pan 40 mg", "stopped", "Pan", "40 mg", stop),
     ]
+
+
+def test_a_line_says_which_of_its_sentences_to_show_first(world):
+    talk = [
+        Sentence(1, 0.0, 4.0, "Take Zyxadrine eighty from today.", True),
+        Sentence(2, 4.0, 8.0, "After dinner is fine.", True),
+    ]
+    heard = replace(med("Zyxadrine", "eighty", 1), sentences=(1, 2))
+    world.drafted(Draft([], [heard], []), talk)
+    row_ = named(world.get(), "Zyxadrine")
+    assert [(c["number"], c["main"]) for c in row_["clips"]] == [(1, True), (2, False)]
+    confirmed = world.confirm(world.settle()["seen"]).json()
+    kept = settled_of(confirmed, "Zyxadrine")
+    assert kept["clips"] == row_["clips"]

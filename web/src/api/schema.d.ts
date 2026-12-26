@@ -1369,6 +1369,8 @@ export interface components {
       end: number
       /** Heard */
       heard: boolean
+      /** Main */
+      main: boolean
       /** Number */
       number: number
       /** Start */

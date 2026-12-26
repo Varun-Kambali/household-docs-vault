@@ -23,6 +23,7 @@ from household_vault.visits.note import (
     added_line,
     answer_for,
     answered,
+    forget,
     gaps,
     lines,
     own_names,
@@ -2161,3 +2162,128 @@ def test_a_timing_or_a_duration_after_the_number_leaves_it_the_strength(dose, te
 @pytest.mark.parametrize("text", ["Telma 40 mg", "1. Telma 40 mg 1-0-0", "Telma 40mg x 30 days"])
 def test_a_strength_read_without_its_unit_is_found_with_it(text):
     assert at(placed([printed("Telma", "40")], box(0, text, 0.3))) == [(1, 0.3, 0.32, 0.1, 0.4)]
+
+
+# -- the lines of a row that say something about its medicine --------------------------------------
+
+
+def main_of(line: Line) -> list[int]:
+    return [c.number for c in line.clips if c.main]
+
+
+def test_of_ten_lines_the_three_that_matter_are_main():
+    talk = said(
+        "Continue Telma forty.",
+        "She is more regular than I am.",
+        "Good.",
+        "Take it in the morning with water.",
+        "It was forty before too.",
+        "One tablet every day.",
+        "I walk in the park near the lake.",
+        "And in March we stop it.",
+        "For forty days it was very hot.",
+        "Is that clear?",
+    )
+    (row,) = made([med("Telma", "forty", at=tuple(range(1, 11)))], None, talk)
+    assert len(row.clips) == 10  # none is dropped
+    assert main_of(row) == [1, 5, 8]
+
+
+@pytest.mark.parametrize(
+    ("text", "main"),
+    [
+        ("The Telmaa in the morning.", True),  # as nearly as the comparison finds a name
+        ("Yes, 40 mg.", True),
+        ("Then we discontinue.", True),
+        ("Actually we wait.", True),
+        ("We go up to a higher one.", True),
+        ("After dinner is fine.", False),
+        ("Eighty is for your wife.", False),  # none of its own strengths
+    ],
+)
+def test_a_line_is_main_for_the_name_a_strength_a_stop_or_a_change(text, main):
+    (row,) = made([med("Telma", "forty", at=(1, 2))], None, said("Take Telma forty.", text))
+    assert main_of(row) == ([1, 2] if main else [1])
+
+
+def test_one_tablet_is_not_the_strength_of_one_milligram():
+    talk = said("Amaryl.", "One before breakfast.", "One tablet, one small cup of water.")
+    amaryl = SpokenMedicine("Amaryl", (Dose("One", 2, False),), None, None, "new", "new", (1, 2, 3))
+    (row,) = made([amaryl], None, talk)
+    assert main_of(row) == [1, 2]  # the line its strength was heard in always is
+
+
+def test_a_name_that_runs_on_over_the_end_of_a_line_is_main_in_both():
+    talk = said("For the pressure take Telma", "H in the morning.", "With water.")
+    (row,) = made([med("Telma H", at=(1, 2, 3))], None, talk)
+    assert main_of(row) == [1, 2]
+
+
+def test_a_name_that_runs_on_into_a_line_of_no_row_is_main():
+    talk = said("Then you take Eco", "sprin at noon.", "With water.", "Sleep well.")
+    (row,) = made([med("Ecosprin", at=(1, 3))], None, talk)
+    assert main_of(row) == [1]
+
+
+def test_the_heard_and_the_printed_name_of_a_row_both_count():
+    talk = said("Take Rosuvast ten.", "The vastatin with water.", "Sleep well.")
+    (row,) = made([med("Rosuvast", "ten", at=(1, 2, 3))], [printed("Rosuvastatin", "10 mg")], talk)
+    assert (row.compared.state, main_of(row)) == ("close", [1, 2])
+
+
+def test_the_only_line_of_a_row_is_main():
+    (row,) = made([med("Telma", at=(1,))], None, said("The white one in the morning."))
+    assert main_of(row) == [1]
+
+
+def test_a_row_can_have_no_main_line_and_keeps_them_all():
+    talk = said("The white one in the morning.", "With water.")
+    (row,) = made([med("Telma", at=(1, 2))], None, talk)
+    assert ([c.number for c in row.clips], main_of(row)) == ([1, 2], [])
+
+
+def test_the_lines_of_everything_that_is_no_medicine_row_are_main():
+    talk = said(
+        "Take Telma forty.",
+        "That white one, leave it.",
+        "Do a sugar test",
+        "and one for the kidneys.",
+        "Come back after two weeks.",
+        "Stop it.",
+        "Walk daily.",
+        "Sleep well.",
+        unheard=(6, 7),
+    )
+    picks = [
+        Pick("tests", (3, 4), "sugar test and one for the kidneys"),
+        Pick("next_visit", (5,), "after two weeks"),
+        Pick("findings", (7, 8), "Walk daily. Sleep well"),
+    ]
+    unplaced = [Pick("medicines", (2, 3), "That white one, leave it.")]
+    found = made([med("Telma", "forty")], None, talk, picks, unplaced)
+    others = [x for x in found if x.part != "medicine"]
+    assert {x.part for x in others} == {"unplaced", "doubted", "test", "next_visit", "finding"}
+    assert all(c.main for x in others for c in x.clips)
+
+
+def test_which_lines_are_main_is_no_part_of_the_key(monkeypatch):
+    talk = said("Take Telma forty.", "Sleep well.")
+    (row,) = made([med("Telma", "forty", at=(1, 2))], None, talk)
+    stored = record([row], {}, row, Answer("ask"))
+    monkeypatch.setattr("household_vault.visits.note.sentences_naming", lambda *_: {1, 2})
+    forget()
+    (after,) = answered(made([med("Telma", "forty", at=(1, 2))], None, talk, stored=stored), stored)
+    forget()
+    assert (main_of(row), main_of(after)) == ([1], [1, 2])
+    assert (after.key, after.answer) == (row.key, Answer("ask"))
+
+
+def test_a_visit_confirmed_before_lines_were_main_is_still_read():
+    talk = said("Take Telma forty.", "Sleep well.")
+    found = made([med("Telma", "forty", at=(1, 2))], None, talk)
+    stored = record(found, {}, found[0], Answer("ask"))
+    data = json.loads(json.dumps(settled_to_data(settle(answered(found, stored), stored))))
+    assert [c["main"] for c in data["lines"][0]["clips"]] == [True, False]
+    for clip in data["lines"][0]["clips"]:
+        del clip["main"]
+    assert [c.main for c in settled_from(data)[0].clips] == [True, True]
