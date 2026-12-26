@@ -120,11 +120,15 @@ CHANGED = re.compile(  # after these, a number is a new strength
 )
 # straight before two numbers with "over" between them: they are a blood pressure. Any other word
 # in between can make them a strength: "for the pressure we go to 100 over 60"
+_PRESSURE = r"(pressure|bp|b p|b\. ?p\.?|readings?)"
 _SAYS_PRESSURE = re.compile(
-    r"\b(pressure|bp|b p|b\. ?p\.?|readings?)"
-    r"( (is|was|be|stays|at|around|about|of|today|now|still))* $"
+    rf"\b{_PRESSURE}( (is|was|be|stays|at|around|about|of|today|now|still))* $"
     r"|\b(below|under|above) $",
     re.I,
+)
+# what a medicine is for: "for the pressure now 200 over 100". With "is" or "of" it is a reading
+_FOR_PRESSURE = re.compile(
+    rf"\bfor( \w+){{0,3}} {_PRESSURE}( (at|around|about|today|now|still))* $", re.I
 )
 
 
@@ -295,7 +299,8 @@ def _is_pressure(speech: Speech, at: int, held: Collection[str]) -> bool:
     first, last = speech.token(high), speech.token(low)
     if not (first.number and last.number and _in_one_go(speech, high, low)):
         return False
-    if not _SAYS_PRESSURE.search(speech.text[first.idx][: first.start]):
+    before = speech.text[first.idx][: first.start]
+    if not _SAYS_PRESSURE.search(before) or _FOR_PRESSURE.search(before):
         return False
     numbers = {first.canon, last.canon}
     if numbers & {part for strength in held for part in strength.split("/")}:

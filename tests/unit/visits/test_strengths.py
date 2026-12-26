@@ -327,6 +327,9 @@ def telma_forty(*lines):
         "Your B.P. is 150 over 90.",
         "The b. p. 150 over 90 is high.",
         "Readings of 150 over 90 are too high.",
+        "The target for your BP is 130 over 80.",
+        "We aim for a pressure of 130 over 80.",
+        "Aim for a pressure below 130 over 80.",
         "Keep it under one thirty over eighty.",
         "Above 150 over 90 you call me.",
         "No headache? Good. The pressure is 130 over 80.",  # after a word of change
@@ -352,37 +355,44 @@ def test_a_count_and_a_blood_pressure_put_no_doubt_on_a_strength(line):
         ("Eighty, different days.",),
         ("Then eighty", "different times are fine."),
         # one strength rather than another, or two parts of one, and no blood pressure
-        ("For the pressure eighty over fifty.",),
+        ("The pressure is eighty over sixty.",),
         ("No, I like eighty over forty.",),
-        ("For the pressure one sixty over two hundred.",),
-        ("For the pressure eight seventy five over one twenty five.",),
-        ("For the pressure one sixty over twelve point five.",),
+        ("The pressure is one sixty over two hundred.",),
+        ("The pressure is eight seventy five over one twenty five.",),
+        ("The pressure is one sixty over twelve point five.",),
         # a unit, a time or something counted after it
-        ("For the pressure one fifty over seventy five mg.",),
-        ("For the pressure one fifty over sixty days.",),
-        ("For the pressure one fifty over sixty full days.",),
-        ("For the pressure one fifty over sixty to ninety days.",),
-        ("For the pressure one fifty over sixty or seventy tablets.",),
-        ("For the pressure one fifty over ninety tablets.",),
+        ("The pressure is one fifty over seventy five mg.",),
+        ("The pressure is one fifty over sixty days.",),
+        ("The pressure is one fifty over sixty full days.",),
+        ("The pressure is one fifty over sixty to ninety days.",),
+        ("The pressure is one fifty over sixty or seventy tablets.",),
+        ("The pressure is one fifty over ninety tablets.",),
         # and not two numbers with only "over" between them
         ("The pressure course of one is over, eighty from now.",),
-        ("For the pressure one sixty over. Eighty at night.",),
-        ("For the pressure ninety over", "eighty at night."),
+        ("The pressure is one sixty over. Eighty at night.",),
+        ("The pressure is ninety over", "eighty at night."),
         # nothing says straight before it that it is a pressure
         ("It was 160 over 100 at home.",),
         ("I like one sixty over ninety.",),
         ("One sixty over ninety is the pressure.",),
         ("Your bp was 148 over 92 and then 160 over 100.",),
-        ("For the pressure, one sixty over ninety from now.",),
+        ("The pressure is, one sixty over ninety from now.",),
         ("Now the BP. One sixty over ninety from now.",),
         ("Because of your pressure", "one sixty over ninety from now."),
         # and what stands between them is more than "is still around"
-        ("For the pressure to one sixty over ninety.",),
-        ("For the pressure I want one sixty over ninety.",),
+        ("The pressure to one sixty over ninety.",),
+        ("With this pressure I want one sixty over ninety.",),
         ("Your pressure is high so one sixty over ninety.",),
         ("Below that one sixty over ninety.",),
         ("Under, one sixty over ninety.",),
-        ("For the depression one sixty over ninety.",),
+        ("The depression one sixty over ninety.",),
+        # what a medicine is for
+        ("For the pressure now hundred over seventy five at night.",),
+        ("For pressure hundred over seventy five.",),
+        ("For your BP one fifty over hundred from Monday.",),
+        ("For his B.P. two hundred over hundred.",),
+        ("For your high blood pressure 200 over 100 twice a day.",),
+        ("For the pressure one fifty over sixty or so days.",),
         # two strengths
         ("Morning and night are two different doses.",),
     ],
@@ -408,9 +418,9 @@ def test_a_small_strength_before_the_word_different_still_leaves_a_question(line
 
 
 def test_a_strength_that_the_name_stands_before_is_kept_although_it_reads_as_a_pressure():
-    line = "Take Seroflo for the pressure 100 over 50."
-    result = one(said(line), medicine("Seroflo", 1, doses=["100"]))
-    assert "100" in doses(result.medicines[0])
+    line = "With Telma the pressure is 120 over 80."
+    result = one(said(line), medicine("Telma", 1, doses=["120"]))
+    assert "120" in doses(result.medicines[0])
 
 
 @pytest.mark.parametrize("strength", ["eighty", "one thirty", "80/5"])

@@ -129,6 +129,10 @@ def test_the_stored_form_of_a_draft_is_read_back():
         ("Seroflo", "250", "250", "With this reading 100 over 50 from now."),
         ("Metoprolol", "fifty", "50 mg", "For the pressure we go to hundred over sixty."),
         (
+            *("Metoprolol", "fifty", "50 mg"),
+            "For the pressure now hundred over seventy five at night.",
+        ),
+        (
             *("Ecosprin", "seventy five", "75 mg"),
             "Your pressure is high so Ecosprin goes to one fifty over seventy five.",
         ),
@@ -310,7 +314,7 @@ def test_an_unplaced_line_needs_an_answer():
         "take forty at night.",
         "the telmaa goes on.",
         "it is 130 over 80.",
-        "for the pressure one fifty over seventy five mg.",
+        "the pressure is one fifty over seventy five mg.",
     ],
 )
 def test_a_medicine_in_a_doubted_line_is_asked(text):
@@ -334,7 +338,7 @@ def test_a_doubted_line_that_names_a_printed_medicine_is_asked():
     [([med("Ecosprin", "seventy five")], None), ([], [printed("Ecosprin", "75 mg")])],
 )
 def test_a_doubted_pressure_with_the_strength_of_a_medicine_is_asked(medicines, paper):
-    talk = said("Take Ecosprin seventy five.", "for the pressure 150 over 75.", unheard=(2,))
+    talk = said("Take Ecosprin seventy five.", "the pressure is 150 over 75.", unheard=(2,))
     assert only(made(medicines, paper, talk), "doubted")[0].needs
 
 
