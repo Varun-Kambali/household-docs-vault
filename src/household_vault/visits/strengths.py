@@ -61,8 +61,8 @@ _KITCHEN_WORDS = "katori katoris bowl bowls glass glasses roti rotis chapati cha
 _KITCHEN = set(_KITCHEN_WORDS.split())
 _FRACTIONS = {"1/2", "1/4", "3/4", "1/3", "2/3"}  # nothing else with a slash is a count
 _PARTS = {"half", "quarter"} | _FRACTIONS
-# straight before a day and a month: "till 12/5"
-_BEFORE_A_DATE = {"on", "till", "until", "by", "since"}
+# straight before a day and a month. Not "on" or "by": "you are on 10/5", "go up by 10/5"
+_BEFORE_A_DATE = {"till", "until", "since"}
 _BETWEEN = {"a", "an", "small", "big", "full", "more", "whole"}  # "one small cup"
 _ARTICLES = {"a", "an", "the", "your", "my", "this", "that"}
 _NOT_A_STRENGTH = {  # what follows a number that is a count, a day, a time or another measure
@@ -330,10 +330,10 @@ def _is_pressure(speech: Speech, at: int, held: Collection[str]) -> bool:
 
 def _is_date(speech: Speech, at: int, held: Collection[str]) -> bool:
     """A day and a month: "till 12/5". Beside a medicine that has a strength in two parts, or one
-    of these two numbers, they can be its new strength: "you are on 10/5"."""
+    of these two numbers, they can be its new strength: "we go up till 10/5"."""
     word = speech.canon(at)
     parts = word.split("/")
-    if not _in_two_parts(word) or "." in word:  # "on 1/2" can be half a tablet
+    if not _in_two_parts(word) or "." in word:  # "till 1/2" can be half a tablet
         return False
     if speech.canon(at - 1) not in _BEFORE_A_DATE or not _in_one_go(speech, at - 1, at):
         return False
