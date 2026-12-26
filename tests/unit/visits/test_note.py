@@ -2818,7 +2818,9 @@ def test_a_stop_for_a_time_is_the_medicines(talk):
         "The vomiting has stopped, so stop tomorrow.",
         # words this code does not know
         "There is a pause in your breathing.",
-        "Hold on.",
+        "Hold on Monday.",
+        "Hold on the tablet.",
+        "Hold on, stop tomorrow.",
     ],
 )
 def test_a_stop_that_may_be_the_medicines_is_asked(talk):
@@ -2844,6 +2846,22 @@ def test_a_stop_that_may_be_the_medicines_is_asked(talk):
     ],
 )
 def test_a_stop_of_food_a_habit_or_a_complaint_is_not_asked(talk):
+    assert left(drafted("Telma", "forty", "40 mg", talk)) == 0
+
+
+@pytest.mark.parametrize(
+    "talk",
+    [
+        "Hold on.",
+        "Hold on, let me check the pressure.",
+        "Hold on let me check the pressure.",
+        "Hold on a minute.",
+        "Hold on one second.",
+        "Hold on please.",
+        "Okay, hold on, Monday is a holiday.",
+    ],
+)
+def test_hold_on_for_wait_is_no_stop(talk):
     assert left(drafted("Telma", "forty", "40 mg", talk)) == 0
 
 
