@@ -450,8 +450,12 @@ export function notSaved(medicine: string, answer: string, changed: boolean): st
 }
 
 /** Something was only emptied, on a line that is not there any more. */
+export function changedNotSent(medicine: string): string {
+  return `You changed ${medicine} but did not use it.`
+}
+
 export function changedAndGone(medicine: string): string {
-  return `You changed ${medicine} but did not use it. The line has changed.`
+  return `${changedNotSent(medicine)} The line has changed.`
 }
 
 export function alsoTyped(text: string): string {

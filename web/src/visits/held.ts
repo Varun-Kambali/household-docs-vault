@@ -21,6 +21,8 @@ export type Sent = {
   // What the line's answer was, and the added lines there were, when it was sent.
   was: VisitAnswerOut | null
   had: string[]
+  // What the row's forms held when it was sent.
+  drafts?: Held['drafts']
 }
 
 export type Held = {
@@ -236,6 +238,16 @@ export function gotThrough(visit: string, key: string, line: VisitLineOut | unde
   }
 }
 
+/** What was typed since the answer was sent is no part of it, whoever's answer the Mac has. */
+function keepLater(visit: string, key: string, held: Held): void {
+  const all = Object.entries(held.drafts ?? {}) as [Form, Draft][]
+  const later = all.filter(([form, d]) => changed(d) && held.sent!.drafts?.[form] !== d)
+  if (later.length === 0) return
+  const drafts = Object.fromEntries(later)
+  const form = held.form !== undefined && drafts[held.form] ? held.form : undefined
+  hold(visit, key, { label: held.label, names: held.names, form, drafts })
+}
+
 /** The visit was read again: what the Mac has is done. Says which keys were. */
 export function settleHeld(visit: string, lines: VisitLineOut[], busy: string[]): string[] {
   const done: string[] = []
@@ -247,7 +259,10 @@ export function settleHeld(visit: string, lines: VisitLineOut[], busy: string[])
       if (key === 'add') rounds.set(visit, addRound(visit) + 1)
       // It was the answer already: that it is there says nothing about what else was typed.
       if (matches(held.sent.was, held.sent.body)) hold(visit, key, { ...held, sent: undefined })
-      else gotThrough(visit, key, line)
+      else {
+        gotThrough(visit, key, line)
+        if (!isAdd(key)) keepLater(visit, key, held)
+      }
       done.push(key)
     } else if (line?.answer != null) {
       // Only the form whose answer the Mac has.

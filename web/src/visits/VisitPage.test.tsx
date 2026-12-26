@@ -2161,3 +2161,44 @@ describe('a new medicine is the same one only with its name and its strength', (
     expect(await screen.findAllByText(/for Ecosprin was not saved/)).toHaveLength(2)
   })
 })
+
+describe('words typed after a refused answer', () => {
+  test('stay when the same answer arrives from elsewhere', async () => {
+    let now = two()
+    const { user } = open(now, (call) => {
+      if (call.method === 'PUT') return { status: 422, body: { detail: 'No.' } }
+      return call.path === '/v1/visits/doc-visit' ? { body: now } : undefined
+    })
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    await user.click(button('Telma 40 mg printed'))
+    await user.click(button('Something else'))
+    await user.clear(textbox('Name'))
+    await user.type(textbox('Name'), 'Telmikind')
+    const paper = { choice: 'paper' as const, text: 'Telma', dose: '40 mg' }
+    now = visit({ lines: [{ ...strength(), answer: paper }, testLine()], left: 1 })
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(screen.queryByText(/was not saved/)).not.toBeInTheDocument())
+    expect(textbox('Name')).toHaveValue('Telmikind')
+  })
+})
+
+describe('a row that is gone with a refused answer and an emptied field', () => {
+  test('says both', async () => {
+    let now = two()
+    const { user } = open(now, (call) => {
+      if (call.method === 'PUT') return { status: 422, body: { detail: 'No.' } }
+      return call.path === '/v1/visits/doc-visit' ? { body: now } : undefined
+    })
+    await screen.findByText('KFT')
+    await user.click(summaryOf('telma'))
+    await user.click(button('Something else'))
+    await user.clear(textbox('Name'))
+    await user.click(button('Telma 40 mg printed'))
+    now = visit({ lines: [testLine()], left: 1 })
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(
+      (await screen.findAllByText(/You changed Telma but did not use it\./)).length,
+    ).toBeGreaterThan(0)
+  })
+})

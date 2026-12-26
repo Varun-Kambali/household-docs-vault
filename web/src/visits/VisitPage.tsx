@@ -49,6 +49,7 @@ import {
   cannotListen,
   didNotUse,
   changedAndGone,
+  changedNotSent,
   notSaved,
   medicineOf,
   saidWords,
@@ -252,7 +253,7 @@ export function VisitPage({ id }: { id: string }) {
     const names = [line.paper?.name, line.heard?.name].filter((n): n is string => n != null)
     const takenBack = line.part === 'added' ? SAY.takeOut : SAY.takeBack
     const words = body.choice === null ? takenBack : saidWords(line, body)
-    const sent = { body, words, was: line.answer, had: [] }
+    const sent = { body, words, was: line.answer, had: [], drafts: before?.drafts }
     hold(id, line.key, { ...before, label: medicineOf(line), names, sent })
     setUnfinished(null)
     const found = await send(line.key, {
@@ -465,7 +466,11 @@ export function VisitPage({ id }: { id: string }) {
     const others = Object.values(held.drafts ?? {})
       .map(draftText)
       .filter((other) => gone && other !== '' && other !== held.sent!.body.text)
-    return [said, ...others.map((other) => didNotUse(other, false))].join(' ')
+    const more = others.map((other) => didNotUse(other, false))
+    // A field that was only emptied has no words to say.
+    if (gone && changedForm(held) !== undefined && typedText(held) === '')
+      more.push(changedNotSent(held.label))
+    return [said, ...more].join(' ')
   }
   const told = ([key, held]: [string, Held]) => (
     <div
