@@ -80,20 +80,18 @@ export function waiting(visit: VisitOut, store: Store, busy: string[]): Entry[] 
     const from = Object.entries(store).filter(
       ([at, { sent: gone }]) => gone && (at === key || (isAdd(at) && rowKey(at) === key)),
     )
+    const sentAs = (form: Form, draft: Draft) =>
+      from.find(([, of]) => says(form, draft, of.sent!.body, key === 'add'))?.[0]
     // The open form first.
     const drafts = draftsOf(held).sort(([a], [b]) => +(b === held.form) - +(a === held.form))
     const typed = drafts
       .filter(([, draft]) => changed(draft))
-      .map(([form, draft]) => ({
-        form,
-        by: from.find(([, of]) => says(form, draft, of.sent!.body, key === 'add'))?.[0],
-      }))
+      .map(([form, draft]) => ({ form, by: sentAs(form, draft) }))
     // What the form for a new medicine says now stands in place of what was sent from it.
     if (sent !== undefined && !(key === 'add' && typed.some(({ by }) => by === undefined)))
       put('sent', busy.includes(key))
-    const stops = visit.lines.find((l) => l.key === key)?.answer?.choice === 'stopped'
     const question = drafts.find(([, draft]) => draft.asked && draftText(draft) === '')
-    if (question && !stops && sent?.body.choice !== 'stopped') put('stop', false, question[0])
+    if (question && sentAs(...question) === undefined) put('stop', false, question[0])
     // Said with the answer or the medicine it was sent as, once that is refused.
     for (const { form, by } of typed)
       if (by === undefined || busy.includes(by)) put('typed', by !== undefined, form)
@@ -109,7 +107,7 @@ export function waiting(visit: VisitOut, store: Store, busy: string[]): Entry[] 
   return out.sort((a, b) => rank(a) - rank(b))
 }
 
-/** What a row is callIt, and the names to find by what takes its place. A line that may name two
+/** What a row is called, and the names to find by what takes its place. A line that may name two
  * medicines has none: another one of its names is another medicine. */
 export function aboutOf(line: VisitLineOut): About {
   const added = line.part === 'added' ? line.answer?.text : null
@@ -215,13 +213,14 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
     // Words that stand there already are not written over: both stay.
     if (draftText(at?.drafts?.[into] ?? {}) !== '') return
     const has = to.answer !== null && typed !== undefined && says(into, typed, to.answer)
-    const draft = {
+    const asked = stop && to.answer?.choice !== 'stopped'
+    const draft: Draft = {
       ...typed,
-      dose: typed?.dose ?? '',
-      ...(stop && { asked: true as const }),
+      ...(stop && { dose: undefined }),
+      ...(asked && { asked }),
       from: id,
     }
-    if (!has && !(stop && typed === undefined && to.answer?.choice === 'stopped'))
+    if (!has && !(typed === undefined && to.answer?.choice === 'stopped'))
       hold(visit.id, to.key, {
         ...at,
         ...aboutOf(to),

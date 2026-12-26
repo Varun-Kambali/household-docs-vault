@@ -134,9 +134,10 @@ function matches(answer: Given | null | undefined, body: Sent['body']): boolean 
   return body.text == null || body.choice === 'stopped' || answer.dose === null
 }
 
-/** Whether a form says what an answer says: its choice, name and strength. The form for a new
- * medicine has a button for each choice. */
+/** Whether a form says what an answer says: its choice, name and strength; a stop without a name
+ * is said by any stop. The form for a new medicine has a button for each choice. */
 export function says(form: Form, draft: Draft, given: Given, either = false): boolean {
+  if (draft.asked && draftText(draft) === '') return given.choice === 'stopped'
   return (
     (either || given.choice === (isStop(form) ? 'stopped' : 'typed')) &&
     given.text != null &&
