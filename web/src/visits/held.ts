@@ -76,6 +76,17 @@ function changed({ name, dose, filled }: Draft = {}): boolean {
 export const isStop = (form: Form): boolean =>
   form === 'stopped' || form === 'which' || form === 'wrong'
 
+/** A stop was tapped and its form stands open with no name in it, and the note has no stop. */
+export function stopAsked(held: Held, line: VisitLineOut): boolean {
+  const { form } = held
+  return (
+    form !== undefined &&
+    isStop(form) &&
+    draftText(held.drafts?.[form]) === '' &&
+    line.answer?.choice !== 'stopped'
+  )
+}
+
 // A line that may name two medicines: an answer about one says nothing about the other.
 export const loose = (line: VisitLineOut): boolean =>
   line.part === 'unplaced' || line.part === 'doubted' || line.about !== null
@@ -172,9 +183,21 @@ function without(visit: string, key: string, done: (form: Form, draft: Draft) =>
   if (held === undefined) return
   const all = Object.entries(held.drafts ?? {}) as [Form, Draft][]
   const drafts = Object.fromEntries(all.filter(([form, draft]) => !done(form, draft)))
-  const open = held.form !== undefined && held.form in drafts ? held.form : undefined
-  const empty = Object.keys(drafts).length === 0 && held.sent === undefined
+  // A form that is open stays, unless what it held is done.
+  const gone = all.some(([form, draft]) => form === held.form && done(form, draft))
+  const open = gone ? undefined : held.form
+  const empty = open === undefined && Object.keys(drafts).length === 0 && held.sent === undefined
   hold(visit, key, empty ? null : { ...held, form: open, drafts })
+}
+
+/** "Not stopped": the question and what was typed in it are dropped. */
+export function notStopped(visit: string, key: string): void {
+  const held = heldNow(visit, key)
+  if (held === undefined) return
+  const all = Object.entries(held.drafts ?? {}) as [Form, Draft][]
+  const drafts = Object.fromEntries(all.filter(([form]) => !isStop(form)))
+  const empty = Object.keys(drafts).length === 0 && held.sent === undefined
+  hold(visit, key, empty ? null : { ...held, form: undefined, drafts })
 }
 
 /** The person drops what one form holds. */
@@ -198,7 +221,11 @@ export function gotThrough(visit: string, key: string, line: VisitLineOut | unde
     // One medicine, one answer: the person has chosen.
     hold(visit, key, null)
   } else {
-    hold(visit, key, { ...held, sent: undefined, form: undefined })
+    // A stop that was tapped and not said is not answered by another answer about such a line.
+    const asked =
+      held.form !== undefined && isStop(held.form) && !draftText(held.drafts?.[held.form])
+    const stays = asked && body?.choice !== 'stopped' ? held.form : undefined
+    hold(visit, key, { ...held, sent: undefined, form: stays })
     without(
       visit,
       key,

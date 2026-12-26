@@ -25,6 +25,7 @@ import {
   isAdd,
   isStop,
   rowKey,
+  stopAsked,
   heldNow,
   hold,
   settleHeld,
@@ -114,10 +115,13 @@ function toTop(root: HTMLElement | null): void {
   heading?.focus({ preventScroll: true })
 }
 
-/** Puts the person at a form that holds what they typed. No animation. */
+/** Puts the person at a form that waits for them. No animation. */
 function toField(root: HTMLElement | null, key: string): void {
   const row = key === 'add' ? '.visit-add' : `[data-key="${key}"]`
-  const field = root?.querySelector<HTMLInputElement>(`${row} .visit-form input`)
+  // A question with names to tap has no field.
+  const field = root?.querySelector<HTMLElement>(
+    `${row} .visit-form input, ${row} .visit-which button`,
+  )
   field?.focus({ preventScroll: true })
   field?.scrollIntoView({ block: 'center', behavior: 'instant' })
 }
@@ -228,7 +232,14 @@ export function VisitPage({ id }: { id: string }) {
       // A form nothing was typed in closes with its row.
       const was = openNow.current
       const held = was === null ? undefined : heldNow(id, was)
-      if (held !== undefined && held.sent === undefined && changedForm(held) === undefined)
+      const line = read.current?.lines.find((l) => l.key === was)
+      const asked = held !== undefined && line !== undefined && stopAsked(held, line)
+      if (
+        !asked &&
+        held !== undefined &&
+        held.sent === undefined &&
+        changedForm(held) === undefined
+      )
         hold(id, was!, null)
       setOpenKey(open ? key : null)
       if (open) aimAt({ key, top: summary.getBoundingClientRect().top, focus: false, opened: true })
@@ -353,21 +364,34 @@ export function VisitPage({ id }: { id: string }) {
     message?.scrollIntoView({ block: 'center', behavior: 'instant' })
   }
 
-  /** Whether something typed was not sent; if so, its form is shown. */
-  function leftTyped(): boolean {
-    const found = Object.entries(holds).find(([, held]) => changedForm(held) !== undefined)
-    if (found === undefined) return false
-    const [key, held] = found
+  const asks = (key: string, held: Held): boolean => {
     const line = visit!.lines.find((l) => l.key === key)
+    return line !== undefined && stopAsked(held, line)
+  }
+
+  /** Whether something typed or tapped was not sent; if so, the first on the page is shown. */
+  function leftUnsaid(): boolean {
+    // A new medicine's form stands after the medicines.
+    const rows = inOrder(visit!.lines)
+    const after = rows.findLastIndex((l) => ['missing', 'medicine', 'added'].includes(l.part)) + 1
+    const keys = rows.map((l) => l.key).toSpliced(after, 0, 'add')
+    const key = keys.find((at) => {
+      const held = holds[at]
+      return held !== undefined && (changedForm(held) !== undefined || asks(at, held))
+    })
+    if (key === undefined) return false
+    const held = holds[key]!
+    const line = visit!.lines.find((l) => l.key === key)
+    const asked = asks(key, held)
     // Said beside its row already, with what can be done about it.
     const beside = root.current?.querySelector<HTMLElement>(`[data-key="${key}"] .visit-also`)
-    if (held.form === undefined && line !== undefined && beside != null) {
+    if (!asked && held.form === undefined && line !== undefined && beside != null) {
       moved()
       beside.querySelector('button')?.focus({ preventScroll: true })
       beside.scrollIntoView({ block: 'center', behavior: 'instant' })
       return true
     }
-    hold(id, key, { ...held, form: changedForm(held) })
+    hold(id, key, asked ? held : { ...held, form: changedForm(held) })
     setUnfinished(key)
     if (key !== 'add') setOpenKey(key)
     moved()
@@ -376,8 +400,9 @@ export function VisitPage({ id }: { id: string }) {
   }
   const notUsed = (key: string): string | undefined => {
     const held = holds[key]
-    if (unfinished !== key || held === undefined || changedForm(held) === undefined)
-      return undefined
+    if (unfinished !== key || held === undefined) return undefined
+    if (asks(key, held)) return SAY.tappedStopped
+    if (changedForm(held) === undefined) return undefined
     const text = typedText(held)
     return text === '' ? SAY.changedNotUsed : didNotUse(text, key === 'add')
   }
@@ -661,7 +686,7 @@ export function VisitPage({ id }: { id: string }) {
                       onClick={() => {
                         stop()
                         if (lost.length > 0) return toLost()
-                        if (leftTyped()) return
+                        if (leftUnsaid()) return
                         void send('confirm', {
                           method: 'POST',
                           path: '/confirm',

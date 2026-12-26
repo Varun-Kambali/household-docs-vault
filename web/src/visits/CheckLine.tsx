@@ -16,6 +16,7 @@ import {
   isStop,
   leaveOut,
   loose,
+  notStopped,
 } from './held.ts'
 import { NameForm } from './NameForm.tsx'
 import { Strip } from './Strip.tsx'
@@ -117,7 +118,9 @@ function WhichStopped({
   busy,
   onName,
   onAnother,
+  note,
 }: {
+  note: string | undefined
   names: string[]
   busy: boolean
   onName: (name: string) => void
@@ -128,6 +131,11 @@ function WhichStopped({
   return (
     <fieldset className="visit-which">
       <legend>{SAY.whichStopped}</legend>
+      {note !== undefined && (
+        <p className="region-error visit-said" role="alert">
+          {note}
+        </p>
+      )}
       <div className="visit-answers">
         {names.map((name, at) => (
           <button
@@ -313,6 +321,7 @@ function Answers({
       )}
       {form === 'which' && (
         <WhichStopped
+          note={note}
           names={[line.paper!.name!, line.heard!.name]}
           busy={busy}
           onName={(name) => give(name, null, 'stopped')}
@@ -374,6 +383,20 @@ function Answers({
             onUse={(name) => give(name, null, 'stopped')}
           />
         </fieldset>
+      )}
+      {form !== null && isStop(form) && answer?.choice !== 'stopped' && (
+        <button
+          type="button"
+          className="visit-link"
+          data-answer
+          onClick={() => {
+            setTappedStop(false)
+            onMoved()
+            notStopped(visit.id, line.key)
+          }}
+        >
+          {SAY.notStopped}
+        </button>
       )}
       {part === 'added' ? (
         <button

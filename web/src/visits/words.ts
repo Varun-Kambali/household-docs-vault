@@ -30,6 +30,8 @@ export const SAY = {
   whichStopped: 'Which one was stopped?',
   changedNotUsed: 'You changed this but did not use it.',
   leaveOut: 'Leave it out',
+  notStopped: 'Not stopped',
+  tappedStopped: 'You tapped Stopped but did not say which one.',
   anotherName: 'Another name',
   lookAgain: 'Look again',
   notAllRead: 'Not all could be read',

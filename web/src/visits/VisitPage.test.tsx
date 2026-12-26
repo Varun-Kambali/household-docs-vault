@@ -1472,6 +1472,12 @@ describe('one row, two forms', () => {
     expect(textbox('Name')).toHaveValue('Aspirin')
     await user.click(button('A medicine to stop'))
     await user.click(summaryOf('kft'))
+    // The stop that was tapped and left open comes first.
+    await user.click(button('Save the note'))
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'You tapped Stopped but did not say which one.',
+    )
+    await user.click(button('Not stopped'))
     await user.click(button('Save the note'))
     expect(textbox('Name')).toHaveValue('Aspirin')
     expect(button('A medicine to take')).toHaveAttribute('aria-expanded', 'true')
@@ -1967,5 +1973,79 @@ describe('what was typed stays within reach', () => {
     await user.click(button('Add Pan'))
     await screen.findAllByText(/for Pan was not saved/)
     expect(screen.getAllByText(/for Aspirin was not saved/)).toHaveLength(2)
+  })
+})
+
+describe('a stop that was tapped and not said', () => {
+  const unsaid = 'You tapped Stopped but did not say which one.'
+  const misheard = () =>
+    strength({
+      heard: said({ name: 'Telma H', doses: ['80'] }),
+      answer: { choice: 'paper', text: 'Telma', dose: '40 mg' },
+    })
+  const loose = () =>
+    line({
+      key: 'kft',
+      part: 'unplaced',
+      state: null,
+      heard: null,
+      paper: null,
+      answer: { choice: 'nothing', text: null, dose: null },
+      choices: [
+        { choice: 'nothing', name: null, dose: null },
+        { choice: 'stopped', name: null, dose: null },
+        { choice: 'typed', name: null, dose: null },
+      ],
+    })
+
+  test.each([
+    ['which one, on a row of two names', misheard, 'telma', 'Stopped'],
+    ['a medicine to stop, left empty', loose, 'kft', 'A medicine to stop'],
+  ])('Save goes to it: %s', async (_case, make, key, tap) => {
+    const { user, api } = open(visit({ lines: [make()], left: 0 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf(key))
+    await user.click(button(tap))
+    await user.click(summaryOf(key))
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)).toHaveLength(0)
+    expect(isOpen(key)).toBe(true)
+    expect(within(rowOf(key)).getByRole('alert')).toHaveTextContent(unsaid)
+    expect(rowOf(key).querySelector('.visit-which button, .visit-form input')).toHaveFocus()
+    await user.click(button('Not stopped'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('another form on the row holds nothing up', async () => {
+    const { user, api } = open(visit({ lines: [misheard()], left: 0 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Something else'))
+    await user.clear(textbox('Name'))
+    await user.type(textbox('Name'), 'x')
+    await user.clear(textbox('Name'))
+    await user.click(summaryOf('telma'))
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('Save goes to the first thing in the order of the page', async () => {
+    const first = strength({ answer: { choice: 'paper', text: 'Telma', dose: '40 mg' } })
+    const last = loose()
+    const { user } = open(visit({ lines: [first, last], left: 0 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('kft'))
+    await user.click(button('A medicine to stop'))
+    await user.click(button('Add a medicine'))
+    const add = within(document.querySelector<HTMLElement>('.visit-add')!)
+    await user.type(add.getByRole('textbox', { name: 'Name' }), 'Pan')
+    await user.click(summaryOf('telma'))
+    await user.click(button('Something else'))
+    await user.type(within(rowOf('telma')).getByRole('textbox', { name: 'Strength' }), '20')
+    await user.click(summaryOf('telma'))
+    await user.click(button('Save the note'))
+    expect(isOpen('telma')).toBe(true)
   })
 })

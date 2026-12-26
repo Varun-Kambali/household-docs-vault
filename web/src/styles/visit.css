@@ -408,11 +408,28 @@
   grid-column: 1 / -1;
 }
 
-.visit .b[aria-pressed='true'],
-.visit .b[aria-expanded='true'] {
+/* An answer that is in the note has a fill. */
+.visit .b[aria-pressed='true'] {
   background-color: var(--color-selected);
   border-color: var(--color-brand);
   box-shadow: inset 0 0 0 1px var(--color-brand);
+}
+
+/* A button whose form is open has none of its own: a strong edge and an arrow down to the form. */
+.visit .b[aria-expanded='true'] {
+  border-color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-text);
+}
+
+.visit .b[aria-expanded='true']::after {
+  content: '';
+  flex: none;
+  width: 0.45em;
+  height: 0.45em;
+  margin-block-end: 0.2em;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
 
 @media (min-width: 47.5rem) {
