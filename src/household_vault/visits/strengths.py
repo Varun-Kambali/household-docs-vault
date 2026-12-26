@@ -79,9 +79,11 @@ _GENERIC_WORDS = (
 )
 _GENERIC = set(_GENERIC_WORDS.split())
 _CLAUSE_WORDS = {"and", "but", "then"}
-STOP = re.compile(
+STOP = re.compile(  # "skipping" is no such word: "every day without skipping"
     r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
-    r"discontinued|hold)\b|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
+    r"discontinued|hold|skip|skipped|pause|paused|pausing"
+    r"|leave (it|that|this|them|these|those) out)\b"
+    r"|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
     r"|\b(not|cannot|cant|wont|no need to|need not)( to)? continue\b"
 )
 _COURSE_END = re.compile(  # a stop after a length of time ends a course

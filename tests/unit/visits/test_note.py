@@ -2626,6 +2626,23 @@ def test_any_other_number_with_a_slash_is_asked(talk):
     assert left(drafted("Telma AM", "40/5", "40/5 mg", talk))
 
 
+@pytest.mark.parametrize(
+    "talk",
+    [
+        "Do not skip it.",
+        "Never skip it.",
+        "Do not leave it out.",
+        "Do not pause it.",
+        "Skip breakfast on that day.",
+        "Every day without skipping it.",
+        "There is a pause in your breathing.",
+        "Leave it there.",
+    ],
+)
+def test_what_is_no_stop_beside_a_strength_is_not_asked(talk):
+    assert left(drafted("Telma", "forty", "40 mg", talk)) == 0
+
+
 JOINED = [
     *("{a} / {b}", "{a} by {b}", "{a}-{b}", "{a} slash {b}", "{a} plus {b}", "{a}+{b}"),
     *("{A} by {B}", "{A} slash {B}"),
@@ -2726,6 +2743,14 @@ def test_a_date_hides_no_stop_and_no_change(talk):
         "Do not continue until Monday.",
         "Stopped since Monday.",
         "I stopped since the surgery, doctor.",
+        "Skip till Monday.",
+        "Now skip it for two weeks.",
+        "I skipped it since Monday.",
+        "Pause until the surgery.",
+        "Paused since Monday.",
+        "We are pausing it till Monday.",
+        "Leave it out till Monday.",
+        "Leave that out for now.",
     ],
 )
 def test_a_stop_for_a_time_is_the_medicines(talk):
