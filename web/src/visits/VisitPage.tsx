@@ -23,6 +23,7 @@ import {
   hold,
   heldNow,
   leaveOut,
+  loose,
   rowKey,
   settleHeld,
   unsend,
@@ -50,6 +51,14 @@ import {
 // The row that was open when the person went to look at a prescription, to open again on the way
 // back. In memory only; a key holds no word of the visit.
 const returnTo = new Map<string, string>()
+
+/** Which rows stand on the page, and what stands at them: when this changes, so does the place of
+ * all that is below. */
+const rowsOf = ({ state, lines }: VisitOut): string =>
+  [
+    state,
+    ...lines.map((l) => `${l.key} ${l.choices.length > 0} ${loose(l) && l.answer !== null}`),
+  ].join('\n')
 
 function scroller(el: HTMLElement): Element {
   for (let at = el.parentElement; at !== null; at = at.parentElement) {
@@ -209,9 +218,13 @@ export function VisitPage({ id }: { id: string }) {
   const read = useRef<VisitOut | null>(null)
   useLayoutEffect(() => {
     if (visit === null || read.current === visit) return
+    const before = read.current
     read.current = visit
     // The reply was lost and the Mac has it after all: there is nothing left to say about it.
-    for (const key of settleHeld(visit, busy)) clearProblem(key)
+    const over = settleHeld(visit, busy)
+    for (const key of over) clearProblem(key)
+    // Whoever changed it: with other rows, something else is under the finger.
+    if (before !== null && (over.length > 0 || rowsOf(before) !== rowsOf(visit))) moved()
   })
 
   const aimAt = useCallback((to: Aim) => {
@@ -349,6 +362,27 @@ export function VisitPage({ id }: { id: string }) {
     void addMedicine(from, way, { label: way.text, names: [] })
   }
 
+  // Where the focus is. When that goes from the page, the focus goes to the line of its row, else
+  // to what waits beside Save, else to Save; never to the page itself.
+  const focused = useRef<{ el: Element; row: string | null } | null>(null)
+  useLayoutEffect(() => {
+    const was = focused.current
+    if (was === null || was.el.isConnected || !ready) return
+    focused.current = null
+    const at = root.current!
+    const next = [
+      was.row === null ? null : lineAt(at, was.row),
+      at.querySelector<HTMLElement>('.visit-waits button'),
+      save.current,
+      lineAt(at, 'add'),
+      at.querySelector<HTMLElement>('h1'),
+    ]
+    for (const to of next) {
+      if (document.activeElement !== document.body) return
+      to?.focus({ preventScroll: true })
+    }
+  })
+
   const noteFor = (key: string): string | undefined => {
     const form = holds[key]?.form
     const entry = waits.find((e) => unfinished === key && e.key === key && e.form === form)
@@ -432,8 +466,8 @@ export function VisitPage({ id }: { id: string }) {
       found.lines.filter((l) => parts.includes(l.part))
     const missing = of('missing')
     const medicines = of('medicine', 'added')
-    const loose = of('unplaced', 'doubted')
-    const asked = loose.filter((l) => !isUnheard(l))
+    const unplaced = of('unplaced', 'doubted')
+    const asked = unplaced.filter((l) => !isUnheard(l))
     const tests = of('test')
     const next = of('next_visit')
     const notes = of('reason', 'finding')
@@ -487,11 +521,11 @@ export function VisitPage({ id }: { id: string }) {
             )}
           </ul>
         </Sheet>
-        {loose.length > 0 && (
+        {unplaced.length > 0 && (
           <Sheet title={SAY.unplaced} count={countWords(asked, false)}>
             <ul>
               {asked.map((line) => row(line, found))}
-              <Noise lines={loose.filter(isUnheard)} onShut={stop} />
+              <Noise lines={unplaced.filter(isUnheard)} onShut={stop} />
             </ul>
           </Sheet>
         )}
@@ -537,7 +571,18 @@ export function VisitPage({ id }: { id: string }) {
     <PagesContext value={pages}>
       <PlayerContext value={player}>
         {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-        <div className="visit" ref={root} onClickCapture={weigh}>
+        <div
+          className="visit"
+          ref={root}
+          onClickCapture={weigh}
+          onFocusCapture={({ target: el }) => {
+            const at = el.closest('[data-key], .visit-add')
+            focused.current = { el, row: at && (at.getAttribute('data-key') ?? 'add') }
+          }}
+          onBlurCapture={() => {
+            focused.current = null
+          }}
+        >
           {!phone && (
             <button type="button" className="visit-back" onClick={back}>
               <Icon name="back" />

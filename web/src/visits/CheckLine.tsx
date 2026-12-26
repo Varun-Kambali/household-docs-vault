@@ -155,7 +155,12 @@ function WhichStopped({
             {name}
           </button>
         ))}
-        <button type="button" className="b s" onClick={onAnother}>
+        <button
+          type="button"
+          className="b s"
+          aria-disabled={busy || undefined}
+          onClick={() => !busy && onAnother()}
+        >
           {SAY.anotherName}
         </button>
       </div>
@@ -293,7 +298,7 @@ function Answers({
             className="b s"
             aria-pressed={answer?.choice === 'typed'}
             aria-disabled={busy || undefined}
-            onClick={() => give(answer!.text!, answer!.dose, 'typed')}
+            onClick={() => !busy && give(answer!.text!, answer!.dose, 'typed')}
           >
             {SAY.takingIt}
           </button>
@@ -325,7 +330,8 @@ function Answers({
           type="button"
           className="visit-link"
           aria-expanded={form === 'wrong'}
-          onClick={() => setForm('wrong')}
+          aria-disabled={busy || undefined}
+          onClick={() => !busy && setForm('wrong')}
         >
           {SAY.wrongName}
         </button>
@@ -403,7 +409,9 @@ function Answers({
           type="button"
           className="visit-link"
           data-answer
+          aria-disabled={busy || undefined}
           onClick={() => {
+            if (busy) return
             setTappedStop(false)
             onMoved()
             notStopped(visit.id, line.key)

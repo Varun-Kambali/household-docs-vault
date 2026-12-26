@@ -2381,6 +2381,71 @@ test('R8 a stop question stays open after a name was typed and deleted', async (
   expect(confirms(api.calls)).toEqual([])
 })
 
+test('R9 for half a second after a new medicine appeared, nothing answers', async () => {
+  let now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const row = unsettled({ answer: given('nothing') }),
+    kft = testLine()
+  const added = line({
+    key: 'x',
+    part: 'added',
+    needs: false,
+    heard: null,
+    paper: null,
+    answer: given('typed', 'Aspirin'),
+  })
+  const { user } = open(visit({ lines: [row, kft], left: 1 }), (call) =>
+    call.path.endsWith('/lines')
+      ? { body: visit({ seen: 's2', lines: [added, row, kft], left: 1 }) }
+      : undefined,
+  )
+  await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+  now = 5000
+  await user.type(textbox('Name'), 'Aspirin')
+  await user.click(button('Taking it'))
+  await screen.findByText('Added by hand')
+  now = 5100
+  await user.click(summaryOf('kft'))
+  expect(isOpen('kft')).toBe(false)
+})
+
+test('R10 "Taking it" waits for the answer before it', async () => {
+  const added = (choice: 'typed' | 'stopped') =>
+    line({
+      key: 'x',
+      part: 'added',
+      needs: false,
+      heard: null,
+      paper: null,
+      choices: [plain('stopped')],
+      answer: given(choice, 'Aspirin'),
+    })
+  let reply: (r: Reply) => void = () => undefined
+  const { user, api } = open(visit({ lines: [added('typed')] }), (call) =>
+    call.method === 'PUT' ? new Promise<Reply>((done) => (reply = done)) : undefined,
+  )
+  await screen.findByRole('button', { name: 'Save the note' })
+  await user.click(summaryOf('x'))
+  await user.click(button('Stopped'))
+  await user.click(button('Taking it'))
+  reply({ body: visit({ seen: 's2', lines: [added('stopped')] }) })
+  await act(() => new Promise((done) => setTimeout(done, 30)))
+  expect(writes(api.calls)).toHaveLength(1)
+})
+
+test.each(['Leave it out', 'Not stopped'])('R7 the focus is not lost after "%s"', async (tap) => {
+  const { user } = open(visit({ lines: [unsettled({ answer: given('nothing') })] }))
+  await screen.findByRole('button', { name: 'Save the note' })
+  await user.click(summaryOf('l'))
+  await user.click(button(tap === 'Not stopped' ? 'A medicine to stop' : 'A medicine to take'))
+  if (tap === 'Leave it out') {
+    await user.type(textbox('Name'), 'Clopidogrel')
+    await user.click(summaryOf('l'))
+  }
+  await user.click(button(tap))
+  expect(document.activeElement).not.toBe(document.body)
+})
+
 const added = (key: string, text: string, dose: string | null = null) =>
   line({
     key,
@@ -2798,4 +2863,97 @@ test('looking at typed words does not end a stop that waits on the same row', as
   await user.click(within(beside).getAllByRole('button', { name: 'Look again' })[1]!)
   expect(textbox('Name')).toHaveValue('Clopidogrel')
   expect(within(beside).getByText(/You tapped Stopped/)).toBeInTheDocument()
+})
+
+describe('the half second starts where a visit with other rows is taken in', () => {
+  test.each([
+    ['another person added a row', [testLine(), testLine({ key: 'new' })], 0],
+    ['nothing changed', [testLine()], 1],
+  ])('%s', async (_case, lines, sent) => {
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const { user, api, set } = open(visit({ lines: [testLine()], left: 1 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('kft'))
+    now = 5000
+    set(visit({ seen: 's2', lines, left: 1 }))
+    await read()
+    now = 5100
+    await user.click(button('Keep'))
+    expect(writes(api.calls)).toHaveLength(sent)
+  })
+})
+
+describe('no other control answers while an answer is on its way', () => {
+  test('nor does "Not stopped", "Another name" or "The name is wrong"', async () => {
+    const row = strength({ heard: said({ name: 'Telma H', doses: ['80'] }) })
+    const { user, api } = open(visit({ lines: [row], left: 1 }), (call) =>
+      call.method === 'PUT' ? 'hang' : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Stopped'))
+    await user.click(button('Telma H'))
+    for (const name of ['Not stopped', 'Another name']) {
+      expect(button(name)).toHaveAttribute('aria-disabled', 'true')
+      await user.click(button(name))
+    }
+    expect(screen.getByText('Which one was stopped?')).toBeInTheDocument()
+    expect(button('Telma H')).toBeInTheDocument()
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+})
+
+describe('the focus when its button goes', () => {
+  const back = () => document.activeElement
+
+  test('after "Leave it out" and "Not stopped" it is on the line of the row', async () => {
+    const { user } = open(visit({ lines: [unsettled({ answer: given('nothing') })] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('l'))
+    await user.click(button('A medicine to stop'))
+    await user.click(button('Not stopped'))
+    expect(back()).toBe(summaryOf('l'))
+    await user.click(button('A medicine to take'))
+    await user.type(textbox('Name'), 'Clopidogrel')
+    await user.click(summaryOf('l'))
+    await user.click(button('Leave it out'))
+    expect(back()).toBe(summaryOf('l'))
+  })
+
+  test('after "Add" it is on the line of the row', async () => {
+    const row = unsettled({ answer: given('nothing') })
+    const { user } = open(visit({ lines: [row] }), (call) =>
+      call.path.endsWith('/lines')
+        ? { body: visit({ seen: 's2', lines: [added('x', 'Clopidogrel'), row] }) }
+        : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('l'))
+    await user.click(button('A medicine to take'))
+    await user.type(textbox('Name'), 'Clopidogrel')
+    await user.click(summaryOf('l'))
+    await user.click(button('Add Clopidogrel'))
+    await screen.findByText('Added by hand')
+    await waitFor(() => expect(screen.queryByText(/You also typed/)).toBeNull())
+    expect(back()).toBe(summaryOf('l'))
+  })
+
+  test('with no row it is on the next entry beside Save, then on Save', async () => {
+    const row = (key: string, name: string) =>
+      line({ key, heard: said({ name }), paper: null, choices: [plain('typed')] })
+    const { user, set } = open(visit({ lines: [row('a', 'Dolo'), row('b', 'Pan')], left: 2 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    for (const key of ['a', 'b']) {
+      await user.click(summaryOf(key))
+      await user.click(button('Something else'))
+      await user.type(textbox('Strength'), '20')
+    }
+    set(visit({ seen: 's2' }))
+    await read()
+    await user.click(screen.getAllByRole('button', { name: 'Leave it out' })[0]!)
+    expect(back()).toBe(document.querySelector('.visit-waits button'))
+    await user.click(button('Leave it out'))
+    expect(back()).toBe(button('Save the note'))
+  })
 })
