@@ -1739,3 +1739,168 @@ describe('"Look again" for a new medicine', () => {
     expect(writes(api.calls)).toHaveLength(1)
   })
 })
+
+describe("a form's text goes only when its own answer got through", () => {
+  const loose = () =>
+    line({
+      key: 'kft',
+      part: 'unplaced',
+      state: null,
+      heard: null,
+      paper: null,
+      choices: [
+        { choice: 'nothing', name: null, dose: null },
+        { choice: 'stopped', name: null, dose: null },
+        { choice: 'typed', name: null, dose: null },
+      ],
+    })
+  const stopped = () => ({
+    ...loose(),
+    answer: { choice: 'stopped' as const, text: 'Ecosprin', dose: null },
+  })
+  const also = 'You also typed Clopidogrel. A line holds one answer.'
+
+  async function both(first: 'take' | 'stop' = 'take') {
+    let now = visit({ lines: [loose()], left: 1 })
+    const opened = open(now, (call) => {
+      if (call.method === 'PUT') {
+        const { choice } = call.body as { choice: 'nothing' | 'typed' }
+        const given =
+          choice === 'nothing'
+            ? { ...loose(), answer: { choice, text: null, dose: null } }
+            : stopped()
+        now = visit({ lines: [given], left: 0 })
+        return { body: now }
+      }
+      if (call.method === 'POST' && call.path.endsWith('/lines')) {
+        const body = call.body as { choice: 'typed'; text: string }
+        const added = line({
+          key: 'new',
+          part: 'added',
+          needs: false,
+          heard: null,
+          paper: null,
+          answer: { choice: body.choice, text: body.text, dose: null },
+        })
+        now = visit({ lines: [added, stopped()], left: 0 })
+        return { body: now }
+      }
+      return call.path === '/v1/visits/doc-visit' ? { body: now } : undefined
+    })
+    const { user } = opened
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('kft'))
+    const [former, latter] =
+      first === 'take'
+        ? ['A medicine to take', 'A medicine to stop']
+        : ['A medicine to stop', 'A medicine to take']
+    await user.click(button(former!))
+    await user.type(textbox('Name'), first === 'take' ? 'Clopidogrel' : 'Ecosprin')
+    await user.click(button(latter!))
+    await user.type(textbox('Name'), first === 'take' ? 'Ecosprin' : 'Clopidogrel')
+    return opened
+  }
+
+  test('a line that can name two medicines keeps the other, in sight', async () => {
+    const { user, api } = await both()
+    await user.click(button('Use this'))
+    expect(await screen.findByText(also)).toBeInTheDocument()
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)).toHaveLength(1)
+    expect(button('Add Clopidogrel')).toHaveFocus()
+    await user.click(button('Add Clopidogrel'))
+    expect(writes(api.calls)[1]).toMatchObject({
+      method: 'POST',
+      body: { choice: 'typed', text: 'Clopidogrel' },
+    })
+    await screen.findByText('Added by hand')
+    expect(screen.queryByText(also)).toBeNull()
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)[2]).toMatchObject({ path: '/v1/visits/doc-visit/confirm' })
+  })
+
+  test('and can be left out', async () => {
+    const { user, api } = await both()
+    await user.click(button('Use this'))
+    await user.click(await screen.findByRole('button', { name: 'Leave it out' }))
+    expect(screen.queryByText(also)).toBeNull()
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)[1]).toMatchObject({ path: '/v1/visits/doc-visit/confirm' })
+  })
+
+  test('an answer button keeps it too', async () => {
+    const { user } = await both('stop')
+    await user.click(button('Nothing for the note'))
+    expect(await screen.findByText(also)).toBeInTheDocument()
+    expect(screen.getByText(/You also typed Ecosprin\./)).toBeInTheDocument()
+    expect(button('Add Ecosprin, stopped')).toBeInTheDocument()
+  })
+
+  test('nothing goes when the answer was refused', async () => {
+    const { user } = open(visit({ lines: [strength()], left: 1 }), (call) =>
+      call.method === 'PUT' ? { status: 500, body: { detail: 'No.' } } : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Something else'))
+    await user.type(textbox('Strength'), '20')
+    await user.click(button('Telma 80 heard'))
+    await screen.findByText('No.')
+    expect(textbox('Strength')).toHaveValue('20')
+  })
+
+  test('a read of the visit settles only the form the Mac has', async () => {
+    let now = visit({ lines: [loose()], left: 1 })
+    const { user } = open(now, (call) =>
+      call.path === '/v1/visits/doc-visit' ? { body: now } : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('kft'))
+    await user.click(button('A medicine to take'))
+    await user.type(textbox('Name'), 'Clopidogrel')
+    await user.click(button('A medicine to stop'))
+    await user.type(textbox('Name'), 'Ecosprin')
+    now = visit({ lines: [stopped()], left: 0 })
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(await screen.findByText(also)).toBeInTheDocument()
+    expect(screen.queryByText(/You also typed Ecosprin/)).toBeNull()
+  })
+})
+
+describe('a tap on the answer that is already chosen changes nothing typed', () => {
+  test('when it is refused', async () => {
+    const chosen = strength({ answer: { choice: 'paper', text: 'Telma', dose: '40 mg' } })
+    const { user } = open(visit({ lines: [chosen], left: 0 }), (call) =>
+      call.method === 'PUT' ? { status: 500, body: { detail: 'No.' } } : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Something else'))
+    await user.type(textbox('Strength'), '20')
+    await user.click(button('Telma 40 mg printed'))
+    await act(() => new Promise<void>((done) => setTimeout(done, 20)))
+    expect(textbox('Strength')).toHaveValue('20')
+    expect(screen.queryByText(/was not saved/)).toBeNull()
+  })
+})
+
+describe('typed text on a row that is gone is said in full', () => {
+  test('the name with the strength', async () => {
+    const answeredRow = strength({ answer: { choice: 'paper', text: 'Telma', dose: '40 mg' } })
+    let now = visit({ lines: [answeredRow], left: 0 })
+    const { user } = open(now, (call) =>
+      call.path === '/v1/visits/doc-visit' ? { body: now } : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Something else'))
+    await user.type(textbox('Strength'), '20')
+    now = visit({ lines: [], left: 0 })
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(
+      await screen.findAllByText(
+        'Your answer for Telma was not saved: Telma 20. The line has changed.',
+      ),
+    ).toHaveLength(2)
+  })
+})

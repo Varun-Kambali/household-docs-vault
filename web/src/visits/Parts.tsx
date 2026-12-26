@@ -78,13 +78,11 @@ export function AddMedicine({
   unfinished,
   busy,
   problem,
-  added,
   told,
   onAdd,
   onOpen,
 }: {
   told: ReactNode
-  added: string[] // the added lines there are now
   visit: string
   held: Held | undefined
   unfinished: string | undefined
@@ -134,11 +132,9 @@ export function AddMedicine({
             ]}
             onUse={(text, dose, button) => {
               const choice = button === 'stopped' ? 'stopped' : 'typed'
-              const said = button === 'stopped' ? SAY.stopped : SAY.takingIt
               const drafts = { typed: { name: text, dose: dose ?? '' } }
               const body = { choice, text, ...(dose !== null && { dose }) } as VisitAddIn
-              const sent = { body, words: said, was: null, had: added }
-              hold(visit, 'add', { label: text, names: [], form: 'typed', drafts, sent })
+              hold(visit, 'add', { label: text, names: [], form: 'typed', drafts })
               void onAdd(body).then((done) => {
                 if (done === null) return
                 setOpen(false)

@@ -3,7 +3,7 @@
 // goes into the address or the title of the tab.
 import { type MouseEvent, useCallback, useLayoutEffect, useRef, useState } from 'react'
 
-import type { LineAnswerIn, VisitLineOut, VisitOut } from '../api/types.ts'
+import type { LineAnswerIn, VisitAddIn, VisitLineOut, VisitOut } from '../api/types.ts'
 import { canGoBack, navigate } from '../app/location.ts'
 import { hrefFor } from '../app/route.ts'
 import { Icon } from '../app/icons.tsx'
@@ -16,8 +16,15 @@ import { Checked } from './Checked.tsx'
 import { PlayerContext, useClipPlayer } from './player.ts'
 import {
   addRound,
+  addKey,
   clearHeld,
+  draftText,
+  formWords,
+  gotThrough,
   type Held,
+  isAdd,
+  isStop,
+  rowKey,
   heldNow,
   hold,
   settleHeld,
@@ -242,7 +249,7 @@ export function VisitPage({ id }: { id: string }) {
       path: `/lines/${encodeURIComponent(line.key)}`,
       body,
     })
-    if (found !== null) hold(id, line.key, null)
+    if (found !== null) gotThrough(id, line.key, line)
     // Taking an answer back and ticking leave the page where it is.
     if (found === null || body.choice === null || line.part === 'reason') return
     if (line.part === 'finding') return
@@ -260,6 +267,26 @@ export function VisitPage({ id }: { id: string }) {
     aimAt({ key: next?.key ?? null, top, focus: true })
   }
 
+  /** Sends a new medicine, and keeps it as sent until the visit has it. */
+  async function addMedicine(
+    key: string,
+    body: VisitAddIn,
+    held: Pick<Held, 'label' | 'names'>,
+  ): Promise<VisitOut | null> {
+    const words = body.choice === 'stopped' ? SAY.stopped : SAY.takingIt
+    const had = visit!.lines.filter((l) => l.part === 'added').map((l) => l.key)
+    hold(id, key, { ...heldNow(id, key), ...held, sent: { body, words, was: null, had } })
+    setUnfinished(null)
+    const done = await send(key, { method: 'POST', path: '/lines', body })
+    if (done !== null)
+      gotThrough(
+        id,
+        key,
+        visit!.lines.find((l) => l.key === rowKey(key)),
+      )
+    return done
+  }
+
   // A second tap of a double tap, or one that meant what was just here, does nothing.
   // A click made by a key has no count and is always taken.
   const weigh = (event: MouseEvent<HTMLElement>): void => {
@@ -273,7 +300,8 @@ export function VisitPage({ id }: { id: string }) {
     event.stopPropagation()
   }
 
-  const present = (key: string): boolean => key === 'add' || visit!.lines.some((l) => l.key === key)
+  const present = (key: string): boolean =>
+    key === 'add' || visit!.lines.some((l) => l.key === rowKey(key))
 
   // What a person sent that is not in the visit, and what they typed on a row that is not there.
   const lost =
@@ -291,7 +319,7 @@ export function VisitPage({ id }: { id: string }) {
       name !== undefined && held.names.some((n) => n.toLowerCase() === name.toLowerCase())
     const rows = inOrder(visit!.lines)
     return (
-      rows.find((l) => l.key === key) ??
+      rows.find((l) => l.key === rowKey(key)) ??
       rows.find(
         (l) =>
           l.needs && l.answer === null && (same(l.paper?.name ?? undefined) || same(l.heard?.name)),
@@ -310,8 +338,7 @@ export function VisitPage({ id }: { id: string }) {
     }
     const took = takes(key, held)
     // On its own row what stands in the forms stays; on another row it has no place.
-    const own = took?.key === key && held.form !== undefined
-    hold(id, key, own ? { ...held, sent: undefined } : null)
+    hold(id, key, took?.key === key ? { ...held, sent: undefined } : null)
     moved()
     if (took === undefined) return
     setOpenKey(took.key)
@@ -331,6 +358,15 @@ export function VisitPage({ id }: { id: string }) {
     const found = Object.entries(holds).find(([, held]) => changedForm(held) !== undefined)
     if (found === undefined) return false
     const [key, held] = found
+    const line = visit!.lines.find((l) => l.key === key)
+    // Said beside its row already, with what can be done about it.
+    const beside = root.current?.querySelector<HTMLElement>(`[data-key="${key}"] .visit-also`)
+    if (held.form === undefined && line !== undefined && beside != null) {
+      moved()
+      beside.querySelector('button')?.focus({ preventScroll: true })
+      beside.scrollIntoView({ block: 'center', behavior: 'instant' })
+      return true
+    }
     hold(id, key, { ...held, form: changedForm(held) })
     setUnfinished(key)
     if (key !== 'add') setOpenKey(key)
@@ -383,14 +419,28 @@ export function VisitPage({ id }: { id: string }) {
       onLeave={() => returnTo.set(id, line.key)}
       onMoved={moved}
       told={toldAt(line.key)}
+      adding={busy.filter((tag) => rowKey(tag) === line.key).map((tag) => tag.split('|')[2]!)}
+      onAlso={(form, draft) => {
+        const [name, dose] = [draft.name!.trim(), draft.dose?.trim()]
+        const choice = isStop(form) ? 'stopped' : 'typed'
+        const body = { choice, text: name, ...(dose && { dose }) } as VisitAddIn
+        const names = [line.paper?.name, line.heard?.name].filter((n): n is string => n != null)
+        void addMedicine(addKey(line.key, form), body, { label: name, names })
+      }}
     />
   )
 
   const lostWords = (key: string, held: Held): string => {
-    const gone = !present(key)
-    if (held.sent !== undefined) return notSaved(held.label, held.sent.words, gone)
-    const text = typedText(held)
-    return text === '' ? changedAndGone(held.label) : notSaved(held.label, text, gone)
+    const gone = !isAdd(key) && !present(key)
+    const text = formWords(held)
+    if (held.sent === undefined)
+      return text === '' ? changedAndGone(held.label) : notSaved(held.label, text, gone)
+    const said = notSaved(held.label, held.sent.words, gone)
+    // On a row that is gone, what else was typed there has no other place to be seen.
+    const others = Object.values(held.drafts ?? {})
+      .map(draftText)
+      .filter((other) => gone && other !== '' && other !== held.sent!.body.text)
+    return [said, ...others.map((other) => didNotUse(other, false))].join(' ')
   }
   const told = ([key, held]: [string, Held]) => (
     <div
@@ -408,10 +458,7 @@ export function VisitPage({ id }: { id: string }) {
   )
   // On its row while the page shows one; else above the lists.
   const onRow = (key: string): boolean => visit?.state === 'to_check' && present(key)
-  const toldAt = (key: string) => {
-    const found = lost.find(([at]) => at === key)
-    return found !== undefined && onRow(key) ? told(found) : null
-  }
+  const toldAt = (at: string) => lost.filter(([key]) => rowKey(key) === at && onRow(key)).map(told)
   const lostLines = lost.filter(([key]) => !onRow(key)).map(told)
 
   function lines(found: VisitOut) {
@@ -461,17 +508,11 @@ export function VisitPage({ id }: { id: string }) {
                 onOpen={() => moved()}
                 visit={id}
                 told={toldAt('add')}
-                added={found.lines.filter((l) => l.part === 'added').map((l) => l.key)}
                 held={holds.add}
                 unfinished={notUsed('add')}
                 busy={moving || busy.includes('add')}
                 problem={problems.add}
-                onAdd={async (body) => {
-                  setUnfinished(null)
-                  const done = await send('add', { method: 'POST', path: '/lines', body })
-                  if (done !== null) hold(id, 'add', null)
-                  return done
-                }}
+                onAdd={(body) => addMedicine('add', body, { label: body.text, names: [] })}
               />
             )}
           </ul>

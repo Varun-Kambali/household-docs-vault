@@ -7,7 +7,16 @@ import { Icon } from '../app/icons.tsx'
 import { hrefFor } from '../app/route.ts'
 import { go } from '../home/go.ts'
 import { Clips } from './Clip.tsx'
-import { type Form, type Held, hold } from './held.ts'
+import {
+  type Draft,
+  draftText,
+  type Form,
+  type Held,
+  hold,
+  isStop,
+  leaveOut,
+  loose,
+} from './held.ts'
 import { NameForm } from './NameForm.tsx'
 import { Strip } from './Strip.tsx'
 import {
@@ -23,6 +32,8 @@ import {
   type Tone,
   whySentences,
   namesDiffer,
+  alsoTyped,
+  addWords,
 } from './words.ts'
 
 export function StateMark({ tone, text }: { tone: Tone; text: string }) {
@@ -234,7 +245,7 @@ function Answers({
     // Two names on one row: the Mac will not guess which of them stopped.
     if (given.choice === 'stopped' && part === 'medicine' && namesDiffer(line))
       return setForm('which')
-    if (form !== null) setForm(null)
+    // The forms stay until the answer is in the visit.
     if (given.choice === 'stopped' && part === 'added')
       return onAnswer({ choice: 'stopped', text: answer?.text, dose: answer?.dose })
     if (given.choice === 'paper' || given.choice === 'heard') {
@@ -464,6 +475,53 @@ function NameOnPaper({ doc, onLeave }: { doc: string; onLeave: () => void }) {
   )
 }
 
+/** What else was typed on a line that may name two medicines: it can be added as its own. */
+function Also({
+  held,
+  open,
+  adding,
+  onAdd,
+  onLeave,
+}: {
+  held: Held | undefined
+  open: boolean
+  adding: string[]
+  onAdd: (form: Form, draft: Draft) => void
+  onLeave: (form: Form) => void
+}) {
+  const drafts = Object.entries(held?.drafts ?? {}) as [Form, Draft][]
+  return drafts
+    .filter(
+      ([form, draft]) =>
+        // The form that is open shows it itself.
+        !(open && form === held?.form) && draftText(draft) !== '' && draft.name?.trim(),
+    )
+    .map(([form, draft]) => {
+      const busy = adding.includes(form)
+      return (
+        <div key={form} className="visit-note visit-also">
+          <p>{alsoTyped(draftText(draft))}</p>
+          <button
+            type="button"
+            className="b s"
+            aria-disabled={busy || undefined}
+            onClick={() => !busy && onAdd(form, draft)}
+          >
+            {addWords(draft.name!.trim(), isStop(form))}
+          </button>
+          <button
+            type="button"
+            className="b s"
+            aria-disabled={busy || undefined}
+            onClick={() => !busy && onLeave(form)}
+          >
+            {SAY.leaveOut}
+          </button>
+        </div>
+      )
+    })
+}
+
 export function CheckLine({
   line,
   visit,
@@ -477,7 +535,11 @@ export function CheckLine({
   onLeave,
   onMoved,
   told,
+  adding,
+  onAlso,
 }: {
+  adding: string[] // what of this row is on its way as a new medicine
+  onAlso: (form: Form, draft: Draft) => void // send it as one
   told: ReactNode // an answer of this line that was not saved
   line: VisitLineOut
   visit: VisitOut
@@ -554,6 +616,15 @@ export function CheckLine({
           </div>
         )}
       </details>
+      {!locked && line.answer !== null && loose(line) && (
+        <Also
+          held={held}
+          open={open}
+          adding={adding}
+          onAdd={onAlso}
+          onLeave={(form) => leaveOut(visit.id, line.key, form)}
+        />
+      )}
       {told}
     </li>
   )

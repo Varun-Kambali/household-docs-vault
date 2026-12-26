@@ -438,6 +438,14 @@ export function changedAndGone(medicine: string): string {
   return `You changed ${medicine} but did not use it. The line has changed.`
 }
 
+export function alsoTyped(text: string): string {
+  return `You also typed ${written(text)}. A line holds one answer.`
+}
+
+export function addWords(name: string, stopped: boolean): string {
+  return stopped ? `Add ${name}, stopped` : `Add ${name}`
+}
+
 export function didNotUse(text: string, adding: boolean): string {
   return `You typed ${written(text)} but did not ${adding ? 'add' : 'use'} it.`
 }
