@@ -55,7 +55,7 @@ type Form = {
   kind: string
   name: string
   dose: string
-  filled: string // what it held before the person typed
+  filled: string // what it holds by itself
   asked: boolean // "Stopped" was tapped, and which one is still to be said
 }
 type Sent = {
@@ -96,6 +96,16 @@ const textOf = ({ name, dose, filled }: Form): string => {
   return name === filled.split('|')[0] ? dose : [name, dose].filter(Boolean).join(' ')
 }
 const isChanged = ({ name, dose, filled }: Form): boolean => `${name}|${dose}` !== filled
+
+/** What a form of this row holds before anything is typed. */
+function fills(line: VisitLineOut | undefined, kind: string): string {
+  if (line === undefined || isStop(kind)) return '|'
+  const { answer, heard, paper, part } = line
+  if (part === 'test') return `${answer?.text ?? line.words ?? ''}|`
+  if (kind === 'day') return `${answer?.text ?? ''}|`
+  if (answer?.choice === 'typed') return `${answer.text ?? ''}|${answer.dose ?? ''}`
+  return heard?.name.toLowerCase() === paper?.name?.toLowerCase() ? `${paper?.name ?? ''}|` : '|'
+}
 
 /** Whether an answer says what a form says. The form for a new medicine gives both answers. */
 function says(form: Form, given: Body | VisitAnswerOut): boolean {
@@ -403,7 +413,6 @@ async function walk(seed: number) {
     const { key, kind, name, dose } = at
     const id = `${key} ${kind}`
     const field = dose !== undefined && rng.next() < 0.4 ? dose : name
-    const filled = `${name.value}|${dose?.value ?? ''}`
     const list = field.type === 'date' ? [...Object.keys(DAYS), ''] : field === name ? NAMES : DOSES
     const value = rng.of(list)
     if (value === field.value) return
@@ -412,7 +421,7 @@ async function walk(seed: number) {
     const had = forms.get(id)
     const form = {
       ...{ row: key, kind, name: name.value, dose: dose?.value ?? '' },
-      ...{ filled: had?.filled ?? filled, asked: had?.asked ?? false },
+      ...{ filled: fills(lineAt(key), kind), asked: had?.asked ?? false },
     }
     log.push(`type ${id} "${form.name}" "${form.dose}"`)
     if (isChanged(form) || form.asked) forms.set(id, form)
