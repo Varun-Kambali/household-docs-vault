@@ -85,10 +85,11 @@ _GAP, _GAP_AFTER_QUESTION = 2.0, 1.0
 _SHORT_KEY = 4  # letters. So short a name is like short words: "Pan" and "pain"
 # they say that a line not heard well is about a medicine, whatever became of its name
 _FORMS_SAID = {
-    *("tablet", "tablets", "capsule", "capsules", "syrup", "syrups", "injection", "injections"),
-    *("drop", "drops"),
+    *("tablet", "tablets", "tab", "tabs", "pill", "pills", "capsule", "capsules"),
+    *("syrup", "syrups", "injection", "injections", "insulin", "drops"),
     *LOOSE_STRENGTH,
 }
+_DROPPED_INTO = {"eye", "eyes", "ear", "ears", "nose"}
 _JOINED = re.compile(r"\b[^\W\d_]-?$")  # before a number that is part of a name: "B12", "D-3"
 _POSSESSIVE = re.compile(r"(?<=\w)['\u2019]s\b", re.IGNORECASE)  # "Telma's over"
 _PICKS: tuple[tuple[str, Part], ...] = (
@@ -593,7 +594,14 @@ def _holds_medicine(sentence: Sentence, names: Sequence[str], held: frozenset[st
     if speaks_of_a_stop(" ".join(t.canon for t in word_stream([sentence]))):
         return True
     speech = Speech([sentence])
-    if any(speech.canon(at) in _FORMS_SAID for at in range(len(speech.stream))):
+    words = [speech.canon(at) for at in range(len(speech.stream))]
+    if not _FORMS_SAID.isdisjoint(words):
+        return True
+    # "one drop" and "a drop in the eye", but not "a drop in the pressure"
+    drops = [at for at, word in enumerate(words) if word == "drop"]
+    if any(at and speech.token(at - 1).number for at in drops):
+        return True
+    if drops and not _DROPPED_INTO.isdisjoint(words):
         return True
     if any(is_loose(speech, at, held) for at in range(len(speech.stream))):
         return True

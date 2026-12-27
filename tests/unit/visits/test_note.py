@@ -360,6 +360,15 @@ def test_other_doubted_lines_are_shown_and_need_nothing():
         "the syrup was over.",
         "one injection in the arm.",
         "drops for the ear.",
+        "the tab at night.",
+        "two tabs.",
+        "the pill after food.",
+        "those pills.",
+        "insulin before food.",
+        "one drop at night.",
+        "put a drop in the left eye.",
+        "the ear drop.",
+        "a nose drop, morning and night.",
         "so many milligrams.",
         "ten ml of that.",
     ],
@@ -369,6 +378,12 @@ def test_a_doubted_line_with_a_form_of_medicine_is_asked(text):
     (row,) = made([], None, said(text, unheard=(1,)))
     assert (row.part, row.needs) == ("doubted", True)
     assert ids(row) == ["nothing", "stopped", "typed", "ask"]
+
+
+@pytest.mark.parametrize("text", ["drop her at school.", "there is a drop in the pressure."])
+def test_a_doubted_line_with_another_drop_is_only_shown(text):
+    (row,) = made([], None, said(text, unheard=(1,)))
+    assert (row.part, row.needs) == ("doubted", False)
 
 
 @pytest.mark.parametrize(
