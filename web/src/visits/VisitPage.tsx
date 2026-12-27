@@ -248,7 +248,7 @@ export function VisitPage({ id }: { id: string }) {
     const before = heldNow(id, line.key)
     const takenBack = line.part === 'added' ? SAY.takeOut : SAY.takeBack
     const words = body.choice === null ? takenBack : saidWords(line, body)
-    const sent = { body, words, was: line.answer, had: [], drafts: before?.drafts }
+    const sent = { body, words, on: visit!, was: line.answer, had: [], drafts: before?.drafts }
     hold(id, line.key, { ...before, ...aboutOf(line), sent })
     setUnfinished(null)
     const found = await send(line.key, {
@@ -280,7 +280,11 @@ export function VisitPage({ id }: { id: string }) {
     const words = [choice, body.dose].filter(Boolean).join(', ')
     const had = visit!.lines.filter((l) => l.part === 'added').map((l) => l.key)
     const row = visit!.lines.find((l) => l.key === rowKey(key))
-    hold(id, key, { ...heldNow(id, key), ...about, sent: { body, words, was: null, had } })
+    hold(id, key, {
+      ...heldNow(id, key),
+      ...about,
+      sent: { body, words, on: visit!, was: null, had },
+    })
     setUnfinished(null)
     if ((await send(key, { method: 'POST', path: '/lines', body })) !== null)
       gotThrough(id, key, row)

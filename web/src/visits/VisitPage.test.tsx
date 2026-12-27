@@ -2574,6 +2574,31 @@ describe('an entry leads to the row that took the place of its own', () => {
     expect(button('Save the note')).not.toHaveAttribute('aria-disabled')
   })
 
+  test('nor is it added beside a printed row of that name that asks nothing', async () => {
+    const only = line({ key: 'p', needs: false, heard: null, paper: printed({ name: 'Pan' }) })
+    const row = line({
+      key: 'a',
+      heard: said({ name: 'Pan' }),
+      paper: null,
+      choices: [plain('typed')],
+    })
+    const { user, set } = open(visit({ lines: [row, only], left: 1 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('a'))
+    await user.click(button('Something else'))
+    await user.clear(textbox('Name'))
+    await user.type(textbox('Name'), 'Pan')
+    await user.type(textbox('Strength'), '20')
+    set(visit({ seen: 's2', lines: [only] }))
+    await read()
+    const beside = document.querySelector<HTMLElement>('.visit-waits')!
+    expect(
+      within(beside)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Leave it out'])
+  })
+
   test('words typed at a line that holds another answer go to the row that has the name', async () => {
     const lines = [settled, unsettled({ answer: given('nothing') })]
     const { user } = open(visit({ lines }))
@@ -2783,6 +2808,26 @@ test('an answer that was seen in the visit before its reply was lost is not said
   expect(button('Save the note')).not.toHaveAttribute('aria-disabled')
 })
 
+test('the visit an answer was sent on does not prove that it got through', async () => {
+  const nothing = unsettled({ answer: given('nothing') })
+  let away = false
+  const { user, set } = open(visit({ lines: [nothing] }), () => (away ? sorry : undefined))
+  await screen.findByRole('button', { name: 'Save the note' })
+  await user.click(summaryOf('l'))
+  away = true
+  // It says so already, and is tapped once more; nothing can be read after that.
+  await user.click(button('Nothing for the note'))
+  await act(() => new Promise((done) => setTimeout(done, 30)))
+  expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
+  away = false
+  set(visit({ seen: 's2', lines: [unsettled({ answer: given('typed', 'Clopidogrel') })] }))
+  await read()
+  expect(screen.getAllByText(/was not saved: Nothing for the note\./).length).toBeGreaterThan(0)
+  set(visit({ seen: 's3', lines: [nothing] }))
+  await read()
+  expect(screen.queryByText(/was not saved/)).toBeNull()
+})
+
 describe('only what says the same goes with an answer', () => {
   test('an open stop question stays when another answer got through', async () => {
     const { user, api } = open(visit({ lines: [unsettled()], left: 1 }), (call) =>
@@ -2794,9 +2839,23 @@ describe('only what says the same goes with an answer', () => {
     await user.click(summaryOf('l'))
     await user.click(button('A medicine to stop'))
     await user.click(button('Nothing for the note'))
+    await user.click(summaryOf('l'))
+    expect(button('Not stopped')).toBeInTheDocument()
+    await user.click(summaryOf('l'))
     await user.click(button('Save the note'))
     expect(confirms(api.calls)).toEqual([])
     expect(button('Not stopped')).toBeInTheDocument()
+  })
+
+  test('it is over once the note has a stop there, from whomever', async () => {
+    const { user, set } = open(visit({ lines: [unsettled()], left: 1 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('l'))
+    await user.click(button('A medicine to stop'))
+    expect(document.querySelector('.visit-waits')).toHaveTextContent('You tapped Stopped')
+    set(visit({ seen: 's2', lines: [unsettled({ answer: given('stopped', 'Ecosprin') })] }))
+    await read()
+    expect(document.querySelector('.visit-waits')).toBeNull()
   })
 
   test('"Leave it out" drops one of two', async () => {
@@ -2827,6 +2886,9 @@ describe('only what says the same goes with an answer', () => {
     await user.click(button('Nothing for the note'))
     await screen.findByText('Nothing for the note', { selector: '.visit-state *, .visit-state' })
     await user.click(button('Save the note'))
+    expect(button('Save the note')).toHaveAccessibleDescription(
+      'You typed 75 for “Stop the Ecosprin and start Clopidogrel.” but did not use it.',
+    )
     const also = screen.getByText(/You also typed 75\./).parentElement!
     expect(also).toContainElement(document.activeElement as HTMLElement)
     await user.click(within(also).getByRole('button', { name: 'Look again' }))
@@ -2925,7 +2987,7 @@ describe('the half second starts where a visit with other rows is taken in', () 
 })
 
 describe('no other control answers while an answer is on its way', () => {
-  test('nor does "Not stopped", "Another name" or "The name is wrong"', async () => {
+  test('nor does "Not stopped" or "Another name"', async () => {
     const row = strength({ heard: said({ name: 'Telma H', doses: ['80'] }) })
     const { user, api } = open(visit({ lines: [row], left: 1 }), (call) =>
       call.method === 'PUT' ? 'hang' : undefined,
@@ -2941,6 +3003,18 @@ describe('no other control answers while an answer is on its way', () => {
     expect(screen.getByText('Which one was stopped?')).toBeInTheDocument()
     expect(button('Telma H')).toBeInTheDocument()
     expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('nor does "The name is wrong"', async () => {
+    const { user } = open(visit({ lines: [strength()], left: 1 }), (call) =>
+      call.method === 'PUT' ? 'hang' : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Stopped'))
+    await user.click(button('The name is wrong'))
+    expect(button('The name is wrong')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.queryByText('Which one was stopped?')).toBeNull()
   })
 })
 

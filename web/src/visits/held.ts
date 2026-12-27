@@ -31,6 +31,8 @@ type Drafts = Partial<Record<Form, Draft>>
 export type Sent = {
   body: LineAnswerIn | VisitAddIn
   words: string
+  // The visit it was sent on: only one that was read later can prove that it got through.
+  on: VisitOut
   // What the line's answer was, and the added lines there were, when it was sent.
   was: VisitAnswerOut | null
   had: string[]
@@ -245,7 +247,7 @@ export function settleHeld(visit: VisitOut, busy: string[]): string[] {
   for (const [key, held] of Object.entries(visits.get(visit.id) ?? EMPTY)) {
     if (busy.includes(key)) continue
     const line = visit.lines.find((l) => l.key === rowKey(key))
-    if (held.sent !== undefined && inVisit(visit, key, held, held.sent)) {
+    if (held.sent && held.sent.on !== visit && inVisit(visit, key, held, held.sent)) {
       over.push(key)
       // It was the answer already: that it is there says nothing about what else was typed.
       if (matches(held.sent.was, held.sent.body)) hold(visit.id, key, { ...held, sent: undefined })

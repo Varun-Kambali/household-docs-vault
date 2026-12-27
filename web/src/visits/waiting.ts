@@ -271,7 +271,8 @@ export function said(visit: VisitOut, entry: Entry): string {
     if (kind === 'stop') return stopNotSaid(label)
     if (text === '') return changedNotSent(label)
     // A strength alone does not say of which medicine.
-    return didNotUse(text, key === 'add', text === all ? undefined : label)
+    const ofWhat = name !== undefined && text === all ? undefined : (name ?? label)
+    return didNotUse(text, key === 'add', key === 'add' ? undefined : ofWhat)
   }
   if (all !== '' && kind !== 'stop') return notSaved(label, all, true)
   return lineChanged(kind === 'stop' ? stopNotSaid(label) : changedNotSent(label))
