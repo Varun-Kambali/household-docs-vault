@@ -119,10 +119,12 @@ export function AddMedicine({
             note={unfinished}
             onType={(name, dose) => {
               setOpen(true) // emptying the field does not close the form
-              // What was sent stays with it until the form is empty: it may have got through.
-              const sent = `${name}${dose}`.trim() === '' ? undefined : held?.sent
+              // What was sent stays with it until the form is empty: it may have got through, or
+              // be a row by now that this belongs to.
+              const empty = `${name}${dose}`.trim() === ''
+              const { sent, names } = empty || held === undefined ? { names: [] } : held
               const drafts = { typed: { name, dose } }
-              hold(visit, 'add', { label: name, names: [], form: 'typed', drafts, sent })
+              hold(visit, 'add', { label: name, names, form: 'typed', drafts, sent })
             }}
             submit={[
               { value: 'typed', label: SAY.takingIt },

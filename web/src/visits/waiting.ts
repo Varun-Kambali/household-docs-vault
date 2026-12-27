@@ -13,6 +13,7 @@ import {
   type Held,
   heldNow,
   hold,
+  isAbout,
   isAdd,
   isIn,
   isStop,
@@ -123,8 +124,9 @@ const isUnplaced = (line: VisitLineOut): boolean =>
 /** Whether a row is about the medicine of this name, by its records or by its answer. */
 function isNamed(line: VisitLineOut, name: string): boolean {
   if (NOT_MEDICINES.includes(line.part)) return false
-  return [line.about, line.paper?.name, line.heard?.name, line.answer?.text].some((n) =>
-    alike(n, name),
+  return (
+    isAbout(line.about, name) ||
+    [line.paper?.name, line.heard?.name, line.answer?.text].some((n) => alike(n, name))
   )
 }
 
@@ -196,13 +198,14 @@ export function ways(visit: VisitOut, entry: Entry): Ways {
 }
 
 /** What was begun on one row goes on on another: a stop without a name with its question, words
- * in the form that takes them. Any other answer is given anew there. */
+ * in the form that takes them. Any other answer is given anew there, and a field that was only
+ * emptied has no words to take along. */
 export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
   const { id, key, kind, form, held } = entry
   const { stop } = meant(entry)
   const body = held.sent?.body
   const typed: Draft | undefined =
-    kind === 'typed'
+    kind === 'typed' && draftText(held.drafts![form!]!) !== ''
       ? held.drafts![form!]
       : kind === 'sent' && body!.text != null
         ? { name: body!.text, dose: body!.dose ?? '', filled: { name: '', dose: '' } }

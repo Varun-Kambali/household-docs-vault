@@ -2574,6 +2574,44 @@ describe('an entry leads to the row that took the place of its own', () => {
     expect(button('Save the note')).not.toHaveAttribute('aria-disabled')
   })
 
+  test('nor beside a line that keeps an earlier answer about it', async () => {
+    const pan = line({
+      key: 'a',
+      heard: said({ name: 'Pan', doses: ['40'] }),
+      paper: null,
+      choices: [plain('stopped'), plain('typed')],
+    })
+    const keeps = (about: string) =>
+      unsettled({ key: about, words: 'Stop the Pan.', about, needs: true })
+    const { user, api, set } = open(visit({ lines: [pan], left: 1 }), (call) =>
+      call.method === 'PUT' ? sorry : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('a'))
+    await user.click(button('Stopped'))
+    await screen.findAllByText(/was not saved/)
+    set(visit({ seen: 's2', lines: [keeps('Pan D 40 mg'), keeps('Pan 40 mg / 80 mg')], left: 2 }))
+    await read()
+    expect(screen.queryByRole('button', { name: /^Add Pan/ })).toBeNull()
+    await user.click(button('Look again'))
+    expect(isOpen('Pan 40 mg / 80 mg')).toBe(true)
+    expect(button('Not stopped')).toBeInTheDocument()
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('a field that was only emptied has nothing to take along', async () => {
+    const { user, set } = open(visit({ lines: [settled] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('b'))
+    await user.click(button('Something else'))
+    await user.clear(textbox('Name'))
+    set(visit({ seen: 's2', lines: [old], left: 1 }))
+    await read()
+    await user.click(button('Look again'))
+    expect(isOpen('a')).toBe(true)
+    expect(document.querySelector('.visit-waits')).toBeNull()
+  })
+
   test('nor is it added beside a printed row of that name that asks nothing', async () => {
     const only = line({ key: 'p', needs: false, heard: null, paper: printed({ name: 'Pan' }) })
     const row = line({
@@ -2670,6 +2708,23 @@ describe('a strength typed after the reply of "Add" was lost', () => {
       expect(screen.getAllByRole('textbox', { name: 'Strength' })).toHaveLength(1)
     },
   )
+})
+
+test('a strength corrected after the medicine came is still that medicine', async () => {
+  const { user, api, set } = open(visit(), (call) =>
+    call.path.endsWith('/lines') ? sorry : undefined,
+  )
+  await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+  await user.type(textbox('Name'), 'Clopidogrel')
+  await user.click(button('Taking it'))
+  await screen.findAllByText(/was not saved/)
+  await user.type(textbox('Strength'), '7')
+  set(visit({ seen: 's2', lines: [added('x', 'Clopidogrel')] }))
+  await read()
+  await user.type(textbox('Strength'), '5')
+  await user.click(button('Taking it'))
+  expect(writes(api.calls)).toHaveLength(1)
+  expect(within(rowOf('x')).getByRole('textbox', { name: 'Strength' })).toHaveValue('75')
 })
 
 describe('a tick that failed', () => {

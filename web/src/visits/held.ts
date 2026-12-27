@@ -151,9 +151,16 @@ export function says(form: Form, draft: Draft, given: Given, either = false): bo
 export const alike = (a: string | null | undefined, b: string): boolean =>
   a?.toLowerCase() === b.toLowerCase()
 
+/** Whether a line that keeps an answer is about the medicine of this name. It is called by the
+ * name with its strengths, "Telma 40 mg / 80 mg"; "Telma H 40 mg" is another medicine. */
+export const isAbout = (about: string | null, name: string): boolean =>
+  about !== null &&
+  alike(about.slice(0, name.length), name) &&
+  /^( [\da-z].*)?$/.test(about.slice(name.length))
+
 /** Whether a line of a saved note is about this medicine. */
 export const isIn = (l: VisitSettledOut, name = ''): boolean =>
-  [l.about, l.name, l.heard?.name, l.paper?.name].some((n) => alike(n, name))
+  isAbout(l.about, name) || [l.name, l.heard?.name, l.paper?.name].some((n) => alike(n, name))
 
 /** The answers of a saved note about what is held here. Its lines have no keys any more. */
 function saved(visit: VisitOut, held: Held, name = held.label): Given[] {
