@@ -161,12 +161,17 @@ export function says(form: Form, draft: Draft, given: Given, either = false): bo
 export const alike = (a: string | null | undefined, b: string): boolean =>
   a?.toLowerCase() === b.toLowerCase()
 
+// How a strength begins, printed or as it was said.
+const STRENGTH =
+  /^ (\d|(an? )?(half|quarter|hundred)|point|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thir|fif|twen|forty)/
+
 /** Whether a line that keeps an answer is about the medicine of this name. It is called by the
  * name with its strengths, "Telma 40 mg / 80 mg"; "Telma H 40 mg" is another medicine. */
-export const isAbout = (about: string | null, name: string): boolean =>
-  about !== null &&
-  alike(about.slice(0, name.length), name) &&
-  /^( [\da-z].*)?$/.test(about.slice(name.length))
+export function isAbout(about: string | null, name: string): boolean {
+  if (about === null || !alike(about.slice(0, name.length), name)) return false
+  const rest = about.slice(name.length)
+  return rest === '' || STRENGTH.test(rest)
+}
 
 /** Whether a line of a saved note is about this medicine. */
 export const isIn = (l: VisitSettledOut, name = ''): boolean =>
