@@ -1180,7 +1180,6 @@ OF_TWO_LINES = [m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty")]
         "Don't take it with tea or coffee.",
         "Do not take both these tablets with alcohol.",
         "You should not take it before food.",
-        "Do not take all of them together.",
         # food, drink and walking
         "Eat roti instead of rice.",
         "Take buttermilk instead of coffee.",
@@ -1232,7 +1231,10 @@ def test_ordinary_talk_after_two_medicines_is_not_asked_about(text):
         "Do not take them with milk from Monday.",
         "Stop them, do not take them with milk.",
         "Do not take them together, leave both.",
-        # one of the two ends: "you are on Telma, now Telma AM, do not take both together"
+        # one of the two ends: "you are on Telma, now Telma AM, do not take them together"
+        "Do not take them together.",
+        "Do not take these together.",
+        "Do not take all of them together.",
         "Do not take both together.",
         "Do not take both of them together.",
         "Do not take both tablets together with food.",

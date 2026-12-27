@@ -139,14 +139,13 @@ _HOLD_STILL = re.compile(  # "hold the other arm up"
     r"( ,)?( (up|out|down|still|straight|here|there|now|please|for|a|1|second|minute|moment))*$"
 )
 # how a medicine is not to be taken: "do not take them on an empty stomach". "After dinner" is not
-# here, because that can be the dose that ends, nor "both together", because one of them can end
+# here, because that can be the dose that ends, nor "together", because one of them can end
 _WITH_IT = r"(food|milk|tea|coffee|juice|alcohol)"
 _A_WAY = (
-    r"(on an empty stomach|together"
+    r"(on an empty stomach"
     rf"|(before|after|with|without) ((any|the|your) )?{_WITH_IT}(( ,)?( (and|or))? {_WITH_IT})*)"
 )
 _NOT_THIS_WAY = re.compile(
-    r"(?!.* both\b.* together\b)"
     r"( (it|them|these|those|this|that|both|all|any|of|the|your|tablets?|capsules?|medicines?))*"
     rf" {_A_WAY}(( ,)?( (and|or))? {_A_WAY})*$"
 )
