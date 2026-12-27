@@ -477,6 +477,12 @@ export function stopNotSaid(medicine: string): string {
   return `You tapped Stopped for ${callIt(medicine)} but did not say which one.`
 }
 
+/** Where the row has one name, the tap said which one. */
+export function stopNotYet(medicine?: string): string {
+  const of = medicine === undefined ? '' : ` for ${callIt(medicine)}`
+  return `You tapped Stopped${of}, but the note does not say so yet.`
+}
+
 /** Of a note that cannot be changed here any more. */
 export const CLOSED = {
   saved: 'This note is saved.',

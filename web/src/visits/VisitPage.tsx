@@ -28,7 +28,6 @@ import {
   rowKey,
   settleHeld,
   tapped,
-  unsend,
   useHeld,
 } from './held.ts'
 import { DayUnknown, HearAgain, Prescription } from './Head.tsx'
@@ -36,7 +35,17 @@ import { AddMedicine, Gaps, Missing, Noise, TickRow } from './Parts.tsx'
 import { PagesContext, usePageImages } from './pages.ts'
 import { type Act, Told } from './Told.tsx'
 import { useVisit } from './useVisit.ts'
-import { aboutOf, carry, type Entry, inOrder, place, saidInForm, waiting, ways } from './waiting.ts'
+import {
+  aboutOf,
+  carry,
+  type Entry,
+  goOn,
+  inOrder,
+  place,
+  saidInForm,
+  waiting,
+  ways,
+} from './waiting.ts'
 import {
   byPerson,
   checkedBy,
@@ -247,10 +256,13 @@ export function VisitPage({ id }: { id: string }) {
   )
 
   async function answer(line: VisitLineOut, body: LineAnswerIn): Promise<void> {
-    const before = heldNow(id, line.key)
+    // A refused stop is not over by another tap, only by an answer that gets through.
+    const open = heldNow(id, line.key)
+    if (open?.sent) goOn(visit!, line.key)
+    const before = { ...heldNow(id, line.key), form: open?.form }
     const takenBack = line.part === 'added' ? SAY.takeOut : SAY.takeBack
     const words = body.choice === null ? takenBack : saidWords(line, body)
-    const sent = { body, words, on: visit!, was: line.answer, had: [], drafts: before?.drafts }
+    const sent = { body, words, on: visit!, was: line.answer, had: [], drafts: before.drafts }
     hold(id, line.key, { ...before, ...aboutOf(line), sent })
     setUnfinished(null)
     const found = await send(line.key, {
@@ -329,7 +341,7 @@ export function VisitPage({ id }: { id: string }) {
         entry,
         visit!.lines.find((l) => l.key === to)!,
       )
-    else if (kind === 'sent') unsend(id, key)
+    else if (kind === 'sent') goOn(visit!, key)
     else {
       // Said at its line already, with what can be done about it.
       const beside = messageOf(entry, '.visit-also')

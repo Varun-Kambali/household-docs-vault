@@ -193,15 +193,13 @@ function Answers({
     // A tap on what is open already changes nothing: the text stays.
     if (next === form) return
     onMoved()
-    // Another form takes the place of a stop that was not said; the words in each stay.
-    const drafts = Object.fromEntries(
-      draftsOf(held).map(([at, given]) => {
-        const { asked, ...rest } = given
-        return [at, asked ? rest : given]
-      }),
-    ) as NonNullable<Held['drafts']>
-    if (isStop(next) && line.answer?.choice !== 'stopped')
-      drafts[next] = { ...drafts[next], asked: true }
+    // A stop that was not said yet stays the question of the row, in the form for it that was
+    // opened last; the words in each form stay.
+    const drafts = { ...held?.drafts }
+    if (isStop(next)) {
+      for (const [at, { asked: _, ...rest }] of draftsOf(held)) if (isStop(at)) drafts[at] = rest
+      if (line.answer?.choice !== 'stopped') drafts[next] = { ...drafts[next], asked: true }
+    }
     hold(visit.id, line.key, { ...held, ...about, form: next, drafts })
   }
   const draft = form === null ? undefined : held?.drafts?.[form]
@@ -265,10 +263,8 @@ function Answers({
   const added = part === 'added'
   const filledName = typed || added ? (answer?.text ?? '') : sameName(line)
   const filledDose = typed || added ? (answer?.dose ?? '') : ''
-  // A stop stands on a row of one medicine, or is being said there: what ends it says so.
-  const stops =
-    !unplaced &&
-    (answer?.choice === 'stopped' || draftsOf(held).some(([at, { asked }]) => isStop(at) && asked))
+  // What takes the place of a stop on a row of one medicine says so.
+  const stops = !unplaced && answer?.choice === 'stopped'
 
   function press(given: VisitChoiceOut): void {
     if (busy) return

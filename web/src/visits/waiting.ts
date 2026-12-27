@@ -17,6 +17,7 @@ import {
   isAdd,
   isClosed,
   isIn,
+  isMedicine,
   isStop,
   isUnplaced,
   leaveOut,
@@ -26,6 +27,7 @@ import {
   says,
   type Store,
   tellsOf,
+  unsend,
 } from './held.ts'
 import {
   callIt,
@@ -41,6 +43,7 @@ import {
   quoted,
   SAY,
   stopNotSaid,
+  stopNotYet,
 } from './words.ts'
 
 type Part = VisitLineOut['part']
@@ -121,12 +124,11 @@ export function aboutOf(line: VisitLineOut): About {
   return { label: medicineOf(line), names: names.filter((n) => n != null), part: line.part }
 }
 
-const NOT_MEDICINES: (Part | undefined)[] = ['missing', 'test', 'next_visit', 'reason', 'finding']
 const isTick = (part: Part | undefined): boolean => part === 'reason' || part === 'finding'
 
 /** Whether a row is about the medicine of this name, by its records or by its answer. */
 function isNamed(line: VisitLineOut, name: string): boolean {
-  if (NOT_MEDICINES.includes(line.part)) return false
+  if (!isMedicine(line.part)) return false
   return (
     isAbout(line.about, name) ||
     [line.paper?.name, line.heard?.name, line.answer?.text].some((n) => alike(n, name))
@@ -186,7 +188,7 @@ export function ways(visit: VisitOut, entry: Entry): Ways {
   // What was sent from the form is a line by now, without what was typed since.
   const there = key === 'add' && kind === 'typed' && held.names.some((n) => alike(n, name ?? ''))
   if (own !== undefined && !there && !isSpare(visit, entry)) return { look: own }
-  if (place(visit, 'add') === undefined || NOT_MEDICINES.includes(held.part)) return { leave }
+  if (place(visit, 'add') === undefined || !isMedicine(held.part)) return { leave }
   // The row that took its place, settled or not. What was typed itself is looked for first.
   const names = [...(name === undefined ? [] : [name]), ...held.names]
   const line = there && visit.lines.find((l) => l.part === 'added' && isNamed(l, name!))
@@ -216,9 +218,11 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
     const into = !stop ? 'typed' : isUnplaced(to.part) ? 'stopped' : typed ? 'wrong' : 'which'
     // The Mac takes a strength with a stop only where the medicine was added by hand.
     const words = stop && to.part !== 'added' ? { ...typed, dose: undefined } : { ...typed }
-    const at = heldNow(visit.id, to.key)
     // Words that stand there already are not written over: both stay.
-    if (draftText(at?.drafts?.[into] ?? {}) !== '') return
+    const there = draftText(heldNow(visit.id, to.key)?.drafts?.[into] ?? {})
+    if (there !== '' && there !== draftText(words)) return
+    leaveOut(visit.id, key, form)
+    const at = heldNow(visit.id, to.key)
     const has = to.answer !== null && typed !== undefined && says(into, words, to.answer)
     const asked = stop && to.answer?.choice !== 'stopped'
     const draft: Draft = {
@@ -233,8 +237,21 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
         form: into,
         drafts: { ...at?.drafts, [into]: draft },
       })
-  }
-  leaveOut(visit.id, key, form)
+  } else leaveOut(visit.id, key, form)
+}
+
+/** A refused answer is given anew on its own row. A stop is not over by that: where no form holds
+ * it, it becomes the question of the row, or its words stand in the form that asks for them. */
+export function goOn(visit: VisitOut, key: string): void {
+  const held = heldNow(visit.id, key)
+  const row = rowKey(key)
+  const line = visit.lines.find((l) => l.key === row)
+  if (held?.sent?.body.choice !== 'stopped' || line === undefined) return unsend(visit.id, key)
+  const { body } = held.sent
+  const isSaid = ([form, draft]: [Form, Draft]): boolean =>
+    says(form, draft, body) || (body.text == null && draft.asked === true)
+  if (draftsOf(heldNow(visit.id, row)).some(isSaid)) unsend(visit.id, key)
+  else carry(visit, { id: key, key, kind: 'sent', held, flying: false }, line)
 }
 
 /** An entry in whole sentences, wherever it stands. */
@@ -255,43 +272,44 @@ export function said(visit: VisitOut, entry: Entry): string {
       visit.lines.some((l) => name !== undefined && isNamed(l, name))
     const rest = back
       ? CLOSED.still(what)
-      : kind === 'stop'
-        ? stopNotSaid(label)
-        : stop && name !== undefined
-          ? tellsOf(visit, true, name)
-            ? CLOSED.notAs('What you typed', `${all}, stopped`)
-            : CLOSED.notStopped(name)
+      : stop && name !== undefined
+        ? tellsOf(visit, held, true, name)
+          ? CLOSED.notAs('What you typed', `${all}, stopped`)
+          : CLOSED.notStopped(name)
+        : kind === 'stop'
+          ? stopNotSaid(label)
           : isTick(part)
             ? CLOSED.not(what)
             : kind === 'sent' && sent!.body.text == null
               ? CLOSED.notAs(what, sent!.words)
               : all === ''
                 ? CLOSED.not(`Your change to ${callIt(label)}`)
-                : there || NOT_MEDICINES.includes(part)
+                : there || !isMedicine(part)
                   ? CLOSED.notAs('What you typed', all)
                   : CLOSED.not(all)
     return `${visit.state === 'confirmed' ? CLOSED.saved : CLOSED.locked} ${rest}`
   }
 
   const own = place(visit, key)
+  const noStop = kind === 'stop' && (name === undefined ? stopNotSaid(label) : stopNotYet(label))
   if (isTick(part) && own !== undefined) return notTicked(label, back)
   if (kind === 'sent') return notSaved(label, sent!.words, own === undefined && !isAdd(key))
   const text = kind === 'stop' ? '' : draftText(draft!)
   if (own !== undefined) {
-    if (kind === 'stop') return stopNotSaid(label)
+    if (noStop) return noStop
     if (text === '') return changedNotSent(label)
     // A strength alone does not say of which medicine.
     const ofWhat = name !== undefined && text === all ? undefined : (name ?? label)
     return key === 'add' ? didNotAdd(text, stop) : didNotUse(text, ofWhat)
   }
   if (all !== '' && kind !== 'stop') return notSaved(label, all, true)
-  return lineChanged(kind === 'stop' ? stopNotSaid(label) : changedNotSent(label))
+  return lineChanged(noStop || changedNotSent(label))
 }
 
 /** The same, short, inside the form it is about. */
 export function saidInForm({ key, kind, form, held }: Entry): string | undefined {
   if (kind === 'sent') return undefined
-  if (kind === 'stop') return SAY.tappedStopped
+  if (kind === 'stop') return onlyName(held) ? stopNotYet() : SAY.tappedStopped
   const text = draftText(held.drafts![form!]!)
   if (key === 'add') return didNotAdd(text, isStop(form!))
   return text === '' ? SAY.changedNotUsed : didNotUse(text)
