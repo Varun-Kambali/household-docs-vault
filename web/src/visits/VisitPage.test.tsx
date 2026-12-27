@@ -3384,6 +3384,34 @@ describe('what a closed visit says is not said to be missing', () => {
     expect(waitsText()).toBe('')
   })
 
+  test.each(['locked', 'saved'])(
+    'but a stop for one of two strengths is, on a visit %s',
+    async (how) => {
+      const first = strength({ needs: false, state: 'same', answer: given('stopped', 'Telma') })
+      const paper = printed({ dose: '80 mg' })
+      const second = { ...first, key: 'telma2', paper, answer: given('ask') }
+      const { user, set } = open(visit({ lines: [first, second] }), (call) =>
+        call.method === 'PUT' ? sorry : undefined,
+      )
+      await screen.findByRole('button', { name: 'Save the note' })
+      await user.click(summaryOf('telma2'))
+      await user.click(within(rowOf('telma2')).getByRole('button', { name: 'Stopped' }))
+      await pause()
+      const one = savedWith({}).settled[0]!
+      const settled = [first, second].map(({ paper: row, heard, answer }) => ({
+        ...{ ...one, paper: row, heard },
+        ...{ choice: answer!.choice, name: answer!.text, dose: null },
+      }))
+      set(
+        how === 'saved'
+          ? { ...savedWith({}), settled }
+          : visit({ locked, seen: 's2', lines: [first, second] }),
+      )
+      await read()
+      expect(waitsText()).toContain('Your answer for Telma is not in it: Telma, stopped.')
+    },
+  )
+
   test('nor a next visit that was left out, though the line is called by its day', async () => {
     const next = testLine({
       ...{ part: 'next_visit', words: 'after six weeks', day: '2027-01-20' },
@@ -3462,6 +3490,19 @@ describe('a stop that was refused or begun ends only where the person says so', 
     expect(button('Not stopped')).toBeInTheDocument()
     await user.click(button('Use this'))
     expect(writes(api.calls)[1]!.body).toEqual({ choice: 'stopped', text: 'Aspirin', dose: '75' })
+  })
+
+  test('is said once where its words were emptied', async () => {
+    const row = { ...added('x', 'Aspirin'), answer: { ...given('typed', 'Aspirin'), dose: '75' } }
+    const { user } = open(visit({ lines: [row] }), refuse)
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('x'))
+    await user.click(button('Stopped'))
+    await user.click(screen.getAllByRole('button', { name: 'Look again' })[0]!)
+    await user.clear(textbox('Name'))
+    await user.clear(textbox('Strength'))
+    expect(waits()).toContain(stop)
+    expect(document.querySelectorAll('.visit-waits .visit-lost')).toHaveLength(1)
   })
 
   test('another form on a line of two medicines does not take its place', async () => {

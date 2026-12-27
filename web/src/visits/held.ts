@@ -45,7 +45,10 @@ export type About = {
   label: string
   names: string[]
   part?: VisitLineOut['part']
-  words?: string | null // what was heard: a saved note has them too
+  // What was heard and printed: a saved note has them too, but no keys.
+  words?: string | null
+  heard?: VisitLineOut['heard']
+  paper?: VisitLineOut['paper']
 }
 
 export type Held = About & {
@@ -185,16 +188,22 @@ export function isAbout(about: string | null, name: string): boolean {
 export const isIn = (l: VisitSettledOut, name = ''): boolean =>
   isAbout(l.about, name) || [l.name, l.heard?.name, l.paper?.name].some((n) => alike(n, name))
 
-/** The answers of a saved note about what is held here. Its lines have no keys any more. */
+type Records = Pick<VisitSettledOut, 'heard' | 'paper'>
+const recordsOf = ({ heard, paper }: Partial<Records>): string =>
+  JSON.stringify([paper?.name, paper?.dose, heard?.name, heard?.doses])
+
+/** The answers of a saved note about what is held here. Its lines have no keys any more: the row
+ * itself is the one with the same records, or else any that has the name. */
 function saved(visit: VisitOut, held: Held, name = held.label): Given[] {
-  return visit.settled
-    .filter(
-      (l) =>
-        (held.words && l.words === held.words) ||
-        alike(l.words, held.label) ||
-        [name, ...held.names].some((n) => isIn(l, n)),
-    )
-    .map((l) => ({ choice: l.choice, text: l.name ?? l.day, dose: l.dose }))
+  const about = visit.settled.filter(
+    (l) =>
+      (held.words && l.words === held.words) ||
+      alike(l.words, held.label) ||
+      [name, ...held.names].some((n) => isIn(l, n)),
+  )
+  const own = about.filter((l) => recordsOf(l) === recordsOf(held))
+  const rows = own.length > 0 ? own : about
+  return rows.map((l) => ({ choice: l.choice, text: l.name ?? l.day, dose: l.dose }))
 }
 
 /** Nothing of it can be changed here any more. */
@@ -234,7 +243,11 @@ export const onlyName = ({ names }: Held): string | undefined =>
 /** Whether the visit has what was sent. */
 function inVisit(visit: VisitOut, key: string, held: Held, { body, was, had }: Sent): boolean {
   const stop = body.choice === 'stopped'
-  const name = body.text ?? (stop ? onlyName(held) : undefined)
+  // A stop without a name is about its row; only where that is gone, about the medicine.
+  const isThere =
+    visit.lines.some((l) => l.key === key) ||
+    visit.settled.some((l) => recordsOf(l) === recordsOf(held))
+  const name = body.text ?? (stop && !isThere ? onlyName(held) : undefined)
   if (tellsOf(visit, held, stop, name, body.dose ?? '')) return true
   if (visit.state === 'confirmed') {
     const now = saved(visit, held, body.text ?? held.label)

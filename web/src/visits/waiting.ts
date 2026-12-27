@@ -93,13 +93,14 @@ export function waiting(visit: VisitOut, store: Store, busy: string[]): Entry[] 
       from.find(([, of]) => says(form, draft, of.sent!.body, key === 'add'))?.[0]
     // The open form first.
     const drafts = draftsOf(held).sort(([a], [b]) => +(b === held.form) - +(a === held.form))
+    const asks = (draft: Draft): boolean => draft.asked === true && draftText(draft) === ''
     const typed = drafts
-      .filter(([, draft]) => changed(draft))
+      .filter(([, draft]) => changed(draft) && !asks(draft))
       .map(([form, draft]) => ({ form, by: sentAs(form, draft) }))
     // What the form for a new medicine says now stands in place of what was sent from it.
     if (sent !== undefined && !(key === 'add' && typed.some(({ by }) => by === undefined)))
       put('sent', busy.includes(key))
-    const question = drafts.find(([, draft]) => draft.asked && draftText(draft) === '')
+    const question = drafts.find(([, draft]) => asks(draft))
     if (question && sentAs(...question) === undefined) put('stop', false, question[0])
     // Said with the answer or the medicine it was sent as, once that is refused.
     for (const { form, by } of typed)
@@ -121,8 +122,9 @@ export function waiting(visit: VisitOut, store: Store, busy: string[]): Entry[] 
 export function aboutOf(line: VisitLineOut): About {
   const added = line.part === 'added' ? line.answer?.text : null
   const names = loose(line) ? [] : [line.paper?.name, line.heard?.name, added]
-  const { part, words } = line
-  return { label: medicineOf(line), names: names.filter((n) => n != null), part, words }
+  const { part, words, paper, heard } = line
+  const of = { part, words, paper, heard }
+  return { label: medicineOf(line), names: names.filter((n) => n != null), ...of }
 }
 
 const isTick = (part: Part | undefined): boolean => part === 'reason' || part === 'finding'
@@ -265,6 +267,7 @@ export function said(visit: VisitOut, entry: Entry): string {
   const all =
     draft !== undefined && draftText(draft) === '' ? '' : factOf(name ?? null, dose ?? null)
   const back = kind === 'sent' && sent!.body.choice === null
+  const isTyped = kind === 'typed' || (kind === 'sent' && sent!.body.text != null)
 
   if (isClosed(visit)) {
     const what = isTick(part) ? quoted(label) : `Your answer for ${callIt(label)}`
@@ -275,7 +278,7 @@ export function said(visit: VisitOut, entry: Entry): string {
       ? CLOSED.still(what)
       : stop && name !== undefined
         ? tellsOf(visit, held, true, name)
-          ? CLOSED.notAs('What you typed', `${all}, stopped`)
+          ? CLOSED.notAs(isTyped ? 'What you typed' : what, `${all}, stopped`)
           : CLOSED.notStopped(all)
         : kind === 'stop'
           ? stopNotSaid(label)
