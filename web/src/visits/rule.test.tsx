@@ -163,8 +163,10 @@ async function walk(seed: number) {
     faults.push(what)
     log.push(`BROKEN ${what}`)
   }
-  const lineAt = (key: string) => now.lines.find((l) => l.key === key)
-  const isOpen = (): boolean => now.state === 'to_check' && now.locked === null
+  let view = now // the visit as the page was given it last
+  let away = 0 // for so many steps the phone has no connection
+  const lineAt = (key: string) => view.lines.find((l) => l.key === key)
+  const isOpen = (of = view): boolean => of.state === 'to_check' && of.locked === null
   const change = (lines: VisitLineOut[], more: Partial<VisitOut> = {}): void => {
     made += 1
     const left = lines.filter((l) => l.needs && l.answer === null).length
@@ -188,7 +190,7 @@ async function walk(seed: number) {
       const at = now.lines.filter((l) => l.part === 'medicine' || l.part === 'added').length
       return change(now.lines.toSpliced(at, 0, newLine(answer as VisitAnswerOut)))
     }
-    const line = lineAt(key)
+    const line = now.lines.find((l) => l.key === key)
     if (line === undefined) return
     if (!answer) {
       const rest = now.lines.filter((l) => l !== line)
@@ -226,7 +228,7 @@ async function walk(seed: number) {
   }
   const inNote = ({ id, row, body, was, lines }: Sent): boolean => {
     if (id !== `${row} sent` || row === 'add')
-      return now.lines.some(
+      return view.lines.some(
         (l) =>
           l.part === 'added' && !lines.some((had) => had.key === l.key) && isAnswer(l.answer, body),
       )
@@ -236,7 +238,7 @@ async function walk(seed: number) {
   }
   /** What the Mac has by now, whoever told it, is over. */
   const sync = (): void => {
-    if (now.state === 'confirmed') return // done when it was saved: a saved note has no lines
+    if (view.state === 'confirmed') return // done when it was saved: a saved note has no lines
     for (const one of sent.values())
       if (one !== flying && inNote(one)) {
         // It was the answer already: that says nothing about what else was typed.
@@ -266,19 +268,31 @@ async function walk(seed: number) {
     return out
   }
 
+  const give = (): Reply => {
+    view = now
+    return { body: now }
+  }
+  const dead = (): Promise<Reply> => {
+    const gone = Promise.reject<Reply>(new TypeError('Failed to fetch'))
+    gone.catch(() => undefined)
+    return gone
+  }
   const handle = (call: Call): Reply | Promise<Reply> | undefined => {
     if (call.path === '/v1/visits/doc-visit') {
+      if (away > 0) return dead()
+      const reply = give()
       sync()
-      return { body: now }
+      return reply
     }
     const path = /^\/v1\/visits\/doc-visit\/(lines|confirm)(?:\/(.+))?$/.exec(call.path)
     if (path === null) return undefined
     if (path[1] === 'confirm') {
+      if (away > 0) return dead()
       sync()
       const held = items().map(({ id }) => id)
       if (held.length > 0) fail(`saved over ${held.join('; ')}`)
       change([], { state: 'confirmed' })
-      return { body: now }
+      return give()
     }
     const key = path[2] === undefined ? null : decodeURIComponent(path[2])
     const body = call.body as Body
@@ -286,7 +300,7 @@ async function walk(seed: number) {
     const from = key === null ? added.get(what) : undefined
     added.delete(what)
     const row = key ?? from?.split('|')[1] ?? 'add'
-    const again = now.lines.some((l) => l.part === 'added' && l.answer?.text === landed)
+    const again = view.lines.some((l) => l.part === 'added' && l.answer?.text === landed)
     if (row === 'add' && body.text === landed && again) fail(`adds ${landed} once more`)
     // Words of the form for a new medicine, for a row that is there by now.
     const tap = asAdded?.text === body.text ? asAdded : null
@@ -298,7 +312,7 @@ async function walk(seed: number) {
     if (moved) {
       forms.delete('add form')
       landed = ''
-      tapped.set(row, { lines: now.lines, forms: [...forms.values()], label: '' })
+      tapped.set(row, { lines: view.lines, forms: [...forms.values()], label: '' })
     }
     const old = sent.get(`${row} sent`)
     const mine = tapped.get(row)!
@@ -314,22 +328,16 @@ async function walk(seed: number) {
     const one: Sent = { id: `${from ?? row} sent`, row, body, was, ...tapped.get(row)! }
     sent.set(one.id, one)
     sends += 1
-    const outcome = rng.of([
-      'ok',
-      'ok',
-      'slow',
-      'refused',
-      'refused',
-      'lost',
-      'signed out',
-    ] as const)
+    const outcomes = ['ok', 'ok', 'slow', 'refused', 'refused', 'lost', 'signed out'] as const
+    const outcome = away > 0 ? 'no connection' : rng.of(outcomes)
     log.push(`send ${one.id} ${JSON.stringify(body)}: ${outcome}`)
     const take = (): Reply => {
-      if (!isOpen()) return { status: 409, body: { detail: 'It is saved already.' } }
+      if (!isOpen(now)) return { status: 409, body: { detail: 'It is saved already.' } }
       store(key, body)
       arrived(one)
-      return { body: now }
+      return give()
     }
+    if (outcome === 'no connection') return dead()
     if (outcome === 'ok') return take()
     if (outcome === 'slow')
       return new Promise<Reply>((done) => {
@@ -347,9 +355,8 @@ async function walk(seed: number) {
       return { status: 401, body: { detail: 'Sign in to use Arca.' } }
     }
     store(key, body) // and nobody is told
-    const gone = Promise.reject<Reply>(new TypeError('Failed to fetch'))
-    gone.catch(() => undefined)
-    return gone
+    if (rng.next() < 0.5) away = 1 + Math.floor(rng.next() * 5)
+    return dead()
   }
 
   // The person.
@@ -440,9 +447,9 @@ async function walk(seed: number) {
     if (form !== undefined && !form.dosed && !isStop(form.kind)) return false
     const figure = (given: string | null | undefined) => /\d+/.exec(given ?? '')?.[0]
     const told =
-      now.state === 'confirmed'
-        ? now.settled
-        : now.lines.flatMap((l) => (l.answer ? [{ ...l, ...l.answer, name: l.answer.text }] : []))
+      view.state === 'confirmed'
+        ? view.settled
+        : view.lines.flatMap((l) => (l.answer ? [{ ...l, ...l.answer, name: l.answer.text }] : []))
     return told.some(
       (l) =>
         (stop ? ['stopped'] : ['paper', 'heard', 'typed']).includes(l.choice) &&
@@ -460,7 +467,7 @@ async function walk(seed: number) {
     const what = words(button)
     log.push(`tap ${message?.dataset['id'] ?? row} "${what}"`)
     if (rowEl(item?.row ?? row)?.querySelector('.visit-working') == null)
-      tapped.set(item?.row ?? row, { lines: now.lines, forms: [...forms.values()], label: what })
+      tapped.set(item?.row ?? row, { lines: view.lines, forms: [...forms.values()], label: what })
     const before = kindIn(rowEl(row))
     const addTo = /^Add (.+?)(, stopped)?$/.exec(what)
     if (message !== null && addTo !== null) {
@@ -544,7 +551,7 @@ async function walk(seed: number) {
       forms.set('add form', { ...had, kind: choice })
       asAdded = { choice, text: had.name }
     }
-    tapped.set(key, { lines: now.lines, forms: [...forms.values()], label })
+    tapped.set(key, { lines: view.lines, forms: [...forms.values()], label })
     const item = items().find(({ form: of }) => of?.row === 'add')
     const before = sends
     fireEvent.click(button)
@@ -566,9 +573,13 @@ async function walk(seed: number) {
   const somebodyElse = async (): Promise<void> => {
     const roll = rng.next()
     const { lines } = now
-    if (roll < 0.07) {
+    // Without a connection this phone hears of it later; here that is told of a closed visit only.
+    if (away > 0 && roll >= 0.2) return
+    if (roll < 0.07 || away > 0) {
       const locked = rng.next() < 0.5
       log.push(`another person ${locked ? 'takes the visit over' : 'saves the note'}`)
+      away = 0
+      view = now
       sync()
       if (locked) now = { ...now, locked: 'This is Meera’s recording.' }
       else
@@ -659,7 +670,7 @@ async function walk(seed: number) {
       if (offered.length > 0) await press(rng.of(offered))
     } else if (roll < 0.87) {
       log.push('leaves the page and comes back')
-      if (release === null) await comeBack()
+      if (release === null && away === 0) await comeBack()
     } else if (roll < 0.95) await somebodyElse()
     else {
       const save = byWords('Save the note')
@@ -686,7 +697,7 @@ async function walk(seed: number) {
       const line = lineAt(row)
       // The note was saved with the same from somebody else.
       const name = form?.name || one?.body.text
-      if (now.state === 'confirmed' && !name) continue
+      if (view.state === 'confirmed' && !name) continue
       const said = messages().find((m) => saidId(m) === id)
       // What a closed visit says is over, or at least not said to be missing.
       if (!isOpen() && tells(item)) {
@@ -712,7 +723,7 @@ async function walk(seed: number) {
     if (messages().length > waits.length - told) return 'words about what does not wait'
     for (const button of all('.visit-lost button, .visit-also button')) {
       const name = /^Add (.+?)(, stopped)?$/.exec(words(button))?.[1]
-      if (name && now.lines.some((l) => isAbout(l, name))) return `adds beside a row of ${name}`
+      if (name && view.lines.some((l) => isAbout(l, name))) return `adds beside a row of ${name}`
     }
     return null
   }
@@ -723,6 +734,7 @@ async function walk(seed: number) {
       if (l.answer === null && l.needs)
         l.answer = { choice: l.choices.at(-1)!.choice, text: null, dose: null } as VisitAnswerOut
   change(now.lines)
+  view = now
   stubApi(handle)
   render(<VisitPage id="doc-visit" />)
   await settle()
@@ -738,6 +750,12 @@ async function walk(seed: number) {
       signedOut = false
       log.push('signs in again')
       await comeBack()
+    }
+    if (away > 0) {
+      away -= 1
+      if (away > 0) continue
+      log.push('the connection is back')
+      await read()
     }
     if (release !== null || wrong() === null) continue
     // A reply that was lost is found out by reading the visit again.
