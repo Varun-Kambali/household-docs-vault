@@ -204,6 +204,16 @@ _GOES_ON = re.compile(  # "continue your current medicines", "along with the old
     rf"|\b{_THE_OLD_ONE}( ,)?( (you|we|can|will|should|to|please|just|also|all))* continues?\b"
     rf"(?!{_AND_NO_LONGER})"
 )
+_HELPS = r"(is|are|was|were|has|have|had|does|do|did|could|should|would|must|need)"
+# with one of these "the old one" can end or change. Else it is asked about only beside a name:
+# "how are the current medicines?" and "my current tablets are over" are of what goes on
+_OLD_ONE_ENDS = re.compile(
+    rf"\b(no|not|never|cannot|cant|wont|why|{_HELPS}nt)\b"
+    r"(?!( \w+)? (stop|skip|miss|forget|worry|change|problem)\b)"
+    r"|\b(instead|in place|leave|finish|throw|clos(e|ed|ing)|(replac|remov|reduc)(e|es|ed|ing)"
+    r"|increas(e|es|ed|ing)|double|half|cut|aside|away|till|until|then|only|but)\b"
+    rf"|\b{_ONE}( \w+){{0,2}} (go|goes)\b(?! on\b)"
+)
 # said with a stop: it can be of a medicine named before the last one
 _NOT_ONLY_THE_LAST = re.compile(
     rf"\b(both|all|them|these|those|everything|either|1 of|only (this|that|it)"
@@ -575,11 +585,12 @@ def _means(
     )
     # "the old one, continue Telma": there it is Telma that goes on
     old = _GOES_ON.sub("", said.removesuffix(" continue") if named else said)
-    if _OLD_ONE.search(old) or (stops and _NOT_ONLY_THE_LAST.search(said)):
+    beside = any(hit.start == span.start for hit in medicines)
+    ends = named or beside or _OLD_ONE_ENDS.search(said)
+    if (ends and _OLD_ONE.search(old)) or (stops and _NOT_ONLY_THE_LAST.search(said)):
         return "each"
     if named and not speech.token(span.end).stop and _INSTEAD_OF_A_NAME.search(said):
         return ""
-    beside = any(hit.start == span.start for hit in medicines)
     food = not named and not beside and _FOOD_INSTEAD.search(said)
     if food and _words_of(speech, medicines).isdisjoint(said.split()):
         return ""
