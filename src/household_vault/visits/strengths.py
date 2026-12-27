@@ -195,11 +195,14 @@ _REPLACED_NAME = re.compile(  # "change Losar to Telma", "shift from Losar"
 )
 _THE_OLD_ONE = rf"{_THE} (old|older|previous|earlier|former|current|existing) {_ONE}"
 _OLD_ONE = re.compile(rf"\b{_THE_OLD_ONE}\b")
+_AND_NO_LONGER = r".* (aside|away|till|until|then|only|but)\b"
 _GOES_ON = re.compile(  # "continue your current medicines", "along with the old one"
+    r"(?<!not )(?<!dont )(?<!never )(?<!cannot )(?<!cant )(?<!wont )(?<!why )"
+    r"(?<!instead of )"
     r"\b((continue|continuing|keep|same as|along with)( (on|taking|using|having|with|all|both|of))*"
-    rf"|with(?= your)) {_THE_OLD_ONE}\b(?!.* (aside|away|till|until)\b)"
+    rf"|with(?= your)) {_THE_OLD_ONE}\b(?!{_AND_NO_LONGER})"
     rf"|\b{_THE_OLD_ONE}( ,)?( (you|we|can|will|should|to|please|just|also|all))* continues?\b"
-    r"(?!.* (till|until)\b)"
+    rf"(?!{_AND_NO_LONGER})"
 )
 # said with a stop: it can be of a medicine named before the last one
 _NOT_ONLY_THE_LAST = re.compile(
