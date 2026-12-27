@@ -520,6 +520,12 @@ def _means(
     return ""
 
 
+def says_replaced(speech: Speech) -> bool:
+    """Whether one medicine takes the place of another in these words, neither being named."""
+    said = f"{_with_marks(speech, Span(0, len(speech.stream)))} ,"
+    return any(words.search(said) for words in (_IN_ITS_PLACE, _REPLACED, _OLD_ONE))
+
+
 def _named_before(
     lines: dict[int, set[str]], line: int, new: set[str], each: bool, far: bool
 ) -> set[str]:

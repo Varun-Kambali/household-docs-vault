@@ -2309,6 +2309,10 @@ def test_of_ten_lines_the_three_that_matter_are_main():
         ("Then we discontinue.", True),
         ("Actually we wait.", True),
         ("We go up to a higher one.", True),
+        ("Instead of that take Losar.", True),
+        ("We change it to Losar.", True),
+        ("Not that, Losar we start.", True),
+        ("Now Losar and not the old one.", True),
         ("After dinner is fine.", False),
         ("Eighty is for your wife.", False),  # none of its own strengths
     ],

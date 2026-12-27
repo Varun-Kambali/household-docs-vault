@@ -52,7 +52,13 @@ from household_vault.visits.medicines import (
     word_stream,
 )
 from household_vault.visits.place import Place, places
-from household_vault.visits.strengths import CHANGED, Change, is_loose, speaks_of_a_stop
+from household_vault.visits.strengths import (
+    CHANGED,
+    Change,
+    is_loose,
+    says_replaced,
+    speaks_of_a_stop,
+)
 from household_vault.visits.when import day_said
 from household_vault.visits.words import Token, tokens
 
@@ -406,10 +412,10 @@ def _telling(
     sentences: Mapping[int, Sentence], row: _SpokenOf, held: frozenset[str]
 ) -> frozenset[int]:
     """Those of a row's sentences that name its medicine, or hold one of its strengths as heard, a
-    stop or a word of change, and those that raised a question in the comparison. Where a strength
-    is doubted, also those with a number that is not among `held`, the strengths heard of all
-    medicines: it may be the new one. Where a change is asked for that no sentence says, all of
-    them: something in them was taken for it."""
+    stop, a word of change or "instead of that", and those that raised a question in the
+    comparison. Where a strength is doubted, also those with a number that is not among `held`,
+    the strengths heard of all medicines: it may be the new one. Where a change is asked for that
+    no sentence says, all of them: something in them was taken for it."""
     beside = {n + step for n in row.sentences for step in (-1, 0, 1)}  # a name can run on
     said = word_stream([sentences[n] for n in sorted(beside & sentences.keys())])
     out = {dose.sentence for dose in row.doses} | row.raised
@@ -422,6 +428,8 @@ def _telling(
         words = " ".join(t.canon for t in speech.stream)
         if speaks_of_a_stop(words) or CHANGED.search(words):
             changes.add(n)
+        if says_replaced(speech):
+            out.add(n)
         loose = {t.canon for at, t in enumerate(speech.stream) if is_loose(speech, at, held)}
         if loose & own or ("doubt" in row.why and loose - held):
             out.add(n)
