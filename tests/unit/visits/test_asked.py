@@ -1152,6 +1152,18 @@ def test_what_is_quiet_alone_is_asked_before_a_name(text):
     assert run(["Losar fifty in the morning.", text], losar, telma)[1] == [True, False]
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["The old one is over, Telma forty from now.", "Telma forty from now, the old one is over."],
+)
+def test_the_old_one_beside_a_new_name_is_asked_without_a_stop(text):
+    losar, telma = m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty", change="new")
+    lines = ["Losar fifty in the morning.", text]
+    assert run(lines, losar, telma)[1][0]
+    alone = run(["Losar fifty in the morning.", "The old one is over."], losar)
+    assert alone[1] == [False]
+
+
 TWO_LINES = ["Losar fifty in the morning.", "Telma forty at night."]
 OF_TWO_LINES = [m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty")]
 
