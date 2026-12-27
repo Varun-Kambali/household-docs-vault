@@ -18,7 +18,11 @@ _TOKEN = re.compile(
 )
 FRACTIONS = {"1/2", "1/4", "3/4", "1/3", "2/3"}
 _JOINS = re.compile(r"\s*([-\u2013+/]|by|slash|plus)\s*", re.IGNORECASE)
-_LASTS = re.compile(r"\s*(more )?(minute|hour|day|week|month|year|time)s?\b", re.IGNORECASE)
+COUNTED = ("tablet", "capsule", "drop", "spoon", "cup", "dose", "puff", "sachet")
+_LENGTH = "minute|hour|day|week|month|year|time"
+_LASTS = re.compile(rf"\s*(more )?({_LENGTH})s?\b", re.IGNORECASE)
+_ONE = re.compile(rf"\s*({_LENGTH}|{'|'.join(COUNTED)})\b", re.IGNORECASE)
+_SEVERAL = re.compile(rf"\s*({_LENGTH})s\b", re.IGNORECASE)
 _STOPS = re.compile(r"[.,;:?!]")
 _SMALL = (
     "zero one two three four five six seven eight nine ten "
@@ -114,14 +118,21 @@ def _number(tokens: list[Token], at: int) -> tuple[Decimal, int] | None:
 
 def _one_strength(text: str, first: Token, last: Token) -> bool:
     """Whether two joined numbers are the parts of one strength. "5-7 days" and "2-3 tablets" are
-    a range, "one by one" is a way to take them, and the 3 of "D3-60000" is part of a name."""
+    a range, "one by one" is a way to take them, and the 3 of "D3-60000" is part of a name. A count
+    after a dash with a blank beside it is no part either."""
     both = f"{first.canon}/{last.canon}"
     if both.count("/") > 1 or both == "1/1":
         return False
     if text[: first.start][-1:].isalpha() and Decimal(first.canon) <= 12:  # "B12"
         return False
-    if text[first.end : last.start].strip().lower() in ("by", "slash", "/"):
+    between = text[first.end : last.start]
+    if between.strip().lower() in ("by", "slash", "/"):
         return True
+    # "Telma 40 - 1 tablet", "Telma 40 - 30 days". "40 - 5 tablets" can be a strength
+    if between.strip() in ("-", "\u2013") and between != between.strip():
+        count = _ONE if last.canon == "1" else _SEVERAL
+        if count.match(text, last.end):
+            return False
     rises = Decimal(first.canon) < Decimal(last.canon)
     return both not in FRACTIONS and not (rises and _LASTS.match(text, last.end))
 

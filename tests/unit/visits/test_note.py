@@ -2706,6 +2706,39 @@ def test_a_medicine_said_with_its_strength_written_onto_it_is_compared(name, pap
     assert left(answered(rows, {})) == asks
 
 
+@pytest.mark.parametrize(
+    "rest",
+    [
+        "40 - 1 tablet in the morning",
+        "40 - one tablet in the morning",
+        "40 \u2013 1 capsule at night",
+        "40 - 30 days",
+        "forty - thirty days",
+        "40 - 1 month",
+        "40 - 2 times a day",
+    ],
+)
+def test_a_count_after_a_dash_is_no_part_of_a_strength(rest):
+    dose = rest.split()[0]
+    (line,) = drafted("Telma", dose, "40 mg", f"Take Telma {rest}.")
+    assert (line.compared.why, line.needs) == ((), False)
+    assert [x.words for x in line.compared.heard.doses] == [dose]
+
+
+@pytest.mark.parametrize(
+    "talk",
+    [
+        "From now the 40 - 5 tablet.",
+        "From now 40 - 5 tablets.",
+        "From now the 40-1 tablet.",
+        "From now 40 - 5 day and night.",
+        "From now 40 by 1 tablet.",
+    ],
+)
+def test_a_dash_before_what_may_be_a_strength_is_still_asked(talk):
+    assert left(drafted("Telma", "40", "40 mg", talk))
+
+
 @pytest.mark.parametrize("talk", ["Vitamin D3 is low.", "Take B12 too."])
 def test_a_number_of_a_name_is_no_strength(talk):
     assert left(drafted("Telma", "forty", "40 mg", talk)) == 0

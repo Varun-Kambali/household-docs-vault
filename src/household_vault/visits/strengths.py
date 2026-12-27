@@ -23,7 +23,7 @@ from household_vault.visits.evidence import (
     sentence_of,
 )
 from household_vault.visits.hear import Sentence
-from household_vault.visits.words import FRACTIONS, tokens
+from household_vault.visits.words import COUNTED, FRACTIONS, tokens
 
 if TYPE_CHECKING:
     from household_vault.visits.questions import Medicine
@@ -51,11 +51,7 @@ class SpokenMedicine:
 
 _TIME = {f"{w}{s}" for w in ("day", "week", "month", "year", "hour", "minute") for s in ("", "s")}
 _TIME |= {"times"}
-_COUNTED = {
-    f"{w}{s}"
-    for w in ("tablet", "capsule", "drop", "spoon", "cup", "dose", "puff", "sachet")
-    for s in ("", "s")
-}
+_COUNTED = {f"{w}{s}" for w in COUNTED for s in ("", "s")}
 # food and its vessels, said after a number: they count no medicine. A spoon can, so it is not here
 _KITCHEN_WORDS = "katori katoris bowl bowls glass glasses roti rotis chapati chapatis slice slices"
 _KITCHEN = set(_KITCHEN_WORDS.split())
