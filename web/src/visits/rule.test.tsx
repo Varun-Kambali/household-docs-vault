@@ -164,6 +164,7 @@ async function walk(seed: number) {
     log.push(`BROKEN ${what}`)
   }
   let view = now // the visit as the page was given it last
+  let last = now.lines // before another person saved the note
   let away = 0 // for so many steps the phone has no connection
   const lineAt = (key: string) => view.lines.find((l) => l.key === key)
   const isOpen = (of = view): boolean => of.state === 'to_check' && of.locked === null
@@ -252,7 +253,7 @@ async function walk(seed: number) {
   }
   /** What waits: one thing is listed once, though it was typed and then sent. */
   const items = (): Item[] => {
-    const typed = [...forms.values()].filter(isChanged)
+    const typed = [...forms.values()].filter((f) => isChanged(f) && !(f.asked && textOf(f) === ''))
     const by = (form: Form) =>
       [...sent.values()].find((s) => s.row === form.row && says(form, s.body))
     const out: Item[] = typed
@@ -416,8 +417,11 @@ async function walk(seed: number) {
   /** The same thing in the form of this row that takes it. */
   const begin = (line: VisitLineOut, item: Item): void => {
     const { stop, name, dose } = meant(item)
-    const kind = !stop ? 'typed' : unplaced(line) ? 'stopped' : name === '' ? 'which' : 'wrong'
-    const dosed = !stop || line.part === 'added'
+    // A strength alone is words, too.
+    const none = (item.form ? textOf(item.form) : name) === ''
+    const kind = !stop ? 'typed' : unplaced(line) ? 'stopped' : none ? 'which' : 'wrong'
+    // Words of a form that asks for no strength say nothing about one.
+    const dosed = !stop || (line.part === 'added' && (item.form?.dosed ?? true))
     const asked = stop && line.answer?.choice !== 'stopped'
     const filled = item.form?.filled ?? '|'
     const form = { row: line.key, kind, name, dose: dosed ? dose : '', filled, asked, dosed }
@@ -581,6 +585,7 @@ async function walk(seed: number) {
       away = 0
       view = now
       sync()
+      last = lines
       if (locked) now = { ...now, locked: 'This is Meera’s recording.' }
       else
         change([], {
@@ -683,6 +688,16 @@ async function walk(seed: number) {
     }
   }
 
+  /** Whether a saved note has the row of a tapped stop, once, and does not say so there. */
+  const isLost = ({ row, form, sent: one }: Item): boolean => {
+    const of = ({ paper, heard }: Pick<VisitLineOut, 'paper' | 'heard'>) =>
+      JSON.stringify([paper?.name, paper?.dose, heard])
+    const line = last.find((l) => l.key === row)
+    if (line === undefined || line.part !== 'medicine') return false
+    if (!(one?.body.choice === 'stopped' || form?.asked)) return false
+    const rows = view.settled.filter((l) => of(l) === of(line))
+    return rows.length === 1 && rows[0]!.choice !== 'stopped'
+  }
   /** What the page gets wrong about what waits, if anything. */
   const wrong = (): string | null => {
     sync()
@@ -697,12 +712,13 @@ async function walk(seed: number) {
       const line = lineAt(row)
       // The note was saved with the same from somebody else.
       const name = form?.name || one?.body.text
-      if (view.state === 'confirmed' && !name) continue
+      if (view.state === 'confirmed' && !name && !isLost(item)) continue
       const said = messages().find((m) => saidId(m) === id)
       // What a closed visit says is over, or at least not said to be missing.
       if (!isOpen() && tells(item)) {
         if (said !== undefined) return 'says that something is missing which is there'
-        told += 1
+        // What the form for a new medicine stood in place of may be named again.
+        if (row !== 'add' || !sent.has('add sent')) told += 1
         continue
       }
       if (said === undefined) return `not said: ${id}`
