@@ -31,7 +31,7 @@ from household_vault.db import StoredLine
 from household_vault.schemas.medical import Medicine
 from household_vault.schemas.parse import mask_card_numbers
 from household_vault.visits.draft import VERSION, Dose, Draft, Pick, SpokenMedicine
-from household_vault.visits.evidence import UNIT, Speech
+from household_vault.visits.evidence import LOOSE_STRENGTH, UNIT, Speech
 from household_vault.visits.hear import Sentence
 
 # The same reading of a name and a strength as the comparison, so the two cannot disagree.
@@ -82,6 +82,12 @@ ChoiceId = Literal[
 _AFTER_END = 0.5  # seconds played past a line's end, which falls a little early
 _GAP, _GAP_AFTER_QUESTION = 2.0, 1.0
 _SHORT_KEY = 4  # letters. So short a name is like short words: "Pan" and "pain"
+# they say that a line not heard well is about a medicine, whatever became of its name
+_FORMS_SAID = {
+    *("tablet", "tablets", "capsule", "capsules", "syrup", "syrups", "injection", "injections"),
+    *("drop", "drops"),
+    *LOOSE_STRENGTH,
+}
 _JOINED = re.compile(r"\b[^\W\d_]-?$")  # before a number that is part of a name: "B12", "D-3"
 _POSSESSIVE = re.compile(r"(?<=\w)['\u2019]s\b", re.IGNORECASE)  # "Telma's over"
 _PICKS: tuple[tuple[str, Part], ...] = (
@@ -582,10 +588,12 @@ def _is_another(name: str, sentence: Sentence, rows: Sequence[str], here: Sequen
 
 
 def _holds_medicine(sentence: Sentence, names: Sequence[str], held: frozenset[str]) -> bool:
-    """A dose, a stop, or a name close to one of the paper's or the person's own."""
+    """A dose, a stop, a word for a form of medicine, or a name close to one of `names`."""
     if speaks_of_a_stop(" ".join(t.canon for t in word_stream([sentence]))):
         return True
     speech = Speech([sentence])
+    if any(speech.canon(at) in _FORMS_SAID for at in range(len(speech.stream))):
+        return True
     if any(is_loose(speech, at, held) for at in range(len(speech.stream))):
         return True
     said = _words_of(sentence)
@@ -652,7 +660,8 @@ def _searched(
     with no row, and the clear lines that hold a short one nearly. Kept in memory like the
     comparison: with a long visit and many names it takes over a second."""
     clear = [s for s in sentences if s.heard]
-    doubted = frozenset(s.idx for s in sentences if not s.heard and _holds_medicine(s, names, held))
+    known = (*names, *rows)
+    doubted = frozenset(s.idx for s in sentences if not s.heard and _holds_medicine(s, known, held))
     named = tuple((s.idx, found) for s in clear if (found := _named_in(s, rowless)))
     return doubted, named, frozenset(s.idx for s in clear if _nearly(s, short, rows))
 

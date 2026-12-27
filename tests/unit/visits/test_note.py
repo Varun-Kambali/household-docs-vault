@@ -349,6 +349,36 @@ def test_other_doubted_lines_are_shown_and_need_nothing():
     assert [x.clips[0].heard for x in found] == [False, False, False]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        # neither the name nor the strength was understood
+        "so the 2.4 tablet for the itching, only at bedtime.",
+        "this tablet after food.",
+        "two capsules, maybe.",
+        "the syrup was over.",
+        "one injection in the arm.",
+        "drops for the ear.",
+        "so many milligrams.",
+        "ten ml of that.",
+    ],
+)
+def test_a_doubted_line_with_a_form_of_medicine_is_asked(text):
+    """It never lies among the lines that may only be noise: those that need nothing."""
+    (row,) = made([], None, said(text, unheard=(1,)))
+    assert (row.part, row.needs) == ("doubted", True)
+    assert ids(row) == ["nothing", "stopped", "typed", "ask"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [{"medicines": [med("Glycomet")]}, {"paper": [printed("Glycomet")]}, {"own": ["Glycomet"]}],
+)
+def test_a_doubted_line_that_names_any_known_medicine_is_asked(name):
+    talk = said("Something else.", "so the glycomet and the rest.", unheard=(2,))
+    assert only(made(**name, sentences=talk), "doubted")[0].needs
+
+
 def test_a_clip_goes_on_for_half_a_second():
     (row,) = made([], None, said("Telma.", unheard=(1,)))
     assert (row.clips[0].start, row.clips[0].end) == (2.0, 4.5)
