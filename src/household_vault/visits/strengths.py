@@ -760,6 +760,7 @@ def medicines_from(
                 speech.token(hit.start).idx
                 for hit in every
                 if _may_stop_before(speech, hit, beside)
+                or _put_aside(speech, hit, every)
                 or _may_stop(speech, _clause(speech, hit.start), False, [hit, *beside])
             }
         doubted = bool(loose or may_stop) or unkept[key] is not None

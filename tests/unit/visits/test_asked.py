@@ -369,6 +369,25 @@ def test_what_is_said_beside_a_longer_name_is_asked_for_the_shorter_one_too(line
         assert [x.change for x in result.medicines] == ["continued", "new"]
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "In place of that, Telma AM eighty from tomorrow.",
+        "Instead of this Telma AM eighty at night.",
+        "You do not need that, Telma AM eighty we start.",
+    ],
+)
+def test_that_one_replaced_by_the_longer_name_is_asked_for_the_shorter_one(line):
+    result, ask = run(
+        ["You are on Telma forty in the morning.", line],
+        m("Telma", 1, dose="forty"),
+        m("Telma AM", 2, dose="eighty", change="new"),
+    )
+    telma = result.medicines[0]
+    assert (telma.name, telma.change, telma.sentences) == ("Telma", "continued", (1, 2))
+    assert ask == [True, True]
+
+
 def test_a_stop_of_the_longer_name_does_not_stop_the_shorter_one():
     lines = ["You are on Telma forty.", "Telma AM eighty at night, now stop it."]
     result, ask = run(lines, m("Telma", 1, dose="forty"), m("Telma AM", 2, dose="eighty"))
