@@ -75,6 +75,8 @@ _GENERIC_WORDS = (
 )
 _GENERIC = set(_GENERIC_WORDS.split())
 _CLAUSE_WORDS = {"and", "but", "then"}
+# between two names of one breath: "stop Losar in the morning and Telma at night"
+_BREATH = {"and", "or", "also", "then", "in", "at", "after", "before", "food"}
 STOP = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
     r"discontinued|hold|pause|paused|pausing"
@@ -135,19 +137,19 @@ _EVERY_ONE = re.compile(r"\b(both|all|them)\b")  # a stop for each medicine of a
 _PUT_ASIDE = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!cant )(?<!not to )"
     r"\b(in place of|instead of|replace|leave out|no more|do not need|dont need)"
-    r"( (a|an|the|your|my|this|that))?$"
+    r"( both)?( (a|an|the|your|my|this|that))?$"
 )
 # one medicine takes the place of another, said without the other's name: "instead of that take
 # Telma", "Telma, not that one"
 _IN_ITS_PLACE = re.compile(
-    r"\binstead\b|\bin (its|that|their) place\b|\bin place of (it|that|this|them|these|those)\b"
+    r"\binstead\b|\bin (its|that|their) place\b"
+    r"|\bin (the )?place of (it|that|this|them|these|those)\b"
     r"|\bnot (it|that|this)( 1)? ,"
 )
 # the same, and a name before it is the old one: "Losar we change to Telma"
 _REPLACED = re.compile(
     r"(?<!not )(?<!dont )(?<!never )\b(replac(e|es|ed|ing)"
-    r"|(chang(e|ed|ing)|switch(ed|ing)?|shift(ed|ing)?)"
-    r"( (it|that|this|them|these|those|both|you|over|now))* (to|with))\b"
+    r"|(chang(e|ed|ing)|switch(ed|ing)?|shift(ed|ing)?)( \w+){0,3} (to|with))\b"
 )
 _INSTEAD_OF_A_NAME = re.compile(r"\b(instead of|replac(e|es|ed|ing))( (the|your|his|her|my))*$")
 _REPLACED_NAME = re.compile(  # "change Losar to Telma", "shift from Losar"
@@ -156,11 +158,11 @@ _REPLACED_NAME = re.compile(  # "change Losar to Telma", "shift from Losar"
 )
 _THE = r"(the|that|this|these|those|your|his|her|my)"
 _ONE = r"(1|ones|tablets?|capsules?|medicines?|syrup|drops|strip)"
-_OLD_ONE = re.compile(rf"\b{_THE} (old|previous|earlier|former) {_ONE}\b")
+_OLD_ONE = re.compile(rf"\b{_THE} (old|older|previous|earlier|former|current|existing) {_ONE}\b")
 # said with a stop: it can be of a medicine named before the last one
 _NOT_ONLY_THE_LAST = re.compile(
-    rf"\b(both|all|them|these|those|everything|only (this|that|it)|{_THE} (first|second|others?)"
-    rf"|{_THE} (\w+ ){{1,3}}{_ONE})\b"
+    rf"\b(both|all|them|these|those|everything|either|1 of|only (this|that|it)"
+    rf"|{_THE} (first|second|others?|2$|(\w+ ){{1,3}}{_ONE}))\b"
 )
 _NOT_ANY_MORE = re.compile(r"\b(leave out|no more|(do not|dont) need(?! to))\b")
 _UNDER_WAY = re.compile(r"\bnow\b|\b(been|had)\b")  # a course already run: "stop" means now
@@ -463,7 +465,7 @@ def _in_one_breath(speech: Speech, first: Span, second: Span) -> bool:
     """Two names with "and" or "or" between them, and else only a strength or a plain word."""
     between = range(first.end, second.start)
     words = {speech.canon(n) for n in between if not speech.token(n).number}
-    known = _GENERIC | set(UNIT.values()) | {"and", "or", "also", "then", "in", "at"}
+    known = _GENERIC | set(UNIT.values()) | _BREATH
     return bool(words & {"and", "or"}) and words <= known
 
 
@@ -564,7 +566,8 @@ def _of_an_earlier_one(speech: Speech, names: list[tuple[Span, str]]) -> dict[st
                 continue
             until = span.start if means == "old" else span.start + 1
             meant = {key for hit, key in own if hit.start < until}
-            if means == "each" or not meant:
+            # "Telma will replace it" is of an earlier one, "Losar we replace" of its own
+            if means == "each" or not meant or (means == "last" and cut == end):
                 new = {key for _, key in own}
                 meant |= _named_before(lines, line, new, means == "each", bool(within))
             for key in meant | {key for _, key in inner}:
