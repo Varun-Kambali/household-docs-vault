@@ -41,7 +41,12 @@ export type Sent = {
 }
 
 /** The row as it was: what it was called, and the names to find what took its place. */
-export type About = { label: string; names: string[]; part?: VisitLineOut['part'] }
+export type About = {
+  label: string
+  names: string[]
+  part?: VisitLineOut['part']
+  words?: string | null // what was heard: a saved note has them too
+}
 
 export type Held = About & {
   form?: Form // the one that is open
@@ -183,7 +188,12 @@ export const isIn = (l: VisitSettledOut, name = ''): boolean =>
 /** The answers of a saved note about what is held here. Its lines have no keys any more. */
 function saved(visit: VisitOut, held: Held, name = held.label): Given[] {
   return visit.settled
-    .filter((l) => alike(l.words, held.label) || [name, ...held.names].some((n) => isIn(l, n)))
+    .filter(
+      (l) =>
+        (held.words && l.words === held.words) ||
+        alike(l.words, held.label) ||
+        [name, ...held.names].some((n) => isIn(l, n)),
+    )
     .map((l) => ({ choice: l.choice, text: l.name ?? l.day, dose: l.dose }))
 }
 

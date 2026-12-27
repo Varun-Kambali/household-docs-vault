@@ -3384,6 +3384,28 @@ describe('what a closed visit says is not said to be missing', () => {
     expect(waitsText()).toBe('')
   })
 
+  test('nor a next visit that was left out, though the line is called by its day', async () => {
+    const next = testLine({
+      ...{ part: 'next_visit', words: 'after six weeks', day: '2027-01-20' },
+      choices: [plain('keep'), { choice: 'drop', name: null, dose: null }],
+    })
+    let away = false
+    const { user, set } = open(visit({ lines: [next], left: 1 }), (call) => {
+      if (call.method === 'PUT') away = true
+      return away ? sorry : undefined
+    })
+    await screen.findByText('Keep it?')
+    await user.click(summaryOf('kft'))
+    await user.click(button('Leave out'))
+    await pause()
+    expect(waitsText()).toContain('Leave out')
+    away = false
+    const { words, day } = next
+    set(savedWith({ part: 'next_visit', words, day, choice: 'drop' }))
+    await read()
+    expect(waitsText()).toBe('')
+  })
+
   test('nor a medicine that is taken as it was printed', async () => {
     const { user, set } = open(visit())
     await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))

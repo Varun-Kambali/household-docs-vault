@@ -121,7 +121,8 @@ export function waiting(visit: VisitOut, store: Store, busy: string[]): Entry[] 
 export function aboutOf(line: VisitLineOut): About {
   const added = line.part === 'added' ? line.answer?.text : null
   const names = loose(line) ? [] : [line.paper?.name, line.heard?.name, added]
-  return { label: medicineOf(line), names: names.filter((n) => n != null), part: line.part }
+  const { part, words } = line
+  return { label: medicineOf(line), names: names.filter((n) => n != null), part, words }
 }
 
 const isTick = (part: Part | undefined): boolean => part === 'reason' || part === 'finding'
