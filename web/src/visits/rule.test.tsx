@@ -154,6 +154,7 @@ async function walk(seed: number) {
   const faults: string[] = []
   let made = 0
   let landed = '' // the medicine of the form that is a row by now
+  const stands = new Set<string>() // what was taken back and has an answer again
   let asAdded: { choice: string; text: string } | null = null // tapped in that form, not sent yet
   let sends = 0
   let signedOut = false
@@ -243,6 +244,8 @@ async function walk(seed: number) {
     if (view.state === 'confirmed') return // done when it was saved: a saved note has no lines
     for (const one of sent.values())
       if (one !== flying && inNote(one)) {
+        // Taken back, and yet an answer is there: the page may say so.
+        if (one.body.choice === null && lineAt(one.row)?.answer) stands.add(one.id)
         // It was the answer already: that says nothing about what else was typed.
         if (isAnswer(one.was, one.body)) sent.delete(one.id)
         else arrived(one)
@@ -304,6 +307,8 @@ async function walk(seed: number) {
     const row = key ?? from?.split('|')[1] ?? 'add'
     const again = view.lines.some((l) => l.part === 'added' && l.answer?.text === landed)
     if (row === 'add' && body.text === landed && again) fail(`adds ${landed} once more`)
+    // From here on the form belongs to the medicine that is sent.
+    if (row === 'add') landed = ''
     // Words of the form for a new medicine, for a row that is there by now.
     const tap = asAdded?.text === body.text ? asAdded : null
     const moved = tap !== null && key !== null && lineAt(key)?.part === 'added'
@@ -486,6 +491,7 @@ async function walk(seed: number) {
     fireEvent.click(button)
     await settle()
     if (message !== null) {
+      if (item === undefined && stands.has(saidId(message)!)) return
       if (item === undefined) return fail(`words about nothing: ${words(message)}`)
       if (what.startsWith('Leave it')) drop(item)
       if (what === 'Look again') {
@@ -744,7 +750,8 @@ async function walk(seed: number) {
         if (kept === ways.includes('Leave it out')) return 'a tick that failed offers it wrong'
       }
     }
-    if (messages().length > waits.length - told) return 'words about what does not wait'
+    const extra = messages().filter((m) => isOpen() || !stands.has(saidId(m)!))
+    if (extra.length > waits.length - told) return 'words about what does not wait'
     for (const button of all('.visit-lost button, .visit-also button')) {
       const name = /^Add (.+?)(, stopped)?$/.exec(words(button))?.[1]
       if (name && view.lines.some((l) => isAbout(l, name))) return `adds beside a row of ${name}`
