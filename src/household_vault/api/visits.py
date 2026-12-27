@@ -299,16 +299,20 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             view = open_to_change(doc_id)
             if view.visit.state != "to_check":
                 raise HTTPException(409, NOT_TO_CHECK)
-            line = note.added_line(secrets.token_hex(16))
-            try:
-                given = note.answer_for(line, body.choice, body.text, body.dose, view.visit.day)
-            except note.NotAChoice as exc:
-                raise HTTPException(422, str(exc)) from None
             stored = view.visit.answers.values()
-            if sum(isinstance(x, dict) and x.get("part") == "added" for x in stored) >= _MOST_ADDED:
-                raise HTTPException(422, TOO_MANY)
-            answers = note.record([line], view.visit.answers, line, given)
-            visits.save(replace(view.visit, answers=answers))
+            if body.once is None or all(note.once_of(x) != body.once for x in stored):
+                line = note.added_line(secrets.token_hex(16))
+                try:
+                    given = note.answer_for(line, body.choice, body.text, body.dose, view.visit.day)
+                except note.NotAChoice as exc:
+                    raise HTTPException(422, str(exc)) from None
+                added = sum(isinstance(x, dict) and x.get("part") == "added" for x in stored)
+                if added >= _MOST_ADDED:
+                    raise HTTPException(422, TOO_MANY)
+                answers = note.record([line], view.visit.answers, line, given)
+                if body.once is not None:
+                    answers[line.key]["once"] = body.once
+                visits.save(replace(view.visit, answers=answers))
         return shown_now(doc_id)
 
     @app.put("/v1/visits/{doc_id}/lines/{key}")

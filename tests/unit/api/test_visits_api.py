@@ -58,13 +58,13 @@ DRAFT = Draft(
 
 
 class Visit(World):
-    def __init__(self, state: Any) -> None:
+    def __init__(self, state: Any, sound: bytes = b"one") -> None:
         super().__init__(state)
         self.visits = Visits(state.store)
         world = SimpleNamespace(
             vault=state.vault, store=state.store, actions=state.actions, drain=state.worker.drain
         )
-        self.doc_id = str(file_visit(world, owner=RAVI).document_id)
+        self.doc_id = str(file_visit(world, owner=RAVI, sound=sound).document_id)
         self.url = f"/v1/visits/{self.doc_id}"
         self.drafted()
 
@@ -891,6 +891,89 @@ def test_a_person_can_add_a_medicine_that_is_on_no_line_and_take_it_out(world):
     assert shown["seen"] != before["seen"] and shown["left"] == before["left"]
     assert world.answer(first["key"], None).status_code == 200
     assert [x["key"] for x in added(world.get())] == [second["key"]]
+
+
+def add_once(world: Visit, once: object, text: str = "Ecosprin", client: Any = None) -> Any:
+    body = {"choice": "typed", "text": text, "dose": "75", "once": once}
+    return (client or world.mac).post(f"{world.url}/lines", json=body)
+
+
+def test_one_add_sent_twice_adds_one_line(world):
+    first = add_once(world, "form-1")
+    again = add_once(world, "form-1")
+    assert (first.status_code, again.status_code) == (200, 200)
+    assert again.json() == first.json()
+    # other words with it change nothing: the first stands
+    other = add_once(world, "form-1", "Dolo")
+    assert (other.status_code, other.json()) == (200, first.json())
+    assert [x["answer"]["text"] for x in added(add_once(world, "form-2", "Dolo").json())] == [
+        "Ecosprin",
+        "Dolo",
+    ]
+
+
+def test_an_add_that_says_no_once_is_a_line_each_time(world):
+    add(world, "typed", "Ecosprin")
+    assert len(added(add(world, "typed", "Ecosprin").json())) == 2
+    assert len(added(add_once(world, None).json())) == 3
+    assert len(added(add_once(world, None).json())) == 4
+
+
+def test_an_added_line_that_was_answered_anew_is_still_the_one_that_was_sent(world):
+    (line,) = added(add_once(world, "form-1").json())
+    world.answer(line["key"], "typed", text="Ecosprin AV", dose="150")
+    again = add_once(world, "form-1")
+    assert again.status_code == 200
+    assert [x["answer"]["text"] for x in added(again.json())] == ["Ecosprin AV"]
+    # taken out, there is nothing the form could mean but a new line
+    world.answer(line["key"], None)
+    assert len(added(add_once(world, "form-1").json())) == 1
+
+
+def test_the_last_add_that_fits_can_be_sent_again(world):
+    for n in range(30):
+        assert add_once(world, f"form-{n}", f"Medicine {n}").status_code == 200
+    assert add_once(world, "form-29").status_code == 200
+    assert add_once(world, "form-30").status_code == 422
+
+
+def test_two_of_one_add_at_the_same_time_add_one_line(world):
+    both = threading.Barrier(2)
+    got: list[int] = []
+
+    def send(phone: Any) -> None:
+        both.wait()
+        got.append(add_once(world, "form-1", client=phone).status_code)
+
+    phones = [world.phone(RAVI, "a@x"), world.phone(RAVI, "b@x")]
+    threads = [threading.Thread(target=send, args=(phone,)) for phone in phones]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert got == [200, 200] and len(added(world.get())) == 1
+
+
+def test_an_add_of_another_visit_is_not_seen(world):
+    assert add_once(world, "form-1").status_code == 200
+    other = Visit(world.state, sound=b"two")
+    assert other.doc_id != world.doc_id
+    assert len(added(add_once(other, "form-1").json())) == 1
+
+
+@pytest.mark.parametrize("once", ["", "a" * 41, "a b", "a_b", "f\u00f6rm", "form-1\n", 7])
+def test_a_once_is_letters_digits_and_hyphens(world, once):
+    assert add_once(world, once).status_code == 422
+    assert added(world.get()) == []
+
+
+def test_a_visit_with_a_line_added_before_there_was_a_once_still_opens(world):
+    entry = {"choice": "typed", "text": "Ecosprin", "dose": "75", "order": 1, "part": "added"}
+    world.visits.save(replace(world.stored(), answers={"0" * 32: entry}))
+    assert [x["answer"]["text"] for x in added(world.get())] == ["Ecosprin"]
+    assert len(added(add_once(world, "form-1", "Dolo").json())) == 2
+    assert world.answer("0" * 32, "stopped", text="Ecosprin").status_code == 200
+    assert world.confirm(world.settle()["seen"]).status_code == 200
 
 
 def test_an_added_medicine_survives_a_new_prescription_and_is_confirmed(world):

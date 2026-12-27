@@ -2548,6 +2548,8 @@ export interface components {
       choice: 'typed' | 'stopped'
       /** Dose */
       dose?: string | null
+      /** Once */
+      once?: string | null
       /** Text */
       text: string
     }

@@ -914,6 +914,8 @@ def record(
             if other.part == "next_visit" and out.get(other.key, {}).get("choice") != "drop":
                 out.pop(other.key, None)
     out[line.key] = _kept_as(line, asdict(answer) | {"order": order})
+    if once := once_of(stored.get(line.key)):
+        out[line.key]["once"] = once
     if ended := _ended(stored, line):
         out[line.key]["ended"] = ended
     return out
@@ -958,6 +960,12 @@ def order_of(line: Line, stored: Mapping[str, Any]) -> int | None:
         return None
     order: int = entry["order"]
     return order
+
+
+def once_of(entry: Any) -> str | None:
+    """What the form that added this line made up for itself. None on every other answer, and on
+    a line added before the form sent one."""
+    return entry.get("once") if isinstance(entry, dict) else None
 
 
 def added_line(key: str) -> Line:

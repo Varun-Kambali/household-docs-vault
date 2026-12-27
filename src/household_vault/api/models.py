@@ -696,6 +696,8 @@ class VisitAddIn(Strict):
     choice: Literal["typed", "stopped"]
     text: Annotated[str, Field(min_length=1, max_length=80)]
     dose: Annotated[str, Field(max_length=40)] | None = None
+    # made up by the form when it opens: sent again with the same one, it adds nothing
+    once: Annotated[str, Field(max_length=40, pattern=r"^[A-Za-z0-9-]+$")] | None = None
 
     @field_validator("text", "dose", mode="before")
     @classmethod
