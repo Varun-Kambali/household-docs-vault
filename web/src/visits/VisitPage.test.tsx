@@ -3367,6 +3367,9 @@ describe('what a closed visit says is not said to be missing', () => {
     set(savedWith({ name: 'Ecosprin', dose: '75 mg' }))
     await read()
     expect(waitsText()).toContain('What you typed is not in it: Ecosprin 150, stopped.')
+    set({ ...savedWith({ name: 'Pan' }), seen: 's3' })
+    await read()
+    expect(waitsText()).toContain('It does not say that Ecosprin 150 was stopped.')
   })
 
   test('typed at a line that is there, on a visit that is locked', async () => {

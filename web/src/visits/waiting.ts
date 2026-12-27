@@ -275,7 +275,7 @@ export function said(visit: VisitOut, entry: Entry): string {
       : stop && name !== undefined
         ? tellsOf(visit, held, true, name)
           ? CLOSED.notAs('What you typed', `${all}, stopped`)
-          : CLOSED.notStopped(name)
+          : CLOSED.notStopped(all)
         : kind === 'stop'
           ? stopNotSaid(label)
           : isTick(part)
