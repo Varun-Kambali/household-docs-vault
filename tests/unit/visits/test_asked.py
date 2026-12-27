@@ -338,6 +338,44 @@ def test_a_stop_of_a_longer_name_is_not_that_of_the_name_inside_it(word, pan_d):
     assert ask[0] is True
 
 
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["Now Telma AM eighty in the morning.", "Stop the old one."],
+        ["Now Telma AM eighty in the morning.", "Stop both."],
+        ["Now Telma AM eighty in the morning.", "Stop that and take only this."],
+        ["Now Telma AM eighty in the morning.", "From now one twenty."],
+        # too far from "Telma forty" to be near it
+        ["Walk daily.", "Drink water.", "Sleep well.", "Stop the old one, take Telma AM eighty."],
+        [
+            "Walk daily.",
+            "Drink water.",
+            "Sleep well.",
+            "From now one twenty, that Telma AM eighty.",
+        ],
+    ],
+)
+def test_what_is_said_beside_a_longer_name_is_asked_for_the_shorter_one_too(lines):
+    """Telma is changed to Telma AM: "the old one" is Telma, although Telma AM was named since."""
+    at = next(n for n, line in enumerate(lines, 2) if "Telma AM" in line)
+    result, ask = run(
+        ["You are on Telma forty.", *lines],
+        m("Telma", 1, dose="forty"),
+        m("Telma AM", at, dose="eighty", change="new"),
+    )
+    assert [x.name for x in result.medicines] == ["Telma", "Telma AM"]
+    assert ask == [True, True]
+    if lines[-1] != "Stop both.":
+        assert [x.change for x in result.medicines] == ["continued", "new"]
+
+
+def test_a_stop_of_the_longer_name_does_not_stop_the_shorter_one():
+    lines = ["You are on Telma forty.", "Telma AM eighty at night, now stop it."]
+    result, ask = run(lines, m("Telma", 1, dose="forty"), m("Telma AM", 2, dose="eighty"))
+    assert [x.change for x in result.medicines] == ["continued", "stopped"]
+    assert ask == [True, True]
+
+
 def test_a_name_heard_only_inside_a_longer_one_keeps_its_place():
     """The draft may point at "Pan D" for Pan although Pan is said further on."""
     lines = ["Take Pan D at night.", "Walk daily.", "Drink water.", "And Pan in the morning."]

@@ -744,18 +744,23 @@ def medicines_from(
         others = [hit for hit, other in names if other != key]
         claimed = next(c for c in _PRECEDENCE if c in one.claimed)
         first = min((h for h in one.own if speech.ids(h) & within), key=lambda h: h.start)
+        # only a place of its own makes a medicine stopped, but for doubt the "Telma" of "Telma AM"
+        # counts too: after both, "stop the old one" is said of Telma
+        every = [hit for hit, other in places_of if other == key]
+        beside = [hit for hit, other in places_of if other != key]
         # doubt goes onto the medicine, and the lines that raise it go with it
-        near = _near(speech, one.own, others) | _before_in_line(speech, one.own)
+        near = _near(speech, every, beside) | _before_in_line(speech, every)
         loose = {at for at in near - used if is_loose(speech, at, strengths)}
         attributed |= {at for at in loose if speech.canon(at + 1) not in LOOSE_STRENGTH}
-        stops, may_stop = _stops_near(speech, one.own, others)
+        stops, _ = _stops_near(speech, one.own, beside)
+        may_stop = set[int]().union(*_stops_near(speech, every, beside)) - stops
         change = _borne_out(speech, claimed, one.own, bool(stops))
         if change in ("new", "continued"):  # the others are asked as they are
             may_stop |= {
                 speech.token(hit.start).idx
-                for hit in one.own
-                if _may_stop_before(speech, hit, others)
-                or _may_stop(speech, _clause(speech, hit.start), False, [hit, *others])
+                for hit in every
+                if _may_stop_before(speech, hit, beside)
+                or _may_stop(speech, _clause(speech, hit.start), False, [hit, *beside])
             }
         doubted = bool(loose or may_stop) or unkept[key] is not None
         kept = [(span, doubt or doubted) for span, doubt in spans[key]]
