@@ -388,6 +388,182 @@ def test_that_one_replaced_by_the_longer_name_is_asked_for_the_shorter_one(line)
     assert ask == [True, True]
 
 
+# the medicine of the first line is replaced by the one in this line
+IN_ITS_PLACE = [
+    "Instead of that take {new}.",
+    "Take {new} instead.",
+    "Now {new} in place of it.",
+    "Change it to {new}.",
+    "We will switch over to {new}.",
+    "Replace it with {new}.",
+    "Now {new}, not the old one.",
+    "Now {new}. The old one no.",
+    "Not that, {new}.",
+]
+
+
+@pytest.mark.parametrize("line", IN_ITS_PLACE)
+@pytest.mark.parametrize("between", [[], ["Walk daily.", "Drink water.", "Sleep well."]])
+@pytest.mark.parametrize(
+    ("old", "dose", "new", "new_dose"),
+    [("Telma", "forty", "Telma AM", "eighty"), ("Losar", "fifty", "Telma", "forty")],
+)
+def test_a_medicine_that_another_takes_the_place_of_is_asked(
+    line, between, old, dose, new, new_dose
+):
+    lines = [f"You are on {old} {dose}.", *between, line.format(new=f"{new} {new_dose}")]
+    result, ask = run(lines, m(old, 1, dose=dose), m(new, len(lines), dose=new_dose))
+    first = result.medicines[0]
+    assert (first.name, first.change, ask[0]) == (old, "continued", True)
+    assert first.sentences == (1, len(lines))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Losar fifty we change to Telma forty.",
+        "Losar fifty, Telma forty instead.",
+        "Losar fifty, instead Telma forty.",
+        "Losar fifty is replaced by Telma forty.",
+        "Telma forty replaces Losar fifty.",
+        "Change Losar fifty to Telma forty.",
+        "Shift from the Losar fifty to Telma forty.",
+    ],
+)
+def test_a_medicine_replaced_in_the_line_that_names_it_is_asked(line):
+    result, ask = run([line], m("Losar", 1, dose="fifty"), m("Telma", 1, dose="forty"))
+    assert {x.name: a for x, a in zip(result.medicines, ask, strict=True)}["Losar"] is True
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Take Telma forty instead.",
+        "Instead of that take Telma forty.",
+        "Instead of Losar fifty take Telma forty.",
+        "Do not change to Losar fifty, Telma forty is good.",
+    ],
+)
+def test_the_medicine_that_takes_the_place_is_not_asked(line):
+    losar = [m("Losar", 1, dose="fifty")] if "Losar" in line else []
+    result, ask = run([line], m("Telma", 1, dose="forty"), *losar)
+    assert {x.name: a for x, a in zip(result.medicines, ask, strict=True)}["Telma"] is False
+
+
+def test_a_replacement_of_a_named_medicine_is_not_of_another():
+    lines = ["Tramadol fifty at night.", "Instead of Losar fifty take Telma forty."]
+    _, ask = run(lines, m("Tramadol", 1, dose="fifty"), m("Losar", 2), m("Telma", 2))
+    assert ask[0] is False
+
+
+def test_a_replacement_is_of_the_last_medicine_named_before_it():
+    lines = ["Tramadol fifty at night.", "Losar fifty in the morning.", "Change it to Telma forty."]
+    _, ask = run(lines, m("Tramadol", 1, dose="fifty"), m("Losar", 2, dose="fifty"), m("Telma", 3))
+    assert ask[:2] == [False, True]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Stop both.",
+        "Stop both of them.",
+        "Hold these till Monday.",
+        "Both are not needed.",
+        "You can leave both.",
+        "Leave both out.",
+        "Do not take both together.",
+        "Stop the old one.",
+        "The first one we stop.",
+        "Stop the other tablet.",
+        "Stop the blood pressure tablet.",
+        "No more of the old one.",
+        "You do not need both.",
+        "Stop that and take only this.",
+    ],
+)
+@pytest.mark.parametrize(
+    "named",
+    [
+        ["Losar fifty in the morning.", "Telma forty at night."],
+        ["Losar fifty in the morning.", "Then after food.", "Telma forty at night."],
+        ["Losar fifty in the morning. Telma forty at night."],
+    ],
+)
+def test_a_stop_that_can_mean_an_earlier_medicine_is_asked_for_each(named, line):
+    result, ask = run(
+        [*named, line], m("Losar", 1, dose="fifty"), m("Telma", len(named), dose="forty")
+    )
+    assert ask == [True, True]
+    assert all(len(named) + 1 in x.sentences for x in result.medicines)
+
+
+def test_a_stop_of_all_reaches_every_medicine_of_the_list_and_no_other():
+    lines = [
+        "You had Tramadol fifty.",
+        "Walk daily.",
+        "Drink water.",
+        "Sleep well.",
+        "Losar fifty in the morning.",
+        "Pan forty before food.",
+        "Telma forty at night.",
+        "Stop all of them.",
+    ]
+    _, ask = run(
+        lines,
+        m("Tramadol", 1, dose="fifty"),
+        m("Losar", 5, dose="fifty"),
+        m("Pan", 6, dose="forty"),
+        m("Telma", 7, dose="forty"),
+    )
+    assert ask == [False, True, True, True]
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["Stop it.", "Stop smoking.", "Do not stop both.", "Take both after food.", "Stop all sweets."],
+)
+def test_a_stop_of_the_last_one_or_of_none_is_not_asked_for_an_earlier_one(line):
+    lines = ["Losar fifty in the morning.", "Telma forty at night.", line]
+    _, ask = run(lines, m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty"))
+    assert ask[0] is False
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "No more Losar fifty and Telma forty.",
+        "Leave out Losar fifty and Telma forty.",
+        "Leave out the Losar fifty, and the Telma forty.",
+        "You do not need Losar fifty or Telma forty.",
+        "Losar fifty and Telma forty stop.",
+        "Losar fifty and Telma forty, stop from Monday.",
+        "Losar fifty and Telma forty are not needed.",
+        "Losar fifty in the morning and Telma forty at night we stop.",
+        "Stop Losar fifty in the morning and Telma forty at night.",
+        "Stop Losar fifty and then Telma forty.",
+        "Losar fifty at night, Telma forty in the morning, stop both.",
+        "Losar fifty and Telma forty. Stop both.",
+    ],
+)
+def test_one_stop_for_two_medicines_of_a_line_is_asked_for_both(line):
+    _, ask = run([line], m("Losar", 1, dose="fifty"), m("Telma", 1, dose="forty"))
+    assert ask == [True, True]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Losar fifty and Telma forty at night, stop smoking.",
+        "Losar fifty and Telma forty, stop Ecosprin.",
+        "Losar fifty at night, Telma forty we stop.",
+    ],
+)
+def test_a_stop_after_two_medicines_that_is_not_theirs_is_not_asked_for_the_first(line):
+    others = [m("Ecosprin", 1)] if "Ecosprin" in line else []
+    _, ask = run([line], m("Losar", 1, dose="fifty"), m("Telma", 1, dose="forty"), *others)
+    assert ask[0] is False
+
+
 def test_a_stop_of_the_longer_name_does_not_stop_the_shorter_one():
     lines = ["You are on Telma forty.", "Telma AM eighty at night, now stop it."]
     result, ask = run(lines, m("Telma", 1, dose="forty"), m("Telma AM", 2, dose="eighty"))
