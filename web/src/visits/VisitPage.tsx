@@ -27,6 +27,7 @@ import {
   loose,
   rowKey,
   settleHeld,
+  tapped,
   unsend,
   useHeld,
 } from './held.ts'
@@ -283,6 +284,7 @@ export function VisitPage({ id }: { id: string }) {
     const row = visit!.lines.find((l) => l.key === rowKey(key))
     hold(id, key, {
       ...heldNow(id, key),
+      ...(key === 'add' && tapped(body)),
       ...about,
       sent: { body, words, on: visit!, was: null, had },
     })
@@ -405,6 +407,19 @@ export function VisitPage({ id }: { id: string }) {
     aimAt({ key: null, top: null, focus: true, heading: true })
   }
 
+  // Words typed for a medicine that is a row by now belong to that row, with the button tapped.
+  const typedNew = waits.find(({ key }) => key === 'add')
+  const newRow = typedNew && ways(visit!, typedNew).look
+  function add(body: VisitAddIn): void {
+    const line = visit!.lines.find((l) => l.key === newRow)
+    if (line === undefined) return void addMedicine('add', body, { label: body.text, names: [] })
+    const held = { ...typedNew!.held, ...tapped(body) }
+    hold(id, 'add', held)
+    if (line.part !== 'added') return look({ ...typedNew!, form: held.form, held })
+    leaveOut(id, 'add', held.form)
+    void answer(line, body)
+  }
+
   const locked = visit?.locked != null
   const back = () => {
     if (canGoBack()) window.history.back()
@@ -518,14 +533,9 @@ export function VisitPage({ id }: { id: string }) {
                 told={toldAt('add')}
                 held={holds.add}
                 unfinished={noteFor('add')}
-                busy={moving || busy.includes('add')}
+                busy={moving || busy.some((tag) => tag === 'add' || tag === newRow)}
                 problem={problems.add}
-                onAdd={(body) => {
-                  // The one that was sent before is a line by now: what is typed belongs to it.
-                  const typed = waits.find(({ key }) => key === 'add')
-                  if (typed && ways(found, typed).look !== 'add') return look(typed)
-                  void addMedicine('add', body, { label: body.text, names: [] })
-                }}
+                onAdd={add}
               />
             )}
           </ul>

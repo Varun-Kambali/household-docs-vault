@@ -136,6 +136,13 @@ function matches(answer: Given | null | undefined, body: Sent['body']): boolean 
   return body.text == null || body.choice === 'stopped' || answer.dose === null
 }
 
+/** The words of the form for a new medicine, beside the button that was tapped for them: a stop
+ * stays one until the other button is tapped. */
+export function tapped(body: VisitAddIn): { form: Form; drafts: Drafts } {
+  const form = body.choice === 'stopped' ? 'stopped' : 'typed'
+  return { form, drafts: { [form]: { name: body.text, dose: body.dose ?? '' } } }
+}
+
 /** Whether a form says what an answer says: its choice, name and strength; a stop without a name
  * is said by any stop. The form for a new medicine has a button for each choice. */
 export function says(form: Form, draft: Draft, given: Given, either = false): boolean {
@@ -144,7 +151,9 @@ export function says(form: Form, draft: Draft, given: Given, either = false): bo
     (either || given.choice === (isStop(form) ? 'stopped' : 'typed')) &&
     given.text != null &&
     draft.name?.trim() === given.text &&
-    (isStop(form) || (draft.dose?.trim() ?? '') === (given.dose ?? ''))
+    // Most forms for a stop ask for no strength.
+    ((isStop(form) && draft.dose === undefined) ||
+      (draft.dose?.trim() ?? '') === (given.dose ?? ''))
   )
 }
 

@@ -438,7 +438,7 @@ export function saidWords(line: VisitLineOut, body: LineAnswerIn): string {
   if (body.choice === null) return ''
   if (body.text != null)
     return body.choice === 'stopped'
-      ? `${body.text}, ${SAY.stopped}`
+      ? `${factOf(body.text, body.dose ?? null)}, ${SAY.stopped}`
       : factOf(body.text, body.dose ?? null)
   const given = line.choices.find(
     (c) => c.choice === body.choice && (body.dose == null || c.dose === body.dose),
@@ -495,9 +495,13 @@ export function addWords(name: string, stopped: boolean): string {
   return stopped ? `Add ${name}, stopped` : `Add ${name}`
 }
 
-export function didNotUse(text: string, adding: boolean, medicine?: string): string {
+export function didNotUse(text: string, medicine?: string): string {
   const of = medicine === undefined ? '' : ` for ${callIt(medicine)}`
-  return `You typed ${written(text)}${of} but did not ${adding ? 'add' : 'use'} it.`
+  return `You typed ${written(text)}${of} but did not use it.`
+}
+
+export function didNotAdd(text: string, stopped: boolean): string {
+  return `You typed ${text}${stopped ? ', stopped,' : ''} but did not add it.`
 }
 
 /** The answer given when the row showed something else. It is only said, never applied, and no

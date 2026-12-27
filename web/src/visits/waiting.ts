@@ -27,6 +27,7 @@ import {
   callIt,
   changedNotSent,
   CLOSED,
+  didNotAdd,
   didNotUse,
   factOf,
   lineChanged,
@@ -188,7 +189,8 @@ export function ways(visit: VisitOut, entry: Entry): Ways {
   if (place(visit, 'add') === undefined || NOT_MEDICINES.includes(held.part)) return { leave }
   // The row that took its place, settled or not. What was typed itself is looked for first.
   const names = [...(name === undefined ? [] : [name]), ...held.names]
-  const took = namedRow(visit, names, own)
+  const line = there && visit.lines.find((l) => l.part === 'added' && isNamed(l, name!))
+  const took = namedRow(visit, names, line ? line.key : own)
   if (took !== undefined) return { look: took.key, leave }
   // A new medicine only where no row has the name: a note never says two things about one.
   if (name === undefined || visit.lines.some((l) => names.some((n) => isNamed(l, n))))
@@ -212,14 +214,15 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
         : undefined
   if (typed !== undefined || stop) {
     const into = !stop ? 'typed' : isUnplaced(to) ? 'stopped' : typed ? 'wrong' : 'which'
+    // The Mac takes a strength with a stop only where the medicine was added by hand.
+    const words = stop && to.part !== 'added' ? { ...typed, dose: undefined } : { ...typed }
     const at = heldNow(visit.id, to.key)
     // Words that stand there already are not written over: both stay.
     if (draftText(at?.drafts?.[into] ?? {}) !== '') return
-    const has = to.answer !== null && typed !== undefined && says(into, typed, to.answer)
+    const has = to.answer !== null && typed !== undefined && says(into, words, to.answer)
     const asked = stop && to.answer?.choice !== 'stopped'
     const draft: Draft = {
-      ...typed,
-      ...(stop && { dose: undefined }),
+      ...words,
       ...(asked && { asked }),
       from: id,
     }
@@ -275,7 +278,7 @@ export function said(visit: VisitOut, entry: Entry): string {
     if (text === '') return changedNotSent(label)
     // A strength alone does not say of which medicine.
     const ofWhat = name !== undefined && text === all ? undefined : (name ?? label)
-    return didNotUse(text, key === 'add', key === 'add' ? undefined : ofWhat)
+    return key === 'add' ? didNotAdd(text, stop) : didNotUse(text, ofWhat)
   }
   if (all !== '' && kind !== 'stop') return notSaved(label, all, true)
   return lineChanged(kind === 'stop' ? stopNotSaid(label) : changedNotSent(label))
@@ -286,5 +289,6 @@ export function saidInForm({ key, kind, form, held }: Entry): string | undefined
   if (kind === 'sent') return undefined
   if (kind === 'stop') return SAY.tappedStopped
   const text = draftText(held.drafts![form!]!)
-  return text === '' ? SAY.changedNotUsed : didNotUse(text, key === 'add')
+  if (key === 'add') return didNotAdd(text, isStop(form!))
+  return text === '' ? SAY.changedNotUsed : didNotUse(text)
 }

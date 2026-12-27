@@ -244,8 +244,12 @@ function Answers({
 
   // Which form a button opens, if it opens one.
   const expands = ({ choice }: VisitChoiceOut): boolean | undefined => {
-    if (choice === 'typed') return form === 'typed' || form === 'day'
+    // Other words for a medicine that was added keep its choice: a stop stays a stop.
+    const other = part === 'added' && form === 'wrong'
+    if (choice === 'typed')
+      return form === 'typed' || form === 'day' || (other && answer?.choice === 'stopped')
     if (choice !== 'stopped') return undefined
+    if (other && answer?.choice !== 'stopped') return true
     if (unplaced) return form === 'stopped'
     if (part === 'medicine' && namesDiffer(line)) return form === 'which' || form === 'wrong'
     return undefined
@@ -258,8 +262,13 @@ function Answers({
   // What the fields hold before anything is typed.
   const typed = answer?.choice === 'typed'
   const words = answer?.text ?? line.words ?? ''
-  const filledName = typed ? (answer.text ?? '') : sameName(line)
-  const filledDose = typed ? (answer.dose ?? '') : ''
+  const added = part === 'added'
+  const filledName = typed || added ? (answer?.text ?? '') : sameName(line)
+  const filledDose = typed || added ? (answer?.dose ?? '') : ''
+  // A stop stands on a row of one medicine, or is being said there: what ends it says so.
+  const stops =
+    !unplaced &&
+    (answer?.choice === 'stopped' || draftsOf(held).some(([at, { asked }]) => isStop(at) && asked))
 
   function press(given: VisitChoiceOut): void {
     if (busy) return
@@ -267,6 +276,8 @@ function Answers({
     if (given.choice === 'stopped' && (form === 'wrong' || (form === 'which' && namesDiffer(line))))
       return
     if (given.choice === 'stopped') setTappedStop(true)
+    if (given.choice === 'typed' && part === 'added' && answer?.choice === 'stopped')
+      return setForm('wrong')
     if (given.choice === 'typed') return setForm(part === 'next_visit' ? 'day' : 'typed')
     // A line that shows no medicine has no name to stop yet.
     if (given.choice === 'stopped' && unplaced) return setForm('stopped')
@@ -376,6 +387,7 @@ function Answers({
           busy={busy}
           note={note}
           onType={typing(filledName, filledDose)}
+          submit={stops ? [{ value: 'typed', label: SAY.takingIt }] : undefined}
           onUse={(name, dose) => give(name, dose, 'typed')}
         />
       )}
@@ -386,7 +398,7 @@ function Answers({
           name={draft?.name}
           busy={busy}
           note={note}
-          onType={typing()}
+          onType={(name) => typing()(name)}
           onUse={(name) => give(name, null, 'stopped')}
         />
       )}
@@ -395,12 +407,13 @@ function Answers({
           <legend>{SAY.whichStopped}</legend>
           <NameForm
             key={draft?.from}
-            strength={false}
-            name={draft?.name}
+            strength={added}
+            name={draft?.name ?? (added ? filledName : undefined)}
+            dose={draft?.dose ?? filledDose}
             busy={busy}
             note={note}
-            onType={typing()}
-            onUse={(name) => give(name, null, 'stopped')}
+            onType={added ? typing(filledName, filledDose) : (name) => typing()(name)}
+            onUse={(name, dose) => give(name, dose, 'stopped')}
           />
         </fieldset>
       )}

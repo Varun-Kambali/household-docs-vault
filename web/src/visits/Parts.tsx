@@ -92,7 +92,8 @@ export function AddMedicine({
   onOpen: () => void // the page grows under the finger
 }) {
   const [opened, setOpen] = useState(false)
-  const draft = held?.drafts?.typed
+  const form = held?.form ?? 'typed'
+  const draft = held?.drafts?.[form]
   const text = draftText(draft ?? {})
   const open = opened || text !== ''
   return (
@@ -123,8 +124,9 @@ export function AddMedicine({
               // be a row by now that this belongs to.
               const empty = `${name}${dose}`.trim() === ''
               const { sent, names } = empty || held === undefined ? { names: [] } : held
-              const drafts = { typed: { name, dose } }
-              hold(visit, 'add', { label: name, names, form: 'typed', drafts, sent })
+              const as = empty ? 'typed' : form
+              const drafts = { [as]: { name, dose } }
+              hold(visit, 'add', { label: name, names, form: as, drafts, sent })
             }}
             submit={[
               { value: 'typed', label: SAY.takingIt },
