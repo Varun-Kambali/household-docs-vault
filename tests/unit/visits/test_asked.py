@@ -397,6 +397,7 @@ IN_ITS_PLACE = [
     "We will switch over to {new}.",
     "We will change your tablet to {new}.",
     "In the place of that take {new}.",
+    "Leave that and take {new}.",
     "{new} will replace it.",
     "Replace it with {new}.",
     "Now {new}, not the old one.",
@@ -1094,3 +1095,40 @@ def test_a_not_or_before_said_of_something_else_leaves_the_next_visit_its_day(li
 def test_a_next_visit_still_keeps_its_sentence_for_a_condition(line, words):
     result = draft(said(line), Model(next_visit=[pick(words, 1)]))
     assert [p.words for p in result.picks] == [line.rstrip(".")]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Losar fifty, no more.",
+        "No need of Losar fifty.",
+        "Losar fifty. No need for it.",
+        "You should not take Losar fifty.",
+        "Losar fifty, you must not take it.",
+    ],
+)
+def test_more_ways_to_say_not_to_take_a_medicine_are_asked(text):
+    result, asked = run([text], m("Losar", 1, dose="fifty"))
+    assert asked == [True]
+    assert result.medicines[0].change == "continued"  # it asks, and does not stop
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Losar fifty and Telma forty, no more.",
+        "No more Losar fifty with Telma forty.",
+        "No need of Losar fifty and Telma forty.",
+        "You should not take Losar fifty and Telma forty.",
+    ],
+)
+def test_the_same_is_asked_for_both_medicines_of_a_line(text):
+    _, asked = run([text], m("Losar", 1, dose="fifty"), m("Telma", 1, dose="forty"))
+    assert asked == [True, True]
+
+
+@pytest.mark.parametrize("text", ["No need of both.", "You should not take both."])
+def test_the_same_is_asked_for_both_medicines_of_two_lines(text):
+    lines = ["Losar fifty in the morning.", "Telma forty at night.", text]
+    _, asked = run(lines, m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty"))
+    assert asked == [True, True]

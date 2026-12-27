@@ -76,7 +76,7 @@ _GENERIC_WORDS = (
 _GENERIC = set(_GENERIC_WORDS.split())
 _CLAUSE_WORDS = {"and", "but", "then"}
 # between two names of one breath: "stop Losar in the morning and Telma at night"
-_BREATH = {"and", "or", "also", "then", "in", "at", "after", "before", "food"}
+_BREATH = {"and", "or", "also", "then", "in", "at", "after", "before", "food", "with"}
 STOP = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
     r"discontinued|hold|pause|paused|pausing"
@@ -88,6 +88,7 @@ STOP = re.compile(
 # "skipping" is no such word: "every day without skipping"
 _NOT_TO_TAKE = re.compile(
     r"\bavoid\b|\bnot to be taken\b|\bnot (needed|required)\b|\b(dont|do not) use\b"
+    r"|\bno need (of|for)\b|\b(should|must|shall) not (take|use)\b|\bno more$"
     r"|(?<!not )(?<!dont )(?<!never )(?<!not to )"
     r"\b(skip\b|skipped\b|leave (it|that|this|them|these|those|both)$)"
 )
@@ -143,7 +144,7 @@ _PUT_ASIDE = re.compile(
 # Telma", "Telma, not that one"
 _IN_ITS_PLACE = re.compile(
     r"\binstead\b|\bin (its|that|their) place\b"
-    r"|\bin (the )?place of (it|that|this|them|these|those)\b"
+    r"|\b(in (the )?place of (it|that|this|them|these|those)|leave (it|that|this|them) and)\b"
     r"|\bnot (it|that|this)( 1)? ,"
 )
 # the same, and a name before it is the old one: "Losar we change to Telma"
@@ -466,7 +467,7 @@ def _in_one_breath(speech: Speech, first: Span, second: Span) -> bool:
     between = range(first.end, second.start)
     words = {speech.canon(n) for n in between if not speech.token(n).number}
     known = _GENERIC | set(UNIT.values()) | _BREATH
-    return bool(words & {"and", "or"}) and words <= known
+    return bool(words & {"and", "or", "with"}) and words <= known
 
 
 def _may_stop_before(speech: Speech, hit: Span, others: list[Span]) -> bool:
