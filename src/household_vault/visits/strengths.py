@@ -432,11 +432,26 @@ def _may_stop(speech: Speech, span: Span, named: bool, medicines: Collection[Spa
     )
 
 
+def _in_one_breath(speech: Speech, first: Span, second: Span) -> bool:
+    """Two names with "and" or "or" between them, a strength or a plain word and no mark."""
+    between = range(first.end, second.start)
+    words = {speech.canon(n) for n in between if not speech.token(n).number}
+    marks = any(speech.token(n).stop for n in (*between, second.start))
+    joined = words & {"and", "or"}
+    return bool(joined) and not marks and words <= _GENERIC | set(UNIT.values()) | {*joined, "also"}
+
+
 def _may_stop_before(speech: Speech, hit: Span, others: list[Span]) -> bool:
-    """The same for what stands before a name: in its sentence, and after any other name."""
-    ends = [o.end for o in others if o.end <= hit.start]
-    start = max(sentence_of(speech, hit.start).start, *ends, 0)
-    return _may_stop(speech, Span(start, hit.start), False, [hit, *others])
+    """The same for what stands before a name: in its sentence, and after any other name. The
+    stop before the first of several in one breath is for each: "stop Losar fifty and Telma"."""
+    start, first = sentence_of(speech, hit.start).start, hit
+    while before := [o for o in others if start <= o.start and o.end <= first.start]:
+        last = max(before, key=lambda o: (o.end, -o.start))
+        if not _in_one_breath(speech, last, first):
+            start = last.end
+            break
+        first = last
+    return _may_stop(speech, Span(start, first.start), False, [hit, *others])
 
 
 def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[set[int], set[int]]:

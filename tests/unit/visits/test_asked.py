@@ -683,10 +683,42 @@ def test_what_is_still_settled(lines, name, dose):
     assert doses(result.medicines[0]) == (dose,) and ask == [False]
 
 
-def test_a_stop_of_two_in_one_breath_stops_only_the_first():
-    result, ask = run(["Stop Telma forty and Ecosprin seventy five."], *PAIR)
-    assert [x.change for x in result.medicines] == ["stopped", "continued"]
-    assert ask == [True, False]
+@pytest.mark.parametrize(
+    ("line", "first"),
+    [
+        ("Stop Telma forty and Ecosprin seventy five.", "stopped"),
+        ("Stop the Telma forty mg tablet and also the Ecosprin seventy five.", "stopped"),
+        ("From Monday stop Telma forty and the Ecosprin seventy five.", "stopped"),
+        ("Stop both of these, Telma forty and Ecosprin seventy five.", "continued"),
+        ("Skip Telma forty or Ecosprin seventy five.", "continued"),
+    ],
+)
+def test_a_stop_of_two_in_one_breath_is_asked_for_both(line, first):
+    result, ask = run([line], *PAIR)
+    assert [x.change for x in result.medicines] == [first, "continued"]
+    assert ask == [True, True]
+
+
+def test_a_stop_of_three_in_one_breath_is_asked_for_all():
+    line = "Stop Pan forty and Telma forty and Ecosprin seventy five."
+    _, ask = run([line], m("Pan", 1, dose="forty"), *PAIR)
+    assert ask == [True, True, True]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Stop Telma forty and start Ecosprin seventy five.",
+        "Stop Telma forty and take the Ecosprin seventy five.",
+        "Stop Telma forty, Ecosprin seventy five at night.",
+        "Do not stop Telma forty and Ecosprin seventy five.",
+        "Stop smoking, Telma forty and Ecosprin seventy five at night.",
+        "We stop. Telma forty and Ecosprin seventy five at night.",
+    ],
+)
+def test_a_stop_of_the_first_of_two_or_of_neither_is_not_asked_for_the_second(line):
+    result, ask = run([line], *PAIR)
+    assert (result.medicines[1].change, ask[1]) == ("continued", False)
 
 
 @pytest.mark.parametrize(
