@@ -65,7 +65,7 @@ _ORDINARY_WORDS = (
     # questions
     "what which who whom whose where why how whether whenever wherever whatever however "
     # being, taking and helping
-    "is was were been being has have had do does did dont will would can could may "
+    "is was were been being has have had do does did will would can could may "
     "might should must shall continue continues take takes taken taking start started starts "
     "stop stopped give gives given use used using apply put get gets keep keeps help helps "
     "work works need needs swallow chew shake finish avoid skip change feel "

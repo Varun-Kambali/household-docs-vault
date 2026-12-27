@@ -1,6 +1,6 @@
 """Words as they are compared: lower case, no punctuation, and a number is the same number
 whether it was said or written ("forty", "40"). Two numbers that are joined are one: "40 by 5" is
-"40/5".
+"40/5". A "not" is a word of its own: "don't" is "do not".
 
 Each token keeps where it stood, so that what is kept is copied from the sentence itself.
 """
@@ -16,6 +16,13 @@ _TOKEN = re.compile(
     r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/\d+(?:\.\d+)?|\d+(?:\.\d+)?"
     r"|(?<![\w.])\.\d+|[^\W\d_]+(?:['\u2019][^\W\d_]+)*|%"
 )
+# "don't", "dont" and "cannot" as two words, so that a rule with "not" is written once
+_SHORT_NOT = re.compile(
+    r"(can(?=not)|ca|wo|sha|do|does|did|is|are|was|were|has|have|had|could|should|would|must"
+    r"|might|need)(not|n['\u2019]?t)",
+    re.IGNORECASE,
+)
+_SHORTENED = {"ca": "can", "wo": "will", "sha": "shall"}
 FRACTIONS = {"1/2", "1/4", "3/4", "1/3", "2/3"}
 _JOINS = re.compile(r"\s*([-\u2013+/]|by|slash|plus)\s*", re.IGNORECASE)
 COUNTED = ("tablet", "capsule", "drop", "spoon", "cup", "dose", "puff", "sachet")
@@ -58,7 +65,12 @@ def _plain(text: str, idx: int) -> list[Token]:
         else:
             canon = raw.lower().replace("'", "").replace("\u2019", "")
         stop = bool(_STOPS.search(text[last : m.start()]))
-        out.append(Token(canon, m.start(), m.end(), number, stop, idx))
+        if short := _SHORT_NOT.fullmatch(raw):
+            helper, at = short[1].lower(), m.start() + short.end(1)
+            out.append(Token(_SHORTENED.get(helper, helper), m.start(), at, False, stop, idx))
+            out.append(Token("not", at, m.end(), False, False, idx))
+        else:
+            out.append(Token(canon, m.start(), m.end(), number, stop, idx))
         last = m.end()
     return out
 

@@ -1164,6 +1164,68 @@ def test_the_old_one_beside_a_new_name_is_asked_without_a_stop(text):
     assert alone[1] == [False]
 
 
+def written(text: str) -> list[str]:
+    """The same with "isn't", with another apostrophe and with none."""
+    short = text.replace("cannot", "can't").replace("will not", "won't").replace(" not", "n't")
+    return [text, short, short.replace("'", "\u2019"), short.replace("'", "")]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Losar fifty is not needed.",
+        "Losar fifty is not required.",
+        "Losar fifty. It is not needed any more.",
+        "Losar fifty. These are not needed.",
+        "Losar fifty we do not need.",
+        "Losar fifty. You do not need it.",
+        "You might not need Losar fifty.",
+        "Losar fifty. You do not need it now.",
+        "Losar fifty. You do not require it.",
+        "Losar fifty, she does not need it.",
+        "You do not need Losar fifty.",
+        "She does not need Losar fifty.",
+        "Losar fifty you need not take.",
+        "You need not take Losar fifty.",
+        "Losar fifty. You need not use it.",
+        "You do not need to take Losar fifty.",
+        "Losar fifty. You do not have to take it.",
+        "Losar fifty. You do not need to continue it.",
+        "You should not take Losar fifty.",
+        "Losar fifty. You must not use it.",
+        "Losar fifty, we will not continue it.",
+        "Losar fifty. You cannot continue it.",
+        "Losar fifty. Do not take it.",
+        "Losar fifty. Do not use it.",
+    ],
+)
+def test_a_medicine_not_needed_is_asked_however_the_not_is_written(text):
+    """ "Losar isn't needed" was settled without a question."""
+    results = [run([x], m("Losar", 1, dose="fifty")) for x in written(text)]
+    assert [asked for _, asked in results] == [[True]] * 4
+    assert len({result.medicines[0].change for result, _ in results}) == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Losar fifty. You should not stop it.",
+        "Losar fifty. You cannot stop it.",
+        "Losar fifty. We will not stop it.",
+        "Losar fifty. We did not stop it.",
+        "Losar fifty. You must not skip it.",
+        "Losar fifty. You do not need to worry.",
+        "Losar fifty. You do not need all these tests.",
+        "Losar fifty. You need not take it with food.",
+    ],
+)
+def test_a_not_that_ends_nothing_is_quiet_however_it_is_written(text):
+    """ "You shouldn't stop it" made the medicine stopped."""
+    for x in written(text):
+        result, asked = run([x], m("Losar", 1, dose="fifty"))
+        assert (result.medicines[0].change, asked) == ("continued", [False])
+
+
 TWO_LINES = ["Losar fifty in the morning.", "Telma forty at night."]
 OF_TWO_LINES = [m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty")]
 
@@ -1308,6 +1370,7 @@ def test_talk_that_can_be_of_a_stop_is_still_asked_for_the_last_one(text):
         "Stop all of those exercises.",
         "Hold these two papers.",
         "Stop those classes.",
+        "You do not need those bandages.",
     ],
 )
 def test_a_stop_of_the_other_thing_is_not_asked_for_every_medicine(text):
@@ -1320,7 +1383,6 @@ def test_a_stop_of_the_other_thing_is_not_asked_for_every_medicine(text):
     "text",
     [
         "No more of these headaches?",
-        "You do not need those bandages.",
         "No more of the other games.",
     ],
 )

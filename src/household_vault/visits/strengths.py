@@ -78,20 +78,20 @@ _CLAUSE_WORDS = {"and", "but", "then"}
 # between two names of one breath: "stop Losar in the morning and Telma at night"
 _BREATH = {"and", "or", "also", "then", "in", "at", "after", "before", "food", "with"}
 STOP = re.compile(
-    r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
+    r"(?<!not )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
     r"discontinued|hold|pause|paused|pausing"
     r"|leave (it|that|this|them|these|those|both) out)\b"
-    r"|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
-    r"|\b(not|cannot|cant|wont|no need to|need not)( to)? continue\b"
+    r"|\bno longer\b|\bnot any ?more\b|\bdo not take\b|\b(not|no need)( to)? continue\b"
 )
 _THE = r"(the|that|this|these|those|your|his|her|my)"
 _ONE = r"(1|ones|tablets?|capsules?|medicines?|syrup|drops|strip)"
 # asked about like a stop, but it makes no medicine stopped: "if you miss a dose, skip it".
 # "skipping" is no such word: "every day without skipping"
 _NOT_TO_TAKE = re.compile(
-    r"\bavoid\b|\bnot to be taken\b|\bnot (needed|required)\b|\b(dont|do not) use\b"
-    r"|\bno need (of|for)\b|\b(should|must|shall) not (take|use)\b|\b(no more|no need( now)?)$"
-    r"|(?<!not )(?<!dont )(?<!never )(?<!not to )"
+    r"\bavoid\b|\bnot to be taken\b|\bnot (needed|required)\b"
+    r"|\bnot (need|require)\b(?! to\b)|\bno need (of|for)\b|\b(no more|no need( now)?)$"
+    r"|\b((do|should|must|shall) not|need not|no need to|not (need|have) to) (take|use|continue)\b"
+    r"|(?<!not )(?<!never )(?<!not to )"
     r"\b(skip\b|skipped\b|(leave|drop) (it|that|this|them|these|those|both)$"
     r"|leave( \w+){1,3} out\b)"
     rf"|\b(it|that|this|them|these|those|both|{_ONE}) (you|we) (can|may|will|should) leave\b"
@@ -157,8 +157,8 @@ _HANGS = re.compile(r"\b(if|unless|(?<!at )once|whenever|when|before|sometimes|p
 _EVERY_ONE = re.compile(r"\b(both|all|them)\b")  # a stop for each medicine of a line
 # said straight before a name that does not come again in its line: that one is stopped
 _PUT_ASIDE = re.compile(
-    r"(?<!not )(?<!dont )(?<!never )(?<!cant )(?<!not to )"
-    r"\b(in place of|instead of|replace|leave out|no more|do not need|dont need)"
+    r"(?<!not )(?<!never )(?<!not to )"
+    r"\b(in place of|instead of|replace|leave out|no more|(do|does) not need)"
     r"( both)?( (a|an|the|your|my|this|that))?$"
 )
 # one medicine takes the place of another, said without the other's name: "instead of that take
@@ -169,9 +169,9 @@ _IN_ITS_PLACE = re.compile(
     r"|\bnot (it|that|this)( 1)? ,"
 )
 # the same, and a name before it is the old one: "Losar we change to Telma"
-_CHANGED = r"(?<!not )(?<!dont )(?<!never )\b(chang(e|ed|ing)|switch(ed|ing)?|shift(ed|ing)?"
+_CHANGED = r"(?<!not )(?<!never )\b(chang(e|ed|ing)|switch(ed|ing)?|shift(ed|ing)?"
 _REPLACED = re.compile(
-    r"(?<!not )(?<!dont )(?<!never )\breplac(e|es|ed|ing)\b"
+    r"(?<!not )(?<!never )\breplac(e|es|ed|ing)\b"
     rf"|{_CHANGED})( (it|that|this|them|these|those|both|you|him|her|over|now"
     rf"|{_THE}( \w+){{0,2}} {_ONE}))* (to|with)\b"
 )
@@ -190,25 +190,23 @@ _INSTEAD_OF_A_NAME = re.compile(
     r"\b(instead of|replac(e|es|ed|ing))( both)?( (the|your|his|her|my))*$"
 )
 _REPLACED_NAME = re.compile(  # "change Losar to Telma", "shift from Losar"
-    r"(?<!not )(?<!dont )(?<!never )\b(replac(e|es|ing)|chang(e|ing)|switch(ing)?|shift(ing)?)"
+    r"(?<!not )(?<!never )\b(replac(e|es|ing)|chang(e|ing)|switch(ing)?|shift(ing)?)"
     r"( you)?( from)?( both)?( (the|your|his|her|my))*$"
 )
 _THE_OLD_ONE = rf"{_THE} (old|older|previous|earlier|former|current|existing) {_ONE}"
 _OLD_ONE = re.compile(rf"\b{_THE_OLD_ONE}\b")
 _AND_NO_LONGER = r".* (aside|away|till|until|then|only|but)\b"
 _GOES_ON = re.compile(  # "continue your current medicines", "along with the old one"
-    r"(?<!not )(?<!dont )(?<!never )(?<!cannot )(?<!cant )(?<!wont )(?<!why )"
-    r"(?<!instead of )"
+    r"(?<!not )(?<!never )(?<!why )(?<!instead of )"
     r"\b((continue|continuing|keep|same as|along with)( (on|taking|using|having|with|all|both|of))*"
     rf"|with(?= your)) {_THE_OLD_ONE}\b(?!{_AND_NO_LONGER})"
     rf"|\b{_THE_OLD_ONE}( ,)?( (you|we|can|will|should|to|please|just|also|all))* continues?\b"
     rf"(?!{_AND_NO_LONGER})"
 )
-_HELPS = r"(is|are|was|were|has|have|had|does|do|did|could|should|would|must|need)"
 # with one of these "the old one" can end or change. Else it is asked about only beside a name:
 # "how are the current medicines?" and "my current tablets are over" are of what goes on
 _OLD_ONE_ENDS = re.compile(
-    rf"\b(no|not|never|cannot|cant|wont|why|{_HELPS}nt)\b"
+    r"\b(no|not|never|why)\b"
     r"(?!( \w+)? (stop|skip|miss|forget|worry|change|problem)\b)"
     r"|\b(instead|in place|leave|finish|throw|clos(e|ed|ing)|(replac|remov|reduc)(e|es|ed|ing)"
     r"|increas(e|es|ed|ing)|double|half|cut|aside|away|till|until|then|only|but)\b"
@@ -227,7 +225,8 @@ _THESE = (
 _NO_THING = (
     r"(and|or|but|so|if|when|while|then|than|that|which|who|though|unless|as|of|for|from|with"
     r"|without|till|until|to|in|on|at|by|after|before|since|during|over|within|off|out|away"
-    rf"|aside|{_HELPS}(nt)?|can|cant|cannot|may|might|will|wont|not|no|never|i|we|you|he|she|it"
+    r"|aside|is|are|was|were|has|have|had|does|do|did|could|should|would|must|need|can|may"
+    r"|might|will|not|no|never|i|we|you|he|she|it"
     r"|this|these|them|both|the|a|an|my|your|now|today|tomorrow|tonight|\w+day|again|also|too"
     r"|only|just|first|please|instead|together|altogether|completely|immediately|already|alone"
     r"|itself|maybe|here|there|sir|madam|stop|stopped|start|hold|leave|skip|avoid|continue|take"
@@ -242,7 +241,7 @@ _NOT_ONLY_THE_LAST = re.compile(
 )
 # said with a stop after a new name: "Telma from now and stop that one"
 _THAT_ONE = re.compile(rf"\b(that|this {_ONE})\b")
-_NOT_ANY_MORE = re.compile(r"\b(leave out|no more|(do not|dont) need(?! to))\b")
+_NOT_ANY_MORE = re.compile(r"\b(leave out|no more)\b")
 # an answer, to a question about a medicine or about anything else
 _BARE_NO_NEED = re.compile(
     r"^((no|okay|ok|sir|madam) )*(no need|not needed|not required)"

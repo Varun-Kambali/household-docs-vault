@@ -33,6 +33,7 @@ UNIT = {
     **dict.fromkeys(("%", "percent"), "percent"),
     **dict.fromkeys(("iu", "unit", "units"), "units"),
 }
+_NOT_AFTER = re.compile(r"not\b|n['\u2019]?t\b", re.IGNORECASE)  # with no blank before it
 LOOSE_STRENGTH = {"mg", "mcg", "ml"}  # units that mean a medicine wherever they are said
 
 
@@ -73,11 +74,17 @@ class Speech:
         return out
 
     def copy(self, span: Span) -> str:
+        """The words as they stand. "Don't" is two of them, and is copied whole."""
         first, last = self.stream[span.start], self.stream[span.end - 1]
+        start, end = first.start, last.end
+        if first.canon == "not":
+            start -= len(re.split(r"[\W\d_]", self.text[first.idx][:start])[-1])
+        if short := _NOT_AFTER.match(self.text[last.idx], end):
+            end = short.end()
         if first.idx == last.idx:
-            return self.text[first.idx][first.start : last.end]
-        head = self.text[first.idx][first.start :]
-        return f"{head.rstrip()} {self.text[last.idx][: last.end]}"
+            return self.text[first.idx][start:end]
+        head = self.text[first.idx][start:]
+        return f"{head.rstrip()} {self.text[last.idx][:end]}"
 
     def holds(self, pick: Pick, places: list[Span]) -> bool:
         """Whether the words of a pick take in one of these places."""

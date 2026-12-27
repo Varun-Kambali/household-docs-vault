@@ -8,6 +8,7 @@ import pytest
 from household_vault.reading.ollama import ModelError
 from household_vault.visits import draft as drafting
 from household_vault.visits.draft import Dose, Pick, SpokenMedicine, draft
+from household_vault.visits.evidence import Speech
 from household_vault.visits.when import day_said
 from household_vault.visits.words import tokens
 from tests.draft_answers import Model, doses, medicine, names, one, pick, said
@@ -602,6 +603,26 @@ def test_a_round_number_said_alone_is_a_number(words, number):
 )
 def test_either_part_of_a_slashed_number_may_hold_a_decimal(words, read):
     assert [t.canon for t in tokens(words)] == read
+
+
+@pytest.mark.parametrize(
+    ("words", "read"),
+    [
+        *(("don't", "do not"), ("Don\u2019t", "do not"), ("dont", "do not")),
+        *(("can't", "can not"), ("cannot", "can not"), ("won't", "will not")),
+        *(("isn't", "is not"), ("needn't", "need not"), ("shan't", "shall not")),
+        *(("want", "want"), ("current", "current"), ("patient", "patient"), ("he's", "hes")),
+    ],
+)
+def test_a_not_is_a_word_of_its_own_however_it_is_written(words, read):
+    assert " ".join(t.canon for t in tokens(words)) == read
+
+
+@pytest.mark.parametrize("words", ["you do", "not come on Friday", "do not come"])
+def test_what_is_copied_from_a_short_not_is_the_whole_word(words):
+    speech = Speech(said("If you don't come on Friday, call."))
+    (span,) = speech.find(words)
+    assert "don't" in speech.copy(span)
 
 
 @pytest.mark.parametrize(

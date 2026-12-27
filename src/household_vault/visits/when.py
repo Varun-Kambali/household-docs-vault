@@ -60,7 +60,7 @@ _PURPOSE = {"to", "with", "for", "so", "and"}  # what the visit is for starts wi
 _NOT_IN_A_PURPOSE = re.compile(  # another time, or a word that makes this one unsure
     rf"\d|\b(?:{_MONTH}|(?:day|week|fortnight|month|year)s?|half|or|within|before|by|about"
     r"|around|every|ago|since|until|till|onwards|sooner|earlier|latest|some|few|couple|only|then"
-    r"|but|not|no|never|dont|if|when|unless|maybe|perhaps|case)\b"
+    r"|but|not|no|never|if|when|unless|maybe|perhaps|case)\b"
 )
 
 
