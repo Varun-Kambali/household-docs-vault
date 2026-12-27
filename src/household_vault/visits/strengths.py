@@ -214,10 +214,31 @@ _OLD_ONE_ENDS = re.compile(
     r"|increas(e|es|ed|ing)|double|half|cut|aside|away|till|until|then|only|but)\b"
     rf"|\b{_ONE}( \w+){{0,2}} (go|goes)\b(?! on\b)"
 )
+_A_MEDICINE = (
+    rf"({_ONE}|pills?|tabs?|syrups|strips|injections?|insulin|ointment|cream|medications?"
+    r"|antibiotics?|painkillers?|doses?)"
+)
+# "hold these papers" is of the papers. After "these" a thing ends in an s, and little else does
+_THESE = (
+    rf"(these|those)(?!( (\d+|both|all))? (?!({_A_MEDICINE}|things|days|weeks|months|as|us|his|this"
+    r"|is|was|has|does|yes|always|sometimes|perhaps|afterwards|unless|plus)\b)\w+s\b)"
+)
+# "stop at the other counter" is of the counter. After "the other" a thing may be any word but these
+_NO_THING = (
+    r"(and|or|but|so|if|when|while|then|than|that|which|who|though|unless|as|of|for|from|with"
+    r"|without|till|until|to|in|on|at|by|after|before|since|during|over|within|off|out|away"
+    rf"|aside|{_HELPS}(nt)?|can|cant|cannot|may|might|will|wont|not|no|never|i|we|you|he|she|it"
+    r"|this|these|them|both|the|a|an|my|your|now|today|tomorrow|tonight|\w+day|again|also|too"
+    r"|only|just|first|please|instead|together|altogether|completely|immediately|already|alone"
+    r"|itself|maybe|here|there|sir|madam|stop|stopped|start|hold|leave|skip|avoid|continue|take"
+    r"|keep|go|goes|gives?|gave|makes?|made|causes?|caused|seems?|needs?|suits?|works?|things?"
+    r"|mg|mcg|ml)"
+)
+_THE_OTHER = rf"{_THE} (first|second|other)(?=( \d\S*)?( ,|$| {_NO_THING}\b))"
 # said with a stop: it can be of a medicine named before the last one
 _NOT_ONLY_THE_LAST = re.compile(
-    rf"\b(both|all|them|these|those|everything|either|1 of|only (this|that|it)"
-    rf"|{_THE} (first|second|others?|2$|(\w+ ){{1,3}}{_ONE}))\b"
+    r"\b(both|all(?!( of)? (these|those)\b)|them|everything|either|1 of|only (this|that|it)"
+    rf"|{_THE} (others|2$|(\w+ ){{1,3}}{_A_MEDICINE})|{_THESE}|{_THE_OTHER})\b"
 )
 # said with a stop after a new name: "Telma from now and stop that one"
 _THAT_ONE = re.compile(rf"\b(that|this {_ONE})\b")

@@ -1282,6 +1282,83 @@ def test_talk_that_can_be_of_a_stop_is_still_asked_for_the_last_one(text):
     assert asked[1]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Skip the second cup of tea.",
+        "Stop at the other counter.",
+        "Hold these papers please.",
+        "You can stop the other exercises.",
+        "Avoid the other oils also.",
+        "Do not use the other ear for the phone.",
+        "The first report is not needed.",
+        "Stop all these exercises.",
+        "Stop all of those exercises.",
+        "Hold these two papers.",
+        "Stop those classes.",
+    ],
+)
+def test_a_stop_of_the_other_thing_is_not_asked_for_every_medicine(text):
+    result, asked = run([*TWO_LINES, text], *OF_TWO_LINES)
+    assert asked == [False, True]  # a word that is not known still asks about the last one
+    assert result.medicines[0].change == "continued"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "No more of these headaches?",
+        "You do not need those bandages.",
+        "No more of the other games.",
+    ],
+)
+def test_no_more_of_another_thing_is_not_asked(text):
+    assert run([*TWO_LINES, text], *OF_TWO_LINES)[1] == [False, False]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Stop these.",
+        "Stop these now.",
+        "Hold these till Monday.",
+        "Stop these two.",
+        "These two we stop.",
+        "These we stop.",
+        "Stop these immediately.",
+        "Stop those from tomorrow.",
+        "Stop all these.",
+        "Stop all these, sir.",
+        "Stop all of these tablets.",
+        "Stop those white tablets.",
+        "Stop these pills.",
+        "You do not need those injections.",
+        "Stop the first.",
+        "Stop the other.",
+        "Stop the others.",
+        "The first is not needed.",
+        "The first you can stop.",
+        "Stop the first of these.",
+        "Stop the second from Monday.",
+        "Stop the other one.",
+        "The first stop, the second continue.",
+        "Stop the first two.",
+        "Stop the first and take the second.",
+        "The other we stop.",
+        "Stop these together.",
+        "These cause swelling, so stop.",
+        "Stop these ten days before.",
+        "Stop these as they are strong.",
+        "Stop the other instead.",
+        "Stop the other forty mg.",
+        "Stop those painkillers.",
+        "Stop all these things.",
+    ],
+)
+def test_a_stop_of_these_or_the_other_is_still_asked_for_both(text):
+    assert run([*TWO_LINES, text], *OF_TWO_LINES)[1] == [True, True]
+
+
 def test_a_food_in_the_name_of_a_medicine_is_no_food():
     lines = ["Fish Oil one thousand at night.", "Take water instead of the oil."]
     assert run(lines, m("Fish Oil", 1, dose="one thousand"))[1] == [True]
