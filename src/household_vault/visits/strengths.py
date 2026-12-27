@@ -108,7 +108,7 @@ _FOOD = (
     r"|breakfast|lunch|dinner|tea|coffee|milk|curd|juice|alcohol|beer|water|drinks?)"
 )
 _NO_MEDICINE = (
-    r"((the|a|an|your|his|her|my|this|that|these|those|all|any|extra|having) )*"
+    r"((the|a|an|your|his|her|my|this|that|these|those|all|any|extra|having|taking) )*"
     rf"({_FOOD}|{_COMPLAINT}|smoking|cigarettes|tobacco|drinking|eating|outside|walks?|walking"
     r"|running|exercise|driving|worrying|tension|stress)"
 )
@@ -119,7 +119,8 @@ _SOMETHING_ELSE = re.compile(
     r"| ((a|that|\d+) )?(day|week|month)s?)*$"
 )
 _COMPLAINT_STOPPED = re.compile(  # "the vomiting has stopped"
-    rf"((and|so|now|then|the|your|his|her|my) )*{_COMPLAINT} ((has|have|had|also|just) )*stopped"
+    rf"( ,)?( (and|so|now|then|the|your|his|her|my)( ,)?)* {_COMPLAINT}"
+    r"( (has|have|had|also|just))* stopped"
 )
 # "hold on, let me see" is "wait"; "hold on Monday" is asked
 _WAIT = re.compile(r" on($| ,| (let|please|a|1)\b)")
@@ -392,13 +393,15 @@ def _of_something_else(speech: Speech, span: Span, stop: re.Match[str], named: b
     """Whether a stop in the words of `span` is of food, a habit or a complaint, with nothing
     unknown after it there, or of another medicine: `named` when the name of one follows."""
     said = plain(speech, span)
-    words = len(said[: stop.end()].split())
-    after = _with_marks(speech, Span(span.start + words, span.end))
+    end = span.start + len(said[: stop.end()].split())
+    before, after = (
+        _with_marks(speech, part) for part in (Span(span.start, end), Span(end, span.end))
+    )
     return bool(
         (stop[0] == "hold" and _WAIT.match(after))
         or _SOMETHING_ELSE.match(after)
         or (named and _UP_TO_A_NAME.match(said, stop.end()))
-        or _COMPLAINT_STOPPED.fullmatch(said, 0, stop.end())
+        or _COMPLAINT_STOPPED.fullmatch(before)
     )
 
 
@@ -438,7 +441,9 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
             # "stop Ecosprin": a stop word with another name next in its sentence is that one's
             cut_at_name = any(o.start == here[-1] + 1 < sentence.end for o in others)
             its = any(
-                _ITS_OBJECT.match(said, m.end()) and not (cut_at_name and m.end() == len(said))
+                _ITS_OBJECT.match(said, m.end())
+                and not (cut_at_name and m.end() == len(said))
+                and not _of_something_else(speech, span, m, named=False)
                 for m in STOP.finditer(said)
             )
             # "stop that one and keep the Ecosprin" may mean the other

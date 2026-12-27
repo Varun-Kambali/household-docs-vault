@@ -2828,6 +2828,7 @@ def test_a_stop_for_a_time_is_the_medicines(talk):
         "Hold on Monday.",
         "Hold on the tablet.",
         "Hold on, stop tomorrow.",
+        "Stop on a holiday.",
     ],
 )
 def test_a_stop_that_may_be_the_medicines_is_asked(talk):
@@ -2857,6 +2858,10 @@ def test_a_stop_that_may_be_the_medicines_is_asked(talk):
         "Do not take tension.",
         "This will stop the bleeding.",
         "The vomiting has stopped yesterday.",
+        "The vomiting has stopped.",
+        "So, your pain stopped.",
+        "Stop taking sugar.",
+        "Stop taking all those sweets from today.",
     ],
 )
 def test_a_stop_of_food_a_habit_or_a_complaint_is_not_asked(talk):
@@ -2877,6 +2882,23 @@ def test_a_stop_of_food_a_habit_or_a_complaint_is_not_asked(talk):
 )
 def test_hold_on_for_wait_is_no_stop(talk):
     assert left(drafted("Telma", "forty", "40 mg", talk)) == 0
+
+
+@pytest.mark.parametrize(
+    "talk",
+    [
+        "Stop taking it.",
+        "Stop taking this, sugar also.",
+        "Stop taking the sugar tablet.",
+        "Stop taking this for the pain.",
+        "The vomiting has stopped, so stop it.",
+        "The one for the pain is stopped.",
+        "Your pain, stopped it.",
+    ],
+)
+def test_a_harmless_word_beside_it_does_not_hide_a_stop(talk):
+    (line,) = drafted("Telma", "forty", "40 mg", talk)
+    assert "change" in line.compared.why
 
 
 def test_with_several_of_the_strength_each_row_names_all_it_could_be():

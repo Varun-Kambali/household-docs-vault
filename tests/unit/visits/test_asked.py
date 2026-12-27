@@ -266,6 +266,12 @@ def test_a_stop_of_another_medicine_named_right_there_asks_nothing(line):
     assert (result.medicines[0].change, result.medicines[0].doses[0].doubt) == ("continued", False)
 
 
+def test_a_stop_of_that_one_before_another_name_is_a_stop():
+    lines = ["Tramadol fifty at night.", "Stop that, Telma we go on with."]
+    result, ask = run(lines, m("Tramadol", 1, dose="fifty"), m("Telma", 2))
+    assert (result.medicines[0].change, ask[0]) == ("stopped", True)
+
+
 def test_a_stop_with_more_before_the_next_name_is_asked():
     lines = ["Tramadol fifty at night.", "On Monday stop and start Telma."]
     result, ask = run(lines, m("Tramadol", 1, dose="fifty"), m("Telma", 2, change="new"))
