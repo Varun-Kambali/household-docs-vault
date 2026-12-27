@@ -3316,3 +3316,74 @@ test('nor does a stop without a name beside a lost answer', async () => {
   expect(waitsText()).toContain('You tapped Stopped for “Stop the Ecosprin')
   expect(waitsText()).not.toContain('Nothing for the note')
 })
+
+test('a stop the saved note does hold is not said to be missing', async () => {
+  const doubted = unsettled({ part: 'doubted', words: 'The Ecosprin in the evening.' })
+  const { user, set } = open(visit({ lines: [doubted], left: 1 }))
+  await screen.findByRole('button', { name: 'Save the note' })
+  await user.click(summaryOf('l'))
+  await user.click(button('A medicine to stop'))
+  await user.type(textbox('Name'), 'Ecosprin')
+  const paper = printed({ name: 'Ecosprin', dose: '75 mg' })
+  set(savedWith({ name: 'Ecosprin', dose: '75 mg', paper }))
+  await read()
+  expect(screen.queryByText(/does not say that Ecosprin was stopped/)).toBeNull()
+})
+
+describe('what a closed visit says is not said to be missing', () => {
+  const ecosprin = (dose: string | null) =>
+    strength({
+      key: 'e',
+      heard: null,
+      paper: printed({ name: 'Ecosprin', dose: '75 mg' }),
+      answer: { choice: 'stopped', text: null, dose },
+    })
+  const locked = "This is Meera's recording. Only Meera or the Mac can change it."
+
+  test.each([
+    ['saved', savedWith({ name: 'Ecosprin', dose: '75 mg' })],
+    ['locked', visit({ locked, lines: [ecosprin('75 mg')] })],
+  ])('a stop with its strength, %s', async (_case, now) => {
+    const { user, set } = open(visit(), (call) => (call.method === 'POST' ? sorry : undefined))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.type(textbox('Strength'), '75')
+    await user.click(button('Stopped'))
+    await screen.findAllByText(/was not saved/)
+    set(now)
+    await read()
+    expect(waitsText()).toBe('')
+  })
+
+  test('with another strength, only what was typed is', async () => {
+    const { user, set } = open(visit(), (call) => (call.method === 'POST' ? sorry : undefined))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.type(textbox('Strength'), '150')
+    await user.click(button('Stopped'))
+    set(savedWith({ name: 'Ecosprin', dose: '75 mg' }))
+    await read()
+    expect(waitsText()).toContain('What you typed is not in it: Ecosprin 150, stopped.')
+  })
+
+  test('typed at a line that is there, on a visit that is locked', async () => {
+    const doubted = unsettled({ part: 'doubted', words: 'The Ecosprin in the evening.' })
+    const { user, set } = open(visit({ lines: [doubted], left: 1 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('l'))
+    await user.click(button('A medicine to stop'))
+    await user.type(textbox('Name'), 'Ecosprin')
+    set(visit({ locked, seen: 's2', lines: [ecosprin(null), doubted] }))
+    await read()
+    expect(waitsText()).toBe('')
+  })
+
+  test('nor a medicine that is taken as it was printed', async () => {
+    const { user, set } = open(visit())
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Clopidogrel')
+    set(savedWith({ choice: 'paper', name: 'Clopidogrel', dose: '75 mg' }))
+    await read()
+    expect(waitsText()).toBe('')
+  })
+})

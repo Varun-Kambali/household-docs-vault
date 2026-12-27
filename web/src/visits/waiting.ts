@@ -15,14 +15,17 @@ import {
   hold,
   isAbout,
   isAdd,
+  isClosed,
   isIn,
   isStop,
   isUnplaced,
   leaveOut,
   loose,
+  onlyName,
   rowKey,
   says,
   type Store,
+  tellsOf,
 } from './held.ts'
 import {
   callIt,
@@ -141,9 +144,7 @@ function meant({ kind, form, held }: Entry): { stop: boolean; name?: string; dos
           dose: held.drafts![form!]!.dose?.trim(),
         }
   const stop = choice === 'stopped'
-  // A stop on a row of one name is about that one.
-  const only = stop && new Set(held.names.map((n) => n.toLowerCase())).size === 1
-  return { stop, name: text || (only ? held.names[0] : undefined), dose: dose || undefined }
+  return { stop, name: text || (stop ? onlyName(held) : undefined), dose: dose || undefined }
 }
 
 type Ways = {
@@ -247,24 +248,28 @@ export function said(visit: VisitOut, entry: Entry): string {
     draft !== undefined && draftText(draft) === '' ? '' : factOf(name ?? null, dose ?? null)
   const back = kind === 'sent' && sent!.body.choice === null
 
-  if (visit.state === 'confirmed' || visit.locked !== null) {
+  if (isClosed(visit)) {
     const what = isTick(part) ? quoted(label) : `Your answer for ${callIt(label)}`
-    const medicine = !NOT_MEDICINES.includes(part) && !visit.settled.some((l) => isIn(l, name))
+    const there =
+      visit.settled.some((l) => isIn(l, name)) ||
+      visit.lines.some((l) => name !== undefined && isNamed(l, name))
     const rest = back
       ? CLOSED.still(what)
       : kind === 'stop'
         ? stopNotSaid(label)
         : stop && name !== undefined
-          ? CLOSED.notStopped(name)
+          ? tellsOf(visit, true, name)
+            ? CLOSED.notAs('What you typed', `${all}, stopped`)
+            : CLOSED.notStopped(name)
           : isTick(part)
             ? CLOSED.not(what)
             : kind === 'sent' && sent!.body.text == null
               ? CLOSED.notAs(what, sent!.words)
               : all === ''
                 ? CLOSED.not(`Your change to ${callIt(label)}`)
-                : medicine
-                  ? CLOSED.not(all)
-                  : CLOSED.notAs('What you typed', all)
+                : there || NOT_MEDICINES.includes(part)
+                  ? CLOSED.notAs('What you typed', all)
+                  : CLOSED.not(all)
     return `${visit.state === 'confirmed' ? CLOSED.saved : CLOSED.locked} ${rest}`
   }
 

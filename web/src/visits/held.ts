@@ -179,8 +179,39 @@ function saved(visit: VisitOut, held: Held, name = held.label): Given[] {
     .map((l) => ({ choice: l.choice, text: l.name ?? l.day, dose: l.dose }))
 }
 
+/** Nothing of it can be changed here any more. */
+export const isClosed = (visit: VisitOut): boolean =>
+  visit.state === 'confirmed' || visit.locked !== null
+
+const figures = (dose: string): string => dose.toLowerCase().replaceAll(' ', '').replace(/mg$/, '')
+
+/** Whether a closed visit says that this medicine is taken, or stopped, on whatever row: by its
+ * name, and with this strength where one is given. */
+export function tellsOf(visit: VisitOut, stop: boolean, name: string, dose = ''): boolean {
+  const told: Pick<VisitSettledOut, 'choice' | 'name' | 'dose' | 'heard' | 'paper'>[] =
+    visit.state === 'confirmed'
+      ? visit.settled
+      : visit.lines.flatMap(({ answer, heard, paper }) =>
+          answer === null ? [] : [{ ...answer, name: answer.text, heard, paper }],
+        )
+  return told.some(
+    (l) =>
+      (stop ? ['stopped'] : ['paper', 'heard', 'typed']).includes(l.choice) &&
+      alike(l.name ?? l.heard?.name ?? l.paper?.name, name) &&
+      (dose === '' || figures(l.dose ?? '') === figures(dose)),
+  )
+}
+
+/** The one name a row had, if it had one: a stop without a name is about that. */
+export const onlyName = ({ names }: Held): string | undefined =>
+  names.every((n) => alike(n, names[0]!)) ? names[0] : undefined
+
 /** Whether the visit has what was sent. */
 function inVisit(visit: VisitOut, key: string, held: Held, { body, was, had }: Sent): boolean {
+  const stop = body.choice === 'stopped'
+  const name = body.text ?? (stop ? onlyName(held) : undefined)
+  if (isClosed(visit) && name !== undefined && tellsOf(visit, stop, name, body.dose ?? ''))
+    return true
   if (visit.state === 'confirmed') {
     const now = saved(visit, held, body.text ?? held.label)
     const taken = was === null ? undefined : { ...was, dose: was.dose ?? undefined }
@@ -275,7 +306,10 @@ export function settleHeld(visit: VisitOut, busy: string[]): string[] {
     const now = heldNow(visit.id, key)
     const answers = visit.state === 'confirmed' ? saved(visit, held) : [line?.answer]
     const same = (form: Form, draft: Draft): boolean =>
-      answers.some((given) => given != null && says(form, draft, given))
+      answers.some((given) => given != null && says(form, draft, given)) ||
+      (isClosed(visit) &&
+        !!draft.name?.trim() &&
+        tellsOf(visit, isStop(form), draft.name.trim(), draft.dose?.trim()))
     if (now !== undefined && draftsOf(now).some((at) => same(...at)))
       keep(visit.id, key, now, (form, draft) => !same(form, draft))
   }
