@@ -126,8 +126,8 @@ _COMPLAINT_STOPPED = re.compile(  # "the vomiting has stopped"
     rf"( ,)?( (and|so|now|then|the|your|his|her|my)( ,)?)* {_COMPLAINT}"
     r"( (has|have|had|also|just))* stopped"
 )
-# "hold on, let me see" is "wait"; "hold on Monday" is asked
-_WAIT = re.compile(r" on($| ,| (let|please|a|1)\b)")
+# "hold on, let me see" is "wait"; "hold on Monday" and "hold on a week" are asked
+_WAIT = re.compile(r" on($| ,| (let|please|(a|1) (second|minute|moment|bit))\b)")
 _UP_TO_A_NAME = re.compile(r"( (the|your|his|her|my))*$")
 # "stop taking that Losar" may leave out a mark, so it is asked and makes no stop
 _TAKING_A_NAME = re.compile(r"( (taking|using|having|the|your|his|her|my|this|that))+$")
@@ -397,35 +397,37 @@ def _with_marks(speech: Speech, span: Span) -> str:
     )
 
 
-def _of_something_else(speech: Speech, span: Span, stop: re.Match[str], named: bool) -> bool:
+def _runs_on(speech: Speech, span: Span, stop: re.Match[str]) -> bool:
+    """No mark between a stop in the words of `span` and the name that follows `span`."""
+    first = span.start + len(plain(speech, span)[: stop.end()].split())
+    return not any(speech.token(n).stop for n in range(first, span.end + 1))
+
+
+def _of_something_else(
+    speech: Speech, span: Span, stop: re.Match[str], named: bool, medicines: Collection[Span]
+) -> bool:
     """Whether a stop in the words of `span` is of food, a habit or a complaint, with nothing
-    unknown after it there, or of another medicine: `named` when the name of one follows."""
+    unknown after it there, or of another medicine: `named` when the name of one follows with no
+    mark before it. A word of one of the `medicines` is never harmless: the oil of "Fish Oil"."""
     said = plain(speech, span)
     end = span.start + len(said[: stop.end()].split())
     before, after = (
         _with_marks(speech, part) for part in (Span(span.start, end), Span(end, span.end))
     )
+    names = {speech.canon(n) for hit in medicines for n in range(hit.start, hit.end)}
     return bool(
         (stop[0] == "hold" and _WAIT.match(after))
-        or _SOMETHING_ELSE.match(after)
-        or (named and _UP_TO_A_NAME.match(said, stop.end()))
+        or (_SOMETHING_ELSE.match(after) and names.isdisjoint(after.split()))
+        or (named and _UP_TO_A_NAME.match(said, stop.end()) and _runs_on(speech, span, stop))
         or _COMPLAINT_STOPPED.fullmatch(before)
     )
 
 
-def _takes_a_name(speech: Speech, span: Span, stop: re.Match[str]) -> bool:
-    """ "Stop taking that", with no mark up to the name of another medicine right after `span`."""
-    said = plain(speech, span)
-    first = span.start + len(said[: stop.end()].split())
-    marks = any(speech.token(n).stop for n in range(first, span.end + 1))
-    return not marks and bool(_TAKING_A_NAME.match(said, stop.end()))
-
-
-def _may_stop(speech: Speech, span: Span, named: bool) -> bool:
+def _may_stop(speech: Speech, span: Span, named: bool, medicines: Collection[Span]) -> bool:
     """Whether the words of `span` hold a stop that is not known to be of something else."""
     said = plain(speech, span)
     return not all(
-        _of_something_else(speech, span, m, named)
+        _of_something_else(speech, span, m, named, medicines)
         for m in (*STOP.finditer(said), *_NOT_TO_TAKE.finditer(said))
     )
 
@@ -434,7 +436,7 @@ def _may_stop_before(speech: Speech, hit: Span, others: list[Span]) -> bool:
     """The same for what stands before a name: in its sentence, and after any other name."""
     ends = [o.end for o in others if o.end <= hit.start]
     start = max(sentence_of(speech, hit.start).start, *ends, 0)
-    return _may_stop(speech, Span(start, hit.start), named=False)
+    return _may_stop(speech, Span(start, hit.start), False, [hit, *others])
 
 
 def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[set[int], set[int]]:
@@ -459,8 +461,12 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
             its = any(
                 _ITS_OBJECT.match(said, m.end())
                 and not (cut_at_name and m.end() == len(said))
-                and not (cut_at_name and _takes_a_name(speech, span, m))
-                and not _of_something_else(speech, span, m, named=False)
+                and not (
+                    cut_at_name
+                    and _TAKING_A_NAME.match(said, m.end())
+                    and _runs_on(speech, span, m)
+                )
+                and not _of_something_else(speech, span, m, False, ())
                 for m in STOP.finditer(said)
             )
             # "stop that one and keep the Ecosprin" may mean the other
@@ -469,7 +475,7 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
             hangs = _HANGS.search(plain(speech, sentence))
             if its and sure and not hangs and _for_now(speech, at) and not _ends_course(since):
                 out.add(speech.token(at).idx)
-            elif _may_stop(speech, span, cut_at_name):
+            elif _may_stop(speech, span, cut_at_name, [*own, *others]):
                 unsure.add(speech.token(at).idx)
     return out, unsure
 

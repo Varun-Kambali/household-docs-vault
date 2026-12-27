@@ -345,10 +345,46 @@ def test_a_name_heard_only_inside_a_longer_one_keeps_its_place():
     assert {x.name: x.sentences for x in result.medicines} == {"Pan D": (1,), "Pan": (1,)}
 
 
-def test_a_stop_with_more_before_the_next_name_is_asked():
-    lines = ["Tramadol fifty at night.", "On Monday stop and start Telma."]
+@pytest.mark.parametrize(
+    "line",
+    [
+        "On Monday stop and start Telma.",
+        # a mark between: it may be said of the one before
+        "Stop, Telma we go on with.",
+        "Skip, the Telma we go on with.",
+    ],
+)
+def test_a_stop_with_more_before_the_next_name_is_asked(line):
+    lines = ["Tramadol fifty at night.", line]
     result, ask = run(lines, m("Tramadol", 1, dose="fifty"), m("Telma", 2, change="new"))
     assert (result.medicines[0].change, ask[0]) == ("continued", True)
+
+
+@pytest.mark.parametrize(
+    "line", ["Stop the oil.", "Stop taking the oil.", "Avoid oil today.", "Stop the salt and oil."]
+)
+@pytest.mark.parametrize("more", [[], ["Telma forty in the morning."]])
+def test_a_word_of_a_medicines_name_is_never_harmless(line, more):
+    """Beside Fish Oil, also when another medicine was named since: then that one is asked."""
+    lines = ["Take Fish Oil one thousand at night.", *more, line]
+    medicines = [m("Fish Oil", 1, dose="one thousand"), m("Telma", 2, dose="forty")]
+    result, ask = run(lines, *medicines[: 1 + len(more)])
+    last = result.medicines[-1]
+    assert (last.change, last.sentences[-1], ask[-1]) == ("continued", len(lines), True)
+
+
+def test_a_word_of_the_name_is_not_harmless_before_it_either():
+    result, ask = run(
+        ["Stop the oil, Fish Oil one thousand."], m("Fish Oil", 1, dose="one thousand")
+    )
+    assert (result.medicines[0].change, ask) == ("continued", [True])
+
+
+def test_what_is_no_word_of_the_name_stays_harmless_beside_it():
+    result, ask = run(
+        ["Fish Oil one thousand.", "Stop salt."], m("Fish Oil", 1, dose="one thousand")
+    )
+    assert (result.medicines[0].sentences, ask) == ((1,), [False])
 
 
 @pytest.mark.parametrize(
