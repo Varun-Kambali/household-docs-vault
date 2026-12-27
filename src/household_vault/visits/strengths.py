@@ -85,8 +85,9 @@ STOP = re.compile(
 # asked about like a stop, but it makes no medicine stopped: "if you miss a dose, skip it".
 # "skipping" is no such word: "every day without skipping"
 _NOT_TO_TAKE = re.compile(
-    r"\bavoid\b|\bnot to be taken\b"
-    r"|(?<!not )(?<!dont )(?<!never )(?<!not to )\b(skip|skipped)\b"
+    r"\bavoid\b|\bnot to be taken\b|\bnot (needed|required)\b|\b(dont|do not) use\b"
+    r"|(?<!not )(?<!dont )(?<!never )(?<!not to )"
+    r"\b(skip\b|skipped\b|leave (it|that|this|them|these|those)$)"
 )
 _COURSE_END = re.compile(  # a stop after a length of time ends a course
     r"\b((for|after) (\d+|a) (day|week|month|fortnight)s?|until|till)\b.*\bstop\b"
