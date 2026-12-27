@@ -165,7 +165,7 @@ _PUT_ASIDE = re.compile(
 # Telma", "Telma, not that one"
 _IN_ITS_PLACE = re.compile(
     r"\binstead\b|\bin (its|that|their) place\b"
-    r"|\b(in (the )?place of (it|that|this|them|these|those)|leave (it|that|this|them) and)\b"
+    r"|\b(in (the )?place of (it|that|this|them|these|those|both)|leave (it|that|this|them) and)\b"
     r"|\bnot (it|that|this)( 1)? ,"
 )
 # the same, and a name before it is the old one: "Losar we change to Telma"
@@ -586,10 +586,12 @@ def _means(
     if _REPLACED.search(said) or (
         named and any(_UP_TO_ANOTHER.match(said, m.end()) for m in _CHANGED_TO.finditer(said))
     ):
-        return "last"
+        return "each" if _NOT_ONLY_THE_LAST.search(said) else "last"
     # "not that" says something of a medicine only beside a name
     closed = speech.token(span.end).stop if named else beside
     if _IN_ITS_PLACE.search(f"{said} ," if closed else said):
+        if _NOT_ONLY_THE_LAST.search(said):  # "in place of both"
+            return "each"
         return "last" if named else "old"
     return "that" if stops and _THAT_ONE.search(said) else ""
 

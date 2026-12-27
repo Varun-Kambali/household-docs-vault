@@ -1363,3 +1363,24 @@ def test_a_bare_no_need_is_of_the_last_line_alone():
 def test_a_no_need_with_more_words_is_asked_two_lines_on(text):
     talk = [*TWO_LINES, "Should I take it with food?", text]
     assert run(talk, *OF_TWO_LINES)[1][1]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Instead of both take Amlong five.",
+        "Replace both with Amlong five.",
+        "Change them to Amlong five.",
+        "Shift from both to Amlong five.",
+        "We move from both to Amlong five.",
+        "Amlong five in place of both.",
+        "Amlong five instead of these.",
+        "Amlong five replaces both.",
+        "Replace the first one with Amlong five.",
+    ],
+)
+def test_both_of_two_lines_that_another_takes_the_place_of_are_asked(text):
+    new = m("Amlong", 3, dose="five", change="new")
+    result, asked = run([*TWO_LINES, text], *OF_TWO_LINES, new)
+    assert [x.name for x in result.medicines] == ["Losar", "Telma", "Amlong"]
+    assert asked[:2] == [True, True]
