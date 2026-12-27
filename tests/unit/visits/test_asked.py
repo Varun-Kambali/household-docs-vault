@@ -399,6 +399,8 @@ IN_ITS_PLACE = [
     "In the place of that take {new}.",
     "Leave that and take {new}.",
     "{new} will replace it.",
+    "We move to {new}.",
+    "I will move you to {new}.",
     "Replace it with {new}.",
     "Now {new}, not the old one.",
     "Now {new}, not the current one.",
@@ -1262,3 +1264,49 @@ def test_both_that_another_takes_the_place_of_are_asked(text):
     result, asked = run([text], m("Losar", 1, dose="fifty"), m("Telma", 1, dose="forty"), new)
     names = [x.name for x in result.medicines]
     assert dict(zip(names, asked, strict=True)) == {"Losar": True, "Telma": True, "Amlong": False}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Telma forty from now and stop that one.",
+        "Telma forty from now. That one we stop.",
+        "Telma forty we give now, that one we stop.",
+        "Take Telma forty and stop that tablet.",
+    ],
+)
+def test_that_one_after_a_new_name_can_be_the_one_before(text):
+    lines = ["You are on Losar fifty.", text]
+    _, asked = run(lines, m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty", change="new"))
+    assert asked == [True, True]
+
+
+def test_that_one_after_two_names_can_be_the_first():
+    text = "From Losar fifty you go to Telma forty and stop that one."
+    _, asked = run([text], m("Losar", 1, dose="fifty"), m("Telma", 1, dose="forty"))
+    assert asked == [True, True]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Leave the first one out.",
+        "Leave out the first one.",
+        "Leave both tablets out.",
+        "The first one you can leave.",
+        "Those tablets you can leave.",
+        "Both you can leave.",
+        "Drop both.",
+        "Drop them.",
+    ],
+)
+def test_other_words_for_leaving_two_medicines_are_asked_for_both(text):
+    _, asked = run([*TWO_LINES, text], *OF_TWO_LINES)
+    assert asked == [True, True]
+
+
+@pytest.mark.parametrize(
+    "text", ["You can leave now.", "One drop in both eyes.", "Come, move to the chair."]
+)
+def test_the_same_words_said_of_something_else_are_not_asked(text):
+    assert run([*TWO_LINES, text], *OF_TWO_LINES)[1] == [False, False]

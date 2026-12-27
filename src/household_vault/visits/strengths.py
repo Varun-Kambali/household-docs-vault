@@ -84,13 +84,17 @@ STOP = re.compile(
     r"|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
     r"|\b(not|cannot|cant|wont|no need to|need not)( to)? continue\b"
 )
+_THE = r"(the|that|this|these|those|your|his|her|my)"
+_ONE = r"(1|ones|tablets?|capsules?|medicines?|syrup|drops|strip)"
 # asked about like a stop, but it makes no medicine stopped: "if you miss a dose, skip it".
 # "skipping" is no such word: "every day without skipping"
 _NOT_TO_TAKE = re.compile(
     r"\bavoid\b|\bnot to be taken\b|\bnot (needed|required)\b|\b(dont|do not) use\b"
     r"|\bno need (of|for)\b|\b(should|must|shall) not (take|use)\b|\bno more$"
     r"|(?<!not )(?<!dont )(?<!never )(?<!not to )"
-    r"\b(skip\b|skipped\b|leave (it|that|this|them|these|those|both)$)"
+    r"\b(skip\b|skipped\b|(leave|drop) (it|that|this|them|these|those|both)$"
+    r"|leave( \w+){1,3} out\b)"
+    rf"|\b(it|that|this|them|these|those|both|{_ONE}) (you|we) (can|may|will|should) leave\b"
 )
 _COURSE_END = re.compile(  # a stop after a length of time ends a course
     r"\b((for|after) (\d+|a) (day|week|month|fortnight)s?|until|till)\b.*\bstop\b"
@@ -165,16 +169,15 @@ _IN_ITS_PLACE = re.compile(
     r"|\bnot (it|that|this)( 1)? ,"
 )
 # the same, and a name before it is the old one: "Losar we change to Telma"
-_CHANGED = r"(?<!not )(?<!dont )(?<!never )\b(chang(e|ed|ing)|switch(ed|ing)?|shift(ed|ing)?)"
-_THE = r"(the|that|this|these|those|your|his|her|my)"
-_ONE = r"(1|ones|tablets?|capsules?|medicines?|syrup|drops|strip)"
+_CHANGED = r"(?<!not )(?<!dont )(?<!never )\b(chang(e|ed|ing)|switch(ed|ing)?|shift(ed|ing)?"
 _REPLACED = re.compile(
     r"(?<!not )(?<!dont )(?<!never )\breplac(e|es|ed|ing)\b"
-    rf"|{_CHANGED}( (it|that|this|them|these|those|both|you|him|her|over|now"
+    rf"|{_CHANGED})( (it|that|this|them|these|those|both|you|him|her|over|now"
     rf"|{_THE}( \w+){{0,2}} {_ONE}))* (to|with)\b"
 )
-# before a name also with other words between, which else can be of a diet or a bandage
-_CHANGED_TO = re.compile(rf"{_CHANGED}( \w+){{0,3}} (to|with)( (a|an|the|your))*$")
+# before a name also "move to", and other words between: else that can be of a diet or a chair
+_CHANGED_TO = re.compile(rf"{_CHANGED}|mov(e|ed|ing))( \w+){{0,3}} (to|with)\b")
+_UP_TO_ANOTHER = re.compile(r"( (a|an|the|your))*$")
 # food, drink or walking takes the place of something: "eat roti instead of rice"
 _WHEN = r"( (in|at|every) (the )?(morning|afternoon|evening|night|day)| (daily|today|now|please))*"
 _FOOD_INSTEAD = re.compile(
@@ -203,6 +206,8 @@ _NOT_ONLY_THE_LAST = re.compile(
     rf"\b(both|all|them|these|those|everything|either|1 of|only (this|that|it)"
     rf"|{_THE} (first|second|others?|2$|(\w+ ){{1,3}}{_ONE}))\b"
 )
+# said with a stop after a new name: "Telma from now and stop that one"
+_THAT_ONE = re.compile(rf"\b(that|this {_ONE})\b")
 _NOT_ANY_MORE = re.compile(r"\b(leave out|no more|(do not|dont) need(?! to))\b")
 _UNDER_WAY = re.compile(r"\bnow\b|\b(been|had)\b")  # a course already run: "stop" means now
 _RELATIVE = r"(wife|husband|son|daughter|mother|father|brother|sister|mum|mom|dad)"
@@ -551,10 +556,10 @@ def _may_stop_after(speech: Speech, hit: Span, others: list[Span]) -> bool:
 
 def _means(
     speech: Speech, span: Span, named: bool, medicines: Collection[Span]
-) -> Literal["each", "last", "old", ""]:
+) -> Literal["each", "last", "old", "that", ""]:
     """Which of the medicines named before them the words of `span` can stop: each, the last one,
-    or the one before a new one ("Telma instead"). `named` when a name follows `span`; it starts
-    with a name or with its sentence."""
+    or the one before a new one ("Telma instead", "Telma, and stop that one"). `named` when a name
+    follows `span`; it starts with a name or with its sentence."""
     said = _with_marks(speech, span)
     stops = _may_stop(speech, span, named, medicines) or any(
         not _of_something_else(speech, span, m, False, medicines)
@@ -570,19 +575,21 @@ def _means(
     food = not named and not beside and _FOOD_INSTEAD.search(said)
     if food and _words_of(speech, medicines).isdisjoint(said.split()):
         return ""
-    if _REPLACED.search(said) or (named and _CHANGED_TO.search(said)):
+    if _REPLACED.search(said) or (
+        named and any(_UP_TO_ANOTHER.match(said, m.end()) for m in _CHANGED_TO.finditer(said))
+    ):
         return "last"
     # "not that" says something of a medicine only beside a name
     closed = speech.token(span.end).stop if named else beside
     if _IN_ITS_PLACE.search(f"{said} ," if closed else said):
         return "last" if named else "old"
-    return ""
+    return "that" if stops and _THAT_ONE.search(said) else ""
 
 
 def says_replaced(speech: Speech) -> bool:
     """Whether one medicine takes the place of another in these words, neither being named."""
     said = f"{_with_marks(speech, Span(0, len(speech.stream)))} ,"
-    return any(words.search(said) for words in (_IN_ITS_PLACE, _REPLACED, _OLD_ONE))
+    return any(words.search(said) for words in (_IN_ITS_PLACE, _REPLACED, _CHANGED_TO, _OLD_ONE))
 
 
 def _named_before(
@@ -621,11 +628,15 @@ def _of_an_earlier_one(speech: Speech, names: list[tuple[Span, str]]) -> dict[st
             means = _means(speech, span, cut < end, hits)
             if not means:
                 continue
-            until = span.start if means == "old" else span.start + 1
+            until = span.start if means in ("old", "that") else span.start + 1
             meant = {key for hit, key in own if hit.start < until}
+            new = {key for _, key in own}
+            if means == "that":  # only beside a name, and then not the one named beside it
+                new |= lines.get(line, set())
+                if not new:
+                    continue
             # "Telma will replace it" is of an earlier one, "Losar we replace" of its own
             if means == "each" or not meant or (means == "last" and cut == end):
-                new = {key for _, key in own}
                 meant |= _named_before(lines, line, new, means == "each", bool(within))
             for key in meant | {key for _, key in inner}:
                 out.setdefault(key, set()).add(line)
