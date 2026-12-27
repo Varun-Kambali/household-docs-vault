@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import date
 from typing import Any
@@ -56,6 +56,7 @@ NOT_A_VISIT = "That recording is not in the vault."
 NO_LINE = "That line is not there any more."
 CONFIRMED = "This visit is already confirmed."
 NOT_TO_CHECK = "This visit is not ready to be checked."
+ANSWERED = "This line was answered meanwhile."
 CHANGED = "Something changed since you looked. Look once more, then confirm."
 NOT_A_PRESCRIPTION = "Choose one of this person's prescriptions."
 DAY_KNOWN = "The recording itself carries its day."
@@ -146,7 +147,7 @@ def _outdated(visit: OpenVisit) -> bool:
     return visit.state == "to_check" and visit.version != VERSION
 
 
-def _line_out(line: note.Line) -> VisitLineOut:
+def _line_out(line: note.Line, stored: Mapping[str, Any]) -> VisitLineOut:
     row = line.compared
     heard = None if row is None else row.heard
     paper = None if row is None else row.paper
@@ -178,7 +179,9 @@ def _line_out(line: note.Line) -> VisitLineOut:
         choices=[VisitChoiceOut(**asdict(c)) for c in line.choices],
         needs=line.needs,
         beside=line.beside,
-        answer=None if line.answer is None else VisitAnswerOut(**asdict(line.answer)),
+        answer=None
+        if line.answer is None
+        else VisitAnswerOut(**asdict(line.answer), order=note.order_of(line, stored)),
         before=None if line.before is None else VisitBeforeOut(**asdict(line.before)),
     )
 
@@ -237,7 +240,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             others=[_paper_out(d) for d in view.prescriptions if d != used]
             if visit.state == "to_check"
             else [],
-            lines=[_line_out(x) for x in found],
+            lines=[_line_out(x, visit.answers) for x in found],
             settled=_settled_out(visit),
             left=sum(x.needs and x.answer is None for x in found),
             failed=list(visit.draft["failed"]) if checked else [],
@@ -248,7 +251,10 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             confirmed_at=visit.confirmed_at,
         )
         # of what is shown, whoever asks
-        content = shown.model_dump(mode="json", exclude={"seen", "locked"})
+        content = shown.model_dump(
+            mode="json",
+            exclude={"seen": True, "locked": True, "lines": {"__all__": {"answer": {"order"}}}},
+        )
         seen = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
         return shown.model_copy(update={"seen": seen, "locked": owners.paper(view.recording.id)})
 
@@ -314,16 +320,24 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             line = next((x for x in found if x.key == key), None)
             if line is None:
                 raise HTTPException(404, NO_LINE)
-            if body.choice is None and line.answer is None:
-                answers = view.visit.answers  # sent twice, or by two people
-            elif body.choice is None:
-                answers = note.take_back(found, view.visit.answers, line)
-            else:
+            stored = view.visit.answers
+            order = note.order_of(line, stored)
+            now = None if order is None else line.answer
+            given = None
+            if body.choice is not None:
                 try:
                     given = note.answer_for(line, body.choice, body.text, body.dose, view.visit.day)
                 except note.NotAChoice as exc:
                     raise HTTPException(422, str(exc)) from None
-                answers = note.record(found, view.visit.answers, line, given)
+            meanwhile = "shown" in body.model_fields_set and body.shown != order
+            if meanwhile and given != now:  # the same again: the reply was lost
+                raise HTTPException(409, ANSWERED)
+            if meanwhile or (given is None and line.answer is None):
+                answers = stored  # sent twice, or by two people
+            elif given is None:
+                answers = note.take_back(found, stored, line)
+            else:
+                answers = note.record(found, stored, line, given)
             visits.save(replace(view.visit, answers=answers))
         return shown_now(doc_id)
 

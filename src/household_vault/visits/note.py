@@ -951,6 +951,15 @@ def _answer(entry: Mapping[str, Any]) -> Answer:
     return Answer(entry["choice"], entry["text"], entry["dose"])
 
 
+def order_of(line: Line, stored: Mapping[str, Any]) -> int | None:
+    """The order of the line's answer, None when a person gave none."""
+    entry = stored.get(line.key)
+    if line.answer is None or not isinstance(entry, dict) or entry["choice"] is None:
+        return None
+    order: int = entry["order"]
+    return order
+
+
 def added_line(key: str) -> Line:
     """A medicine that a person adds. It has no line in the draft, so it is kept with its
     answer. The key is made up by the caller and holds no word."""

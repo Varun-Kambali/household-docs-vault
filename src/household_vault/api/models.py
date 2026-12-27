@@ -544,6 +544,7 @@ class VisitAnswerOut(BaseModel):
     choice: ChoiceId
     text: str | None
     dose: str | None
+    order: int | None  # a later answer has a higher one; null when it followed by itself
 
 
 class SaidMedicineOut(BaseModel):
@@ -679,6 +680,9 @@ class LineAnswerIn(Strict):
     choice: Annotated[str, Field(max_length=20)] | None  # null takes the answer back
     text: Annotated[str, Field(max_length=80)] | None = None
     dose: Annotated[str, Field(max_length=40)] | None = None
+    # the order of the answer the page showed on this line, null for none: another one that was
+    # given meanwhile is not written over. Left out, it is.
+    shown: Annotated[int, Field(strict=True)] | None = None
 
     @field_validator("text", "dose", mode="before")
     @classmethod
