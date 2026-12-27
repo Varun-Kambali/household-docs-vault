@@ -91,6 +91,12 @@ const loose = (l: VisitLineOut): boolean => unplaced(l) || l.about !== null
 const isTick = (l: VisitLineOut | undefined): boolean =>
   l?.part === 'reason' || l?.part === 'finding'
 const isStop = (kind: string): boolean => ['stopped', 'which', 'wrong'].includes(kind)
+/** Whether a row is about this medicine: by its records, its answer, or the answer it keeps. */
+const isAbout = (l: VisitLineOut, name: string): boolean =>
+  ['medicine', 'added', 'unplaced', 'doubted'].includes(l.part) &&
+  [l.paper?.name, l.heard?.name, l.answer?.text, l.about?.replace(/ \d.*$/, '')].some(
+    (n) => n?.toLowerCase() === name.toLowerCase(),
+  )
 const textOf = ({ name, dose, filled }: Form): string => {
   if (`${name}|${dose}` === filled) return ''
   return name === filled.split('|')[0] ? dose : [name, dose].filter(Boolean).join(' ')
@@ -138,6 +144,7 @@ async function walk(seed: number) {
   const added = new Map<string, string>() // what a tap on "Add ..." adds, and from where
   const faults: string[] = []
   let made = 0
+  let landed = '' // the medicine of the form that is a row by now
   let sends = 0
   let signedOut = false
   let release: (() => void) | null = null // a reply that is on its way
@@ -203,6 +210,8 @@ async function walk(seed: number) {
     const one = id === `${row} sent` && line !== undefined && !loose(line)
     // On a row of one medicine it ends what was there when it was tapped, not what came after.
     forget(row, (form) => (one ? then.includes(form) : says(form, body)))
+    // What is still in the form for a new medicine is about the one that is a row now.
+    if (id === 'add sent' && forms.has('add typed')) landed = body.text!
   }
   const inNote = ({ id, row, body, was, lines }: Sent): boolean => {
     if (id !== `${row} sent` || row === 'add')
@@ -266,6 +275,8 @@ async function walk(seed: number) {
     const from = key === null ? added.get(what) : undefined
     added.delete(what)
     const row = key ?? from?.split('|')[1] ?? 'add'
+    const again = now.lines.some((l) => l.part === 'added' && l.answer?.text === landed)
+    if (row === 'add' && body.text === landed && again) fail(`adds ${landed} once more`)
     const was = lineAt(row)?.answer ?? null
     const one: Sent = { id: `${from ?? row} sent`, row, body, was, ...tapped.get(row)! }
     sent.set(one.id, one)
@@ -344,7 +355,8 @@ async function walk(seed: number) {
     drop({ id, row, form, sent: one })
     const stop = form ? isStop(form.kind) : one!.body.choice === 'stopped'
     const name = form?.name ?? one!.body.text ?? ''
-    if (!stop && name === '' && !form?.dose) return
+    // A field that was only emptied has no words to take along.
+    if (!stop && (form ? textOf(form) : name) === '') return
     const kind = !stop ? 'typed' : unplaced(line) ? 'stopped' : name === '' ? 'which' : 'wrong'
     const dose = stop ? '' : (form?.dose ?? one!.body.dose ?? '')
     const asked = stop && line.answer?.choice !== 'stopped'
@@ -427,7 +439,10 @@ async function walk(seed: number) {
     if (isChanged(form) || form.asked) forms.set(id, form)
     else forms.delete(id)
     // An emptied form for a new medicine is a new one.
-    if (key === 'add' && !isChanged(form)) sent.delete('add sent')
+    if (key === 'add' && !isChanged(form)) {
+      sent.delete('add sent')
+      landed = ''
+    }
   }
 
   const submit = async (row: HTMLElement): Promise<void> => {
@@ -592,6 +607,10 @@ async function walk(seed: number) {
       }
     }
     if (messages().length > waits.length) return 'words about what does not wait'
+    for (const button of all('.visit-lost button, .visit-also button')) {
+      const name = /^Add (.+?)(, stopped)?$/.exec(words(button))?.[1]
+      if (name && now.lines.some((l) => isAbout(l, name))) return `adds beside a row of ${name}`
+    }
     return null
   }
 
