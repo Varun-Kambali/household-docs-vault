@@ -93,8 +93,9 @@ export const isStop = (form: Form): boolean =>
   form === 'stopped' || form === 'which' || form === 'wrong'
 
 // A line that may name two medicines: an answer about one says nothing about the other.
-export const loose = (line: VisitLineOut): boolean =>
-  line.part === 'unplaced' || line.part === 'doubted' || line.about !== null
+export const isUnplaced = (part: VisitLineOut['part'] | undefined): boolean =>
+  part === 'unplaced' || part === 'doubted'
+export const loose = (line: VisitLineOut): boolean => isUnplaced(line.part) || line.about !== null
 
 // A new medicine: from its own form, or from what was typed on a row.
 export const isAdd = (key: string): boolean => key === 'add' || key.startsWith('add|')
@@ -246,7 +247,8 @@ export function gotThrough(visit: string, key: string, line: VisitLineOut | unde
   } else if (body.choice === null) {
     keep(visit, key, rest, () => true) // taking back says nothing about what was typed
   } else {
-    const one = line === undefined || !loose(line)
+    // A saved note has no lines: what kind of row it was is kept with what is held.
+    const one = line === undefined ? !isUnplaced(held.part) : !loose(line)
     const stays = (form: Form, draft: Draft): boolean =>
       (changed(draft) || draft.asked === true) &&
       (one ? then?.[form] !== draft : !says(form, draft, body))

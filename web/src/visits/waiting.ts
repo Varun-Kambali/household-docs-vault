@@ -17,6 +17,7 @@ import {
   isAdd,
   isIn,
   isStop,
+  isUnplaced,
   leaveOut,
   loose,
   rowKey,
@@ -119,8 +120,6 @@ export function aboutOf(line: VisitLineOut): About {
 
 const NOT_MEDICINES: (Part | undefined)[] = ['missing', 'test', 'next_visit', 'reason', 'finding']
 const isTick = (part: Part | undefined): boolean => part === 'reason' || part === 'finding'
-const isUnplaced = (line: VisitLineOut): boolean =>
-  line.part === 'unplaced' || line.part === 'doubted'
 
 /** Whether a row is about the medicine of this name, by its records or by its answer. */
 function isNamed(line: VisitLineOut, name: string): boolean {
@@ -213,7 +212,7 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
         ? { name: body!.text, dose: body!.dose ?? '', filled: { name: '', dose: '' } }
         : undefined
   if (typed !== undefined || stop) {
-    const into = !stop ? 'typed' : isUnplaced(to) ? 'stopped' : typed ? 'wrong' : 'which'
+    const into = !stop ? 'typed' : isUnplaced(to.part) ? 'stopped' : typed ? 'wrong' : 'which'
     // The Mac takes a strength with a stop only where the medicine was added by hand.
     const words = stop && to.part !== 'added' ? { ...typed, dose: undefined } : { ...typed }
     const at = heldNow(visit.id, to.key)

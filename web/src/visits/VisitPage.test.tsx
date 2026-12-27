@@ -3262,3 +3262,57 @@ describe('what was tapped as "Stopped" stays a stop', () => {
     expect(writes(api.calls)[0]!.body).toMatchObject({ choice: 'typed', dose: '20' })
   })
 })
+
+const savedWith = (over: Partial<VisitOut['settled'][number]>) =>
+  visit({
+    state: 'confirmed',
+    confirmed_by: 'Ravi',
+    confirmed_at: '2026-12-14T10:00:00+05:30',
+    settled: [
+      {
+        ...{ about: null, by_person: true, choice: 'stopped', clips: [], day: null, dose: null },
+        ...{ duration: null, heard: null, name: null, order: 1, paper: null, part: 'medicine' },
+        ...{ timing: null, why: [], words: null, ...over },
+      } as VisitOut['settled'][number],
+    ],
+  })
+
+test('words typed beside a lost answer, when another person saved the note', async () => {
+  let away = false
+  const { user, set } = open(visit({ lines: [unsettled()], left: 1 }), (call) => {
+    if (call.method === 'PUT') away = true
+    return away ? sorry : undefined
+  })
+  await screen.findByRole('button', { name: 'Save the note' })
+  await user.click(summaryOf('l'))
+  await user.click(button('A medicine to take'))
+  await user.type(textbox('Name'), 'Clopidogrel')
+  await user.click(button('A medicine to stop'))
+  await user.type(textbox('Name'), 'Ecosprin')
+  await user.click(button('Use this'))
+  await pause()
+  expect(waitsText()).toContain('Clopidogrel')
+  away = false
+  set(savedWith({ part: 'unplaced', words: unsettled().words, name: 'Ecosprin' }))
+  await read()
+  expect(waitsText()).toContain('Clopidogrel')
+})
+
+test('nor does a stop without a name beside a lost answer', async () => {
+  let away = false
+  const { user, set } = open(visit({ lines: [unsettled()], left: 1 }), (call) => {
+    if (call.method === 'PUT') away = true
+    return away ? sorry : undefined
+  })
+  await screen.findByRole('button', { name: 'Save the note' })
+  await user.click(summaryOf('l'))
+  await user.click(button('A medicine to stop'))
+  await user.click(button('Nothing for the note'))
+  await pause()
+  away = false
+  const { words } = unsettled()
+  set(savedWith({ part: 'unplaced', words, choice: 'nothing' }))
+  await read()
+  expect(waitsText()).toContain('You tapped Stopped for “Stop the Ecosprin')
+  expect(waitsText()).not.toContain('Nothing for the note')
+})
