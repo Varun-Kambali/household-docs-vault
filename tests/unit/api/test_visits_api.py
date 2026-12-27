@@ -412,7 +412,7 @@ def test_answers_stay_until_tomorrow_and_can_be_taken_back(world):  # S31
     assert r.status_code == 200, r.text
     world.state.clock.advance(86_400)
     kept = named(world.get(), "Zyxadrine")["answer"]
-    assert kept == {"choice": "typed", "text": "Zyxadrine SR", "dose": "80", "order": 1}
+    assert unmarked(kept) == {"choice": "typed", "text": "Zyxadrine SR", "dose": "80"}
     assert world.answer(key, None).json()["left"] == 4
 
 
@@ -466,33 +466,112 @@ def test_two_phones_answering_different_lines_both_stay(world):
     assert set(world.stored().answers) == set(keys)
 
 
-def order_of(shown: dict[str, Any], key: str) -> int | None:
-    answer = next(x for x in shown["lines"] if x["key"] == key)["answer"]
-    return None if answer is None else answer["order"]
+def mark_of(shown: dict[str, Any], key: str) -> str | None:
+    """What a page sends as `shown`: the mark of the answer it shows, or of the one before."""
+    line = next(x for x in shown["lines"] if x["key"] == key)
+    of = line["answer"] or line["before"]
+    return None if of is None else of["mark"]
 
 
-def test_an_answer_says_its_order_and_one_that_follows_by_itself_has_none(world):
+def unmarked(answer: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in answer.items() if k != "mark"}
+
+
+def test_each_answer_has_a_mark_and_one_that_follows_by_itself_has_none(world):
     world.prescription("rx", ("Zyxadrine", "80 mg"))
     shown = world.get()
     settled = named(shown, "Zyxadrine")
-    assert (settled["answer"]["choice"], settled["answer"]["order"]) == ("paper", None)
+    assert (settled["answer"]["choice"], settled["answer"]["mark"]) == ("paper", None)
     key = named(shown, "Quorvan")["key"]
-    first = order_of(world.answer(key, "ask").json(), key)
-    second = order_of(world.answer(key, "stopped").json(), key)
-    assert first is not None and second is not None and first < second
+    marks = [mark_of(world.answer(key, c).json(), key) for c in ("ask", "stopped", "ask")]
+    assert None not in marks and len(set(marks)) == 3
 
 
 def test_an_answer_over_one_the_page_did_not_show_is_refused(world):
     key = named(world.get(), "Zyxadrine")["key"]
-    theirs = order_of(world.answer(key, "stopped", shown=None).json(), key)
-    for choice, shown in (("ask", None), ("ask", theirs + 1), (None, None), (None, theirs + 1)):
+    theirs = mark_of(world.answer(key, "stopped", shown=None).json(), key)
+    for choice, shown in (("ask", None), ("ask", "other"), (None, None), (None, "other")):
         r = world.answer(key, choice, shown=shown)
         assert (r.status_code, r.json()["detail"]) == (409, "This line was answered meanwhile.")
     assert world.stored().answers[key]["choice"] == "stopped"
     mine = world.answer(key, "ask", shown=theirs)
-    assert (mine.status_code, order_of(mine.json(), key)) == (200, theirs + 1)
-    assert world.answer(key, None, shown=theirs + 1).status_code == 200
-    assert world.answer(key, "ask", shown=theirs + 1).status_code == 409  # it is open again
+    assert mine.status_code == 200
+    mark = mark_of(mine.json(), key)
+    assert mark != theirs
+    assert world.answer(key, None, shown=mark).status_code == 200
+    assert world.answer(key, "ask", shown=mark).status_code == 409  # it is open again
+
+
+def test_a_stop_given_after_the_first_answer_was_taken_back_is_not_written_over(world):
+    key = named(world.get(), "Zyxadrine")["key"]
+    typed = {"text": "Zyxadrine", "dose": "80"}
+    world.answer(key, "typed", **typed)
+    world.answer(key, None)
+    old = mark_of(world.answer(key, "typed", **typed).json(), key)
+    world.answer(key, None, shown=old)
+    assert world.answer(key, "stopped", shown=None).status_code == 200
+    assert world.answer(key, "mentioned", shown=old).status_code == 409
+    assert world.stored().answers[key]["choice"] == "stopped"
+
+
+def test_a_stop_given_after_the_visit_was_heard_again_is_not_written_over(world):
+    key = named(world.get(), "Zyxadrine")["key"]
+    old = mark_of(world.answer(key, "ask", shown=None).json(), key)
+    assert world.mac.post(f"{world.url}/hear-again").status_code == 200
+    world.drafted()
+    assert named(world.get(), "Zyxadrine")["key"] == key  # the same words
+    assert world.answer(key, "stopped", shown=None).status_code == 200
+    assert world.answer(key, "mentioned", shown=old).status_code == 409
+    assert world.stored().answers[key]["choice"] == "stopped"
+
+
+def test_a_stop_that_came_to_an_open_row_meanwhile_is_not_ended_unseen(world):
+    def pick(doc_id: str) -> dict[str, Any]:
+        r = world.mac.put(f"{world.url}/prescription", json={"doc_id": doc_id})
+        assert r.status_code == 200, r.text
+        return named(r.json(), "Zyxadrine")
+
+    one = world.prescription("one", ("Zyxadrine", "40 mg"))
+    two = world.prescription("two", ("Zyxadrine", "20 mg"))
+    key = pick(one)["key"]
+    assert world.answer(pick(two)["key"], "stopped", shown=None).status_code == 200
+    row = pick(one)  # open again, and it says what was answered before
+    assert (row["key"], row["answer"], row["before"]["choice"]) == (key, None, "stopped")
+    assert world.answer(key, "paper", shown=None).status_code == 409
+    assert named(world.get(), "Zyxadrine")["before"]["choice"] == "stopped"
+    # the one who saw it can answer, and send that again when the reply is lost
+    mark = row["before"]["mark"]
+    assert mark is not None
+    assert [world.answer(key, "paper", shown=mark).status_code for _ in range(2)] == [200, 200]
+    # taken back, the row shows the stop again, under the mark it had
+    mine = mark_of(world.get(), key)
+    again = [world.answer(key, None, shown=mine) for _ in range(2)]
+    assert [r.status_code for r in again] == [200, 200]
+    assert named(again[1].json(), "Zyxadrine")["before"] == row["before"]
+
+
+def test_an_answer_taken_back_whose_row_went_leaves_nothing_to_be_told_of(world):
+    one = world.prescription("one", ("Zylorin", "80 mg"))
+    two = world.prescription("two", ("Quorvan", "10 mg"))
+    r = world.mac.put(f"{world.url}/prescription", json={"doc_id": one})
+    key = next(x["key"] for x in r.json()["lines"] if x["paper"] and x["needs"])
+    world.answer(key, "stopped", text="Zylorin")
+    assert world.answer(key, None).status_code == 200
+    r = world.mac.put(f"{world.url}/prescription", json={"doc_id": two})
+    (line,) = [x for x in r.json()["lines"] if x["about"]]
+    assert (line["about"], line["answer"], line["before"]) == ("Zylorin 80 mg", None, None)
+    assert world.answer(line["key"], "nothing", shown=None).status_code == 200
+
+
+def test_a_visit_answered_before_there_were_marks_opens_and_can_be_answered(world):
+    key = named(world.get(), "Zyxadrine")["key"]
+    world.answer(key, "stopped")
+    answers = world.stored().answers
+    world.visits.save(replace(world.stored(), answers={key: unmarked(answers[key])}))
+    assert "mark" in answers[key]
+    assert named(world.get(), "Zyxadrine")["answer"]["mark"] is None
+    r = world.answer(key, "ask", shown=None)
+    assert r.status_code == 200 and mark_of(r.json(), key) is not None
 
 
 def test_the_answer_that_is_stored_can_be_sent_again(world):
@@ -505,9 +584,9 @@ def test_the_answer_that_is_stored_can_be_sent_again(world):
     assert again.json() == once.json()
     other = world.answer(key, "typed", text="Zyxadrin", dose="40 mg", shown=None)
     assert other.status_code == 409  # the same choice in other words is another answer
-    order = order_of(once.json(), key)
-    assert [world.answer(key, None, shown=order).status_code for _ in range(2)] == [200, 200]
-    assert order_of(world.get(), key) is None
+    mark = mark_of(once.json(), key)
+    assert [world.answer(key, None, shown=mark).status_code for _ in range(2)] == [200, 200]
+    assert mark_of(world.get(), key) is None
 
 
 def test_an_answer_that_says_nothing_of_what_was_shown_is_not_checked(world):
@@ -517,8 +596,8 @@ def test_an_answer_that_says_nothing_of_what_was_shown_is_not_checked(world):
     assert world.answer(key, None).status_code == 200
 
 
-@pytest.mark.parametrize("shown", ["1", 1.5, True])
-def test_what_was_shown_is_a_whole_number_or_nothing(world, shown):
+@pytest.mark.parametrize("shown", [1, True, "a" * 41, ["a"]])
+def test_what_was_shown_is_a_short_text_or_nothing(world, shown):
     key = named(world.get(), "Zyxadrine")["key"]
     assert world.answer(key, "ask", shown=shown).status_code == 422
 
@@ -526,17 +605,17 @@ def test_what_was_shown_is_a_whole_number_or_nothing(world, shown):
 def test_of_two_answers_to_one_line_at_the_same_time_one_is_refused(world):
     key = named(world.get(), "Zyxadrine")["key"]
     phones = [world.phone(RAVI, "a@x"), world.phone(RAVI, "b@x")]
-    order: int | None = None
+    mark: str | None = None
     for _ in range(10):
         both = threading.Barrier(2)
         got: dict[str, Any] = {}
 
-        def put(phone: Any, choice: str, seen: int | None) -> None:
+        def put(phone: Any, choice: str, seen: str | None) -> None:
             both.wait()  # noqa: B023
             got[choice] = world.answer(key, choice, phone, shown=seen)  # noqa: B023
 
         threads = [
-            threading.Thread(target=put, args=(phone, choice, order))
+            threading.Thread(target=put, args=(phone, choice, mark))
             for phone, choice in zip(phones, ("stopped", "mentioned"), strict=True)
         ]
         for t in threads:
@@ -546,10 +625,10 @@ def test_of_two_answers_to_one_line_at_the_same_time_one_is_refused(world):
         assert sorted(r.status_code for r in got.values()) == [200, 409]
         (kept,) = [choice for choice, r in got.items() if r.status_code == 200]
         assert world.stored().answers[key]["choice"] == kept
-        order = order_of(world.answer(key, "ask").json(), key)
+        mark = mark_of(world.answer(key, "ask").json(), key)
 
 
-def test_an_order_alone_does_not_make_a_visit_look_changed(world):
+def test_a_mark_alone_does_not_make_a_visit_look_changed(world):
     key = named(world.get(), "Zyxadrine")["key"]
     seen = world.answer(key, "ask").json()["seen"]
     assert world.answer(key, "ask").json()["seen"] == seen
@@ -871,7 +950,7 @@ def test_a_stop_answered_before_the_prescription_is_shown_and_not_replaced(world
     world.prescription("rx", ("Zyxadrine", "80 mg"))
     row_ = named(world.get(), "Zyxadrine")
     assert (row_["state"], row_["needs"], row_["answer"]) == ("same", True, None)
-    assert row_["before"] == {
+    assert unmarked(row_["before"]) == {
         "choice": "stopped",
         "text": None,
         "dose": "eighty",
@@ -921,8 +1000,8 @@ def test_a_person_can_add_a_medicine_that_is_on_no_line_and_take_it_out(world):
     r = add(world, "stopped", "Dolo")
     shown = r.json()
     first, second = added(shown)
-    assert first["answer"] == {"choice": "typed", "text": "Ecosprin", "dose": "75", "order": 1}
-    assert second["answer"] == {"choice": "stopped", "text": "Dolo", "dose": None, "order": 2}
+    assert unmarked(first["answer"]) == {"choice": "typed", "text": "Ecosprin", "dose": "75"}
+    assert unmarked(second["answer"]) == {"choice": "stopped", "text": "Dolo", "dose": None}
     assert (first["needs"], first["clips"]) == (False, [])
     parts = [x["part"] for x in shown["lines"]]
     assert parts.index("added") > max(n for n, p in enumerate(parts) if p == "medicine")
@@ -1096,7 +1175,7 @@ def test_a_stop_is_still_there_when_another_prescription_arrives(world):
     world.prescription("rx", ("Amlong", "5 mg"), ("Pantocid", "40 mg"))
     world.state.store.remove_document("old")
     (line,) = [x for x in world.get()["lines"] if x["key"] == key]
-    assert line["answer"] == {"choice": "stopped", "text": "Pan", "dose": None, "order": 1}
+    assert unmarked(line["answer"]) == {"choice": "stopped", "text": "Pan", "dose": None}
     confirmed = world.confirm(world.settle()["seen"]).json()
     assert settled_of(confirmed, "Pan")["choice"] == "stopped"
 

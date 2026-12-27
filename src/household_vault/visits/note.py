@@ -963,13 +963,21 @@ def _answer(entry: Mapping[str, Any]) -> Answer:
     return Answer(entry["choice"], entry["text"], entry["dose"])
 
 
-def order_of(line: Line, stored: Mapping[str, Any]) -> int | None:
-    """The order of the line's answer, None when a person gave none."""
+def mark_of(line: Line, stored: Mapping[str, Any]) -> str | None:
+    """The mark of the answer the line shows, as its own or as `before`: made up when it was
+    given, so no other answer has it. None when no person gave the one it shows, and for one that
+    was stored without a mark."""
+    key = None if line.answer is None else line.key
+    if line.before is not None:
+        key = line.from_key
+    entry = None if key is None else stored.get(key)
+    return entry.get("mark") if isinstance(entry, dict) else None
+
+
+def by_person(line: Line, stored: Mapping[str, Any]) -> Answer | None:
+    """The line's answer, None when it followed by itself."""
     entry = stored.get(line.key)
-    if line.answer is None or not isinstance(entry, dict) or entry["choice"] is None:
-        return None
-    order: int = entry["order"]
-    return order
+    return line.answer if isinstance(entry, dict) and entry["choice"] is not None else None
 
 
 def once_of(entry: Any) -> str | None:

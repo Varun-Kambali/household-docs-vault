@@ -1712,7 +1712,7 @@ export interface components {
       /** Dose */
       dose?: string | null
       /** Shown */
-      shown?: number | null
+      shown?: string | null
       /** Text */
       text?: string | null
     }
@@ -2581,8 +2581,8 @@ export interface components {
         | 'not_heard'
       /** Dose */
       dose: string | null
-      /** Order */
-      order: number | null
+      /** Mark */
+      mark: string | null
       /** Text */
       text: string | null
     }
@@ -2606,6 +2606,8 @@ export interface components {
         | 'not_heard'
       /** Dose */
       dose: string | null
+      /** Mark */
+      mark: string | null
       /** Name */
       name: string | null
       /** Text */

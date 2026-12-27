@@ -152,6 +152,7 @@ def _line_out(line: note.Line, stored: Mapping[str, Any]) -> VisitLineOut:
     row = line.compared
     heard = None if row is None else row.heard
     paper = None if row is None else row.paper
+    mark = note.mark_of(line, stored)
     return VisitLineOut(
         key=line.key,
         part=line.part,
@@ -180,10 +181,8 @@ def _line_out(line: note.Line, stored: Mapping[str, Any]) -> VisitLineOut:
         choices=[VisitChoiceOut(**asdict(c)) for c in line.choices],
         needs=line.needs,
         beside=line.beside,
-        answer=None
-        if line.answer is None
-        else VisitAnswerOut(**asdict(line.answer), order=note.order_of(line, stored)),
-        before=None if line.before is None else VisitBeforeOut(**asdict(line.before)),
+        answer=None if line.answer is None else VisitAnswerOut(**asdict(line.answer), mark=mark),
+        before=None if line.before is None else VisitBeforeOut(**asdict(line.before), mark=mark),
     )
 
 
@@ -259,7 +258,11 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
         # of what is shown, whoever asks
         content = shown.model_dump(
             mode="json",
-            exclude={"seen": True, "locked": True, "lines": {"__all__": {"answer": {"order"}}}},
+            exclude={
+                "seen": True,
+                "locked": True,
+                "lines": {"__all__": {"answer": {"mark"}, "before": {"mark"}}},
+            },
         )
         seen = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
         return shown.model_copy(update={"seen": seen, "locked": owners.paper(view.recording.id)})
@@ -316,6 +319,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 if added >= _MOST_ADDED:
                     raise HTTPException(422, TOO_MANY)
                 answers = note.record([line], view.visit.answers, line, given)
+                answers[line.key]["mark"] = secrets.token_hex(8)
                 if body.once is not None:
                     answers[line.key]["once"] = body.once
                 visits.save(replace(view.visit, answers=answers))
@@ -331,16 +335,16 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             if line is None:
                 raise HTTPException(404, NO_LINE)
             stored = view.visit.answers
-            order = note.order_of(line, stored)
-            now = None if order is None else line.answer
             given = None
             if body.choice is not None:
                 try:
                     given = note.answer_for(line, body.choice, body.text, body.dose, view.visit.day)
                 except note.NotAChoice as exc:
                     raise HTTPException(422, str(exc)) from None
-            meanwhile = "shown" in body.model_fields_set and body.shown != order
-            if meanwhile and given != now:  # the same again: the reply was lost
+            mark = note.mark_of(line, stored)
+            meanwhile = "shown" in body.model_fields_set and body.shown != mark
+            # the same again: the reply was lost
+            if meanwhile and given != note.by_person(line, stored):
                 raise HTTPException(409, ANSWERED)
             if meanwhile or (given is None and line.answer is None):
                 answers = stored  # sent twice, or by two people
@@ -348,6 +352,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 answers = note.take_back(found, stored, line)
             else:
                 answers = note.record(found, stored, line, given)
+                answers[line.key]["mark"] = secrets.token_hex(8)
             visits.save(replace(view.visit, answers=answers))
         return shown_now(doc_id)
 
