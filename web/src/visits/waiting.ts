@@ -144,7 +144,7 @@ function meant({ kind, form, held }: Entry): { stop: boolean; name?: string; dos
   return { stop, name: text || (only ? held.names[0] : undefined), dose: dose || undefined }
 }
 
-export type Ways = {
+type Ways = {
   look?: string // the row to open
   again?: true // a tick is sent once more
   add?: VisitAddIn // as a medicine of its own

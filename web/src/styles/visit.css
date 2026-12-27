@@ -541,7 +541,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   flex-basis: 100%;
-  gap: var(--space-3);
+}
+
+.visit .visit-waits > .visit-lost {
+  padding-inline-start: var(--space-3);
 }
 
 .visit .visit-again {
