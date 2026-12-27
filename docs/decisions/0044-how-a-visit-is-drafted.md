@@ -27,7 +27,7 @@ What was heard of a visit ([ADR 0043](0043-what-was-heard-of-a-visit.md)) is a f
 - A number that is no strength is kept unmarked when the model gives it as the medicine's: a pulse, a sugar value, an age, "B 12" or "Omega 3" in a name, a dose another person takes, one the hospital gave, or one in "do not increase to". Only the prescription stops these.
 - A medicine the model leaves out, said with no unit after its strength ("Ecosprin seventy five") or with no strength, appears nowhere in the draft when the ninth question misses it too. The sentences are still there to read.
 - A new strength said three sentences or more after the name is listed only when a correcting word stands before it or it has a unit, and it puts no doubt on the old one.
-- "Stop Telma, Ecosprin and Pan", with a comma, stops only the first and does not ask about the others: a mark after a name ends what a stop before it reaches.
+- "Stop Telma, Ecosprin and Pan" stops only the first and does not ask about the others, because only a comma stands between the first two. "Stop Telma, Dolo if there is pain, and Pan at night" has the same form and stops one.
 - "Double it" after a strength changes nothing: the old strength stays unmarked.
 - "Earlier it was Telma eighty" or "my friend takes Dolo six fifty", and then the name again, can leave the old or the friend's strength unmarked.
 - With two medicines named in two different lines, a new strength said after the second ("make the first one eighty") doubts only the second, and one said in the line before a name puts no doubt on it.

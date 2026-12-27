@@ -430,12 +430,11 @@ def _may_stop(speech: Speech, span: Span, named: bool, medicines: Collection[Spa
 
 
 def _in_one_breath(speech: Speech, first: Span, second: Span) -> bool:
-    """Two names with "and" or "or" between them, a strength or a plain word and no mark."""
+    """Two names with "and" or "or" between them, and else only a strength or a plain word."""
     between = range(first.end, second.start)
     words = {speech.canon(n) for n in between if not speech.token(n).number}
-    marks = any(speech.token(n).stop for n in (*between, second.start))
-    joined = words & {"and", "or"}
-    return bool(joined) and not marks and words <= _GENERIC | set(UNIT.values()) | {*joined, "also"}
+    known = _GENERIC | set(UNIT.values()) | {"and", "or", "also"}
+    return bool(words & {"and", "or"}) and words <= known
 
 
 def _may_stop_before(speech: Speech, hit: Span, others: list[Span]) -> bool:

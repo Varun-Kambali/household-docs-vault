@@ -689,6 +689,7 @@ def test_what_is_still_settled(lines, name, dose):
         ("Stop Telma forty and Ecosprin seventy five.", "stopped"),
         ("Stop the Telma forty mg tablet and also the Ecosprin seventy five.", "stopped"),
         ("From Monday stop Telma forty and the Ecosprin seventy five.", "stopped"),
+        ("Stop Telma forty, and Ecosprin seventy five.", "stopped"),
         ("Stop both of these, Telma forty and Ecosprin seventy five.", "continued"),
         ("Skip Telma forty or Ecosprin seventy five.", "continued"),
     ],
@@ -711,8 +712,9 @@ def test_a_meal_to_skip_in_its_own_clause_is_not_asked():
     assert ask == [False]
 
 
-def test_a_stop_of_three_in_one_breath_is_asked_for_all():
-    line = "Stop Pan forty and Telma forty and Ecosprin seventy five."
+@pytest.mark.parametrize("last", ["and", "or"])
+def test_a_stop_of_three_in_one_breath_is_asked_for_all(last):
+    line = f"Stop Pan forty and Telma forty {last} Ecosprin seventy five."
     _, ask = run([line], m("Pan", 1, dose="forty"), *PAIR)
     assert ask == [True, True, True]
 
@@ -726,6 +728,8 @@ def test_a_stop_of_three_in_one_breath_is_asked_for_all():
         "Do not stop Telma forty and Ecosprin seventy five.",
         "Stop smoking, Telma forty and Ecosprin seventy five at night.",
         "We stop. Telma forty and Ecosprin seventy five at night.",
+        "We stop Telma forty. And Ecosprin seventy five at night.",
+        "Telma forty is over. We stop Telma. And Ecosprin seventy five at night.",
     ],
 )
 def test_a_stop_of_the_first_of_two_or_of_neither_is_not_asked_for_the_second(line):
