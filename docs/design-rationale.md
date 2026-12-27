@@ -702,6 +702,7 @@ The harm I am designing against is a wrong medicine, strength or stop that gets 
 - **A warning has to be true.** A reason that does not fit the row teaches a person to skip all of them, so each sentence checks the row before it is shown.
 - **What needs the person is where the person looks.** A message above the screen is no message, so I scroll to it, without animation.
 - **A stop goes with a name.** Where the paper and the recording name a row differently, "Stopped" asks which one. The link for a wrong name shows only beside a stop, because a wrong name on a medicine still taken is "Something else".
+- **Only the person ends a stop.** A stop that is lost is the worst thing this page could do, so words typed for one stay with the button that was tapped, wherever they have to go on. A refused stop stays an open question until the note has it or the person says "Not stopped" or "Leave it out". That can cost one more tap. A form that would put a medicine taken in the place of a stop says "Taking it" on its button.
 
 Contrast, measured in the browser at 375 px (text needs 4.5:1, control edges 3:1):
 
