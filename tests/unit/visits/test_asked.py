@@ -699,6 +699,18 @@ def test_a_stop_of_two_in_one_breath_is_asked_for_both(line, first):
     assert ask == [True, True]
 
 
+@pytest.mark.parametrize("joined", ["with", "plus", "along with", "as well as"])
+def test_a_skip_in_the_medicines_own_clause_is_asked(joined):
+    result, ask = run([f"Skip Telma forty {joined} Ecosprin seventy five."], *PAIR)
+    assert [x.change for x in result.medicines] == ["continued", "continued"]
+    assert ask == [True, True]
+
+
+def test_a_meal_to_skip_in_its_own_clause_is_not_asked():
+    _, ask = run(["Tramadol fifty at night skip dinner."], m("Tramadol", 1, dose="fifty"))
+    assert ask == [False]
+
+
 def test_a_stop_of_three_in_one_breath_is_asked_for_all():
     line = "Stop Pan forty and Telma forty and Ecosprin seventy five."
     _, ask = run([line], m("Pan", 1, dose="forty"), *PAIR)

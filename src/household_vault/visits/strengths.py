@@ -756,6 +756,7 @@ def medicines_from(
                 speech.token(hit.start).idx
                 for hit in one.own
                 if _may_stop_before(speech, hit, others)
+                or _may_stop(speech, _clause(speech, hit.start), False, [hit, *others])
             }
         doubted = bool(loose or may_stop) or unkept[key] is not None
         kept = [(span, doubt or doubted) for span, doubt in spans[key]]
