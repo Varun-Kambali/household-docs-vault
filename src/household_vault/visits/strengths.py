@@ -79,15 +79,19 @@ _GENERIC_WORDS = (
 )
 _GENERIC = set(_GENERIC_WORDS.split())
 _CLAUSE_WORDS = {"and", "but", "then"}
-STOP = re.compile(  # "skipping" is no such word: "every day without skipping"
+STOP = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!not to )\b(stop|stopped|stopping|discontinue|"
-    r"discontinued|hold|skip|skipped|pause|paused|pausing"
+    r"discontinued|hold|pause|paused|pausing"
     r"|leave (it|that|this|them|these|those) out)\b"
     r"|\bno longer\b|\bnot any ?more\b|\b(dont|do not) (take|continue)\b"
     r"|\b(not|cannot|cant|wont|no need to|need not)( to)? continue\b"
 )
-# asked about like a stop, but it makes no medicine stopped
-_NOT_TO_TAKE = re.compile(r"\bavoid\b|\bnot to be taken\b")
+# asked about like a stop, but it makes no medicine stopped: "if you miss a dose, skip it".
+# "skipping" is no such word: "every day without skipping"
+_NOT_TO_TAKE = re.compile(
+    r"\bavoid\b|\bnot to be taken\b"
+    r"|(?<!not )(?<!dont )(?<!never )(?<!not to )\b(skip|skipped)\b"
+)
 _COURSE_END = re.compile(  # a stop after a length of time ends a course
     r"\b((for|after) (\d+|a) (day|week|month|fortnight)s?|until|till)\b.*\bstop\b"
 )
@@ -124,12 +128,16 @@ _COMPLAINT_STOPPED = re.compile(  # "the vomiting has stopped"
 )
 # "hold on, let me see" is "wait"; "hold on Monday" is asked
 _WAIT = re.compile(r" on($| ,| (let|please|a|1)\b)")
-_UP_TO_A_NAME = re.compile(r"( (the|your|his|her|my|this|that))*$")
+_UP_TO_A_NAME = re.compile(r"( (the|your|his|her|my))*$")
+# "stop taking that Losar" may leave out a mark, so it is asked and makes no stop
+_TAKING_A_NAME = re.compile(r"( (taking|using|having|the|your|his|her|my|this|that))+$")
+# what a stop can hang on: "if you stop it, the pressure goes up"
+_HANGS = re.compile(r"\b(if|unless|(?<!at )once|whenever|when|before|sometimes|people)\b")
 _EVERY_ONE = re.compile(r"\b(both|all|them)\b")  # a stop for each medicine of a line
 # said straight before a name that does not come again in its line: that one is stopped
 _PUT_ASIDE = re.compile(
     r"(?<!not )(?<!dont )(?<!never )(?<!cant )(?<!not to )"
-    r"\b(in place of|instead of|replace|leave out|skip|no more|do not need|dont need)"
+    r"\b(in place of|instead of|replace|leave out|no more|do not need|dont need)"
     r"( (a|an|the|your|my|this|that))?$"
 )
 _UNDER_WAY = re.compile(r"\bnow\b|\b(been|had)\b")  # a course already run: "stop" means now
@@ -405,6 +413,14 @@ def _of_something_else(speech: Speech, span: Span, stop: re.Match[str], named: b
     )
 
 
+def _takes_a_name(speech: Speech, span: Span, stop: re.Match[str]) -> bool:
+    """ "Stop taking that", with no mark up to the name of another medicine right after `span`."""
+    said = plain(speech, span)
+    first = span.start + len(said[: stop.end()].split())
+    marks = any(speech.token(n).stop for n in range(first, span.end + 1))
+    return not marks and bool(_TAKING_A_NAME.match(said, stop.end()))
+
+
 def _may_stop(speech: Speech, span: Span, named: bool) -> bool:
     """Whether the words of `span` hold a stop that is not known to be of something else."""
     said = plain(speech, span)
@@ -443,13 +459,15 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
             its = any(
                 _ITS_OBJECT.match(said, m.end())
                 and not (cut_at_name and m.end() == len(said))
+                and not (cut_at_name and _takes_a_name(speech, span, m))
                 and not _of_something_else(speech, span, m, named=False)
                 for m in STOP.finditer(said)
             )
             # "stop that one and keep the Ecosprin" may mean the other
             either = speech.token(at).idx != line and together
             sure = not either or _EVERY_ONE.search(plain(speech, sentence))
-            if its and sure and _for_now(speech, at) and not _ends_course(since):
+            hangs = _HANGS.search(plain(speech, sentence))
+            if its and sure and not hangs and _for_now(speech, at) and not _ends_course(since):
                 out.add(speech.token(at).idx)
             elif _may_stop(speech, span, cut_at_name):
                 unsure.add(speech.token(at).idx)
@@ -643,6 +661,16 @@ def _beside(
     return None
 
 
+def _own_places(
+    speech: Speech, hits: list[Span], key: str, named: set[int], names: list[tuple[Span, str]]
+) -> list[Span]:
+    """Where a name stands by itself: with both listed, the "Pan" of "Pan D" is Pan-D's. All
+    places stay when none of the sentences the model named has another one."""
+    longer = [name for name, other in names if other != key]
+    own = [h for h in hits if not any(n.start <= h.start and h.end <= n.end for n in longer)]
+    return own if any(speech.ids(hit) & named for hit in own) else hits
+
+
 def medicines_from(
     speech: Speech, entries: list[Medicine]
 ) -> tuple[list[SpokenMedicine], list[Pick]]:
@@ -652,6 +680,11 @@ def medicines_from(
         if name:  # a word for any medicine is not one
             key = " ".join(t.canon for t in tokens(name))
             read.append((entry, key, name, entry.doses + extra, speech.find(name)))
+    places_of = [(hit, key) for _, key, _, _, hits in read for hit in hits]
+    read = [
+        (entry, key, name, given, _own_places(speech, hits, key, set(entry.sentences), places_of))
+        for entry, key, name, given, hits in read
+    ]
     names = [(hit, key) for _, key, _, _, hits in read for hit in hits]
     found: dict[str, _Found] = {}
     refused: set[int] = set()

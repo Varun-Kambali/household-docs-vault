@@ -266,10 +266,83 @@ def test_a_stop_of_another_medicine_named_right_there_asks_nothing(line):
     assert (result.medicines[0].change, result.medicines[0].doses[0].doubt) == ("continued", False)
 
 
-def test_a_stop_of_that_one_before_another_name_is_a_stop():
-    lines = ["Tramadol fifty at night.", "Stop that, Telma we go on with."]
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Stop that, Telma we go on with.",
+        "Stop taking this, Telma we go on with.",
+        "Stop taking this and Telma.",
+        "Stop taking this. Telma we go on with.",
+    ],
+)
+def test_a_stop_of_that_one_before_another_name_is_a_stop(line):
+    lines = ["Tramadol fifty at night.", line]
     result, ask = run(lines, m("Tramadol", 1, dose="fifty"), m("Telma", 2))
     assert (result.medicines[0].change, ask[0]) == ("stopped", True)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Stop taking Telma.",
+        "Now stop using the Telma.",
+        "Stop that Telma.",
+        "Stop taking your Telma.",
+    ],
+)
+def test_a_stop_of_a_medicine_named_a_little_later_stops_only_that_one(line):
+    lines = ["Tramadol fifty at night.", line]
+    result, ask = run(lines, m("Tramadol", 1, dose="fifty"), m("Telma", 2, change="stopped"))
+    assert [x.change for x in result.medicines] == ["continued", "stopped"]
+    assert ask == [True, True]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        # a dose that is missed
+        "If you miss a dose, skip it.",
+        "You can skip it today.",
+        "I skipped it yesterday.",
+        "Skip it till Monday.",
+        "Now skip the Tramadol for two weeks.",
+        # a stop that hangs on something
+        "Stop it if you get a rash.",
+        "If you feel dizzy, stop it.",
+        "If you stop it, the pressure goes up.",
+        "Once you stop it, the pressure goes up.",
+        "Before you stop it, call me.",
+        "Sometimes I stop it.",
+    ],
+)
+def test_a_dose_left_out_or_a_stop_that_hangs_on_something_is_asked_and_stops_nothing(line):
+    lines = ["Tramadol fifty at night.", line]
+    result, ask = run(lines, m("Tramadol", 1, dose="fifty"))
+    (only,) = result.medicines
+    assert (only.change, only.doses[0].doubt, ask) == ("continued", True, [True])
+    assert only.sentences == (1, 2)
+
+
+def test_a_stop_at_once_hangs_on_nothing():
+    lines = ["Tramadol fifty at night.", "Stop it at once."]
+    result, ask = run(lines, m("Tramadol", 1, dose="fifty"))
+    assert (result.medicines[0].change, ask) == ("stopped", [True])
+
+
+@pytest.mark.parametrize(("word", "pan_d"), [("skip", "new"), ("stop", "stopped")])
+def test_a_stop_of_a_longer_name_is_not_that_of_the_name_inside_it(word, pan_d):
+    line = f"Take Pan D, actually no, {word} Pan D and start with plain Pan forty."
+    result, ask = run([line], m("Pan D", 1, change="new"), m("Pan", 1, dose="forty", change="new"))
+    changes = {x.name: x.change for x in result.medicines}
+    assert changes == {"Pan D": pan_d, "Pan": "new"}
+    assert ask[0] is True
+
+
+def test_a_name_heard_only_inside_a_longer_one_keeps_its_place():
+    """The draft may point at "Pan D" for Pan although Pan is said further on."""
+    lines = ["Take Pan D at night.", "Walk daily.", "Drink water.", "And Pan in the morning."]
+    result, _ = run(lines, m("Pan D", 1), m("Pan", 1))
+    assert {x.name: x.sentences for x in result.medicines} == {"Pan D": (1,), "Pan": (1,)}
 
 
 def test_a_stop_with_more_before_the_next_name_is_asked():
@@ -296,7 +369,10 @@ def test_a_stop_before_the_name_in_its_sentence_is_asked(line):
     assert (only.change, only.doses[0].doubt, ask[0]) == ("continued", True, True)
 
 
-@pytest.mark.parametrize("line", ["Should I stop the Tramadol?", "Avoid the Tramadol today."])
+@pytest.mark.parametrize(
+    "line",
+    ["Should I stop the Tramadol?", "Avoid the Tramadol today.", "Skip the Tramadol tomorrow."],
+)
 def test_a_stop_before_the_name_that_may_not_be_for_now_is_asked(line):
     result, ask = run(["Tramadol fifty at night.", line], m("Tramadol", 1, 2, dose="fifty"))
     (only,) = result.medicines
@@ -525,7 +601,6 @@ def test_another_name_in_the_same_line_ends_the_rest_of_that_line():
         ["We will replace Amlong five with Cilacar ten."],
         ["Leave out the Amlong five from today.", "Cilacar ten."],
         ["No more Amlong five.", "Cilacar ten."],
-        ["Skip the Amlong five.", "Cilacar ten."],
         ["You do not need the Amlong five.", "Cilacar ten."],
     ],
 )
