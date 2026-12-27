@@ -94,6 +94,7 @@ async function settle(): Promise<void> {
 const unplaced = (l: VisitLineOut): boolean => l.part === 'unplaced' || l.part === 'doubted'
 // A line that may name two medicines: an answer about one of them says nothing about the other.
 const loose = (l: VisitLineOut): boolean => unplaced(l) || l.about !== null
+const lastOf = (l: VisitLineOut) => l.choices.at(-1)!.choice
 const isTick = (l: VisitLineOut | undefined): boolean =>
   l?.part === 'reason' || l?.part === 'finding'
 const isStop = (kind: string): boolean => ['stopped', 'which', 'wrong'].includes(kind)
@@ -583,14 +584,19 @@ async function walk(seed: number) {
       const locked = rng.next() < 0.5
       log.push(`another person ${locked ? 'takes the visit over' : 'saves the note'}`)
       away = 0
+      // Nobody can save a note with a question left.
+      if (!locked)
+        for (const l of lines)
+          if (l.needs && l.answer === null && l.choices.length > 0)
+            store(l.key, { choice: lastOf(l) })
       view = now
       sync()
-      last = lines
+      last = now.lines
       if (locked) now = { ...now, locked: 'This is Meera’s recording.' }
       else
         change([], {
           state: 'confirmed',
-          settled: lines
+          settled: last
             .filter((l) => l.answer !== null)
             .map((l, order) => ({
               ...{ order, part: l.part, choice: l.answer!.choice, about: l.about, words: l.words },
@@ -701,6 +707,9 @@ async function walk(seed: number) {
   /** What the page gets wrong about what waits, if anything. */
   const wrong = (): string | null => {
     sync()
+    // Words that a closed visit has are over.
+    if (!isOpen())
+      for (const [id, form] of forms) if (tells({ id, row: form.row, form })) forms.delete(id)
     const waits = items()
     const save = byWords('Save the note')
     const blocked = save?.getAttribute('aria-disabled') === 'true'
@@ -717,8 +726,7 @@ async function walk(seed: number) {
       // What a closed visit says is over, or at least not said to be missing.
       if (!isOpen() && tells(item)) {
         if (said !== undefined) return 'says that something is missing which is there'
-        // What the form for a new medicine stood in place of may be named again.
-        if (row !== 'add' || !sent.has('add sent')) told += 1
+        told += 1
         continue
       }
       if (said === undefined) return `not said: ${id}`
@@ -748,7 +756,7 @@ async function walk(seed: number) {
   if (rng.next() < 0.5)
     for (const l of now.lines)
       if (l.answer === null && l.needs)
-        l.answer = { choice: l.choices.at(-1)!.choice, text: null, dose: null } as VisitAnswerOut
+        l.answer = { choice: lastOf(l), text: null, dose: null } as VisitAnswerOut
   change(now.lines)
   view = now
   stubApi(handle)
