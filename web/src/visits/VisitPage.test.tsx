@@ -2750,6 +2750,7 @@ describe('a tick that failed', () => {
     await screen.findAllByText('Your answer was not saved: “BP is 150 over 90” is not in the note.')
     await user.click(within(rowOf('f')).getByRole('button', { name: 'Leave it out' }))
     expect(screen.queryByText(/was not saved/)).toBeNull()
+    expect(screen.queryByText('No answer from the Mac.')).toBeNull()
     expect(screen.getByRole('checkbox')).not.toBeChecked()
     expect(button('Save the note')).not.toHaveAttribute('aria-disabled')
   })
@@ -3057,6 +3058,27 @@ describe('no other control answers while an answer is on its way', () => {
     }
     expect(screen.getByText('Which one was stopped?')).toBeInTheDocument()
     expect(button('Telma H')).toBeInTheDocument()
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('nor is a second medicine added', async () => {
+    const typedAt = (key: string) => unsettled({ key, answer: given('nothing') })
+    const { user, api } = open(visit({ lines: [typedAt('l'), typedAt('m')] }), (call) =>
+      call.path.endsWith('/lines') ? 'hang' : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    for (const [key, form] of [
+      ['l', 'A medicine to stop'],
+      ['m', 'A medicine to take'],
+    ] as const) {
+      await user.click(summaryOf(key))
+      await user.click(button(form))
+      await user.type(textbox('Name'), 'Ecosprin')
+    }
+    await user.click(summaryOf('m'))
+    await user.click(button('Add Ecosprin, stopped'))
+    expect(button('Add Ecosprin')).toHaveAttribute('aria-disabled', 'true')
+    await user.click(button('Add Ecosprin'))
     expect(writes(api.calls)).toHaveLength(1)
   })
 

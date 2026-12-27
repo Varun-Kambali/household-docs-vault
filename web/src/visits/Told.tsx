@@ -15,6 +15,7 @@ export function Told({
   entry,
   also = false,
   wait,
+  adding,
   id: given,
   shown,
   onAct,
@@ -23,6 +24,7 @@ export function Told({
   entry: Entry
   also?: boolean // at the line that holds another answer
   wait: boolean
+  adding: boolean // a medicine is on its way: another one could be the same
   id?: string // of the sentence
   // Brings it to where the person looks when it appears; absent where its row says it already.
   shown?: (message: HTMLElement | null) => void
@@ -50,18 +52,21 @@ export function Told({
       role={shown && 'alert'}
     >
       <p id={id}>{words}</p>
-      {buttons.map(([label, what]) => (
-        <button
-          key={label}
-          type="button"
-          className="b s"
-          aria-describedby={id}
-          aria-disabled={wait || entry.flying || undefined}
-          onClick={() => !wait && !entry.flying && onAct(entry, what)}
-        >
-          {label}
-        </button>
-      ))}
+      {buttons.map(([label, what]) => {
+        const busy = wait || entry.flying || (adding && typeof what === 'object')
+        return (
+          <button
+            key={label}
+            type="button"
+            className="b s"
+            aria-describedby={id}
+            aria-disabled={busy || undefined}
+            onClick={() => !busy && onAct(entry, what)}
+          >
+            {label}
+          </button>
+        )
+      })}
     </div>
   )
 }

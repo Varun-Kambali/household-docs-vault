@@ -22,6 +22,7 @@ import {
   gotThrough,
   hold,
   heldNow,
+  isAdd,
   leaveOut,
   loose,
   rowKey,
@@ -357,7 +358,7 @@ export function VisitPage({ id }: { id: string }) {
     }
     // Where its row is gone, what is sent takes the place of what was held.
     if (way === 'leave' || place(visit!, key) === undefined) leaveOut(id, key, form)
-    if (way === 'leave') return
+    if (way === 'leave') return clearProblem(key)
     const from = addKey(
       rowKey(key),
       form ?? (way.choice === 'stopped' ? 'stopped' : 'typed'),
@@ -394,6 +395,8 @@ export function VisitPage({ id }: { id: string }) {
   }
   // While these are compared anew, the rows are about to be replaced.
   const moving = ['prescription', 'day', 'confirm', 'again'].some((tag) => busy.includes(tag))
+
+  const adding = busy.some(isAdd)
 
   // After a change to the whole page the person is shown what changed, from its top.
   const fromTheTop = (done: VisitOut | null): void => {
@@ -432,6 +435,7 @@ export function VisitPage({ id }: { id: string }) {
       told={toldAt(line.key)}
       waits={entries.filter(({ key }) => key === line.key)}
       wait={moving}
+      adding={adding}
       onAct={act}
     />
   )
@@ -443,6 +447,7 @@ export function VisitPage({ id }: { id: string }) {
       visit={visit!}
       entry={entry}
       wait={moving}
+      adding={adding}
       shown={loud ? shown : undefined}
       onAct={act}
     />

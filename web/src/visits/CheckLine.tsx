@@ -539,11 +539,13 @@ export function CheckLine({
   told,
   waits,
   wait,
+  adding,
   onAct,
 }: {
   told: ReactNode // an answer of this line that was not saved
   waits: Entry[] // what is held of this row and not in the note
   wait: boolean // the rows are about to be replaced
+  adding: boolean // a new medicine is on its way
   onAct: Act
   line: VisitLineOut
   visit: VisitOut
@@ -626,7 +628,15 @@ export function CheckLine({
         .filter((entry) => isSpare(visit, entry) && !(open && entry.form === held?.form))
         .filter(({ form }) => draftText(held!.drafts![form!]!) !== '')
         .map((entry) => (
-          <Told key={entry.id} visit={visit} entry={entry} also wait={wait} onAct={onAct} />
+          <Told
+            key={entry.id}
+            visit={visit}
+            entry={entry}
+            also
+            wait={wait}
+            adding={adding}
+            onAct={onAct}
+          />
         ))}
       {told}
     </li>
