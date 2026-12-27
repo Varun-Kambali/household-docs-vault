@@ -90,7 +90,7 @@ _ONE = r"(1|ones|tablets?|capsules?|medicines?|syrup|drops|strip)"
 # "skipping" is no such word: "every day without skipping"
 _NOT_TO_TAKE = re.compile(
     r"\bavoid\b|\bnot to be taken\b|\bnot (needed|required)\b|\b(dont|do not) use\b"
-    r"|\bno need (of|for)\b|\b(should|must|shall) not (take|use)\b|\bno more$"
+    r"|\bno need (of|for)\b|\b(should|must|shall) not (take|use)\b|\b(no more|no need( now)?)$"
     r"|(?<!not )(?<!dont )(?<!never )(?<!not to )"
     r"\b(skip\b|skipped\b|(leave|drop) (it|that|this|them|these|those|both)$"
     r"|leave( \w+){1,3} out\b)"
@@ -209,6 +209,11 @@ _NOT_ONLY_THE_LAST = re.compile(
 # said with a stop after a new name: "Telma from now and stop that one"
 _THAT_ONE = re.compile(rf"\b(that|this {_ONE})\b")
 _NOT_ANY_MORE = re.compile(r"\b(leave out|no more|(do not|dont) need(?! to))\b")
+# an answer, to a question about a medicine or about anything else
+_BARE_NO_NEED = re.compile(
+    r"^((no|okay|ok|sir|madam) )*(no need|not needed|not required)"
+    r"( (now|then|sir|madam|at all))*$"
+)
 _UNDER_WAY = re.compile(r"\bnow\b|\b(been|had)\b")  # a course already run: "stop" means now
 _RELATIVE = r"(wife|husband|son|daughter|mother|father|brother|sister|mum|mom|dad)"
 _NOT_NOW = re.compile(
@@ -623,6 +628,9 @@ def _of_an_earlier_one(speech: Speech, names: list[tuple[Span, str]]) -> dict[st
         # the "Telma" of "Telma AM": the old one, when Telma AM is the new one
         inner = [n for n in within if any(n[0] != o and _covers(o, n[0]) for o in hits)]
         own = [n for n in within if n not in inner]
+        if _BARE_NO_NEED.search(plain(speech, sentence)):
+            for key in lines.get(line) or lines.get(line - 1, set()):
+                out.setdefault(key, set()).add(line)
         for cut in sorted({hit.start for hit, _ in within if hit.start > begin} | {end}):
             span, begin = Span(begin, cut), cut
             means = _means(speech, span, cut < end, hits)
@@ -659,6 +667,8 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
         near = sorted(_near(speech, [hit], others))
         for at in near:
             sentence = sentence_of(speech, at)
+            if _BARE_NO_NEED.search(plain(speech, sentence)):
+                continue  # only of a medicine in the line before: `_of_an_earlier_one`
             here = [n for n in near if sentence.start <= n < sentence.end]
             span = Span(here[0], here[-1] + 1)
             said = plain(speech, span)

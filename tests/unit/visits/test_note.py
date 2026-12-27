@@ -2346,6 +2346,7 @@ def test_of_ten_lines_the_three_that_matter_are_main():
         ("Now Losar and not the old one.", True),
         ("After dinner is fine.", False),
         ("Eighty is for your wife.", False),  # none of its own strengths
+        ("No need.", True),
     ],
 )
 def test_a_line_is_main_for_the_name_a_strength_a_stop_or_a_change(text, main):

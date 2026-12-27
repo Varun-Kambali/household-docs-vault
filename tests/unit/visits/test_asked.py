@@ -1102,6 +1102,8 @@ def test_a_next_visit_still_keeps_its_sentence_for_a_condition(line, words):
     "text",
     [
         "Losar fifty, no more.",
+        "Losar fifty, no need.",
+        "The Losar fifty no need now.",
         "No need of Losar fifty.",
         "Losar fifty. No need for it.",
         "You should not take Losar fifty.",
@@ -1118,6 +1120,7 @@ def test_more_ways_to_say_not_to_take_a_medicine_are_asked(text):
     "text",
     [
         "Losar fifty and Telma forty, no more.",
+        "Losar fifty and Telma forty, no need.",
         "No more Losar fifty with Telma forty.",
         "No need of Losar fifty and Telma forty.",
         "You should not take Losar fifty and Telma forty.",
@@ -1310,3 +1313,44 @@ def test_other_words_for_leaving_two_medicines_are_asked_for_both(text):
 )
 def test_the_same_words_said_of_something_else_are_not_asked(text):
     assert run([*TWO_LINES, text], *OF_TWO_LINES)[1] == [False, False]
+
+
+BARE = ["No need.", "Not needed.", "No, no need.", "Not needed now.", "No need now, sir."]
+
+
+@pytest.mark.parametrize("text", BARE)
+def test_a_bare_no_need_is_asked_about_the_medicine_of_the_line_before(text):
+    losar, telma = m("Losar", 1, 2, dose="fifty"), m("Telma", 1, 2, dose="forty")
+    lines = ["Losar fifty and Telma forty.", "And the Losar?"]
+    result, asked = run([*lines, text], losar, telma)
+    assert asked == [True, False]
+    assert result.medicines[0].change == "continued"  # it asks, and does not stop
+    assert result.medicines[0].sentences == (1, 2, 3)
+    lines = ["Losar fifty and Telma forty.", f"And the Losar? {text}"]
+    assert run(lines, losar, telma)[1] == [True, False]
+    lines = ["Losar fifty and Telma forty.", "And the Losar and the Telma?"]
+    assert run([*lines, text], losar, telma)[1] == [True, True]
+
+
+@pytest.mark.parametrize("text", BARE)
+def test_a_bare_no_need_after_a_line_that_names_no_medicine_is_quiet(text):
+    talk = [*TWO_LINES, "Should I take it with food?", text]
+    assert run(talk, *OF_TWO_LINES)[1] == [False, False]
+
+
+@pytest.mark.parametrize("text", ["The Losar, no need.", "Losar no need now."])
+def test_no_need_beside_a_name_is_asked_about_it(text):
+    losar, telma = m("Losar", 1, 2, dose="fifty"), m("Telma", 1, dose="forty")
+    assert run(["Losar fifty and Telma forty.", text], losar, telma)[1] == [True, False]
+
+
+def test_a_bare_no_need_is_of_the_last_line_alone():
+    assert run([*TWO_LINES, "No need."], *OF_TWO_LINES)[1] == [False, True]
+
+
+@pytest.mark.parametrize(
+    "text", ["It is not needed.", "Not needed, both.", "Not needed from Monday."]
+)
+def test_a_no_need_with_more_words_is_asked_two_lines_on(text):
+    talk = [*TWO_LINES, "Should I take it with food?", text]
+    assert run(talk, *OF_TWO_LINES)[1][1]
