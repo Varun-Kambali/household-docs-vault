@@ -37,7 +37,7 @@ What was heard of a visit ([ADR 0043](0043-what-was-heard-of-a-visit.md)) is a f
 - A stop in a sentence of its own puts no doubt on a medicine named after it ("We stop. Telma forty.").
 - A new second part of 1 that is written with a pause ("from now 500 - 1 tablet" for 500/1, beside a medicine of 500 mg) is taken for one tablet and not asked. "500-1", "500/1" and "500 by 1" are.
 - "40 and 5 tablets", "40 x 5 tablets" and "the AM80 tablet" are not read as a new strength beside a medicine of 40 mg.
-- "Leave it for now", "leave the Telma", "take it off", "cut it", "remove it" and "do not give it" are not read as a stop; only the model's own "stopped" is. I keep adding no words here: a missing one goes by without a question when the draft misses the stop too.
+- "Leave it for now", "leave the Telma", "take it off", "cut it", "remove it" and "do not give it" are not read as a stop; only the model's own "stopped" is. A stop said in such words goes by without a question when the draft misses it too.
 - "Do not suddenly stop it" and "the loose motions have stopped" make the medicine beside them stopped, and so does a stop that hangs on something and names the medicine ("if you get a rash, stop Telma"). A person is asked, with "stopped" first among the answers.
 - A brand name and its generic name are two medicines to it.
 - The free text (reason and findings) is the weakest part: it can be thin, long or off the point.
