@@ -1021,13 +1021,23 @@ def test_one_add_sent_twice_adds_one_line(world):
     again = add_once(world, "form-1")
     assert (first.status_code, again.status_code) == (200, 200)
     assert again.json() == first.json()
-    # other words with it change nothing: the first stands
-    other = add_once(world, "form-1", "Dolo")
-    assert (other.status_code, other.json()) == (200, first.json())
     assert [x["answer"]["text"] for x in added(add_once(world, "form-2", "Dolo").json())] == [
         "Ecosprin",
         "Dolo",
     ]
+
+
+@pytest.mark.parametrize(
+    "corrected",
+    [{"choice": "stopped", "dose": None}, {"dose": "150"}, {"dose": None}, {"text": "Dolo"}],
+)
+def test_an_add_that_was_corrected_before_it_was_sent_again_is_refused(world, corrected):
+    """The first reply was lost. A stop that is dropped without a word is the worst fault here."""
+    body = {"choice": "typed", "text": "Ecosprin", "dose": "75", "once": "form-1"}
+    first = world.mac.post(f"{world.url}/lines", json=body)
+    r = world.mac.post(f"{world.url}/lines", json=body | corrected)
+    assert (r.status_code, r.json()["detail"]) == (409, "This line was answered meanwhile.")
+    assert added(world.get()) == added(first.json())
 
 
 def test_an_add_that_says_no_once_is_a_line_each_time(world):
@@ -1040,9 +1050,10 @@ def test_an_add_that_says_no_once_is_a_line_each_time(world):
 def test_an_added_line_that_was_answered_anew_is_still_the_one_that_was_sent(world):
     (line,) = added(add_once(world, "form-1").json())
     world.answer(line["key"], "typed", text="Ecosprin AV", dose="150")
-    again = add_once(world, "form-1")
-    assert again.status_code == 200
-    assert [x["answer"]["text"] for x in added(again.json())] == ["Ecosprin AV"]
+    assert add_once(world, "form-1").status_code == 409
+    assert [x["answer"]["text"] for x in added(world.get())] == ["Ecosprin AV"]
+    world.answer(line["key"], "typed", text="Ecosprin", dose="75")
+    assert add_once(world, "form-1").status_code == 200
     # taken out, there is nothing the form could mean but a new line
     world.answer(line["key"], None)
     assert len(added(add_once(world, "form-1").json())) == 1
@@ -1051,7 +1062,7 @@ def test_an_added_line_that_was_answered_anew_is_still_the_one_that_was_sent(wor
 def test_the_last_add_that_fits_can_be_sent_again(world):
     for n in range(30):
         assert add_once(world, f"form-{n}", f"Medicine {n}").status_code == 200
-    assert add_once(world, "form-29").status_code == 200
+    assert add_once(world, "form-29", "Medicine 29").status_code == 200
     assert add_once(world, "form-30").status_code == 422
 
 

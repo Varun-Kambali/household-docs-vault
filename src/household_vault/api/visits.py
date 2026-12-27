@@ -308,17 +308,21 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             view = open_to_change(doc_id)
             if view.visit.state != "to_check":
                 raise HTTPException(409, NOT_TO_CHECK)
-            stored = view.visit.answers.values()
-            if body.once is None or all(note.once_of(x) != body.once for x in stored):
-                line = note.added_line(secrets.token_hex(16))
-                try:
-                    given = note.answer_for(line, body.choice, body.text, body.dose, view.visit.day)
-                except note.NotAChoice as exc:
-                    raise HTTPException(422, str(exc)) from None
-                added = sum(isinstance(x, dict) and x.get("part") == "added" for x in stored)
+            stored = view.visit.answers
+            line = note.added_line(secrets.token_hex(16))
+            try:
+                given = note.answer_for(line, body.choice, body.text, body.dose, view.visit.day)
+            except note.NotAChoice as exc:
+                raise HTTPException(422, str(exc)) from None
+            first = None if body.once is None else note.added_once(stored, body.once)
+            if first is not None and first != given:  # corrected after a reply was lost
+                raise HTTPException(409, ANSWERED)
+            if first is None:
+                entries = stored.values()
+                added = sum(isinstance(x, dict) and x.get("part") == "added" for x in entries)
                 if added >= _MOST_ADDED:
                     raise HTTPException(422, TOO_MANY)
-                answers = note.record([line], view.visit.answers, line, given)
+                answers = note.record([line], stored, line, given)
                 answers[line.key]["mark"] = secrets.token_hex(8)
                 if body.once is not None:
                     answers[line.key]["once"] = body.once

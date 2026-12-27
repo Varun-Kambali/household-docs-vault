@@ -924,7 +924,7 @@ def record(
             if other.part == "next_visit" and out.get(other.key, {}).get("choice") != "drop":
                 out.pop(other.key, None)
     out[line.key] = _kept_as(line, asdict(answer) | {"order": order})
-    if once := once_of(stored.get(line.key)):
+    if once := stored.get(line.key, {}).get("once"):  # of the form that added the line
         out[line.key]["once"] = once
     if ended := _ended(stored, line):
         out[line.key]["ended"] = ended
@@ -980,10 +980,12 @@ def by_person(line: Line, stored: Mapping[str, Any]) -> Answer | None:
     return line.answer if isinstance(entry, dict) and entry["choice"] is not None else None
 
 
-def once_of(entry: Any) -> str | None:
-    """What the form that added this line made up for itself. None on every other answer, and on
-    a line added before the form sent one."""
-    return entry.get("once") if isinstance(entry, dict) else None
+def added_once(stored: Mapping[str, Any], once: str) -> Answer | None:
+    """The answer of the line that a form with this code added, None when there is no such line."""
+    for entry in stored.values():
+        if isinstance(entry, dict) and entry.get("once") == once:
+            return _answer(entry)
+    return None
 
 
 def added_line(key: str) -> Line:
