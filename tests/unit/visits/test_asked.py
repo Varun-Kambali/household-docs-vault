@@ -1138,6 +1138,20 @@ def test_the_same_is_asked_for_both_medicines_of_two_lines(text):
     assert asked == [True, True]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Not the old one, continue Telma forty.",  # it is Telma that goes on
+        # with a name beside it, "instead" can be of the medicine
+        "Walk in the evening instead, Telma forty.",
+        "Instead of milk now Telma forty.",
+    ],
+)
+def test_what_is_quiet_alone_is_asked_before_a_name(text):
+    losar, telma = m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty", change="new")
+    assert run(["Losar fifty in the morning.", text], losar, telma)[1] == [True, False]
+
+
 TWO_LINES = ["Losar fifty in the morning.", "Telma forty at night."]
 OF_TWO_LINES = [m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty")]
 

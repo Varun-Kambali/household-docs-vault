@@ -634,6 +634,27 @@ def test_a_mark_alone_does_not_make_a_visit_look_changed(world):
     assert world.answer(key, "ask").json()["seen"] == seen
 
 
+def test_nor_does_the_mark_of_the_answer_before(world):
+    def pick(doc_id: str) -> dict[str, Any]:
+        shown: dict[str, Any] = world.mac.put(
+            f"{world.url}/prescription", json={"doc_id": doc_id}
+        ).json()
+        return shown
+
+    one = world.prescription("one", ("Zyxadrine", "40 mg"))
+    two = world.prescription("two", ("Zyxadrine", "20 mg"))
+    pick(one)
+    key = named(pick(two), "Zyxadrine")["key"]
+    shown = []
+    for _ in range(2):
+        assert world.answer(key, "stopped").status_code == 200
+        shown.append(pick(one))
+        pick(two)
+    marks = [named(visit, "Zyxadrine")["before"]["mark"] for visit in shown]
+    assert None not in marks and marks[0] != marks[1]
+    assert shown[0]["seen"] == shown[1]["seen"]
+
+
 # -- confirming ------------------------------------------------------------------------------------
 
 
