@@ -249,7 +249,8 @@ function Answers({
     if (choice !== 'stopped') return undefined
     if (other && answer?.choice !== 'stopped') return true
     if (unplaced) return form === 'stopped'
-    if (part === 'medicine' && namesDiffer(line)) return form === 'which' || form === 'wrong'
+    if (form === 'which') return true
+    if (part === 'medicine' && namesDiffer(line)) return form === 'wrong'
     return undefined
   }
 

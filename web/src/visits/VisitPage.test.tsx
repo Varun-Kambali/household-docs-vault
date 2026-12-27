@@ -3436,6 +3436,7 @@ describe('a stop that was refused or begun ends only where the person says so', 
     await user.click(button('Stopped'))
     await user.click(screen.getAllByRole('button', { name: 'Look again' })[0]!)
     expect(isOpen('telma')).toBe(true)
+    expect(button('Stopped')).toHaveAttribute('aria-expanded', 'true')
     // Its one medicine was said by the tap: nobody claims that it was not.
     expect(waitsText()).toContain('You tapped Stopped for Telma, but the note does not say so yet.')
     await user.click(summaryOf('telma'))
