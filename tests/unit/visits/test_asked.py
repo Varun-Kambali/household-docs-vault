@@ -476,7 +476,6 @@ def test_a_replacement_is_of_the_last_medicine_named_before_it():
         "Both are not needed.",
         "You can leave both.",
         "Leave both out.",
-        "Do not take both together.",
         "Stop the old one.",
         "The first one we stop.",
         "Stop the other tablet.",
@@ -1132,3 +1131,118 @@ def test_the_same_is_asked_for_both_medicines_of_two_lines(text):
     lines = ["Losar fifty in the morning.", "Telma forty at night.", text]
     _, asked = run(lines, m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty"))
     assert asked == [True, True]
+
+
+TWO_LINES = ["Losar fifty in the morning.", "Telma forty at night."]
+OF_TWO_LINES = [m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty")]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # what goes on
+        "Continue your current medicines for a month.",
+        "Continue the existing tablets.",
+        "Keep taking the old tablets.",
+        "The previous medicines continue as they are.",
+        "Same as the previous tablets.",
+        "Take it along with your existing medicines.",
+        "Take this with your old tablets.",
+        "These are the old medicines, continue them.",
+        # tests
+        "You do not need all these tests.",
+        "You do not need any of those scans.",
+        "We do not need the other report.",
+        "No more X-rays.",
+        # how to take it
+        "Do not take them on an empty stomach.",
+        "Do not take it without food.",
+        "Do not take these with milk.",
+        "Don't take it with tea or coffee.",
+        "Do not take both these tablets with alcohol.",
+        "You should not take it before food.",
+        "Do not take all of them together.",
+        "Do not take both together.",
+        # food, drink and walking
+        "Eat roti instead of rice.",
+        "Take buttermilk instead of coffee.",
+        "Drink water instead of juice.",
+        "Drink water instead.",
+        "Walk in the evening instead.",
+        "Replace the salt with lemon.",
+        "Change your diet to millets.",
+        # an arm
+        "Hold the other arm up.",
+        "Please hold your breath.",
+    ],
+)
+def test_ordinary_talk_after_two_medicines_is_not_asked_about(text):
+    result, asked = run([*TWO_LINES, text], *OF_TWO_LINES)
+    assert asked == [False, False]
+    assert [x.change for x in result.medicines] == ["continued", "continued"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Continue this, not the old one.",
+        "Continue this instead of the old one.",
+        "Continue this in place of the old one.",
+        "Continue this and leave the old one.",
+        "Continue this and stop the old one.",
+        "Continue this, the old one can go.",
+        "Continue the old one till Monday.",
+        "Keep the old one aside.",
+        "Keep the old tablets away from now.",
+        "The old one can go.",
+        "You do not need all these tablets.",
+        "You do not need these tests and these tablets.",
+        "No more of these.",
+        "Do not take them.",
+        "Do not take them after dinner.",
+        "Do not take them at night.",
+        "Do not take them with food, stop them.",
+        "Do not take them with milk from Monday.",
+        "Stop them, do not take them with milk.",
+        "Do not take them together, leave both.",
+    ],
+)
+def test_talk_that_can_be_of_a_stop_is_still_asked_for_both(text):
+    _, asked = run([*TWO_LINES, text], *OF_TWO_LINES)
+    assert asked == [True, True]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Take that instead.",
+        "Drink that instead.",
+        "Take the small one instead with milk.",
+        "Take the new one after breakfast instead.",
+        "Take water and the small tablet instead.",
+        "Replace the sugar tablet with a stronger one.",
+        "Hold the other one.",
+        "Hold the other arm up and stop this one.",
+    ],
+)
+def test_talk_that_can_be_of_a_stop_is_still_asked_for_the_last_one(text):
+    _, asked = run([*TWO_LINES, text], *OF_TWO_LINES)
+    assert asked[1]
+
+
+def test_a_food_in_the_name_of_a_medicine_is_no_food():
+    lines = ["Fish Oil one thousand at night.", "Take water instead of the oil."]
+    assert run(lines, m("Fish Oil", 1, dose="one thousand"))[1] == [True]
+
+
+@pytest.mark.parametrize(
+    ("text", "change"),
+    [
+        ("Losar fifty do not take it on an empty stomach.", "continued"),
+        ("Losar fifty do not take it from Monday.", "stopped"),
+        ("Losar fifty stop it together with food.", "stopped"),
+    ],
+)
+def test_how_a_medicine_is_not_taken_does_not_stop_it_in_its_own_clause(text, change):
+    result, asked = run([text], m("Losar", 1, dose="fifty"))
+    assert (result.medicines[0].change, asked) == (change, [change == "stopped"])

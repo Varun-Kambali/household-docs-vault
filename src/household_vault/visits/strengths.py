@@ -112,9 +112,10 @@ _FOOD = (
     r"|breakfast|lunch|dinner|tea|coffee|milk|curd|juice|alcohol|beer|water|drinks?)"
 )
 _NO_MEDICINE = (
-    r"((the|a|an|your|his|her|my|this|that|these|those|all|any|extra|having|taking) )*"
+    r"((the|a|an|your|his|her|my|this|that|these|those|all|any|extra|having|taking|of|other"
+    r"|first|second) )*"
     rf"({_FOOD}|{_COMPLAINT}|smoking|cigarettes|tobacco|drinking|eating|outside|walks?|walking"
-    r"|running|exercise|driving|worrying|tension|stress)"
+    r"|running|exercise|driving|worry|worrying|tension|stress|tests?|scans?|reports?|x ?rays?)"
 )
 # to the end of the sentence: "stop the sugar tablet" and "stop smoking and this one" are asked
 _SOMETHING_ELSE = re.compile(
@@ -128,6 +129,22 @@ _COMPLAINT_STOPPED = re.compile(  # "the vomiting has stopped"
 )
 # "hold on, let me see" is "wait"; "hold on Monday" and "hold on a week" are asked
 _WAIT = re.compile(r" on($| ,| (let|please|(a|1) (second|minute|moment|bit))\b)")
+_HOLD_STILL = re.compile(  # "hold the other arm up"
+    r"( (the|your|his|her|this|that|both|other|left|right|first|second))*"
+    r" (arms?|hands?|legs?|fingers?|head|breath)"
+    r"( ,)?( (up|out|down|still|straight|here|there|now|please|for|a|1|second|minute|moment))*$"
+)
+# how a medicine is not to be taken: "do not take them on an empty stomach". "After dinner" is not
+# here, because that can be the dose that ends
+_WITH_IT = r"(food|milk|tea|coffee|juice|alcohol)"
+_A_WAY = (
+    r"(on an empty stomach|together"
+    rf"|(before|after|with|without) ((any|the|your) )?{_WITH_IT}(( ,)?( (and|or))? {_WITH_IT})*)"
+)
+_NOT_THIS_WAY = re.compile(
+    r"( (it|them|these|those|this|that|both|all|any|of|the|your|tablets?|capsules?|medicines?))*"
+    rf" {_A_WAY}(( ,)?( (and|or))? {_A_WAY})*$"
+)
 _UP_TO_A_NAME = re.compile(r"( (the|your|his|her|my))*$")
 # "stop taking that Losar" may leave out a mark, so it is asked and makes no stop
 _TAKING_A_NAME = re.compile(r"( (taking|using|having|the|your|his|her|my|this|that))+$")
@@ -148,18 +165,37 @@ _IN_ITS_PLACE = re.compile(
     r"|\bnot (it|that|this)( 1)? ,"
 )
 # the same, and a name before it is the old one: "Losar we change to Telma"
+_CHANGED = r"(?<!not )(?<!dont )(?<!never )\b(chang(e|ed|ing)|switch(ed|ing)?|shift(ed|ing)?)"
+_THE = r"(the|that|this|these|those|your|his|her|my)"
+_ONE = r"(1|ones|tablets?|capsules?|medicines?|syrup|drops|strip)"
 _REPLACED = re.compile(
-    r"(?<!not )(?<!dont )(?<!never )\b(replac(e|es|ed|ing)"
-    r"|(chang(e|ed|ing)|switch(ed|ing)?|shift(ed|ing)?)( \w+){0,3} (to|with))\b"
+    r"(?<!not )(?<!dont )(?<!never )\breplac(e|es|ed|ing)\b"
+    rf"|{_CHANGED}( (it|that|this|them|these|those|both|you|him|her|over|now"
+    rf"|{_THE}( \w+){{0,2}} {_ONE}))* (to|with)\b"
+)
+# before a name also with other words between, which else can be of a diet or a bandage
+_CHANGED_TO = re.compile(rf"{_CHANGED}( \w+){{0,3}} (to|with)( (a|an|the|your))*$")
+# food, drink or walking takes the place of something: "eat roti instead of rice"
+_WHEN = r"( (in|at|every) (the )?(morning|afternoon|evening|night|day)| (daily|today|now|please))*"
+_FOOD_INSTEAD = re.compile(
+    rf" instead of {_NO_MEDICINE}{_WHEN}$"
+    rf"|^( (you|we|can|should|must|just|please|and|so|then|better|try|to))*"
+    rf"( (eat|drink|take|have|do|go for))? {_NO_MEDICINE}{_WHEN} instead{_WHEN}$"
+    rf"| replac(e|es|ed|ing) {_NO_MEDICINE}( (with|by)( \w+){{1,2}})?$"
 )
 _INSTEAD_OF_A_NAME = re.compile(r"\b(instead of|replac(e|es|ed|ing))( (the|your|his|her|my))*$")
 _REPLACED_NAME = re.compile(  # "change Losar to Telma", "shift from Losar"
     r"(?<!not )(?<!dont )(?<!never )\b(replac(e|es|ing)|chang(e|ing)|switch(ing)?|shift(ing)?)"
     r"( you)?( from)?( (the|your|his|her|my))*$"
 )
-_THE = r"(the|that|this|these|those|your|his|her|my)"
-_ONE = r"(1|ones|tablets?|capsules?|medicines?|syrup|drops|strip)"
-_OLD_ONE = re.compile(rf"\b{_THE} (old|older|previous|earlier|former|current|existing) {_ONE}\b")
+_THE_OLD_ONE = rf"{_THE} (old|older|previous|earlier|former|current|existing) {_ONE}"
+_OLD_ONE = re.compile(rf"\b{_THE_OLD_ONE}\b")
+_GOES_ON = re.compile(  # "continue your current medicines", "along with the old one"
+    r"\b((continue|continuing|keep|same as|along with)( (on|taking|using|having|with|all|both|of))*"
+    rf"|with(?= your)) {_THE_OLD_ONE}\b(?!.* (aside|away|till|until)\b)"
+    rf"|\b{_THE_OLD_ONE}( ,)?( (you|we|can|will|should|to|please|just|also|all))* continues?\b"
+    r"(?!.* (till|until)\b)"
+)
 # said with a stop: it can be of a medicine named before the last one
 _NOT_ONLY_THE_LAST = re.compile(
     rf"\b(both|all|them|these|those|everything|either|1 of|only (this|that|it)"
@@ -429,6 +465,15 @@ def _runs_on(speech: Speech, span: Span, stop: re.Match[str]) -> bool:
     return not any(speech.token(n).stop for n in range(first, span.end + 1))
 
 
+def _is_of_how(stop: re.Match[str], after: str) -> bool:
+    """Whether "do not take" is of how, with nothing else after it: "them on an empty stomach"."""
+    return bool(stop[0].endswith(" take") and _NOT_THIS_WAY.match(after))
+
+
+def _words_of(speech: Speech, names: Collection[Span]) -> set[str]:
+    return {speech.canon(n) for hit in names for n in range(hit.start, hit.end)}
+
+
 def _of_something_else(
     speech: Speech, span: Span, stop: re.Match[str], named: bool, medicines: Collection[Span]
 ) -> bool:
@@ -440,9 +485,10 @@ def _of_something_else(
     before, after = (
         _with_marks(speech, part) for part in (Span(span.start, end), Span(end, span.end))
     )
-    names = {speech.canon(n) for hit in medicines for n in range(hit.start, hit.end)}
+    names = _words_of(speech, medicines)
     return bool(
-        (stop[0] == "hold" and _WAIT.match(after))
+        (stop[0] == "hold" and (_WAIT.match(after) or _HOLD_STILL.match(after)))
+        or _is_of_how(stop, after)
         or (_SOMETHING_ELSE.match(after) and names.isdisjoint(after.split()))
         or (named and _UP_TO_A_NAME.match(said, stop.end()) and _runs_on(speech, span, stop))
         or _COMPLAINT_STOPPED.fullmatch(before)
@@ -508,15 +554,23 @@ def _means(
     or the one before a new one ("Telma instead"). `named` when a name follows `span`; it starts
     with a name or with its sentence."""
     said = _with_marks(speech, span)
-    stops = _NOT_ANY_MORE.search(said) or _may_stop(speech, span, named, medicines)
-    if _OLD_ONE.search(said) or (stops and _NOT_ONLY_THE_LAST.search(said)):
+    stops = _may_stop(speech, span, named, medicines) or any(
+        not _of_something_else(speech, span, m, False, medicines)
+        for m in _NOT_ANY_MORE.finditer(plain(speech, span))
+    )
+    # "the old one, continue Telma": there it is Telma that goes on
+    old = _GOES_ON.sub("", said.removesuffix(" continue") if named else said)
+    if _OLD_ONE.search(old) or (stops and _NOT_ONLY_THE_LAST.search(said)):
         return "each"
     if named and not speech.token(span.end).stop and _INSTEAD_OF_A_NAME.search(said):
         return ""
-    if _REPLACED.search(said):
+    beside = any(hit.start == span.start for hit in medicines)
+    food = not named and not beside and _FOOD_INSTEAD.search(said)
+    if food and _words_of(speech, medicines).isdisjoint(said.split()):
+        return ""
+    if _REPLACED.search(said) or (named and _CHANGED_TO.search(said)):
         return "last"
     # "not that" says something of a medicine only beside a name
-    beside = any(hit.start == span.start for hit in medicines)
     closed = speech.token(span.end).stop if named else beside
     if _IN_ITS_PLACE.search(f"{said} ," if closed else said):
         return "last" if named else "old"
@@ -683,7 +737,8 @@ def _borne_out(speech: Speech, claimed: Change, own: list[Span], stopped: bool) 
             continue
         now = True
         stopped = stopped or _put_aside(speech, hit, own)
-        if STOP.search(plain(speech, _clause(speech, hit.start))):
+        clause = plain(speech, _clause(speech, hit.start))
+        if any(not _is_of_how(m, clause[m.end() :]) for m in STOP.finditer(clause)):
             said = plain(speech, sentence_of(speech, hit.start))
             stopped = stopped or not _ends_course(said)
     if stopped:
