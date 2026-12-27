@@ -23,6 +23,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import date
 from decimal import Decimal
+from fractions import Fraction
 from functools import lru_cache
 from itertools import pairwise
 from typing import Any, Literal
@@ -1215,6 +1216,40 @@ def without_words(answers: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # -- what was not heard ----------------------------------------------------------------------------
+
+UNDERSTOOD = "understood"  # where a confirmed visit's answers keep how much there was
+_ENOUGH = Fraction(2, 3)  # of the lines. With fewer heard than this, medicines may be missing
+
+
+@dataclass(frozen=True)
+class Understood:
+    """How many lines a visit has, and how many of them were heard well."""
+
+    lines: int
+    heard: int
+    mostly_unheard: bool
+
+    @property
+    def warning(self) -> str | None:
+        """What the page and the note say when most of a visit was not understood."""
+        if not self.mostly_unheard:
+            return None
+        return (
+            f"Arca understood {self.heard} of {self.lines} {'line' if self.lines == 1 else 'lines'}"
+            " of this visit. It understands English only, so medicines may be missing."
+        )
+
+
+def understood(sentences: Sequence[Sentence]) -> Understood:
+    """A short recording is judged like a long one: there each line lost weighs more."""
+    lines, heard = len(sentences), sum(s.heard for s in sentences)
+    return Understood(lines, heard, heard < lines * _ENOUGH)
+
+
+def understood_of(answers: Mapping[str, Any], sentences: Sequence[Sentence]) -> Understood:
+    """As a confirmed visit keeps it, or else as its sentences say."""
+    kept = answers.get(UNDERSTOOD)
+    return understood(sentences) if kept is None else Understood(**kept)
 
 
 def gaps(sentences: Sequence[Sentence], left_out: Sequence[tuple[float, float]]) -> list[Gap]:

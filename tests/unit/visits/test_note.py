@@ -33,6 +33,7 @@ from household_vault.visits.note import (
     settled_from,
     settled_to_data,
     take_back,
+    understood,
     without_words,
 )
 
@@ -3077,3 +3078,47 @@ def test_an_answer_to_a_row_without_a_line_stays_in_sight_when_the_paper_goes():
     (kept,) = only(after, "unplaced")
     assert (kept.needs, kept.clips, kept.kept_about) == (True, (), "Pan 40 mg")
     assert kept.before == Before("stopped", None, "40 mg", "Pan")
+
+
+# -- how much was understood -----------------------------------------------------------------------
+
+
+def talked(lines: int, heard: int) -> list[Sentence]:
+    return said(*["Some words."] * lines, unheard=tuple(range(heard + 1, lines + 1)))
+
+
+@pytest.mark.parametrize(
+    ("lines", "heard", "mostly"),
+    [
+        (103, 40, True),
+        (103, 68, True),
+        (103, 69, False),
+        (30, 20, False),  # two thirds are enough
+        (30, 19, True),
+        (30, 30, False),
+        # a short recording is judged in the same way
+        (9, 6, False),
+        (9, 5, True),
+        (2, 1, True),
+        (1, 1, False),
+        (1, 0, True),
+        (0, 0, False),
+    ],
+)
+def test_a_visit_is_mostly_unheard_below_two_thirds_of_its_lines(lines, heard, mostly):
+    counted = understood(talked(lines, heard))
+    assert (counted.lines, counted.heard, counted.mostly_unheard) == (lines, heard, mostly)
+    assert (counted.warning is not None) == mostly
+
+
+@pytest.mark.parametrize(
+    ("lines", "heard", "start"),
+    [
+        (103, 40, "Arca understood 40 of 103 lines of this visit."),
+        (3, 1, "Arca understood 1 of 3 lines of this visit."),
+        (1, 0, "Arca understood 0 of 1 line of this visit."),
+    ],
+)
+def test_the_warning_says_how_many_lines_were_understood(lines, heard, start):
+    rest = " It understands English only, so medicines may be missing."
+    assert understood(talked(lines, heard)).warning == start + rest

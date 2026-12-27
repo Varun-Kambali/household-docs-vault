@@ -1645,8 +1645,16 @@ export interface components {
       left: number
       /** Lines */
       lines: components['schemas']['VisitLineOut'][]
+      /** Lines Heard */
+      lines_heard: number
+      /** Lines Said */
+      lines_said: number
       /** Locked */
       locked: string | null
+      /** Mostly Unheard */
+      mostly_unheard: boolean
+      /** Mostly Unheard Words */
+      mostly_unheard_words: string | null
       /** No Prescription */
       no_prescription: boolean
       /** Noisy */
@@ -2721,8 +2729,16 @@ export interface components {
       left: number
       /** Lines */
       lines: components['schemas']['VisitLineOut'][]
+      /** Lines Heard */
+      lines_heard: number
+      /** Lines Said */
+      lines_said: number
       /** Locked */
       locked: string | null
+      /** Mostly Unheard */
+      mostly_unheard: boolean
+      /** Mostly Unheard Words */
+      mostly_unheard_words: string | null
       /** No Prescription */
       no_prescription: boolean
       /** Noisy */

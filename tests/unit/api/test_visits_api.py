@@ -180,6 +180,44 @@ def test_the_page_is_given_the_lines_the_gaps_and_what_is_left(world):
     assert shown["failed"] == [] and shown["locked"] is None
 
 
+def how_much(shown: dict[str, Any]) -> list[Any]:
+    names = ("lines_said", "lines_heard", "mostly_unheard", "mostly_unheard_words")
+    return [shown[name] for name in names]
+
+
+UNHEARD = [replace(s, heard=s.idx < 4) for s in SENTENCES]  # 3 of 5
+WARNING = (
+    "Arca understood 3 of 5 lines of this visit. It understands English only, so medicines may be"
+    " missing."
+)
+
+
+def test_the_page_is_told_how_much_was_understood(world):
+    assert how_much(world.get()) == [5, 4, False, None]
+    world.drafted(sentences=UNHEARD)
+    assert how_much(world.get()) == [5, 3, True, WARNING]
+
+
+def test_a_confirmed_visit_says_how_much_was_understood_whatever_becomes_of_the_lines(world):
+    world.drafted(sentences=UNHEARD)
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+    visit = world.stored()
+    world.visits.set_sentences(visit.id, [])
+    assert how_much(world.get()) == [5, 3, True, WARNING]
+    world.state.store.remove_document(world.doc_id)
+    kept = world.visits.get(visit.id)
+    assert note.understood_of(kept.answers, []).warning == WARNING
+
+
+def test_a_visit_confirmed_before_it_was_counted_still_opens(world):
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+    visit = world.stored()
+    answers = {k: v for k, v in visit.answers.items() if k != note.UNDERSTOOD}
+    assert len(answers) < len(visit.answers)
+    world.visits.save(replace(visit, answers=answers))
+    assert how_much(world.get()) == [5, 4, False, None]
+
+
 def test_every_medicine_is_asked_without_a_prescription(world):  # S25
     rows = [x for x in world.get()["lines"] if x["part"] == "medicine"]
     assert all(x["needs"] and x["state"] == "no_paper" for x in rows)
@@ -197,6 +235,7 @@ def test_a_visit_still_being_drafted_shows_no_draft(world, state):
     shown = world.get()
     assert (shown["state"], shown["trouble"]) == (state, "crashed")
     assert (shown["lines"], shown["gaps"], shown["failed"], shown["left"]) == ([], [], [], 0)
+    assert how_much(shown) == [0, 0, False, None]
     assert world.answer("a", "keep").status_code == 404
     assert world.confirm(shown["seen"]).status_code == 409
 

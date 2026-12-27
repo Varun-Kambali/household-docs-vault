@@ -668,6 +668,10 @@ class VisitOut(BaseModel):
     left: int  # lines that still need an answer
     failed: list[str]  # parts the model gave no usable answer for
     gaps: list[GapOut]
+    lines_said: int  # that were written down, and how many of them were heard well
+    lines_heard: int
+    mostly_unheard: bool  # too few of them, so medicines may be missing
+    mostly_unheard_words: str | None  # what to say then, on the page and in the note
     confirmed_by: str | None
     confirmed_at: datetime | None
 

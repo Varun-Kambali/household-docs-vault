@@ -71,7 +71,8 @@ _MOST_ADDED = 30
 _BEING_HEARD = ("waiting", "hearing", "drafting")
 _CHECKED = ("to_check", "confirmed")
 # Kept among the answers, where no line's key can collide with them: the person's word that no
-# prescription is this visit's, and the lines a confirmed visit was settled with.
+# prescription is this visit's, and of a confirmed visit the lines it was settled with and how much
+# of it was understood.
 _NO_PRESCRIPTION = "prescription"
 
 
@@ -224,6 +225,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             used = None if visit.prescription is None else state.store.document(visit.prescription)
         checked = visit.state in _CHECKED
         people = {p.id: p.name for p in state.store.household().people}
+        said = note.understood_of(visit.answers, view.sentences if checked else [])
         shown = VisitOut(
             id=view.recording.id,
             person=visit.owner,
@@ -247,6 +249,10 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             gaps=[GapOut(**asdict(g)) for g in note.gaps(view.sentences, visit.left_out)]
             if checked
             else [],
+            lines_said=said.lines,
+            lines_heard=said.heard,
+            mostly_unheard=said.mostly_unheard,
+            mostly_unheard_words=said.warning,
             confirmed_by=visit.confirmed_by,
             confirmed_at=visit.confirmed_at,
         )
@@ -440,7 +446,10 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 return JSONResponse({"detail": detail, "left": shown.left}, 409)
             used = _in_use(view)
             settled = note.settle(found, view.visit.answers)
-            answers: dict[str, Any] = {note.SETTLED: note.settled_to_data(settled)}
+            answers: dict[str, Any] = {
+                note.SETTLED: note.settled_to_data(settled),
+                note.UNDERSTOOD: asdict(note.understood(view.sentences)),
+            }
             if shown.no_prescription:
                 answers[_NO_PRESCRIPTION] = True
             visits.save(
