@@ -1246,3 +1246,19 @@ def test_a_food_in_the_name_of_a_medicine_is_no_food():
 def test_how_a_medicine_is_not_taken_does_not_stop_it_in_its_own_clause(text, change):
     result, asked = run([text], m("Losar", 1, dose="fifty"))
     assert (result.medicines[0].change, asked) == (change, [change == "stopped"])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Change both Losar fifty and Telma forty to Amlong five.",
+        "Shift from both Losar fifty and Telma forty to Amlong five.",
+        "Shift from both the Losar fifty and the Telma forty to Amlong five.",
+        "Amlong five replaces both Losar fifty and Telma forty.",
+    ],
+)
+def test_both_that_another_takes_the_place_of_are_asked(text):
+    new = m("Amlong", 1, dose="five", change="new")
+    result, asked = run([text], m("Losar", 1, dose="fifty"), m("Telma", 1, dose="forty"), new)
+    names = [x.name for x in result.medicines]
+    assert dict(zip(names, asked, strict=True)) == {"Losar": True, "Telma": True, "Amlong": False}

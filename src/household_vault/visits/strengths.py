@@ -183,10 +183,12 @@ _FOOD_INSTEAD = re.compile(
     rf"( (eat|drink|take|have|do|go for))? {_NO_MEDICINE}{_WHEN} instead{_WHEN}$"
     rf"| replac(e|es|ed|ing) {_NO_MEDICINE}( (with|by)( \w+){{1,2}})?$"
 )
-_INSTEAD_OF_A_NAME = re.compile(r"\b(instead of|replac(e|es|ed|ing))( (the|your|his|her|my))*$")
+_INSTEAD_OF_A_NAME = re.compile(
+    r"\b(instead of|replac(e|es|ed|ing))( both)?( (the|your|his|her|my))*$"
+)
 _REPLACED_NAME = re.compile(  # "change Losar to Telma", "shift from Losar"
     r"(?<!not )(?<!dont )(?<!never )\b(replac(e|es|ing)|chang(e|ing)|switch(ing)?|shift(ing)?)"
-    r"( you)?( from)?( (the|your|his|her|my))*$"
+    r"( you)?( from)?( both)?( (the|your|his|her|my))*$"
 )
 _THE_OLD_ONE = rf"{_THE} (old|older|previous|earlier|former|current|existing) {_ONE}"
 _OLD_ONE = re.compile(rf"\b{_THE_OLD_ONE}\b")
