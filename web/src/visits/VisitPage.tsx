@@ -259,6 +259,10 @@ export function VisitPage({ id }: { id: string }) {
     // A refused stop is not over by another tap, only by an answer that gets through.
     const open = heldNow(id, line.key)
     if (open?.sent) goOn(visit!, line.key)
+    // Other words stand where the refused stop would: on a line of two medicines it waits by itself.
+    const rest = heldNow(id, line.key)?.sent
+    if (rest?.body.choice === 'stopped' && rest.body.text != null && loose(line))
+      hold(id, addKey(line.key, 'stopped', rest.body.text), { ...aboutOf(line), sent: rest })
     const before = { ...heldNow(id, line.key), form: open?.form }
     const takenBack = line.part === 'added' ? SAY.takeOut : SAY.takeBack
     const words = body.choice === null ? takenBack : saidWords(line, body)

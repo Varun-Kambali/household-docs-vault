@@ -3705,3 +3705,31 @@ test('a strength sent from the form for a new medicine to its row stays in sight
   await pause()
   expect(confirms(api.calls)).toEqual([])
 })
+
+test('two stops on one line', async () => {
+  let n = 0
+  const row = unsettled({ words: 'Stop the Ecosprin and the Pan.' })
+  const { user, api } = open(visit({ lines: [row], left: 1 }), (c) =>
+    c.path.endsWith('/confirm')
+      ? { body: savedWith({}) }
+      : c.method !== 'PUT'
+        ? undefined
+        : ++n === 1
+          ? sorry
+          : { body: visit({ seen: 's2', lines: [{ ...row, answer: given('stopped', 'Pan') }] }) },
+  )
+  await screen.findByRole('button', { name: 'Save the note' })
+  await user.click(summaryOf('l'))
+  await user.click(button('A medicine to stop'))
+  await user.type(textbox('Name'), 'Ecosprin')
+  await user.click(button('Use this'))
+  await pause()
+  expect(waitsText()).toContain('Ecosprin, Stopped')
+  await user.clear(textbox('Name'))
+  await user.type(textbox('Name'), 'Pan')
+  await user.click(button('Use this'))
+  await pause()
+  await user.click(button('Save the note'))
+  await pause()
+  expect(confirms(api.calls)).toEqual([])
+})
