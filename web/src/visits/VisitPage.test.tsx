@@ -3733,3 +3733,58 @@ test('two stops on one line', async () => {
   await pause()
   expect(confirms(api.calls)).toEqual([])
 })
+
+describe('a stop with a name for one of two strengths, when the visit is closed', () => {
+  const locked = "This is Meera's recording. Only Meera or the Mac can change it."
+  const settle = (lines: VisitLineOut[]) =>
+    lines.map((l, order) => ({
+      ...savedWith({}).settled[0]!,
+      ...{ order, part: l.part, about: l.about, words: l.words, paper: l.paper, heard: l.heard },
+      ...{ choice: l.answer!.choice, name: l.answer!.text, dose: l.answer!.dose },
+    }))
+  const t80 = () =>
+    strength({
+      key: 't80',
+      needs: false,
+      state: 'same',
+      heard: null,
+      paper: printed({ dose: '80 mg' }),
+      answer: { choice: 'stopped', text: 'Telma', dose: '80 mg' },
+    })
+  const two40 = () =>
+    strength({
+      key: 'a',
+      state: 'close',
+      why: ['name'],
+      heard: said({ name: 'Telma H', doses: ['40'] }),
+      paper: printed(),
+      answer: { choice: 'paper', text: 'Telma', dose: '40 mg' },
+    })
+
+  test.each([
+    ['tapped', 'saved'],
+    ['tapped', 'locked'],
+    ['typed', 'saved'],
+    ['typed', 'locked'],
+  ])('%s, %s', async (way, how) => {
+    const lines = [two40(), t80()]
+    const { user, set } = open(visit({ lines }), (c) => (c.method === 'PUT' ? sorry : undefined))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('a'))
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'Stopped' }))
+    if (way === 'tapped') {
+      await user.click(within(rowOf('a')).getByRole('button', { name: 'Telma' }))
+    } else {
+      await user.click(button('Another name'))
+      await user.type(textbox('Name'), 'Telma')
+    }
+    await pause()
+    set(
+      how === 'saved'
+        ? { ...savedWith({}), settled: settle(lines) }
+        : visit({ locked, seen: 's2', lines }),
+    )
+    await read()
+    expect(waitsText()).not.toBe('')
+  })
+})

@@ -188,6 +188,11 @@ export function isAbout(about: string | null, name: string): boolean {
 export const isIn = (l: VisitSettledOut, name = ''): boolean =>
   isAbout(l.about, name) || [l.name, l.heard?.name, l.paper?.name].some((n) => alike(n, name))
 
+/** Whether the row itself is still there: by its key, or in a saved note by its records. */
+const hasRow = (visit: VisitOut, key: string, held: Held): boolean =>
+  visit.lines.some((l) => l.key === key) ||
+  visit.settled.some((l) => recordsOf(l) === recordsOf(held))
+
 type Records = Pick<VisitSettledOut, 'heard' | 'paper'>
 const recordsOf = ({ heard, paper }: Partial<Records>): string =>
   JSON.stringify([paper?.name, paper?.dose, heard?.name, heard?.doses])
@@ -240,15 +245,19 @@ export function tellsOf(
 export const onlyName = ({ names }: Held): string | undefined =>
   names.every((n) => alike(n, names[0]!)) ? names[0] : undefined
 
+/** Whether a stop with this name is about the row it stands on. */
+const isOwn = ({ part, names }: Held, name?: string | null): boolean =>
+  part === 'medicine' && names.some((n) => alike(name, n))
+
 /** Whether the visit has what was sent. */
 function inVisit(visit: VisitOut, key: string, held: Held, { body, was, had }: Sent): boolean {
   const stop = body.choice === 'stopped'
   // A stop without a name is about its row; only where that is gone, about the medicine.
-  const isThere =
-    visit.lines.some((l) => l.key === key) ||
-    visit.settled.some((l) => recordsOf(l) === recordsOf(held))
+  const isThere = hasRow(visit, key, held)
   const name = body.text ?? (stop && !isThere ? onlyName(held) : undefined)
-  if (tellsOf(visit, held, stop, name, body.dose ?? '')) return true
+  // A stop with the name of its own row is about that row, not about the other strength.
+  const own = stop && isThere && isOwn(held, body.text)
+  if (!own && tellsOf(visit, held, stop, name, body.dose ?? '')) return true
   if (visit.state === 'confirmed') {
     const now = saved(visit, held, body.text ?? held.label)
     const taken = was === null ? undefined : { ...was, dose: was.dose ?? undefined }
@@ -349,7 +358,8 @@ export function settleHeld(visit: VisitOut, busy: string[]): string[] {
     const answers = visit.state === 'confirmed' ? saved(visit, held) : [line?.answer]
     const same = (form: Form, draft: Draft): boolean =>
       answers.some((given) => given != null && says(form, draft, given)) ||
-      tellsOf(visit, held, isStop(form), draft.name?.trim(), draft.dose?.trim())
+      (!(isStop(form) && isOwn(held, draft.name?.trim()) && hasRow(visit, key, held)) &&
+        tellsOf(visit, held, isStop(form), draft.name?.trim(), draft.dose?.trim()))
     if (now !== undefined && draftsOf(now).some((at) => same(...at)))
       keep(visit.id, key, now, (form, draft) => !same(form, draft))
   }
