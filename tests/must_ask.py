@@ -175,6 +175,8 @@ Continue the old tablets this week, the new one from Monday.
 Continue the old tablets this week, on Monday the new one.
 Continue the old tablets this week, tomorrow the new one.
 Continue the old tablets this week, after that the new one.
+Continue the old one today, tomorrow the new tablet.
+Continue the old tablets for five days, then a new tablet.
 """,
 )
 _NAMED = """

@@ -317,6 +317,7 @@ _NO_MORE_OF_IT = re.compile(
     r"|\b(not|never)\.? (to )?(be )?(tak(e|en|ing)|giv(e|en|ing)|us(e|ed|ing)|continu(e|ed|ing))\b"
     rf"|\b(not|nothing|no {_ONE}) (till|until)\b"
     rf"|\binstead\b|\bin ((the )?place of|(its|that|their) place)\b|\b{_THE} new (1|ones)\b"
+    rf"|\b{_THE_OLD_ONE}\b.* new {_ONE}\b"  # "the old one this week, from Monday a new one"
 )
 _DENIED = re.compile(r"(?<! why) (not|never|no|any|without)( (need |have )?to| ever)?$")
 # what is no medicine
