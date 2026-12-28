@@ -730,7 +730,9 @@ def _means(
         return of_them or ("last" if named else "old")  # "in place of both"
     if stops and _THAT_ONE.search(said):
         return "that"
-    return "goes?" if _speaks_of_the_old_one(said) else ""
+    if not _speaks_of_the_old_one(said):
+        return ""
+    return "each" if _EACH.search(said) else "goes?"  # "these old ones": one name cannot answer
 
 
 def _is_harmless(

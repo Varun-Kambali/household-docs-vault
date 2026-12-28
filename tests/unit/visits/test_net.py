@@ -482,3 +482,55 @@ def test_a_stop_after_a_not_is_asked_beside_a_name_spelled_otherwise(text):
 def test_a_not_of_the_stop_itself_still_says_nothing(text):
     (line,) = [x for x in visit(LOSAR, text, unheard=(2,)) if x.part == "doubted"]
     assert not line.needs
+
+
+# "all", "both", "these" with the old or current ones: one name in a line cannot answer for them all
+ALL_OF_THE_OLD_ONES = [
+    "Throw all the old tablets.",
+    "Throw all your old medicines.",
+    "Throw these old tablets.",
+    "Throw away all the old ones.",
+    "Cancel all your current medicines.",
+    "Cancel all the old tablets.",
+    "Both the old tablets are cancelled.",
+    "All your current medicines will change.",
+    "We will change all your current medicines.",
+    "I am changing all your current medicines.",
+    "Change all the old tablets.",
+    "Change both the old tablets.",
+    "Finish all the old tablets and then start this.",
+    "Finish these old tablets first, then the new one.",
+    "Finish both the old ones, then the new one.",
+    "Reduce both the old tablets.",
+    "Reduce all your current medicines to half.",
+    "Half of all your current tablets.",
+    "Remove all the old ones.",
+    "Remove these old tablets from the box.",
+    "Discard all your old medicines.",
+    "Discard those old tablets.",
+    "Get rid of all the old ones.",
+    "Forget all the old tablets.",
+    "We are done with all the old tablets.",
+    "Not these old ones, only this.",
+    "Only this, not all those old tablets.",
+    "No old tablets now, not even these old ones.",
+    "These old ones are not suiting you.",
+    "All the old ones till Sunday, then this.",
+    "Continue all the old ones till Sunday, then this.",
+    "Continue both the old tablets only this week.",
+    "Continue these current medicines till Friday only.",
+    "Keep all the old tablets aside.",
+    "Keep these old tablets away.",
+    "Put all the old ones aside.",
+    "Close all the old ones.",
+    "Leave all the old tablets.",
+    "Leave these old tablets.",
+    "Drop all the old ones.",
+    "Drop these old tablets.",
+    "This one in place of all the old tablets.",
+]
+
+
+@pytest.mark.parametrize("text", ALL_OF_THE_OLD_ONES)
+def test_the_end_of_all_the_old_ones_is_asked_for_each(text):
+    assert who_asks(LOSAR, TELMA, text) == (["Losar", "Telma"], [])
