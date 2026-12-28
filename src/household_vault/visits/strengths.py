@@ -237,6 +237,18 @@ _NO_THING = (
     r"|mg|mcg|ml)"
 )
 _THE_OTHER = rf"{_THE} (first|second|other)(?=( \d\S*)?( ,|$| {_NO_THING}\b))"
+# "you don't need an operation now": a thing with "a" or "an" that is no word for a medicine, or
+# one of a few, and only a plain ending after it
+_NOT_THE_NOUN = (
+    rf"({_A_MEDICINE}|drop|course|spray|puff|patch|booster|repeat|second|other|new|higher|stronger"
+    r"|single|few|lot|bit|little|couple|this|that|these|those|it|them|both|all|or|and)\b"
+)
+_NO_NEED_OF_IT = re.compile(
+    rf"( (a|an)( (?!{_NOT_THE_NOUN})[a-z]+){{1,2}}?"
+    r"| (any )?(glasses|surgery|admission|rest|bandages?))"
+    r"( (, )?(for (this|that|it|now)|right now|now|today|tomorrow|at all|any more|yet|please"
+    r"|sir|madam))*$"
+)
 # said with a stop: it can be of a medicine named before the last one
 _NOT_ONLY_THE_LAST = re.compile(
     r"\b(both|all(?!( of)? (these|those)\b)|them|everything|either|1 of|only (this|that|it)"
@@ -541,6 +553,11 @@ def _of_something_else(
     return bool(
         (stop[0] == "hold" and (_WAIT.match(after) or _HOLD_STILL.match(after)))
         or _is_of_how(stop, after)
+        or (
+            stop[0] == "not need"
+            and _NO_NEED_OF_IT.match(after)
+            and names.isdisjoint(after.split())
+        )
         or (_SOMETHING_ELSE.match(after) and names.isdisjoint(after.split()))
         or (named and _UP_TO_A_NAME.match(said, stop.end()) and _runs_on(speech, span, stop))
         or _COMPLAINT_STOPPED.fullmatch(before)

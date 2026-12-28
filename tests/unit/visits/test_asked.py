@@ -1717,3 +1717,48 @@ def test_isnt_it_after_a_medicine_of_the_line_before_asks_nothing():
         False,
         False,
     ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You don't need an operation now.",
+        "We don't need an ECG today.",
+        "You don't need a blood test.",
+        "You don't need glasses.",
+        "You don't need surgery now.",
+        "You don't need admission.",
+        "You don't need any rest, sir.",
+        "You don't need a bandage.",
+        "You don't need bandages for this.",
+        "She doesn't need a certificate.",
+    ],
+)
+def test_no_need_of_a_thing_that_is_no_medicine_stops_nothing(text):
+    result, asked_of = run([*TWO_LINES, text], *OF_TWO_LINES)
+    assert asked_of == [False, False]
+    assert [x.change for x in result.medicines] == ["continued", "continued"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You don't need a tablet for that.",
+        "You don't need an injection now.",
+        "You don't need a blood pressure tablet now.",
+        "You don't need a water pill.",
+        "You don't need a second one.",
+        "You don't need a second.",
+        "You don't need a higher dose.",
+        "You don't need a full course.",
+        "You don't need a Telma now.",
+        "You don't need Telma.",
+        "You don't need the rest.",
+        "You don't need this.",
+        "You don't need surgery or this tablet.",
+        "You don't need a test or Telma.",
+        "You don't need glasses, or these.",
+    ],
+)
+def test_no_need_that_can_be_of_a_medicine_is_still_asked(text):
+    assert run([*TWO_LINES, text], *OF_TWO_LINES)[1][1]
