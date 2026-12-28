@@ -147,6 +147,9 @@ const PATHS = {
     </>
   ),
   check: <path d="m5 12 4 4 10-10" />,
+  alert: (
+    <path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3M12 9v4M12 17h.01" />
+  ),
   pin: <path d="M9 4h6l-.8 6.2L17 13H7l2.800-2.800zM12 13v7" />,
   chev: <path d="m9 6 6 6-6 6" />,
   left: <path d="m15 6-6 6 6 6" />,

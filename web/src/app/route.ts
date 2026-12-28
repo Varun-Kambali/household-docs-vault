@@ -18,6 +18,8 @@ export type Route =
   // Add a paper or a card.
   | { name: 'add' }
   | { name: 'coming' }
+  // Checking what was heard at a doctor's visit; `id` is the recording's document.
+  | { name: 'visit'; id: string }
   | { name: 'home' }
   | { name: 'devices' }
   | { name: 'person'; id: string }
@@ -82,6 +84,9 @@ export function parseRoute(pathname: string, search: string): Route {
       ...(field !== null && /^[a-z][a-z0-9_]{0,63}$/.test(field) && { field }),
     }
   }
+  if (parts.length === 2 && head === 'visits' && tail !== undefined) {
+    return { name: 'visit', id: decoded(tail) }
+  }
   if (parts.length === 2 && head === 'area' && tail !== undefined && isAreaId(tail)) {
     const list = listFromParams(params)
     const sort = params.get('sort')
@@ -122,6 +127,8 @@ export function hrefFor(route: Route): string {
       if (route.sort !== undefined) query.set('sort', route.sort)
       return query.size > 0 ? `/area/${route.area}?${query.toString()}` : `/area/${route.area}`
     }
+    case 'visit':
+      return `/visits/${encodeURIComponent(route.id)}`
     case 'doc': {
       const query = new URLSearchParams()
       if (route.page > 0) query.set('page', String(route.page))

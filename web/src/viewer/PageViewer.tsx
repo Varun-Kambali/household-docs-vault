@@ -20,6 +20,7 @@ import { usePageTitle } from '../common/usePageTitle.ts'
 import { useInView } from '../common/useInView.ts'
 import { useLines } from '../common/useLines.ts'
 import { revealLabel, useReveal } from '../common/useReveal.ts'
+import { VisitLink } from '../visits/VisitLink.tsx'
 import { ChangePaper } from './ChangePaper.tsx'
 import { NotesEditor } from './NotesEditor.tsx'
 import { Outlines } from './Outlines.tsx'
@@ -501,6 +502,7 @@ export function PageViewer({
                   </div>
                 </>
               )}
+              {sound && <VisitLink key={id} id={loaded.doc.id} />}
               <div className="actions">
                 <button
                   type="button"

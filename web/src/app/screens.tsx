@@ -50,6 +50,8 @@ export function AreaScreen({
 
 export { PageViewer as DocScreen } from '../viewer/PageViewer.tsx'
 
+export { VisitPage as VisitScreen } from '../visits/VisitPage.tsx'
+
 export function NotFoundScreen() {
   return (
     <>

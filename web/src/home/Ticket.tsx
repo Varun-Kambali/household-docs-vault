@@ -13,6 +13,7 @@ import type { TicketData } from './board.ts'
 import type { MorphKind } from '../app/morph.ts'
 import { go, goMorph } from './go.ts'
 import { STATUS_ICON } from './statusIcon.ts'
+import { SAY } from '../visits/words.ts'
 import type { Act, Line, Side } from './useTicketActions.ts'
 import { useSwipe } from './useSwipe.ts'
 
@@ -274,7 +275,20 @@ export function Ticket({
                 )}
                 {ticket.open !== true && (ticket.column !== 'due' || remind) && (
                   <div className="act">
-                    {ticket.column === 'answer' && (
+                    {ticket.visit !== undefined && (
+                      <Link
+                        href={hrefFor({ name: 'visit', id: ticket.visit })}
+                        primary
+                        label={
+                          ticket.notYours !== undefined
+                            ? 'See it'
+                            : ticket.unheard
+                              ? SAY.openVisit
+                              : SAY.checkVisit
+                        }
+                      />
+                    )}
+                    {ticket.column === 'answer' && ticket.visit === undefined && (
                       <Link
                         href={question}
                         primary

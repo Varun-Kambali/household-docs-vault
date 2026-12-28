@@ -16,6 +16,7 @@ import {
   releaseHeldRequests,
 } from '../api/client.ts'
 import type { DeviceOut, SessionOut, SessionStatusOut } from '../api/types.ts'
+import { clearHeld } from '../visits/held.ts'
 
 export type SessionKind = 'mac' | 'tailnet' | 'unknown'
 
@@ -172,6 +173,7 @@ export async function signOut(): Promise<void> {
   }
   await api<void>('/v1/session', { method: 'DELETE' })
   resetTrayStore()
+  clearHeld() // what was typed on a visit and not sent is this person's
   await clearShared().catch(() => undefined) // shared to Arca, but never looked at in Add
   set({ device: null, needsSignIn: true, ended: false, askingWhose: false })
 }

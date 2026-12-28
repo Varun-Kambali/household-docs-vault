@@ -62,7 +62,7 @@ export default defineConfig({
     {
       name: 'desktop-chrome',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: /(?:area|desktop)\.spec\.ts/,
+      testMatch: /(?:area|desktop|visit)\.spec\.ts/,
     },
   ],
   webServer: [

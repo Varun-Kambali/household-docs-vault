@@ -61,12 +61,15 @@ class Visit(World):
     def __init__(self, state: Any, sound: bytes = b"one") -> None:
         super().__init__(state)
         self.visits = Visits(state.store)
-        world = SimpleNamespace(
+        self.world = SimpleNamespace(
             vault=state.vault, store=state.store, actions=state.actions, drain=state.worker.drain
         )
-        self.doc_id = str(file_visit(world, owner=RAVI, sound=sound).document_id)
-        self.url = f"/v1/visits/{self.doc_id}"
+        self.use(str(file_visit(self.world, owner=RAVI, sound=sound).document_id))
         self.drafted()
+
+    def use(self, doc_id: str) -> None:
+        self.doc_id = doc_id
+        self.url = f"/v1/visits/{doc_id}"
 
     def drafted(self, draft: Draft = DRAFT, sentences: list[Sentence] = SENTENCES) -> None:
         visit = self.visits.of_recording(self.doc_id)
@@ -82,14 +85,15 @@ class Visit(World):
     def prescription(
         self,
         doc_id: str,
-        *medicines: tuple[str, str | None],
+        *medicines: tuple[str | None, ...],  # name, dose, and then timing and duration
         owner: str = RAVI,
         day: date = VISIT_DAY,
         source: str = "document",
         pages: Any = (),
     ) -> str:
         store = self.state.store
-        fields = {"medicines": [{"name": n, "dose": d} for n, d in medicines]}
+        names = ("name", "dose", "timing", "duration")
+        fields = {"medicines": [dict(zip(names, m, strict=False)) for m in medicines]}
         store.add_document(
             row(
                 doc_id,
@@ -694,6 +698,8 @@ def test_confirm_is_refused_when_something_changed_since(world):  # S30
     assert world.answer(key, "ask").status_code == 200
     r = world.confirm(shown["seen"])
     assert r.status_code == 409 and "left" not in r.json()
+    # The page shows this sentence as it is, beside "Save the note".
+    assert r.json()["detail"].endswith("Look once more, then save the note.")
     world.prescription("rx", ("Zyxadrine", "80 mg"))
     assert world.confirm(world.get()["seen"]).status_code == 409
     assert world.stored().state == "to_check"

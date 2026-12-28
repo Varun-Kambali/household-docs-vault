@@ -1081,3 +1081,22 @@ describe('one-line sheet tickets', () => {
     }
   })
 })
+
+test('the ticket of a visit that could not be heard offers to open it, not to check it', async () => {
+  const failed = {
+    id: 'doc-visit',
+    person: 'p1',
+    person_name: 'Ravi Kumar Rao',
+    day: '2026-11-28',
+    state: 'failed',
+    trouble: 'crashed',
+    locked: null,
+  }
+  const { user } = await open({
+    extra: (call) => (call.path === '/v1/visits' ? { body: [failed] } : undefined),
+  })
+  const slot = document.querySelector<HTMLElement>('[data-ticket="visit:doc-visit"]')!
+  await user.click(slot.querySelector('summary')!)
+  expect(within(slot).getByRole('link', { name: 'Open the visit' })).toBeInTheDocument()
+  expect(within(slot).queryByRole('link', { name: 'Check the visit' })).toBeNull()
+})
