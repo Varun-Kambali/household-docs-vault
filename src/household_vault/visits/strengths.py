@@ -310,10 +310,11 @@ _FOR_PRESSURE = re.compile(
 _PART = rf"({'|'.join(sorted(_PARTS))})"
 # without the forms in s: "it lowers the sugar" and "the pain stops" end no medicine
 _ENDS = re.compile(
-    r"\b(stop(ped|ping)?|leav(e|ing)|skip(ped|ping)?|avoid(ed|ing)?|hold(ing)?|held|quit(ting)?|cancel(l?ed|l?ing)?"
-    r"|discard(ed|ing)?|throw(n|ing)?|finish(ed|ing)?|remov(e|ed|ing)|cut(ting)?|taper(ed|ing)?"
-    r"|drop(ped|ping)?|bin|rid of|chang(e|ed|ing)|replac(e|ed|es|ing)|switch(ed|ing)?"
-    r"|shift(ed|ing)?|swap(ped|ping)?|mov(e|ed|ing) to|reduc(e|ed|ing)|increas(e|ed|ing)"
+    r"\b(stop(ped|ping)?|leav(e|ing)|skip(ped|ping)?|avoid(ed|ing)?|hold(ing)?|held"
+    r"|quit(ting)?|cancel(l?ed|l?ing)?|discard(ed|ing)?|throw(n|ing)?|finish(ed|ing)?"
+    r"|remov(e|ed|ing)|cut(ting)?|taper(ed|ing)?|drop(ped|ping)?|bin|rid of|chang(e|ed|ing)"
+    r"|replac(e|ed|es|ing)|switch(ed|ing)?|shift(ed|ing)?|swap(ped|ping)?|mov(e|ed|ing) to"
+    r"|reduc(e|ed|ing)|increas(e|ed|ing)"
     rf"|lower(ed|ing)?|higher|stronger|doubl(e|ed|ing)|halv(e|ed|ing)|{_PART}"
     rf"|clos(e|ed|ing) ({_IT}|{_THE} {_ONE})|tak(e|en|ing) ({_IT}|{_THE} {_ONE}) off"
     r"|(put|keep|kept)( \w+){1,3} (aside|away(?! from)))\b"
@@ -326,6 +327,7 @@ _NO_MORE_OF_IT = re.compile(
     rf"|\b{_THE_OLD_ONE}\b.* new {_ONE}\b"  # "the old one this week, from Monday a new one"
 )
 _DENIED = re.compile(r"(?<! why) (not|never|no|any|without)( (need |have )?to| ever)?$")
+_OF_IT = re.compile(rf" {_IT}\b")  # "no, change it" with the mark missing
 # what is no medicine
 _HARMLESS = rf"({_NO_MEDICINE}|((the|a|an|any|your|his|her|my) )?{_A_THING})"
 # said right after such a word, to the end of the sentence: "cut down on the salt at night"
@@ -741,9 +743,12 @@ def _is_harmless(
     before = _with_marks(speech, Span(sentence.start, place.start + 1)).rpartition(" ")[0]
     own = _JOINED.sub("", _with_marks(speech, Span(place.end, until)))
     than = word[0] in ("higher", "lower") and after.startswith(" than")
+    # "do not stop it" is none, "you haven't stopped it?" can be one
+    denied = word.re is _ENDS and _DENIED.search(before)
+    if before.endswith(" no") and _OF_IT.match(after):
+        denied = None
     return bool(
-        # "do not stop it" is none, "you haven't stopped it?" can be one
-        (word.re is _ENDS and _DENIED.search(before) and not is_question(speech, sentence))
+        (denied and not is_question(speech, sentence))
         or (word[0] in ("drop", "cut") and _A_NOUN.search(before))
         or _OTHER_USES.match(f"{word[0]}{after}")
         or _A_COUNT.match(word.string)

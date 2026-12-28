@@ -99,6 +99,8 @@ Do not have it till Monday.
 You are not to have this any more.
 You are not on this any more.
 You haven't stopped it?
+No change it.
+No increase that one.
 Haven't you stopped it?
 Shouldn't we reduce it?
 Instead of that take Telma AM eighty.
