@@ -3716,7 +3716,12 @@ test('two stops on one line', async () => {
         ? undefined
         : ++n === 1
           ? sorry
-          : { body: visit({ seen: 's2', lines: [{ ...row, answer: given('stopped', 'Pan') }] }) },
+          : {
+              body: visit({
+                seen: 's2',
+                lines: [{ ...row, answer: { ...given('stopped', 'Pan'), mark: null } }],
+              }),
+            },
   )
   await screen.findByRole('button', { name: 'Save the note' })
   await user.click(summaryOf('l'))
@@ -3749,7 +3754,7 @@ describe('a stop with a name for one of two strengths, when the visit is closed'
       state: 'same',
       heard: null,
       paper: printed({ dose: '80 mg' }),
-      answer: { choice: 'stopped', text: 'Telma', dose: '80 mg' },
+      answer: { choice: 'stopped', text: 'Telma', dose: '80 mg', mark: null },
     })
   const two40 = () =>
     strength({
@@ -3758,7 +3763,7 @@ describe('a stop with a name for one of two strengths, when the visit is closed'
       why: ['name'],
       heard: said({ name: 'Telma H', doses: ['40'] }),
       paper: printed(),
-      answer: { choice: 'paper', text: 'Telma', dose: '40 mg' },
+      answer: { choice: 'paper', text: 'Telma', dose: '40 mg', mark: null },
     })
 
   test.each([
