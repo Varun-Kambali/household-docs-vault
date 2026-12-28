@@ -135,14 +135,18 @@ def is_question(speech: Speech, span: Span) -> bool:
     return mark is not None and mark[0] == "?"
 
 
-def plain(speech: Speech, span: Span) -> str:
+def joined(said: Sequence[Token], after: Token | None = None) -> str:
     """The words. A "not" before a mark keeps a point: in "if it doesn't, stop it" it is not of
-    the stop."""
-    last = len(speech.stream) - 1
+    the stop. `after` is the token that follows them. Whoever looks for a stop reads this text."""
     return " ".join(
-        "not." if (w := speech.canon(n)) == "not" and n < last and speech.token(n + 1).stop else w
-        for n in range(span.start, span.end)
+        "not." if t.canon == "not" and follows and follows.stop else UNIT.get(t.canon, t.canon)
+        for t, follows in zip(said, [*said[1:], after], strict=False)
     )
+
+
+def plain(speech: Speech, span: Span) -> str:
+    after = speech.token(span.end) if span.end < len(speech.stream) else None
+    return joined(speech.stream[span.start : span.end], after)
 
 
 _WHEN = re.compile(

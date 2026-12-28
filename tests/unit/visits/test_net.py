@@ -409,3 +409,48 @@ def test_the_old_one_after_the_new_one_is_one_question(old, new):
     assert who_asks(*talk)[1] == ["Stop the old one."]
     doubted = [x for x in visit(*talk) if x.part == "medicine" and "doubt" in x.compared.why]
     assert doubted == []
+
+
+# The "not" before a mark is not of the stop after it: for every reader of the words of stopping
+NOT_BEFORE_A_MARK = [
+    "If it doesn't, stop it.",
+    "If it suits, continue. If it doesn't, stop it.",
+    "If you can't, stop it.",
+    "If it isn't, skip it.",
+    "If you do not, stop it.",
+    "If they don't, stop both.",
+]
+
+
+@pytest.mark.parametrize("text", NOT_BEFORE_A_MARK)
+def test_a_stop_after_a_not_is_asked_in_a_line_not_heard_well(text):
+    (line,) = [x for x in visit(LOSAR, TELMA, text, unheard=(3,)) if x.part == "doubted"]
+    assert line.needs
+
+
+@pytest.mark.parametrize("text", NOT_BEFORE_A_MARK)
+def test_a_stop_after_a_not_is_among_the_lines_shown_first(text):
+    """The row asks for another reason, its strength, and the model gave it the line."""
+    sentences = said("Losar fifty.", "Walk daily.", "Drink water.", text)
+    draft = one(sentences, medicine("Losar", 1, 2, 3, 4, doses=["fifty"], change="continued"))
+    (row,) = _found(draft, [Medicine(name="Losar", dose="25 mg")], sentences, {})
+    assert [c.number for c in row.clips if c.main] == [1, 4]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "If it doesn't, stop Telmaa.",
+        "If it doesn't, stop Telmar.",
+        "If you can't, skip the Telmaa.",
+    ],
+)
+def test_a_stop_after_a_not_is_asked_beside_a_name_spelled_otherwise(text):
+    rows, _ = who_asks(TELMA, "Walk daily.", "Drink water.", "Sleep well.", text)
+    assert rows == ["Telma"]
+
+
+@pytest.mark.parametrize("text", ["Do not stop it.", "Don't skip it."])
+def test_a_not_of_the_stop_itself_still_says_nothing(text):
+    (line,) = [x for x in visit(LOSAR, text, unheard=(2,)) if x.part == "doubted"]
+    assert not line.needs

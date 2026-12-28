@@ -440,7 +440,7 @@ def _telling(
     for n in sentences.keys() & set(row.sentences):
         speech = Speech([sentences[n]])
         words = " ".join(t.canon for t in speech.stream)
-        if speaks_of_a_stop(words) or CHANGED.search(words):
+        if speaks_of_a_stop(speech.stream) or CHANGED.search(words):
             changes.add(n)
         if says_replaced(speech):
             out.add(n)
@@ -604,7 +604,7 @@ def _says_a_form(sentence: Sentence) -> bool:
 
 def _holds_medicine(sentence: Sentence, names: Sequence[str], held: frozenset[str]) -> bool:
     """A dose, a stop, a word for a form of medicine, or a name close to one of `names`."""
-    if speaks_of_a_stop(" ".join(t.canon for t in word_stream([sentence]))):
+    if speaks_of_a_stop(word_stream([sentence])):
         return True
     if _says_a_form(sentence):
         return True

@@ -259,7 +259,7 @@ def word_stream(sentences: Sequence[Sentence]) -> list[Token]:
     return out
 
 
-def _sentence_around(place: range, said: list[Token], lines: dict[int, str]) -> str:
+def _sentence_around(place: range, said: list[Token], lines: dict[int, str]) -> list[Token]:
     """The words from the full stop before a place to the one after it, over line ends too."""
 
     def ends(n: int) -> bool:  # whether a sentence ends between word n - 1 and word n
@@ -274,7 +274,7 @@ def _sentence_around(place: range, said: list[Token], lines: dict[int, str]) -> 
         start -= 1
     while end < len(said) and not ends(end):
         end += 1
-    return " ".join(t.canon for t in said[start:end])
+    return said[start:end]
 
 
 def _clock_time(said: list[Token], at: int) -> bool:
@@ -494,8 +494,8 @@ def compare(
     def words_of(idx: int) -> str:
         return " ".join(line_words.get(idx, ()))
 
-    def speaks_of_change(words: str) -> bool:
-        return speaks_of_a_stop(words) or bool(CHANGED.search(words))
+    def speaks_of_change(some: Sequence[Token]) -> bool:
+        return speaks_of_a_stop(some) or bool(CHANGED.search(" ".join(t.canon for t in some)))
 
     def other_lines(medicine: SpokenMedicine) -> set[int]:
         """Lines with a number straight after the name that is none of its strengths; lines that
@@ -523,7 +523,7 @@ def compare(
             | {
                 idx
                 for idx in naming(medicine.name, NEAR) - set(medicine.sentences)
-                if speaks_of_change(words_of(idx))
+                if speaks_of_change([t for t in said if t.idx == idx])
             }
         )
 

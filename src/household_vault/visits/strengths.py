@@ -6,7 +6,7 @@ change is shown beside what the model claimed, and nothing is settled here.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal
@@ -18,12 +18,13 @@ from household_vault.visits.evidence import (
     Span,
     Speech,
     is_question,
+    joined,
     piece,
     plain,
     sentence_of,
 )
 from household_vault.visits.hear import Sentence
-from household_vault.visits.words import COUNTED, FRACTIONS, tokens
+from household_vault.visits.words import COUNTED, FRACTIONS, Token, tokens
 
 if TYPE_CHECKING:
     from household_vault.visits.questions import Medicine
@@ -575,7 +576,8 @@ def _ends_course(said: str) -> bool:
     return bool(_COURSE_END.search(said)) and not _UNDER_WAY.search(said)
 
 
-def speaks_of_a_stop(words: str) -> bool:
+def speaks_of_a_stop(said: Sequence[Token]) -> bool:
+    words = joined(said)
     return bool(STOP.search(words) or _NOT_TO_TAKE.search(words))
 
 
