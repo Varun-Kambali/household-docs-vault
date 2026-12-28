@@ -1694,3 +1694,26 @@ def test_a_stop_of_more_kinds_of_medicine_is_asked_for_both(things):
 )
 def test_more_ways_to_say_a_change_without_a_name_are_asked(text):
     assert run(["You are on Losar fifty.", text], m("Losar", 1, dose="fifty"))[1] == [True]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Telma forty at night, isn't it?",
+        "Telma forty at night, isnt it, madam?",
+        "You take Telma forty, is not it?",
+    ],
+)
+def test_isnt_it_as_a_tag_is_no_not_it(text):
+    # the new one's line is a question, so its own strength is asked: the one before is the test
+    losar, telma = m("Losar", 1, dose="fifty"), m("Telma", 2, dose="forty")
+    result, asked_of = run(["Losar fifty in the morning.", text], losar, telma)
+    assert asked_of[0] is False
+    assert result.medicines[0].sentences == (1,)
+
+
+def test_isnt_it_after_a_medicine_of_the_line_before_asks_nothing():
+    assert run([*TWO_LINES, "You take it at night, isn't it, sir?"], *OF_TWO_LINES)[1] == [
+        False,
+        False,
+    ]

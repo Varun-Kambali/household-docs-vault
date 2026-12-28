@@ -166,7 +166,7 @@ _PUT_ASIDE = re.compile(
 _IN_ITS_PLACE = re.compile(
     r"\binstead\b|\bin (its|that|their) place\b"
     r"|\b(in (the )?place of (it|that|this|them|these|those|both)|leave (it|that|this|them) and)\b"
-    r"|\bnot (it|that|this)( 1)? ,"
+    r"|(?<!is )\bnot it ,|\bnot (that|this)( 1)? ,"
 )
 # the same, and a name before it is the old one: "Losar we change to Telma"
 _CHANGED = r"(?<!not )(?<!never )\b(chang(e|ed|ing)|switch(ed|ing)?|shift(ed|ing)?"
