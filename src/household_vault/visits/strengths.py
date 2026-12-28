@@ -310,6 +310,10 @@ _FOR_PRESSURE = re.compile(
 # always one more way to end a medicine. They never say which one, or that it is stopped.
 _PART = rf"({'|'.join(sorted(_PARTS))})"
 # without the forms in s: "it lowers the sugar" and "the pain stops" end no medicine
+# Some words of `STOP` and `_NOT_TO_TAKE` stand here and in `_NO_MORE_OF_IT` again, on purpose.
+# Those two drop a "not" before a word or ask for a closer form; here the word is taken wherever it
+# stands and `_is_harmless` judges the "not", so "have you not stopped it?" is asked. `_TWO_OF_THEM`
+# has a few once more, as only after a stop is a comma between two things a list of two of them.
 _ENDS = re.compile(
     r"\b(stop(ped|ping)?|leav(e|ing)|skip(ped|ping)?|avoid(ed|ing)?|hold(ing)?|held"
     r"|quit(ting)?|cancel(l?ed|l?ing)?|discard(ed|ing)?|throw(n|ing)?|finish(ed|ing)?"
