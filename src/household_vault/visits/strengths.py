@@ -92,7 +92,8 @@ _NOT_TO_TAKE = re.compile(
     r"|\bnot (need|require)\b(?! to\b)|\bno need (of|for)\b|\b(no more|no need( now)?)$"
     r"|\b((do|should|must|shall) not|need not|no need to|not (need|have) to) (take|use|continue)\b"
     r"|(?<!not )(?<!never )(?<!not to )"
-    r"\b(skip\b|skipped\b|(leave|drop) (it|that|this|them|these|those|both)$"
+    r"\b(skip\b|skipped\b|leave (it|that|this|them|these|those|both)$"
+    rf"|drop ((it|that|this|them|these|those|both)( {_ONE})?|the {_ONE})( (now|sir|madam))*$"
     r"|leave( \w+){1,3} out\b)"
     rf"|\b(it|that|this|them|these|those|both|{_ONE}) (you|we) (can|may|will|should) leave\b"
 )
@@ -195,7 +196,9 @@ _REPLACED_NAME = re.compile(  # "change Losar to Telma", "shift from Losar"
 )
 _THE_OLD_ONE = rf"{_THE} (old|older|previous|earlier|former|current|existing) {_ONE}"
 _OLD_ONE = re.compile(rf"\b{_THE_OLD_ONE}\b")
-_AND_NO_LONGER = r".* (aside|away|till|until|then|only|but)\b"
+# the new one later takes the place of the old: "next week the new one"
+_THEN_THE_NEW = r"(next|from) \w+( ,)? the new"
+_AND_NO_LONGER = rf".* (aside|away|till|until|then|only|but|{_THEN_THE_NEW})\b"
 _GOES_ON = re.compile(  # "continue your current medicines", "along with the old one"
     r"(?<!not )(?<!never )(?<!why )(?<!instead of )"
     r"\b((continue|continuing|keep|same as|along with)( (on|taking|using|having|with|all|both|of))*"
@@ -213,6 +216,7 @@ _OLD_ONE_ENDS = re.compile(
     r"|drop|cancel(led)?|discard|done|end|rid|bin|(?<!not )forget"
     r"|(?<!not )(?<!no )chang(e|ed|ing))\b"
     rf"|\b{_ONE}( \w+){{0,2}} (go|goes)\b(?! on\b)"
+    rf"|\b{_THEN_THE_NEW}\b"
 )
 _A_MEDICINE = (
     rf"({_ONE}|pills?|tabs?|syrups|strips|injections?|insulin|ointment|cream|medications?"

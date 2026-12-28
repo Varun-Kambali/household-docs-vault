@@ -1762,3 +1762,43 @@ def test_no_need_of_a_thing_that_is_no_medicine_stops_nothing(text):
 )
 def test_no_need_that_can_be_of_a_medicine_is_still_asked(text):
     assert run([*TWO_LINES, text], *OF_TWO_LINES)[1][1]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Drop it now.",
+        "Drop this one.",
+        "Drop the tablet.",
+        "You can drop that one now.",
+        "Drop these tablets, sir.",
+    ],
+)
+def test_more_ways_to_say_drop_are_asked(text):
+    assert run(["You are on Losar fifty.", text], m("Losar", 1, dose="fifty"))[1] == [True]
+
+
+@pytest.mark.parametrize("text", ["Drop it in water.", "Do not drop it now.", "Drop the salt."])
+def test_drop_said_of_something_else_is_not_asked(text):
+    assert run(["You are on Losar fifty.", text], m("Losar", 1, dose="fifty"))[1] == [False]
+
+
+def test_a_new_one_after_the_old_tablets_of_this_week_is_asked():
+    lines = [
+        "You are on Losar fifty.",
+        "From today Telma forty.",
+        "Continue the old tablets this week, next week the new one.",
+    ]
+    new = m("Telma", 2, dose="forty", change="new")
+    assert run(lines, m("Losar", 1, dose="fifty"), new)[1][0]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Continue your current medicines and the new one too.",
+        "Along with your current tablets take the new one.",
+    ],
+)
+def test_the_new_one_beside_the_old_ones_stays_quiet(text):
+    assert run([*TWO_LINES, text], *OF_TWO_LINES)[1] == [False, False]
