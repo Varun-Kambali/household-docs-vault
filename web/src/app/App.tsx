@@ -29,6 +29,7 @@ import {
   NotFoundScreen,
   PersonScreen,
   SearchScreen,
+  VisitScreen,
 } from './screens.tsx'
 import { useComingCount } from './useComingCount.ts'
 import { useCounts } from './useCounts.ts'
@@ -180,7 +181,9 @@ function Shell({
         ? `doc/${route.id}`
         : route.name === 'person'
           ? `person/${route.id}`
-          : route.name
+          : route.name === 'visit'
+            ? `visit/${route.id}`
+            : route.name
   useEffect(() => {
     // An old address is on screen for one render before it is swapped: that is not the first
     // screen, so it leaves the first-load rule to the screen it becomes.
@@ -289,11 +292,13 @@ function Shell({
                   ? 'Search'
                   : route.name === 'doc'
                     ? 'Document'
-                    : route.name === 'devices'
-                      ? 'Signed-in devices'
-                      : route.name === 'household'
-                        ? 'Household'
-                        : 'Arca'
+                    : route.name === 'visit'
+                      ? 'Visit'
+                      : route.name === 'devices'
+                        ? 'Signed-in devices'
+                        : route.name === 'household'
+                          ? 'Household'
+                          : 'Arca'
 
   const sidebar = (
     <Sidebar
@@ -370,6 +375,7 @@ function Shell({
                     onChanged={homeChanged}
                   />
                 )}
+                {route.name === 'visit' && <VisitScreen key={route.id} id={route.id} />}
                 {route.name === 'household' && <HouseholdScreen onChanged={homeChanged} />}
               </Fragment>
               {route.name === 'devices' && <DevicesScreen />}

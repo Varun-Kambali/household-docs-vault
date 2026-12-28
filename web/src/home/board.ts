@@ -5,11 +5,18 @@
 // - due: a reminder dated today or later.
 // - expired: a reminder past its date, and a What we have row that expired with no reminder.
 // - missing: a What we have row that is not on file.
-import type { ComingUpOut, NeedsALookOut, SummaryOut, SummaryRowOut } from '../api/types.ts'
+import type {
+  ComingUpOut,
+  NeedsALookOut,
+  OpenVisitOut,
+  SummaryOut,
+  SummaryRowOut,
+} from '../api/types.ts'
 import { statusOf } from '../coming/dates.ts'
 import { daysBetween } from '../common/days.ts'
 import { dueWords } from '../common/dueWords.ts'
 import { formatDate } from '../common/format.ts'
+import { longDay, SAY, troubleWords, visitTitle } from '../visits/words.ts'
 
 export type Column = 'answer' | 'due' | 'expired' | 'missing'
 
@@ -29,6 +36,8 @@ export type TicketData = {
   detail: string | null // where a missing paper is listed
   locked?: boolean // a locked PDF keeps its lock picture
   notYours?: string // why this phone may not change it, in the words of the Mac
+  visit?: string // a doctor's visit to check: the only action goes to it
+  unheard?: boolean // and one that could not be heard, which there is nothing to check in
   open?: boolean // the only action is to open the paper (a policy with no nominee found)
 }
 
@@ -77,6 +86,29 @@ function answerTicket(item: NeedsALookOut): TicketData {
   }
 }
 
+function visitTicket(visit: OpenVisitOut): TicketData {
+  const failed = visit.state === 'failed'
+  const state = failed ? SAY.notHeardList : SAY.readyToCheck
+  return {
+    key: `visit:${visit.id}`,
+    column: 'answer',
+    title: `${visitTitle(visit.person_name)}, ${longDay(visit.day)}`,
+    need: state,
+    full: failed ? troubleWords(visit.trouble) : SAY.checkTicket,
+    owners: [visit.person],
+    maybe: false,
+    status: state,
+    documentId: visit.id,
+    itemId: null,
+    reminderKey: null,
+    checklist: null,
+    detail: null,
+    visit: visit.id,
+    unheard: failed,
+    notYours: visit.locked ?? undefined,
+  }
+}
+
 function summaryRows(summary: SummaryOut): SummaryRowOut[] {
   const seen = new Set<string>()
   const rows: SummaryRowOut[] = []
@@ -94,10 +126,17 @@ export function buildBoard(input: {
   coming: ComingUpOut
   summaries: ReadonlyMap<string, SummaryOut>
   today: string
+  visits?: OpenVisitOut[]
 }): Board {
   const { today } = input
   const board: Board = {
-    answer: input.needs.map(answerTicket),
+    answer: [
+      ...input.needs.map(answerTicket),
+      // One that is only being heard asks nothing yet.
+      ...(input.visits ?? [])
+        .filter((v) => v.state === 'to_check' || v.state === 'failed')
+        .map(visitTicket),
+    ],
     due: [],
     expired: [],
     missing: [],

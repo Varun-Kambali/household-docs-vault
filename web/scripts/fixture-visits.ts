@@ -1,0 +1,222 @@
+// The made-up visits of the check screen, and a stand-in for the Mac's answers to them. The visits
+// are what the server itself answers (scripts/visit_fixtures.py writes fixtures/visits.json). What
+// a browser answered is kept per browser (a cookie), so that it is still there after a reload and
+// two tests at once never see each other's. The Visits list is empty unless the browser carries the
+// cookie `visits`, so no other screen's test sees these.
+import { createHash, randomUUID } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { readFileSync } from 'node:fs'
+
+import type { VisitLineOut, VisitOut } from '../src/api/types.ts'
+
+type Choice = VisitLineOut['choices'][number]
+
+const SERVED = JSON.parse(
+  readFileSync(new URL('../fixtures/visits.json', import.meta.url), 'utf8'),
+) as Record<string, VisitOut>
+
+/** The ones the Inbox and Home list; `doc-visit-odd` is opened by its address. */
+export const FIXTURE_VISITS = ['doc-visit', 'doc-visit-plain', 'doc-visit-failed'].map(
+  (id) => SERVED[id]!,
+)
+
+function line(key: string, given: Partial<VisitLineOut>): VisitLineOut {
+  return {
+    key,
+    part: 'medicine',
+    words: null,
+    about: null,
+    day: null,
+    state: null,
+    why: [],
+    heard: null,
+    paper: null,
+    clips: [],
+    choices: [],
+    needs: true,
+    beside: null,
+    answer: null,
+    before: null,
+    ...given,
+  }
+}
+const offer = (choice: Choice['choice']): Choice => ({ choice, name: null, dose: null })
+
+type Given = { choice: Choice['choice']; text: string | null; dose: string | null }
+type State = {
+  answers: Map<string, Given>
+  added: Map<string, Given>
+  prescription?: { doc_id: string | null; none_of_these: boolean }
+  day?: string
+  confirmed?: boolean
+  heard?: boolean
+}
+const runs = new Map<string, State>()
+
+const cookie = (request: IncomingMessage, name: string): string | null =>
+  new RegExp(`(?:^|;\\s*)${name}=([\\w-]+)`).exec(request.headers.cookie ?? '')?.[1] ?? null
+
+function shown(base: VisitOut, state: State): VisitOut {
+  const lines = base.lines.map((l) => ({ ...l, answer: state.answers.get(l.key) ?? l.answer }))
+  const added = [...state.added].map(([key, answer]) =>
+    line(key, { part: 'added', needs: false, answer, choices: [offer('typed'), offer('stopped')] }),
+  )
+  const at = lines.filter((l) => l.part === 'medicine').length
+  lines.splice(at, 0, ...added)
+  const out: VisitOut = {
+    ...base,
+    lines,
+    left: lines.filter((l) => l.needs && l.answer === null).length,
+  }
+  if (state.prescription !== undefined) {
+    out.no_prescription = state.prescription.none_of_these
+    out.others = base.prescription === null ? [] : [base.prescription]
+    if (state.prescription.none_of_these) out.prescription = null
+    else if (state.prescription.doc_id !== null) {
+      out.prescription = base.prescription
+      out.others = []
+    }
+  }
+  if (state.day !== undefined) Object.assign(out, { day: state.day, day_known: true })
+  if (state.heard) Object.assign(out, { state: 'waiting', lines: [], left: 0, gaps: [] })
+  out.seen = createHash('sha256').update(JSON.stringify(out)).digest('hex')
+  if (state.confirmed) {
+    out.settled = lines.flatMap((l) =>
+      l.answer === null && l.state !== 'only_paper'
+        ? []
+        : [
+            {
+              part: l.part,
+              choice: l.answer?.choice ?? ('not_heard' as const),
+              name: l.answer?.text ?? l.paper?.name ?? l.heard?.name ?? null,
+              dose: l.answer === null ? (l.paper?.dose ?? null) : l.answer.dose,
+              about: l.about,
+              words: l.words,
+              why: l.why,
+              day: l.day,
+              timing: l.paper?.timing ?? null,
+              duration: l.paper?.duration ?? null,
+              heard: l.heard,
+              paper: l.paper,
+              by_person: state.answers.has(l.key),
+              order: null,
+              clips: l.clips,
+            },
+          ],
+    )
+    Object.assign(out, {
+      state: 'confirmed',
+      lines: [],
+      left: 0,
+      confirmed_by: 'Asha',
+      confirmed_at: '2026-11-23T10:00:00+05:30',
+    })
+  }
+  return out
+}
+
+type Body = {
+  choice?: Given['choice'] | null
+  text?: string
+  dose?: string
+  day?: string
+  seen?: string
+  doc_id?: string | null
+  none_of_these?: boolean
+}
+
+/** Answers a /v1/visits request; false when the path is not one of them. */
+export async function answerVisits(
+  pathname: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+  readBody: (request: IncomingMessage) => Promise<unknown>,
+): Promise<boolean> {
+  const found = /^\/v1\/visits(?:\/([\w-]+)(?:\/([\w-]+)(?:\/([\w-]+))?)?)?$/.exec(pathname)
+  if (found === null) return false
+  const [, id, what, key] = found
+  const run = cookie(request, 'vrun') ?? randomUUID()
+  const send = (status: number, body: unknown): boolean => {
+    response.writeHead(status, {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      'Set-Cookie': `vrun=${run}; Path=/`,
+    })
+    response.end(JSON.stringify(body))
+    return true
+  }
+  const stateOf = (visitId: string): State => {
+    const tag = `${run} ${visitId}`
+    let state = runs.get(tag)
+    if (state === undefined) {
+      state = { answers: new Map(), added: new Map() }
+      runs.set(tag, state)
+    }
+    return state
+  }
+  if (id === undefined) {
+    if (cookie(request, 'visits') === null) return send(200, [])
+    return send(
+      200,
+      FIXTURE_VISITS.map((v) => shown(v, stateOf(v.id)))
+        .filter((v) => v.state !== 'confirmed')
+        .map((v) => ({
+          id: v.id,
+          person: v.person,
+          person_name: v.person_name,
+          day: v.day,
+          state: v.state,
+          trouble: v.trouble,
+          locked: null,
+        })),
+    )
+  }
+  const base = SERVED[id]
+  if (base === undefined) return send(404, { detail: 'That recording is not in the vault.' })
+  const state = stateOf(id)
+  if (request.method === 'GET') return send(200, shown(base, state))
+  const body = (await readBody(request)) as Body
+  if (what === 'lines') {
+    // As the Mac: a stop on a row with two names has to say which.
+    const row = base.lines.find((l) => l.key === key)
+    const [a, b] = [row?.heard?.name, row?.paper?.name]
+    if (body.choice === 'stopped' && body.text === undefined && a != null && b != null && a !== b)
+      return send(422, { detail: 'Say which medicine was stopped.' })
+    if (key === undefined) {
+      state.added.set(`added${state.added.size}`, {
+        choice: body.choice!,
+        text: body.text!,
+        dose: body.dose ?? null,
+      })
+    } else if (body.choice == null) {
+      state.answers.delete(key)
+      state.added.delete(key)
+    } else {
+      const offered = base.lines
+        .find((l) => l.key === key)
+        ?.choices.find(
+          (c) =>
+            c.choice === body.choice &&
+            (body.dose === undefined || c.dose === body.dose || body.choice === 'typed'),
+        )
+      const given = {
+        choice: body.choice,
+        text: body.text ?? offered?.name ?? null,
+        dose: body.dose ?? offered?.dose ?? null,
+      }
+      if (state.added.has(key)) state.added.set(key, given)
+      else state.answers.set(key, given)
+    }
+  } else if (what === 'prescription') {
+    state.prescription = { doc_id: body.doc_id ?? null, none_of_these: body.none_of_these === true }
+  } else if (what === 'day') state.day = body.day
+  else if (what === 'hear-again') state.heard = true
+  else if (what === 'confirm') {
+    if (body.seen !== shown(base, state).seen)
+      return send(409, {
+        detail: 'Something changed since you looked. Look once more, then save the note.',
+      })
+    state.confirmed = true
+  }
+  return send(200, shown(base, state))
+}

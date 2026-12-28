@@ -1,0 +1,612 @@
+/* Checking a doctor's visit (design-system/household-docs-vault/pages/visit.md). The page is the
+ * note, one column of sheets with hairline rows. Every value is a token. */
+
+.visit {
+  max-width: var(--dialog-wide-width);
+  margin-inline: auto;
+}
+
+.visit .visit-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--hit-target);
+  padding: 0 var(--space-2) 0 0;
+  border: 0;
+  background: none;
+  color: var(--color-brand);
+  font: inherit;
+  cursor: pointer;
+}
+
+.visit .visit-back svg {
+  width: var(--icon-bar);
+  height: var(--icon-bar);
+}
+
+.visit .visit-meta,
+.visit .visit-count,
+.visit .visit-left {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* It takes a tap, to go to what it waits for, and looks as if it waits. */
+.visit .button[aria-disabled='true'] {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
+.visit .visit-against,
+.visit .visit-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-block-start: var(--space-4);
+}
+
+.visit .visit-day {
+  justify-content: flex-start;
+}
+
+.visit .visit-papers {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.visit .visit-papers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.visit .visit-status,
+.visit .visit-note {
+  display: block;
+  margin-block-start: var(--space-4);
+}
+
+.visit .visit-sheet {
+  margin-block-start: var(--space-5);
+}
+
+.visit .visit-sheet > .group-head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.visit .visit-sheet > .visit-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.visit .visit-row + .visit-row {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.visit summary,
+.visit .visit-add-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--hit-target);
+  padding: var(--space-2) var(--space-4);
+  list-style: none;
+  cursor: pointer;
+  /* Where an opened row's line comes to rest: below the floating bar. */
+  scroll-margin-block-start: calc(var(--toolbar-bottom) + var(--space-2));
+}
+
+.visit summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (hover: hover) {
+  .visit summary:hover,
+  .visit .visit-add-open:hover {
+    background: var(--color-hover);
+  }
+}
+
+.visit summary:focus-visible,
+.visit .visit-add-open:focus-visible {
+  outline-offset: var(--outline-inset);
+}
+
+.visit .visit-add-open {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--color-brand);
+  font: inherit;
+  font-weight: var(--weight-strong);
+}
+
+.visit .visit-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+
+.visit .visit-quiet {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
+}
+
+.visit .visit-added,
+.visit .visit-unsure {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+/* The second of two rows that belong together has a small tree line before its name. */
+.visit .visit-row[data-partner] summary .visit-name::before {
+  content: '';
+  display: inline-block;
+  width: var(--space-3);
+  height: var(--space-3);
+  margin-inline-end: var(--space-2);
+  border-inline-start: var(--stroke-tree) solid var(--color-line-strong);
+  border-block-end: var(--stroke-tree) solid var(--color-line-strong);
+}
+
+.visit .visit-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 55%;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-align: end;
+}
+
+.visit .visit-state[data-tone='ask'] {
+  color: var(--color-answer-ink);
+}
+
+.visit .visit-state[data-tone='done'] {
+  color: var(--color-done-ink);
+}
+
+.visit svg.ic {
+  flex: none;
+  width: var(--icon-row);
+  height: var(--icon-row);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke-icon);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.visit .visit-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-4) var(--space-4);
+}
+
+/* The lines behind a saved row. */
+.visit .visit-lines summary {
+  padding: 0;
+  color: var(--color-brand);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+}
+
+.visit .visit-lines[open] summary {
+  margin-block-end: var(--space-2);
+}
+
+/* What is said about a form stands under its fields, on a line of its own. */
+.visit .visit-said {
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* A save the Mac refused. */
+.visit .visit-refused {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.visit .visit-refused .ic {
+  flex: none;
+}
+
+/* An answer that did not get into the note. */
+.visit .visit-lost,
+.visit .visit-also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.visit :is(.visit-lost, .visit-also) p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.visit .visit-lost {
+  border-inline-start: 4px solid var(--color-danger);
+}
+
+/* What else was typed on a line that holds one answer. */
+.visit .visit-also {
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+/* The second question of a stop, under the answers it came from. */
+.visit .visit-which {
+  min-width: 0;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.visit .visit-which legend {
+  padding: 0;
+  margin-block-end: var(--space-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .visit details[open] > .visit-body {
+    animation: visit-open var(--dur-short) var(--ease);
+  }
+}
+
+@keyframes visit-open {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1)));
+  }
+}
+
+.visit .visit-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.visit .visit-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.visit .visit-before {
+  color: var(--color-answer-ink);
+}
+
+.visit .visit-sources {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+@media (min-width: 47.5rem) {
+  .visit .visit-sources:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.visit h3 {
+  margin-block-end: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.visit .visit-timing {
+  margin-block-start: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* The printed row, cut from the page. It stays light in dark mode, as the page does; a row longer
+   than the screen scrolls sideways from the name. */
+.visit .visit-strip {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.visit .visit-reach {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  min-width: 100%;
+  min-height: var(--hit-target);
+}
+
+.visit .visit-cut {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  background: var(--color-page);
+  box-shadow: inset 0 0 0 1px var(--color-page-line);
+}
+
+.visit .visit-reach:focus-visible {
+  outline-offset: var(--outline-inset);
+}
+
+.visit .visit-cut img {
+  display: block;
+  max-width: none;
+  transform-origin: 0 0;
+  filter: var(--page-dim);
+}
+
+.visit .visit-clips {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.visit .visit-clip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.visit .visit-clip p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Every button on this page is a full target, with a pointer too: a slip here is a wrong note. */
+.visit .b {
+  justify-content: center;
+  height: auto;
+  min-height: var(--hit-target);
+}
+
+.visit .visit-play {
+  flex: none;
+  color: var(--color-brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.visit .visit-play svg.ic {
+  fill: currentColor;
+}
+
+/* Answers: two in a row on a phone, "Not sure" over the whole width. None is the primary green. */
+.visit .visit-answers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.visit .visit-answers .b {
+  padding-block: var(--space-1);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-weight: var(--weight-regular);
+}
+
+.visit .visit-answers .b[data-fact] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-weight: var(--weight-strong);
+}
+
+.visit .visit-from {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.visit .visit-answers [data-wide],
+.visit .visit-answers .visit-link {
+  grid-column: 1 / -1;
+}
+
+/* An answer that is in the note has a fill. */
+.visit .b[aria-pressed='true'] {
+  background-color: var(--color-selected);
+  border-color: var(--color-brand);
+  box-shadow: inset 0 0 0 1px var(--color-brand);
+}
+
+/* A button whose form is open has none of its own: a strong edge and an arrow down to the form. */
+.visit .b[aria-expanded='true'] {
+  border-color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-text);
+}
+
+.visit .b[aria-expanded='true']::after {
+  content: '';
+  flex: none;
+  width: 0.45em;
+  height: 0.45em;
+  margin-block-end: 0.2em;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+@media (min-width: 47.5rem) {
+  .visit .visit-answers {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .visit .visit-answers .visit-link {
+    width: 100%;
+  }
+}
+
+.visit .visit-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--hit-target);
+  min-width: var(--hit-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-brand);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.visit .visit-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.visit .visit-field {
+  display: flex;
+  flex: 1 1 10rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.visit .visit-field input {
+  width: 100%;
+  min-height: var(--hit-target);
+  padding: 0 var(--space-3);
+  background: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-field);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+}
+
+.visit .visit-working {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.visit .visit-tick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+}
+
+.visit .visit-tick label {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--hit-target);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* What went wrong is no button beside "Play". */
+.visit .visit-tick > :is(.region-error, .visit-lost) {
+  flex-basis: 100%;
+}
+
+.visit .visit-tick input {
+  flex: none;
+  width: var(--icon-bar);
+  height: var(--icon-bar);
+  accent-color: var(--color-brand);
+}
+
+.visit .visit-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin-block-start: var(--space-6);
+}
+
+.visit .visit-end .button {
+  min-height: var(--hit-target);
+}
+
+/* What is not in the note yet, one under the other. */
+.visit .visit-waits {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex-basis: 100%;
+}
+
+.visit .visit-waits > .visit-lost {
+  padding-inline-start: var(--space-3);
+}
+
+.visit .visit-again {
+  margin-block-start: var(--space-6);
+}
+
+.visit audio:not([controls]) {
+  display: none;
+}
+
+/* The Inbox's rows of visits, above its questions. */
+.visit-rows .visit-row-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--hit-target);
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.visit-rows li + li {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.visit-rows .visit-row-name {
+  font-weight: var(--weight-strong);
+}
+
+.visit-rows .visit-row-state {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.visit-rows a .visit-row-state {
+  color: var(--color-brand);
+}
+
+@media (hover: hover) {
+  .visit-rows a:hover {
+    background: var(--color-hover);
+  }
+}
+
+.visit-rows a:focus-visible {
+  outline-offset: var(--outline-inset);
+}
+
+/* On a row, a lost answer keeps the row's own margins. */
+.visit .visit-row > .visit-lost {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.visit .visit-which .visit-said {
+  margin-block: 0 var(--space-2);
+}

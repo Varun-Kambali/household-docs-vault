@@ -214,7 +214,9 @@ export function HomePage({ spot, onChanged }: { spot: string | null; onChanged?:
                     <>
                       {note !== undefined && (
                         <div className="col-error">
-                          <p role="alert">Reminders could not be read. {note}</p>
+                          <p role="alert">
+                            {id === 'answer' ? 'Visits' : 'Reminders'} could not be read. {note}
+                          </p>
                           <button
                             type="button"
                             className="b s"
