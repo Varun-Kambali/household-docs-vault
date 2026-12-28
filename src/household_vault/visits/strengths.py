@@ -849,7 +849,9 @@ def _of_an_earlier_one(
                 continue
             if means in ("one", "goes?"):
                 several = len(_named_before(lines, line, set(), each=True, far=False)) > 1
-                if several:
+                # the old one gets a line however far back its medicine was named: a new name in
+                # the same line asks on a row of its own, and that says nothing of the old one
+                if several or (lines and means == "goes?"):
                     open_.add(sentence.start)
                 if several or means == "goes?":
                     continue

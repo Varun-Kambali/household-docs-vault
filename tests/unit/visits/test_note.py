@@ -2365,8 +2365,11 @@ def test_of_ten_lines_the_three_that_matter_are_main():
     ],
 )
 def test_a_line_is_main_for_the_name_a_strength_a_stop_or_a_change(text, main):
-    (row,) = made([med("Telma", "forty", at=(1, 2))], None, said("Take Telma forty.", text))
+    row, *rest = made([med("Telma", "forty", at=(1, 2))], None, said("Take Telma forty.", text))
     assert main_of(row) == ([1, 2] if main else [1])
+    # the old one ends in the line that names another: the row does not answer for it
+    also = [["Now Losar and not the old one."]] if "old one" in text else []
+    assert [[c.words for c in x.clips] for x in rest] == also
 
 
 def test_one_tablet_is_not_the_strength_of_one_milligram():

@@ -23,9 +23,10 @@ TELMA = "Telma forty at night."
 _MEDICINE = re.compile(r"(Losar|Telma AM|Telma|Amlong|Fish Oil) (fifty|forty|eighty|five|hundred)")
 
 
-def visit(*talk: str, unheard=(), stored=None, claimed=None) -> list[Line]:
+def visit(*talk: str, unheard=(), stored=None, claimed=None, written=None) -> list[Line]:
     """The lines of a visit in which the model finds each medicine that is said with a strength.
-    `claimed` holds what it says of one beside "continued"."""
+    `claimed` holds what it says of one beside "continued", `written` what the paper says of one
+    instead of what is said: None for a medicine that is not on it."""
     where: dict[tuple[str, str], int] = {}
     for n, text in enumerate(talk, 1):
         for name, dose in _MEDICINE.findall(text):
@@ -36,7 +37,8 @@ def visit(*talk: str, unheard=(), stored=None, claimed=None) -> list[Line]:
     ]
     sentences = said(*talk, unsure=unheard)
     draft = one([s for s in sentences if s.heard], *given)
-    paper = [Medicine(name=name, dose=dose) for name, dose in where]
+    on_paper = {name: dose for name, dose in where} | (written or {})
+    paper = [Medicine(name=name, dose=dose) for name, dose in on_paper.items() if dose]
     found = lines(draft, paper, sentences=sentences, same_day=True, day=DAY, stored=stored or {})
     return answered(found, stored or {})
 
@@ -534,3 +536,45 @@ ALL_OF_THE_OLD_ONES = [
 @pytest.mark.parametrize("text", ALL_OF_THE_OLD_ONES)
 def test_the_end_of_all_the_old_ones_is_asked_for_each(text):
     assert who_asks(LOSAR, TELMA, text) == (["Losar", "Telma"], [])
+
+
+# the old one ends and a new one starts in one line: the question on the new one's row says
+# nothing of the old one
+THE_OLD_ONE_ENDS = [
+    "Finish the old one.",
+    "Throw the old one.",
+    "Cancel the old one.",
+    "Leave the old tablet.",
+    "The old one is cancelled.",
+    "The old one is not suiting you.",
+    "We will change the old one.",
+    "I will change your current medicine.",
+    "Remove the old one.",
+    "We close the old one.",
+    "Forget the old tablet.",
+    "The old one can go.",
+    "Keep the old one aside.",
+    "Your current tablet is not good for you.",
+    "Change the old tablet.",
+    "Finish the old strip first.",
+    "Reduce the old one.",
+    "Stop the old one.",
+    "The old one is not needed.",
+    "No more of the old one.",
+]
+
+
+@pytest.mark.parametrize("on_paper", [None, "80 mg"], ids=["new", "other strength"])
+@pytest.mark.parametrize("old", THE_OLD_ONE_ENDS)
+def test_the_old_one_is_asked_beside_the_row_of_the_new_one(old, on_paper):
+    text = f"{old} {TELMA}"
+    # a plain stop is put on the old one's row, any other end in a line of its own
+    by_row, by_line = (["Losar", "Telma"], []), (["Telma"], [text])
+    stopped = old in ("Stop the old one.", "The old one is not needed.", "No more of the old one.")
+    found = who_asks(LOSAR, text, written={"Telma": on_paper})
+    assert found == (by_row if stopped else by_line)
+
+
+def test_the_old_one_named_long_ago_is_asked_beside_the_row_of_the_new_one():
+    talk = (LOSAR, "Walk daily.", "Drink water.", "Sleep well.", f"Finish the old one. {TELMA}")
+    assert who_asks(*talk, written={"Telma": None}) == (["Telma"], [talk[-1]])
