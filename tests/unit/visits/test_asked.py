@@ -1573,3 +1573,32 @@ def test_both_of_two_lines_that_another_takes_the_place_of_are_asked(text):
     result, asked = run([*TWO_LINES, text], *OF_TWO_LINES, new)
     assert [x.name for x in result.medicines] == ["Losar", "Telma", "Amlong"]
     assert asked[:2] == [True, True]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "If it suits, continue. If it doesn't, stop it.",
+        "If you can't, stop it.",
+        "If it isn't, stop it.",
+        "If it won't, stop this tablet.",
+        "If the cough hasn't, stop it.",
+        "If it doesn't, leave it out.",
+        "If you can't, skip it.",
+        "It didn't, stop it.",
+    ],
+)
+def test_a_not_that_ends_its_clause_is_not_of_the_stop_after_it(text):
+    assert run(["Telma forty at night.", text], m("Telma", 1, dose="forty"))[1] == [True]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["If it doesn't, stop both.", "If you can't, stop them.", "If they don't, stop both."],
+)
+def test_a_not_that_ends_its_clause_does_not_hide_a_stop_of_both(text):
+    assert run([*TWO_LINES, text], *OF_TWO_LINES)[1] == [True, True]
+
+
+def test_a_not_before_a_mark_after_a_name_is_not_of_the_stop_after_it():
+    assert run(["Telma forty isn't, stop."], m("Telma", 1, dose="forty"))[1] == [True]

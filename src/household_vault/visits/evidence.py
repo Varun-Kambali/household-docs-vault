@@ -136,7 +136,13 @@ def is_question(speech: Speech, span: Span) -> bool:
 
 
 def plain(speech: Speech, span: Span) -> str:
-    return " ".join(speech.canon(n) for n in range(span.start, span.end))
+    """The words. A "not" before a mark keeps a point: in "if it doesn't, stop it" it is not of
+    the stop."""
+    last = len(speech.stream) - 1
+    return " ".join(
+        "not." if (w := speech.canon(n)) == "not" and n < last and speech.token(n + 1).stop else w
+        for n in range(span.start, span.end)
+    )
 
 
 _WHEN = re.compile(
