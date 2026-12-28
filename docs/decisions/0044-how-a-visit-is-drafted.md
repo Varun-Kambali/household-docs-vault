@@ -39,6 +39,7 @@ What was heard of a visit ([ADR 0043](0043-what-was-heard-of-a-visit.md)) is a f
 - A stop in a sentence of its own puts no doubt on a medicine named after it ("We stop. Telma forty.").
 - A new second part of 1 that is written with a pause ("from now 500 - 1 tablet" for 500/1, beside a medicine of 500 mg) is taken for one tablet and not asked. "500-1", "500/1" and "500 by 1" are.
 - "40 and 5 tablets", "40 x 5 tablets" and "the AM80 tablet" are not read as a new strength beside a medicine of 40 mg.
+- "The old one is over", "is finished" or "is too strong" and "you haven't stopped it?" are not asked about for those words.
 - "Leave it for now", "leave the Telma", "take it off", "cut it", "remove it" and "do not give it" are not read as a stop; only the model's own "stopped" is. A stop said in such words goes by without a question when the draft misses it too.
 - "Stop it, take the other one once a day" is asked but does not read as stopped: "once" and "before" ("before food") are taken for something the stop hangs on.
 - "Telma forty - five days" is read as 45, because a dash between two numbers in words is part of how the listener writes one number. It is asked.
