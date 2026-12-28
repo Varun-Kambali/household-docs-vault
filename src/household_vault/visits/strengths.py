@@ -172,8 +172,8 @@ _IN_ITS_PLACE = re.compile(
 _CHANGED = r"(?<!not )(?<!never )\b(chang(e|ed|ing)|switch(ed|ing)?|shift(ed|ing)?"
 _REPLACED = re.compile(
     r"(?<!not )(?<!never )\breplac(e|es|ed|ing)\b"
-    rf"|{_CHANGED})( (it|that|this|them|these|those|both|you|him|her|over|now"
-    rf"|{_THE}( \w+){{0,2}} {_ONE}))* (to|with)\b"
+    rf"|{_CHANGED})( (it|that|this|them|these|those|both|you|him|her|over|now|from"
+    rf"|{_THE}( \w+){{0,2}} ({_ONE}|dose|strength)))* (to|with)\b"
 )
 # before a name also "move to", and other words between: else that can be of a diet or a chair
 _CHANGED_TO = re.compile(rf"{_CHANGED}|mov(e|ed|ing))( \w+){{0,3}} (to|with)\b")
@@ -209,12 +209,15 @@ _OLD_ONE_ENDS = re.compile(
     r"\b(no|not|never|why)\b"
     r"(?!( \w+)? (stop|skip|miss|forget|worry|change|problem)\b)"
     r"|\b(instead|in place|leave|finish|throw|clos(e|ed|ing)|(replac|remov|reduc)(e|es|ed|ing)"
-    r"|increas(e|es|ed|ing)|double|half|cut|aside|away|till|until|then|only|but)\b"
+    r"|increas(e|es|ed|ing)|double|half|halve|cut|aside|away|till|until|then|only|but"
+    r"|drop|cancel(led)?|discard|done|end|rid|bin|(?<!not )forget"
+    r"|(?<!not )(?<!no )chang(e|ed|ing))\b"
     rf"|\b{_ONE}( \w+){{0,2}} (go|goes)\b(?! on\b)"
 )
 _A_MEDICINE = (
     rf"({_ONE}|pills?|tabs?|syrups|strips|injections?|insulin|ointment|cream|medications?"
-    r"|antibiotics?|painkillers?|doses?)"
+    r"|antibiotics?|painkillers?|doses?|drugs?|vitamins?|supplements?|antacids?|steroids?|thinners?"
+    r"|statins?|inhalers?|creams|ointments|sachets?|gels?|powders?|brands?)"
 )
 # "hold these papers" is of the papers. After "these" a thing ends in an s, and little else does
 _THESE = (

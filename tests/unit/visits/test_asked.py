@@ -1632,3 +1632,65 @@ def test_it_is_the_last_medicine_that_such_an_answer_asks_about(question):
 def test_a_bare_no_need_after_another_question_stays_quiet(question):
     lines = ["You are on Losar fifty.", question, "Not needed."]
     assert run(lines, m("Losar", 1, dose="fifty"))[1] == [False]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Drop the old one.",
+        "Cancel the old one.",
+        "The previous tablet is cancelled.",
+        "Discard the old tablets.",
+        "Forget the old one.",
+        "We are done with the old one.",
+        "End the old one today.",
+        "Get rid of the old one.",
+        "Bin the old ones.",
+        "Change the old one.",
+        "The existing one we will change.",
+        "Halve the current tablet.",
+    ],
+)
+def test_more_ways_to_end_the_old_one_are_asked(text):
+    new = m("Telma", 2, dose="forty", change="new")
+    lines = ["You are on Losar fifty.", "From today Telma forty.", text]
+    assert run(lines, m("Losar", 1, dose="fifty"), new)[1][0]
+
+
+@pytest.mark.parametrize(
+    "things",
+    [
+        "these drugs",
+        "these vitamins",
+        "these supplements",
+        "these antacids",
+        "these steroids",
+        "these statins",
+        "these creams",
+        "these ointments",
+        "these sachets",
+        "these gels",
+        "these powders",
+        "these brands",
+        "these inhalers",
+        "the other blood thinner",
+        "the other statin",
+        "the other inhaler",
+        "the other drug",
+    ],
+)
+def test_a_stop_of_more_kinds_of_medicine_is_asked_for_both(things):
+    assert run([*TWO_LINES, f"Stop {things}."], *OF_TWO_LINES)[1] == [True, True]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Change the dose to a higher one.",
+        "Change the strength to a higher one.",
+        "Change from this to a stronger one.",
+        "Switch from it to the new one.",
+    ],
+)
+def test_more_ways_to_say_a_change_without_a_name_are_asked(text):
+    assert run(["You are on Losar fifty.", text], m("Losar", 1, dose="fifty"))[1] == [True]
