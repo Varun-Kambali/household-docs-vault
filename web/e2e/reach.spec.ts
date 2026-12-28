@@ -88,6 +88,8 @@ for (const place of [
     macSilent,
     macBack,
   }) => {
+    // A look at the Mac that is given up adds 10 s to the wait at the end.
+    test.setTimeout(60_000)
     await macSilent(page)
     await page.goto(place)
     await expect(line(page)).toContainText('The Mac is asleep or out of reach', { timeout: 10_000 })
@@ -102,6 +104,6 @@ for (const place of [
     )
     await expect(missing.first()).toBeVisible()
     await macBack(page)
-    await expect(line(page)).toHaveCount(0, { timeout: 20_000 })
+    await expect(line(page)).toHaveCount(0, { timeout: 35_000 })
     await expect(missing).toHaveCount(0)
   })
