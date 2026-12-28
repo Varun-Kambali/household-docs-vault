@@ -52,6 +52,25 @@ Should I take it, doctor? / Not needed.
 Should I take it, doctor? / No. Not needed.
 You don't need a tablet for that.
 You don't need an injection now.
+You don't need a diuretic any more.
+You don't need a multivitamin any more.
+You don't need a laxative now.
+You don't need a sedative now.
+You don't need an antihistamine now.
+You don't need an antidepressant any more.
+You don't need an anticoagulant any more.
+You don't need a beta blocker now.
+You don't need a sleeping aid now.
+You don't need a probiotic now.
+You don't need a tonic now.
+You don't need a lotion now.
+You don't need a nebuliser now.
+You don't need a calcium now.
+You don't need an iron now.
+You don't need a cap now.
+You don't need an eyedrop now.
+You don't need a mouthwash now.
+You don't need a Dolo now.
 Change the dose to a higher one.
 Change from this to a stronger one.
 Switch from it to the new one.

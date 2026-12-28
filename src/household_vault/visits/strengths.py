@@ -233,15 +233,17 @@ _NO_THING = (
     r"|mg|mcg|ml)"
 )
 _THE_OTHER = rf"{_THE} (first|second|other)(?=( \d\S*)?( ,|$| {_NO_THING}\b))"
-# "you don't need an operation now": a thing with "a" or "an" that is no word for a medicine, or
-# one of a few, and only a plain ending after it
-_NOT_THE_NOUN = (
-    rf"({_A_MEDICINE}|drop|course|spray|puff|patch|booster|repeat|second|other|new|higher|stronger"
-    r"|single|few|lot|bit|little|couple|this|that|these|those|it|them|both|all|or|and)\b"
+# what a person can go without or be told to avoid, beside `_NO_MEDICINE`. Nothing else is: a word
+# that is not here is asked about, for "you don't need a diuretic" is a stop
+_A_THING = (
+    r"(operations?|surgery|ecg|echo|x ?rays?|scans?|mri|ct|ultrasound|angiogram|endoscopy|biopsy"
+    r"|tests?|stents?|specialist|cardiologist|referral|opinion|appointments?|certificate"
+    r"|admission|wheelchair|walker|stick|bandages?|dressing|plaster|stitches|glasses|shoes|sandals"
+    r"|shirt|diet)"
 )
+# "you don't need an operation now", "a blood test": only a plain ending after it
 _NO_NEED_OF_IT = re.compile(
-    rf"( (a|an)( (?!{_NOT_THE_NOUN})[a-z]+){{1,2}}?"
-    r"| (any )?(glasses|surgery|admission|rest|bandages?))"
+    rf"( (a|an|any))?( (?!({_A_MEDICINE}|and|or|{_THE})\b)[a-z]+)? ({_A_THING}|rest)"
     r"( (, )?(for (this|that|it|now)|right now|now|today|tomorrow|at all|any more|yet|please"
     r"|sir|madam))*$"
 )
@@ -317,13 +319,7 @@ _NO_MORE_OF_IT = re.compile(
     rf"|\binstead\b|\bin ((the )?place of|(its|that|their) place)\b|\b{_THE} new (1|ones)\b"
 )
 _DENIED = re.compile(r"(?<! why) (not|never|no|any|without)( (need |have )?to| ever)?$")
-# what is no medicine when somebody does not need it or is to avoid it, beside `_NO_MEDICINE`
-_A_THING = (
-    r"(operations?|surgery|ecg|echo|x ?rays?|scans?|mri|ct|ultrasound|angiogram|endoscopy|biopsy"
-    r"|tests?|stents?|specialist|cardiologist|referral|opinion|appointments?|certificate"
-    r"|admission|wheelchair|walker|stick|bandages?|dressing|plaster|stitches|glasses|shoes|sandals"
-    r"|shirt|diet)"
-)
+# what is no medicine
 _HARMLESS = rf"({_NO_MEDICINE}|((the|a|an|any|your|his|her|my) )?{_A_THING})"
 # said right after such a word, to the end of the sentence: "cut down on the salt at night"
 _OF_A_THING = re.compile(
