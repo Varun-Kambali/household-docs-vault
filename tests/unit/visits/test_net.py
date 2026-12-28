@@ -568,11 +568,13 @@ THE_OLD_ONE_ENDS = [
 @pytest.mark.parametrize("old", THE_OLD_ONE_ENDS)
 def test_the_old_one_is_asked_beside_the_row_of_the_new_one(old, on_paper):
     text = f"{old} {TELMA}"
-    # a plain stop is put on the old one's row, any other end in a line of its own
-    by_row, by_line = (["Losar", "Telma"], []), (["Telma"], [text])
-    stopped = old in ("Stop the old one.", "The old one is not needed.", "No more of the old one.")
+    # a plain stop is put on the old one's row, any other end in a line of its own, and
+    # "no more of" on both
+    plain_stop = old in ("Stop the old one.", "The old one is not needed.")
+    both = old == "No more of the old one."
+    rows = ["Losar", "Telma"] if plain_stop or both else ["Telma"]
     found = who_asks(LOSAR, text, written={"Telma": on_paper})
-    assert found == (by_row if stopped else by_line)
+    assert found == (rows, [] if plain_stop else [text])
 
 
 def test_the_old_one_named_long_ago_is_asked_beside_the_row_of_the_new_one():
