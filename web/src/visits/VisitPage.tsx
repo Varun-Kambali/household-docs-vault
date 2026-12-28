@@ -427,8 +427,10 @@ export function VisitPage({ id }: { id: string }) {
     if (line === undefined) return void addMedicine('add', body, { label: body.text, names: [] })
     const held = { ...typedNew!.held, ...tapped(body) }
     hold(id, 'add', held)
-    if (line.part !== 'added') return look({ ...typedNew!, form: held.form, held })
-    leaveOut(id, 'add', held.form)
+    const entry = { ...typedNew!, form: held.form, held }
+    if (line.part !== 'added') return look(entry)
+    // They go to the row's own form first, so that a refused answer leaves them there.
+    carry(visit!, entry, line)
     void answer(line, body)
   }
 

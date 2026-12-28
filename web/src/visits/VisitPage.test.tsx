@@ -3686,3 +3686,22 @@ describe('a stop that was refused or begun ends only where the person says so', 
     expect(waitsText()).toContain('You typed Ecosprin Gold')
   })
 })
+
+test('a strength sent from the form for a new medicine to its row stays in sight after "Look again"', async () => {
+  const { user, api, set } = open(visit(), (c) =>
+    c.path.endsWith('/confirm') ? { body: savedWith({}) } : c.method === 'GET' ? undefined : sorry,
+  )
+  await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+  await user.type(textbox('Name'), 'Aspirin')
+  await user.click(button('Taking it'))
+  await screen.findAllByText(/was not saved/)
+  await user.type(textbox('Strength'), '75')
+  set(visit({ seen: 's2', lines: [added('x', 'Aspirin')] }))
+  await read()
+  await user.click(button('Taking it'))
+  await pause()
+  await user.click(screen.getAllByRole('button', { name: 'Look again' })[0]!)
+  await user.click(button('Save the note'))
+  await pause()
+  expect(confirms(api.calls)).toEqual([])
+})
