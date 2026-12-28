@@ -95,6 +95,12 @@ No tablet till Monday.
 _TELMA = _after(
     "You are on Telma forty.",
     """
+Do not have it till Monday.
+You are not to have this any more.
+You are not on this any more.
+You haven't stopped it?
+Haven't you stopped it?
+Shouldn't we reduce it?
 Instead of that take Telma AM eighty.
 Change it to Telma AM eighty.
 Replace it with Telma AM eighty.

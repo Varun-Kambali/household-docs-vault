@@ -321,7 +321,7 @@ _ENDS = re.compile(
 _NO_MORE_OF_IT = re.compile(
     r"\bno (more|need)\b|\bnot\.? (needed|need|required?)\b|\bneither\b|\bnone of\b"
     r"|\b(not|never)\.? (to )?(be )?(tak(e|en|ing)|giv(e|en|ing)|us(e|ed|ing)|continu(e|ed|ing))\b"
-    rf"|\b(not|nothing|no {_ONE}) (till|until)\b"
+    rf"|\b(not|nothing|no {_ONE}) (till|until)\b|\bnot have {_IT}\b|\bnot\b.* any more\b"
     rf"|\binstead\b|\bin ((the )?place of|(its|that|their) place)\b|\b{_THE} new (1|ones)\b"
     rf"|\b{_THE_OLD_ONE}\b.* new {_ONE}\b"  # "the old one this week, from Monday a new one"
 )
@@ -742,7 +742,8 @@ def _is_harmless(
     own = _JOINED.sub("", _with_marks(speech, Span(place.end, until)))
     than = word[0] in ("higher", "lower") and after.startswith(" than")
     return bool(
-        (word.re is _ENDS and _DENIED.search(before))
+        # "do not stop it" is none, "you haven't stopped it?" can be one
+        (word.re is _ENDS and _DENIED.search(before) and not is_question(speech, sentence))
         or (word[0] in ("drop", "cut") and _A_NOUN.search(before))
         or _OTHER_USES.match(f"{word[0]}{after}")
         or _A_COUNT.match(word.string)
