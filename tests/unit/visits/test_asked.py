@@ -1602,3 +1602,33 @@ def test_a_not_that_ends_its_clause_does_not_hide_a_stop_of_both(text):
 
 def test_a_not_before_a_mark_after_a_name_is_not_of_the_stop_after_it():
     assert run(["Telma forty isn't, stop."], m("Telma", 1, dose="forty"))[1] == [True]
+
+
+GOING_ON = [
+    "Should I continue it?",
+    "Is it still needed?",
+    "Should I still take it?",
+    "Do I continue this tablet?",
+]
+
+
+@pytest.mark.parametrize("question", GOING_ON)
+@pytest.mark.parametrize(
+    "answer", ["Not needed.", "No need.", "Not required.", "No, not needed now."]
+)
+def test_a_bare_no_need_after_a_question_about_going_on_is_asked(question, answer):
+    lines = ["You are on Losar fifty.", question, answer]
+    assert run(lines, m("Losar", 1, dose="fifty"))[1] == [True]
+    lines = ["You are on Losar fifty.", f"{question} {answer}"]
+    assert run(lines, m("Losar", 1, dose="fifty"))[1] == [True]
+
+
+@pytest.mark.parametrize("question", GOING_ON)
+def test_it_is_the_last_medicine_that_such_an_answer_asks_about(question):
+    assert run([*TWO_LINES, question, "Not needed."], *OF_TWO_LINES)[1] == [False, True]
+
+
+@pytest.mark.parametrize("question", ["Should I take it with food?", "Do I come next week?"])
+def test_a_bare_no_need_after_another_question_stays_quiet(question):
+    lines = ["You are on Losar fifty.", question, "Not needed."]
+    assert run(lines, m("Losar", 1, dose="fifty"))[1] == [False]

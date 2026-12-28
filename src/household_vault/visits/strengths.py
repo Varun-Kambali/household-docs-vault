@@ -247,6 +247,10 @@ _BARE_NO_NEED = re.compile(
     r"^((no|okay|ok|sir|madam) )*(no need|not needed|not required)"
     r"( (now|then|sir|madam|at all))*$"
 )
+# the question before it that makes "not needed" a stop: "should I continue it?"
+_GOING_ON = re.compile(
+    r"\b(continue|still|go on|keep (on )?taking)\b|\b(take|need|use) (it|this|them|these|that)$"
+)
 _UNDER_WAY = re.compile(r"\bnow\b|\b(been|had)\b")  # a course already run: "stop" means now
 _RELATIVE = r"(wife|husband|son|daughter|mother|father|brother|sister|mum|mom|dad)"
 _NOT_NOW = re.compile(
@@ -704,7 +708,9 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
         for at in near:
             sentence = sentence_of(speech, at)
             if _BARE_NO_NEED.search(plain(speech, sentence)):
-                continue  # only of a medicine in the line before: `_of_an_earlier_one`
+                asked = sentence.start and sentence_of(speech, sentence.start - 1)
+                if not (asked and _GOING_ON.search(plain(speech, asked))):
+                    continue  # only of a medicine in the line before: `_of_an_earlier_one`
             here = [n for n in near if sentence.start <= n < sentence.end]
             span = Span(here[0], here[-1] + 1)
             said = plain(speech, span)
