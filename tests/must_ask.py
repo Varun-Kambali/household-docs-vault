@@ -114,6 +114,8 @@ Stop these multivitamins.
 Stop the other blood thinner.
 Stop the other inhaler.
 Stop the old one.
+No more of the old one.
+Take the small one instead with milk.
 Stop the blood pressure tablet.
 Walk daily. / Drink water. / Sleep well. / Stop both.
 Walk daily. / Drink water. / Sleep well. / Stop the old one.

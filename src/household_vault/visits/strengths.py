@@ -197,9 +197,7 @@ _REPLACED_NAME = re.compile(  # "change Losar to Telma", "shift from Losar"
 )
 _THE_OLD_ONE = rf"{_THE} (old|older|previous|earlier|former|current|existing) {_ONE}"
 _OLD_ONE = re.compile(rf"\b{_THE_OLD_ONE}\b")
-# the new one later takes the place of the old: "next week the new one"
-_THEN_THE_NEW = r"(next|from) \w+( ,)? the new"
-_AND_NO_LONGER = rf".* (aside|away|till|until|then|only|but|{_THEN_THE_NEW})\b"
+_AND_NO_LONGER = r".* (aside|away|till|until|then|only|but)\b"
 _GOES_ON = re.compile(  # "continue your current medicines", "along with the old one"
     r"(?<!not )(?<!never )(?<!why )(?<!instead of )"
     r"\b((continue|continuing|keep|same as|along with)( (on|taking|using|having|with|all|both|of))*"
@@ -207,17 +205,9 @@ _GOES_ON = re.compile(  # "continue your current medicines", "along with the old
     rf"|\b{_THE_OLD_ONE}( ,)?( (you|we|can|will|should|to|please|just|also|all))* continues?\b"
     rf"(?!{_AND_NO_LONGER})"
 )
-# with one of these "the old one" can end or change. Else it is asked about only beside a name:
-# "how are the current medicines?" and "my current tablets are over" are of what goes on
-_OLD_ONE_ENDS = re.compile(
-    r"\b(no|not|never|why)\b"
-    r"(?!( \w+)? (stop|skip|miss|forget|worry|change|problem)\b)"
-    r"|\b(instead|in place|leave|finish|throw|clos(e|ed|ing)|(replac|remov|reduc)(e|es|ed|ing)"
-    r"|increas(e|es|ed|ing)|double|half|halve|cut|aside|away|till|until|then|only|but"
-    r"|drop|cancel(led)?|discard|done|end|rid|bin|(?<!not )forget"
-    r"|(?<!not )(?<!no )chang(e|ed|ing))\b"
-    rf"|\b{_ONE}( \w+){{0,2}} (go|goes)\b(?! on\b)"
-    rf"|\b{_THEN_THE_NEW}\b"
+_STAYS = re.compile(  # "no change in your current medicines", "do not stop the old one"
+    r"\b(no|not|never)( \w+)? (stop|skip|miss|forget|worry|change|problem)( \w+){0,2}"
+    rf" {_THE_OLD_ONE}\b(?!{_AND_NO_LONGER})"
 )
 _A_MEDICINE = (
     rf"({_ONE}|pills?|tabs?|syrups|strips|injections?|insulin|ointment|cream|medications?"
@@ -254,11 +244,13 @@ _NO_NEED_OF_IT = re.compile(
     r"( (, )?(for (this|that|it|now)|right now|now|today|tomorrow|at all|any more|yet|please"
     r"|sir|madam))*$"
 )
-# said with a stop: it can be of a medicine named before the last one
-_NOT_ONLY_THE_LAST = re.compile(
+# said with a stop: it is of each medicine named before it, or can be
+_EACH = re.compile(
     r"\b(both|all(?!( of)? (these|those)\b)|them|everything|either|1 of|only (this|that|it)"
-    rf"|{_THE} (others|2$|(\w+ ){{1,3}}{_A_MEDICINE})|{_THESE}|{_THE_OTHER})\b"
+    rf"|{_THE}( (first|last|other))? (others|2$)|{_THESE})\b"
 )
+# or of one of them, and not said which: "stop the other one", "stop the blood pressure tablet"
+_ONE_OF_THEM = re.compile(rf"\b({_THE} (\w+ ){{1,3}}{_A_MEDICINE}|{_THE_OTHER})\b")
 # said with a stop after a new name: "Telma from now and stop that one"
 _THAT_ONE = re.compile(rf"\b(that|this {_ONE})\b")
 _NOT_ANY_MORE = re.compile(r"\b(leave out|no more)\b")
@@ -324,10 +316,6 @@ _NO_MORE_OF_IT = re.compile(
     rf"|\binstead\b|\bin ((the )?place of|(its|that|their) place)\b|\b{_THE} new (1|ones)\b"
 )
 _DENIED = re.compile(r"(?<! why) (not|never|no|any|without)( (need |have )?to| ever)?$")
-_STAYS = re.compile(  # "no change in your current medicines", "do not stop the old one"
-    r"\b(no|not|never)( \w+)? (stop|skip|miss|forget|worry|change|problem)( \w+){0,2}"
-    rf" {_THE_OLD_ONE}\b(?!{_AND_NO_LONGER})"
-)
 # what is no medicine when somebody does not need it or is to avoid it, beside `_NO_MEDICINE`
 _A_THING = (
     r"(operations?|surgery|ecg|echo|x ?rays?|scans?|mri|ct|ultrasound|angiogram|endoscopy|biopsy"
@@ -692,22 +680,34 @@ def _may_stop_after(speech: Speech, hit: Span, others: list[Span]) -> bool:
     return last != hit and _may_stop(speech, Span(last.end, end), named, [hit, *others])
 
 
+def _speaks_of_the_old_one(said: str) -> bool:
+    """Whether "the old one" is said of something that does not just go on."""
+    return bool(_OLD_ONE.search(_STAYS.sub("", _GOES_ON.sub("", said))))
+
+
 def _means(
     speech: Speech, span: Span, named: bool, medicines: Collection[Span]
-) -> Literal["each", "last", "old", "that", ""]:
-    """Which of the medicines named before them the words of `span` can stop: each, the last one,
-    or the one before a new one ("Telma instead", "Telma, and stop that one"). `named` when a name
-    follows `span`; it starts with a name or with its sentence."""
+) -> Literal["each", "one", "last", "old", "that", "goes?", ""]:
+    """Which of the medicines named before them the words of `span` can stop: each, one of them
+    and not said which, the last one, or the one before a new one ("Telma instead", "Telma, and
+    stop that one"). "goes?" is said of the old one with no word of stopping: "the old one is
+    over". `named` when a name follows `span`; it starts with a name or with its sentence."""
     said = _with_marks(speech, span)
     stops = _may_stop(speech, span, named, medicines) or any(
         not _of_something_else(speech, span, m, False, medicines)
         for m in _NOT_ANY_MORE.finditer(plain(speech, span))
     )
+    beside = any(hit.start == span.start for hit in medicines)
+    # beside a name "the old one" and "the first" are of the others
+    each = _EACH.search(said) or ((named or beside) and _ONE_OF_THEM.search(said))
+    of_them: Literal["each", "one", ""] = (
+        "each" if each else "one" if _ONE_OF_THEM.search(said) else ""
+    )
+    if stops and of_them:
+        return of_them
     # "the old one, continue Telma": there it is Telma that goes on
     old = _GOES_ON.sub("", said.removesuffix(" continue") if named else said)
-    beside = any(hit.start == span.start for hit in medicines)
-    ends = named or beside or _OLD_ONE_ENDS.search(said)
-    if (ends and _OLD_ONE.search(old)) or (stops and _NOT_ONLY_THE_LAST.search(said)):
+    if (named or beside) and _OLD_ONE.search(old):
         return "each"
     if named and not speech.token(span.end).stop and _INSTEAD_OF_A_NAME.search(said):
         return ""
@@ -717,14 +717,14 @@ def _means(
     if _REPLACED.search(said) or (
         named and any(_UP_TO_ANOTHER.match(said, m.end()) for m in _CHANGED_TO.finditer(said))
     ):
-        return "each" if _NOT_ONLY_THE_LAST.search(said) else "last"
+        return of_them or "last"
     # "not that" says something of a medicine only beside a name
     closed = speech.token(span.end).stop if named else beside
     if _IN_ITS_PLACE.search(f"{said} ," if closed else said):
-        if _NOT_ONLY_THE_LAST.search(said):  # "in place of both"
-            return "each"
-        return "last" if named else "old"
-    return "that" if stops and _THAT_ONE.search(said) else ""
+        return of_them or ("last" if named else "old")  # "in place of both"
+    if stops and _THAT_ONE.search(said):
+        return "that"
+    return "goes?" if _speaks_of_the_old_one(said) else ""
 
 
 def _is_harmless(
@@ -752,7 +752,7 @@ def _is_harmless(
 def _may_end(speech: Speech, sentence: Span, medicines: Collection[Span]) -> bool:
     """Whether a sentence can end, change or replace a medicine, by the broad words of the net."""
     said, marked = plain(speech, sentence), _with_marks(speech, sentence)
-    if _OLD_ONE.search(_STAYS.sub("", _GOES_ON.sub("", marked))):
+    if _speaks_of_the_old_one(marked):
         return True
     names = _words_of(speech, medicines)
     food = _FOOD_INSTEAD.search(marked) and names.isdisjoint(marked.split())
@@ -808,10 +808,14 @@ def _named_before(
     return out
 
 
-def _of_an_earlier_one(speech: Speech, names: list[tuple[Span, str]]) -> dict[str, set[int]]:
-    """For each medicine the sentences that can stop it although another is named between: "stop
-    both", "stop the old one", "instead of that take Telma"."""
+def _of_an_earlier_one(
+    speech: Speech, names: list[tuple[Span, str]]
+) -> tuple[dict[str, set[int]], set[int]]:
+    """For each medicine the lines that can stop it although another is named between: "stop both",
+    "instead of that take Telma". And where the sentences start that can stop one of several and do
+    not say which: "stop the old one". They are asked about once, and on no medicine's row."""
     hits = [hit for hit, _ in names]
+    open_: set[int] = set()
     lines: dict[int, set[str]] = {}  # the names of each line before the sentence
     out: dict[str, set[int]] = {}
     end = 0
@@ -831,6 +835,13 @@ def _of_an_earlier_one(speech: Speech, names: list[tuple[Span, str]]) -> dict[st
             means = _means(speech, span, cut < end, hits)
             if not means:
                 continue
+            if means in ("one", "goes?"):
+                several = len(_named_before(lines, line, set(), each=True, far=False)) > 1
+                if several:
+                    open_.add(sentence.start)
+                if several or means == "goes?":
+                    continue
+                means = "each"  # there is one medicine so far
             until = span.start if means in ("old", "that") else span.start + 1
             meant = {key for hit, key in own if hit.start < until}
             new = {key for _, key in own}
@@ -846,14 +857,24 @@ def _of_an_earlier_one(speech: Speech, names: list[tuple[Span, str]]) -> dict[st
         lines.setdefault(line, set()).update(key for _, key in within)
         if not lines[line]:
             del lines[line]
-    return out
+    return out, open_
 
 
-def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[set[int], set[int]]:
+def lines_of_one_of_several(speech: Speech, names: Collection[str]) -> set[int]:
+    """The lines with a sentence that can stop one of the medicines before it and does not say
+    which."""
+    places = [(hit, name) for name in names for hit in speech.find(name)]
+    return {speech.token(at).idx for at in _of_an_earlier_one(speech, places)[1]}
+
+
+def _stops_near(
+    speech: Speech, own: list[Span], others: list[Span], open_: Collection[int]
+) -> tuple[set[int], set[int]]:
     """The sentences that stop a medicine after naming it, and those that may. The first kind
     says "stop it" and the like, for now, and leaves no choice between several medicines of the
     line before. Every other stop is of the second kind, unless it is of something else: a word
-    this code does not know is a question, not silence."""
+    this code does not know is a question, not silence. Not here are the sentences that start at
+    one of `open_`, which are of one of several."""
     out: set[int] = set()
     unsure: set[int] = set()
     for hit in own:
@@ -862,6 +883,8 @@ def _stops_near(speech: Speech, own: list[Span], others: list[Span]) -> tuple[se
         near = sorted(_near(speech, [hit], others))
         for at in near:
             sentence = sentence_of(speech, at)
+            if sentence.start in open_:
+                continue
             if _BARE_NO_NEED.search(plain(speech, sentence)):
                 asked = sentence.start and sentence_of(speech, sentence.start - 1)
                 if not (asked and _GOING_ON.search(plain(speech, asked))):
@@ -1141,7 +1164,7 @@ def medicines_from(
         refused |= listed
     strengths = {speech.canon(span.start) for some in spans.values() for span, _ in some}
     strengths |= {number for one in found.values() for number, _ in _numbers(one.given)}
-    earlier = _of_an_earlier_one(speech, places_of)
+    earlier, open_ = _of_an_earlier_one(speech, places_of)
     out: list[tuple[int, SpokenMedicine]] = []
     attributed: set[int] = set()  # numbers no medicine holds that stand near one
     for key, one in found.items():
@@ -1157,8 +1180,8 @@ def medicines_from(
         near = _near(speech, every, beside) | _before_in_line(speech, every)
         loose = {at for at in near - used if is_loose(speech, at, strengths)}
         attributed |= {at for at in loose if speech.canon(at + 1) not in LOOSE_STRENGTH}
-        stops, _ = _stops_near(speech, one.own, beside)
-        may_stop = set[int]().union(*_stops_near(speech, every, beside)) - stops
+        stops, _ = _stops_near(speech, one.own, beside, open_)
+        may_stop = set[int]().union(*_stops_near(speech, every, beside, open_)) - stops
         change = _borne_out(speech, claimed, one.own, bool(stops))
         if change in ("new", "continued"):  # the others are asked as they are
             may_stop |= {

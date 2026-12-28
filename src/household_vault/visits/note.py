@@ -57,6 +57,7 @@ from household_vault.visits.strengths import (
     CHANGED,
     Change,
     is_loose,
+    lines_of_one_of_several,
     lines_that_may_end,
     says_replaced,
     speaks_of_a_stop,
@@ -694,12 +695,20 @@ def _may_end(sentences: tuple[Sentence, ...], names: tuple[str, ...]) -> frozens
     return frozenset(lines_that_may_end(Speech([s for s in sentences if s.heard]), names))
 
 
+@lru_cache(maxsize=8)
+def _of_one_of_several(sentences: tuple[Sentence, ...], names: tuple[str, ...]) -> frozenset[int]:
+    """The clear lines that can stop one of the medicines heard, which are `names`, and do not say
+    which. The draft put them on no medicine's row."""
+    return frozenset(lines_of_one_of_several(Speech([s for s in sentences if s.heard]), names))
+
+
 def forget() -> None:
     """Drop what is kept in memory of what was said."""
     _compared.cache_clear()
     _main_lines.cache_clear()
     _searched.cache_clear()
     _may_end.cache_clear()
+    _of_one_of_several.cache_clear()
 
 
 def _answered_numbers(entries: Sequence[Mapping[str, Any]], part: Part) -> frozenset[int]:
@@ -832,6 +841,14 @@ def lines(
     seen_on_rows = {c.number for x in out if x.part == "medicine" and x.needs for c in x.clips}
     seen_on_rows |= {i for entry in entries if "about" in entry for i in entry["at"]}
     asked_for |= may_end - seen_on_rows
+    # "Stop the old one" too, also where one of them asks for another reason: that says nothing of
+    # the others. Not where it made one of them stopped.
+    heard = [(row.heard, row.sentences) for row in rows if row.heard is not None]
+    stopped = {i for medicine, at in heard if medicine.change == "stopped" for i in at}
+    one_of_them = _of_one_of_several(
+        tuple(sentences), tuple(dict.fromkeys(medicine.name for medicine, _ in heard))
+    )
+    asked_for |= one_of_them - stopped
     out += [
         _unsettled(_clips(by_number, [s.idx]))
         for s in sentences

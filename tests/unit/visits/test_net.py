@@ -246,3 +246,166 @@ ASKED_OF_THE_SIXTY = [
 def test_how_many_of_the_sixty_are_asked():
     asked = [text for text in SENTENCES if who_asks(LOSAR, TELMA, text) != ([], [])]
     assert asked == ASKED_OF_THE_SIXTY
+
+
+# They mean one medicine of several and do not say which: one question, not one for each medicine
+OF_ONE_OF_THEM = [
+    "Did you forget the old tablets?",
+    "Did anybody change your current medicines?",
+    "Avoid the chilli powder.",
+    "Stop the face powder.",
+    "Continue your current medicines and from tomorrow the new one.",
+    "Continue your current medicines, from Monday the new one also.",
+    "Along with your current tablets from tonight the new one.",
+    "Continue the old tablets this week, next week the new one.",
+    "Continue the old one till Monday.",
+    "Continue the old one for five days, then the new one.",
+    "Continue the old one only today.",
+    "Continue this, not the old one.",
+    "Same as the old one but stronger.",
+    "Do not keep the old one.",
+    "Why keep the old one?",
+    "Keep the old one aside.",
+    "The old one no.",
+    "The old one is not suiting you.",
+    "The old one is over.",
+    "Change the old one to a stronger one.",
+    "Stop the old one.",
+    "The first one we stop.",
+    "Stop the first.",
+    "Stop the other tablet.",
+    "Stop the other instead.",
+    "Stop the other blood thinner.",
+    "Stop the blood pressure tablet.",
+    "Leave the first one out.",
+    "Replace the sugar tablet with a stronger one.",
+    "Continue this instead of the old one.",
+    "Continue this in place of the old one.",
+    "Continue this and leave the old one.",
+    "Continue this and stop the old one.",
+    "Continue this, the old one can go.",
+    "Don't keep taking the old tablets.",
+    "Never keep the old one.",
+    "You cannot keep the old one.",
+    "Instead of continuing the old one take this.",
+    "Keep the old tablets away from now.",
+    "The old one can go.",
+    "The old one isn't suiting you.",
+    "The old tablets aren't good.",
+    "Finish the old one and take this.",
+    "Throw the old tablets.",
+    "Remove the old one.",
+    "The old one we close.",
+    "Reduce the old one.",
+    "Double the old one.",
+    "Take the new one after breakfast instead.",
+    "Take water and the small tablet instead.",
+    "Hold the other one.",
+    "Stop the other.",
+    "The first is not needed.",
+    "The first you can stop.",
+    "Stop the second from Monday.",
+    "Stop the other one.",
+    "The first stop, the second continue.",
+    "Stop the first and take the second.",
+    "The other we stop.",
+    "Stop the other forty mg.",
+    "Leave out the first one.",
+    "The first one you can leave.",
+    "Drop the old one.",
+    "Cancel the old one.",
+    "The previous tablet is cancelled.",
+    "Discard the old tablets.",
+    "Forget the old one.",
+    "We are done with the old one.",
+    "End the old one today.",
+    "Get rid of the old one.",
+    "Bin the old ones.",
+    "Change the old one.",
+    "The existing one we will change.",
+    "Halve the current tablet.",
+    "Stop the other statin.",
+    "Stop the other inhaler.",
+    "Stop the other drug.",
+    "The pressure tablet you can stop now.",
+    "Stop the first one.",
+]
+
+
+@pytest.mark.parametrize("text", OF_ONE_OF_THEM)
+def test_a_stop_of_one_of_several_is_one_question(text):
+    assert who_asks(LOSAR, TELMA, text) == ([], [text])
+    # in the line of the two as well, and when there are more of them
+    assert who_asks(f"{LOSAR} {TELMA}", text) == ([], [text])
+    assert who_asks("Amlong five after food.", LOSAR, TELMA, text) == ([], [text])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Stop both.",
+        "Stop all of them.",
+        "Stop them.",
+        "Stop these.",
+        "Stop those white tablets.",
+        "Stop everything.",
+        "Stop the others.",
+        "Stop the two.",
+        "Stop the first two.",
+        "Take only this and stop that.",
+        "Change both to a stronger one.",
+    ],
+)
+def test_a_stop_of_all_is_still_asked_for_each(text):
+    assert who_asks(LOSAR, TELMA, text) == (["Losar", "Telma"], [])
+
+
+@pytest.mark.parametrize("text", ["Stop the old one.", "The first one we stop."])
+def test_with_one_medicine_so_far_it_is_that_one(text):
+    assert who_asks(LOSAR, text) == (["Losar"], [])
+    assert who_asks(LOSAR, text, TELMA) == (["Losar"], [])
+
+
+def test_a_stop_of_one_of_several_beside_a_name_is_of_the_others():
+    rows, others = who_asks(LOSAR, "Now Telma forty at night, not the old one.")
+    assert "Losar" in rows and others == []
+
+
+def test_a_stop_of_one_of_several_is_asked_also_when_one_of_them_asks():
+    """The model gives the line to Telma, which is asked for its strength: that says nothing of
+    Losar."""
+    talk = said(LOSAR, TELMA, "Stop the old one.")
+    given = [medicine("Losar", 1, doses=["fifty"]), medicine("Telma", 2, 3, doses=["forty"])]
+    paper = [Medicine(name="Losar", dose="fifty"), Medicine(name="Telma", dose="80 mg")]
+    found = _found(one(talk, *given), paper, talk, {})
+    assert [(x.part, x.needs) for x in found] == [
+        ("medicine", False),
+        ("medicine", True),
+        ("unplaced", True),
+    ]
+
+
+def test_a_stop_of_one_of_several_that_the_model_understood_is_asked_once():
+    talk = said(LOSAR, TELMA, "Stop the old one.")
+    given = [
+        medicine("Losar", 1, 3, doses=["fifty"], change="stopped"),
+        medicine("Telma", 2, doses=["forty"]),
+    ]
+    paper = [Medicine(name="Losar", dose="fifty"), Medicine(name="Telma", dose="forty")]
+    found = _found(one(talk, *given), paper, talk, {})
+    assert [(x.part, x.needs) for x in found] == [("medicine", True), ("medicine", False)]
+
+
+@pytest.mark.parametrize(
+    ("old", "new"), [("Telma forty", "Telma AM eighty"), ("Losar fifty", "Telma forty")]
+)
+def test_the_old_one_after_the_new_one_is_one_question(old, new):
+    """Telma and Telma AM ask for another reason: a line that names one can be the other's."""
+    talk = (f"You are on {old}.", f"Now {new}. The old one no.")
+    assert who_asks(*talk)[1] == [talk[1]]
+    talk = (talk[0], "Walk daily.", "Drink water.", "Sleep well.", talk[1])
+    assert who_asks(*talk)[1] == [talk[-1]]
+    talk = (talk[0], f"Now {new} in the morning.", "Stop the old one.")
+    assert who_asks(*talk)[1] == ["Stop the old one."]
+    doubted = [x for x in visit(*talk) if x.part == "medicine" and "doubt" in x.compared.why]
+    assert doubted == []
