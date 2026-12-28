@@ -10,7 +10,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -262,6 +262,10 @@ PREFIX = {
 }
 
 
+# The offset written in the committed fixture, whatever zone the machine is in.
+ZONE = timezone(timedelta(hours=5, minutes=30))
+
+
 def steady(shown: dict[str, Any], doc_id: str) -> dict[str, Any]:
     """The answer with names the browser tests can read in place of the server's hashes."""
     count: dict[str, int] = {}
@@ -277,6 +281,11 @@ def steady(shown: dict[str, Any], doc_id: str) -> dict[str, Any]:
     used = shown["prescription"]
     if used is not None:
         used = {**used, "id": "doc-rx"}
+    # The server writes the wall time with the machine's own offset: keep the one, fix the other.
+    at = shown["confirmed_at"]
+    if at is not None:
+        at = datetime.fromisoformat(at).replace(tzinfo=ZONE).isoformat()
+    shown = {**shown, "confirmed_at": at}
     return {**shown, "id": doc_id, "seen": f"seen-{doc_id}", "prescription": used}
 
 
