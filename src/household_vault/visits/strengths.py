@@ -254,6 +254,13 @@ _EACH = re.compile(
 )
 # or of one of them, and not said which: "stop the other one", "stop the blood pressure tablet"
 _ONE_OF_THEM = re.compile(rf"\b({_THE} (\w+ ){{1,3}}{_A_MEDICINE}|{_THE_OTHER})\b")
+_IT = r"(it|that|this|them|these|those|both)( 1)?"
+# two of them in one breath are each: "stop it, and the other one too", "stop the first, the second"
+_ONE_SAID = rf"({_THE} (\w+ ){{0,3}}{_A_MEDICINE}|{_THE} (first|second|other|last)|{_IT})"
+_TWO_OF_THEM = re.compile(
+    rf"\b{_ONE_SAID}( ,)? (and|or)( ,)?( (also|then))? {_ONE_SAID}\b"
+    rf"|\b(stop|leave|skip|hold|avoid)( (taking|out))? {_ONE_SAID} ,( (also|then))? {_ONE_SAID}\b"
+)
 # said with a stop after a new name: "Telma from now and stop that one"
 _THAT_ONE = re.compile(rf"\b(that|this {_ONE})\b")
 _NOT_ANY_MORE = re.compile(r"\b(leave out|no more)\b")
@@ -300,7 +307,6 @@ _FOR_PRESSURE = re.compile(
 # A clear line that holds one of these words, or one of `STOP` or `_NOT_TO_TAKE`, and that nobody is
 # asked about becomes a question of its own (`note.lines`). The words are broad, because there is
 # always one more way to end a medicine. They never say which one, or that it is stopped.
-_IT = r"(it|that|this|them|these|those|both)( 1)?"
 _PART = rf"({'|'.join(sorted(_PARTS))})"
 # without the forms in s: "it lowers the sugar" and "the pain stops" end no medicine
 _ENDS = re.compile(
@@ -698,10 +704,9 @@ def _means(
     )
     beside = any(hit.start == span.start for hit in medicines)
     # beside a name "the old one" and "the first" are of the others
-    each = _EACH.search(said) or ((named or beside) and _ONE_OF_THEM.search(said))
-    of_them: Literal["each", "one", ""] = (
-        "each" if each else "one" if _ONE_OF_THEM.search(said) else ""
-    )
+    one = _ONE_OF_THEM.search(said)
+    each = _EACH.search(said) or (one and (named or beside or _TWO_OF_THEM.search(said)))
+    of_them: Literal["each", "one", ""] = "each" if each else "one" if one else ""
     if stops and of_them:
         return of_them
     # "the old one, continue Telma": there it is Telma that goes on

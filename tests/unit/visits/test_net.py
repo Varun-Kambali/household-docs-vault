@@ -354,6 +354,14 @@ def test_a_stop_of_one_of_several_is_one_question(text):
         "Stop the first two.",
         "Take only this and stop that.",
         "Change both to a stronger one.",
+        # two of them in one breath
+        "Stop it, and the other tablet too.",
+        "Stop this and the other one.",
+        "Stop this one, also the first one.",
+        "Stop the first and the second.",
+        "Stop the pressure tablet and the sugar tablet.",
+        "Stop the sugar tablet, the pressure tablet also.",
+        "Stop the old one and the new one.",
     ],
 )
 def test_a_stop_of_all_is_still_asked_for_each(text):
