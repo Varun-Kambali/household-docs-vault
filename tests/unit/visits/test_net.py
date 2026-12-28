@@ -393,7 +393,8 @@ def test_a_stop_of_one_of_several_is_asked_also_when_one_of_them_asks():
     ]
 
 
-def test_a_stop_of_one_of_several_that_the_model_understood_is_asked_once():
+def test_a_stop_of_one_of_several_that_the_model_understood_is_asked_on_its_row_and_in_a_line():
+    """The model may have the wrong medicine, so the line asks too."""
     talk = said(LOSAR, TELMA, "Stop the old one.")
     given = [
         medicine("Losar", 1, 3, doses=["fifty"], change="stopped"),
@@ -401,7 +402,26 @@ def test_a_stop_of_one_of_several_that_the_model_understood_is_asked_once():
     ]
     paper = [Medicine(name="Losar", dose="fifty"), Medicine(name="Telma", dose="forty")]
     found = _found(one(talk, *given), paper, talk, {})
-    assert [(x.part, x.needs) for x in found] == [("medicine", True), ("medicine", False)]
+    assert [
+        (x.part, x.about.name if x.part == "medicine" else x.words, x.needs) for x in found
+    ] == [
+        ("medicine", "Losar", True),
+        ("medicine", "Telma", False),
+        ("unplaced", "Stop the old one.", True),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "named"),
+    [
+        ("Stop it. The other tablet is not needed.", "Telma"),
+        ("Stop Losar. Stop the other one too.", "Losar"),
+        ("We stop Telma. The first one also we stop.", "Telma"),
+        ("Stop Telma. The old one is not needed.", "Telma"),
+    ],
+)
+def test_the_second_stop_of_a_line_is_asked_beside_the_row_of_the_first(text, named):
+    assert who_asks(LOSAR, TELMA, text) == ([named], [text])
 
 
 @pytest.mark.parametrize(

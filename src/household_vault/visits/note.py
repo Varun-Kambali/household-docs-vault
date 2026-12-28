@@ -841,14 +841,9 @@ def lines(
     seen_on_rows = {c.number for x in out if x.part == "medicine" and x.needs for c in x.clips}
     seen_on_rows |= {i for entry in entries if "about" in entry for i in entry["at"]}
     asked_for |= may_end - seen_on_rows
-    # "Stop the old one" too, also where one of them asks for another reason: that says nothing of
-    # the others. Not where it made one of them stopped.
-    heard = [(row.heard, row.sentences) for row in rows if row.heard is not None]
-    stopped = {i for medicine, at in heard if medicine.change == "stopped" for i in at}
-    one_of_them = _of_one_of_several(
-        tuple(sentences), tuple(dict.fromkeys(medicine.name for medicine, _ in heard))
-    )
-    asked_for |= one_of_them - stopped
+    # "Stop the old one" too, whatever a row asks with that line: a row speaks for its own medicine
+    heard = tuple(dict.fromkeys(row.heard.name for row in rows if row.heard is not None))
+    asked_for |= _of_one_of_several(tuple(sentences), heard)
     out += [
         _unsettled(_clips(by_number, [s.idx]))
         for s in sentences
