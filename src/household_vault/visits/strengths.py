@@ -241,9 +241,10 @@ _A_THING = (
     r"|admission|wheelchair|walker|stick|bandages?|dressing|plaster|stitches|glasses|shoes|sandals"
     r"|shirt|diet)"
 )
-# "you don't need an operation now", "a blood test": only a plain ending after it
+# "you don't need an operation now", "a blood test": only a plain ending after it. Before the thing
+# only a known word: "it", "them" or a name there can be what is gone without
 _NO_NEED_OF_IT = re.compile(
-    rf"( (a|an|any))?( (?!({_A_MEDICINE}|and|or|{_THE})\b)[a-z]+)? ({_A_THING}|rest)"
+    rf"( (a|an|any))?( (blood|urine|sugar|heart|chest|bed))? ({_A_THING}|rest)"
     r"( (, )?(for (this|that|it|now)|right now|now|today|tomorrow|at all|any more|yet|please"
     r"|sir|madam))*$"
 )

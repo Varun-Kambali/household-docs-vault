@@ -580,3 +580,28 @@ def test_the_old_one_is_asked_beside_the_row_of_the_new_one(old, on_paper):
 def test_the_old_one_named_long_ago_is_asked_beside_the_row_of_the_new_one():
     talk = (LOSAR, "Walk daily.", "Drink water.", "Sleep well.", f"Finish the old one. {TELMA}")
     assert who_asks(*talk, written={"Telma": None}) == (["Telma"], [talk[-1]])
+
+
+# only a known thing can be gone without: "it", "them" and any other word before it are asked
+@pytest.mark.parametrize(
+    ("first", "text", "found"),
+    [
+        (TELMA, "You don't need it rest for now.", (["Telma"], [])),
+        (TELMA, "You don't need them rest for now.", (["Telma"], [])),
+        (LOSAR, "You don't need Telmar rest now.", (["Losar"], [])),
+    ],
+)
+def test_no_need_of_a_word_that_is_no_known_thing_is_asked(first, text, found):
+    assert who_asks(first, text) == found
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You don't need bed rest now.",
+        "You don't need a urine test.",
+        "You don't need a chest x ray.",
+    ],
+)
+def test_no_need_of_a_known_thing_is_quiet(text):
+    assert who_asks(LOSAR, TELMA, text) == ([], [])
