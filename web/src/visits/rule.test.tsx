@@ -68,6 +68,10 @@ type Sent = {
   forms: Form[]
   label: string // of the button
 }
+/** What a closed visit says of one row. */
+type Told = Pick<VisitOut['settled'][number], 'choice' | 'name' | 'dose' | 'paper' | 'heard'> & {
+  key?: string
+}
 /** One thing that is not in the note. */
 type Item = { id: string; row: string; sent?: Sent; form?: Form }
 // The form for a new medicine is one, whichever of its buttons was tapped.
@@ -109,6 +113,8 @@ const textOf = ({ name, dose, filled }: Form): string => {
   return name === filled.split('|')[0] ? dose : [name, dose].filter(Boolean).join(' ')
 }
 const isChanged = ({ name, dose, filled }: Form): boolean => `${name}|${dose}` !== filled
+const recordsOf = ({ paper, heard }: Pick<VisitLineOut, 'paper' | 'heard'>): string =>
+  JSON.stringify([paper?.name, paper?.dose, heard])
 
 /** What a form of this row holds before anything is typed. */
 function fills(line: VisitLineOut | undefined, kind: string): string {
@@ -317,7 +323,7 @@ async function walk(seed: number) {
       asAdded = null
     }
     if (moved) {
-      forms.delete('add form')
+      carryOver(lineAt(key)!)
       landed = ''
       tapped.set(row, { lines: view.lines, forms: [...forms.values()], label: '' })
     }
@@ -367,6 +373,21 @@ async function walk(seed: number) {
   }
 
   // The person.
+
+  /** Words sent from the form for a new medicine to its row are now words of that row, until the
+   * server has them. Other words that stand there are not written over. */
+  const carryOver = (line: VisitLineOut): void => {
+    const had = forms.get('add form')
+    if (had === undefined) return
+    const stop = had.kind === 'stopped'
+    const asked = stop && line.answer?.choice !== 'stopped'
+    const kind = stop ? 'wrong' : 'typed'
+    const form = { ...had, row: line.key, kind, filled: '|', asked, dosed: true }
+    const there = forms.get(idOf(form))
+    if (there !== undefined && ![textOf(form), ''].includes(textOf(there))) return
+    forms.delete('add form')
+    forms.set(idOf(form), form)
+  }
 
   const formIn = (row: HTMLElement | null) => {
     const form = row?.querySelector<HTMLFormElement>('.visit-form')
@@ -421,7 +442,7 @@ async function walk(seed: number) {
     dose: form?.dose ?? one!.body.dose ?? '',
   })
   /** The same thing in the form of this row that takes it. */
-  const begin = (line: VisitLineOut, item: Item): void => {
+  const begin = (line: VisitLineOut, item: Item): boolean => {
     const { stop, name, dose } = meant(item)
     // A strength alone is words, too.
     const none = (item.form ? textOf(item.form) : name) === ''
@@ -432,9 +453,10 @@ async function walk(seed: number) {
     const filled = item.form?.filled ?? '|'
     const form = { row: line.key, kind, name, dose: dosed ? dose : '', filled, asked, dosed }
     const there = forms.get(idOf(form))
-    if (there !== undefined && ![textOf(form), ''].includes(textOf(there))) return
-    if (line.answer !== null && says(form, line.answer)) return
+    if (there !== undefined && ![textOf(form), ''].includes(textOf(there))) return false
+    if (line.answer !== null && says(form, line.answer)) return true
     if (asked || isChanged(form)) forms.set(idOf(form), form)
+    return true
   }
   /** A refused stop is not over when its row is tapped again: it stands there as the question, or
    * in the form that has its words. */
@@ -446,20 +468,35 @@ async function walk(seed: number) {
     const said = [...forms.values()].some(
       (form) => form.row === one.row && (says(form, one.body) || (asks && form.asked)),
     )
-    if (!said) begin(line, { id: one.id, row: one.row, sent: one })
+    if (said || begin(line, { id: one.id, row: one.row, sent: one })) return
+    // Other words stand there. On a line of two medicines the stop is still to be done.
+    if (one.body.text === undefined || !loose(line)) return
+    const id = `add|${one.row}|stopped|${one.body.text} sent`
+    sent.set(id, { ...one, id })
   }
   /** Whether a closed visit says of this medicine what the person meant, on whatever row. */
   const tells = (item: Item): boolean => {
     const { stop, name, dose } = meant(item)
-    const { form, sent: one } = item
+    const { row, form, sent: one } = item
     const part = one?.lines.find((l) => l.key === one.row)?.part ?? 'medicine'
     if (name === '' || ['test', 'next_visit'].includes(part)) return false
     if (form !== undefined && !form.dosed && !isStop(form.kind)) return false
     const figure = (given: string | null | undefined) => /\d+/.exec(given ?? '')?.[0]
-    const told =
-      view.state === 'confirmed'
-        ? view.settled
-        : view.lines.flatMap((l) => (l.answer ? [{ ...l, ...l.answer, name: l.answer.text }] : []))
+    const answered = view.lines.flatMap((l) =>
+      l.answer ? [{ ...l, ...l.answer, name: l.answer.text }] : [],
+    )
+    // A stop with the name of its own row is about that row, for as long as the row is there.
+    const mine = [...(one?.lines ?? []), ...last, ...view.lines].find((l) => l.key === row)
+    const own =
+      stop &&
+      mine?.part === 'medicine' &&
+      mine.about === null &&
+      [mine.paper?.name, mine.heard?.name].some((n) => n?.toLowerCase() === name.toLowerCase())
+    const isRow = (l: Pick<VisitLineOut, 'paper' | 'heard'> & { key?: string }): boolean =>
+      view.state === 'confirmed' ? recordsOf(l) === recordsOf(mine!) : l.key === row
+    let told: Told[] = view.state === 'confirmed' ? view.settled : answered
+    const rows = view.state === 'confirmed' ? view.settled : view.lines
+    if (own && rows.some(isRow)) told = told.filter(isRow)
     return told.some(
       (l) =>
         (stop ? ['stopped'] : ['paper', 'heard', 'typed']).includes(l.choice) &&
@@ -702,12 +739,10 @@ async function walk(seed: number) {
 
   /** Whether a saved note has the row of a tapped stop, once, and does not say so there. */
   const isLost = ({ row, form, sent: one }: Item): boolean => {
-    const of = ({ paper, heard }: Pick<VisitLineOut, 'paper' | 'heard'>) =>
-      JSON.stringify([paper?.name, paper?.dose, heard])
     const line = last.find((l) => l.key === row)
     if (line === undefined || line.part !== 'medicine') return false
     if (!(one?.body.choice === 'stopped' || form?.asked)) return false
-    const rows = view.settled.filter((l) => of(l) === of(line))
+    const rows = view.settled.filter((l) => recordsOf(l) === recordsOf(line))
     return rows.length === 1 && rows[0]!.choice !== 'stopped'
   }
   /** What the page gets wrong about what waits, if anything. */
