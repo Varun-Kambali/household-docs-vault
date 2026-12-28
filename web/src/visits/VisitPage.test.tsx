@@ -9,6 +9,7 @@ import { clearHeld, heldNow } from './held.ts'
 import { ROW_MIN } from './pages.ts'
 import { line, printed, said, visit } from './testData.ts'
 import { VisitPage } from './VisitPage.tsx'
+import { SAY } from './words.ts'
 
 // Which of the page's players are playing: each player for itself.
 let sounding = new Set<HTMLMediaElement>()
@@ -323,6 +324,97 @@ describe('playing', () => {
     await user.click(screen.getByRole('button', { name: 'Play 6 s' }))
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     fireEvent(document, new Event('visibilitychange'))
+    expect(silent()).toBe(true)
+  })
+
+  const play = () => screen.getByRole('button', { name: 'Play 6 s' })
+  const stopButton = () => screen.queryByRole('button', { name: 'Stop' })
+  const refuse = (name: string) =>
+    vi
+      .mocked(HTMLMediaElement.prototype.play)
+      .mockImplementationOnce(() => Promise.reject(new DOMException('no', name)))
+
+  test('a sound that may not be played says so, until one plays', async () => {
+    const { user } = await ready()
+    refuse('NotAllowedError')
+    await user.click(play())
+    expect(await screen.findByRole('alert')).toHaveTextContent(SAY.noSound)
+    expect(stopButton()).toBeNull()
+    await user.click(play())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(stopButton()).toBeInTheDocument()
+  })
+
+  test('a play cut short by the next tap is not an error', async () => {
+    const { user } = await ready()
+    refuse('AbortError')
+    await user.click(play())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(stopButton()).toBeInTheDocument()
+  })
+
+  test('a recording that cannot be loaded says so only when a clip was asked for', async () => {
+    const { user } = await ready()
+    fireEvent.error(audio())
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.click(play())
+    fireEvent.error(audio())
+    expect(screen.getByRole('alert')).toHaveTextContent(SAY.noSound)
+    expect(silent()).toBe(true)
+    expect(stopButton()).toBeNull()
+  })
+
+  test('a clip stopped from outside, or at the end of the recording, offers Play again', async () => {
+    const { user } = await ready()
+    await user.click(play())
+    // A late event of the clip before: the player is playing, so the button stays.
+    fireEvent.pause(audio())
+    expect(stopButton()).toBeInTheDocument()
+    audio().pause()
+    fireEvent.pause(audio())
+    expect(stopButton()).toBeNull()
+    await user.click(play())
+    fireEvent.ended(audio())
+    expect(stopButton()).toBeNull()
+    expect(silent()).toBe(true)
+  })
+
+  test('a place the phone lost while loading is set again', async () => {
+    const { user } = await ready()
+    await user.click(play())
+    audio().currentTime = 0
+    fireEvent.loadedMetadata(audio())
+    expect(audio().currentTime).toBe(12)
+    audio().currentTime = 14
+    fireEvent.loadedMetadata(audio())
+    expect(audio().currentTime).toBe(14)
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    audio().currentTime = 0
+    fireEvent.loadedMetadata(audio())
+    expect(audio().currentTime).toBe(0)
+  })
+
+  test('a clip stops any other sound on the page', async () => {
+    const { user } = await ready()
+    const other = document.body.appendChild(document.createElement('audio'))
+    await other.play()
+    await user.click(play())
+    expect([...sounding]).toEqual([audio()])
+    other.remove()
+  })
+
+  test('leaving the page stops the clip', async () => {
+    const { user } = await ready()
+    await user.click(play())
+    fireEvent(window, new Event('pagehide'))
+    expect(silent()).toBe(true)
+    expect(stopButton()).toBeNull()
+  })
+
+  test('closing the check screen stops the clip', async () => {
+    const { user, view } = await ready()
+    await user.click(play())
+    view.unmount()
     expect(silent()).toBe(true)
   })
 })
