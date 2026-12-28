@@ -180,7 +180,8 @@ _REPLACED = re.compile(
 _CHANGED_TO = re.compile(rf"{_CHANGED}|mov(e|ed|ing))( \w+){{0,3}} (to|with)\b")
 _UP_TO_ANOTHER = re.compile(r"( (a|an|the|your))*$")
 # food, drink or walking takes the place of something: "eat roti instead of rice"
-_WHEN = r"( (in|at|every) (the )?(morning|afternoon|evening|night|day)| (daily|today|now|please))*"
+_A_TIME = r"( (in|at|every) (the )?(morning|afternoon|evening|night|day)| (daily|today|now|please))"
+_WHEN = rf"{_A_TIME}*"
 _FOOD_INSTEAD = re.compile(
     rf" instead of {_NO_MEDICINE}{_WHEN}$"
     rf"|^( (you|we|can|should|must|just|please|and|so|then|better|try|to))*"
@@ -299,6 +300,77 @@ _SAYS_PRESSURE = re.compile(
 _FOR_PRESSURE = re.compile(
     rf"\bfor( [\w'\u2019]+){{0,4}} {_PRESSURE}( (at|around|about|today|now|still))* $", re.I
 )
+
+# -- the net --
+# A clear line that holds one of these words, or one of `STOP` or `_NOT_TO_TAKE`, and that nobody is
+# asked about becomes a question of its own (`note.lines`). The words are broad, because there is
+# always one more way to end a medicine. They never say which one, or that it is stopped.
+_IT = r"(it|that|this|them|these|those|both)( 1)?"
+_PART = rf"({'|'.join(sorted(_PARTS))})"
+# without the forms in s: "it lowers the sugar" and "the pain stops" end no medicine
+_ENDS = re.compile(
+    r"\b(stop(ped|ping)?|leav(e|ing)|skip(ped|ping)?|avoid(ed|ing)?|hold(ing)?|held|quit(ting)?|cancel(l?ed|l?ing)?"
+    r"|discard(ed|ing)?|throw(n|ing)?|finish(ed|ing)?|remov(e|ed|ing)|cut(ting)?|taper(ed|ing)?"
+    r"|drop(ped|ping)?|bin|rid of|chang(e|ed|ing)|replac(e|ed|es|ing)|switch(ed|ing)?"
+    r"|shift(ed|ing)?|swap(ped|ping)?|mov(e|ed|ing) to|reduc(e|ed|ing)|increas(e|ed|ing)"
+    rf"|lower(ed|ing)?|higher|stronger|doubl(e|ed|ing)|halv(e|ed|ing)|{_PART}"
+    rf"|clos(e|ed|ing) ({_IT}|{_THE} {_ONE})|tak(e|en|ing) ({_IT}|{_THE} {_ONE}) off"
+    r"|(put|keep|kept)( \w+){1,3} (aside|away(?! from)))\b"
+)
+_NO_MORE_OF_IT = re.compile(
+    r"\bno (more|need)\b|\bnot\.? (needed|need|required?)\b|\bneither\b|\bnone of\b"
+    r"|\b(not|never)\.? (to )?(be )?(tak(e|en|ing)|giv(e|en|ing)|us(e|ed|ing)|continu(e|ed|ing))\b"
+    rf"|\b(not|nothing|no {_ONE}) (till|until)\b"
+    rf"|\binstead\b|\bin ((the )?place of|(its|that|their) place)\b|\b{_THE} new (1|ones)\b"
+)
+_DENIED = re.compile(r"(?<! why) (not|never|no|any|without)( (need |have )?to| ever)?$")
+_STAYS = re.compile(  # "no change in your current medicines", "do not stop the old one"
+    r"\b(no|not|never)( \w+)? (stop|skip|miss|forget|worry|change|problem)( \w+){0,2}"
+    rf" {_THE_OLD_ONE}\b(?!{_AND_NO_LONGER})"
+)
+# what is no medicine when somebody does not need it or is to avoid it, beside `_NO_MEDICINE`
+_A_THING = (
+    r"(operations?|surgery|ecg|echo|x ?rays?|scans?|mri|ct|ultrasound|angiogram|endoscopy|biopsy"
+    r"|tests?|stents?|specialist|cardiologist|referral|opinion|appointments?|certificate"
+    r"|admission|wheelchair|walker|stick|bandages?|dressing|plaster|stitches|glasses|shoes|sandals"
+    r"|shirt|diet)"
+)
+_HARMLESS = rf"({_NO_MEDICINE}|((the|a|an|any|your|his|her|my) )?{_A_THING})"
+# said right after such a word, to the end of the sentence: "cut down on the salt at night"
+_OF_A_THING = re.compile(
+    rf"( (down|out|off|up|on|of|to|from|for))* {_HARMLESS}(( ,)?( (and|or))? {_HARMLESS}|{_A_TIME}"
+    r"|( ,)? (for|from|till|until|on|tomorrow|completely|too|also|sir|madam)"
+    r"|( (a|that|\d+))? (day|week|month)s?)*$"
+)
+# said right before it: "the pain has reduced", and of an amount "your sugar is lower"
+_BEFORE_IT = (
+    r"(^|,)( (and|so|but|now|then|if|when|once|because|since|also|the|your|his|her|my)( ,)?)*"
+)
+_IS = (
+    r"( (has|have|had|is|are|was|were|will|should|may|can|also|just|already|be|get|got|a|little))*$"
+)
+_OF_A_COMPLAINT = re.compile(rf"{_BEFORE_IT} {_COMPLAINT}{_IS}")
+_OF_A_READING = re.compile(
+    rf"{_BEFORE_IT} (blood )?({_PRESSURE}|sugar|weight|cholesterol|counts?|levels?|pulse){_IS}"
+)
+_AMOUNT = re.compile(r"reduc|increas|lower|higher|chang|doubl")
+_OTHER_USES = re.compile(  # of these words
+    rf"(leave|leaving)( now$| {_IT} there\b)"
+    r"|(higher|lower) (side|price|cost|back|abdomen|belly|leg|limb)\b"
+    rf"|{_PART}( (a|an|the))? ({'|'.join(sorted(_TIME | _KITCHEN))}|past)\b"
+    r"|(switch(ed|ing)?|cut(ting)?) o(ff|n) the lights?\b|throw(n|ing)? up\b|double vision\b"
+    r"|(reduced|increased|lower) (sensation|power|vision|hearing|movement|appetite)\b"
+    r"|finish(ed|ing)? (the|your) (whole|full|entire) course\b"
+    r"|mov(e|ed|ing) to (the|that|this) (chair|bed|couch|room)\b"
+    r"|(no|not\.?) need to (come|go(?! on)|bring|worry|fear|panic|starve|wait|fast|see|call|check"
+    r"|test|change|stop|skip|reduce|increase)\b"
+)
+# a dose and nothing else: "take half a tablet". "Only half a tablet" and "from now half" are asked
+_A_COUNT = re.compile(rf"^(take|give)( \d+)? {_PART}( an?)? ({'|'.join(COUNTED)})s?{_WHEN}$")
+_JOINED = re.compile(r"(( ,)?( (and|or|but|also|then|so))?)*$")  # to the next such word
+# "one drop", "the cut is healing"
+_A_NOUN = re.compile(r" (\d\S*|a|the|each|eye|every|last|small)$")
+_THAN = re.compile(rf"\b({_A_MEDICINE}|strength)\b")  # "the dose is higher than this" is of one
 
 
 def _in_one_go(speech: Speech, first: int, last: int) -> bool:
@@ -653,6 +725,65 @@ def _means(
             return "each"
         return "last" if named else "old"
     return "that" if stops and _THAT_ONE.search(said) else ""
+
+
+def _is_harmless(
+    speech: Speech, sentence: Span, place: Span, until: int, word: re.Match[str], names: set[str]
+) -> bool:
+    """Whether a word of the net, at `place` in `sentence`, cannot be about a medicine. The next
+    such word stands at `until`; `names` are the words of the medicines' names."""
+    after = _with_marks(speech, Span(place.end, sentence.end))
+    # with the mark right before the word: "if you don't, reduce it" denies nothing
+    before = _with_marks(speech, Span(sentence.start, place.start + 1)).rpartition(" ")[0]
+    own = _JOINED.sub("", _with_marks(speech, Span(place.end, until)))
+    than = word[0] in ("higher", "lower") and after.startswith(" than")
+    return bool(
+        (word.re is _ENDS and _DENIED.search(before))
+        or (word[0] in ("drop", "cut") and _A_NOUN.search(before))
+        or _OTHER_USES.match(f"{word[0]}{after}")
+        or _A_COUNT.match(word.string)
+        or (_OF_A_THING.match(own) and names.isdisjoint(own.split()))
+        or _OF_A_COMPLAINT.search(before)
+        or (_AMOUNT.match(word[0]) and _OF_A_READING.search(before))
+        or (than and not _THAN.search(word.string))
+    )
+
+
+def _may_end(speech: Speech, sentence: Span, medicines: Collection[Span]) -> bool:
+    """Whether a sentence can end, change or replace a medicine, by the broad words of the net."""
+    said, marked = plain(speech, sentence), _with_marks(speech, sentence)
+    if _OLD_ONE.search(_STAYS.sub("", _GOES_ON.sub("", marked))):
+        return True
+    names = _words_of(speech, medicines)
+    food = _FOOD_INSTEAD.search(marked) and names.isdisjoint(marked.split())
+    found: list[tuple[Span, re.Match[str]]] = []
+    for words in (STOP, _NOT_TO_TAKE, _ENDS, _NO_MORE_OF_IT):
+        for word in words.finditer(said):
+            start = sentence.start + len(said[: word.start()].split())
+            found.append((Span(start, start + len(word[0].split())), word))
+    for place, word in found:
+        until = min((x.start for x, _ in found if x.start >= place.end), default=sentence.end)
+        if not (
+            (food and word[0].startswith(("instead", "replac")))
+            or _of_something_else(speech, sentence, word, False, medicines)
+            or _is_harmless(speech, sentence, place, until, word, names)
+        ):
+            return True
+    return False
+
+
+def lines_that_may_end(speech: Speech, names: Collection[str]) -> set[int]:
+    """The lines with such a sentence. `names` are those of the visit's medicines: a word of one
+    is never harmless, the oil of "Fish Oil"."""
+    medicines = [hit for name in names for hit in speech.find(name)]
+    out: set[int] = set()
+    at = 0
+    while at < len(speech.stream):
+        sentence = sentence_of(speech, at)
+        if _may_end(speech, sentence, medicines):
+            out.add(speech.token(at).idx)
+        at = sentence.end
+    return out
 
 
 def says_replaced(speech: Speech) -> bool:
@@ -1039,6 +1170,8 @@ def medicines_from(
                 or _may_stop(speech, _clause(speech, hit.start), False, [hit, *beside])
             }
             may_stop |= earlier.get(key, set())
+        elif change == "stopped":  # said again: the line goes with the stop, and asks nothing more
+            stops |= earlier.get(key, set())
         doubted = bool(loose or may_stop) or unkept[key] is not None
         kept = [(span, doubt or doubted) for span, doubt in spans[key]]
         raised = {speech.token(at).idx for at in loose} | stops | may_stop

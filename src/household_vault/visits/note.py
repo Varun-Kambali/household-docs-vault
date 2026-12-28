@@ -57,6 +57,7 @@ from household_vault.visits.strengths import (
     CHANGED,
     Change,
     is_loose,
+    lines_that_may_end,
     says_replaced,
     speaks_of_a_stop,
 )
@@ -417,16 +418,20 @@ def _spoken_of(row: Compared) -> _SpokenOf:
 
 
 def _telling(
-    sentences: Mapping[int, Sentence], row: _SpokenOf, held: frozenset[str]
+    sentences: Mapping[int, Sentence],
+    row: _SpokenOf,
+    held: frozenset[str],
+    may_end: frozenset[int],
 ) -> frozenset[int]:
     """Those of a row's sentences that name its medicine, or hold one of its strengths as heard, a
-    stop, a word of change or "instead of that", and those that raised a question in the
-    comparison. Where a strength is doubted, also those with a number that is not among `held`,
-    the strengths heard of all medicines: it may be the new one. Where a change is asked for that
-    no sentence says, all of them: something in them was taken for it."""
+    stop, a word of change or "instead of that", those that raised a question in the comparison,
+    and those of `may_end`, which would be asked about if they were not here. Where a strength is
+    doubted, also those with a number that is not among `held`, the strengths heard of all
+    medicines: it may be the new one. Where a change is asked for that no sentence says, all of
+    them: something in them was taken for it."""
     beside = {n + step for n in row.sentences for step in (-1, 0, 1)}  # a name can run on
     said = word_stream([sentences[n] for n in sorted(beside & sentences.keys())])
-    out = {dose.sentence for dose in row.doses} | row.raised
+    out = {dose.sentence for dose in row.doses} | row.raised | may_end
     for name in row.names:
         out |= sentences_naming(name, said, _least(name))
     own = _numbers_of(dose.words for dose in row.doses)
@@ -448,17 +453,19 @@ def _telling(
 
 @lru_cache(maxsize=8)
 def _main_lines(
-    sentences: tuple[Sentence, ...], rows: tuple[_SpokenOf, ...]
+    sentences: tuple[Sentence, ...], rows: tuple[_SpokenOf, ...], may_end: frozenset[int]
 ) -> tuple[frozenset[int], ...]:
     """Of each medicine row the sentences to show first. The others stay in the row, since a doubt
     that comes from one must be playable. Kept in memory like the comparison."""
     by_number = {s.idx: s for s in sentences}
     held = _numbers_of(dose.words for row in rows for dose in row.doses)
-    return tuple(_telling(by_number, row, held) for row in rows)
+    return tuple(_telling(by_number, row, held, may_end) for row in rows)
 
 
-def _medicine_lines(rows: Sequence[Compared], sentences: Mapping[int, Sentence]) -> list[Line]:
-    main = _main_lines(tuple(sentences.values()), tuple(map(_spoken_of, rows)))
+def _medicine_lines(
+    rows: Sequence[Compared], sentences: Mapping[int, Sentence], may_end: frozenset[int]
+) -> list[Line]:
+    main = _main_lines(tuple(sentences.values()), tuple(map(_spoken_of, rows)), may_end)
     out: list[Line] = []
     for group in _groups(rows):
         first: str | None = None
@@ -589,14 +596,19 @@ def _is_another(name: str, sentence: Sentence, rows: Sequence[str], here: Sequen
     return not (goes_on or offer(name, here))
 
 
+def _says_a_form(sentence: Sentence) -> bool:
+    speech = Speech([sentence])
+    return not _FORMS_SAID.isdisjoint(map(speech.canon, range(len(speech.stream))))
+
+
 def _holds_medicine(sentence: Sentence, names: Sequence[str], held: frozenset[str]) -> bool:
     """A dose, a stop, a word for a form of medicine, or a name close to one of `names`."""
     if speaks_of_a_stop(" ".join(t.canon for t in word_stream([sentence]))):
         return True
+    if _says_a_form(sentence):
+        return True
     speech = Speech([sentence])
     words = [speech.canon(at) for at in range(len(speech.stream))]
-    if not _FORMS_SAID.isdisjoint(words):
-        return True
     # "one drop" and "a drop in the eye", but not "a drop in the pressure"
     drops = [at for at, word in enumerate(words) if word == "drop"]
     if any(at and speech.token(at - 1).number for at in drops):
@@ -675,11 +687,19 @@ def _searched(
     return doubted, named, frozenset(s.idx for s in clear if _nearly(s, short, rows))
 
 
+@lru_cache(maxsize=8)
+def _may_end(sentences: tuple[Sentence, ...], names: tuple[str, ...]) -> frozenset[int]:
+    """The clear lines that can end, change or replace a medicine, in words that name none of them
+    or that no rule for a medicine's own row knows. Kept in memory like the comparison."""
+    return frozenset(lines_that_may_end(Speech([s for s in sentences if s.heard]), names))
+
+
 def forget() -> None:
     """Drop what is kept in memory of what was said."""
     _compared.cache_clear()
     _main_lines.cache_clear()
     _searched.cache_clear()
+    _may_end.cache_clear()
 
 
 def _answered_numbers(entries: Sequence[Mapping[str, Any]], part: Part) -> frozenset[int]:
@@ -772,7 +792,9 @@ def lines(
     )
     bands = places(tuple((m.name, m.dose) for m in paper or ()), tuple(printed))
     where = {(m.name, m.dose): band for m, band in zip(paper or (), bands, strict=True)}
-    out = _medicine_lines(rows, by_number)
+    have = _row_names(rows)
+    may_end = _may_end(tuple(sentences), tuple(have))
+    out = _medicine_lines(rows, by_number, may_end)
     for at, line in enumerate(out):
         if line.compared is not None and (on_paper := line.compared.paper) is not None:
             out[at] = replace(line, place=where[on_paper.name, on_paper.dose])
@@ -780,7 +802,6 @@ def lines(
         out.append(Line(_key_of("missing", unread, ()), "missing", (), _MISSING, needs=True))
     every = [_bare(name) for name in (*(m.name for m in paper or ()), *own) if name]
     names = tuple({name.strip().casefold(): name.strip() for name in reversed(every)}.values())
-    have = _row_names(rows)
     keys = set(map(name_key, have))
     rowless = tuple(name for name in names if name_key(name) not in keys)
     short = _short_with_strength(own, keys)
@@ -800,6 +821,17 @@ def lines(
     }
     entries = [entry for entry in (stored or {}).values() if isinstance(entry, dict)]
     clear = _answered_numbers(entries, "unplaced")
+    # The net: so is a clear line that can end or change a medicine and is on no row that asks, or
+    # asked. Before the first medicine there is nothing to end; where none is named, a word such as
+    # "tablet" must say that it is about one.
+    known = {i for row in rows for i in row.sentences} | picked | asked_for | doubted
+    if known:
+        may_end = frozenset(i for i in may_end if i >= min(known))
+    else:
+        may_end = frozenset(i for i in may_end if _says_a_form(by_number[i]))
+    seen_on_rows = {c.number for x in out if x.part == "medicine" and x.needs for c in x.clips}
+    seen_on_rows |= {i for entry in entries if "about" in entry for i in entry["at"]}
+    asked_for |= may_end - seen_on_rows
     out += [
         _unsettled(_clips(by_number, [s.idx]))
         for s in sentences
