@@ -206,6 +206,13 @@ _GOES_ON = re.compile(  # "continue your current medicines", "along with the old
     rf"|\b{_THE_OLD_ONE}( ,)?( (you|we|can|will|should|to|please|just|also|all))* continues?\b"
     rf"(?!{_AND_NO_LONGER})"
 )
+_OLD_ONES_END = re.compile(
+    r"\b(no|not|never|none|why)\b"
+    r"|\b(instead|in place|leave|finish|throw|clos(e|ed|ing)|(replac|remov|reduc)(e|es|ed|ing)"
+    r"|increas(e|es|ed|ing)|double|half|halve|cut|aside|away|till|until|then|only|but"
+    r"|drop|cancel(led)?|discard|done|end|rid|bin|forget|over|out|chang(e|ed|ing))\b"
+    rf"|\b{_ONE}( \w+){{0,2}} (go|goes)\b(?! on\b)"
+)
 _STAYS = re.compile(  # "no change in your current medicines", "do not stop the old one"
     r"\b(no|not|never)( \w+)? (stop|skip|miss|forget|worry|change|problem)( \w+){0,2}"
     rf" {_THE_OLD_ONE}\b(?!{_AND_NO_LONGER})"
@@ -244,7 +251,7 @@ _A_THING = (
 # "you don't need an operation now", "a blood test": only a plain ending after it. Before the thing
 # only a known word: "it", "them" or a name there can be what is gone without
 _NO_NEED_OF_IT = re.compile(
-    rf"( (a|an|any))?( (blood|urine|sugar|heart|chest|bed))? ({_A_THING}|rest)"
+    rf"( (a|an|any))?( (blood|urine|sugar|heart|chest|bed|{_A_THING}))? ({_A_THING}|rest)"
     r"( (, )?(for (this|that|it|now)|right now|now|today|tomorrow|at all|any more|yet|please"
     r"|sir|madam))*$"
 )
@@ -737,7 +744,8 @@ def _means(
         return "that"
     if not _speaks_of_the_old_one(said):
         return ""
-    return "each" if _EACH.search(said) else "goes?"  # "these old ones": one name cannot answer
+    # "these old ones": one name cannot answer, but "how are all your current medicines?" ends none
+    return "each" if _EACH.search(said) and _OLD_ONES_END.search(said) else "goes?"
 
 
 def _is_harmless(

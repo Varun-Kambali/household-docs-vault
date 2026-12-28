@@ -538,6 +538,21 @@ def test_the_end_of_all_the_old_ones_is_asked_for_each(text):
     assert who_asks(LOSAR, TELMA, text) == (["Losar", "Telma"], [])
 
 
+# "all your current medicines" with no word of ending: nobody's row asks, one line does
+@pytest.mark.parametrize(
+    "text",
+    [
+        "How are all your current medicines?",
+        "Are you taking all your current medicines?",
+        "These are your current tablets.",
+        "Take all your current medicines as before.",
+        "All your current medicines are fine.",
+    ],
+)
+def test_all_the_old_ones_that_nothing_ends_are_one_line(text):
+    assert who_asks(LOSAR, TELMA, text) == ([], [text])
+
+
 # the old one ends and a new one starts in one line: the question on the new one's row says
 # nothing of the old one
 THE_OLD_ONE_ENDS = [
