@@ -258,7 +258,7 @@ export function goOn(visit: VisitOut, key: string): void {
   if (held?.sent?.body.choice !== 'stopped' || line === undefined) return unsend(visit.id, key)
   const { body } = held.sent
   const isSaid = ([form, draft]: [Form, Draft]): boolean =>
-    says(form, draft, body) || (body.text == null && draft.asked === true)
+    body.text == null ? draft.asked === true : draftText(draft) !== '' && says(form, draft, body)
   if (draftsOf(heldNow(visit.id, row)).some(isSaid)) unsend(visit.id, key)
   else carry(visit, { id: key, key, kind: 'sent', held, flying: false }, line)
 }
@@ -284,7 +284,7 @@ export function said(visit: VisitOut, entry: Entry): string {
       visit.lines.some((l) => name !== undefined && isNamed(l, name))
     const rest = back
       ? CLOSED.still(what)
-      : stop && name !== undefined
+      : stop && name !== undefined && all !== ''
         ? tellsOf(visit, held, true, name)
           ? CLOSED.notAs(isTyped ? 'What you typed' : what, `${all}, stopped`)
           : CLOSED.notStopped(all)

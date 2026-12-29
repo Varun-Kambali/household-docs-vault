@@ -209,10 +209,15 @@ export function isAbout(about: string | null, name: string): boolean {
 export const isIn = (l: VisitSettledOut, name = ''): boolean =>
   isAbout(l.about, name) || [l.name, l.heard?.name, l.paper?.name].some((n) => alike(n, name))
 
-/** Whether the row itself is still there: by its key, or in a saved note by its records. */
+/** Whether the row itself is still there: by its key, or in a saved note by its records. One that
+ * was added has none, only its name. */
 const hasRow = (visit: VisitOut, key: string, held: Held): boolean =>
   visit.lines.some((l) => l.key === key) ||
-  visit.settled.some((l) => recordsOf(l) === recordsOf(held))
+  visit.settled.some(
+    (l) =>
+      recordsOf(l) === recordsOf(held) &&
+      (held.part !== 'added' || held.names.some((n) => isIn(l, n))),
+  )
 
 type Records = Pick<VisitSettledOut, 'heard' | 'paper'>
 const recordsOf = ({ heard, paper }: Partial<Records>): string =>
@@ -302,9 +307,9 @@ function inVisit(visit: VisitOut, key: string, held: Held, sent: Sent): boolean 
       // A stop of another medicine on the row is not the one that was refused.
       !(refused && stop && body.text == null && answer!.text !== null && !isOwn(held, answer!.text))
     )
-  // Taken back: the line is gone, or holds what it did not hold before. Where somebody else was
-  // faster, that is their answer, and this one was not taken back.
-  if (refused) return answer == null
+  // Taken back: the line holds what it did not hold before, or is gone, as one that was added is
+  // then. Where somebody else was faster, that is their answer, and this one was not taken back.
+  if (refused || held.part === 'added') return answer == null
   return (
     answer == null ||
     answer.choice !== was?.choice ||
@@ -346,8 +351,14 @@ function keep(
 // its arrival in the visit: (b) does not end it, nor does looking at it again or opening another
 // form. It stays the open question of its row.
 
-/** (a) and (b): what was sent for this key is in the visit. `line` is the row as it was then. */
-export function gotThrough(visit: string, key: string, line: VisitLineOut | undefined): void {
+/** (a) and (b): what was sent for this key is in the visit. `line` is the row as it was then. Where
+ * another row says it, only (a). */
+export function gotThrough(
+  visit: string,
+  key: string,
+  line: VisitLineOut | undefined,
+  isThere = true,
+): void {
   const held = heldNow(visit, key)
   if (isAdd(key)) newOnce(visit, key)
   if (held?.sent === undefined) return
@@ -371,7 +382,7 @@ export function gotThrough(visit: string, key: string, line: VisitLineOut | unde
     keep(visit, key, rest, () => true) // taking back says nothing about what was typed
   } else {
     // A saved note has no lines: what kind of row it was is kept with what is held.
-    const one = line === undefined ? !isUnplaced(held.part) : !loose(line)
+    const one = isThere && (line === undefined ? !isUnplaced(held.part) : !loose(line))
     const other = (form: Form): boolean => isStop(form) && body.choice !== 'stopped'
     const stays = (form: Form, draft: Draft): boolean =>
       (changed(draft) || draft.asked === true) &&
@@ -383,17 +394,18 @@ export function gotThrough(visit: string, key: string, line: VisitLineOut | unde
   }
 }
 
-/** (a): the visit was read again. Says which keys are over. */
-export function settleHeld(visit: VisitOut, busy: string[]): string[] {
+/** (a): the visit was read again, or an answer is back, and then `only` that one is looked at: what
+ * is typed elsewhere is held against the next visit. Says which keys are over. */
+export function settleHeld(visit: VisitOut, busy: string[], only?: string[]): string[] {
   const over: string[] = []
   for (const [key, held] of Object.entries(visits.get(visit.id) ?? EMPTY)) {
-    if (busy.includes(key)) continue
+    if (busy.includes(key) || only?.includes(key) === false) continue
     const line = visit.lines.find((l) => l.key === rowKey(key))
     if (held.sent && held.sent.on !== visit && inVisit(visit, key, held, held.sent)) {
       over.push(key)
       // It was the answer already: that it is there says nothing about what else was typed.
       if (matches(held.sent.was, held.sent.body)) hold(visit.id, key, { ...held, sent: undefined })
-      else gotThrough(visit.id, key, line)
+      else gotThrough(visit.id, key, line, hasRow(visit, key, held))
     }
     // Its form had added a medicine already, and what was sent now said something else. The first
     // one stands, and words for a medicine that was added are about that one.

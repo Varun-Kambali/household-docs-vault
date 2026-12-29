@@ -3435,7 +3435,7 @@ describe('what a closed visit says is not said to be missing', () => {
   const locked = "This is Meera's recording. Only Meera or the Mac can change it."
 
   test.each([
-    ['saved', savedWith({ name: 'Ecosprin', dose: '75 mg' })],
+    ['saved', savedWith({ paper: printed({ name: 'Ecosprin', dose: '75 mg' }), dose: '75 mg' })],
     ['locked', visit({ locked, lines: [ecosprin('75 mg')] })],
   ])('a stop with its strength, %s', async (_case, now) => {
     const { user, set } = open(visit(), (call) => (call.method === 'POST' ? sorry : undefined))
@@ -3455,7 +3455,7 @@ describe('what a closed visit says is not said to be missing', () => {
     await user.type(textbox('Name'), 'Ecosprin')
     await user.type(textbox('Strength'), '150')
     await user.click(button('Stopped'))
-    set(savedWith({ name: 'Ecosprin', dose: '75 mg' }))
+    set(savedWith({ paper: printed({ name: 'Ecosprin', dose: '75 mg' }), dose: '75 mg' }))
     await read()
     expect(waitsText()).toContain('What you typed is not in it: Ecosprin 150, stopped.')
     set({ ...savedWith({ name: 'Pan' }), seen: 's3' })
@@ -4335,5 +4335,90 @@ describe('a medicine that was not saved, when the form went on with another one'
       method: 'POST',
       body: { choice: 'stopped', text: 'Dolo' },
     })
+  })
+})
+
+describe('what was refused, and then', () => {
+  test('a stop with its name is not over when the field was emptied and another answer tapped', async () => {
+    const row = strength({ paper: printed({ name: 'Telvas' }) })
+    const { user } = open(visit({ lines: [row], left: 1 }), (call) =>
+      call.method === 'PUT' ? sorry : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Stopped'))
+    await user.click(button(SAY.anotherName))
+    fireEvent.change(textbox('Name'), { target: { value: 'Atorvas' } })
+    await user.click(button('Use this'))
+    await pause()
+    fireEvent.change(textbox('Name'), { target: { value: '' } })
+    await user.click(button('Not sure, ask the doctor'))
+    await pause()
+    expect(waitsText()).toContain('Atorvas')
+  })
+
+  test('taking a medicine out is not done while somebody else has an answer on it', async () => {
+    const { user, set } = open(visit({ lines: [added('x', 'Telma')] }), (call) =>
+      call.method === 'PUT' ? sorry : undefined,
+    )
+    await screen.findByText('Telma')
+    await user.click(summaryOf('x'))
+    set(
+      visit({ seen: 's2', lines: [{ ...added('x', 'Telma'), answer: gave('stopped', 'Telma') }] }),
+    )
+    await user.click(button(SAY.takeOut))
+    await pause()
+    expect(waitsText()).toContain(`Your answer for Telma was not saved: ${SAY.takeOut}.`)
+  })
+
+  const strengthTyped = async (then: VisitOut) => {
+    const page = open(visit({ lines: [added('x', 'Ecosprin')] }), (call) =>
+      call.method === 'PUT' ? sorry : undefined,
+    )
+    const { user, set } = page
+    await screen.findByText('Ecosprin')
+    await user.click(summaryOf('x'))
+    await user.click(button('Something else'))
+    fireEvent.change(textbox('Strength'), { target: { value: '20' } })
+    await user.click(button('Stopped'))
+    await pause()
+    set(then)
+    await read()
+    return page
+  }
+
+  test('a strength that was typed is not in a note that says the medicine with another one', async () => {
+    await strengthTyped(
+      savedWith({ paper: printed({ name: 'Ecosprin', dose: '75 mg' }), dose: '75 mg' }),
+    )
+    expect(waitsText()).toContain('Ecosprin 20')
+  })
+
+  test('words that the visit had when it was read last are held against the next one', async () => {
+    const at = (name: string) => strength({ answer: gave('stopped', name) })
+    const then = visit({ seen: 's2', lines: [at('Clopidogrel'), tick('keep')] })
+    const { user } = open(visit({ lines: [at('Atorvas'), tick(null)] }), (call) =>
+      call.method === 'PUT' ? { body: then } : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button(SAY.wrongName))
+    fireEvent.change(textbox('Name'), { target: { value: 'Atorvas' } })
+    // Somebody else said another name meanwhile: this page hears of it with its next answer.
+    await user.click(screen.getByRole('checkbox'))
+    await pause()
+    expect(waitsText()).toContain('You typed Atorvas but did not use it.')
+  })
+
+  test('a field for a stop that was only emptied has no name to say in a saved note', async () => {
+    const at = { ...added('x', 'Telma'), answer: gave('stopped', 'Telma') }
+    const { user, set } = open(visit({ lines: [at] }))
+    await screen.findByText('Telma')
+    await user.click(summaryOf('x'))
+    await user.click(button('Something else'))
+    fireEvent.change(textbox('Name'), { target: { value: '' } })
+    set(savedWith({ name: 'Dolo', dose: null, choice: 'typed' }))
+    await read()
+    expect(waitsText()).toContain('This note is saved. Your change to Telma is not in it.')
   })
 })

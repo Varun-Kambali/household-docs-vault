@@ -248,9 +248,10 @@ export function VisitPage({ id }: { id: string }) {
   useLayoutEffect(() => {
     if (visit === null || (read.current?.visit === visit && read.current.busy === busy)) return
     const before = read.current?.visit ?? null
+    const back = before === visit ? read.current?.busy : undefined
     read.current = { visit, busy }
     // The reply was lost and the Mac has it after all: there is nothing left to say about it.
-    const over = settleHeld(visit, busy)
+    const over = settleHeld(visit, busy, back)
     for (const key of over) clearProblem(key)
     // Whoever changed it: with other rows, something else is under the finger.
     if (before !== null && (over.length > 0 || rowsOf(before) !== rowsOf(visit))) moved()
