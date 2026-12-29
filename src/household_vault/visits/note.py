@@ -1150,10 +1150,15 @@ def _offers(line: Line, choice: str | None) -> bool:
     return any(c.choice == choice for c in line.choices)
 
 
+def in_sight(line: Line, numbers: Iterable[int]) -> bool:
+    """Whether every sentence that the line shows now is one of these."""
+    return {c.number for c in line.clips} <= set(numbers)
+
+
 def _was_in_sight(line: Line, entry: Mapping[str, Any]) -> bool:
     """Whether what the line shows now was there when this answer was given. The key says so of
     every line but the last question: its answer is about the lines that stood beside it."""
-    return line.part != "last" or {c.number for c in line.clips} <= set(entry["at"])
+    return line.part != "last" or in_sight(line, entry["at"])
 
 
 def _place_answers(

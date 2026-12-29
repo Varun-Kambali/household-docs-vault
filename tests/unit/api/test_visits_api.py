@@ -126,7 +126,9 @@ class Visit(World):
         while open_ := [x for x in shown["lines"] if x["needs"] and x["answer"] is None]:
             assert (most := most - 1), "answering a line opens another"
             first = open_[0]["choices"][0]
-            body = {"dose": first["dose"]} if first["dose"] else {}
+            body: dict[str, Any] = {"dose": first["dose"]} if first["dose"] else {}
+            if open_[0]["part"] == "last":
+                body["at"] = at_of(open_[0])
             r = self.answer(open_[0]["key"], first["choice"], **body)
             assert r.status_code == 200, r.text
             shown = r.json()
@@ -134,6 +136,11 @@ class Visit(World):
 
     def confirm(self, seen: str, client: Any = None) -> Any:
         return (client or self.mac).post(f"{self.url}/confirm", json={"seen": seen})
+
+
+def at_of(line: dict[str, Any]) -> list[int]:
+    """What a page sends as `at`: the numbers of the lines it shows there."""
+    return [c["number"] for c in line["clips"]]
 
 
 def named(shown: dict[str, Any], name: str) -> dict[str, Any]:
@@ -1418,7 +1425,7 @@ def test_the_last_question_holds_the_visit_until_it_is_answered(world):
     assert (before["needs"], before["answer"], before["before"]) == (True, None, None)
     assert before["choices"] == [{"choice": "nothing", "name": None, "dose": None}]
     key = before["key"]
-    for wrong in ({"choice": "stopped", "text": "Zyxadrine"}, {"choice": "ask"}):
+    for wrong in ({"choice": "stopped", "text": "Zyxadrine", "at": []}, {"choice": "ask"}):
         assert world.answer(key, **wrong).status_code == 422
     for x in world.get()["lines"][:-1]:
         if x["needs"] and x["answer"] is None:
@@ -1427,7 +1434,7 @@ def test_the_last_question_holds_the_visit_until_it_is_answered(world):
     shown = world.get()
     refused = world.confirm(shown["seen"])
     assert (shown["left"], refused.status_code, refused.json()["left"]) == (1, 409, 1)
-    given = world.answer(key, "nothing", shown=None).json()
+    given = world.answer(key, "nothing", shown=None, at=[]).json()
     assert given["left"] == 0 and unmarked(last_of(given)["answer"])["choice"] == "nothing"
     confirmed = world.confirm(given["seen"])
     assert confirmed.status_code == 200, confirmed.text
@@ -1437,16 +1444,16 @@ def test_the_last_question_holds_the_visit_until_it_is_answered(world):
 
 def test_the_last_question_is_answered_and_taken_back_like_every_line(world):
     key = last_of(world.get())["key"]
-    assert world.answer(key, "nothing", shown=None).status_code == 200
+    assert world.answer(key, "nothing", shown=None, at=[]).status_code == 200
     mark = mark_of(world.get(), key)
     assert mark is not None
     assert world.answer(key, None, shown=None).status_code == 409  # somebody else's is there
     # the same once more: the reply was lost
-    assert world.answer(key, "nothing", shown=None).status_code == 200
+    assert world.answer(key, "nothing", shown=None, at=[]).status_code == 200
     assert mark_of(world.get(), key) == mark
     opened = world.answer(key, None, shown=mark)
     assert (opened.status_code, last_of(opened.json())["answer"]) == (200, None)
-    assert world.answer(key, "nothing", shown=None).status_code == 200
+    assert world.answer(key, "nothing", shown=None, at=[]).status_code == 200
     again = world.mac.post(f"{world.url}/hear-again")
     assert again.json()["cleared_answers"] == 1
     world.drafted()
@@ -1455,9 +1462,102 @@ def test_the_last_question_is_answered_and_taken_back_like_every_line(world):
 
 def test_the_last_question_stays_answered_when_another_prescription_is_picked(world):
     key = last_of(world.get())["key"]
-    assert world.answer(key, "nothing", shown=None).status_code == 200
+    assert world.answer(key, "nothing", shown=None, at=[]).status_code == 200
     world.prescription("rx", ("Zyxadrine", "40 mg"), ("Ventol", "10 mg"))
     assert last_of(world.get())["answer"]["choice"] == "nothing"
+
+
+CHANGED = Draft([], [med("Losar", "fifty", 1), med("Telma", "forty", 2)], [])
+CHANGED_SAID = [
+    Sentence(1, 0.0, 3.0, "Losar fifty in the morning.", True),
+    Sentence(2, 3.0, 6.0, "We change it to Telma forty.", True),
+    Sentence(3, 6.0, 9.0, "You have had enough of it.", True),
+]
+
+
+@pytest.fixture
+def papers(world) -> Any:
+    """A visit with line 3 beside the last question. With the second paper line 2 is there too:
+    its row asks for the strength then, and nobody asks what is changed."""
+    world.drafted(CHANGED, CHANGED_SAID)
+    ids = [world.prescription(f"rx-{n}", ("Telma", f"{n} mg")) for n in (40, 80)]
+
+    def pick(which: int) -> dict[str, Any]:
+        r = world.mac.put(f"{world.url}/prescription", json={"doc_id": ids[which]})
+        assert r.status_code == 200, r.text
+        return last_of(r.json())
+
+    assert [at_of(pick(n)) for n in (0, 1)] == [[3], [2, 3]]
+    return pick
+
+
+def test_the_lines_beside_the_last_question_can_be_played(world, papers):
+    (clip,) = papers(0)["clips"]
+    assert (clip["number"], clip["words"], clip["heard"]) == (3, "You have had enough of it.", True)
+
+
+def test_the_last_question_is_not_answered_for_lines_that_were_not_in_sight(world, papers):
+    key = papers(0)["key"]
+    papers(1)  # somebody else picks the other paper
+    before = world.stored().answers
+    late = world.answer(key, "nothing", shown=None, at=[3])
+    assert (late.status_code, late.json()) == (409, {"detail": "More lines came up meanwhile."})
+    assert world.stored().answers == before
+    # more than what is there now is no matter: a line that went asks nothing. The lines that are
+    # there now are kept, not those that were sent
+    papers(0)
+    given = world.answer(key, "nothing", shown=None, at=[2, 3, 77])
+    assert given.status_code == 200 and last_of(given.json())["answer"]["choice"] == "nothing"
+    assert world.stored().answers[key]["at"] == [3]
+    assert papers(1)["answer"] is None
+    assert world.answer(key, "nothing", shown=None, at=[3, 2]).status_code == 200
+
+
+def test_the_last_question_is_only_answered_with_the_lines_that_were_in_sight(world, papers):
+    key = papers(0)["key"]
+    missing = world.answer(key, "nothing", shown=None)
+    assert (missing.status_code, missing.json()["detail"]) == (
+        422,
+        "Say which lines were in sight.",
+    )
+    assert world.answer(key, "nothing", shown=None, at=None).status_code == 422
+    for wrong in ([-1], ["x"], 3, list(range(501))):
+        assert world.answer(key, "nothing", shown=None, at=wrong).status_code == 422
+    assert key not in world.stored().answers
+    assert world.answer(key, "nothing", at=list(range(500))).status_code == 200
+
+
+def test_another_answer_that_came_meanwhile_is_told_before_the_lines(world, papers):
+    key = papers(0)["key"]
+    mark = mark_of(world.answer(key, "nothing", shown=None, at=[3]).json(), key)
+    world.answer(key, None, shown=mark)
+    # the page still shows the answer that was taken back
+    for more in ({}, {"at": []}):
+        r = world.answer(key, "nothing", shown=mark, **more)
+        assert (r.status_code, r.json()["detail"]) == (409, "This line was answered meanwhile.")
+
+
+def test_a_lost_reply_to_the_last_question_is_sent_again(world, papers):
+    key = papers(0)["key"]
+    sent = [world.answer(key, "nothing", shown=None, at=[3]) for _ in range(2)]
+    assert [r.status_code for r in sent] == [200, 200]
+    assert mark_of(sent[0].json(), key) == mark_of(sent[1].json(), key)
+    # taken back without them
+    assert world.answer(key, None, shown=mark_of(sent[1].json(), key)).status_code == 200
+    # sent again too late: the other paper is there, and somebody answered for its lines
+    papers(1)
+    assert world.answer(key, "nothing", shown=None, at=[2, 3]).status_code == 200
+    late = world.answer(key, "nothing", shown=None, at=[3])
+    assert (late.status_code, late.json()["detail"]) == (409, "More lines came up meanwhile.")
+    assert last_of(world.get())["answer"]["choice"] == "nothing"
+
+
+def test_every_other_line_takes_no_notice_of_the_lines_in_sight(world):
+    key = named(world.get(), "Quorvan")["key"]
+    assert world.answer(key, "stopped", shown=None, at=[]).status_code == 200
+    assert "at" in world.stored().answers[key] and world.stored().answers[key]["at"] != []
+    line = named(world.get(), "Zyxadrine")["key"]
+    assert world.answer(line, "ask", shown=None).status_code == 200
 
 
 # -- one medicine under two names, and nowhere in the note -----------------------------------------

@@ -57,6 +57,8 @@ NO_LINE = "That line is not there any more."
 CONFIRMED = "This visit is already confirmed."
 NOT_TO_CHECK = "This visit is not ready to be checked."
 ANSWERED = "This line was answered meanwhile."
+NOT_SAID_WHICH = "Say which lines were in sight."
+MORE_LINES = "More lines came up meanwhile."
 CHANGED = "Something changed since you looked. Look once more, then save the note."
 NOWHERE = "Both rows say that they are the other one. Keep one of them."
 NOWHERE_OF_MORE = "All of these rows say that they are another one. Keep one of them."
@@ -358,6 +360,13 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             # the same again: the reply was lost
             if meanwhile and given != note.by_person(line, stored):
                 raise HTTPException(409, ANSWERED)
+            # The key of the last question stays when other lines come up beside it, so the page
+            # says which ones it showed. "Nothing is missing" says nothing about any other.
+            if line.part == "last" and given is not None:
+                if body.at is None:
+                    raise HTTPException(422, NOT_SAID_WHICH)
+                if not note.in_sight(line, body.at):
+                    raise HTTPException(409, MORE_LINES)
             if meanwhile or (given is None and line.answer is None):
                 answers = stored  # sent twice, or by two people
             elif given is None:
