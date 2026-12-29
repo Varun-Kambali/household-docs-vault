@@ -80,6 +80,7 @@ test('a whole visit by keyboard only', async ({ page, browserName }) => {
     ['c1', 'Nothing for the note'],
     ['t1', 'Keep'],
     ['n1', 'Keep 30 December'],
+    ['l1', 'Nothing else was stopped or changed'],
   ]
   for (const [at, [key, words]] of answers.entries()) {
     const row = page.locator(`[data-key="${key}"]`)
@@ -90,6 +91,27 @@ test('a whole visit by keyboard only', async ({ page, browserName }) => {
     const next = answers[at + 1]
     if (next !== undefined) await expect(summary(page, next[0])).toBeFocused()
   }
+  await expect(save(page)).toBeFocused()
+  // Back from there to a medicine by its name, and to the last question by the answer.
+  const last = page.locator('[data-key="l1"]')
+  await page.keyboard.press(`Shift+${tab}`)
+  while (!(await summary(page, 'l1').evaluate((el) => el === document.activeElement)))
+    await page.keyboard.press(`Shift+${tab}`)
+  await page.keyboard.press('Enter')
+  await to(last.getByRole('button', { name: 'Take this answer back' }))
+  await page.keyboard.press('Enter')
+  await expect(save(page)).toBeDisabled()
+  while (!(await summary(page, 'l1').evaluate((el) => el === document.activeElement)))
+    await page.keyboard.press(`Shift+${tab}`)
+  await to(last.getByRole('button', { name: /^Telma 80.*, look again$/ }))
+  await page.keyboard.press('Enter')
+  await expect(summary(page, 'a2')).toBeFocused()
+  await to(page.locator('[data-key="a2"]').getByRole('button', { name: 'Stopped', exact: true }))
+  await page.keyboard.press('Enter')
+  await expect(summary(page, 'l1')).toBeFocused()
+  await expect(last.getByText(/^Stopped: /)).toContainText('Telma 80')
+  await to(last.getByRole('button', { name: 'Nothing else was stopped or changed' }))
+  await page.keyboard.press('Enter')
   await expect(save(page)).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByText('Checked by Asha on 23 November.')).toBeVisible()
@@ -145,6 +167,30 @@ test('nothing runs off the side at 375 px, with eight rows and a long name', asy
     await summary(page, key).click()
     expect(await offTheSide(page)).toEqual([])
   }
+})
+
+test('the last question reads back a name of 40 letters, also with twice the text', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/visits/doc-visit')
+  const long = 'Methylcobalaminpyridoxinefolicacidalphal'
+  expect(long).toHaveLength(40)
+  await page.getByRole('button', { name: 'Add a medicine' }).click()
+  await page.getByLabel('Name').fill(long)
+  await settled(page)
+  await page.locator('.visit-add').getByRole('button', { name: 'Taking it' }).click()
+  await expect(page.locator('summary', { hasText: long })).toBeVisible()
+  await settled(page)
+  await summary(page, 'l1').click()
+  await expect(page.getByRole('button', { name: `${long}, look again` })).toBeVisible()
+  expect(await offTheSide(page)).toEqual([])
+  expect(await smallControls(page)).toEqual([])
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%'
+  })
+  expect(await offTheSide(page)).toEqual([])
+  expect(await smallControls(page)).toEqual([])
 })
 
 test('the printed row can be read', async ({ page }) => {
@@ -240,8 +286,12 @@ test('a save refused because the visit changed reads it again', async ({ page })
   )
   await page.goto('/visits/doc-visit-plain')
   await summary(page, 'a1').click()
-  await page.getByRole('button', { name: 'Dolo 650' }).click()
-  await page.waitForTimeout(600)
+  await page.getByRole('button', { name: 'Dolo 650', exact: true }).click()
+  await expect(summary(page, 'l1')).toBeFocused()
+  await settled(page)
+  await page.getByRole('button', { name: 'Nothing else was stopped or changed' }).click()
+  await expect(save(page)).toBeFocused()
+  await settled(page)
   await save(page).click()
   await expect(page.getByRole('alert')).toContainText('Something changed since you looked.')
 })

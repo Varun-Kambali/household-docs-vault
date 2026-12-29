@@ -49,6 +49,24 @@ export function line(given: Partial<VisitLineOut> = {}): VisitLineOut {
   }
 }
 
+/** The last question before Save, with the lines that stand beside it. */
+export function last(given: Partial<VisitLineOut> = {}, lines: string[] = []): VisitLineOut {
+  const clips = lines.map((words, at) => {
+    const number = 2 * at + 3
+    return { number, start: 10 * number, end: 10 * number + 4, words, heard: true, main: true }
+  })
+  return line({
+    key: 'last',
+    part: 'last',
+    state: null,
+    heard: null,
+    paper: null,
+    choices: [{ choice: 'nothing', name: null, dose: null }],
+    clips,
+    ...given,
+  })
+}
+
 export function visit(given: Partial<VisitOut> = {}): VisitOut {
   return {
     id: 'doc-visit',

@@ -466,6 +466,36 @@
   cursor: pointer;
 }
 
+/* The note, read back: the names in its sentences are links, each a thumb high. */
+.visit .visit-read {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.visit .visit-read p {
+  min-height: var(--hit-target);
+  align-content: center;
+  overflow-wrap: anywhere;
+}
+
+.visit .visit-read .visit-link {
+  min-width: 0;
+  max-width: 100%;
+  color: inherit;
+  font-size: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+
+.visit .visit-read u {
+  color: var(--color-brand);
+}
+
+/* One answer alone has the whole width on any screen. */
+.visit .visit-answers .b[data-wide]:only-child {
+  flex: 1;
+}
+
 .visit .visit-form {
   display: flex;
   flex-wrap: wrap;

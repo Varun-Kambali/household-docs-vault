@@ -59,6 +59,7 @@ export function inOrder(lines: VisitLineOut[]): VisitLineOut[] {
     ...of('test'),
     ...of('next_visit'),
     ...of('reason', 'finding'),
+    ...of('last'),
   ]
 }
 

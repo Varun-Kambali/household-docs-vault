@@ -127,7 +127,8 @@ export const isUnplaced = (part: VisitLineOut['part'] | undefined): boolean =>
 export const loose = (line: VisitLineOut): boolean => isUnplaced(line.part) || line.about !== null
 
 export const isMedicine = (part: VisitLineOut['part'] | undefined): boolean =>
-  part === undefined || !['missing', 'test', 'next_visit', 'reason', 'finding'].includes(part)
+  part === undefined ||
+  !['missing', 'test', 'next_visit', 'reason', 'finding', 'last'].includes(part)
 
 // A new medicine: from its own form, or from what was typed on a row.
 export const isAdd = (key: string): boolean => key === 'add' || key.startsWith('add|')
@@ -228,6 +229,7 @@ const recordsOf = ({ heard, paper }: Partial<Records>): string =>
 function saved(visit: VisitOut, held: Held, name = held.label): Given[] {
   const about = visit.settled.filter(
     (l) =>
+      (held.part === 'last' && l.part === 'last') ||
       (held.words && l.words === held.words) ||
       alike(l.words, held.label) ||
       [name, ...held.names].some((n) => isIn(l, n)),

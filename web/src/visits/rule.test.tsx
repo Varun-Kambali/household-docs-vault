@@ -55,6 +55,7 @@ type Body = {
   text?: string
   dose?: string
   shown?: string | null
+  at?: number[]
   once?: string
 }
 /** What one form of a row holds. */
@@ -258,9 +259,32 @@ async function walk(seed: number) {
     }
     const line = now.lines.find((l) => l.key === key)
     if (line === undefined) return { status: 404, body: { detail: 'That line is gone.' } }
-    if (body.shown === undefined || body.shown === markOf(line)) return null
     const byPerson = line.answer?.mark == null ? null : line.answer
-    return isSame(byPerson, answerOf(line, body)) ? 'has it' : late
+    const again = isSame(byPerson, answerOf(line, body))
+    const meanwhile = body.shown !== undefined && body.shown !== markOf(line)
+    if (meanwhile && !again) return late
+    if (line.part === 'last' && body.choice !== null) {
+      if (body.at === undefined) {
+        fail('answers the last question without its lines')
+        return { status: 422, body: { detail: 'Say which lines were in sight.' } }
+      }
+      if (line.clips.some((c) => !body.at!.includes(c.number)))
+        return { status: 409, body: { detail: 'More lines came up meanwhile.' } }
+    }
+    return meanwhile ? 'has it' : null
+  }
+  /** Another line stands beside the last question, which is then asked anew. */
+  const lineComesUp = (): void => {
+    made += 1
+    const clip = { number: 900 + made, start: made, end: made + 2, words: `Line ${made}.` }
+    log.push(`line ${clip.number} comes up beside the last question`)
+    change(
+      now.lines.map((l) =>
+        l.part === 'last'
+          ? { ...l, answer: null, clips: [...l.clips, { ...clip, heard: true, main: true }] }
+          : l,
+      ),
+    )
   }
 
   // The record: what ends a thing the person did.
@@ -380,6 +404,8 @@ async function walk(seed: number) {
       if (held.length > 0) fail(`saved over ${held.join('; ')}`)
       if ((call.body as { seen: string }).seen !== now.seen)
         return { status: 409, body: { detail: 'Something changed since you looked.' } }
+      const open = now.lines.find((l) => l.needs && l.answer === null)
+      if (open !== undefined) fail(`saved with a question open: ${open.part}`)
       change([], { state: 'confirmed' })
       return give()
     }
@@ -437,8 +463,15 @@ async function walk(seed: number) {
       if (no === 'has it') return null
       // Only what the row showed when it was tapped, whatever the page has read since.
       const there = now.lines.find((l) => l.key === key)?.answer?.mark
-      if (there != null && there !== seen.lines.find((l) => l.key === key)?.answer?.mark)
+      const line = seen.lines.find((l) => l.key === key)
+      if (there != null && there !== line?.answer?.mark)
         fail(`writes over an answer on ${key} that was not on the page`)
+      const beside = now.lines.find((l) => l.key === key && l.part === 'last')?.clips ?? []
+      if (
+        body.choice !== null &&
+        beside.some((c) => !line!.clips.some((s) => s.number === c.number))
+      )
+        fail('the last question is answered for a line that was not on the page')
       const before = tries.get(one.id)
       if (key === null && now.lines.some((l) => l.key === before))
         fail(`one form adds two medicines: ${body.text}`)
@@ -630,6 +663,7 @@ async function walk(seed: number) {
     const row = message?.dataset['of'] ?? keyOf(button.closest<HTMLElement>('.visit-row')!)
     const line = lineAt(item?.row ?? row)
     const what = words(button)
+    const name = (text: string): string => text.replace(/[,.]$/, '')
     log.push(`tap ${message?.dataset['id'] ?? row} "${what}"`)
     if (rowEl(item?.row ?? row)?.querySelector('.visit-working') == null)
       tapped.set(item?.row ?? row, { lines: view.lines, forms: [...forms.values()], label: what })
@@ -646,6 +680,12 @@ async function walk(seed: number) {
     button.focus()
     fireEvent.click(button)
     await settle()
+    if (message === null && button.closest('.visit-read') !== null) {
+      const to = openRow()
+      const isIt = to?.querySelector('.visit-name')?.textContent?.startsWith(name(what)) === true
+      if (!isIt && !what.startsWith('“')) fail(`"${what}" leads to ${to?.dataset['key']}`)
+      return
+    }
     if (message !== null) {
       if (item === undefined && stands.has(saidId(message)!)) return
       if (item === undefined) return fail(`words about nothing: ${words(message)}`)
@@ -804,6 +844,7 @@ async function walk(seed: number) {
       if (line === undefined) return
       const how = rng.of(['drops', 'replaces', 'settles'] as const)
       log.push(`another prescription ${how} ${line.key}`)
+      if (rng.next() < 0.3) lineComesUp()
       const paper = {
         ...FIRST_PAPER,
         ...line.paper,
@@ -815,7 +856,7 @@ async function walk(seed: number) {
         ...{ ...line, key: `${line.key}r`, about: null, answer: null, needs: true },
         ...(how === 'settles' && { state: 'same', why: [], needs: false, paper, answer: agrees }),
       } as VisitLineOut
-      change(lines.flatMap((l) => (l !== line ? [l] : how === 'drops' ? [] : [row])))
+      change(now.lines.flatMap((l) => (l.key !== line.key ? [l] : how === 'drops' ? [] : [row])))
     }
     await read()
   }
@@ -825,6 +866,10 @@ async function walk(seed: number) {
     const row = openRow()
     const line = now.lines.find((l) => l.key === row?.dataset['key'])
     if (row === null || line === undefined || away > 0 || !isOpen(now)) return
+    if (line.part === 'last' && rng.next() < 0.6) {
+      lineComesUp()
+      return press(row.querySelector<HTMLElement>('.visit-answers button')!)
+    }
     const has = (choice: string) => line.choices.some((c) => c.choice === choice)
     const [offers, roll] = [line.choices.filter((c) => c.choice !== 'typed'), rng.next()]
     let body: Body = { choice: rng.of(offers)?.choice ?? 'ask' }
@@ -882,6 +927,19 @@ async function walk(seed: number) {
     if (third !== null && rng.next() < 0.5) await submit(third)
   }
 
+  /** The last question is opened, and something in it tapped: its answer, a name, or the way to the
+   * form for a new medicine. */
+  const lastQuestion = async (): Promise<void> => {
+    const line = view.lines.find((l) => l.part === 'last')
+    const row = line && rowEl(line.key)
+    if (row == null) return
+    if (openRow() !== row) {
+      fireEvent.click(row.querySelector('summary')!)
+      await settle()
+    }
+    const buttons = all('button:not(.visit-play)', rowEl(line!.key)!)
+    if (buttons.length > 0) await press(rng.of(buttons))
+  }
   /** While an answer is on its way, more is typed on the row it came from. */
   const typeMore = async (key: string): Promise<void> => {
     const row = rowEl(key)
@@ -898,6 +956,7 @@ async function walk(seed: number) {
     const extra = rng.next()
     if (extra < 0.06) return crossed()
     if (extra < 0.09) return addTwice()
+    if (extra < 0.15) return lastQuestion()
     const roll = rng.next()
     const open = openRow()
     const rows = [open, rowEl('add')].filter((row) => formIn(row) !== null) as HTMLElement[]
@@ -941,9 +1000,41 @@ async function walk(seed: number) {
     const rows = view.settled.filter((l) => recordsOf(l) === recordsOf(line))
     return rows.length === 1 && rows[0]!.choice !== 'stopped'
   }
+  /** What the last question gets wrong, if anything: it is asked while it has no answer, and reads
+   * back every medicine of the visit once. */
+  const misread = (): string | null => {
+    const line = view.lines.find((l) => l.part === 'last')
+    if (line === undefined || !isOpen()) return null
+    const row = rowEl(line.key)!
+    const isDone = words(row.querySelector('summary')!).includes('Nothing else')
+    if (isDone !== (line.answer !== null)) return 'the last question shows an old answer'
+    if (view.left > 0 && byWords('Save the note')?.disabled === false)
+      return 'Save is free with a question open'
+    if (openRow() !== row) return null
+    const said = all('.visit-read p', row).map((p) => [words(p).split(':')[0]!, p] as const)
+    const parts = ['medicine', 'added', 'unplaced', 'doubted', 'missing']
+    const rows = view.lines.filter((l) => parts.includes(l.part))
+    const of = (...choices: string[]) =>
+      rows.filter((l) => choices.includes(l.answer?.choice ?? ''))
+    const has: [string, number][] = [
+      ['Taking', of('paper', 'heard', 'typed').length],
+      ['Stopped', of('stopped').length],
+      ['To ask the doctor', of('ask').length],
+      ['Not answered yet', rows.filter((l) => l.needs && l.answer === null).length],
+    ]
+    for (const [what, count] of has) {
+      const p = said.find(([label]) => label === what)?.[1]
+      if ((p ? all('button', p).length : 0) !== count) return `reads back "${what}" wrong`
+    }
+    if (all('q', row).length !== line.clips.length)
+      return 'a line of the last question is not shown'
+    return null
+  }
   /** What the page gets wrong about what waits, if anything. */
   const wrong = (): string | null => {
     sync()
+    const amiss = misread()
+    if (amiss !== null) return amiss
     // Words that a closed visit has are over.
     if (!isOpen())
       for (const [id, form] of forms) if (tells({ id, row: form.row, form })) forms.delete(id)

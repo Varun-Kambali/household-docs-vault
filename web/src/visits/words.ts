@@ -86,6 +86,18 @@ export const SAY = {
   nobody: 'Nobody spoke here',
   nothingWritten: 'Nothing written here',
   save: 'Save the note',
+  // The last question before that.
+  beforeYouSave: 'Before you save',
+  wasAnother: 'Was another medicine stopped or changed?',
+  notSaidHere: 'Was a medicine stopped or changed that is not said here?',
+  taking: 'Taking',
+  toAsk: 'To ask the doctor',
+  notAnswered: 'Not answered yet',
+  anotherMedicine: 'Another medicine',
+  mayBeAbout: 'These lines may be about one of them.',
+  nothingElse: 'Nothing else',
+  nothingElseWas: 'Nothing else was stopped or changed',
+  wereInSight: 'Lines that were in sight at the last question',
   hearAgain: 'Hear it again',
   cancel: 'Cancel',
   tryAgain: 'Try again',
@@ -210,6 +222,7 @@ function strengths({ paper, heard }: VisitLineOut): string[] {
 /** A button says the fact; a row's line must never say more than is known or was answered. */
 export function rowName(line: VisitLineOut): string {
   const { answer, paper, heard } = line
+  if (line.part === 'last') return SAY.wasAnother
   // A line that is there only to keep an answer is called by the medicine the answer was about.
   if (line.about !== null)
     return answer?.text != null ? factOf(answer.text, answer.dose) : line.about
@@ -378,6 +391,9 @@ export function rowState(
   all: VisitLineOut[] = [], // the visit's lines: what else the paper prints
 ): { tone: Tone; text: string } {
   const { answer } = line
+  // Its name is the question already.
+  if (line.part === 'last')
+    return answer === null ? { tone: 'ask', text: '' } : { tone: 'done', text: SAY.nothingElse }
   if (answer !== null) {
     if (line.state === 'same' && !line.needs && answer.choice === 'paper')
       return { tone: 'done', text: SAY.sameInBoth }
@@ -435,12 +451,14 @@ export function choiceLabel(line: VisitLineOut, given: VisitChoiceOut): string {
     case 'not_heard': // never offered as a button
       return MEDICINE_ANSWERS.not_heard
     case 'nothing':
+      if (part === 'last') return SAY.nothingElseWas
       return part === 'missing' ? SAY.nothingMissing : 'Nothing for the note'
   }
 }
 
 /** The medicine or line a sentence is about, by name alone. */
 export function medicineOf(line: VisitLineOut): string {
+  if (line.part === 'last') return leftName(line)
   return line.about ?? line.paper?.name ?? line.heard?.name ?? (rowName(line) || leftName(line))
 }
 
@@ -558,6 +576,8 @@ function leftName(line: VisitLineOut): string {
     case 'unplaced':
     case 'doubted':
       return 'a line not placed'
+    case 'last':
+      return 'the last question'
     default:
       return line.paper?.name ?? line.heard?.name ?? 'a medicine'
   }

@@ -54,6 +54,8 @@ function timingOf({ choice, paper, timing, duration }: VisitSettledOut): string 
 }
 
 export function Checked({ visit, onShut }: { visit: VisitOut; onShut: () => void }) {
+  // The last question itself is no part of the note.
+  const inSight = visit.settled.filter((l) => l.part === 'last').flatMap((l) => l.clips)
   return (
     <>
       {SHEETS.map(({ title, parts }, sheet) => {
@@ -99,6 +101,21 @@ export function Checked({ visit, onShut }: { visit: VisitOut; onShut: () => void
           </section>
         )
       })}
+      {inSight.length > 0 && (
+        <section className="group visit-sheet" aria-label={SAY.inRecording}>
+          <details
+            className="visit-row"
+            onToggle={(event) => !event.currentTarget.open && onShut()}
+          >
+            <summary>
+              <span className="visit-name visit-quiet">{SAY.wereInSight}</span>
+            </summary>
+            <div className="visit-body">
+              <Clips owner="settled-last" clips={inSight} />
+            </div>
+          </details>
+        </section>
+      )}
     </>
   )
 }

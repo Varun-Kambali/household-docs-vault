@@ -17,6 +17,7 @@ import {
   isStop,
   notStopped,
 } from './held.ts'
+import { LastQuestion } from './LastQuestion.tsx'
 import { NameForm } from './NameForm.tsx'
 import { Strip } from './Strip.tsx'
 import { type Act, Told } from './Told.tsx'
@@ -316,8 +317,8 @@ function Answers({
             key={`${given.choice} ${given.name} ${given.dose}`}
             type="button"
             className="b s"
-            data-fact={given.choice === 'paper' || given.choice === 'heard' || undefined}
-            data-wide={given.choice === 'ask' || undefined}
+            data-fact={['paper', 'heard'].includes(given.choice) || part === 'last' || undefined}
+            data-wide={given.choice === 'ask' || part === 'last' || undefined}
             aria-pressed={part === 'added' && given.choice === 'typed' ? false : chosen(given)}
             aria-expanded={expands(given)}
             aria-disabled={busy || undefined}
@@ -545,6 +546,7 @@ export function CheckLine({
   onToggle,
   onAnswer,
   onLeave,
+  onLook,
   onMoved,
   told,
   waits,
@@ -567,6 +569,7 @@ export function CheckLine({
   onToggle: (open: boolean, summary: HTMLElement) => void
   onAnswer: (body: LineAnswerIn) => void
   onLeave: () => void // on the way to the prescription; the row is opened again on the way back
+  onLook: (key: string) => void // from the last question to another row
   onMoved: () => void
 }) {
   const takes = place(visit, line.key) !== undefined
@@ -595,7 +598,7 @@ export function CheckLine({
             {name}
             {line.part === 'added' && <span className="visit-added">{SAY.addedByHand}</span>}
           </span>
-          {state.text !== '' && <StateMark {...state} />}
+          {(state.text !== '' || state.tone === 'ask') && <StateMark {...state} />}
         </summary>
         {open && (
           <div className="visit-body">
@@ -609,7 +612,11 @@ export function CheckLine({
                 {sentence}
               </p>
             ))}
-            <Sources line={line} visit={visit} onLeave={onLeave} linked={nameOnPaper} />
+            {line.part === 'last' ? (
+              <LastQuestion line={line} visit={visit} onLook={onLook} />
+            ) : (
+              <Sources line={line} visit={visit} onLeave={onLeave} linked={nameOnPaper} />
+            )}
             {nameOnPaper && <NameOnPaper doc={visit.prescription!.id} onLeave={onLeave} />}
             {takes && (
               <Answers

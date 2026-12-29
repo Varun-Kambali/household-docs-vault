@@ -193,6 +193,8 @@ export function VisitPage({ id }: { id: string }) {
   const aim = useRef<Aim | null>(openKey === null ? null : { key: openKey, top: null, focus: true })
   const [, setAimed] = useState(0)
   const holds = useHeld(id)
+  // The form for a new medicine that a tap has opened. Once it has added one it is another.
+  const [addOpen, setAddOpen] = useState<number | null>(null)
   // The row whose form says what was typed or tapped in it and not sent.
   const [unfinished, setUnfinished] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -274,6 +276,14 @@ export function VisitPage({ id }: { id: string }) {
     [aimAt, id],
   )
 
+  /** From a row that is done with to the next one, whose line comes to where the eye is. */
+  function goOnTo(next: string | null, from: string): void {
+    const top = rowAt(root.current, from)?.getBoundingClientRect().top ?? null
+    moved()
+    setOpenKey(next)
+    aimAt({ key: next, top, focus: true })
+  }
+
   async function answer(line: VisitLineOut, body: LineAnswerIn): Promise<void> {
     // A refused stop is not over by another tap, only by an answer that gets through.
     const open = heldNow(id, line.key)
@@ -293,7 +303,13 @@ export function VisitPage({ id }: { id: string }) {
       {
         method: 'PUT',
         path: `/lines/${encodeURIComponent(line.key)}`,
-        body: { ...body, shown: markOf(line) },
+        body: {
+          ...body,
+          shown: markOf(line),
+          // The last question is answered for the lines that stood beside it, folded or not.
+          ...(line.part === 'last' &&
+            body.choice !== null && { at: line.clips.map((c) => c.number) }),
+        },
       },
       () => refuse(id, line.key),
     )
@@ -308,11 +324,7 @@ export function VisitPage({ id }: { id: string }) {
     const next = [...rows.slice(at + 1), ...rows.slice(0, Math.max(at, 0))].find(
       (l) => l.needs && l.answer === null,
     )
-    const row = root.current?.querySelector<HTMLElement>(`[data-key="${line.key}"]`)
-    const top = row?.getBoundingClientRect().top ?? null
-    moved()
-    setOpenKey(next?.key ?? null)
-    aimAt({ key: next?.key ?? null, top, focus: true })
+    goOnTo(next?.key ?? null, line.key)
   }
 
   /** Sends a new medicine, and keeps it as sent until the visit has it. */
@@ -336,7 +348,11 @@ export function VisitPage({ id }: { id: string }) {
         clearProblem(key) // no line was answered: what was not saved is said in full
       },
     )
-    if (found !== null) gotThrough(id, key, row)
+    if (found === null) return
+    gotThrough(id, key, row)
+    // The last question is still open where the person came from it: what it reads back is new.
+    const asks = found.lines.find((l) => l.part === 'last')?.key
+    if (key === 'add' && asks !== undefined && openNow.current === asks) goOnTo(asks, key)
   }
 
   // A second tap of a double tap, or one that meant what was just here, does nothing.
@@ -387,6 +403,20 @@ export function VisitPage({ id }: { id: string }) {
     setUnfinished(field ? to : null)
     if (to !== 'add') setOpenKey(to)
     aimAt({ key: to, top: null, focus: true, field })
+  }
+
+  /** From the last question to a row, or to the form for a new medicine: to the words that wait
+   * there, if there are any. */
+  function lookAt(key: string): void {
+    const entry = waits.find((e) => e.key === key && e.kind !== 'sent')
+    if (entry !== undefined && ways(visit!, entry).look === key) look(entry)
+    else {
+      moved()
+      setUnfinished(null)
+      if (key !== 'add') setOpenKey(key)
+      aimAt({ key, top: null, focus: true, field: key === 'add' })
+    }
+    if (key === 'add') setAddOpen(addRound(id))
   }
 
   /** Puts the person at an entry: in its form, or at what is said about it. */
@@ -500,6 +530,7 @@ export function VisitPage({ id }: { id: string }) {
       onToggle={(open, summary) => toggle(line.key, open, summary)}
       onAnswer={(body) => void answer(line, body)}
       onLeave={() => returnTo.set(id, line.key)}
+      onLook={lookAt}
       onMoved={moved}
       told={toldAt(line.key)}
       waits={entries.filter(({ key }) => key === line.key)}
@@ -549,6 +580,7 @@ export function VisitPage({ id }: { id: string }) {
     const tests = of('test')
     const next = of('next_visit')
     const notes = of('reason', 'finding')
+    const last = of('last')
     const failedPart = (...names: string[]) => names.some((n) => found.failed.includes(n))
     const open = waits.map((entry) => rowKey(entry.key))
     const couldNot = <p className="visit-note">{SAY.couldNotReadPart}</p>
@@ -583,7 +615,9 @@ export function VisitPage({ id }: { id: string }) {
             {!locked && (
               <AddMedicine
                 key={addRound(id)}
-                onOpen={() => moved()}
+                opened={addOpen === addRound(id)}
+                onOpen={(on) => setAddOpen(on ? addRound(id) : null)}
+                onMoved={moved}
                 visit={id}
                 told={toldAt('add')}
                 held={holds.add}
@@ -640,6 +674,11 @@ export function VisitPage({ id }: { id: string }) {
             </Sheet>
             {notes.length > 0 && <p className="hint">{SAY.ticked}</p>}
           </>
+        )}
+        {last.length > 0 && (
+          <Sheet title={SAY.beforeYouSave} count={countWords(last, false, open)}>
+            <ul>{last.map((line) => row(line, found))}</ul>
+          </Sheet>
         )}
       </>
     )

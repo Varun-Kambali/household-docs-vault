@@ -58,6 +58,17 @@ const runs = new Map<string, State>()
 const same = (a: Given | null | undefined, b: Given): boolean =>
   a?.choice === b.choice && a.text === b.text && a.dose === b.dose
 
+/** As the Mac: a stop has the strength of its row, where the row has one. */
+function oneStrength({ heard, paper }: VisitLineOut, name: string | null): string | null {
+  const isIt = (n: string | null | undefined): boolean => name === null || n === name
+  const known = [
+    ...(paper?.dose != null && isIt(paper.name) ? [paper.dose] : []),
+    ...(isIt(heard?.name) ? (heard?.doses ?? []) : []),
+  ]
+  const alike = known.every((d) => Number.parseFloat(d) === Number.parseFloat(known[0]!))
+  return alike ? (known[0] ?? null) : null
+}
+
 const cookie = (request: IncomingMessage, name: string): string | null =>
   new RegExp(`(?:^|;\\s*)${name}=([\\w-]+)`).exec(request.headers.cookie ?? '')?.[1] ?? null
 
@@ -235,7 +246,11 @@ export async function answerVisits(
       const given = {
         choice: body.choice,
         text: body.text ?? offered?.name ?? null,
-        dose: body.dose ?? offered?.dose ?? null,
+        dose:
+          body.dose ??
+          (body.choice === 'stopped' && now !== undefined
+            ? oneStrength(now, body.text ?? null)
+            : (offered?.dose ?? null)),
         mark: randomUUID(),
       }
       if (late && !same(now?.answer, given)) return send(409, refused)

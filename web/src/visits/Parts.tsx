@@ -80,7 +80,9 @@ export function AddMedicine({
   problem,
   told,
   onAdd,
+  opened,
   onOpen,
+  onMoved,
 }: {
   told: ReactNode
   visit: string
@@ -89,9 +91,10 @@ export function AddMedicine({
   busy: boolean
   problem: string | undefined
   onAdd: (body: VisitAddIn) => void
-  onOpen: () => void // the page grows under the finger
+  opened: boolean // by a tap; with text in it the form is open anyway
+  onOpen: (open: boolean) => void
+  onMoved: () => void // the page grows under the finger
 }) {
-  const [opened, setOpen] = useState(false)
   const form = held?.form ?? 'typed'
   const draft = held?.drafts?.[form]
   const text = draftText(draft ?? {})
@@ -105,9 +108,9 @@ export function AddMedicine({
         onClick={() => {
           // With text in it the form stays; an empty one is closed by this button.
           if (text !== '') return
-          if (!open) onOpen()
-          else newOnce(visit, 'add')
-          setOpen(!open)
+          if (open) newOnce(visit, 'add')
+          else onMoved()
+          onOpen(!open)
         }}
       >
         {SAY.addMedicine}
@@ -120,7 +123,7 @@ export function AddMedicine({
             busy={busy}
             note={unfinished}
             onType={(name, dose) => {
-              setOpen(true) // emptying the field does not close the form
+              onOpen(true) // emptying the field does not close the form
               // What was sent stays with it until the form is empty: it may have got through, or
               // be a row by now that this belongs to.
               const empty = `${name}${dose}`.trim() === ''
