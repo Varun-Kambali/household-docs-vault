@@ -356,9 +356,8 @@ _IS = (
     r"( (has|have|had|is|are|was|were|will|should|may|can|also|just|already|be|get|got|a|little))*$"
 )
 _OF_A_COMPLAINT = re.compile(rf"{_BEFORE_IT} {_COMPLAINT}{_IS}")
-_OF_A_READING = re.compile(
-    rf"{_BEFORE_IT} (blood )?({_PRESSURE}|sugar|weight|cholesterol|counts?|levels?|pulse){_IS}"
-)
+_READING = rf"({_PRESSURE}|sugar|weight|cholesterol|counts?|levels?|pulse)"
+_OF_A_READING = re.compile(rf"{_BEFORE_IT} (blood )?{_READING}{_IS}")
 _AMOUNT = re.compile(r"reduc|increas|lower|higher|chang|doubl")
 _OTHER_USES = re.compile(  # of these words
     rf"(leave|leaving)( now$| {_IT} there\b)"
@@ -377,6 +376,29 @@ _JOINED = re.compile(r"(( ,)?( (and|or|but|also|then|so))?)*$")  # to the next s
 # "one drop", "the cut is healing"
 _A_NOUN = re.compile(r" (\d\S*|a|the|each|eye|every|last|small)$")
 _THAN = re.compile(rf"\b({_A_MEDICINE}|strength)\b")  # "the dose is higher than this" is of one
+# those of `_ENDS` that say another dose or another medicine
+_CHANGE = (
+    r"(chang|replac|switch|shift|swap|mov|reduc|increas|lower|higher|stronger|doubl|halv|taper|cut)"
+)
+_CHANGING = re.compile(rf"{_CHANGE}|{_PART}$")
+# Said of them all ("change both") it is asked about for each, because one line has room for one
+# name. Where a thing follows ("all your reports", "both your knees") it is not said of medicines
+_ALL_OF_THEM = re.compile(
+    rf"\b(both|all|them|everything|these|those|{_THE} (others|2))"
+    r"( (of|both|all|them|these|those|2|the|your|his|her|my))*+"
+    rf"(( \w+){{0,2}} {_A_MEDICINE}\b"
+    rf"|(?=$| ,| ({_NO_THING}|{_CHANGE}\w*|{_PART}|\d\S*|\w+ly|next|once|twice|little|bit)\b))"
+)
+# nor is it where the word changes something else, as what they do: "both reduce the pressure"
+_OF_ANOTHER_THING = re.compile(
+    r"( (down|up|off|out|of|on|in|to|from))*"
+    rf"( (the|a|an|your|his|her|my|our) \w+| (blood )?({_READING}|{_COMPLAINT}|acidity)"
+    r"| (some|any)thing)\b"
+)
+_OF_A_MEDICINE = re.compile(
+    rf"( \w+){{0,3}} ({_A_MEDICINE}|strengths?|both|all|them|these|those|others|2)\b"
+)
+_NOTHING = re.compile(r"\b(any|nothing( (to|will|is|has|be|else|more|we|i|you|need|needs))*)$")
 
 
 def _in_one_go(speech: Speech, first: int, last: int) -> bool:
@@ -729,6 +751,8 @@ def _means(
         return "each"
     if named and not speech.token(span.end).stop and _INSTEAD_OF_A_NAME.search(said):
         return ""
+    if each and _changes_them_all(speech, span, medicines):
+        return "each"
     food = not named and not beside and _FOOD_INSTEAD.search(said)
     if food and _words_of(speech, medicines).isdisjoint(said.split()):
         return ""
@@ -774,27 +798,55 @@ def _is_harmless(
     )
 
 
+def _places_of(
+    speech: Speech, span: Span, *words: re.Pattern[str]
+) -> list[tuple[Span, int, re.Match[str]]]:
+    """Where such words stand in `span`, each with the start of the next one, or the end."""
+    said = plain(speech, span)
+    found: list[tuple[Span, re.Match[str]]] = []
+    for some in words:
+        for word in some.finditer(said):
+            start = span.start + len(said[: word.start()].split())
+            found.append((Span(start, start + len(word[0].split())), word))
+    return [
+        (place, min((x.start for x, _ in found if x.start >= place.end), default=span.end), word)
+        for place, word in found
+    ]
+
+
+def _changes_them_all(speech: Speech, span: Span, medicines: Collection[Span]) -> bool:
+    """Whether the words of `span` can change every medicine named so far: "reduce both"."""
+    if not _ALL_OF_THEM.search(_with_marks(speech, span)):
+        return False
+    names = _words_of(speech, medicines)
+    for place, until, word in _places_of(speech, span, _ENDS):
+        before = _with_marks(speech, Span(span.start, place.start))
+        after = _with_marks(speech, Span(place.end, span.end))
+        if not (
+            _CHANGING.match(word[0]) is None
+            or _NOTHING.search(before)
+            or (_OF_ANOTHER_THING.match(after) and not _OF_A_MEDICINE.match(after))
+            or _is_harmless(speech, span, place, until, word, names)
+        ):
+            return True
+    return False
+
+
 def _may_end(speech: Speech, sentence: Span, medicines: Collection[Span]) -> bool:
     """Whether a sentence can end, change or replace a medicine, by the broad words of the net."""
-    said, marked = plain(speech, sentence), _with_marks(speech, sentence)
+    marked = _with_marks(speech, sentence)
     if _speaks_of_the_old_one(marked):
         return True
     names = _words_of(speech, medicines)
     food = _FOOD_INSTEAD.search(marked) and names.isdisjoint(marked.split())
-    found: list[tuple[Span, re.Match[str]]] = []
-    for words in (STOP, _NOT_TO_TAKE, _ENDS, _NO_MORE_OF_IT):
-        for word in words.finditer(said):
-            start = sentence.start + len(said[: word.start()].split())
-            found.append((Span(start, start + len(word[0].split())), word))
-    for place, word in found:
-        until = min((x.start for x, _ in found if x.start >= place.end), default=sentence.end)
-        if not (
-            (food and word[0].startswith(("instead", "replac")))
-            or _of_something_else(speech, sentence, word, False, medicines)
-            or _is_harmless(speech, sentence, place, until, word, names)
-        ):
-            return True
-    return False
+    return not all(
+        (food and word[0].startswith(("instead", "replac")))
+        or _of_something_else(speech, sentence, word, False, medicines)
+        or _is_harmless(speech, sentence, place, until, word, names)
+        for place, until, word in _places_of(
+            speech, sentence, STOP, _NOT_TO_TAKE, _ENDS, _NO_MORE_OF_IT
+        )
+    )
 
 
 def lines_that_may_end(speech: Speech, names: Collection[str]) -> set[int]:

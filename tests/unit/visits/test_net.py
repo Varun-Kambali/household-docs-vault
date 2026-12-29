@@ -373,6 +373,111 @@ def test_a_stop_of_all_is_still_asked_for_each(text):
     assert who_asks(LOSAR, TELMA, text) == (["Losar", "Telma"], [])
 
 
+# One line has room for one name, so a change of them all asks on each row, as a stop does
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Change both.",
+        "Reduce these.",
+        "Shift from both.",
+        "Increase all the tablets.",
+        "Reduce both.",
+        "Change all of them.",
+        "Change them.",
+        "Change everything.",
+        "Change the others.",
+        "Change these two.",
+        "Double both.",
+        "Halve both.",
+        "Lower both a little.",
+        "Swap both.",
+        "Switch both.",
+        "Taper both.",
+        "Take half of both.",
+        "Reduce both the tablets to half.",
+        "We need a higher dose of both.",
+        "We increase the dose of both.",
+        "Reduce the dose of these.",
+        "Reduce the pressure tablets, both.",
+        "Increase both from Monday.",
+        "I am changing both of them.",
+        "Both we change.",
+        "Both, we change today.",
+        "These we reduce.",
+        "Both will change.",
+        "Both have to be changed.",
+        "All the tablets should be reduced.",
+        "Can you change both?",
+        "Will you not change both?",
+        "Change both to the stronger ones.",
+        "Shift these to the morning.",
+        "Increase the strength of both.",
+        "Do not stop them, reduce them.",
+        # said with a name, or behind a stop of one of them
+        "Telma AM eighty, change both.",
+        "Stop Telma. Change both.",
+        "Telma AM in place of both.",
+    ],
+)
+def test_a_change_of_all_is_asked_for_each(text):
+    rows, others = who_asks(LOSAR, TELMA, text)
+    assert ({"Losar", "Telma"} <= set(rows), others) == (True, [])
+    # it is asked, and never taken for a change: what was heard stays as it was heard
+    changes = {x.compared.heard.change for x in visit(LOSAR, TELMA, "Change both.") if x.compared}
+    assert changes == {"continued"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Take both after food.",
+        "These are fine, continue all.",
+        "All the tablets are at the pharmacy.",
+        "Take both half an hour before food.",
+        "Take all of them with half a glass of water.",
+        "Keep these tablets away from children.",
+        "Both are fine, no change.",
+        "There is no change in both.",
+        "Do not change them.",
+        "Don't reduce these on your own.",
+        "No need to change these.",
+        "We are not changing these.",
+        "Continue both and reduce the salt.",
+        "Take both, and change your diet.",
+        "Your sugar has increased, so continue both.",
+        "Your pressure is lower, continue these.",
+        "All of them lower the sugar.",
+        "Both will reduce the pain.",
+    ],
+)
+def test_what_is_said_of_all_and_changes_none_is_quiet(text):
+    assert who_asks(LOSAR, TELMA, text) == ([], [])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # what the medicines do, or that nothing changes
+        "Both reduce the pressure.",
+        "These tablets reduce the acidity.",
+        "All of them will reduce your cholesterol slowly.",
+        "Continue both and reduce your weight.",
+        "Nothing to change, continue both.",
+        "Is there any change in both?",
+        # another thing is meant by "all", or is changed
+        "Change these glasses.",
+        "All your reports have changed for the better.",
+        "Both your knees are swollen, reduce the stairs.",
+        "These days the weather is changing.",
+        "Both help to lower the risk of a stroke.",
+        "Take both till we change the plan.",
+    ],
+)
+def test_a_change_of_something_else_asks_on_no_row(text):
+    """Some are still asked about, once, in a line of their own."""
+    assert who_asks(LOSAR, TELMA, text)[0] == []
+
+
 @pytest.mark.parametrize("text", ["Stop the old one.", "The first one we stop."])
 def test_with_one_medicine_so_far_it_is_that_one(text):
     assert who_asks(LOSAR, text) == (["Losar"], [])
