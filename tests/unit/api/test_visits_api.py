@@ -1521,10 +1521,10 @@ def test_the_last_question_is_only_answered_with_the_lines_that_were_in_sight(wo
         "Say which lines were in sight.",
     )
     assert world.answer(key, "nothing", shown=None, at=None).status_code == 422
-    for wrong in ([-1], ["x"], 3, list(range(501))):
+    for wrong in ([-1], ["x"], 3, list(range(5001))):
         assert world.answer(key, "nothing", shown=None, at=wrong).status_code == 422
     assert key not in world.stored().answers
-    assert world.answer(key, "nothing", at=list(range(500))).status_code == 200
+    assert world.answer(key, "nothing", at=list(range(5000))).status_code == 200
 
 
 def test_another_answer_that_came_meanwhile_is_told_before_the_lines(world, papers):

@@ -694,7 +694,7 @@ class LineAnswerIn(Strict):
     # null for neither: another one that came meanwhile is not written over. Left out, it is.
     shown: Annotated[str, Field(max_length=40)] | None = None
     # for the last question only: the numbers of the clips that the page showed under it
-    at: Annotated[list[Annotated[int, Field(ge=0)]], Field(max_length=500)] | None = None
+    at: Annotated[list[Annotated[int, Field(ge=0)]], Field(max_length=5000)] | None = None
 
     @field_validator("text", "dose", mode="before")
     @classmethod

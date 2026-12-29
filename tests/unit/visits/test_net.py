@@ -2,17 +2,21 @@
 row, or as a line of its own under what was heard and not placed. The paper agrees with what was
 heard, so nothing else asks. No model: each answer is one it can give."""
 
+import importlib
+import pkgutil
 import re
 from dataclasses import replace
 from datetime import date
 
 import pytest
 
+from household_vault import visits
 from household_vault.schemas.medical import Medicine
 from household_vault.visits import note
 from household_vault.visits.draft import Draft, Pick
 from household_vault.visits.hear import Sentence
 from household_vault.visits.note import Answer, Line, answered, lines, record, take_back
+from household_vault.visits.place import places
 from tests.draft_answers import medicine, one, said
 from tests.ends_unnamed import SENTENCES
 from tests.must_ask import VISITS
@@ -220,10 +224,23 @@ def test_a_line_whose_next_visit_is_asked_is_asked_about_as_well():
 
 
 def test_what_was_found_is_dropped_with_the_recording():
-    visit(LOSAR, "We leave it for now.")
-    assert note._may_end.cache_info().currsize
+    """Everything in this package that keeps what it was called with, also what comes later. Only
+    the places on a prescription may stay: they hold nothing that was said."""
+    modules = [
+        importlib.import_module(f"{visits.__name__}.{module.name}")
+        for module in pkgutil.iter_modules(visits.__path__)
+    ]
+    kept = {
+        f"{module.__name__}.{name}": value
+        for module in modules
+        for name, value in vars(module).items()
+        if hasattr(value, "cache_info") and value is not places
+    }
+    visit(LOSAR, "We leave it for now.", written={"Losar": "50 mg"})
+    assert len(kept) >= 6
+    assert [name for name, x in kept.items() if not x.cache_info().currsize] == []
     note.forget()
-    assert note._may_end.cache_info().currsize == 0
+    assert [name for name, x in kept.items() if x.cache_info().currsize] == []
 
 
 # Of the sixty sentences that no list was made for: the others go by without a question

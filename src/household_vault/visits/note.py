@@ -3,7 +3,9 @@ be answered, and which must be (ADR 0045). Nothing here reads the database, and 
 as the likely answer.
 
 A line's key is a hash of what it shows, so an answer belongs to exactly that: a row that comes to
-show something else has a new key and is open again.
+show something else has a new key and is open again. Only the key of the last question is a hash of
+all sentences of the recording instead. Its answer holds the lines that stood beside it, and is open
+again when another one does.
 
 Nothing a person answered may be out of sight, whatever happens to the papers. An answer is the
 `answer` of the line with its own key, unless a later one was given about the same medicine on a
@@ -92,6 +94,9 @@ ChoiceId = Literal[
     "nothing",
     "not_heard",  # never offered: a settled medicine that is only on the paper
 ]
+
+# a next visit that is in the note: on the day that was heard, or on another one
+_KEPT_VISIT: frozenset[ChoiceId] = frozenset({"keep", "typed"})
 
 _AFTER_END = 0.5  # seconds played past a line's end, which falls a little early
 _GAP, _GAP_AFTER_QUESTION = 2.0, 1.0
@@ -1056,7 +1061,7 @@ def record(
     kept."""
     order = _next_order(stored)
     out = {k: v for k, v in stored.items() if k not in (line.key, line.from_key)}
-    if line.part == "next_visit" and answer.choice in ("keep", "typed"):
+    if line.part == "next_visit" and answer.choice in _KEPT_VISIT:
         for other in found:
             if other.part == "next_visit" and out.get(other.key, {}).get("choice") != "drop":
                 out.pop(other.key, None)
@@ -1114,7 +1119,7 @@ def mark_of(line: Line, stored: Mapping[str, Any], found: Sequence[Line]) -> str
     own: str | None = entry.get("mark") if isinstance(entry, dict) else None
     if line.part == "next_visit":
         for other in found:
-            if other.key != line.key and _is_kept(other) and other.key in stored:
+            if other.key != line.key and _is_kept(other):
                 return f"{own or ''}+{stored[other.key].get('mark') or ''}"
     return own
 
@@ -1122,16 +1127,14 @@ def mark_of(line: Line, stored: Mapping[str, Any], found: Sequence[Line]) -> str
 def mark_that_counts(mark: str | None, given: Answer | None) -> str | None:
     """What of a mark has to be the same for this answer. All of it for one that is kept or typed,
     and else the line's own part: leaving a next visit out ends no other."""
-    if mark is None or (given is not None and given.choice in ("keep", "typed")):
+    if mark is None or (given is not None and given.choice in _KEPT_VISIT):
         return mark
     return mark.partition("+")[0] or None
 
 
 def _is_kept(line: Line) -> bool:
     return (
-        line.part == "next_visit"
-        and line.answer is not None
-        and line.answer.choice in ("keep", "typed")
+        line.part == "next_visit" and line.answer is not None and line.answer.choice in _KEPT_VISIT
     )
 
 
@@ -1263,7 +1266,7 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
         if isinstance(entry, dict) and "about" in entry
     ]
     kept = any(
-        line.part == "next_visit" and given[line.key].choice in ("keep", "typed")
+        line.part == "next_visit" and given[line.key].choice in _KEPT_VISIT
         for line in found
         if line.key in given
     )
