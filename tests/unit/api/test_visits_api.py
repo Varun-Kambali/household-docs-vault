@@ -1458,3 +1458,36 @@ def test_the_last_question_stays_answered_when_another_prescription_is_picked(wo
     assert world.answer(key, "nothing", shown=None).status_code == 200
     world.prescription("rx", ("Zyxadrine", "40 mg"), ("Ventol", "10 mg"))
     assert last_of(world.get())["answer"]["choice"] == "nothing"
+
+
+# -- one medicine under two names, and nowhere in the note -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("printed", "said"),
+    [
+        ([("Ventol", "5 mg")], "Both rows say that they are the other one. Keep one of them."),
+        (
+            [("Ventol", "5 mg"), ("Amlong", "5 mg")],
+            "All of these rows say that they are another one. Keep one of them.",
+        ),
+    ],
+)
+def test_a_note_without_a_medicine_that_two_rows_have_is_refused(world, printed, said):
+    world.prescription("rx", ("Zyxadrine", "80 mg"), *printed)
+    keys = [x["key"] for x in world.get()["lines"] if "other_name" in x["why"]]
+    assert len(keys) == len(printed) + 1
+    for key in keys:
+        assert world.get()["nowhere"] == []
+        assert world.answer(key, "mentioned").status_code == 200
+    assert sorted(world.get()["nowhere"]) == sorted(keys)  # said before the rest is answered
+    shown = world.settle()
+    assert (shown["left"], sorted(shown["nowhere"])) == (0, sorted(keys))
+    refused = world.confirm(shown["seen"])
+    assert (refused.status_code, refused.json()) == (409, {"detail": said})
+    assert world.stored().state == "to_check"
+    kept = world.answer(named(shown, "Ventol")["key"], "paper").json()
+    assert (kept["left"], kept["nowhere"]) == (0, [])
+    confirmed = world.confirm(kept["seen"])
+    assert (confirmed.status_code, confirmed.json()["nowhere"]) == (200, [])
+    assert settled_of(confirmed.json(), "Ventol")["choice"] == "paper"

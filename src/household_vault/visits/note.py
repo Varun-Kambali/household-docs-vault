@@ -1208,6 +1208,30 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
     return out
 
 
+def nowhere(found: Sequence[Line]) -> list[list[str]]:
+    """The medicines that the note would not have, each as the keys of its rows. Rows that may be
+    one medicine under two names can each be answered as only mentioned, because the other one has
+    it. When all of them are, none has."""
+    groups: list[list[tuple[int, Line, Compared]]] = []
+    for at, line in enumerate(found):
+        row = line.compared
+        if row is None or not row.other_names:
+            continue
+        apart, joined = [], [(at, line, row)]
+        for group in groups:
+            if any(may_be_one(other, row) for _, _, other in group):
+                joined += group
+            else:
+                apart.append(group)
+        groups = [*apart, joined]
+    lost = [
+        sorted((at, line.key) for at, line, _ in group)
+        for group in groups
+        if all(line.answer and line.answer.choice == "mentioned" for _, line, _ in group)
+    ]
+    return [[key for _, key in group] for group in sorted(lost)]
+
+
 # -- what a confirmed visit keeps ------------------------------------------------------------------
 
 SETTLED = "settled"  # where a confirmed visit's answers keep its lines

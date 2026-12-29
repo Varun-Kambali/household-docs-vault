@@ -58,6 +58,8 @@ CONFIRMED = "This visit is already confirmed."
 NOT_TO_CHECK = "This visit is not ready to be checked."
 ANSWERED = "This line was answered meanwhile."
 CHANGED = "Something changed since you looked. Look once more, then save the note."
+NOWHERE = "Both rows say that they are the other one. Keep one of them."
+NOWHERE_OF_MORE = "All of these rows say that they are another one. Keep one of them."
 NOT_A_PRESCRIPTION = "Choose one of this person's prescriptions."
 DAY_KNOWN = "The recording itself carries its day."
 DAY_AHEAD = "The day of a visit cannot be in the future."
@@ -244,6 +246,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             lines=[_line_out(x, visit.answers) for x in found],
             settled=_settled_out(visit),
             left=sum(x.needs and x.answer is None for x in found),
+            nowhere=[key for rows in note.nowhere(found) for key in rows],
             failed=list(visit.draft["failed"]) if checked else [],
             gaps=[GapOut(**asdict(g)) for g in note.gaps(view.sentences, visit.left_out)]
             if checked
@@ -453,6 +456,9 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             if shown.left:
                 detail = f"{shown.left} left to settle."
                 return JSONResponse({"detail": detail, "left": shown.left}, 409)
+            if shown.nowhere:
+                more = len(note.nowhere(found)[0]) > 2
+                raise HTTPException(409, NOWHERE_OF_MORE if more else NOWHERE)
             used = _in_use(view)
             settled = note.settle(found, view.visit.answers)
             answers: dict[str, Any] = {
