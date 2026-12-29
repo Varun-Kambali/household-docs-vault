@@ -284,6 +284,7 @@ async function walk(seed: number) {
       if (isIt) forms.delete('add form')
       else landed.add(body.text!)
     }
+    newForm()
   }
   /** Nothing is left of the form for a new medicine: the next one is another. */
   const newForm = (): void => {
