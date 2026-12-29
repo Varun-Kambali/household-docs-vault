@@ -287,7 +287,11 @@ function inVisit(visit: VisitOut, key: string, held: Held, sent: Sent): boolean 
   }
   if (isAdd(key))
     return visit.lines.some(
-      (l) => l.part === 'added' && !had.includes(l.key) && matches(l.answer, body),
+      (l) =>
+        ((l.part === 'added' && !had.includes(l.key)) ||
+          // or as the answer of the line it was sent beside, whoever gave it
+          l.key === rowKey(key)) &&
+        matches(l.answer, body),
     )
   const answer = visit.lines.find((l) => l.key === key)?.answer
   if (body.choice !== null)

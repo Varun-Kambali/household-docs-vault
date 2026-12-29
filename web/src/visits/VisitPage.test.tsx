@@ -4232,3 +4232,31 @@ describe('the head of a card counts what holds Save', () => {
     expect(count('Medicines')).toBe('Settled')
   })
 })
+
+test.each([
+  ['the same stop', 'Ecosprin', false],
+  ['a stop of the other medicine', 'Clopidogrel', true],
+])(
+  'a refused stop that waits by itself, once somebody else gave its line %s',
+  async (_, name, waits) => {
+    const { user, set } = open(visit({ lines: [unsettled()], left: 1 }), (call) =>
+      call.method === 'GET' ? undefined : sorry,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('l'))
+    await user.click(button('A medicine to stop'))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.click(button('Use this'))
+    await pause()
+    // Another name in the same form, sent and refused too: the first stop waits by itself.
+    await user.clear(textbox('Name'))
+    await user.type(textbox('Name'), 'Pan')
+    await user.click(button('Use this'))
+    await pause()
+    expect(waitsText()).toContain('Ecosprin, Stopped')
+    set(visit({ seen: 's2', lines: [unsettled({ answer: gave('stopped', name) })] }))
+    await read()
+    expect(waitsText().includes('Ecosprin, Stopped')).toBe(waits)
+    expect(waitsText()).toContain('Pan, Stopped')
+  },
+)
