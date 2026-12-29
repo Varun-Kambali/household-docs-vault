@@ -348,14 +348,18 @@ export function gotThrough(visit: string, key: string, line: VisitLineOut | unde
   if (held?.sent === undefined) return
   const { body, drafts: then } = held.sent
   const rest = { ...held, sent: undefined }
-  if (isAdd(key)) {
-    const from = key === 'add' ? rest : heldNow(visit, rowKey(key))
-    if (key !== 'add') hold(visit, key, null)
-    if (from === undefined) return
-    const later = (form: Form, draft: Draft) => !says(form, draft, body, key === 'add')
+  if (key === 'add') {
     // A strength typed in the form since belongs to the medicine that is there now.
-    const names = key === 'add' ? [body.text!] : from.names
-    keep(visit, rowKey(key), { ...from, names }, later)
+    keep(visit, key, { ...rest, names: [body.text!] }, (...at) => !says(...at, body, true))
+  } else if (isAdd(key)) {
+    hold(visit, key, null)
+    const later = (...at: [Form, Draft]): boolean => !says(...at, body)
+    const from = heldNow(visit, rowKey(key))
+    if (from !== undefined) keep(visit, rowKey(key), from, later)
+    // So do words for the same medicine in the form for a new one.
+    const form = heldNow(visit, 'add')
+    if (draftsOf(form).some(([, { name }]) => alike(name?.trim(), body.text!)))
+      keep(visit, 'add', { ...form!, names: [body.text!] }, later)
   } else if (body.choice === null) {
     keep(visit, key, rest, () => true) // taking back says nothing about what was typed
   } else {

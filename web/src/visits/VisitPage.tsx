@@ -18,6 +18,7 @@ import {
   type About,
   addKey,
   addRound,
+  alike,
   clearHeld,
   gotThrough,
   hold,
@@ -443,7 +444,15 @@ export function VisitPage({ id }: { id: string }) {
   // Words typed for a medicine that is a row by now belong to that row, with the button tapped.
   const typedNew = waits.find(({ key }) => key === 'add')
   const newRow = typedNew && ways(visit!, typedNew).look
+  // What a line's own "Add" sent, on its way or not seen in the visit.
+  const fromLines = entries.filter((e) => e.kind === 'sent' && isAdd(e.key) && e.key !== 'add')
   function add(body: VisitAddIn): void {
+    // Not a second time: the person is shown the first, and what was tapped here is kept.
+    const first = fromLines.find(({ held }) => alike(held.sent!.body.text, body.text))
+    if (first !== undefined) {
+      hold(id, 'add', { ...heldNow(id, 'add')!, ...tapped(body) })
+      return goTo(first)
+    }
     const line = visit!.lines.find((l) => l.key === newRow)
     if (line === undefined) return void addMedicine('add', body, { label: body.text, names: [] })
     // What is tapped now stands in place of what was refused.
@@ -569,7 +578,11 @@ export function VisitPage({ id }: { id: string }) {
                 told={toldAt('add')}
                 held={holds.add}
                 unfinished={noteFor('add')}
-                busy={moving || busy.some((tag) => tag === 'add' || tag === newRow)}
+                busy={
+                  moving ||
+                  busy.some((tag) => tag === 'add' || tag === newRow) ||
+                  fromLines.some((e) => e.flying)
+                }
                 problem={problems.add}
                 onAdd={add}
               />

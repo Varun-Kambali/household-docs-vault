@@ -4091,3 +4091,81 @@ describe('a visit of which little was understood', () => {
     expect(document.body.textContent).not.toMatch(/understood|3 of 9/)
   })
 })
+
+describe('the form for a new medicine waits for an "Add" on a line', () => {
+  /** "Add Clopidogrel" is tapped at a line that holds another answer, then the form is filled in. */
+  const both = async (reply: () => Reply | Promise<Reply>, name = 'Clopidogrel', dose = '') => {
+    const row = unsettled({ answer: gave('stopped', 'Ecosprin') })
+    const page = open(visit({ lines: [row] }), (call) =>
+      call.method === 'POST' ? reply() : undefined,
+    )
+    const { user } = page
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('l'))
+    await user.click(button('A medicine to take'))
+    await user.type(textbox('Name'), 'Clopidogrel')
+    await user.click(summaryOf('l'))
+    await user.click(button('Add a medicine'))
+    const form = within(document.querySelector<HTMLElement>('.visit-add')!)
+    await user.type(form.getByRole('textbox', { name: 'Name' }), name)
+    if (dose !== '') await user.type(form.getByRole('textbox', { name: 'Strength' }), dose)
+    await user.click(button('Add Clopidogrel'))
+    await pause()
+    const posts = () => writes(page.api.calls).filter((c) => c.method === 'POST')
+    const after = (seen: string) => visit({ seen, lines: [added('x', 'Clopidogrel'), row] })
+    return { ...page, form, posts, after }
+  }
+  const slow = () => {
+    let answer: (r: Reply) => void = () => undefined
+    return {
+      wait: () => new Promise<Reply>((done) => (answer = done)),
+      land: (r: Reply) => answer(r),
+    }
+  }
+
+  test('while it is on its way, and is done with it when it says the same', async () => {
+    const mac = slow()
+    const { user, form, posts, after } = await both(mac.wait)
+    expect(form.getByRole('button', { name: 'Taking it' })).toHaveAttribute('aria-disabled', 'true')
+    await user.click(form.getByRole('button', { name: 'Taking it' }))
+    mac.land({ body: after('s2') })
+    await pause()
+    expect(posts()).toHaveLength(1)
+    expect(waitsText()).toBe('')
+    expect(form.queryByRole('textbox', { name: 'Name' })).toBeNull()
+  })
+
+  test('and goes on at its row with another strength', async () => {
+    const mac = slow()
+    const { user, api, form, posts, after } = await both(mac.wait, 'Clopidogrel', '75')
+    mac.land({ body: after('s2') })
+    await pause()
+    await user.click(form.getByRole('button', { name: 'Taking it' }))
+    expect(posts()).toHaveLength(1)
+    expect(writes(api.calls).at(-1)).toMatchObject({
+      path: '/v1/visits/doc-visit/lines/x',
+      body: { choice: 'typed', text: 'Clopidogrel', dose: '75' },
+    })
+  })
+
+  test.each(['Taking it', 'Stopped'])(
+    'and "%s" leads to it where its reply was lost',
+    async (tap) => {
+      const { user, form, posts } = await both(() => sorry)
+      await user.click(form.getByRole('button', { name: tap }))
+      expect(posts()).toHaveLength(1)
+      const waits = document.activeElement!.closest('.visit-lost')!
+      expect(waits).toHaveTextContent('Your answer for Clopidogrel was not saved: Taking it.')
+      // What was tapped here is not lost by that.
+      expect(waitsText()).toContain(
+        tap === 'Stopped' ? 'You typed Clopidogrel, stopped,' : 'You typed Clopidogrel but',
+      )
+    },
+  )
+
+  test('another medicine does not wait for one that was lost', async () => {
+    const { user, form, posts } = await both(() => sorry, 'Dolo')
+    await user.click(form.getByRole('button', { name: 'Taking it' }))
+    expect(posts()).toHaveLength(2)
+  })
+})
