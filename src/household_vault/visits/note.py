@@ -59,6 +59,8 @@ from household_vault.visits.strengths import (
     is_loose,
     lines_of_one_of_several,
     lines_that_may_end,
+    may_be_of_several,
+    points_at_a_medicine,
     says_replaced,
     speaks_of_a_stop,
 )
@@ -525,6 +527,9 @@ _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
 # "no other medicine was stopped or changed". One that was is answered on the medicine's own row, or
 # added, so there is no other answer here
 _LAST = (Choice("nothing"),)
+# The reasons for which a row asks whether something ends or changes. A row that asks for any other
+# speaks for its own medicine only: "We leave it for now. Telma forty at night."
+_ASKS_ABOUT_A_CHANGE: frozenset[Why] = frozenset({"change", "doubt", "other_line"})
 
 
 def _least(name: str) -> float:
@@ -715,9 +720,9 @@ def _of_one_of_several(sentences: tuple[Sentence, ...], names: tuple[str, ...]) 
 
 
 @lru_cache(maxsize=8)
-def _any_form(sentences: tuple[Sentence, ...]) -> bool:
-    """Whether a clear line says a form of medicine. Kept in memory like the comparison."""
-    return any(s.heard and _says_a_form(s) for s in sentences)
+def _first_form(sentences: tuple[Sentence, ...]) -> int | None:
+    """The first clear line that says a form of medicine. Kept in memory like the comparison."""
+    return next((s.idx for s in sentences if s.heard and _says_a_form(s)), None)
 
 
 def forget() -> None:
@@ -727,7 +732,7 @@ def forget() -> None:
     _searched.cache_clear()
     _may_end.cache_clear()
     _of_one_of_several.cache_clear()
-    _any_form.cache_clear()
+    _first_form.cache_clear()
 
 
 def _answered_numbers(entries: Sequence[Mapping[str, Any]], part: Part) -> frozenset[int]:
@@ -792,6 +797,25 @@ def _pick_line(part: Part, pick: Pick, sentences: Mapping[int, Sentence], day: d
         words=pick.words,
         day=when,
     )
+
+
+def _beside_last(draft: Draft, sentences: Sequence[Sentence], asked: Collection[int]) -> list[int]:
+    """The clear lines, from the first medicine on, that can be about one without its name. Not
+    those of `asked`, which have their question, unless they can be about more than one.
+
+    `asked` must not come from any answer: if answering a row could bring a line up here, and so
+    open the last question, a visit might never be finished."""
+    named = (i for medicine in draft.medicines for i in medicine.sentences)
+    start = min(named, default=_first_form(tuple(sentences)))
+    return [
+        s.idx
+        for s in sentences
+        if start is not None
+        and s.idx >= start
+        and s.heard
+        and points_at_a_medicine(s)
+        and (s.idx not in asked or may_be_of_several(s))
+    ]
 
 
 def _last_line(beside: tuple[Clip, ...]) -> Line:
@@ -865,11 +889,19 @@ def lines(
     else:
         may_end = frozenset(i for i in may_end if _says_a_form(by_number[i]))
     seen_on_rows = {c.number for x in out if x.part == "medicine" and x.needs for c in x.clips}
-    seen_on_rows |= {i for entry in entries if "about" in entry for i in entry["at"]}
-    asked_for |= may_end - seen_on_rows
     # "Stop the old one" too, whatever a row asks with that line: a row speaks for its own medicine
     heard = tuple(dict.fromkeys(row.heard.name for row in rows if row.heard is not None))
     asked_for |= _of_one_of_several(tuple(sentences), heard)
+    # the lines that have a question about a stop or a change before anything is answered
+    has_question = picked | asked_for | (may_end - seen_on_rows)
+    has_question |= {
+        c.number
+        for x in out
+        if x.needs and x.compared is not None and _ASKS_ABOUT_A_CHANGE & set(x.compared.why)
+        for c in x.clips
+    }
+    seen_on_rows |= {i for entry in entries if "about" in entry for i in entry["at"]}
+    asked_for |= may_end - seen_on_rows
     out += [
         _unsettled(_clips(by_number, [s.idx]))
         for s in sentences
@@ -895,8 +927,12 @@ def lines(
     for field, part in _PICKS:
         out += [_pick_line(part, p, by_number, day) for p in draft.picks if p.field == field]
     # answered or taken back it stays, like every line that is there because of the papers
-    if rows or _any_form(tuple(sentences)) or any(entry.get("part") == "last" for entry in entries):
-        out.append(_last_line(()))
+    if (
+        rows
+        or _first_form(tuple(sentences)) is not None
+        or any(entry.get("part") == "last" for entry in entries)
+    ):
+        out.append(_last_line(_clips(by_number, _beside_last(draft, sentences, has_question))))
     seen: Counter[str] = Counter()
     for at, line in enumerate(out):  # lines that show the same still have a key each
         seen[line.key] += 1

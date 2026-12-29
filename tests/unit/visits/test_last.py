@@ -26,7 +26,7 @@ from household_vault.visits.note import (
     take_back,
     without_words,
 )
-from tests.unit.visits.test_net import DAY, LOSAR, TELMA, visit
+from tests.unit.visits.test_net import DAY, LOSAR, TELMA, visit, who_asks
 from tests.unit.visits.test_note import made, med, printed, said
 
 
@@ -92,6 +92,214 @@ def test_its_key_is_the_same_for_the_whole_visit():
     assert len(keys) == 1
     found = made([med("Telma", "forty")], None, talk, last=True)
     assert last(found).key not in [x.key for x in found[:-1]]
+
+
+# -- which lines stand beside it -------------------------------------------------------------------
+
+
+def listed(*talk: str, **more) -> list[int]:
+    """The numbers of the lines beside the last question, in a visit with these lines."""
+    return [c.number for c in last(visit(*talk, last=True, **more)).clips]
+
+
+def listed_after(text: str) -> bool:
+    """Whether a line stands there that is said after two medicines."""
+    numbers = listed(LOSAR, TELMA, text)
+    assert set(numbers) <= {3}
+    return numbers == [3]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # nobody asks about these: no list knows that they end or change something
+        "You have had enough of it.",
+        "That will be the last strip.",
+        "The night one can go.",
+        "The other also.",
+        "We give both a rest.",
+        "The others can wait.",
+        "Only one tablet now.",
+        "One is enough.",
+        "One of them is enough.",
+        "I would not carry on with these.",
+        "The dosage was high.",
+    ],
+)
+def test_a_line_that_may_be_about_a_medicine_stands_beside_it(text):
+    assert who_asks(LOSAR, TELMA, text) == ([], [])
+    assert listed_after(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Walk daily.",
+        "See me after one month.",
+        "Come after one week, not two.",
+        "Sleep one hour more.",
+        "The itching has gone, everyone sleeps.",  # words that only hold one of them
+        "Your sugar was one twenty.",
+        "Your sugar was one-twenty.",
+        "One puff at night.",
+        "One spoon at night.",
+        "No, not at all.",
+        "Coconut water is also fine.",
+        "I sleep badly too.",
+    ],
+)
+def test_a_line_that_points_at_nothing_does_not(text):
+    assert not listed_after(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(text, marks=pytest.mark.xfail(strict=True, reason="known limit: " + why))
+        for text, why in [
+            ("All can wait for now.", "'all' alone is mostly said of something else"),
+            ("That also can wait.", "'also' alone is mostly said of something else"),
+            ("Nothing at night from today.", "no word points at a medicine"),
+            ("Give a gap of ten days.", "no word points at a medicine"),
+        ]
+    ],
+)
+def test_known_limits(text):
+    assert who_asks(LOSAR, TELMA, text) != ([], []) or listed_after(text)
+
+
+@pytest.mark.parametrize("text", ["We leave it for now.", "Stop it.", "Stop the old one."])
+def test_a_line_that_is_asked_already_is_not_there_again(text):
+    assert who_asks(LOSAR, TELMA, text) != ([], [])
+    assert not listed_after(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # the answer has room for one name
+        "Stop the blood pressure tablet. The sugar tablet also we stop.",
+        "Telma AM eighty, change both.",
+        "Stop Telma. Change both.",
+        "Stop both.",
+        "Stop them.",
+        "Stop these.",
+        "Reduce all the tablets.",
+        "Stop that tablet too.",
+        "Stop the other one.",
+        "Stop the others.",
+        # each of two sentences may be about another medicine
+        "Stop it. The white tablet is not needed.",
+    ],
+)
+def test_a_line_that_can_be_about_more_than_one_is_there_although_it_is_asked(text):
+    assert who_asks(LOSAR, TELMA, text) != ([], [])
+    assert listed_after(text)
+
+
+def test_a_line_that_the_draft_could_not_place_has_its_question_as_well():
+    talk = said(LOSAR, "That white tablet at night.", "This tablet at noon.")
+    picks = [Pick("medicines", (2,), "That white tablet at night.")]
+    found = made([med("Losar", "fifty")], None, talk, unplaced=picks, last=True)
+    assert [c.number for c in last(found).clips] == [3]
+
+
+def test_a_line_on_a_row_that_asks_for_another_reason_is_there():
+    """A row speaks for its own medicine only."""
+    talk = (LOSAR, "Telma forty, and it is for the night.")
+    assert listed(*talk) == [2]
+    # asked for its strength: nobody is asked what "it" is
+    assert who_asks(*talk, written={"Telma": "80 mg"})[0] == ["Telma"]
+    assert listed(*talk, written={"Telma": "80 mg"}) == [2]
+    mixed = "We leave it for now. Telma forty at night."
+    assert listed(LOSAR, mixed) == [2]
+
+
+def test_a_stop_that_was_said_long_after_the_medicine_is_there():
+    talk = (LOSAR, "Walk daily.", "Sleep well.", "Drink water.", "Come on Monday.")
+    old = "Stop the old one. Telma forty at night."
+    assert listed(*talk, old) == [6]
+
+
+def test_only_clear_lines_from_the_first_medicine_on_are_there():
+    talk = ("I take it daily.", LOSAR, "The strips are in the bag.", "You have had enough of it.")
+    assert listed(*talk) == [3, 4]
+    assert listed(*talk, unheard=(4,)) == [3]  # it is among the doubted lines
+    assert listed(LOSAR, TELMA) == []
+
+
+def test_without_a_name_they_start_with_the_first_word_for_a_medicine():
+    talk = said("Have you had it long?", "This tablet was strong.", "You have had enough of it.")
+    assert [c.number for c in last(made([], None, talk, last=True)).clips] == [2, 3]
+    # only the prescription has a medicine: nobody spoke of one
+    talk = said("Have you had it long?", "You have had enough of it.")
+    assert last(made([], [printed("Telma", "40 mg")], talk, last=True)).clips == ()
+
+
+def test_they_are_played_like_every_line_in_the_order_they_were_said():
+    found = visit(LOSAR, "You have had enough of it.", TELMA, "The other also.", last=True)
+    (one, two) = last(found).clips
+    assert [(c.number, c.words, c.heard) for c in (one, two)] == [
+        (2, "You have had enough of it.", True),
+        (4, "The other also.", True),
+    ]
+    assert one.start < one.end <= two.end
+
+
+@pytest.mark.parametrize(
+    ("text", "doses"),
+    [
+        ("Stop it.", ()),
+        ("Stop both.", ()),
+        ("We leave it for now.", ()),
+        ("Stop the old one.", ()),
+        # on the row that asks for its strength, or with a question of its own: with the paper
+        ("We change it to Pan forty.", ("forty",)),
+    ],
+)
+def test_an_answer_never_changes_which_lines_are_there(text, doses):
+    medicines = [med("Losar", "fifty"), med("Telma", "forty", at=(2,)), med("Pan", *doses, at=(3,))]
+    talk = said(LOSAR, TELMA, text, "You have had enough of it.")
+    papers = [
+        None,
+        *([printed(*x)] for x in (("Telma", "40 mg"), ("Losar", "50 mg"), ("Pan", "40 mg"))),
+        [printed("Pan", "80 mg")],
+    ]
+
+    def look(paper, stored) -> list[Line]:
+        return answered(made(medicines, paper, talk, stored=stored, last=True), stored)
+
+    fresh = [last(look(paper, {})).clips for paper in papers]
+    for paper in papers:
+        for n, line in enumerate(look(paper, {})):
+            for choice in line.choices:
+                text_ = {"typed": "Pan", "stopped": "Losar"}.get(choice.choice, choice.name)
+                if line.part == "medicine" and choice.choice == "stopped":
+                    text_ = None
+                given = answer_for(line, choice.choice, text_, choice.dose, DAY)
+                stored = record(look(paper, {}), {}, line, given)
+                back = take_back(look(paper, stored), stored, look(paper, stored)[n])
+                for entries in (stored, back):
+                    now = [last(look(other, entries)).clips for other in papers]
+                    assert now == fresh, (paper, line, choice)
+
+
+def test_another_paper_can_bring_a_line_up_and_that_opens_the_question():
+    """With Telma 40 on the paper its row is settled, and the line has a question of its own. With
+    80 the row asks which strength it is, and nobody asks what is changed."""
+    medicines = [med("Losar", "fifty"), med("Telma", "forty", at=(2,))]
+    talk = said(LOSAR, "We change it to Telma forty.")
+
+    def look(dose, stored) -> Line:
+        found = made(medicines, [printed("Telma", dose)], talk, stored=stored, last=True)
+        return last(answered(found, stored))
+
+    assert ([*look("40 mg", {}).clips], len(look("80 mg", {}).clips)) == ([], 1)
+    stored = nothing(look("40 mg", {}), {})
+    assert look("80 mg", stored).answer is None
+    assert look("40 mg", stored).answer == Answer("nothing")
+    stored = nothing(look("80 mg", stored), stored)
+    assert [look(dose, stored).answer for dose in ("80 mg", "40 mg")] == [Answer("nothing")] * 2
 
 
 # -- which answer stands ---------------------------------------------------------------------------

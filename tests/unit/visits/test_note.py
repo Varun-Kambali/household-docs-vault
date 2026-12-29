@@ -1427,7 +1427,10 @@ def _visit(rnd):
         kind = rnd.random()
         if kind < 0.45:
             doses = [rnd.choice(_SPOKEN[name])]
-            text = rnd.choice(["Take {} {}.", "Continue {} {}.", "{} {} at night."])
+            text = rnd.choice(
+                ["Take {} {}.", "Continue {} {}.", "{} {} at night."]
+                + ["We change it to {} {}."] * 3
+            )
             text = text.format(name, doses[0])
             if rnd.random() < 0.25:
                 doses.append(rnd.choice(_SPOKEN[name]))
@@ -1452,7 +1455,7 @@ def _visit(rnd):
             text = {
                 "next_visit": "Come back after two weeks.",
                 "tests": "Do a sugar test.",
-                "findings": "Walk daily.",
+                "findings": rnd.choice(["Walk daily.", "You have had enough of it."]),
                 "medicines": "That white one, leave it.",
             }[field]
             (unplaced if field == "medicines" else picks).append(Pick(field, (n,), text))
@@ -1515,26 +1518,31 @@ class _Person:
         self.rnd = rnd
         self.medicines, self.talk, self.picks, self.unplaced = _visit(rnd)
         self.failed = rnd.choice([(), (), ("names",)])
+        doses = [(m.name, _FIGURE[d.words]) for m in self.medicines for d in m.doses]
+        self.as_heard = [printed(name, f"{figure} mg") for name, figure in doses]
         self.stored: dict = {}
         self.given: dict[str, _Given] = {}
         self.undone: dict[str, _Given] = {}  # the answers taken back
         self.order = 0
         self.pairs = 0  # rows seen that may be another one under another name
         self.lost = 0  # such medicines that each of their rows calls the other one
+        self.opened = 0  # times that a line which came up opened the last question again
         self.change()
 
-    def change(self) -> None:
+    def change(self, *paper) -> None:
         rnd = self.rnd
         self.paper = None if rnd.random() < 0.25 else rnd.choices(_PRINTABLE, k=rnd.randint(1, 4))
+        if paper:
+            (self.paper,) = paper
         self.same_day = rnd.random() < 0.7
         self.own = rnd.sample(list(_SPOKEN), rnd.randint(0, 5))
         self.found = self.look(self.stored)
 
-    def look(self, stored) -> list[Line]:
+    def look(self, stored, **paper) -> list[Line]:
         stored = json.loads(json.dumps(stored))
         found = made(
             self.medicines,
-            self.paper,
+            paper.get("paper", self.paper),
             self.talk,
             self.picks,
             self.unplaced,
@@ -1633,6 +1641,9 @@ class _Person:
             answer, medicine = given.answer, given.medicine
             before = [x for x in self.found if x.before is not None and x.from_key == key]
             where = (self.paper, key, given, self.found)
+            if key in there and there[key].part == "last":
+                assert before == [], where
+                continue  # see `check_last`
             if key in there and not self.replaced(given):
                 assert (there[key].answer, before) == (answer, []), where
                 continue
@@ -1654,7 +1665,21 @@ class _Person:
                 assert {c.number for c in line.clips} == given.numbers, where
         self.check_undone()
         self.check_kept()
+        self.check_last()
         self.check_other_names()
+
+    def check_last(self) -> None:
+        """What stands beside the last question is the same whatever was answered, and its answer
+        stands unless a line came up, under any paper: this one, none, or just what was heard."""
+        for paper in (self.paper, None, self.as_heard):
+            fresh = only(self.look({}, paper=paper), "last")
+            for line in only(self.look(self.stored, paper=paper), "last"):
+                assert line.clips == (fresh[0].clips if fresh else ()), (paper, line)
+                assert (line.needs, line.before) == (True, None)
+                given = self.given.get(line.key)
+                stands = given is not None and {c.number for c in line.clips} <= given.numbers
+                assert line.answer == (given.answer if given and stands else None), (paper, line)
+                self.opened += given is not None and not stands
 
     def check_other_names(self) -> None:
         """A medicine that was only heard and one that is only printed, each in one strength and
@@ -1753,7 +1778,7 @@ def _other(choices):
 @pytest.mark.parametrize("seed", range(8))
 def test_every_answer_stays_in_sight_and_a_visit_can_be_finished(seed):
     rnd = random.Random(seed)
-    pairs = lost = 0
+    pairs = lost = opened = 0
     for _ in range(50):
         person = _Person(rnd)
         for _ in range(rnd.randint(4, 14)):
@@ -1762,9 +1787,20 @@ def test_every_answer_stays_in_sight_and_a_visit_can_be_finished(seed):
         pairs += person.pairs
         for pick in (rnd.choice, lambda choices: choices[0], lambda choices: choices[-1], _other):
             person.finish(pick)
+        for _ in range(4):  # the same answers, and other papers
+            person.change()
+            person.check()
+            person.finish(_other)
+        # the last question is answered with the fewest lines beside it, and more come up
+        person.change(person.as_heard)
+        for line in only(person.found, "last"):
+            person.answer(line)
+        person.check()
+        opened += person.opened
         lost += person.lost
     assert pairs > 50  # the visits do hold medicines that may be one under two names
     assert lost  # and some that would be nowhere in the note
+    assert opened  # and another paper does open the last question
 
 
 def _answer(found, stored, line, choice, text=None, dose=None) -> dict:
