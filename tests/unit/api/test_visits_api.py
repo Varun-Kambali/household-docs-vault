@@ -1491,3 +1491,106 @@ def test_a_note_without_a_medicine_that_two_rows_have_is_refused(world, printed,
     confirmed = world.confirm(kept["seen"])
     assert (confirmed.status_code, confirmed.json()["nowhere"]) == (200, [])
     assert settled_of(confirmed.json(), "Ventol")["choice"] == "paper"
+
+
+# -- two people and two next visits ----------------------------------------------------------------
+
+
+@pytest.fixture
+def two_days(world) -> tuple[str, str]:
+    """A visit that gives two next visits: the keys of their lines."""
+    said = [*SENTENCES, Sentence(6, 16.0, 19.0, "Come on Saturday morning.", True)]
+    picks = [*DRAFT.picks, Pick("next_visit", (6,), "Saturday morning")]
+    world.drafted(replace(DRAFT, picks=picks), said)
+    one, two = (x["key"] for x in world.get()["lines"] if x["part"] == "next_visit")
+    return one, two
+
+
+def choice_of(shown: dict[str, Any], key: str) -> str | None:
+    answer = next(x["answer"] for x in shown["lines"] if x["key"] == key)
+    return answer and answer["choice"]
+
+
+KEPT = [("keep", {}), ("typed", {"text": "2026-12-05"})]
+
+
+@pytest.mark.parametrize(("choice", "more"), KEPT)
+@pytest.mark.parametrize(("theirs", "theirs_more"), KEPT)
+@pytest.mark.parametrize("mine", [0, 1])
+def test_a_next_visit_that_somebody_else_kept_is_not_ended_unseen(
+    world, two_days, mine, theirs, theirs_more, choice, more
+):
+    key, other = two_days[mine], two_days[1 - mine]
+    kept = world.answer(other, theirs, shown=None, **theirs_more).json()
+    assert (choice_of(kept, key), choice_of(kept, other)) == ("drop", theirs)
+    refused = world.answer(key, choice, shown=None, **more)
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409,
+        "This line was answered meanwhile.",
+    )
+    assert choice_of(world.get(), other) == theirs
+    # whoever sees it can change to the other one, and send that again when the reply is lost
+    seen = mark_of(world.get(), key)
+    assert seen is not None and len(seen) <= 40
+    changed = [world.answer(key, choice, shown=seen, **more) for _ in range(2)]
+    assert [r.status_code for r in changed] == [200, 200]
+    assert (choice_of(changed[1].json(), key), choice_of(changed[1].json(), other)) == (
+        choice,
+        "drop",
+    )
+    # and back again, with what the page shows then
+    back = world.answer(other, "keep", shown=mark_of(changed[1].json(), other))
+    assert (back.status_code, choice_of(back.json(), other)) == (200, "keep")
+
+
+def test_a_next_visit_kept_twice_because_a_reply_was_lost_is_not_kept_over_another(world, two_days):
+    one, two = two_days
+    assert [world.answer(one, "keep", shown=None).status_code for _ in range(2)] == [200, 200]
+    seen = mark_of(world.get(), two)
+    assert world.answer(two, "keep", shown=seen).status_code == 200
+    assert world.answer(one, "keep", shown=None).status_code == 409  # sent once more, too late
+    assert choice_of(world.get(), two) == "keep"
+
+
+def test_a_next_visit_that_was_left_out_by_hand_does_not_end_another_unseen(world, two_days):
+    one, two = two_days
+    mine = mark_of(world.answer(one, "drop", shown=None).json(), one)
+    assert world.answer(two, "keep", shown=None).status_code == 200
+    assert world.answer(one, "keep", shown=mine).status_code == 409
+    both = mark_of(world.get(), one)
+    assert both not in (mine, mark_of(world.get(), two)) and len(both) <= 40
+    assert world.answer(one, "keep", shown=both).status_code == 200
+
+
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_a_next_visit_that_is_left_out_ends_no_other(world, two_days, by_hand):
+    """Only the line's own answer counts then, also what the page sends of the other one."""
+    one, two = two_days
+    if by_hand:
+        world.answer(one, "drop", shown=None)
+    before = mark_of(world.get(), one)
+    first = mark_of(world.answer(two, "keep", shown=None).json(), one)
+    world.answer(two, None)
+    second = mark_of(world.answer(two, "keep", shown=None).json(), one)
+    assert len({before, first, second}) == 3
+    for seen in (before, first, second):
+        left_out = world.answer(one, "drop", shown=seen)
+        assert (left_out.status_code, choice_of(left_out.json(), two)) == (200, "keep")
+        if not by_hand:  # taken back, so that the next one finds what the first did
+            taken = world.answer(one, None, shown=mark_of(left_out.json(), one))
+            assert taken.status_code == 200
+    # but not over an answer of the line's own that nobody showed
+    assert world.answer(one, "keep", shown=mark_of(world.get(), one)).status_code == 200
+    assert world.answer(one, "drop", shown=second).status_code == 409
+
+
+def test_a_next_visit_is_taken_back_whatever_became_of_the_other(world, two_days):
+    one, two = two_days
+    mine = mark_of(world.answer(one, "drop", shown=None).json(), one)
+    world.answer(two, "keep", shown=None)
+    taken = world.answer(one, None, shown=mine).json()
+    assert (choice_of(taken, one), choice_of(taken, two)) == ("drop", "keep")  # it follows now
+    assert mark_of(taken, one) not in (None, mine)
+    taken = world.answer(two, None, shown=mark_of(taken, two)).json()
+    assert (choice_of(taken, one), choice_of(taken, two)) == (None, None)
+    assert world.answer(one, "keep", shown=None).status_code == 200

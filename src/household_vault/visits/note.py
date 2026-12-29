@@ -1044,15 +1044,39 @@ def _answer(entry: Mapping[str, Any]) -> Answer:
     return Answer(entry["choice"], entry["text"], entry["dose"])
 
 
-def mark_of(line: Line, stored: Mapping[str, Any]) -> str | None:
+def mark_of(line: Line, stored: Mapping[str, Any], found: Sequence[Line]) -> str | None:
     """The mark of the answer the line shows, as its own or as `before`: made up when it was
     given, so no other answer has it. None when no person gave the one it shows, and for one that
-    was stored without a mark."""
+    was stored without a mark.
+
+    Only one next visit is kept, so keeping this one ends another that is kept. The mark of that
+    one is then a part of this one's, after a "+"."""
     key = None if line.answer is None else line.key
     if line.before is not None:
         key = line.from_key
     entry = None if key is None else stored.get(key)
-    return entry.get("mark") if isinstance(entry, dict) else None
+    own: str | None = entry.get("mark") if isinstance(entry, dict) else None
+    if line.part == "next_visit":
+        for other in found:
+            if other.key != line.key and _is_kept(other) and other.key in stored:
+                return f"{own or ''}+{stored[other.key].get('mark') or ''}"
+    return own
+
+
+def mark_that_counts(mark: str | None, given: Answer | None) -> str | None:
+    """What of a mark has to be the same for this answer. All of it for one that is kept or typed,
+    and else the line's own part: leaving a next visit out ends no other."""
+    if mark is None or (given is not None and given.choice in ("keep", "typed")):
+        return mark
+    return mark.partition("+")[0] or None
+
+
+def _is_kept(line: Line) -> bool:
+    return (
+        line.part == "next_visit"
+        and line.answer is not None
+        and line.answer.choice in ("keep", "typed")
+    )
 
 
 def by_person(line: Line, stored: Mapping[str, Any]) -> Answer | None:

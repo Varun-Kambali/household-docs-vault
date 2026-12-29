@@ -544,7 +544,9 @@ class VisitAnswerOut(BaseModel):
     choice: ChoiceId
     text: str | None
     dose: str | None
-    mark: str | None  # made up for this one answer; null when it followed by itself
+    # made up for this one answer; null when it followed by itself. On a next visit it also covers
+    # the other one that is kept. The page sends it back as it is
+    mark: str | None
 
 
 class SaidMedicineOut(BaseModel):

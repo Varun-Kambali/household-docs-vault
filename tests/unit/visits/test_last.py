@@ -107,7 +107,9 @@ def test_an_answer_stands_while_every_line_beside_it_was_in_sight():
     for more in ((3, 4, 5), (3, 6), (4,)):
         (open_,) = answered([beside(line, *more)], stored)
         assert (open_.needs, open_.answer, open_.before, open_.from_key) == (True, None, None, None)
-        assert note.mark_of(open_, stored) is None and note.by_person(open_, stored) is None
+        assert (
+            note.mark_of(open_, stored, [open_]) is None and note.by_person(open_, stored) is None
+        )
 
 
 def test_an_answer_from_before_other_lines_came_up_comes_back_when_the_new_one_is_taken_back():

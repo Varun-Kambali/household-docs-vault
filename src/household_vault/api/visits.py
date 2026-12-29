@@ -150,11 +150,13 @@ def _outdated(visit: OpenVisit) -> bool:
     return visit.state == "to_check" and visit.version != VERSION
 
 
-def _line_out(line: note.Line, stored: Mapping[str, Any]) -> VisitLineOut:
+def _line_out(
+    line: note.Line, stored: Mapping[str, Any], found: Sequence[note.Line]
+) -> VisitLineOut:
     row = line.compared
     heard = None if row is None else row.heard
     paper = None if row is None else row.paper
-    mark = note.mark_of(line, stored)
+    mark = note.mark_of(line, stored, found)
     return VisitLineOut(
         key=line.key,
         part=line.part,
@@ -243,7 +245,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             others=[_paper_out(d) for d in view.prescriptions if d != used]
             if visit.state == "to_check"
             else [],
-            lines=[_line_out(x, visit.answers) for x in found],
+            lines=[_line_out(x, visit.answers, found) for x in found],
             settled=_settled_out(visit),
             left=sum(x.needs and x.answer is None for x in found),
             nowhere=[key for rows in note.nowhere(found) for key in rows],
@@ -348,8 +350,11 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                     given = note.answer_for(line, body.choice, body.text, body.dose, view.visit.day)
                 except note.NotAChoice as exc:
                     raise HTTPException(422, str(exc)) from None
-            mark = note.mark_of(line, stored)
-            meanwhile = "shown" in body.model_fields_set and body.shown != mark
+            seen, now = (
+                note.mark_that_counts(mark, given)
+                for mark in (body.shown, note.mark_of(line, stored, found))
+            )
+            meanwhile = "shown" in body.model_fields_set and seen != now
             # the same again: the reply was lost
             if meanwhile and given != note.by_person(line, stored):
                 raise HTTPException(409, ANSWERED)
