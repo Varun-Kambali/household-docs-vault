@@ -245,6 +245,33 @@ test('a save refused because the visit changed reads it again', async ({ page })
   await expect(page.getByRole('alert')).toContainText('Something changed since you looked.')
 })
 
+test('an answer that somebody else was faster with is said, and theirs stands', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/visits/doc-visit')
+  await summary(page, 'a2').click()
+  const other = await context.newPage()
+  await other.goto('/visits/doc-visit')
+  await summary(other, 'a2').click()
+  await other.locator('[data-key="a2"]').getByRole('button', { name: 'Stopped' }).click()
+  await expect(summary(other, 'a2')).toContainText('Stopped')
+  await other.close()
+  const row = page.locator('[data-key="a2"]')
+  await row.getByRole('button', { name: 'Telma 80', exact: true }).click()
+  await expect(row.getByText('This line was answered meanwhile.')).toBeVisible()
+  await expect(row.getByText('was not saved: Telma 80.')).toBeVisible()
+  await expect(summary(page, 'a2')).toContainText('Stopped')
+  expect(await smallControls(page)).toEqual([])
+  expect(await offTheSide(page)).toEqual([])
+  await settled(page)
+  await row.getByRole('button', { name: 'Look again' }).click()
+  await expect(page.getByText('was not saved')).toHaveCount(0)
+  await settled(page)
+  await row.getByRole('button', { name: 'Telma 80', exact: true }).click()
+  await expect(summary(page, 'a2')).toContainText('As heard')
+})
+
 test('an answer from before the prescription is said, and not applied', async ({ page }) => {
   await page.goto('/visits/doc-visit-again')
   await summary(page, 'a1').click()

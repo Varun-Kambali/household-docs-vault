@@ -259,7 +259,7 @@ describe('rows', () => {
     expect(box).not.toBeChecked()
     expect(screen.getByRole('button', { name: 'Save the note' })).toBeEnabled()
     await user.click(box)
-    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'keep' })
+    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'keep', shown: null })
   })
 
   test('the row left for the prescription opens again on the way back', async () => {
@@ -530,7 +530,7 @@ describe('a stop beside two names', () => {
         .map((b) => b.textContent),
     ).toEqual(['Telma', 'Telma AM', 'Another name'])
     await user.click(within(asked).getByRole('button', { name: 'Telma AM' }))
-    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'stopped', text: 'Telma AM' })
+    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'stopped', text: 'Telma AM', shown: null })
   })
 
   test('another name is typed', async () => {
@@ -543,7 +543,11 @@ describe('a stop beside two names', () => {
     await user.click(screen.getByRole('button', { name: 'Another name' }))
     await user.type(screen.getByLabelText('Name'), 'Telmikind')
     await user.click(screen.getByRole('button', { name: 'Use this' }))
-    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'stopped', text: 'Telmikind' })
+    expect(writes(api.calls)[0]!.body).toEqual({
+      choice: 'stopped',
+      text: 'Telmikind',
+      shown: null,
+    })
   })
 })
 
@@ -568,7 +572,11 @@ describe('the wrong name belongs to a stop', () => {
     const asked = screen.getByRole('group', { name: 'Which one was stopped?' })
     await user.type(within(asked).getByRole('textbox', { name: 'Name' }), 'Telmikind')
     await user.click(within(asked).getByRole('button', { name: 'Use this' }))
-    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'stopped', text: 'Telmikind' })
+    expect(writes(api.calls)[0]!.body).toEqual({
+      choice: 'stopped',
+      text: 'Telmikind',
+      shown: gave('stopped').mark,
+    })
   })
 })
 
@@ -2826,7 +2834,10 @@ describe('a tick that failed', () => {
     await user.click(button('Save the note'))
     expect(confirms(api.calls)).toEqual([])
     await user.click(within(rowOf('f')).getByRole('button', { name: 'Try again' }))
-    expect(writes(api.calls).map((c) => c.body)).toEqual([{ choice: null }, { choice: null }])
+    expect(writes(api.calls).map((c) => c.body)).toEqual([
+      { choice: null, shown: gave('keep').mark },
+      { choice: null, shown: gave('keep').mark },
+    ])
   })
 
   test('can be left out where the line is not in the note', async () => {
@@ -3569,7 +3580,12 @@ describe('a stop that was refused or begun ends only where the person says so', 
     expect(textbox('Strength')).toHaveValue('75')
     expect(button('Not stopped')).toBeInTheDocument()
     await user.click(button('Use this'))
-    expect(writes(api.calls)[1]!.body).toEqual({ choice: 'stopped', text: 'Aspirin', dose: '75' })
+    expect(writes(api.calls)[1]!.body).toEqual({
+      choice: 'stopped',
+      text: 'Aspirin',
+      dose: '75',
+      shown: gave('typed', 'Aspirin').mark,
+    })
   })
 
   test('is said once where its words were emptied', async () => {
@@ -3779,5 +3795,113 @@ describe('a stop with a name for one of two strengths, when the visit is closed'
     )
     await read()
     expect(waitsText()).not.toBe('')
+  })
+})
+
+// Two people can check one visit. Every answer says which one the page showed when it was given.
+const meanwhile = { status: 409, body: { detail: 'This line was answered meanwhile.' } }
+describe('an answer says which one it was given over', () => {
+  const metformin = (given: Partial<VisitLineOut> = {}) =>
+    strength({
+      key: 'met',
+      heard: said({ name: 'Metformin', doses: ['850'] }),
+      paper: printed({ name: 'Metformin', dose: '500 mg' }),
+      choices: [
+        { choice: 'paper', name: 'Metformin', dose: '500 mg' },
+        { choice: 'heard', name: 'Metformin', dose: '850' },
+        plain('stopped'),
+        plain('ask'),
+      ],
+      ...given,
+    })
+  const earlier = { ...gave('heard', 'Metformin', '850'), name: 'Metformin', mark: 'earlier' }
+
+  test.each([
+    ['an open row', {}, null],
+    ['an open row with an earlier answer', { before: earlier }, 'earlier'],
+    ['an answered row', { answer: { ...gave('ask'), mark: 'other' } }, 'other'],
+    ['an answer that followed by itself', { answer: { ...gave('ask'), mark: null } }, null],
+  ])('%s', async (_, given, shown) => {
+    const { user, api } = open(visit({ lines: [metformin(given)] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('met'))
+    await user.click(button('Metformin 500 mg printed'))
+    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'paper', dose: '500 mg', shown })
+  })
+
+  test('taking it back and a tick say it too', async () => {
+    const lines = [metformin({ answer: gave('ask') }), tick('keep')]
+    const { user, api } = open(visit({ lines }), (call) =>
+      call.method === 'PUT' ? { body: visit({ seen: 's2', lines }) } : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('met'))
+    await user.click(button('Take this answer back'))
+    await pause()
+    await user.click(screen.getByRole('checkbox', { name: /BP is 150/ }))
+    expect(writes(api.calls).map((c) => c.body)).toEqual([
+      { choice: null, shown: gave('ask').mark },
+      { choice: null, shown: gave('keep').mark },
+    ])
+  })
+
+  /** Another person answers the row while it is looked at; the page finds out by its own answer. */
+  const crossed = async (first: VisitLineOut, theirs: VisitLineOut, tap: string) => {
+    let there = false
+    const page = open(visit({ lines: [first], left: first.answer === null ? 1 : 0 }), (call) => {
+      if (call.method === 'PUT' && !there) {
+        there = true
+        page.set(visit({ seen: 's2', lines: [theirs] }))
+        return meanwhile
+      }
+      return undefined
+    })
+    await screen.findByRole('button', { name: 'Save the note' })
+    await page.user.click(summaryOf('met'))
+    await page.user.click(button(tap))
+    await pause()
+    return page
+  }
+
+  test('the other answer stands, and this one is said on its row until it is looked at', async () => {
+    const theirs = metformin({ answer: { ...gave('heard', 'Metformin', '850'), mark: 'theirs' } })
+    const { user, api } = await crossed(metformin(), theirs, 'Metformin 500 mg printed')
+    const row = within(rowOf('met'))
+    expect(row.getByText('As heard')).toBeInTheDocument()
+    expect(row.getByText('This line was answered meanwhile.')).toBeInTheDocument()
+    expect(
+      row.getByText('Your answer for Metformin was not saved: Metformin 500 mg.'),
+    ).toBeInTheDocument()
+    expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
+    await user.click(button('Save the note'))
+    expect(confirms(api.calls)).toEqual([])
+    await user.click(row.getByRole('button', { name: 'Look again' }))
+    expect(waitsText()).toBe('')
+    // Given again it takes the place of the one that is shown now.
+    await user.click(button('Metformin 500 mg printed'))
+    expect(writes(api.calls)[1]!.body).toEqual({ choice: 'paper', dose: '500 mg', shown: 'theirs' })
+  })
+
+  test('an answer that was not taken back, because there is another one by now', async () => {
+    const theirs = metformin({ answer: { ...gave('heard', 'Metformin', '850'), mark: 'theirs' } })
+    const first = metformin({ answer: gave('ask') })
+    await crossed(first, theirs, 'Take this answer back')
+    expect(waitsText()).toContain('Your answer for Metformin was not saved')
+  })
+
+  test('nothing is left to say where it was taken back already', async () => {
+    await crossed(metformin({ answer: gave('ask') }), metformin(), 'Take this answer back')
+    expect(waitsText()).toBe('')
+  })
+
+  test('a stop is not in the note where another medicine was stopped on its row', async () => {
+    const theirs = metformin({ answer: gave('stopped', 'Glycomet') })
+    await crossed(metformin(), theirs, 'Stopped')
+    expect(waitsText()).toContain('Your answer for Metformin was not saved: Stopped.')
+  })
+
+  test('and it is where this one was', async () => {
+    await crossed(metformin(), metformin({ answer: gave('stopped') }), 'Stopped')
+    expect(waitsText()).toBe('')
   })
 })

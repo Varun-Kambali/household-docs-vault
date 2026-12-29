@@ -25,6 +25,7 @@ import {
   isAdd,
   leaveOut,
   loose,
+  refuse,
   rowKey,
   settleHeld,
   tapped,
@@ -132,6 +133,10 @@ function toTop(root: HTMLElement | null): void {
   for (let at = heading?.parentElement; at != null; at = at.parentElement) at.scrollTop = 0
   heading?.focus({ preventScroll: true })
 }
+
+/** Which answer a row shows, its own or the one from before; null where it shows none, or one that
+ * followed by itself. */
+const markOf = ({ answer, before }: VisitLineOut): string | null => (before ?? answer)?.mark ?? null
 
 function isUnheard(line: VisitLineOut): boolean {
   return line.part === 'doubted' && !line.needs && line.choices.length === 0
@@ -269,11 +274,15 @@ export function VisitPage({ id }: { id: string }) {
     const sent = { body, words, on: visit!, was: line.answer, had: [], drafts: before.drafts }
     hold(id, line.key, { ...before, ...aboutOf(line), sent })
     setUnfinished(null)
-    const found = await send(line.key, {
-      method: 'PUT',
-      path: `/lines/${encodeURIComponent(line.key)}`,
-      body,
-    })
+    const found = await send(
+      line.key,
+      {
+        method: 'PUT',
+        path: `/lines/${encodeURIComponent(line.key)}`,
+        body: { ...body, shown: markOf(line) },
+      },
+      () => refuse(id, line.key),
+    )
     if (found !== null) gotThrough(id, line.key, line)
     // Taking an answer back and ticking leave the page where it is.
     if (found === null || body.choice === null || line.part === 'reason') return

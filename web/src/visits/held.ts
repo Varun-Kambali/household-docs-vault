@@ -38,6 +38,8 @@ export type Sent = {
   had: string[]
   // What the row's forms held when it was sent.
   drafts?: Drafts
+  // The Mac did not take it: somebody else was faster. What is there now is not from this.
+  refused?: true
 }
 
 /** The row as it was: what it was called, and the names to find what took its place. */
@@ -250,7 +252,8 @@ const isOwn = ({ part, names }: Held, name?: string | null): boolean =>
   part === 'medicine' && names.some((n) => alike(name, n))
 
 /** Whether the visit has what was sent. */
-function inVisit(visit: VisitOut, key: string, held: Held, { body, was, had }: Sent): boolean {
+function inVisit(visit: VisitOut, key: string, held: Held, sent: Sent): boolean {
+  const { body, was, had, refused } = sent
   const stop = body.choice === 'stopped'
   // A stop without a name is about its row; only where that is gone, about the medicine.
   const isThere = hasRow(visit, key, held)
@@ -270,8 +273,15 @@ function inVisit(visit: VisitOut, key: string, held: Held, { body, was, had }: S
       (l) => l.part === 'added' && !had.includes(l.key) && matches(l.answer, body),
     )
   const answer = visit.lines.find((l) => l.key === key)?.answer
-  if (body.choice !== null) return matches(answer, body)
-  // Taken back: the line is gone, or holds what it did not hold before.
+  if (body.choice !== null)
+    return (
+      matches(answer, body) &&
+      // A stop of another medicine on the row is not the one that was refused.
+      !(refused && stop && body.text == null && answer!.text !== null && !isOwn(held, answer!.text))
+    )
+  // Taken back: the line is gone, or holds what it did not hold before. Where somebody else was
+  // faster, that is their answer, and this one was not taken back.
+  if (refused) return answer == null
   return (
     answer == null ||
     answer.choice !== was?.choice ||
@@ -364,6 +374,12 @@ export function settleHeld(visit: VisitOut, busy: string[]): string[] {
       keep(visit.id, key, now, (form, draft) => !same(form, draft))
   }
   return over
+}
+
+/** Somebody else was faster with this row. */
+export function refuse(visit: string, key: string): void {
+  const held = heldNow(visit, key)
+  if (held?.sent !== undefined) hold(visit, key, { ...held, sent: { ...held.sent, refused: true } })
 }
 
 /** (c): the person drops one form of a row, or the answer that was sent and what says the same. */

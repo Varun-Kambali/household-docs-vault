@@ -120,6 +120,7 @@ type Body = {
   choice?: Given['choice'] | null
   text?: string
   dose?: string
+  shown?: string | null
   day?: string
   seen?: string
   doc_id?: string | null
@@ -190,7 +191,15 @@ export async function answerVisits(
         dose: body.dose ?? null,
         mark: randomUUID(),
       })
-    } else if (body.choice == null) {
+      return send(200, shown(base, state))
+    }
+    // As the Mac: an answer over one that was not on the page is not taken, the same one again is.
+    const now = shown(base, state).lines.find((l) => l.key === key)
+    const late =
+      body.shown !== undefined && body.shown !== ((now?.before ?? now?.answer)?.mark ?? null)
+    const refused = { detail: 'This line was answered meanwhile.' }
+    if (body.choice == null) {
+      if (late && now?.answer) return send(409, refused)
       state.answers.delete(key)
       state.added.delete(key)
     } else {
@@ -207,6 +216,10 @@ export async function answerVisits(
         dose: body.dose ?? offered?.dose ?? null,
         mark: randomUUID(),
       }
+      const { choice, text, dose } = now?.answer ?? {}
+      const same = choice === given.choice && text === given.text && dose === given.dose
+      if (late && !same) return send(409, refused)
+      if (late) return send(200, shown(base, state))
       if (state.added.has(key)) state.added.set(key, given)
       else state.answers.set(key, given)
     }

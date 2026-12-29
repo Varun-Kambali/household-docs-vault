@@ -69,9 +69,10 @@ export function useVisit(id: string) {
     }
   }, [base])
 
-  // `tag` says which part of the page is working, and where a refusal is shown.
+  // `tag` says which part of the page is working, and where a refusal is shown. `onConflict` runs
+  // when somebody else was faster, before the visit is read again.
   const send = useCallback(
-    (tag: string, change: Change): Promise<VisitOut | null> => {
+    (tag: string, change: Change, onConflict?: () => void): Promise<VisitOut | null> => {
       setBusy((have) => [...have, tag])
       setProblems(({ [tag]: _old, ...rest }) => rest)
       const run = queue.current.then(async () => {
@@ -85,6 +86,7 @@ export function useVisit(id: string) {
           return found
         } catch (reason) {
           setProblems((have) => ({ ...have, [tag]: (reason as Error).message }))
+          if (reason instanceof ApiError && reason.status === 409) onConflict?.()
           // Refused, or no reply at all: the visit as the Mac has it now, before the page says
           // that anything was not saved.
           if (!(reason instanceof SignInNeeded)) await readAgain()
