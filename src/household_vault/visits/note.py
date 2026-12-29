@@ -818,11 +818,13 @@ def _beside_last(draft: Draft, sentences: Sequence[Sentence], asked: Collection[
     ]
 
 
-def _last_line(beside: tuple[Clip, ...]) -> Line:
+def _last_line(sentences: Sequence[Sentence], beside: tuple[Clip, ...]) -> Line:
     """The question that is asked once, after all others: no list knows every way to end a
-    medicine. It is the one line whose key is not made of what it shows, so that an answer stands
-    when a line beside it goes. `_was_in_sight` opens it again when one comes up."""
-    return Line(_key_of("last", None, ()), "last", beside, _LAST, needs=True)
+    medicine. It is the one line whose key is not made of what it shows, but of the whole hearing,
+    so that an answer stands when a line beside it goes. `_was_in_sight` opens it again when one
+    comes up. Heard again it has another key: a number can be another sentence then."""
+    heard = [(s.idx, s.text, s.heard) for s in sentences]
+    return Line(_key_of("last", heard, ()), "last", beside, _LAST, needs=True)
 
 
 def lines(
@@ -932,7 +934,8 @@ def lines(
         or _first_form(tuple(sentences)) is not None
         or any(entry.get("part") == "last" for entry in entries)
     ):
-        out.append(_last_line(_clips(by_number, _beside_last(draft, sentences, has_question))))
+        beside = _clips(by_number, _beside_last(draft, sentences, has_question))
+        out.append(_last_line(sentences, beside))
     seen: Counter[str] = Counter()
     for at, line in enumerate(out):  # lines that show the same still have a key each
         seen[line.key] += 1

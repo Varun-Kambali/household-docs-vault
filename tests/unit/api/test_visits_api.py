@@ -1552,6 +1552,21 @@ def test_a_lost_reply_to_the_last_question_is_sent_again(world, papers):
     assert last_of(world.get())["answer"]["choice"] == "nothing"
 
 
+def test_a_page_from_before_the_visit_was_heard_again_does_not_answer_the_last_question(
+    world, papers
+):
+    old = papers(0)
+    assert world.mac.post(f"{world.url}/hear-again").status_code == 200
+    again = "You have had enough of the night one."
+    world.drafted(CHANGED, [*CHANGED_SAID[:2], replace(CHANGED_SAID[2], text=again)])
+    now = last_of(world.get())
+    assert (at_of(now), now["clips"][0]["words"]) == (at_of(old), again)
+    stale = world.answer(old["key"], "nothing", shown=None, at=at_of(old))
+    assert (stale.status_code, stale.json()["detail"]) == (404, "That line is not there any more.")
+    assert last_of(world.get())["answer"] is None
+    assert world.answer(now["key"], "nothing", shown=None, at=at_of(now)).status_code == 200
+
+
 def test_every_other_line_takes_no_notice_of_the_lines_in_sight(world):
     key = named(world.get(), "Quorvan")["key"]
     assert world.answer(key, "stopped", shown=None, at=[]).status_code == 200

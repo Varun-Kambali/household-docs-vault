@@ -82,7 +82,7 @@ def test_it_is_not_asked_in_a_visit_without_a_medicine(unheard):
     assert "last" not in [x.part for x in answered(found, {})]
 
 
-def test_its_key_is_the_same_for_the_whole_visit():
+def test_its_key_is_the_same_under_every_paper_and_day():
     talk = said("Take Telma forty.", "Walk daily.")
     keys = {
         last(made([med("Telma", "forty")], paper, talk, day=day, last=True)).key
@@ -92,6 +92,26 @@ def test_its_key_is_the_same_for_the_whole_visit():
     assert len(keys) == 1
     found = made([med("Telma", "forty")], None, talk, last=True)
     assert last(found).key not in [x.key for x in found[:-1]]
+
+
+def test_its_key_is_another_when_the_visit_is_heard_again():
+    """A number says nothing then of the sentence that a page showed."""
+
+    def key(*talk, unheard=()) -> str:
+        return last(
+            made([], [printed("Telma", "40 mg")], said(*talk, unheard=unheard), last=True)
+        ).key
+
+    first = key("Walk daily.", "It is a good tablet.")
+    assert first == key("Walk daily.", "It is a good tablet.")
+    others = {
+        key("Walk daily.", "You have had enough of it."),
+        key("Walk daily, sir.", "It is a good tablet."),  # a line that is not beside it
+        key("Walk daily.", "It is a good tablet.", unheard=(2,)),
+        key("It is a good tablet.", "Walk daily."),
+        key("Walk daily.", "It is a good tablet.", "Come in."),
+    }
+    assert first not in others and len(others) == 5
 
 
 # -- which lines stand beside it -------------------------------------------------------------------
