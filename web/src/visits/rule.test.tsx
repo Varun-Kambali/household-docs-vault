@@ -176,6 +176,7 @@ async function walk(seed: number) {
   let made = 0
   const landed = new Set<string>() // the medicines of the form that are rows by now
   const tries = new Map<string, string>() // the lines that a form added, and nobody was told
+  const marks = new Set<string | null | undefined>() // of what this phone answered
   const stands = new Set<string>() // what was taken back and has an answer again
   let asAdded: { choice: string; text: string } | null = null // tapped in that form, not sent yet
   let sends = 0
@@ -391,16 +392,17 @@ async function walk(seed: number) {
       const first = [...sent.values()].find((s) => s.id.startsWith('add|') && s.body.text === text)
       if (first !== undefined) fail(`adds ${text} beside ${first.id}`)
     }
-    // Words of the form for a new medicine, for a row that is there by now.
     const tap = asAdded?.text === body.text ? asAdded : null
-    const moved = tap !== null && key !== null && lineAt(key)?.part === 'added'
-    if (tap !== null && (moved || row === 'add')) {
+    if (tap !== null && row === 'add') {
       if (tap.choice !== body.choice) fail(`a tap that means ${tap.choice} sends ${body.choice}`)
       asAdded = null
     }
-    if (moved) {
-      carryOver(lineAt(key)!)
-      tapped.set(row, { lines: view.lines, forms: [...forms.values()], label: '' })
+    // That form only adds. Words for a medicine that is a row by now go to the row's own form.
+    if (tap !== null && lineAt(row)?.part === 'added') {
+      const answer = now.lines.find((l) => l.key === row)?.answer
+      const whose = marks.has(answer?.mark) ? 'this phone' : 'somebody else'
+      fail(`the form for a new medicine writes over an answer of ${whose}`)
+      return dead()
     }
     const old = sent.get(`${row} sent`)
     const mine = tapped.get(row)!
@@ -427,14 +429,16 @@ async function walk(seed: number) {
       const no = check(key, body)
       if (no !== null && no !== 'has it') return no
       if (no === 'has it') return null
+      // Only what the row showed when it was tapped, whatever the page has read since.
       const there = now.lines.find((l) => l.key === key)?.answer?.mark
-      if (there != null && there !== lineAt(key!)?.answer?.mark)
+      if (there != null && there !== seen.lines.find((l) => l.key === key)?.answer?.mark)
         fail(`writes over an answer on ${key} that was not on the page`)
       const before = tries.get(one.id)
       if (key === null && now.lines.some((l) => l.key === before))
         fail(`one form adds two medicines: ${body.text}`)
       const at = store(key, body)
       if (key === null) tries.set(one.id, at!)
+      marks.add(now.lines.find((l) => l.key === at)?.answer?.mark)
       return null
     }
     const take = (): Reply => {
@@ -474,22 +478,6 @@ async function walk(seed: number) {
 
   // The person.
 
-  /** Words sent from the form for a new medicine to its row are now words of that row, until the
-   * server has them. Other words that stand there are not written over. */
-  const carryOver = (line: VisitLineOut): void => {
-    const had = forms.get('add form')
-    if (had === undefined) return
-    const stop = had.kind === 'stopped'
-    const asked = stop && line.answer?.choice !== 'stopped'
-    const kind = stop ? 'wrong' : 'typed'
-    const form = { ...had, row: line.key, kind, filled: '|', asked, dosed: true }
-    const there = forms.get(idOf(form))
-    if (there !== undefined && ![textOf(form), ''].includes(textOf(there))) return
-    forms.delete('add form')
-    // Words that the row says already are an answer and no more.
-    if (line.answer === null || !says(form, line.answer)) forms.set(idOf(form), form)
-    instead(had.name)
-  }
   /** A new medicine that was not saved is in its form again. */
   const writeAgain = ({ body: { choice, text, dose } }: Sent): void => {
     sent.delete('add sent')
@@ -537,6 +525,7 @@ async function walk(seed: number) {
     log.push(`  ${item.id} goes on on ${to}`)
     drop(item)
     if (item.row === 'add') instead(meant(item).name)
+    newForm()
     const { stop, name } = meant(item)
     // A field that was only emptied has no words to take along.
     if (!stop && (item.form ? textOf(item.form) : name) === '') return
@@ -730,14 +719,16 @@ async function walk(seed: number) {
       asAdded = { choice, text: had.name }
     }
     tapped.set(key, { lines: view.lines, forms: [...forms.values()], label })
-    const item = items().find(({ form: of }) => of?.row === 'add')
+    const item = items().find(({ row: of }) => of === 'add')
     const before = sends
     fireEvent.click(button)
     await settle()
-    if (sends > before || release !== null) return
+    // Sent, or to be sent after the answer that is on its way.
+    if (sends > before || formIn(rowEl('add'))?.name.readOnly) return
     asAdded = null
-    // The medicine is a row by now: what was typed since goes on there.
-    if (key === 'add' && item) follow(item)
+    // The medicine is a row by now: what stands in the form goes on there, though it was sent and
+    // refused before.
+    if (key === 'add' && item) follow({ ...item, sent: undefined, form: forms.get('add form') })
   }
 
   // What else happens.
@@ -837,7 +828,8 @@ async function walk(seed: number) {
     const buttons = all('.visit-answers button', row)
     if (rng.next() < 0.8 && buttons.length > 0) await press(rng.of(buttons))
   }
-  /** The reply to a new medicine is lost, and it is sent once more before the visit is read. */
+  /** The reply to a new medicine is lost, and it is sent once more before the visit is read. In the
+   * meantime somebody else can have answered its row. */
   const addTwice = async (): Promise<void> => {
     const row = rowEl('add')
     if (row === null || away > 0 || release !== null || !isOpen(now)) return
@@ -848,6 +840,16 @@ async function walk(seed: number) {
     await submit(row)
     deaf = false
     if (next !== null || signedOut || !isOpen()) return void (next = null)
+    const line = now.lines.find((l) => l.key === tries.get('add sent'))
+    if (line !== undefined && rng.next() < 0.3) {
+      const text = line.answer!.text!
+      const body = rng.of<Body>([
+        { choice: 'stopped', text },
+        { choice: 'typed', text, dose: '150' },
+      ])
+      log.push(`another person answers ${line.key} ${JSON.stringify(body)}, unseen here`)
+      store(line.key, body)
+    }
     // Sent on to a row, the form is a new one.
     const again = rowEl('add')
     const form = formIn(again)
@@ -857,6 +859,9 @@ async function walk(seed: number) {
     next = 'ok'
     await submit(again)
     next = null
+    // And once more, after it was refused.
+    const third = rowEl('add')
+    if (third !== null && rng.next() < 0.5) await submit(third)
   }
 
   /** While an answer is on its way, more is typed on the row it came from. */
