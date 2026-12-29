@@ -126,6 +126,9 @@ export function leftToSettle(left: number, of: number | null): string {
   return of === null ? `${left} left` : `${left} of ${of} left to settle`
 }
 
+/** Some of them have an answer, and something on them still holds Save. */
+export const toCheck = (rows: number): string => `${rows} to check`
+
 export function firstName(name: string): string {
   return name.split(' ')[0] ?? name
 }

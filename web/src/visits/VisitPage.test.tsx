@@ -4169,3 +4169,66 @@ describe('the form for a new medicine waits for an "Add" on a line', () => {
     expect(posts()).toHaveLength(2)
   })
 })
+
+describe('the head of a card counts what holds Save', () => {
+  const count = (title: string) =>
+    within(screen.getByRole('region', { name: title })).getByRole('heading', { level: 2 })
+      .nextElementSibling?.textContent
+  const settled = () => strength({ needs: false, state: 'same', answer: gave('paper', 'Telma') })
+
+  test('an answer that was refused, until it is looked at', async () => {
+    const { user } = open(
+      visit({ lines: [settled(), testLine({ answer: gave('keep') })] }),
+      (call) => (call.method === 'PUT' ? sorry : undefined),
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    expect(count('Medicines')).toBe('Settled')
+    await user.click(summaryOf('telma'))
+    await user.click(button('Not sure, ask the doctor'))
+    await pause()
+    expect(count('Medicines')).toBe('1 to check')
+    expect(count('Tests')).toBe('Settled')
+    // The row says what the note holds.
+    expect(summaryOf('telma')).toHaveTextContent('Same in both')
+    await user.click(screen.getAllByRole('button', { name: 'Look again' })[0]!)
+    expect(count('Medicines')).toBe('Settled')
+  })
+
+  test('a stop that is still a question, beside rows that are asked', async () => {
+    const other = strength({ key: 'b' })
+    const row = strength({
+      ...{ needs: false, state: 'close', answer: gave('paper', 'Telma') },
+      heard: said({ name: 'Telma H', doses: ['80'] }),
+    })
+    const { user } = open(visit({ lines: [row, other], left: 1 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    expect(count('Medicines')).toBe('1 of 2 left to settle')
+    await user.click(summaryOf('telma'))
+    await user.click(button('Stopped'))
+    expect(count('Medicines')).toBe('2 to check')
+    await user.click(button('Not stopped'))
+    expect(count('Medicines')).toBe('1 of 2 left to settle')
+    // What is typed on a row that is asked anyway is one row, not two.
+    await user.click(summaryOf('b'))
+    await user.click(button('Something else'))
+    await user.type(textbox('Strength'), '20')
+    expect(count('Medicines')).toBe('1 of 2 left to settle')
+  })
+
+  test('a medicine that was typed and not added', async () => {
+    const { user } = open(visit({ lines: [settled()] }))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Aspirin')
+    expect(count('Medicines')).toBe('1 to check')
+  })
+
+  test('nothing while an answer is on its way', async () => {
+    const { user } = open(visit({ lines: [settled()] }), (call) =>
+      call.method === 'PUT' ? new Promise<Reply>(() => undefined) : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Not sure, ask the doctor'))
+    expect(count('Medicines')).toBe('Settled')
+  })
+})

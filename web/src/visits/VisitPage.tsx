@@ -60,6 +60,7 @@ import {
   leftToSettle,
   cannotListen,
   saidWords,
+  toCheck,
 } from './words.ts'
 
 // The row that was open when the person went to look at a prescription, to open again on the way
@@ -164,12 +165,22 @@ function Sheet({
   )
 }
 
-function countWords(lines: VisitLineOut[], of: boolean): string | undefined {
-  const asked = lines.filter((l) => l.needs)
-  const left = asked.filter((l) => l.answer === null).length
+/** What the head of a card says: the rows without an answer, or, where something on a settled one
+ * holds Save, all that are open. `waits` are the rows of what waits; `more` is a row that is no
+ * line. */
+function countWords(
+  lines: VisitLineOut[],
+  of: boolean,
+  waits: string[],
+  more?: string,
+): string | undefined {
+  const left = lines.filter((l) => l.needs && l.answer === null).map((l) => l.key)
+  const rows = [...lines.map((l) => l.key), ...(more === undefined ? [] : [more])]
+  const again = rows.filter((key) => waits.includes(key) && !left.includes(key))
+  if (again.length > 0) return toCheck(left.length + again.length)
   if (lines.length === 0) return undefined
-  if (left === 0) return SAY.settled
-  return leftToSettle(left, of ? lines.length : null)
+  if (left.length === 0) return SAY.settled
+  return leftToSettle(left.length, of ? lines.length : null)
 }
 
 export function VisitPage({ id }: { id: string }) {
@@ -541,6 +552,7 @@ export function VisitPage({ id }: { id: string }) {
     const next = of('next_visit')
     const notes = of('reason', 'finding')
     const failedPart = (...names: string[]) => names.some((n) => found.failed.includes(n))
+    const open = waits.map((entry) => rowKey(entry.key))
     const couldNot = <p className="visit-note">{SAY.couldNotReadPart}</p>
     return (
       <>
@@ -549,7 +561,7 @@ export function VisitPage({ id }: { id: string }) {
           count={
             missing.length > 0 && medicines.length === 0
               ? SAY.notAllRead
-              : countWords([...missing, ...medicines], true)
+              : countWords([...missing, ...medicines], true, open, 'add')
           }
         >
           {/* The missing row says it, where there is one. */}
@@ -590,7 +602,7 @@ export function VisitPage({ id }: { id: string }) {
           </ul>
         </Sheet>
         {unplaced.length > 0 && (
-          <Sheet title={SAY.unplaced} count={countWords(asked, false)}>
+          <Sheet title={SAY.unplaced} count={countWords(asked, false, open)}>
             <ul>
               {asked.map((line) => row(line, found))}
               <Noise lines={unplaced.filter(isUnheard)} onShut={stop} />
@@ -598,13 +610,13 @@ export function VisitPage({ id }: { id: string }) {
           </Sheet>
         )}
         {(tests.length > 0 || failedPart('tests')) && (
-          <Sheet title={SAY.tests} count={countWords(tests, false)}>
+          <Sheet title={SAY.tests} count={countWords(tests, false, open)}>
             {failedPart('tests') && couldNot}
             <ul>{tests.map((line) => row(line, found))}</ul>
           </Sheet>
         )}
         {(next.length > 0 || failedPart('next_visit')) && (
-          <Sheet title={SAY.nextVisit} count={countWords(next, false)}>
+          <Sheet title={SAY.nextVisit} count={countWords(next, false, open)}>
             {failedPart('next_visit') && couldNot}
             <ul>{next.map((line) => row(line, found))}</ul>
           </Sheet>
