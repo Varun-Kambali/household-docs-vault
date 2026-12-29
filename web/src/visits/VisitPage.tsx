@@ -25,6 +25,7 @@ import {
   isAdd,
   leaveOut,
   loose,
+  onceFor,
   refuse,
   rowKey,
   settleHeld,
@@ -314,8 +315,15 @@ export function VisitPage({ id }: { id: string }) {
       sent: { body, words, on: visit!, was: null, had },
     })
     setUnfinished(null)
-    if ((await send(key, { method: 'POST', path: '/lines', body })) !== null)
-      gotThrough(id, key, row)
+    const found = await send(
+      key,
+      { method: 'POST', path: '/lines', body: { ...body, once: onceFor(id, key) } },
+      () => {
+        refuse(id, key)
+        clearProblem(key) // no line was answered: what was not saved is said in full
+      },
+    )
+    if (found !== null) gotThrough(id, key, row)
   }
 
   // A second tap of a double tap, or one that meant what was just here, does nothing.
@@ -438,9 +446,10 @@ export function VisitPage({ id }: { id: string }) {
   function add(body: VisitAddIn): void {
     const line = visit!.lines.find((l) => l.key === newRow)
     if (line === undefined) return void addMedicine('add', body, { label: body.text, names: [] })
-    const held = { ...typedNew!.held, ...tapped(body) }
+    // What is tapped now stands in place of what was refused.
+    const held = { ...typedNew!.held, ...tapped(body), sent: undefined }
     hold(id, 'add', held)
-    const entry = { ...typedNew!, form: held.form, held }
+    const entry: Entry = { ...typedNew!, kind: 'typed', form: held.form, held }
     if (line.part !== 'added') return look(entry)
     // They go to the row's own form first, so that a refused answer leaves them there.
     carry(visit!, entry, line)

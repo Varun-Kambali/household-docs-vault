@@ -272,6 +272,35 @@ test('an answer that somebody else was faster with is said, and theirs stands', 
   await expect(summary(page, 'a2')).toContainText('As heard')
 })
 
+test('a medicine whose reply was lost is added once, and a corrected one is said', async ({
+  page,
+}) => {
+  await page.goto('/visits/doc-visit-plain')
+  await expect(save(page)).toBeVisible()
+  // The Mac takes what is sent, and nothing comes back.
+  await page.route('**/v1/visits/doc-visit-plain/lines', async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await page.route('**/v1/visits/doc-visit-plain', (route) => route.abort())
+  const form = page.locator('.visit-add')
+  await form.getByRole('button', { name: 'Add a medicine' }).click()
+  await form.getByLabel('Name').fill('Aspirin')
+  await settled(page)
+  await form.getByRole('button', { name: 'Taking it' }).click()
+  await expect(form.getByText('Your answer for Aspirin was not saved: Taking it.')).toBeVisible()
+  await page.unrouteAll({ behavior: 'wait' })
+  await form.getByLabel('Strength').fill('75')
+  await settled(page)
+  await form.getByRole('button', { name: 'Taking it' }).click()
+  await expect(form.getByText('was not saved: Taking it, 75.')).toBeVisible()
+  await settled(page)
+  await form.getByRole('button', { name: 'Taking it' }).click()
+  await expect(page.locator('summary', { hasText: 'Aspirin 75' })).toHaveCount(1)
+  await expect(page.locator('summary', { hasText: 'Aspirin' })).toHaveCount(1)
+  await expect(page.getByText('was not saved')).toHaveCount(0)
+})
+
 test('an answer from before the prescription is said, and not applied', async ({ page }) => {
   await page.goto('/visits/doc-visit-again')
   await summary(page, 'a1').click()

@@ -5,7 +5,7 @@ import { type ReactNode, useState } from 'react'
 import type { LineAnswerIn, VisitAddIn, VisitLineOut, VisitOut } from '../api/types.ts'
 import { Recording } from '../common/Recording.tsx'
 import { Clips, PlayButton } from './Clip.tsx'
-import { draftText, type Held, hold } from './held.ts'
+import { draftText, type Held, hold, newOnce } from './held.ts'
 import { NameForm } from './NameForm.tsx'
 import { clockWords, SAY } from './words.ts'
 
@@ -106,6 +106,7 @@ export function AddMedicine({
           // With text in it the form stays; an empty one is closed by this button.
           if (text !== '') return
           if (!open) onOpen()
+          else newOnce(visit, 'add')
           setOpen(!open)
         }}
       >

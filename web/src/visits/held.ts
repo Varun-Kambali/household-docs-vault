@@ -98,6 +98,23 @@ export function addRound(visit: string): number {
   return rounds.get(visit) ?? 0
 }
 
+// The code each form for a new medicine sends with every try, by visit and key: the Mac adds what
+// has the same one once, also when the first reply was lost.
+const codes = new Map<string, Record<string, string>>()
+
+export function onceFor(visit: string, key: string): string {
+  const of = codes.get(visit) ?? {}
+  const code = of[key] ?? crypto.randomUUID()
+  codes.set(visit, { ...of, [key]: code })
+  return code
+}
+
+/** The form is done with: the next medicine gets a code of its own. */
+export function newOnce(visit: string, key: string): void {
+  const { [key]: _old, ...rest } = codes.get(visit) ?? {}
+  codes.set(visit, rest)
+}
+
 /** A form that stops a medicine. */
 export const isStop = (form: Form): boolean =>
   form === 'stopped' || form === 'which' || form === 'wrong'
@@ -305,7 +322,10 @@ function keep(
   const empty = form === undefined && Object.keys(drafts).length === 0 && held.sent === undefined
   hold(visit, key, empty ? null : { ...held, form, drafts })
   // Done with: the form for a new medicine starts again.
-  if (empty && key === 'add') rounds.set(visit, addRound(visit) + 1)
+  if (empty && key === 'add') {
+    rounds.set(visit, addRound(visit) + 1)
+    newOnce(visit, key)
+  }
 }
 
 // What ends an entry. All of it is here, and nothing else ends one: not a row that changes,
@@ -324,6 +344,7 @@ function keep(
 /** (a) and (b): what was sent for this key is in the visit. `line` is the row as it was then. */
 export function gotThrough(visit: string, key: string, line: VisitLineOut | undefined): void {
   const held = heldNow(visit, key)
+  if (isAdd(key)) newOnce(visit, key)
   if (held?.sent === undefined) return
   const { body, drafts: then } = held.sent
   const rest = { ...held, sent: undefined }
@@ -362,6 +383,14 @@ export function settleHeld(visit: VisitOut, busy: string[]): string[] {
       // It was the answer already: that it is there says nothing about what else was typed.
       if (matches(held.sent.was, held.sent.body)) hold(visit.id, key, { ...held, sent: undefined })
       else gotThrough(visit.id, key, line)
+    }
+    // Its form had added a medicine already, and what was sent now said something else. The first
+    // one stands, and words for a medicine that was added are about that one.
+    else if (held.sent?.refused && held.sent.on !== visit && isAdd(key)) {
+      const there = visit.lines.filter((l) => l.part === 'added')
+      const names = there.flatMap((l) => l.answer?.text ?? [])
+      newOnce(visit.id, key)
+      if (key === 'add') hold(visit.id, key, { ...held, names })
     }
     // The same given by somebody else.
     const now = heldNow(visit.id, key)
@@ -413,6 +442,10 @@ export function clearHeld(visit?: string): void {
   if (visit === undefined) {
     visits.clear()
     rounds.clear()
-  } else visits.delete(visit)
+    codes.clear()
+  } else {
+    visits.delete(visit)
+    codes.delete(visit)
+  }
   for (const listener of listeners) listener()
 }

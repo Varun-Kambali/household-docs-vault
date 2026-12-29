@@ -47,12 +47,16 @@ type Given = NonNullable<VisitLineOut['answer']>
 type State = {
   answers: Map<string, Given>
   added: Map<string, Given>
+  codes: Map<string, string> // of a form for a new medicine, with the line it added
   prescription?: { doc_id: string | null; none_of_these: boolean }
   day?: string
   confirmed?: boolean
   heard?: boolean
 }
 const runs = new Map<string, State>()
+
+const same = (a: Given | null | undefined, b: Given): boolean =>
+  a?.choice === b.choice && a.text === b.text && a.dose === b.dose
 
 const cookie = (request: IncomingMessage, name: string): string | null =>
   new RegExp(`(?:^|;\\s*)${name}=([\\w-]+)`).exec(request.headers.cookie ?? '')?.[1] ?? null
@@ -121,6 +125,7 @@ type Body = {
   text?: string
   dose?: string
   shown?: string | null
+  once?: string
   day?: string
   seen?: string
   doc_id?: string | null
@@ -151,7 +156,7 @@ export async function answerVisits(
     const tag = `${run} ${visitId}`
     let state = runs.get(tag)
     if (state === undefined) {
-      state = { answers: new Map(), added: new Map() }
+      state = { answers: new Map(), added: new Map(), codes: new Map() }
       runs.set(tag, state)
     }
     return state
@@ -184,20 +189,27 @@ export async function answerVisits(
     const [a, b] = [row?.heard?.name, row?.paper?.name]
     if (body.choice === 'stopped' && body.text === undefined && a != null && b != null && a !== b)
       return send(422, { detail: 'Say which medicine was stopped.' })
+    const refused = { detail: 'This line was answered meanwhile.' }
     if (key === undefined) {
-      state.added.set(`added${state.added.size}`, {
+      const given = {
         choice: body.choice!,
         text: body.text!,
         dose: body.dose ?? null,
         mark: randomUUID(),
-      })
+      }
+      // As the Mac: one form adds one medicine, however often it is sent.
+      const first = state.added.get(state.codes.get(body.once ?? '') ?? '')
+      if (first === undefined) {
+        const added = `added${randomUUID()}`
+        state.added.set(added, given)
+        if (body.once !== undefined) state.codes.set(body.once, added)
+      } else if (!same(first, given)) return send(409, refused)
       return send(200, shown(base, state))
     }
     // As the Mac: an answer over one that was not on the page is not taken, the same one again is.
     const now = shown(base, state).lines.find((l) => l.key === key)
     const late =
       body.shown !== undefined && body.shown !== ((now?.before ?? now?.answer)?.mark ?? null)
-    const refused = { detail: 'This line was answered meanwhile.' }
     if (body.choice == null) {
       if (late && now?.answer) return send(409, refused)
       state.answers.delete(key)
@@ -216,9 +228,7 @@ export async function answerVisits(
         dose: body.dose ?? offered?.dose ?? null,
         mark: randomUUID(),
       }
-      const { choice, text, dose } = now?.answer ?? {}
-      const same = choice === given.choice && text === given.text && dose === given.dose
-      if (late && !same) return send(409, refused)
+      if (late && !same(now?.answer, given)) return send(409, refused)
       if (late) return send(200, shown(base, state))
       if (state.added.has(key)) state.added.set(key, given)
       else state.answers.set(key, given)

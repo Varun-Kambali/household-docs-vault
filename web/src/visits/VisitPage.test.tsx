@@ -3905,3 +3905,166 @@ describe('an answer says which one it was given over', () => {
     expect(waitsText()).toBe('')
   })
 })
+
+describe('a form for a new medicine has one code for all its tries', () => {
+  const codes = (calls: Call[]) =>
+    calls
+      .filter((c) => c.method === 'POST' && c.path.endsWith('/lines'))
+      .map((c) => (c.body as { once?: string }).once)
+  /** The Mac is away until `there` is set. */
+  const away = (first: VisitOut, reply: (call: Call) => Reply | undefined = () => undefined) => {
+    const mac = { away: true }
+    const page = open(first, (call) =>
+      mac.away && call.method !== 'GET' ? sorry : call.method === 'GET' ? undefined : reply(call),
+    )
+    return { ...page, mac }
+  }
+  const type = async (user: ReturnType<typeof userEvent.setup>, name: string, dose = '') => {
+    await user.clear(textbox('Name'))
+    await user.type(textbox('Name'), name)
+    await user.clear(textbox('Strength'))
+    if (dose !== '') await user.type(textbox('Strength'), dose)
+  }
+
+  test('the same when it is sent again, another for the next medicine', async () => {
+    const there = visit({ seen: 's2', lines: [added('x', 'Aspirin')] })
+    const { user, api, mac } = away(visit(), () => ({ body: there }))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await type(user, 'Aspirin')
+    await user.click(button('Taking it'))
+    await screen.findAllByText(/was not saved/)
+    mac.away = false
+    await user.click(button('Taking it'))
+    await screen.findByText('Added by hand')
+    await user.click(button('Add a medicine'))
+    await type(user, 'Dolo')
+    await user.click(button('Taking it'))
+    const [first, again, next] = codes(api.calls)
+    expect(first).toMatch(/^[A-Za-z0-9-]{1,40}$/)
+    expect(again).toBe(first)
+    expect(next).toMatch(/^[A-Za-z0-9-]{1,40}$/)
+    expect(next).not.toBe(first)
+  })
+
+  /** Aspirin was added and its reply lost; the visit could not be read since. */
+  const corrected = async (dose: string, name = 'Aspirin') => {
+    let first = true
+    const page = open(visit(), (call) => {
+      if (call.method === 'GET') return first ? undefined : { body: there }
+      if (call.method === 'POST' && first) return sorry
+      return call.method === 'POST' ? meanwhile : undefined
+    })
+    const there = visit({ seen: 's2', lines: [added('x', 'Aspirin')] })
+    await page.user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await type(page.user, 'Aspirin')
+    await page.user.click(button('Taking it'))
+    await screen.findAllByText(/was not saved/)
+    await type(page.user, name, dose)
+    first = false
+    await page.user.click(button('Taking it'))
+    await screen.findByText('Added by hand')
+    return page
+  }
+
+  test('with other words the first stands, and the page says what was not saved', async () => {
+    const { user, api } = await corrected('75')
+    expect(waitsText()).toContain('Your answer for Aspirin was not saved: Taking it, 75.')
+    expect(screen.queryByText('This line was answered meanwhile.')).toBeNull()
+    await user.click(button('Save the note'))
+    expect(confirms(api.calls)).toEqual([])
+    await user.click(screen.getAllByRole('button', { name: 'Look again' })[0]!)
+    // It is a row by now, and the words go on there.
+    expect(within(rowOf('x')).getByRole('textbox', { name: 'Strength' })).toHaveValue('75')
+    await user.click(within(rowOf('x')).getByRole('button', { name: 'Use this' }))
+    expect(writes(api.calls).at(-1)).toMatchObject({
+      method: 'PUT',
+      path: '/v1/visits/doc-visit/lines/x',
+      body: { choice: 'typed', text: 'Aspirin', dose: '75' },
+    })
+  })
+
+  test.each([
+    ['Taking it', 'typed'],
+    ['Stopped', 'stopped'],
+  ])('"%s" once more goes to the row it is, not beside it', async (tap, choice) => {
+    const { user, api } = await corrected('75')
+    const form = within(document.querySelector<HTMLElement>('.visit-add')!)
+    await user.click(form.getByRole('button', { name: tap }))
+    await pause()
+    expect(codes(api.calls)).toHaveLength(2)
+    expect(writes(api.calls).at(-1)).toMatchObject({
+      path: '/v1/visits/doc-visit/lines/x',
+      body: { choice, text: 'Aspirin', dose: '75' },
+    })
+  })
+
+  test('nor beside it where somebody else had changed its strength by then', async () => {
+    const theirs = visit({ seen: 's2', lines: [added('x', 'Aspirin', '150')] })
+    const { user, api, set, mac } = away(visit(), () => meanwhile)
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await type(user, 'Aspirin')
+    await user.click(button('Taking it'))
+    await screen.findAllByText(/was not saved/)
+    set(theirs)
+    await read()
+    mac.away = false
+    await user.click(button('Taking it'))
+    await pause()
+    await user.click(button('Taking it'))
+    expect(codes(api.calls)).toHaveLength(2)
+    expect(writes(api.calls).at(-1)).toMatchObject({ path: '/v1/visits/doc-visit/lines/x' })
+  })
+
+  test('words typed over the refused ones take their place', async () => {
+    const { user } = await corrected('75')
+    await user.type(textbox('Strength'), '0')
+    expect(waitsText()).toContain('You typed Aspirin 750 but did not add it.')
+    await user.click(button('Look again'))
+    expect(within(rowOf('x')).getByRole('textbox', { name: 'Strength' })).toHaveValue('750')
+    expect(waitsText()).not.toContain('75.')
+  })
+
+  test('another medicine in the same form is refused once, then sent as its own', async () => {
+    const { user, api } = await corrected('', 'Dolo')
+    expect(waitsText()).toContain('Your answer for Dolo was not saved: Taking it.')
+    await user.click(screen.getAllByRole('button', { name: 'Look again' })[0]!)
+    expect(textbox('Name')).toHaveValue('Dolo')
+    await user.click(button('Taking it'))
+    const [first, second, third] = codes(api.calls)
+    expect(second).toBe(first)
+    expect(third).not.toBe(first)
+  })
+
+  test('a form that was emptied and closed is another one when it opens', async () => {
+    const { user, api } = away(visit())
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await type(user, 'Aspirin')
+    await user.click(button('Taking it'))
+    await screen.findAllByText(/was not saved/)
+    await user.clear(textbox('Name'))
+    await user.click(button('Add a medicine'))
+    await user.click(button('Add a medicine'))
+    await type(user, 'Dolo')
+    await user.click(button('Taking it'))
+    const [first, next] = codes(api.calls)
+    expect(next).not.toBe(first)
+  })
+
+  test('"Add Ecosprin" on a line keeps its own through "Look again"', async () => {
+    const row = unsettled({ answer: gave('nothing') })
+    const { user, api } = away(visit({ lines: [row] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('l'))
+    await user.click(button('A medicine to stop'))
+    await user.type(textbox('Name'), 'Ecosprin')
+    await user.click(summaryOf('l'))
+    await user.click(button('Add Ecosprin, stopped'))
+    await pause()
+    await user.click(screen.getAllByRole('button', { name: 'Look again' })[0]!)
+    await user.click(summaryOf('l'))
+    await user.click(button('Add Ecosprin, stopped'))
+    const [first, again] = codes(api.calls)
+    expect(first).toMatch(/^[A-Za-z0-9-]{1,40}$/)
+    expect(again).toBe(first)
+  })
+})

@@ -188,8 +188,9 @@ export function ways(visit: VisitOut, entry: Entry): Ways {
   const own = place(visit, key)
   if (own !== undefined && isTick(held.part))
     return { again: true, ...(leave === 'out' && { leave }) }
-  // What was sent from the form is a line by now, without what was typed since.
-  const there = key === 'add' && kind === 'typed' && held.names.some((n) => alike(n, name ?? ''))
+  // What was sent from the form is a line by now, without what was typed or refused since.
+  const since = kind === 'typed' || held.sent?.refused
+  const there = key === 'add' && since && held.names.some((n) => alike(n, name ?? ''))
   if (own !== undefined && !there && !isSpare(visit, entry)) return { look: own }
   if (place(visit, 'add') === undefined || !isMedicine(held.part)) return { leave }
   // The row that took its place, settled or not. What was typed itself is looked for first.
@@ -224,6 +225,9 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
     // Words that stand there already are not written over: both stay.
     const there = draftText(heldNow(visit.id, to.key)?.drafts?.[into] ?? {})
     if (there !== '' && there !== draftText(words)) return
+    // Words typed over refused ones for the same medicine stand in their place.
+    if (kind === 'typed' && held.sent?.refused && alike(body!.text, typed?.name ?? ''))
+      unsend(visit.id, key)
     leaveOut(visit.id, key, form)
     const at = heldNow(visit.id, to.key)
     const has = to.answer !== null && typed !== undefined && says(into, words, to.answer)
