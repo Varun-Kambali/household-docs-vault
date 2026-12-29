@@ -353,8 +353,10 @@ export function gotThrough(visit: string, key: string, line: VisitLineOut | unde
   const { body, drafts: then } = held.sent
   const rest = { ...held, sent: undefined }
   if (key === 'add') {
-    // A strength typed in the form since belongs to the medicine that is there now.
-    keep(visit, key, { ...rest, names: [body.text!] }, (...at) => !says(...at, body, true))
+    // A strength typed in the form since belongs to the medicine that is there now, as it does
+    // for those that went from this form before it.
+    const names = [body.text!, ...rest.names]
+    keep(visit, key, { ...rest, names }, (...at) => !says(...at, body, true))
   } else if (isAdd(key)) {
     hold(visit, key, null)
     const later = (...at: [Form, Draft]): boolean => !says(...at, body)
@@ -363,7 +365,7 @@ export function gotThrough(visit: string, key: string, line: VisitLineOut | unde
     // So do words for the same medicine in the form for a new one.
     const form = heldNow(visit, 'add')
     if (draftsOf(form).some(([, { name }]) => alike(name?.trim(), body.text!)))
-      keep(visit, 'add', { ...form!, names: [body.text!] }, later)
+      keep(visit, 'add', { ...form!, names: [body.text!, ...form!.names] }, later)
   } else if (body.choice === null) {
     keep(visit, key, rest, () => true) // taking back says nothing about what was typed
   } else {

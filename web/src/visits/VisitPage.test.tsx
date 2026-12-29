@@ -4024,6 +4024,32 @@ describe('a form for a new medicine has one code for all its tries', () => {
     expect(waitsText()).not.toContain('75.')
   })
 
+  test('nor beside it where the form added another one since', async () => {
+    let answer: (r: Reply) => void = () => undefined
+    const { user, api } = open(visit(), (call) =>
+      call.method === 'POST' ? new Promise<Reply>((done) => (answer = done)) : undefined,
+    )
+    const land = async (...names: string[]) => {
+      answer({ body: visit({ seen: names.join(), lines: names.map((n) => added(n, n)) }) })
+      await pause()
+    }
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    const form = within(document.querySelector<HTMLElement>('.visit-add')!)
+    const name = () => form.getByRole('textbox', { name: 'Name' })
+    // Each time the next one is typed while the one before is on its way.
+    await user.type(name(), 'Aspirin')
+    await user.click(form.getByRole('button', { name: 'Taking it' }))
+    fireEvent.change(name(), { target: { value: 'Dolo' } })
+    await land('Aspirin')
+    await user.click(form.getByRole('button', { name: 'Taking it' }))
+    fireEvent.change(name(), { target: { value: 'Aspirin' } })
+    await user.type(form.getByRole('textbox', { name: 'Strength' }), '75')
+    await land('Aspirin', 'Dolo')
+    await user.click(form.getByRole('button', { name: 'Taking it' }))
+    expect(codes(api.calls)).toHaveLength(2)
+    expect(writes(api.calls).at(-1)).toMatchObject({ path: '/v1/visits/doc-visit/lines/Aspirin' })
+  })
+
   test('another medicine in the same form is refused once, then sent as its own', async () => {
     const { user, api } = await corrected('', 'Dolo')
     expect(waitsText()).toContain('Your answer for Dolo was not saved: Taking it.')

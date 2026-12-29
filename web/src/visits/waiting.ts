@@ -225,8 +225,8 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
     // Words that stand there already are not written over: both stay.
     const there = draftText(heldNow(visit.id, to.key)?.drafts?.[into] ?? {})
     if (there !== '' && there !== draftText(words)) return
-    // Words typed over refused ones for the same medicine stand in their place.
-    if (kind === 'typed' && held.sent?.refused && alike(body!.text, typed?.name ?? ''))
+    // They stand in place of what was sent for the same medicine and not taken.
+    if (kind === 'typed' && isAdd(key) && alike(body?.text, typed?.name ?? ''))
       unsend(visit.id, key)
     leaveOut(visit.id, key, form)
     const at = heldNow(visit.id, to.key)

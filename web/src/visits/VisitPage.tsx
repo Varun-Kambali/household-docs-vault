@@ -465,9 +465,9 @@ export function VisitPage({ id }: { id: string }) {
       return goTo(first)
     }
     const line = visit!.lines.find((l) => l.key === newRow)
-    if (line === undefined) return void addMedicine('add', body, { label: body.text, names: [] })
-    // What is tapped now stands in place of what was refused.
-    const held = { ...typedNew!.held, ...tapped(body), sent: undefined }
+    const names = heldNow(id, 'add')?.names ?? []
+    if (line === undefined) return void addMedicine('add', body, { label: body.text, names })
+    const held = { ...typedNew!.held, ...tapped(body) }
     hold(id, 'add', held)
     const entry: Entry = { ...typedNew!, kind: 'typed', form: held.form, held }
     if (line.part !== 'added') return look(entry)
