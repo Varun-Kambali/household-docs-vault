@@ -18,7 +18,7 @@
       }
     ],
     "id": "doc-visit",
-    "left": 8,
+    "left": 9,
     "lines": [
       {
         "about": null,
@@ -778,6 +778,30 @@
         "state": null,
         "why": [],
         "words": "Your BP here is 154 over 94, and your pulse is 78"
+      },
+      {
+        "about": null,
+        "answer": null,
+        "before": null,
+        "beside": null,
+        "choices": [
+          {
+            "choice": "nothing",
+            "dose": null,
+            "name": null
+          }
+        ],
+        "clips": [],
+        "day": null,
+        "heard": null,
+        "key": "l1",
+        "needs": true,
+        "other_names": [],
+        "paper": null,
+        "part": "last",
+        "state": null,
+        "why": [],
+        "words": null
       }
     ],
     "lines_heard": 10,
@@ -787,6 +811,7 @@
     "mostly_unheard_words": null,
     "no_prescription": false,
     "noisy": false,
+    "nowhere": [],
     "others": [],
     "person": "p1",
     "person_name": "Ravi Kumar Rao",
@@ -820,7 +845,7 @@
       }
     ],
     "id": "doc-visit-again",
-    "left": 1,
+    "left": 2,
     "lines": [
       {
         "about": null,
@@ -962,7 +987,7 @@
         "answer": {
           "choice": "drop",
           "dose": null,
-          "mark": null,
+          "mark": "mark3",
           "text": null
         },
         "before": null,
@@ -1004,6 +1029,30 @@
         "state": null,
         "why": [],
         "words": "on the fifth of February"
+      },
+      {
+        "about": null,
+        "answer": null,
+        "before": null,
+        "beside": null,
+        "choices": [
+          {
+            "choice": "nothing",
+            "dose": null,
+            "name": null
+          }
+        ],
+        "clips": [],
+        "day": null,
+        "heard": null,
+        "key": "l1",
+        "needs": true,
+        "other_names": [],
+        "paper": null,
+        "part": "last",
+        "state": null,
+        "why": [],
+        "words": null
       }
     ],
     "lines_heard": 3,
@@ -1013,6 +1062,7 @@
     "mostly_unheard_words": null,
     "no_prescription": false,
     "noisy": false,
+    "nowhere": [],
     "others": [
       {
         "day": "2026-11-18",
@@ -1062,6 +1112,7 @@
     "mostly_unheard_words": null,
     "no_prescription": false,
     "noisy": false,
+    "nowhere": [],
     "others": [],
     "person": "p1",
     "person_name": "Ravi Kumar Rao",
@@ -1195,6 +1246,23 @@
           "timing": null
         },
         "part": "medicine",
+        "timing": null,
+        "why": [],
+        "words": null
+      },
+      {
+        "about": null,
+        "by_person": true,
+        "choice": "nothing",
+        "clips": [],
+        "day": null,
+        "dose": null,
+        "duration": null,
+        "heard": null,
+        "name": null,
+        "order": 3,
+        "paper": null,
+        "part": "last",
         "timing": null,
         "why": [],
         "words": null
@@ -1473,6 +1541,7 @@
     "mostly_unheard_words": "Arca understood 3 of 5 lines of this visit. It understands English only, so medicines may be missing.",
     "no_prescription": false,
     "noisy": false,
+    "nowhere": [],
     "others": [
       {
         "day": "2026-11-18",
@@ -1625,6 +1694,7 @@
     "mostly_unheard_words": null,
     "no_prescription": false,
     "noisy": false,
+    "nowhere": [],
     "others": [
       {
         "day": "2026-11-18",
@@ -1687,6 +1757,7 @@
     "mostly_unheard_words": null,
     "no_prescription": false,
     "noisy": false,
+    "nowhere": [],
     "others": [],
     "person": "p1",
     "person_name": "Ravi Kumar Rao",
@@ -2059,6 +2130,48 @@
         "timing": null,
         "why": [],
         "words": "after six weeks"
+      },
+      {
+        "about": null,
+        "by_person": true,
+        "choice": "nothing",
+        "clips": [
+          {
+            "end": 23.5,
+            "heard": true,
+            "main": true,
+            "number": 5,
+            "start": 20.0,
+            "words": "Telma, yes, the same one."
+          },
+          {
+            "end": 31.5,
+            "heard": true,
+            "main": true,
+            "number": 7,
+            "start": 28.0,
+            "words": "Keep the Telma strip in the box."
+          },
+          {
+            "end": 39.5,
+            "heard": true,
+            "main": true,
+            "number": 9,
+            "start": 36.0,
+            "words": "Telma can stay as it is."
+          }
+        ],
+        "day": null,
+        "dose": null,
+        "duration": null,
+        "heard": null,
+        "name": null,
+        "order": 5,
+        "paper": null,
+        "part": "last",
+        "timing": null,
+        "why": [],
+        "words": null
       }
     ],
     "state": "confirmed",
@@ -2083,7 +2196,7 @@
       }
     ],
     "id": "doc-visit-odd",
-    "left": 2,
+    "left": 3,
     "lines": [
       {
         "about": null,
@@ -2288,6 +2401,30 @@
         "state": "only_paper",
         "why": [],
         "words": null
+      },
+      {
+        "about": null,
+        "answer": null,
+        "before": null,
+        "beside": null,
+        "choices": [
+          {
+            "choice": "nothing",
+            "dose": null,
+            "name": null
+          }
+        ],
+        "clips": [],
+        "day": null,
+        "heard": null,
+        "key": "l1",
+        "needs": true,
+        "other_names": [],
+        "paper": null,
+        "part": "last",
+        "state": null,
+        "why": [],
+        "words": null
       }
     ],
     "lines_heard": 2,
@@ -2297,6 +2434,7 @@
     "mostly_unheard_words": null,
     "no_prescription": false,
     "noisy": false,
+    "nowhere": [],
     "others": [
       {
         "day": "2026-11-18",
@@ -2366,7 +2504,7 @@
       }
     ],
     "id": "doc-visit-plain",
-    "left": 1,
+    "left": 2,
     "lines": [
       {
         "about": null,
@@ -2437,6 +2575,30 @@
           "other_line"
         ],
         "words": null
+      },
+      {
+        "about": null,
+        "answer": null,
+        "before": null,
+        "beside": null,
+        "choices": [
+          {
+            "choice": "nothing",
+            "dose": null,
+            "name": null
+          }
+        ],
+        "clips": [],
+        "day": null,
+        "heard": null,
+        "key": "l1",
+        "needs": true,
+        "other_names": [],
+        "paper": null,
+        "part": "last",
+        "state": null,
+        "why": [],
+        "words": null
       }
     ],
     "lines_heard": 1,
@@ -2446,6 +2608,7 @@
     "mostly_unheard_words": null,
     "no_prescription": false,
     "noisy": false,
+    "nowhere": [],
     "others": [
       {
         "day": "2026-11-18",
@@ -2486,7 +2649,7 @@
       }
     ],
     "id": "doc-visit-renamed",
-    "left": 1,
+    "left": 2,
     "lines": [
       {
         "about": null,
@@ -2568,6 +2731,30 @@
           "change"
         ],
         "words": null
+      },
+      {
+        "about": null,
+        "answer": null,
+        "before": null,
+        "beside": null,
+        "choices": [
+          {
+            "choice": "nothing",
+            "dose": null,
+            "name": null
+          }
+        ],
+        "clips": [],
+        "day": null,
+        "heard": null,
+        "key": "l1",
+        "needs": true,
+        "other_names": [],
+        "paper": null,
+        "part": "last",
+        "state": null,
+        "why": [],
+        "words": null
       }
     ],
     "lines_heard": 1,
@@ -2577,6 +2764,7 @@
     "mostly_unheard_words": null,
     "no_prescription": false,
     "noisy": false,
+    "nowhere": [],
     "others": [
       {
         "day": "2026-11-18",
@@ -2640,7 +2828,7 @@
       }
     ],
     "id": "doc-visit-twice",
-    "left": 2,
+    "left": 3,
     "lines": [
       {
         "about": null,
@@ -2783,6 +2971,30 @@
           "strength"
         ],
         "words": null
+      },
+      {
+        "about": null,
+        "answer": null,
+        "before": null,
+        "beside": null,
+        "choices": [
+          {
+            "choice": "nothing",
+            "dose": null,
+            "name": null
+          }
+        ],
+        "clips": [],
+        "day": null,
+        "heard": null,
+        "key": "l1",
+        "needs": true,
+        "other_names": [],
+        "paper": null,
+        "part": "last",
+        "state": null,
+        "why": [],
+        "words": null
       }
     ],
     "lines_heard": 1,
@@ -2792,6 +3004,7 @@
     "mostly_unheard_words": null,
     "no_prescription": false,
     "noisy": false,
+    "nowhere": [],
     "others": [
       {
         "day": "2026-11-18",

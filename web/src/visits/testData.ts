@@ -72,6 +72,7 @@ export function visit(given: Partial<VisitOut> = {}): VisitOut {
     lines: [],
     settled: [],
     left: 0,
+    nowhere: [],
     failed: [],
     gaps: [],
     lines_said: 10,

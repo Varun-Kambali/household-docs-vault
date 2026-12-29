@@ -1659,6 +1659,8 @@ export interface components {
       no_prescription: boolean
       /** Noisy */
       noisy: boolean
+      /** Nowhere */
+      nowhere: string[]
       /** Others */
       others: components['schemas']['VisitPaperOut'][]
       /** Person */
@@ -1707,6 +1709,8 @@ export interface components {
     }
     /** LineAnswerIn */
     LineAnswerIn: {
+      /** At */
+      at?: number[] | null
       /** Choice */
       choice: string | null
       /** Dose */
@@ -2685,6 +2689,7 @@ export interface components {
         | 'next_visit'
         | 'reason'
         | 'finding'
+        | 'last'
       /** State */
       state: ('same' | 'close' | 'only_heard' | 'only_paper' | 'no_paper') | null
       /** Why */
@@ -2745,6 +2750,8 @@ export interface components {
       no_prescription: boolean
       /** Noisy */
       noisy: boolean
+      /** Nowhere */
+      nowhere: string[]
       /** Others */
       others: components['schemas']['VisitPaperOut'][]
       /** Person */
@@ -2844,6 +2851,7 @@ export interface components {
         | 'next_visit'
         | 'reason'
         | 'finding'
+        | 'last'
       /** Timing */
       timing: string | null
       /** Why */

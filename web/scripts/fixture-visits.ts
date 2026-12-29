@@ -61,6 +61,13 @@ const same = (a: Given | null | undefined, b: Given): boolean =>
 const cookie = (request: IncomingMessage, name: string): string | null =>
   new RegExp(`(?:^|;\\s*)${name}=([\\w-]+)`).exec(request.headers.cookie ?? '')?.[1] ?? null
 
+/** The rows that may be one medicine under two names, once each of them says that it is another
+ * one. The made-up visits have one such pair at most. */
+function nowhereOf(lines: VisitLineOut[]): string[] {
+  const pair = lines.filter((l) => l.other_names.length > 0)
+  return pair.every((l) => l.answer?.choice === 'mentioned') ? pair.map((l) => l.key) : []
+}
+
 function shown(base: VisitOut, state: State): VisitOut {
   const lines = base.lines.map((l) => ({ ...l, answer: state.answers.get(l.key) ?? l.answer }))
   const added = [...state.added].map(([key, answer]) =>
@@ -72,6 +79,7 @@ function shown(base: VisitOut, state: State): VisitOut {
     ...base,
     lines,
     left: lines.filter((l) => l.needs && l.answer === null).length,
+    nowhere: nowhereOf(lines),
   }
   if (state.prescription !== undefined) {
     out.no_prescription = state.prescription.none_of_these
@@ -83,7 +91,8 @@ function shown(base: VisitOut, state: State): VisitOut {
     }
   }
   if (state.day !== undefined) Object.assign(out, { day: state.day, day_known: true })
-  if (state.heard) Object.assign(out, { state: 'waiting', lines: [], left: 0, gaps: [] })
+  if (state.heard)
+    Object.assign(out, { state: 'waiting', lines: [], left: 0, nowhere: [], gaps: [] })
   out.seen = createHash('sha256').update(JSON.stringify(out)).digest('hex')
   if (state.confirmed) {
     out.settled = lines.flatMap((l) =>
@@ -125,6 +134,7 @@ type Body = {
   text?: string
   dose?: string
   shown?: string | null
+  at?: number[]
   once?: string
   day?: string
   seen?: string
@@ -229,6 +239,12 @@ export async function answerVisits(
         mark: randomUUID(),
       }
       if (late && !same(now?.answer, given)) return send(409, refused)
+      // As the Mac: the last question is answered for the lines that were in sight.
+      if (now?.part === 'last') {
+        if (body.at === undefined) return send(422, { detail: 'Say which lines were in sight.' })
+        if (now.clips.some((c) => !body.at!.includes(c.number)))
+          return send(409, { detail: 'More lines came up meanwhile.' })
+      }
       if (late) return send(200, shown(base, state))
       if (state.added.has(key)) state.added.set(key, given)
       else state.answers.set(key, given)
@@ -238,9 +254,14 @@ export async function answerVisits(
   } else if (what === 'day') state.day = body.day
   else if (what === 'hear-again') state.heard = true
   else if (what === 'confirm') {
-    if (body.seen !== shown(base, state).seen)
+    const now = shown(base, state)
+    if (body.seen !== now.seen)
       return send(409, {
         detail: 'Something changed since you looked. Look once more, then save the note.',
+      })
+    if (now.nowhere.length > 0)
+      return send(409, {
+        detail: 'Both rows say that they are the other one. Keep one of them.',
       })
     state.confirmed = true
   }
