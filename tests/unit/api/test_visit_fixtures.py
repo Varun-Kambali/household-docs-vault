@@ -36,7 +36,7 @@ def answers(settings, tmp_path, clock, fast_hashing) -> Iterator[dict[str, Any]]
     assert [x["answer"]["choice"] for x in again if x["part"] == "next_visit"] == ["keep", "drop"]
     (kept,) = [x for x in out["doc-visit-kept"]["lines"] if x["about"]]
     assert (kept["about"], kept["before"]["choice"]) == ("Ecosprin 75 mg", "stopped")
-    (renamed,) = out["doc-visit-renamed"]["lines"]
+    renamed, _ = out["doc-visit-renamed"]["lines"]  # and the last question
     assert (renamed["before"]["name"], renamed["paper"]["name"]) == ("Atorvas", "Atorva")
     forty = out["doc-visit-twice"]["lines"][0]
     assert "strength" in forty["why"] and forty["heard"]["doses"] == ["40"]

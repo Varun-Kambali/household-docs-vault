@@ -59,6 +59,8 @@ from household_vault.visits.strengths import (
     is_loose,
     lines_of_one_of_several,
     lines_that_may_end,
+    may_be_of_several,
+    points_at_a_medicine,
     says_replaced,
     speaks_of_a_stop,
 )
@@ -66,7 +68,16 @@ from household_vault.visits.when import day_said
 from household_vault.visits.words import Token, tokens
 
 Part = Literal[
-    "medicine", "added", "missing", "unplaced", "doubted", "test", "next_visit", "reason", "finding"
+    "medicine",
+    "added",
+    "missing",
+    "unplaced",
+    "doubted",
+    "test",
+    "next_visit",
+    "reason",
+    "finding",
+    "last",  # whether a medicine was stopped or changed that is not listed
 ]
 ChoiceId = Literal[
     "paper",
@@ -513,6 +524,12 @@ _MISSING = (Choice("nothing"), Choice("ask"))  # "I listened, nothing is missing
 _UNREAD = {"medicines", "names"}  # the questions that find the medicines
 _ADDED = (Choice("typed"), Choice("stopped"))  # a medicine a person adds, on no line
 _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
+# "no other medicine was stopped or changed". One that was is answered on the medicine's own row, or
+# added, so there is no other answer here
+_LAST = (Choice("nothing"),)
+# The reasons for which a row asks whether something ends or changes. A row that asks for any other
+# speaks for its own medicine only: "We leave it for now. Telma forty at night."
+_ASKS_ABOUT_A_CHANGE: frozenset[Why] = frozenset({"change", "doubt", "other_line"})
 
 
 def _least(name: str) -> float:
@@ -702,6 +719,12 @@ def _of_one_of_several(sentences: tuple[Sentence, ...], names: tuple[str, ...]) 
     return frozenset(lines_of_one_of_several(Speech([s for s in sentences if s.heard]), names))
 
 
+@lru_cache(maxsize=8)
+def _first_form(sentences: tuple[Sentence, ...]) -> int | None:
+    """The first clear line that says a form of medicine. Kept in memory like the comparison."""
+    return next((s.idx for s in sentences if s.heard and _says_a_form(s)), None)
+
+
 def forget() -> None:
     """Drop what is kept in memory of what was said."""
     _compared.cache_clear()
@@ -709,6 +732,7 @@ def forget() -> None:
     _searched.cache_clear()
     _may_end.cache_clear()
     _of_one_of_several.cache_clear()
+    _first_form.cache_clear()
 
 
 def _answered_numbers(entries: Sequence[Mapping[str, Any]], part: Part) -> frozenset[int]:
@@ -775,6 +799,32 @@ def _pick_line(part: Part, pick: Pick, sentences: Mapping[int, Sentence], day: d
     )
 
 
+def _beside_last(draft: Draft, sentences: Sequence[Sentence], asked: Collection[int]) -> list[int]:
+    """The clear lines, from the first medicine on, that can be about one without its name. Not
+    those of `asked`, which have their question, unless they can be about more than one.
+
+    `asked` must not come from any answer: if answering a row could bring a line up here, and so
+    open the last question, a visit might never be finished."""
+    named = (i for medicine in draft.medicines for i in medicine.sentences)
+    start = min(named, default=_first_form(tuple(sentences)))
+    return [
+        s.idx
+        for s in sentences
+        if start is not None
+        and s.idx >= start
+        and s.heard
+        and points_at_a_medicine(s)
+        and (s.idx not in asked or may_be_of_several(s))
+    ]
+
+
+def _last_line(beside: tuple[Clip, ...]) -> Line:
+    """The question that is asked once, after all others: no list knows every way to end a
+    medicine. It is the one line whose key is not made of what it shows, so that an answer stands
+    when a line beside it goes. `_was_in_sight` opens it again when one comes up."""
+    return Line(_key_of("last", None, ()), "last", beside, _LAST, needs=True)
+
+
 def lines(
     draft: Draft,
     paper: Sequence[Medicine] | None,
@@ -839,11 +889,19 @@ def lines(
     else:
         may_end = frozenset(i for i in may_end if _says_a_form(by_number[i]))
     seen_on_rows = {c.number for x in out if x.part == "medicine" and x.needs for c in x.clips}
-    seen_on_rows |= {i for entry in entries if "about" in entry for i in entry["at"]}
-    asked_for |= may_end - seen_on_rows
     # "Stop the old one" too, whatever a row asks with that line: a row speaks for its own medicine
     heard = tuple(dict.fromkeys(row.heard.name for row in rows if row.heard is not None))
     asked_for |= _of_one_of_several(tuple(sentences), heard)
+    # the lines that have a question about a stop or a change before anything is answered
+    has_question = picked | asked_for | (may_end - seen_on_rows)
+    has_question |= {
+        c.number
+        for x in out
+        if x.needs and x.compared is not None and _ASKS_ABOUT_A_CHANGE & set(x.compared.why)
+        for c in x.clips
+    }
+    seen_on_rows |= {i for entry in entries if "about" in entry for i in entry["at"]}
+    asked_for |= may_end - seen_on_rows
     out += [
         _unsettled(_clips(by_number, [s.idx]))
         for s in sentences
@@ -868,6 +926,13 @@ def lines(
         )
     for field, part in _PICKS:
         out += [_pick_line(part, p, by_number, day) for p in draft.picks if p.field == field]
+    # answered or taken back it stays, like every line that is there because of the papers
+    if (
+        rows
+        or _first_form(tuple(sentences)) is not None
+        or any(entry.get("part") == "last" for entry in entries)
+    ):
+        out.append(_last_line(_clips(by_number, _beside_last(draft, sentences, has_question))))
     seen: Counter[str] = Counter()
     for at, line in enumerate(out):  # lines that show the same still have a key each
         seen[line.key] += 1
@@ -958,7 +1023,7 @@ def _kept_as(line: Line, answer: Mapping[str, Any]) -> dict[str, Any]:
         }
     elif line.part == "added":  # there is no line but what is stored
         entry["part"] = "added"
-    elif line.part in ("unplaced", "doubted"):  # whether it is asked depends on the papers
+    elif line.part in ("unplaced", "doubted", "last"):  # what is asked depends on the papers
         entry |= {"part": line.part, "at": [c.number for c in line.clips]}
     return entry
 
@@ -1015,15 +1080,39 @@ def _answer(entry: Mapping[str, Any]) -> Answer:
     return Answer(entry["choice"], entry["text"], entry["dose"])
 
 
-def mark_of(line: Line, stored: Mapping[str, Any]) -> str | None:
+def mark_of(line: Line, stored: Mapping[str, Any], found: Sequence[Line]) -> str | None:
     """The mark of the answer the line shows, as its own or as `before`: made up when it was
     given, so no other answer has it. None when no person gave the one it shows, and for one that
-    was stored without a mark."""
+    was stored without a mark.
+
+    Only one next visit is kept, so keeping this one ends another that is kept. The mark of that
+    one is then a part of this one's, after a "+"."""
     key = None if line.answer is None else line.key
     if line.before is not None:
         key = line.from_key
     entry = None if key is None else stored.get(key)
-    return entry.get("mark") if isinstance(entry, dict) else None
+    own: str | None = entry.get("mark") if isinstance(entry, dict) else None
+    if line.part == "next_visit":
+        for other in found:
+            if other.key != line.key and _is_kept(other) and other.key in stored:
+                return f"{own or ''}+{stored[other.key].get('mark') or ''}"
+    return own
+
+
+def mark_that_counts(mark: str | None, given: Answer | None) -> str | None:
+    """What of a mark has to be the same for this answer. All of it for one that is kept or typed,
+    and else the line's own part: leaving a next visit out ends no other."""
+    if mark is None or (given is not None and given.choice in ("keep", "typed")):
+        return mark
+    return mark.partition("+")[0] or None
+
+
+def _is_kept(line: Line) -> bool:
+    return (
+        line.part == "next_visit"
+        and line.answer is not None
+        and line.answer.choice in ("keep", "typed")
+    )
 
 
 def by_person(line: Line, stored: Mapping[str, Any]) -> Answer | None:
@@ -1059,6 +1148,17 @@ def _with_added(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
 
 def _offers(line: Line, choice: str | None) -> bool:
     return any(c.choice == choice for c in line.choices)
+
+
+def in_sight(line: Line, numbers: Iterable[int]) -> bool:
+    """Whether every sentence that the line shows now is one of these."""
+    return {c.number for c in line.clips} <= set(numbers)
+
+
+def _was_in_sight(line: Line, entry: Mapping[str, Any]) -> bool:
+    """Whether what the line shows now was there when this answer was given. The key says so of
+    every line but the last question: its answer is about the lines that stood beside it."""
+    return line.part != "last" or in_sight(line, entry["at"])
 
 
 def _place_answers(
@@ -1134,6 +1234,7 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
             and isinstance(entry, dict)
             and "about" not in entry
             and _offers(line, entry["choice"])
+            and _was_in_sight(line, entry)
         ):
             given[line.key] = _answer(entry)
     answered_about = [
@@ -1170,6 +1271,30 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
             answer = Answer("drop")
         out.append(replace(line, answer=answer, before=before, from_key=from_key))
     return out
+
+
+def nowhere(found: Sequence[Line]) -> list[list[str]]:
+    """The medicines that the note would not have, each as the keys of its rows. Rows that may be
+    one medicine under two names can each be answered as only mentioned, because the other one has
+    it. When all of them are, none has."""
+    groups: list[list[tuple[int, Line, Compared]]] = []
+    for at, line in enumerate(found):
+        row = line.compared
+        if row is None or not row.other_names:
+            continue
+        apart, joined = [], [(at, line, row)]
+        for group in groups:
+            if any(may_be_one(other, row) for _, _, other in group):
+                joined += group
+            else:
+                apart.append(group)
+        groups = [*apart, joined]
+    lost = [
+        sorted((at, line.key) for at, line, _ in group)
+        for group in groups
+        if all(line.answer and line.answer.choice == "mentioned" for _, line, _ in group)
+    ]
+    return [[key for _, key in group] for group in sorted(lost)]
 
 
 # -- what a confirmed visit keeps ------------------------------------------------------------------

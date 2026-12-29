@@ -26,6 +26,7 @@ from household_vault.visits.note import (
     forget,
     gaps,
     lines,
+    nowhere,
     own_names,
     read_draft,
     record,
@@ -65,9 +66,11 @@ def made(
     own=(),
     day=DAY,
     stored=None,
+    last=False,
 ) -> list[Line]:
+    """The lines, with the last question only when it is asked for: test_last.py is about that."""
     draft = Draft(list(picks), list(medicines), list(unplaced), tuple(failed))
-    return lines(
+    found = lines(
         draft,
         paper,
         sentences=sentences,
@@ -76,6 +79,7 @@ def made(
         own=own,
         stored=stored or {},
     )
+    return [x for x in found if last or x.part != "last"]
 
 
 def only(found: list[Line], part: str) -> list[Line]:
@@ -527,9 +531,10 @@ def box(idx: int, text: str, top: float, x: float = 0.1, page: int = 0) -> Store
 
 def placed(medicines, *boxes, **more) -> list[Line]:
     draft = Draft([], list(more.get("heard", [])), [])
-    return lines(
+    found = lines(
         draft, medicines, sentences=more.get("sentences", []), same_day=True, day=DAY, printed=boxes
     )
+    return found[:-1]  # without the last question
 
 
 def at(found: list[Line]) -> list[tuple[float, ...] | None]:
@@ -1422,7 +1427,10 @@ def _visit(rnd):
         kind = rnd.random()
         if kind < 0.45:
             doses = [rnd.choice(_SPOKEN[name])]
-            text = rnd.choice(["Take {} {}.", "Continue {} {}.", "{} {} at night."])
+            text = rnd.choice(
+                ["Take {} {}.", "Continue {} {}.", "{} {} at night."]
+                + ["We change it to {} {}."] * 3
+            )
             text = text.format(name, doses[0])
             if rnd.random() < 0.25:
                 doses.append(rnd.choice(_SPOKEN[name]))
@@ -1447,7 +1455,7 @@ def _visit(rnd):
             text = {
                 "next_visit": "Come back after two weeks.",
                 "tests": "Do a sugar test.",
-                "findings": "Walk daily.",
+                "findings": rnd.choice(["Walk daily.", "You have had enough of it."]),
                 "medicines": "That white one, leave it.",
             }[field]
             (unplaced if field == "medicines" else picks).append(Pick(field, (n,), text))
@@ -1510,25 +1518,31 @@ class _Person:
         self.rnd = rnd
         self.medicines, self.talk, self.picks, self.unplaced = _visit(rnd)
         self.failed = rnd.choice([(), (), ("names",)])
+        doses = [(m.name, _FIGURE[d.words]) for m in self.medicines for d in m.doses]
+        self.as_heard = [printed(name, f"{figure} mg") for name, figure in doses]
         self.stored: dict = {}
         self.given: dict[str, _Given] = {}
         self.undone: dict[str, _Given] = {}  # the answers taken back
         self.order = 0
         self.pairs = 0  # rows seen that may be another one under another name
+        self.lost = 0  # such medicines that each of their rows calls the other one
+        self.opened = 0  # times that a line which came up opened the last question again
         self.change()
 
-    def change(self) -> None:
+    def change(self, *paper) -> None:
         rnd = self.rnd
         self.paper = None if rnd.random() < 0.25 else rnd.choices(_PRINTABLE, k=rnd.randint(1, 4))
+        if paper:
+            (self.paper,) = paper
         self.same_day = rnd.random() < 0.7
         self.own = rnd.sample(list(_SPOKEN), rnd.randint(0, 5))
         self.found = self.look(self.stored)
 
-    def look(self, stored) -> list[Line]:
+    def look(self, stored, **paper) -> list[Line]:
         stored = json.loads(json.dumps(stored))
         found = made(
             self.medicines,
-            self.paper,
+            paper.get("paper", self.paper),
             self.talk,
             self.picks,
             self.unplaced,
@@ -1536,6 +1550,7 @@ class _Person:
             same_day=self.same_day,
             own=self.own,
             stored=stored,
+            last=True,
         )
         return answered(found, stored)
 
@@ -1626,6 +1641,9 @@ class _Person:
             answer, medicine = given.answer, given.medicine
             before = [x for x in self.found if x.before is not None and x.from_key == key]
             where = (self.paper, key, given, self.found)
+            if key in there and there[key].part == "last":
+                assert before == [], where
+                continue  # see `check_last`
             if key in there and not self.replaced(given):
                 assert (there[key].answer, before) == (answer, []), where
                 continue
@@ -1647,7 +1665,21 @@ class _Person:
                 assert {c.number for c in line.clips} == given.numbers, where
         self.check_undone()
         self.check_kept()
+        self.check_last()
         self.check_other_names()
+
+    def check_last(self) -> None:
+        """What stands beside the last question is the same whatever was answered, and its answer
+        stands unless a line came up, under any paper: this one, none, or just what was heard."""
+        for paper in (self.paper, None, self.as_heard):
+            fresh = only(self.look({}, paper=paper), "last")
+            for line in only(self.look(self.stored, paper=paper), "last"):
+                assert line.clips == (fresh[0].clips if fresh else ()), (paper, line)
+                assert (line.needs, line.before) == (True, None)
+                given = self.given.get(line.key)
+                stands = given is not None and {c.number for c in line.clips} <= given.numbers
+                assert line.answer == (given.answer if given and stands else None), (paper, line)
+                self.opened += given is not None and not stands
 
     def check_other_names(self) -> None:
         """A medicine that was only heard and one that is only printed, each in one strength and
@@ -1673,6 +1705,27 @@ class _Person:
             if others:
                 self.pairs += 1
                 assert line.needs and line.choices, (self.paper, line)
+        self.check_nowhere(self.found)
+
+    def check_nowhere(self, found) -> None:
+        """All rows of one strength that were heard, with all of it that are printed: when each is
+        answered as being the other one, the medicine is nowhere in the note."""
+        sides: list[dict] = [{}, {}]
+        for line in only(found, "medicine"):
+            row, (name, strengths) = line.compared, _medicine_of(line)
+            on_one_side = self.paper is not None and (row.heard is None or row.paper is None)
+            if on_one_side and name and len(strengths) == 1:
+                sides[row.heard is None].setdefault(*strengths, []).append(line)
+        lost = [
+            sorted(x.key for x in (*heard, *sides[1][strength]))
+            for strength, heard in sides[0].items()
+            if strength in sides[1]
+            and all(
+                x.answer and x.answer.choice == "mentioned" for x in (*heard, *sides[1][strength])
+            )
+        ]
+        assert sorted(map(sorted, nowhere(found))) == sorted(lost), (self.paper, found)
+        self.lost += len(lost)
 
     def check_undone(self) -> None:
         """What was taken back is still asked, once, or was answered since."""
@@ -1714,21 +1767,40 @@ class _Person:
             found = self.look(stored)
         stops = [k for k, x in stored.items() if x["choice"] == "stopped"]
         assert len([x for x in settle(found, stored) if x.choice == "stopped"]) == len(stops)
+        self.check_nowhere(found)
+
+
+def _other(choices):
+    """ "Same as ..." wherever that is an answer."""
+    return next((c for c in choices if c.choice == "mentioned"), choices[0])
 
 
 @pytest.mark.parametrize("seed", range(8))
 def test_every_answer_stays_in_sight_and_a_visit_can_be_finished(seed):
     rnd = random.Random(seed)
-    pairs = 0
+    pairs = lost = opened = 0
     for _ in range(50):
         person = _Person(rnd)
         for _ in range(rnd.randint(4, 14)):
             person.step()
             person.check()
         pairs += person.pairs
-        for pick in (rnd.choice, lambda choices: choices[0], lambda choices: choices[-1]):
+        for pick in (rnd.choice, lambda choices: choices[0], lambda choices: choices[-1], _other):
             person.finish(pick)
+        for _ in range(4):  # the same answers, and other papers
+            person.change()
+            person.check()
+            person.finish(_other)
+        # the last question is answered with the fewest lines beside it, and more come up
+        person.change(person.as_heard)
+        for line in only(person.found, "last"):
+            person.answer(line)
+        person.check()
+        opened += person.opened
+        lost += person.lost
     assert pairs > 50  # the visits do hold medicines that may be one under two names
+    assert lost  # and some that would be nowhere in the note
+    assert opened  # and another paper does open the last question
 
 
 def _answer(found, stored, line, choice, text=None, dose=None) -> dict:
@@ -2569,6 +2641,66 @@ def test_an_answer_to_one_of_the_two_changes_nothing_on_the_other(row, choice):
     if choice == "stopped":
         stops = [(x.name, x.dose) for x in settle(after, stored) if x.choice == "stopped"]
         assert stops == [[("Telma", "forty")], [("Pan", "40 mg")]][row]
+
+
+def _all_the_other_one(medicines, paper, but=()) -> tuple[list[Line], list[list[int]]]:
+    """Each row that has another name is answered "Same as ...", but for the rows of `but`. The
+    rows that the note would then have nowhere, by where they stand."""
+    talk = said("Telma forty at night.")
+    stored: dict = {}
+    found = answered(made(medicines, paper, talk), stored)
+    for n, line in enumerate(found):
+        if line.needs and n not in but:
+            stored = _answer(found, stored, line, "mentioned")
+    found = answered(made(medicines, paper, talk, stored=stored), stored)
+    keys = [x.key for x in found]
+    return found, [[keys.index(key) for key in group] for group in nowhere(found)]
+
+
+@pytest.mark.parametrize(
+    ("medicines", "paper", "groups"),
+    [
+        ([med("Telma", "forty")], [printed("Pan", "40 mg")], [[0, 1]]),
+        # one was heard and two are printed in that strength, or the other way round
+        (
+            [med("Telma", "forty")],
+            [printed("Pan", "40 mg"), printed("Losar", "40 mg")],
+            [[0, 1, 2]],
+        ),
+        ([med("Telma", "forty"), med("Losar", "forty")], [printed("Pan", "40 mg")], [[0, 1, 2]]),
+        # "80 mg-5" can be read in two ways and joins two that have nothing else in common
+        (
+            [med("Telma AM", "80/5"), med("Telma", "eighty")],
+            [printed("Telsartan", "80 mg-5")],
+            [[0, 1, 2]],
+        ),
+        # two medicines, each under two names
+        (
+            [med("Telma", "forty"), med("Amlodipine", "five")],
+            [printed("Pan", "40 mg"), printed("Amlong", "5 mg")],
+            [[0, 1], [2, 3]],
+        ),
+        # only mentioned, and never another one
+        ([med("Telma", "forty")], None, []),
+        ([med("Telma", "forty")], [printed("Pan", "20 mg")], []),
+    ],
+)
+def test_a_medicine_that_each_row_calls_the_other_one_is_nowhere(medicines, paper, groups):
+    found, lost = _all_the_other_one(medicines, paper)
+    assert (left(found), lost) == (0, groups)
+    for group in groups:
+        for one in group:  # one row that is kept, or not answered yet, is enough
+            assert group not in _all_the_other_one(medicines, paper, but=(one,))[1]
+
+
+def test_a_row_that_is_answered_in_any_other_way_keeps_the_medicine():
+    medicines, paper = [med("Telma", "forty")], [printed("Pan", "40 mg")]
+    found, _ = _all_the_other_one(medicines, paper, but=(1,))
+    stored = _answer(found, {}, found[0], "mentioned")
+    for choice, text in (("paper", None), ("stopped", None), ("ask", None), ("typed", "Pantop")):
+        after = _answer(found, stored, found[1], choice, text)
+        assert nowhere(answered(found, after)) == []
+    assert nowhere(answered(found, _answer(found, stored, found[1], "mentioned")))
 
 
 def test_rows_that_stand_between_keep_the_two_side_by_side():

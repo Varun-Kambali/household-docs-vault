@@ -126,7 +126,9 @@ class Visit(World):
         while open_ := [x for x in shown["lines"] if x["needs"] and x["answer"] is None]:
             assert (most := most - 1), "answering a line opens another"
             first = open_[0]["choices"][0]
-            body = {"dose": first["dose"]} if first["dose"] else {}
+            body: dict[str, Any] = {"dose": first["dose"]} if first["dose"] else {}
+            if open_[0]["part"] == "last":
+                body["at"] = at_of(open_[0])
             r = self.answer(open_[0]["key"], first["choice"], **body)
             assert r.status_code == 200, r.text
             shown = r.json()
@@ -134,6 +136,11 @@ class Visit(World):
 
     def confirm(self, seen: str, client: Any = None) -> Any:
         return (client or self.mac).post(f"{self.url}/confirm", json={"seen": seen})
+
+
+def at_of(line: dict[str, Any]) -> list[int]:
+    """What a page sends as `at`: the numbers of the lines it shows there."""
+    return [c["number"] for c in line["clips"]]
 
 
 def named(shown: dict[str, Any], name: str) -> dict[str, Any]:
@@ -167,8 +174,9 @@ def test_the_page_is_given_the_lines_the_gaps_and_what_is_left(world):
         "doubted",
         "next_visit",
         "finding",
+        "last",
     ]
-    assert shown["left"] == 4 and shown["prescription"] is None and shown["others"] == []
+    assert shown["left"] == 5 and shown["prescription"] is None and shown["others"] == []
     assert shown["lines"][3]["day"] == "2026-12-02"
     assert shown["lines"][0]["clips"] == [
         {
@@ -417,7 +425,7 @@ def test_answers_stay_until_tomorrow_and_can_be_taken_back(world):  # S31
     world.state.clock.advance(86_400)
     kept = named(world.get(), "Zyxadrine")["answer"]
     assert unmarked(kept) == {"choice": "typed", "text": "Zyxadrine SR", "dose": "80"}
-    assert world.answer(key, None).json()["left"] == 4
+    assert world.answer(key, None).json()["left"] == 5
 
 
 def test_taking_back_twice_does_not_take_back_an_earlier_stop(world):
@@ -437,10 +445,10 @@ def test_taking_back_twice_does_not_take_back_an_earlier_stop(world):
     assert world.answer(key, "heard").status_code == 200
     once = world.answer(key, None).json()
     stops = [x for x in once["lines"] if (x["before"] or {}).get("choice") == "stopped"]
-    assert ([x["part"] for x in stops], once["left"]) == (["unplaced"], 2)
+    assert ([x["part"] for x in stops], once["left"]) == (["unplaced"], 3)
     twice = world.answer(key, None)  # sent again, or by another person
     assert twice.status_code == 200, twice.text
-    assert (twice.json()["lines"], twice.json()["left"]) == (once["lines"], 2)
+    assert (twice.json()["lines"], twice.json()["left"]) == (once["lines"], 3)
 
 
 def test_what_a_line_does_not_offer_is_refused(world):
@@ -665,7 +673,7 @@ def test_nor_does_the_mark_of_the_answer_before(world):
 def test_confirm_is_refused_while_a_line_is_unanswered(world):
     shown = world.get()
     r = world.confirm(shown["seen"])
-    assert (r.status_code, r.json()["left"]) == (409, 4)
+    assert (r.status_code, r.json()["left"]) == (409, 5)
     assert world.stored().state == "to_check"
 
 
@@ -1335,7 +1343,7 @@ def test_a_medicine_printed_twice_does_not_keep_a_visit_open(world, other):
     world.drafted(_TELMA, _TAKE_TELMA)
     world.prescription("rx", ("Telma", other), ("Telma", "40 mg"))
     shown = world.settle()
-    assert [x["answer"]["dose"] for x in shown["lines"]] == ["40 mg", other]
+    assert [x["answer"]["dose"] for x in shown["lines"]] == ["40 mg", other, None]
     assert world.confirm(shown["seen"]).status_code == 200
 
 
@@ -1345,8 +1353,9 @@ def test_an_answer_taken_back_before_the_paper_came_leaves_one_row_to_answer(wor
     world.answer(key, "stopped")
     world.answer(key, None)
     world.prescription("rx", ("Telma", "40 mg"))
-    (row_,) = world.get()["lines"]
+    row_, last = world.get()["lines"]
     assert (row_["part"], row_["needs"], row_["answer"]) == ("medicine", True, None)
+    assert (last["part"], last["needs"], last["answer"]) == ("last", True, None)
     assert world.confirm(world.settle()["seen"]).status_code == 200
 
 
@@ -1400,3 +1409,288 @@ def test_a_row_says_which_other_name_it_may_be_known_by(world):
     after = world.get()
     assert named(after, "Ventol") == named(shown, "Ventol")
     assert after["left"] == shown["left"] - 1
+
+
+# -- the last question -----------------------------------------------------------------------------
+
+
+def last_of(shown: dict[str, Any]) -> dict[str, Any]:
+    assert [x["part"] for x in shown["lines"]].count("last") == 1
+    assert shown["lines"][-1]["part"] == "last"
+    return shown["lines"][-1]
+
+
+def test_the_last_question_holds_the_visit_until_it_is_answered(world):
+    before = last_of(world.get())
+    assert (before["needs"], before["answer"], before["before"]) == (True, None, None)
+    assert before["choices"] == [{"choice": "nothing", "name": None, "dose": None}]
+    key = before["key"]
+    for wrong in ({"choice": "stopped", "text": "Zyxadrine", "at": []}, {"choice": "ask"}):
+        assert world.answer(key, **wrong).status_code == 422
+    for x in world.get()["lines"][:-1]:
+        if x["needs"] and x["answer"] is None:
+            first = x["choices"][0]
+            assert world.answer(x["key"], first["choice"], dose=first["dose"]).status_code == 200
+    shown = world.get()
+    refused = world.confirm(shown["seen"])
+    assert (shown["left"], refused.status_code, refused.json()["left"]) == (1, 409, 1)
+    given = world.answer(key, "nothing", shown=None, at=[]).json()
+    assert given["left"] == 0 and unmarked(last_of(given)["answer"])["choice"] == "nothing"
+    confirmed = world.confirm(given["seen"])
+    assert confirmed.status_code == 200, confirmed.text
+    kept = confirmed.json()["settled"][-1]
+    assert (kept["part"], kept["choice"], kept["by_person"]) == ("last", "nothing", True)
+
+
+def test_the_last_question_is_answered_and_taken_back_like_every_line(world):
+    key = last_of(world.get())["key"]
+    assert world.answer(key, "nothing", shown=None, at=[]).status_code == 200
+    mark = mark_of(world.get(), key)
+    assert mark is not None
+    assert world.answer(key, None, shown=None).status_code == 409  # somebody else's is there
+    # the same once more: the reply was lost
+    assert world.answer(key, "nothing", shown=None, at=[]).status_code == 200
+    assert mark_of(world.get(), key) == mark
+    opened = world.answer(key, None, shown=mark)
+    assert (opened.status_code, last_of(opened.json())["answer"]) == (200, None)
+    assert world.answer(key, "nothing", shown=None, at=[]).status_code == 200
+    again = world.mac.post(f"{world.url}/hear-again")
+    assert again.json()["cleared_answers"] == 1
+    world.drafted()
+    assert (last_of(world.get())["key"], last_of(world.get())["answer"]) == (key, None)
+
+
+def test_the_last_question_stays_answered_when_another_prescription_is_picked(world):
+    key = last_of(world.get())["key"]
+    assert world.answer(key, "nothing", shown=None, at=[]).status_code == 200
+    world.prescription("rx", ("Zyxadrine", "40 mg"), ("Ventol", "10 mg"))
+    assert last_of(world.get())["answer"]["choice"] == "nothing"
+
+
+CHANGED = Draft([], [med("Losar", "fifty", 1), med("Telma", "forty", 2)], [])
+CHANGED_SAID = [
+    Sentence(1, 0.0, 3.0, "Losar fifty in the morning.", True),
+    Sentence(2, 3.0, 6.0, "We change it to Telma forty.", True),
+    Sentence(3, 6.0, 9.0, "You have had enough of it.", True),
+]
+
+
+@pytest.fixture
+def papers(world) -> Any:
+    """A visit with line 3 beside the last question. With the second paper line 2 is there too:
+    its row asks for the strength then, and nobody asks what is changed."""
+    world.drafted(CHANGED, CHANGED_SAID)
+    ids = [world.prescription(f"rx-{n}", ("Telma", f"{n} mg")) for n in (40, 80)]
+
+    def pick(which: int) -> dict[str, Any]:
+        r = world.mac.put(f"{world.url}/prescription", json={"doc_id": ids[which]})
+        assert r.status_code == 200, r.text
+        return last_of(r.json())
+
+    assert [at_of(pick(n)) for n in (0, 1)] == [[3], [2, 3]]
+    return pick
+
+
+def test_the_lines_beside_the_last_question_can_be_played(world, papers):
+    (clip,) = papers(0)["clips"]
+    assert (clip["number"], clip["words"], clip["heard"]) == (3, "You have had enough of it.", True)
+
+
+def test_the_last_question_is_not_answered_for_lines_that_were_not_in_sight(world, papers):
+    key = papers(0)["key"]
+    papers(1)  # somebody else picks the other paper
+    before = world.stored().answers
+    late = world.answer(key, "nothing", shown=None, at=[3])
+    assert (late.status_code, late.json()) == (409, {"detail": "More lines came up meanwhile."})
+    assert world.stored().answers == before
+    # more than what is there now is no matter: a line that went asks nothing. The lines that are
+    # there now are kept, not those that were sent
+    papers(0)
+    given = world.answer(key, "nothing", shown=None, at=[2, 3, 77])
+    assert given.status_code == 200 and last_of(given.json())["answer"]["choice"] == "nothing"
+    assert world.stored().answers[key]["at"] == [3]
+    assert papers(1)["answer"] is None
+    assert world.answer(key, "nothing", shown=None, at=[3, 2]).status_code == 200
+
+
+def test_the_last_question_is_only_answered_with_the_lines_that_were_in_sight(world, papers):
+    key = papers(0)["key"]
+    missing = world.answer(key, "nothing", shown=None)
+    assert (missing.status_code, missing.json()["detail"]) == (
+        422,
+        "Say which lines were in sight.",
+    )
+    assert world.answer(key, "nothing", shown=None, at=None).status_code == 422
+    for wrong in ([-1], ["x"], 3, list(range(501))):
+        assert world.answer(key, "nothing", shown=None, at=wrong).status_code == 422
+    assert key not in world.stored().answers
+    assert world.answer(key, "nothing", at=list(range(500))).status_code == 200
+
+
+def test_another_answer_that_came_meanwhile_is_told_before_the_lines(world, papers):
+    key = papers(0)["key"]
+    mark = mark_of(world.answer(key, "nothing", shown=None, at=[3]).json(), key)
+    world.answer(key, None, shown=mark)
+    # the page still shows the answer that was taken back
+    for more in ({}, {"at": []}):
+        r = world.answer(key, "nothing", shown=mark, **more)
+        assert (r.status_code, r.json()["detail"]) == (409, "This line was answered meanwhile.")
+
+
+def test_a_lost_reply_to_the_last_question_is_sent_again(world, papers):
+    key = papers(0)["key"]
+    sent = [world.answer(key, "nothing", shown=None, at=[3]) for _ in range(2)]
+    assert [r.status_code for r in sent] == [200, 200]
+    assert mark_of(sent[0].json(), key) == mark_of(sent[1].json(), key)
+    # taken back without them
+    assert world.answer(key, None, shown=mark_of(sent[1].json(), key)).status_code == 200
+    # sent again too late: the other paper is there, and somebody answered for its lines
+    papers(1)
+    assert world.answer(key, "nothing", shown=None, at=[2, 3]).status_code == 200
+    late = world.answer(key, "nothing", shown=None, at=[3])
+    assert (late.status_code, late.json()["detail"]) == (409, "More lines came up meanwhile.")
+    assert last_of(world.get())["answer"]["choice"] == "nothing"
+
+
+def test_every_other_line_takes_no_notice_of_the_lines_in_sight(world):
+    key = named(world.get(), "Quorvan")["key"]
+    assert world.answer(key, "stopped", shown=None, at=[]).status_code == 200
+    assert "at" in world.stored().answers[key] and world.stored().answers[key]["at"] != []
+    line = named(world.get(), "Zyxadrine")["key"]
+    assert world.answer(line, "ask", shown=None).status_code == 200
+
+
+# -- one medicine under two names, and nowhere in the note -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("printed", "said"),
+    [
+        ([("Ventol", "5 mg")], "Both rows say that they are the other one. Keep one of them."),
+        (
+            [("Ventol", "5 mg"), ("Amlong", "5 mg")],
+            "All of these rows say that they are another one. Keep one of them.",
+        ),
+    ],
+)
+def test_a_note_without_a_medicine_that_two_rows_have_is_refused(world, printed, said):
+    world.prescription("rx", ("Zyxadrine", "80 mg"), *printed)
+    keys = [x["key"] for x in world.get()["lines"] if "other_name" in x["why"]]
+    assert len(keys) == len(printed) + 1
+    for key in keys:
+        assert world.get()["nowhere"] == []
+        assert world.answer(key, "mentioned").status_code == 200
+    assert sorted(world.get()["nowhere"]) == sorted(keys)  # said before the rest is answered
+    shown = world.settle()
+    assert (shown["left"], sorted(shown["nowhere"])) == (0, sorted(keys))
+    refused = world.confirm(shown["seen"])
+    assert (refused.status_code, refused.json()) == (409, {"detail": said})
+    assert world.stored().state == "to_check"
+    kept = world.answer(named(shown, "Ventol")["key"], "paper").json()
+    assert (kept["left"], kept["nowhere"]) == (0, [])
+    confirmed = world.confirm(kept["seen"])
+    assert (confirmed.status_code, confirmed.json()["nowhere"]) == (200, [])
+    assert settled_of(confirmed.json(), "Ventol")["choice"] == "paper"
+
+
+# -- two people and two next visits ----------------------------------------------------------------
+
+
+@pytest.fixture
+def two_days(world) -> tuple[str, str]:
+    """A visit that gives two next visits: the keys of their lines."""
+    said = [*SENTENCES, Sentence(6, 16.0, 19.0, "Come on Saturday morning.", True)]
+    picks = [*DRAFT.picks, Pick("next_visit", (6,), "Saturday morning")]
+    world.drafted(replace(DRAFT, picks=picks), said)
+    one, two = (x["key"] for x in world.get()["lines"] if x["part"] == "next_visit")
+    return one, two
+
+
+def choice_of(shown: dict[str, Any], key: str) -> str | None:
+    answer = next(x["answer"] for x in shown["lines"] if x["key"] == key)
+    return answer and answer["choice"]
+
+
+KEPT = [("keep", {}), ("typed", {"text": "2026-12-05"})]
+
+
+@pytest.mark.parametrize(("choice", "more"), KEPT)
+@pytest.mark.parametrize(("theirs", "theirs_more"), KEPT)
+@pytest.mark.parametrize("mine", [0, 1])
+def test_a_next_visit_that_somebody_else_kept_is_not_ended_unseen(
+    world, two_days, mine, theirs, theirs_more, choice, more
+):
+    key, other = two_days[mine], two_days[1 - mine]
+    kept = world.answer(other, theirs, shown=None, **theirs_more).json()
+    assert (choice_of(kept, key), choice_of(kept, other)) == ("drop", theirs)
+    refused = world.answer(key, choice, shown=None, **more)
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409,
+        "This line was answered meanwhile.",
+    )
+    assert choice_of(world.get(), other) == theirs
+    # whoever sees it can change to the other one, and send that again when the reply is lost
+    seen = mark_of(world.get(), key)
+    assert seen is not None and len(seen) <= 40
+    changed = [world.answer(key, choice, shown=seen, **more) for _ in range(2)]
+    assert [r.status_code for r in changed] == [200, 200]
+    assert (choice_of(changed[1].json(), key), choice_of(changed[1].json(), other)) == (
+        choice,
+        "drop",
+    )
+    # and back again, with what the page shows then
+    back = world.answer(other, "keep", shown=mark_of(changed[1].json(), other))
+    assert (back.status_code, choice_of(back.json(), other)) == (200, "keep")
+
+
+def test_a_next_visit_kept_twice_because_a_reply_was_lost_is_not_kept_over_another(world, two_days):
+    one, two = two_days
+    assert [world.answer(one, "keep", shown=None).status_code for _ in range(2)] == [200, 200]
+    seen = mark_of(world.get(), two)
+    assert world.answer(two, "keep", shown=seen).status_code == 200
+    assert world.answer(one, "keep", shown=None).status_code == 409  # sent once more, too late
+    assert choice_of(world.get(), two) == "keep"
+
+
+def test_a_next_visit_that_was_left_out_by_hand_does_not_end_another_unseen(world, two_days):
+    one, two = two_days
+    mine = mark_of(world.answer(one, "drop", shown=None).json(), one)
+    assert world.answer(two, "keep", shown=None).status_code == 200
+    assert world.answer(one, "keep", shown=mine).status_code == 409
+    both = mark_of(world.get(), one)
+    assert both not in (mine, mark_of(world.get(), two)) and len(both) <= 40
+    assert world.answer(one, "keep", shown=both).status_code == 200
+
+
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_a_next_visit_that_is_left_out_ends_no_other(world, two_days, by_hand):
+    """Only the line's own answer counts then, also what the page sends of the other one."""
+    one, two = two_days
+    if by_hand:
+        world.answer(one, "drop", shown=None)
+    before = mark_of(world.get(), one)
+    first = mark_of(world.answer(two, "keep", shown=None).json(), one)
+    world.answer(two, None)
+    second = mark_of(world.answer(two, "keep", shown=None).json(), one)
+    assert len({before, first, second}) == 3
+    for seen in (before, first, second):
+        left_out = world.answer(one, "drop", shown=seen)
+        assert (left_out.status_code, choice_of(left_out.json(), two)) == (200, "keep")
+        if not by_hand:  # taken back, so that the next one finds what the first did
+            taken = world.answer(one, None, shown=mark_of(left_out.json(), one))
+            assert taken.status_code == 200
+    # but not over an answer of the line's own that nobody showed
+    assert world.answer(one, "keep", shown=mark_of(world.get(), one)).status_code == 200
+    assert world.answer(one, "drop", shown=second).status_code == 409
+
+
+def test_a_next_visit_is_taken_back_whatever_became_of_the_other(world, two_days):
+    one, two = two_days
+    mine = mark_of(world.answer(one, "drop", shown=None).json(), one)
+    world.answer(two, "keep", shown=None)
+    taken = world.answer(one, None, shown=mine).json()
+    assert (choice_of(taken, one), choice_of(taken, two)) == ("drop", "keep")  # it follows now
+    assert mark_of(taken, one) not in (None, mine)
+    taken = world.answer(two, None, shown=mark_of(taken, two)).json()
+    assert (choice_of(taken, one), choice_of(taken, two)) == (None, None)
+    assert world.answer(one, "keep", shown=None).status_code == 200

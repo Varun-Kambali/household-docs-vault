@@ -544,7 +544,9 @@ class VisitAnswerOut(BaseModel):
     choice: ChoiceId
     text: str | None
     dose: str | None
-    mark: str | None  # made up for this one answer; null when it followed by itself
+    # made up for this one answer; null when it followed by itself. On a next visit it also covers
+    # the other one that is kept. The page sends it back as it is
+    mark: str | None
 
 
 class SaidMedicineOut(BaseModel):
@@ -667,6 +669,9 @@ class VisitOut(BaseModel):
     lines: list[VisitLineOut]  # none once confirmed
     settled: list[VisitSettledOut]  # only once confirmed
     left: int  # lines that still need an answer
+    # the rows of a medicine that each of them calls the other one: the visit cannot be confirmed
+    # like that, because the note would not have it
+    nowhere: list[str]
     failed: list[str]  # parts the model gave no usable answer for
     gaps: list[GapOut]
     lines_said: int  # that were written down, and how many of them were heard well
@@ -688,6 +693,8 @@ class LineAnswerIn(Strict):
     # the mark of the answer the page showed on this line, or of the one before on an open line,
     # null for neither: another one that came meanwhile is not written over. Left out, it is.
     shown: Annotated[str, Field(max_length=40)] | None = None
+    # for the last question only: the numbers of the clips that the page showed under it
+    at: Annotated[list[Annotated[int, Field(ge=0)]], Field(max_length=500)] | None = None
 
     @field_validator("text", "dose", mode="before")
     @classmethod

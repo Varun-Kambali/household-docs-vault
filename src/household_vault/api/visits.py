@@ -57,7 +57,11 @@ NO_LINE = "That line is not there any more."
 CONFIRMED = "This visit is already confirmed."
 NOT_TO_CHECK = "This visit is not ready to be checked."
 ANSWERED = "This line was answered meanwhile."
+NOT_SAID_WHICH = "Say which lines were in sight."
+MORE_LINES = "More lines came up meanwhile."
 CHANGED = "Something changed since you looked. Look once more, then save the note."
+NOWHERE = "Both rows say that they are the other one. Keep one of them."
+NOWHERE_OF_MORE = "All of these rows say that they are another one. Keep one of them."
 NOT_A_PRESCRIPTION = "Choose one of this person's prescriptions."
 DAY_KNOWN = "The recording itself carries its day."
 DAY_AHEAD = "The day of a visit cannot be in the future."
@@ -148,11 +152,13 @@ def _outdated(visit: OpenVisit) -> bool:
     return visit.state == "to_check" and visit.version != VERSION
 
 
-def _line_out(line: note.Line, stored: Mapping[str, Any]) -> VisitLineOut:
+def _line_out(
+    line: note.Line, stored: Mapping[str, Any], found: Sequence[note.Line]
+) -> VisitLineOut:
     row = line.compared
     heard = None if row is None else row.heard
     paper = None if row is None else row.paper
-    mark = note.mark_of(line, stored)
+    mark = note.mark_of(line, stored, found)
     return VisitLineOut(
         key=line.key,
         part=line.part,
@@ -241,9 +247,10 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             others=[_paper_out(d) for d in view.prescriptions if d != used]
             if visit.state == "to_check"
             else [],
-            lines=[_line_out(x, visit.answers) for x in found],
+            lines=[_line_out(x, visit.answers, found) for x in found],
             settled=_settled_out(visit),
             left=sum(x.needs and x.answer is None for x in found),
+            nowhere=[key for rows in note.nowhere(found) for key in rows],
             failed=list(visit.draft["failed"]) if checked else [],
             gaps=[GapOut(**asdict(g)) for g in note.gaps(view.sentences, visit.left_out)]
             if checked
@@ -345,11 +352,21 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                     given = note.answer_for(line, body.choice, body.text, body.dose, view.visit.day)
                 except note.NotAChoice as exc:
                     raise HTTPException(422, str(exc)) from None
-            mark = note.mark_of(line, stored)
-            meanwhile = "shown" in body.model_fields_set and body.shown != mark
+            seen, now = (
+                note.mark_that_counts(mark, given)
+                for mark in (body.shown, note.mark_of(line, stored, found))
+            )
+            meanwhile = "shown" in body.model_fields_set and seen != now
             # the same again: the reply was lost
             if meanwhile and given != note.by_person(line, stored):
                 raise HTTPException(409, ANSWERED)
+            # The key of the last question stays when other lines come up beside it, so the page
+            # says which ones it showed. "Nothing is missing" says nothing about any other.
+            if line.part == "last" and given is not None:
+                if body.at is None:
+                    raise HTTPException(422, NOT_SAID_WHICH)
+                if not note.in_sight(line, body.at):
+                    raise HTTPException(409, MORE_LINES)
             if meanwhile or (given is None and line.answer is None):
                 answers = stored  # sent twice, or by two people
             elif given is None:
@@ -453,6 +470,9 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             if shown.left:
                 detail = f"{shown.left} left to settle."
                 return JSONResponse({"detail": detail, "left": shown.left}, 409)
+            if shown.nowhere:
+                more = len(note.nowhere(found)[0]) > 2
+                raise HTTPException(409, NOWHERE_OF_MORE if more else NOWHERE)
             used = _in_use(view)
             settled = note.settle(found, view.visit.answers)
             answers: dict[str, Any] = {
