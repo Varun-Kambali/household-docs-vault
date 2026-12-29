@@ -474,6 +474,20 @@ def _main_lines(
     return tuple(_telling(by_number, row, held, may_end) for row in rows)
 
 
+def _asks_about_a_change(row: Compared) -> bool:
+    return row.ask and not _has_no_question(row) and bool(_ASKS_ABOUT_A_CHANGE & set(row.why))
+
+
+def _pointing(row: Compared, sentences: Mapping[int, Sentence]) -> frozenset[int]:
+    """The lines of a row that can be about a medicine without its name, when it asks about a stop
+    or a change. They have their question there and are not beside the last one, so they must be
+    seen there: "you have had enough of it" is a stop that no list knows."""
+    if not _asks_about_a_change(row):
+        return frozenset()
+    here = sentences.keys() & set(row.sentences)
+    return frozenset(n for n in here if points_at_a_medicine(sentences[n]))
+
+
 def _medicine_lines(
     rows: Sequence[Compared], sentences: Mapping[int, Sentence], may_end: frozenset[int]
 ) -> list[Line]:
@@ -499,8 +513,11 @@ def _medicine_lines(
                 ],
                 None if paper is None else [paper.name, paper.dose, paper.timing, paper.duration],
             ]
+            first_shown = main[at] | _pointing(row, sentences)
             clips = _clips(sentences, row.sentences)
-            clips = tuple(replace(c, main=len(clips) == 1 or c.number in main[at]) for c in clips)
+            clips = tuple(
+                replace(c, main=len(clips) == 1 or c.number in first_shown) for c in clips
+            )
             line = Line(
                 _key_of("medicine", shown, clips),
                 "medicine",
@@ -899,7 +916,7 @@ def lines(
     has_question |= {
         c.number
         for x in out
-        if x.needs and x.compared is not None and _ASKS_ABOUT_A_CHANGE & set(x.compared.why)
+        if x.compared is not None and _asks_about_a_change(x.compared)
         for c in x.clips
     }
     seen_on_rows |= {i for entry in entries if "about" in entry for i in entry["at"]}

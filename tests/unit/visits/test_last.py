@@ -252,6 +252,50 @@ def test_a_line_on_a_row_that_asks_for_another_reason_is_there():
     assert listed(LOSAR, mixed) == [2]
 
 
+def telma_after(text: str, dose: str | None = None, *, stopped: bool = True) -> tuple[Line, Line]:
+    """Telma's row and the last question, when the draft puts line 4 on Telma."""
+    third = "Stop it tomorrow." if stopped else "Walk daily."
+    telma = med("Telma", "forty", at=(2, 3, 4), change="stopped" if stopped else "continued")
+    paper = None if dose is None else [printed("Losar", "50 mg"), printed("Telma", dose)]
+    talk = said(LOSAR, TELMA, third, text)
+    found = made([med("Losar", "fifty"), telma], paper, talk, last=True)
+    (row,) = [x for x in found if x.compared and x.about and x.about.name == "Telma"]
+    return row, last(found)
+
+
+def first_shown(row: Line) -> list[int]:
+    return [c.number for c in row.clips if c.main]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The night one can go.",
+        "You have had enough of it.",
+        "That will be the last strip.",
+        "Only one tablet now.",
+    ],
+)
+def test_a_line_that_may_be_about_a_medicine_is_not_folded_where_a_stop_is_asked(text):
+    """It has its question there, and so it is not beside the last one."""
+    row, end = telma_after(text)
+    assert row.needs and "change" in row.compared.why
+    assert first_shown(row) == [2, 3, 4]
+    assert end.clips == ()
+    # one that points at nothing is folded as before
+    assert first_shown(telma_after("Walk daily.")[0]) == [2, 3]
+
+
+def test_it_is_folded_on_a_row_that_asks_for_another_reason_or_is_settled():
+    text = "You have had enough of it."
+    strength, end = telma_after(text, "80 mg", stopped=False)
+    assert strength.needs and not {"change", "doubt", "other_line"} & set(strength.compared.why)
+    assert (first_shown(strength), [c.number for c in end.clips]) == ([2], [4])
+    settled, end = telma_after(text, "40 mg", stopped=False)
+    assert not settled.needs
+    assert (first_shown(settled), [c.number for c in end.clips]) == ([2], [4])
+
+
 def test_a_stop_that_was_said_long_after_the_medicine_is_there():
     talk = (LOSAR, "Walk daily.", "Sleep well.", "Drink water.", "Come on Monday.")
     old = "Stop the old one. Telma forty at night."

@@ -2561,9 +2561,9 @@ def test_all_lines_are_main_when_none_says_the_change_that_is_asked(change):
 
 @pytest.mark.parametrize("line", ["We stop that one.", "Actually leave it."])
 def test_the_line_that_says_the_change_is_enough(line):
-    talk = said("Take Telma forty.", line, "Only when it hurts.")
-    (row,) = made([med("Telma", "forty", at=(1, 2, 3), change="stopped")], None, talk)
-    assert main_of(row) == [1, 2]
+    talk = said("Take Telma forty.", line, "Walk daily.", "Only when it hurts.")
+    (row,) = made([med("Telma", "forty", at=(1, 2, 3, 4), change="stopped")], None, talk)
+    assert main_of(row) == [1, 2, 4]  # "it" may be the medicine, and a row that asks shows that
 
 
 def test_the_only_line_of_a_row_is_main():
