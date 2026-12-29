@@ -98,7 +98,12 @@ function Sources({
       {line.clips.length > 0 && (
         <div className="visit-source">
           {medicine && <h3>{SAY.inRecording}</h3>}
-          <Clips owner={line.key} clips={line.clips} />
+          <Clips
+            visit={visit.id}
+            owner={line.key}
+            clips={line.clips}
+            doubt={line.why.includes('doubt')}
+          />
           {said !== '' && <p className="visit-timing">{said}</p>}
         </div>
       )}

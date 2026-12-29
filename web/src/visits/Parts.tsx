@@ -212,7 +212,15 @@ export function TickRow({
   )
 }
 
-export function Noise({ lines, onShut }: { lines: VisitLineOut[]; onShut: () => void }) {
+export function Noise({
+  visit,
+  lines,
+  onShut,
+}: {
+  visit: string
+  lines: VisitLineOut[]
+  onShut: () => void
+}) {
   if (lines.length === 0) return null
   return (
     <li className="visit-row">
@@ -224,7 +232,7 @@ export function Noise({ lines, onShut }: { lines: VisitLineOut[]; onShut: () => 
         </summary>
         <div className="visit-body">
           {lines.map((line) => (
-            <Clips key={line.key} owner={line.key} clips={line.clips} />
+            <Clips key={line.key} visit={visit} owner={line.key} clips={line.clips} />
           ))}
         </div>
       </details>

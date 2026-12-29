@@ -319,6 +319,7 @@ describe('its answer', () => {
     set(counted([last({}, [...LINES, 'Leave them.'])]))
     comeBack()
     await waitFor(() => expect(save()).toBeDisabled())
+    expect(summaryOf('last')).not.toHaveTextContent('Nothing else')
     expect(screen.getByText('1 answer left: the last question')).toBeVisible()
     await user.click(summaryOf('last'))
     expect(screen.queryByText(/Earlier answer/)).toBeNull()

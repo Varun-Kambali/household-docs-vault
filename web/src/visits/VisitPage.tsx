@@ -111,15 +111,20 @@ function lineAt(root: HTMLElement | null, key: string): HTMLElement | null | und
   )
 }
 
-/** Brings a row's line to where it is wanted, but never under the top bar, and high enough to
- * leave room for what opens below it. */
+/** Brings a row's line to where it is wanted, but never under the top bar, and high enough that
+ * the answers of an open row are on the screen with it. */
 function bring(root: HTMLElement | null, key: string, top: number | null, focus: boolean): boolean {
   const line = lineAt(root, key)
   if (line == null) return false
   const margin = Number.parseFloat(getComputedStyle(line).scrollMarginTop) || 0
-  const want = Math.max(margin, Math.min(top ?? margin, window.innerHeight / 3))
-  const by = line.getBoundingClientRect().top - want
-  if (by !== 0) scroller(line).scrollTop += by
+  const { top: now } = line.getBoundingClientRect()
+  const page = scroller(line)
+  const answers = rowAt(root, key)?.querySelector('.visit-answers')?.getBoundingClientRect()
+  const bar = Number.parseFloat(getComputedStyle(page).scrollPaddingBottom) || 0
+  const room = window.innerHeight - bar - ((answers?.bottom ?? now) - now)
+  const want = Math.max(margin, Math.min(top ?? margin, window.innerHeight / 3, room))
+  const by = now - want
+  if (by !== 0) page.scrollTop += by
   if (focus) line.focus({ preventScroll: true })
   return by !== 0
 }
@@ -637,7 +642,7 @@ export function VisitPage({ id }: { id: string }) {
           <Sheet title={SAY.unplaced} count={countWords(asked, false, open)}>
             <ul>
               {asked.map((line) => row(line, found))}
-              <Noise lines={unplaced.filter(isUnheard)} onShut={stop} />
+              <Noise visit={id} lines={unplaced.filter(isUnheard)} onShut={stop} />
             </ul>
           </Sheet>
         )}

@@ -98,6 +98,9 @@ export const SAY = {
   nothingElse: 'Nothing else',
   nothingElseWas: 'Nothing else was stopped or changed',
   wereInSight: 'Lines that were in sight at the last question',
+  // The lines that are folded.
+  fewerLines: 'Show fewer lines',
+  doubtMayBe: 'The doubt may come from one of these.',
   hearAgain: 'Hear it again',
   cancel: 'Cancel',
   tryAgain: 'Try again',
@@ -257,6 +260,9 @@ export function rowName(line: VisitLineOut): string {
   }
   return line.words ?? ''
 }
+
+export const moreLines = (count: number): string =>
+  count === 1 ? '1 more line from the visit' : `${count} more lines from the visit`
 
 export const WHY_SENTENCES: Record<Exclude<Why, 'no_paper'>, string> = {
   other_name: 'It may be the same medicine under another name.', // after the names; see `sentence`

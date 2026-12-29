@@ -20,7 +20,9 @@ const STEPS = 45
 const SERVED = served as unknown as Record<string, VisitOut>
 // With a line that may name two medicines, one that is there to keep an answer, two rows of one
 // medicine, and a row of two names.
-const VISITS = ['', '-failed', '-kept', '-twice', '-odd'].map((name) => `doc-visit${name}`)
+const VISITS = ['', '-failed', '-kept', '-twice', '-odd', '-lines', '-sixteen'].map(
+  (name) => `doc-visit${name}`,
+)
 const FIRST_PAPER = SERVED['doc-visit']!.lines[0]!.paper!
 const NAMES = ['Telma', 'Clopidogrel', 'Ecosprin', 'Atorvas', '']
 const DOSES = ['', '20', '75']
@@ -181,6 +183,7 @@ async function walk(seed: number) {
   const stands = new Set<string>() // what was taken back and has an answer again
   let asAdded: { choice: string; text: string } | null = null // tapped in that form, not sent yet
   const taps = new Set<string>() // rows with a tap of their own that may not be sent yet
+  const unfolded = new Set<string>() // the rows whose other lines are shown
   let sends = 0
   let signedOut = false
   let release: (() => void) | null = null // a reply that is on its way
@@ -680,6 +683,10 @@ async function walk(seed: number) {
     button.focus()
     fireEvent.click(button)
     await settle()
+    if (button.closest('.visit-more') !== null) {
+      if (!unfolded.delete(row)) unfolded.add(row)
+      return
+    }
     if (message === null && button.closest('.visit-read') !== null) {
       const to = openRow()
       const isIt = to?.querySelector('.visit-name')?.textContent?.startsWith(name(what)) === true
@@ -940,6 +947,23 @@ async function walk(seed: number) {
     const buttons = all('button:not(.visit-play)', rowEl(line!.key)!)
     if (buttons.length > 0) await press(rng.of(buttons))
   }
+  /** How many lines of a row are folded, until its button is tapped. */
+  const moreOf = ({ part, clips }: VisitLineOut): number => {
+    const first = part === 'last' ? 5 : clips.filter((c) => c.main).length
+    return first === 0 ? 0 : Math.max(clips.length - first, 0)
+  }
+  /** Goes to a row with folded lines, and mostly opens or shuts them. */
+  const fold = async (): Promise<void> => {
+    const rows = view.lines.filter((l) => moreOf(l) > 0 && rowEl(l.key) !== null)
+    if (rows.length === 0) return
+    const { key } = rng.of(rows)
+    if (openRow() !== rowEl(key)) {
+      fireEvent.click(rowEl(key)!.querySelector('summary')!)
+      await settle()
+    }
+    const button = rowEl(key)!.querySelector<HTMLElement>('.visit-more button')
+    if (button !== null && hidden() === null && rng.next() < 0.7) await press(button)
+  }
   /** While an answer is on its way, more is typed on the row it came from. */
   const typeMore = async (key: string): Promise<void> => {
     const row = rowEl(key)
@@ -957,6 +981,7 @@ async function walk(seed: number) {
     if (extra < 0.06) return crossed()
     if (extra < 0.09) return addTwice()
     if (extra < 0.15) return lastQuestion()
+    if (extra < 0.19) return fold()
     const roll = rng.next()
     const open = openRow()
     const rows = [open, rowEl('add')].filter((row) => formIn(row) !== null) as HTMLElement[]
@@ -1026,14 +1051,28 @@ async function walk(seed: number) {
       const p = said.find(([label]) => label === what)?.[1]
       if ((p ? all('button', p).length : 0) !== count) return `reads back "${what}" wrong`
     }
-    if (all('q', row).length !== line.clips.length)
-      return 'a line of the last question is not shown'
     return null
+  }
+  /** The lines of the open row: all are there, or a button says how many more there are, and it
+   * stays as the person left it. */
+  const hidden = (): string | null => {
+    const row = openRow()
+    const line = row && lineAt(keyOf(row))
+    if (row === null || line == null || !isOpen()) return null
+    const more = moreOf(line)
+    const open = more > 0 && unfolded.has(line.key)
+    const shown = all('.visit-clips q', row).length
+    if (shown !== line.clips.length - (open ? 0 : more)) return 'a line is out of sight'
+    const label = open
+      ? 'Show fewer lines'
+      : `${more} more ${more === 1 ? 'line' : 'lines'} from the visit`
+    const button = all('.visit-more button', row).map(words).join()
+    return button === (more > 0 ? label : '') ? null : `${more} lines are folded: "${button}"`
   }
   /** What the page gets wrong about what waits, if anything. */
   const wrong = (): string | null => {
     sync()
-    const amiss = misread()
+    const amiss = misread() ?? hidden()
     if (amiss !== null) return amiss
     // Words that a closed visit has are over.
     if (!isOpen())
@@ -1087,6 +1126,7 @@ async function walk(seed: number) {
     for (const l of now.lines)
       if (l.answer === null && l.needs)
         Object.assign(l, { answer: { ...answerOf(l, { choice: lastOf(l) }), mark: null } })
+  if (rng.next() < 0.5) for (let n = 0; n < 7; n += 1) lineComesUp()
   change(now.lines)
   view = now
   stubApi(handle)

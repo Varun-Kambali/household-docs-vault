@@ -2,6 +2,7 @@
 import type { VisitOut, VisitSettledOut } from '../api/types.ts'
 import { StateMark } from './CheckLine.tsx'
 import { Clips } from './Clip.tsx'
+import { IN_SIGHT } from './LastQuestion.tsx'
 import {
   answeredWords,
   bothRecords,
@@ -92,7 +93,12 @@ export function Checked({ visit, onShut }: { visit: VisitOut; onShut: () => void
                     >
                       <summary>{`${SAY.inRecording} (${line.clips.length})`}</summary>
                       {/* Ids, so without the spaces of a sheet's title. */}
-                      <Clips owner={`settled-${sheet}-${at}`} clips={line.clips} />
+                      <Clips
+                        visit={visit.id}
+                        owner={`settled-${sheet}-${at}`}
+                        clips={line.clips}
+                        doubt={line.why.includes('doubt')}
+                      />
                     </details>
                   )}
                 </li>
@@ -111,7 +117,7 @@ export function Checked({ visit, onShut }: { visit: VisitOut; onShut: () => void
               <span className="visit-name visit-quiet">{SAY.wereInSight}</span>
             </summary>
             <div className="visit-body">
-              <Clips owner="settled-last" clips={inSight} />
+              <Clips visit={visit.id} owner="settled-last" clips={inSight} most={IN_SIGHT} />
             </div>
           </details>
         </section>

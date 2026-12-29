@@ -169,6 +169,73 @@ test('nothing runs off the side at 375 px, with eight rows and a long name', asy
   }
 })
 
+test('of ten lines the three that matter show, and the answers are on the screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 780 })
+  await page.goto('/visits/doc-visit-lines')
+  const row = page.locator('[data-key="a1"]')
+  const answers = row.locator('.visit-answers')
+  /** How far the answers reach under the bar at the bottom, or the end of the screen. */
+  const under = async (at = answers) => {
+    const { y, height } = (await at.boundingBox())!
+    const bar = page.locator('.bottom-bar')
+    const end = (await bar.isVisible()) ? (await bar.boundingBox())!.y : 780
+    return y + height - end
+  }
+  await summary(page, 'a1').click()
+  await expect(row.locator('q')).toHaveCount(3)
+  expect(await under()).toBeLessThanOrEqual(0)
+  await expect(summary(page, 'a1')).toBeInViewport({ ratio: 1 })
+  await settled(page)
+  // The same for the next row, opened by the page after an answer.
+  await answers.getByRole('button', { name: 'Telma 40 mg' }).click()
+  await expect(summary(page, 'a2')).toBeFocused()
+  expect(await under(page.locator('[data-key="a2"] .visit-answers'))).toBeLessThanOrEqual(0)
+  await settled(page)
+  // By keyboard: opened, shut, and the focus stays on the button.
+  await summary(page, 'a1').click()
+  const more = row.getByRole('button', { name: '7 more lines from the visit' })
+  await expect(row.getByText('The doubt may come from one of these.')).toBeVisible()
+  await more.focus()
+  await page.keyboard.press('Enter')
+  const fewer = row.getByRole('button', { name: 'Show fewer lines' })
+  await expect(fewer).toBeFocused()
+  await expect(row.locator('q')).toHaveCount(10)
+  expect(await smallControls(page)).toEqual([])
+  expect(await offTheSide(page)).toEqual([])
+  await page.keyboard.press('Enter')
+  await expect(more).toBeFocused()
+  await expect(row.locator('q')).toHaveCount(3)
+})
+
+test('sixteen lines beside the last question, five of them in sight', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 780 })
+  await page.goto('/visits/doc-visit-sixteen')
+  const last = page.locator('[data-key="l1"]')
+  await summary(page, 'l1').click()
+  await expect(last.locator('q')).toHaveCount(5)
+  await settled(page)
+  await last.getByRole('button', { name: '11 more lines from the visit' }).click()
+  await expect(last.locator('q')).toHaveCount(16)
+  expect(await smallControls(page)).toEqual([])
+  expect(await offTheSide(page)).toEqual([])
+  await settled(page)
+  await last.getByRole('button', { name: 'Show fewer lines' }).click()
+  await settled(page)
+  // The Mac takes it only with the numbers of all sixteen.
+  await last.getByRole('button', { name: 'Nothing else was stopped or changed' }).click()
+  await expect(save(page)).toBeFocused()
+  await settled(page)
+  await save(page).click()
+  await expect(page.getByText(/^Checked by Asha/)).toBeVisible()
+  await expect(page.getByText('Nothing else')).toHaveCount(0)
+  await settled(page)
+  await page.getByText('Lines that were in sight at the last question').click()
+  await expect(page.getByRole('button', { name: '11 more lines from the visit' })).toBeVisible()
+  expect(await offTheSide(page)).toEqual([])
+})
+
 test('the last question reads back a name of 40 letters, also with twice the text', async ({
   page,
 }) => {

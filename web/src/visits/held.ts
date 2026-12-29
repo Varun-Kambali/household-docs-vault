@@ -91,6 +91,24 @@ export function useHeld(visit: string): Store {
   )
 }
 
+// The rows whose other lines are shown too, by visit.
+const unfolded = new Map<string, ReadonlySet<string>>()
+
+export function unfold(visit: string, row: string, open: boolean): void {
+  const rows = new Set(unfolded.get(visit))
+  if (open) rows.add(row)
+  else rows.delete(row)
+  unfolded.set(visit, rows)
+  for (const listener of listeners) listener()
+}
+
+export function useUnfolded(visit: string, row: string): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    useCallback(() => unfolded.get(visit)?.has(row) === true, [visit, row]),
+  )
+}
+
 // How often the page itself emptied or filled the form for a new medicine, so that it starts again.
 const rounds = new Map<string, number>()
 
@@ -478,9 +496,11 @@ export function clearHeld(visit?: string): void {
     visits.clear()
     rounds.clear()
     codes.clear()
+    unfolded.clear()
   } else {
     visits.delete(visit)
     codes.delete(visit)
+    unfolded.delete(visit)
   }
   for (const listener of listeners) listener()
 }

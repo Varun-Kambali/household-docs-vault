@@ -366,6 +366,15 @@
   overflow-wrap: anywhere;
 }
 
+/* The button for the other lines stands close to them, with what is said about them. */
+.visit .visit-more .visit-link {
+  text-align: start;
+}
+
+.visit .visit-more .visit-timing {
+  margin-block: 0 var(--space-2);
+}
+
 /* Every button on this page is a full target, with a pointer too: a slip here is a wrong note. */
 .visit .b {
   justify-content: center;

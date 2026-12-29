@@ -9,6 +9,9 @@ import { isMedicine } from './held.ts'
 import { inOrder } from './waiting.ts'
 import { callIt, medicineOf, rowName, SAY } from './words.ts'
 
+/** So many of its lines show at once, the others on a tap. */
+export const IN_SIGHT = 5
+
 const SAID: [string, (line: VisitLineOut) => boolean][] = [
   [SAY.taking, ({ answer }) => ['paper', 'heard', 'typed'].includes(answer?.choice ?? '')],
   [SAY.stopped, ({ answer }) => answer?.choice === 'stopped'],
@@ -80,7 +83,7 @@ export function LastQuestion({
       {line.clips.length > 0 && (
         <div>
           <p>{SAY.mayBeAbout}</p>
-          <Clips owner={line.key} clips={line.clips} />
+          <Clips visit={visit.id} owner={line.key} clips={line.clips} most={IN_SIGHT} />
         </div>
       )}
     </>
