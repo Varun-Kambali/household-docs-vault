@@ -65,9 +65,11 @@ def made(
     own=(),
     day=DAY,
     stored=None,
+    last=False,
 ) -> list[Line]:
+    """The lines, with the last question only when it is asked for: test_last.py is about that."""
     draft = Draft(list(picks), list(medicines), list(unplaced), tuple(failed))
-    return lines(
+    found = lines(
         draft,
         paper,
         sentences=sentences,
@@ -76,6 +78,7 @@ def made(
         own=own,
         stored=stored or {},
     )
+    return [x for x in found if last or x.part != "last"]
 
 
 def only(found: list[Line], part: str) -> list[Line]:
@@ -527,9 +530,10 @@ def box(idx: int, text: str, top: float, x: float = 0.1, page: int = 0) -> Store
 
 def placed(medicines, *boxes, **more) -> list[Line]:
     draft = Draft([], list(more.get("heard", [])), [])
-    return lines(
+    found = lines(
         draft, medicines, sentences=more.get("sentences", []), same_day=True, day=DAY, printed=boxes
     )
+    return found[:-1]  # without the last question
 
 
 def at(found: list[Line]) -> list[tuple[float, ...] | None]:
@@ -1536,6 +1540,7 @@ class _Person:
             same_day=self.same_day,
             own=self.own,
             stored=stored,
+            last=True,
         )
         return answered(found, stored)
 

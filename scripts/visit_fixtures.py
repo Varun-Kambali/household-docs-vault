@@ -234,7 +234,7 @@ def renamed_visit(world: Any) -> None:
     said = sentences("Stop the Atorvas.")
     world.drafted(Draft([], [medicine("Atorvas", None, 1, "stopped")], []), said)
     prescription(world, "doc-rx-first", date(2026, 11, 11), [("Atorva", "10 mg")])
-    (line,) = world.get()["lines"]
+    line, _ = world.get()["lines"]  # and the last question
     assert world.answer(line["key"], "stopped", text="Atorvas").status_code == 200
     world.state.store.remove_document("doc-rx-first")
     prescription(world, "doc-rx-second", date(2026, 11, 11), [("Atorva", "20 mg")])
@@ -259,6 +259,7 @@ PREFIX = {
     "next_visit": "n",
     "reason": "r",
     "finding": "r",
+    "last": "l",
 }
 
 

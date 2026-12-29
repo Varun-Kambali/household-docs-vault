@@ -66,7 +66,16 @@ from household_vault.visits.when import day_said
 from household_vault.visits.words import Token, tokens
 
 Part = Literal[
-    "medicine", "added", "missing", "unplaced", "doubted", "test", "next_visit", "reason", "finding"
+    "medicine",
+    "added",
+    "missing",
+    "unplaced",
+    "doubted",
+    "test",
+    "next_visit",
+    "reason",
+    "finding",
+    "last",  # whether a medicine was stopped or changed that is not listed
 ]
 ChoiceId = Literal[
     "paper",
@@ -513,6 +522,9 @@ _MISSING = (Choice("nothing"), Choice("ask"))  # "I listened, nothing is missing
 _UNREAD = {"medicines", "names"}  # the questions that find the medicines
 _ADDED = (Choice("typed"), Choice("stopped"))  # a medicine a person adds, on no line
 _PICKED = (Choice("keep"), Choice("typed"), Choice("drop"))
+# "no other medicine was stopped or changed". One that was is answered on the medicine's own row, or
+# added, so there is no other answer here
+_LAST = (Choice("nothing"),)
 
 
 def _least(name: str) -> float:
@@ -702,6 +714,12 @@ def _of_one_of_several(sentences: tuple[Sentence, ...], names: tuple[str, ...]) 
     return frozenset(lines_of_one_of_several(Speech([s for s in sentences if s.heard]), names))
 
 
+@lru_cache(maxsize=8)
+def _any_form(sentences: tuple[Sentence, ...]) -> bool:
+    """Whether a clear line says a form of medicine. Kept in memory like the comparison."""
+    return any(s.heard and _says_a_form(s) for s in sentences)
+
+
 def forget() -> None:
     """Drop what is kept in memory of what was said."""
     _compared.cache_clear()
@@ -709,6 +727,7 @@ def forget() -> None:
     _searched.cache_clear()
     _may_end.cache_clear()
     _of_one_of_several.cache_clear()
+    _any_form.cache_clear()
 
 
 def _answered_numbers(entries: Sequence[Mapping[str, Any]], part: Part) -> frozenset[int]:
@@ -773,6 +792,13 @@ def _pick_line(part: Part, pick: Pick, sentences: Mapping[int, Sentence], day: d
         words=pick.words,
         day=when,
     )
+
+
+def _last_line(beside: tuple[Clip, ...]) -> Line:
+    """The question that is asked once, after all others: no list knows every way to end a
+    medicine. It is the one line whose key is not made of what it shows, so that an answer stands
+    when a line beside it goes. `_was_in_sight` opens it again when one comes up."""
+    return Line(_key_of("last", None, ()), "last", beside, _LAST, needs=True)
 
 
 def lines(
@@ -868,6 +894,9 @@ def lines(
         )
     for field, part in _PICKS:
         out += [_pick_line(part, p, by_number, day) for p in draft.picks if p.field == field]
+    # answered or taken back it stays, like every line that is there because of the papers
+    if rows or _any_form(tuple(sentences)) or any(entry.get("part") == "last" for entry in entries):
+        out.append(_last_line(()))
     seen: Counter[str] = Counter()
     for at, line in enumerate(out):  # lines that show the same still have a key each
         seen[line.key] += 1
@@ -958,7 +987,7 @@ def _kept_as(line: Line, answer: Mapping[str, Any]) -> dict[str, Any]:
         }
     elif line.part == "added":  # there is no line but what is stored
         entry["part"] = "added"
-    elif line.part in ("unplaced", "doubted"):  # whether it is asked depends on the papers
+    elif line.part in ("unplaced", "doubted", "last"):  # what is asked depends on the papers
         entry |= {"part": line.part, "at": [c.number for c in line.clips]}
     return entry
 
@@ -1061,6 +1090,12 @@ def _offers(line: Line, choice: str | None) -> bool:
     return any(c.choice == choice for c in line.choices)
 
 
+def _was_in_sight(line: Line, entry: Mapping[str, Any]) -> bool:
+    """Whether what the line shows now was there when this answer was given. The key says so of
+    every line but the last question: its answer is about the lines that stood beside it."""
+    return line.part != "last" or {c.number for c in line.clips} <= set(entry["at"])
+
+
 def _place_answers(
     rows: Mapping[str, Line], stored: Mapping[str, Any]
 ) -> tuple[
@@ -1134,6 +1169,7 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
             and isinstance(entry, dict)
             and "about" not in entry
             and _offers(line, entry["choice"])
+            and _was_in_sight(line, entry)
         ):
             given[line.key] = _answer(entry)
     answered_about = [

@@ -23,10 +23,13 @@ TELMA = "Telma forty at night."
 _MEDICINE = re.compile(r"(Losar|Telma AM|Telma|Amlong|Fish Oil) (fifty|forty|eighty|five|hundred)")
 
 
-def visit(*talk: str, unheard=(), stored=None, claimed=None, written=None) -> list[Line]:
+def visit(
+    *talk: str, unheard=(), stored=None, claimed=None, written=None, last=False
+) -> list[Line]:
     """The lines of a visit in which the model finds each medicine that is said with a strength.
     `claimed` holds what it says of one beside "continued", `written` what the paper says of one
-    instead of what is said: None for a medicine that is not on it."""
+    instead of what is said: None for a medicine that is not on it. The last question is there only
+    when it is asked for: test_last.py is about that."""
     where: dict[tuple[str, str], int] = {}
     for n, text in enumerate(talk, 1):
         for name, dose in _MEDICINE.findall(text):
@@ -40,7 +43,7 @@ def visit(*talk: str, unheard=(), stored=None, claimed=None, written=None) -> li
     on_paper = {name: dose for name, dose in where} | (written or {})
     paper = [Medicine(name=name, dose=dose) for name, dose in on_paper.items() if dose]
     found = lines(draft, paper, sentences=sentences, same_day=True, day=DAY, stored=stored or {})
-    return answered(found, stored or {})
+    return [x for x in answered(found, stored or {}) if last or x.part != "last"]
 
 
 def who_asks(*talk: str, **more) -> tuple[list[str], list[str]]:
@@ -175,7 +178,7 @@ def _with_the_line(paper="fifty") -> tuple[Draft, list[Medicine], list[Sentence]
 
 def _found(draft, paper, sentences, stored):
     found = lines(draft, paper, sentences=sentences, same_day=True, day=DAY, stored=stored)
-    return answered(found, stored)
+    return [x for x in answered(found, stored) if x.part != "last"]
 
 
 def test_a_line_on_a_row_that_does_not_ask_is_asked_until_the_row_is_answered():
