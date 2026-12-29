@@ -235,6 +235,9 @@ const DOCS = [
   'doc-visit-twice',
   'doc-visit-kept',
   'doc-visit-renamed',
+  'doc-visit-lines',
+  'doc-visit-pair',
+  'doc-visit-sixteen',
   'doc-rx',
 ]
 // A recording of a visit: a second of silence, made here. The long name is on purpose.

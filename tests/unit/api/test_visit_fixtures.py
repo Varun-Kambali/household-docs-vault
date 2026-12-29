@@ -40,6 +40,16 @@ def answers(settings, tmp_path, clock, fast_hashing) -> Iterator[dict[str, Any]]
     assert (renamed["before"]["name"], renamed["paper"]["name"]) == ("Atorvas", "Atorva")
     forty = out["doc-visit-twice"]["lines"][0]
     assert "strength" in forty["why"] and forty["heard"]["doses"] == ["40"]
+    lines = out["doc-visit-lines"]["lines"][0]
+    assert [c["number"] for c in lines["clips"] if c["main"]] == [1, 4, 8]
+    assert (len(lines["clips"]), "doubt" in lines["why"]) == (10, True)
+    pair = [x for x in out["doc-visit-pair"]["lines"] if x["other_names"]]
+    assert [(x["other_names"], len(x["clips"])) for x in pair] == [
+        (["Amlong 5 mg"], 1),
+        (["amlodipine 5 mg"], 0),
+    ]
+    beside = [len(out[name]["lines"][-1]["clips"]) for name in ("doc-visit", "doc-visit-sixteen")]
+    assert beside == [0, 16]
     # The last one as it reads once a person has answered and saved it.
     seen = world.settle()["seen"]
     assert world.confirm(seen).status_code == 200

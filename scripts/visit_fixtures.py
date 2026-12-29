@@ -240,6 +240,75 @@ def renamed_visit(world: Any) -> None:
     prescription(world, "doc-rx-second", date(2026, 11, 11), [("Atorva", "20 mg")])
 
 
+def many_lines_visit(world: Any) -> None:
+    """A medicine talked about in ten lines, of which three matter for its question, and a doubt
+    that may come from another."""
+    said = sentences(
+        "Continue Telma 40 in the morning.",
+        "You take it after breakfast.",
+        "It is for the pressure.",
+        ("Maybe sixty.", False),
+        "Do not miss a day.",
+        "With a glass of water.",
+        "Keep the strip in the box.",
+        "Telma 40, yes, the same one.",
+        "If you are dizzy, call me.",
+        "So it goes on.",
+        "Continue Ecosprin 75.",
+        "In the afternoon.",
+        "After food only.",
+    )
+    telma = SpokenMedicine(
+        "Telma",
+        (Dose("40", 1, True),),
+        None,
+        None,
+        "continued",
+        "continued",
+        tuple(range(1, 11)),
+    )
+    ecosprin = SpokenMedicine(
+        "Ecosprin", (Dose("75", 11, True),), None, None, "continued", "continued", (11, 12, 13)
+    )
+    prescription(
+        world, "doc-rx-lines", date(2026, 11, 10), [("Telma", "40 mg"), ("Ecosprin", "75 mg")]
+    )
+    world.drafted(Draft([], [telma, ecosprin], []), said)
+
+
+def two_names_visit(world: Any) -> None:
+    """One medicine by the name of what is in it and by the name on the box."""
+    said = sentences("Continue Telma 40 in the morning.", "And amlodipine 5 at night.")
+    prescription(world, "doc-rx-pair", date(2026, 11, 9), [("Telma", "40 mg"), ("Amlong", "5 mg")])
+    draft = Draft([], [medicine("Telma", "40", 1), medicine("amlodipine", "5 mg", 2)], [])
+    world.drafted(draft, said)
+
+
+def asked_last_visit(world: Any) -> None:
+    """Sixteen lines that can be about a medicine and name none."""
+    said = sentences(
+        "Continue Telma 40 in the morning.",
+        "This one you take after food.",
+        "That one is for the sugar.",
+        "The white one is for the pain.",
+        "The other one is for sleep.",
+        "This tablet is a small one.",
+        "Take that tablet with water.",
+        "The yellow one is a vitamin.",
+        "Keep the tablets away from the children.",
+        "The same tablet as last month.",
+        "That capsule is for the stomach.",
+        "This syrup is sweet.",
+        "The night tablet is a small one.",
+        "The red one is for the blood.",
+        "Those tablets are after dinner.",
+        "One tablet is enough for the pain.",
+        "The drops are for the eyes.",
+    )
+    prescription(world, "doc-rx-asked", date(2026, 11, 8), [("Telma", "40 mg")])
+    world.drafted(Draft([], [medicine("Telma", "40", 1)], []), said)
+
+
 VISITS = [
     ("doc-visit", dose_visit, date(2026, 11, 18)),
     ("doc-visit-plain", plain_visit, None),
@@ -249,6 +318,9 @@ VISITS = [
     ("doc-visit-twice", twice_printed_visit, date(2026, 11, 13)),
     ("doc-visit-kept", kept_visit, date(2026, 11, 12)),
     ("doc-visit-renamed", renamed_visit, date(2026, 11, 11)),
+    ("doc-visit-lines", many_lines_visit, date(2026, 11, 10)),
+    ("doc-visit-pair", two_names_visit, date(2026, 11, 9)),
+    ("doc-visit-sixteen", asked_last_visit, date(2026, 11, 8)),
     ("doc-visit-odd", odd_rows_visit, date(2026, 11, 17)),
 ]
 PREFIX = {
