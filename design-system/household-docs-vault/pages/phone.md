@@ -84,5 +84,5 @@ Applies at the phone width (`max-width: 47.5rem`), and on a touch screen with li
   Status colours follow MASTER: Filed is done; Needs your answer and Waiting for the secrets file are answer.
 - **Rhythm:** `--space-6` between groups, `--space-7` above the "Recent" heading, `--space-4` inside a group, and no two controls closer than `--space-3`.
 - **After Send** the waiting paper is scrolled into view above the bottom bar, so a long reach line cannot hide it.
-- **While a paper is being read,** one muted line over the list says "The Mac is reading. A photo can take a minute or two."
+- **While a paper is being read,** one muted line over the list says "The Mac is at work. A photo can take a minute or two, two hours of sound about nine."
 - **Storage full:** "This phone is out of space. The paper wasn't kept; it is still in your Photos or Files."

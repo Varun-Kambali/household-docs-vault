@@ -10,6 +10,17 @@ import { useWake } from '../common/useWake.ts'
 const BEING_HEARD = new Set(['waiting', 'hearing', 'drafting'])
 const LOOK_AGAIN_MS = 10_000
 
+/** Reads a visit again when the person comes back to it, and by itself while it is being heard. */
+export function useLookAgain(state: VisitOut['state'] | undefined, reload: () => void): void {
+  useWake(reload)
+  const beingHeard = state !== undefined && BEING_HEARD.has(state)
+  useEffect(() => {
+    if (!beingHeard) return
+    const timer = setInterval(reload, LOOK_AGAIN_MS)
+    return () => clearInterval(timer)
+  }, [beingHeard, reload])
+}
+
 export type Change = {
   method: 'PUT' | 'POST'
   path: string // after /v1/visits/<id>
@@ -48,14 +59,8 @@ export function useVisit(id: string) {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [base, round])
 
-  useWake(reload)
+  useLookAgain(visit?.state, reload)
   useReadAgainWhenBack(error?.words ?? null, reload)
-  const beingHeard = visit !== null && BEING_HEARD.has(visit.state)
-  useEffect(() => {
-    if (!beingHeard) return
-    const timer = setInterval(reload, LOOK_AGAIN_MS)
-    return () => clearInterval(timer)
-  }, [beingHeard, reload])
 
   const readAgain = useCallback(async () => {
     try {

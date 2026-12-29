@@ -132,7 +132,9 @@ export function PaperList({
         </p>
       )}
       {beingRead && (
-        <p className="add-recent-note">The Mac is reading. A photo can take a minute or two.</p>
+        <p className="add-recent-note">
+          The Mac is at work. A photo can take a minute or two, two hours of sound about nine.
+        </p>
       )}
       <Region
         state={regionState}

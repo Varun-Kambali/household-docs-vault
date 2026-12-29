@@ -220,7 +220,7 @@ describe('PaperList', () => {
     expect((await heldPapers()).map((p) => p.clientId)).toEqual(['c-keep'])
   })
 
-  test('says once that a photo takes a while, only while one is being read (blind-4)', () => {
+  test('says once how long a photo or a recording takes, only while one is being read (blind-4)', () => {
     const reading: PaperOut = {
       client_id: 'c-1',
       item_id: 1,
@@ -230,7 +230,8 @@ describe('PaperList', () => {
       where: null,
       reason: null,
     }
-    const note = 'The Mac is reading. A photo can take a minute or two.'
+    const note =
+      'The Mac is at work. A photo can take a minute or two, two hours of sound about nine.'
     const list = (recent: PaperOut[], macAway = false) => (
       <PaperList
         recent={recent}

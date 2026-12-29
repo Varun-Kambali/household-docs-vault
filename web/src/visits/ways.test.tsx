@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, test } from 'vitest'
+import { act, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import type { OpenVisitOut } from '../api/types.ts'
 import { buildBoard } from '../home/board.ts'
@@ -69,6 +69,41 @@ describe('the recording page', () => {
     render(<VisitLink id="doc-visit" />)
     expect(await screen.findByText(words)).toBeInTheDocument()
     expect(screen.queryByRole('link')).toBeNull()
+  })
+})
+
+describe('a recording that is looked at while it is being heard', () => {
+  afterEach(() => vi.useRealTimers())
+  const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+  test('gets its button by itself, and then is not read again', async () => {
+    vi.useFakeTimers()
+    const states = ['waiting', 'hearing', 'drafting', 'to_check'] as const
+    let reads = 0
+    const api = stubApi(() => ({ body: visit({ state: states[Math.min(reads++, 3)]! }) }))
+    render(<VisitLink id="doc-visit" />)
+    await later(0)
+    expect(screen.getByText('Waiting to be heard.')).toBeInTheDocument()
+    await later(10_000)
+    expect(screen.getByText('Arca is listening to this visit.')).toBeInTheDocument()
+    await later(10_000)
+    expect(screen.getByText('Arca is writing down what was said.')).toBeInTheDocument()
+    await later(10_000)
+    expect(screen.getByRole('link', { name: 'Check the visit' })).toBeInTheDocument()
+    await later(60_000)
+    expect(api.calls).toHaveLength(4)
+  })
+
+  test('and looks at once when the person comes back to it', async () => {
+    vi.useFakeTimers()
+    let state: 'hearing' | 'to_check' = 'hearing'
+    stubApi(() => ({ body: visit({ state }) }))
+    render(<VisitLink id="doc-visit" />)
+    await later(0)
+    state = 'to_check'
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    await later(0)
+    expect(screen.getByRole('link', { name: 'Check the visit' })).toBeInTheDocument()
   })
 })
 

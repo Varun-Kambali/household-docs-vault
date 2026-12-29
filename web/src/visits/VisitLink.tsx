@@ -4,13 +4,15 @@ import type { VisitOut } from '../api/types.ts'
 import { hrefFor } from '../app/route.ts'
 import { go } from '../home/go.ts'
 import { useRead } from '../home/useRead.ts'
+import { useLookAgain } from './useVisit.ts'
 import { cannotListen, SAY, troubleWords } from './words.ts'
 
 export function VisitLink({ id }: { id: string }) {
-  const { data } = useRead(
+  const { data, reload } = useRead(
     (signal) => api<VisitOut>(`/v1/visits/${encodeURIComponent(id)}`, { signal }),
     id,
   )
+  useLookAgain(data?.state, reload)
   // A recording with no visit, or an answer that cannot be read, has the player and no more.
   if (data === null || data.id !== id) return null
   const href = hrefFor({ name: 'visit', id })
