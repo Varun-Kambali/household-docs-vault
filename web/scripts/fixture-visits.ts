@@ -29,6 +29,7 @@ function line(key: string, given: Partial<VisitLineOut>): VisitLineOut {
     day: null,
     state: null,
     why: [],
+    other_names: [],
     heard: null,
     paper: null,
     clips: [],
@@ -42,7 +43,7 @@ function line(key: string, given: Partial<VisitLineOut>): VisitLineOut {
 }
 const offer = (choice: Choice['choice']): Choice => ({ choice, name: null, dose: null })
 
-type Given = { choice: Choice['choice']; text: string | null; dose: string | null }
+type Given = NonNullable<VisitLineOut['answer']>
 type State = {
   answers: Map<string, Given>
   added: Map<string, Given>
@@ -187,6 +188,7 @@ export async function answerVisits(
         choice: body.choice!,
         text: body.text!,
         dose: body.dose ?? null,
+        mark: randomUUID(),
       })
     } else if (body.choice == null) {
       state.answers.delete(key)
@@ -203,6 +205,7 @@ export async function answerVisits(
         choice: body.choice,
         text: body.text ?? offered?.name ?? null,
         dose: body.dose ?? offered?.dose ?? null,
+        mark: randomUUID(),
       }
       if (state.added.has(key)) state.added.set(key, given)
       else state.answers.set(key, given)

@@ -76,6 +76,8 @@ test('a whole visit by keyboard only', async ({ page, browserName }) => {
     ['a4', 'Stopped'],
     ['a6', 'Methylcobalamin with Alpha Lipoic Acid 1500'],
     ['a7', 'Not sure, ask the doctor'],
+    // A medicine that nothing prints, in a line that was not heard well.
+    ['c1', 'Nothing for the note'],
     ['t1', 'Keep'],
     ['n1', 'Keep 30 December'],
   ]

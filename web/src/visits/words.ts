@@ -243,6 +243,7 @@ export function rowName(line: VisitLineOut): string {
 }
 
 export const WHY_SENTENCES: Record<Exclude<Why, 'no_paper'>, string> = {
+  other_name: 'It may be the same medicine under another name.', // after the names; see `sentence`
   change: 'It sounds as if this was stopped.',
   name: 'The two names are alike, but not the same.', // with a second name; see `sentence`
   strength: 'The recording and the prescription give different strengths.',
@@ -285,7 +286,13 @@ function sentence(
   why: keyof typeof WHY_SENTENCES,
   all: VisitLineOut[],
 ): string | null {
-  const { paper, heard } = line
+  const { paper, heard, other_names: others } = line
+  if (why === 'other_name' && others.length > 0) {
+    const where = paper === null ? 'is printed and was not heard' : 'was heard and is not printed'
+    const which =
+      others.length === 1 ? WHY_SENTENCES[why] : WHY_SENTENCES[why].replace('It', 'One of them')
+    return `${others.join(' or ')} ${where}. ${which}`
+  }
   if (why === 'change' && heard?.change === 'mentioned')
     return 'It sounds as if this was only talked about.'
   if (why === 'name' && !namesDiffer(line)) return 'The name may be longer than what Arca wrote.'
@@ -321,6 +328,7 @@ export function whySentences(line: VisitLineOut, all: VisitLineOut[] = []): stri
 // Where no reason has a question of its own.
 const CHECK = 'Check this'
 const QUESTIONS: [Why, string][] = [
+  ['other_name', 'Same medicine?'],
   ['change', 'Stopped?'],
   ['strength', 'Which strength?'],
   ['doses', 'Which strength?'],

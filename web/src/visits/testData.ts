@@ -1,5 +1,5 @@
 // Visits and lines made by hand, for tests.
-import type { PrintedMedicineOut, VisitLineOut, VisitOut } from '../api/types.ts'
+import type { PrintedMedicineOut, VisitAnswerOut, VisitLineOut, VisitOut } from '../api/types.ts'
 
 type Said = NonNullable<VisitLineOut['heard']>
 
@@ -18,6 +18,15 @@ export function printed(given: Partial<PrintedMedicineOut> = {}): PrintedMedicin
   }
 }
 
+/** An answer a person gave, with a mark that no other words have. */
+export function gave(
+  choice: VisitAnswerOut['choice'],
+  text: string | null = null,
+  dose: string | null = null,
+): VisitAnswerOut {
+  return { choice, text, dose, mark: [choice, text, dose].join('-') }
+}
+
 export function line(given: Partial<VisitLineOut> = {}): VisitLineOut {
   return {
     key: 'k1',
@@ -27,6 +36,7 @@ export function line(given: Partial<VisitLineOut> = {}): VisitLineOut {
     day: null,
     state: 'close',
     why: [],
+    other_names: [],
     heard: said(),
     paper: printed(),
     clips: [],
@@ -64,6 +74,10 @@ export function visit(given: Partial<VisitOut> = {}): VisitOut {
     left: 0,
     failed: [],
     gaps: [],
+    lines_said: 10,
+    lines_heard: 10,
+    mostly_unheard: false,
+    mostly_unheard_words: null,
     confirmed_by: null,
     confirmed_at: null,
     ...given,

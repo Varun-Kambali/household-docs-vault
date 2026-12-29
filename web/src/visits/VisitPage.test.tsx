@@ -7,7 +7,7 @@ import { stubApi, type Call, type Reply } from '../test/api.ts'
 import { signOut } from '../app/useSession.ts'
 import { clearHeld, heldNow } from './held.ts'
 import { ROW_MIN } from './pages.ts'
-import { line, printed, said, visit } from './testData.ts'
+import { gave, line, printed, said, visit } from './testData.ts'
 import { VisitPage } from './VisitPage.tsx'
 import { SAY } from './words.ts'
 
@@ -49,7 +49,7 @@ afterEach(() => {
 
 const silent = () => sounding.size === 0
 
-const CLIP = { number: 4, start: 12, end: 18, words: 'Make it eighty.', heard: true }
+const CLIP = { number: 4, start: 12, end: 18, words: 'Make it eighty.', heard: true, main: true }
 
 const strength = (given: Partial<VisitLineOut> = {}): VisitLineOut =>
   line({
@@ -104,10 +104,7 @@ const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET')
 const two = () => visit({ lines: [strength(), testLine()], left: 2 })
 const answered = (given: VisitLineOut, choice: 'paper' | 'keep'): VisitLineOut => ({
   ...given,
-  answer:
-    choice === 'paper'
-      ? { choice, text: 'Telma', dose: '40 mg' }
-      : { choice, text: null, dose: null },
+  answer: choice === 'paper' ? gave(choice, 'Telma', '40 mg') : gave(choice),
 })
 
 describe('rows', () => {
@@ -195,7 +192,7 @@ describe('rows', () => {
       state: 'same',
       needs: false,
       why: [],
-      answer: { choice: 'paper', text: 'Telma', dose: '40 mg' },
+      answer: gave('paper', 'Telma', '40 mg'),
     })
     const { user } = open(visit({ lines: [same] }))
     await screen.findByText('Same in both')
@@ -560,7 +557,7 @@ describe('the wrong name belongs to a stop', () => {
 
   test('a stopped row offers it, and the form asks which was stopped', async () => {
     const stopped = visit({
-      lines: [strength({ answer: { choice: 'stopped', text: null, dose: null } })],
+      lines: [strength({ answer: gave('stopped') })],
     })
     const { user, api } = open(stopped, (call) =>
       call.method === 'PUT' ? { body: stopped } : undefined,
@@ -630,7 +627,7 @@ describe('what a person was doing is not lost', () => {
           state: 'same',
           why: [],
           needs: false,
-          answer: { choice: 'paper', text: 'Dolo', dose: '650' },
+          answer: gave('paper', 'Dolo', '650'),
         },
       ],
     })
@@ -787,7 +784,7 @@ describe('a medicine added by hand', () => {
         needs: false,
         heard: null,
         paper: null,
-        answer: { choice, text: key, dose: null },
+        answer: gave(choice, key),
       })
     open(visit({ lines: [added('Aspirin', 'typed'), added('Atorva', 'stopped')] }))
     await screen.findByText('Aspirin')
@@ -1118,7 +1115,7 @@ describe('while the note is saved or heard again', () => {
 })
 
 describe('a second tap on a form that is open', () => {
-  const stopped = () => strength({ answer: { choice: 'stopped', text: null, dose: null } })
+  const stopped = () => strength({ answer: gave('stopped') })
   const nextVisit = () =>
     testLine({
       key: 'kft',
@@ -1367,7 +1364,7 @@ describe('what needs the person is where the person looks', () => {
 
 describe('a draft is done, or was never one', () => {
   const typed = (text: string, dose: string | null) =>
-    visit({ lines: [{ ...strength(), answer: { choice: 'typed', text, dose } }] })
+    visit({ lines: [{ ...strength(), answer: gave('typed', text, dose) }] })
 
   test('signing out clears what was typed', async () => {
     const { user } = open(two(), (call) => (call.method === 'DELETE' ? { status: 204 } : undefined))
@@ -1399,7 +1396,7 @@ describe('a draft is done, or was never one', () => {
       needs: false,
       heard: null,
       paper: null,
-      answer: { choice: 'typed', text: 'Ecosprin', dose: null },
+      answer: gave('typed', 'Ecosprin'),
     })
     const { user } = unanswered(visit(), visit({ lines: [added] }))
     await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
@@ -1614,7 +1611,7 @@ describe('a new medicine whose reply was lost', () => {
     needs: false,
     heard: null,
     paper: null,
-    answer: { choice: 'typed', text: 'Ecosprin', dose: null },
+    answer: gave('typed', 'Ecosprin'),
   })
 
   test('keeps the form and its error until the visit is read, then neither', async () => {
@@ -1696,7 +1693,7 @@ describe('a new medicine is done only by a line that was not there', () => {
     needs: false,
     heard: null,
     paper: null,
-    answer: { choice: 'typed', text: 'Aspirin', dose: null },
+    answer: gave('typed', 'Aspirin'),
   })
 
   test.each(['Stopped', 'Taking it'])('%s again, not stored: the form stays', async (tap) => {
@@ -1713,7 +1710,7 @@ describe('a new medicine is done only by a line that was not there', () => {
 })
 
 describe('emptying what a form filled in is a change', () => {
-  const answeredWith = strength({ answer: { choice: 'typed', text: 'Telma', dose: '20' } })
+  const answeredWith = strength({ answer: gave('typed', 'Telma', '20') })
 
   test.each([
     ['Strength', 'You changed this but did not use it.'],
@@ -1779,7 +1776,7 @@ describe('a sent answer that is not in the visit is not saved over', () => {
     let stored = false
     const stop = {
       ...strength(),
-      answer: { choice: 'stopped' as const, text: null, dose: null },
+      answer: gave('stopped'),
     }
     const { user } = open(settled(), (call) => {
       if (call.method === 'PUT') {
@@ -1878,7 +1875,7 @@ describe("a form's text goes only when its own answer got through", () => {
     })
   const stopped = () => ({
     ...loose(),
-    answer: { choice: 'stopped' as const, text: 'Ecosprin', dose: null },
+    answer: gave('stopped', 'Ecosprin'),
   })
   const also = 'You also typed Clopidogrel. A line holds one answer.'
 
@@ -1887,10 +1884,7 @@ describe("a form's text goes only when its own answer got through", () => {
     const opened = open(now, (call) => {
       if (call.method === 'PUT') {
         const { choice } = call.body as { choice: 'nothing' | 'typed' }
-        const given =
-          choice === 'nothing'
-            ? { ...loose(), answer: { choice, text: null, dose: null } }
-            : stopped()
+        const given = choice === 'nothing' ? { ...loose(), answer: gave(choice) } : stopped()
         now = visit({ lines: [given], left: 0 })
         return { body: now }
       }
@@ -1902,7 +1896,7 @@ describe("a form's text goes only when its own answer got through", () => {
           needs: false,
           heard: null,
           paper: null,
-          answer: { choice: body.choice, text: body.text, dose: null },
+          answer: gave(body.choice, body.text),
         })
         now = visit({ lines: [added, stopped()], left: 0 })
         return { body: now }
@@ -1991,7 +1985,7 @@ describe("a form's text goes only when its own answer got through", () => {
 
 describe('a tap on the answer that is already chosen changes nothing typed', () => {
   test('when it is refused', async () => {
-    const chosen = strength({ answer: { choice: 'paper', text: 'Telma', dose: '40 mg' } })
+    const chosen = strength({ answer: gave('paper', 'Telma', '40 mg') })
     const { user } = open(visit({ lines: [chosen], left: 0 }), (call) =>
       call.method === 'PUT' ? { status: 500, body: { detail: 'No.' } } : undefined,
     )
@@ -2008,7 +2002,7 @@ describe('a tap on the answer that is already chosen changes nothing typed', () 
 
 describe('typed text on a row that is gone is said in full', () => {
   test('the name with the strength', async () => {
-    const answeredRow = strength({ answer: { choice: 'paper', text: 'Telma', dose: '40 mg' } })
+    const answeredRow = strength({ answer: gave('paper', 'Telma', '40 mg') })
     let now = visit({ lines: [answeredRow], left: 0 })
     const { user } = open(now, (call) =>
       call.path === '/v1/visits/doc-visit' ? { body: now } : undefined,
@@ -2031,7 +2025,7 @@ describe('what was typed stays within reach', () => {
   const misheard = () =>
     strength({
       heard: said({ name: 'Telma H', doses: ['80'] }),
-      answer: { choice: 'paper', text: 'Telma', dose: '40 mg' },
+      answer: gave('paper', 'Telma', '40 mg'),
     })
 
   test('the form for another name, after signing in again', async () => {
@@ -2064,7 +2058,7 @@ describe('what was typed stays within reach', () => {
           state: null,
           heard: null,
           paper: null,
-          answer: { choice: 'nothing', text: null, dose: null },
+          answer: gave('nothing'),
           choices: [{ choice: 'typed', name: null, dose: null }],
         }),
       ],
@@ -2097,7 +2091,7 @@ describe('a stop that was tapped and not said', () => {
   const misheard = () =>
     strength({
       heard: said({ name: 'Telma H', doses: ['80'] }),
-      answer: { choice: 'paper', text: 'Telma', dose: '40 mg' },
+      answer: gave('paper', 'Telma', '40 mg'),
     })
   const loose = () =>
     line({
@@ -2106,7 +2100,7 @@ describe('a stop that was tapped and not said', () => {
       state: null,
       heard: null,
       paper: null,
-      answer: { choice: 'nothing', text: null, dose: null },
+      answer: gave('nothing'),
       choices: [
         { choice: 'nothing', name: null, dose: null },
         { choice: 'stopped', name: null, dose: null },
@@ -2148,7 +2142,7 @@ describe('a stop that was tapped and not said', () => {
   })
 
   test('Save goes to the first thing in the order of the page', async () => {
-    const first = strength({ answer: { choice: 'paper', text: 'Telma', dose: '40 mg' } })
+    const first = strength({ answer: gave('paper', 'Telma', '40 mg') })
     const last = loose()
     const { user } = open(visit({ lines: [first, last], left: 0 }))
     await screen.findByRole('button', { name: 'Save the note' })
@@ -2226,7 +2220,7 @@ describe('the visit read while a new medicine is on its way', () => {
       needs: false,
       heard: null,
       paper: null,
-      answer: { choice: 'typed', text: 'Ecosprin', dose: null },
+      answer: gave('typed', 'Ecosprin'),
     })
     let now = visit()
     const { user } = open(now, (call) => {
@@ -2254,7 +2248,7 @@ describe('a new medicine is the same one only with its name and its strength', (
       needs: false,
       heard: null,
       paper: null,
-      answer: { choice: 'typed', text, dose },
+      answer: gave('typed', text, dose),
     })
     let now = visit()
     const { user } = open(now, (call) => {
@@ -2285,7 +2279,7 @@ describe('words typed after a refused answer', () => {
     await user.click(button('Something else'))
     await user.clear(textbox('Name'))
     await user.type(textbox('Name'), 'Telmikind')
-    const paper = { choice: 'paper' as const, text: 'Telma', dose: '40 mg' }
+    const paper = gave('paper', 'Telma', '40 mg')
     now = visit({ lines: [{ ...strength(), answer: paper }, testLine()], left: 1 })
     act(() => void document.dispatchEvent(new Event('visibilitychange')))
     await waitFor(() => expect(screen.queryByText(/was not saved/)).not.toBeInTheDocument())
@@ -2323,10 +2317,6 @@ const plain = (choice: 'nothing' | 'stopped' | 'typed' | 'ask' | 'keep') => ({
   name: null,
   dose: null,
 })
-const given = (
-  choice: 'nothing' | 'stopped' | 'typed' | 'ask' | 'keep',
-  text: string | null = null,
-) => ({ choice, text, dose: null })
 const unsettled = (more: Partial<VisitLineOut> = {}) =>
   line({
     key: 'l',
@@ -2363,7 +2353,7 @@ test.each([false, true])(
       why: [],
       needs: false,
       paper: printed({ name: 'Atorvas', dose: '10 mg' }),
-      answer: { choice: 'paper' as const, text: 'Atorvas', dose: '10 mg' },
+      answer: gave('paper', 'Atorvas', '10 mg'),
     }
     const { user, api, set } = open(visit({ lines: [old], left: 1 }))
     await screen.findByRole('button', { name: 'Save the note' })
@@ -2401,14 +2391,14 @@ test.each([false, true])(
 )
 
 test('R3 a strength typed while "Add Clopidogrel" is on its way', async () => {
-  const row = unsettled({ answer: given('stopped', 'Ecosprin') })
+  const row = unsettled({ answer: gave('stopped', 'Ecosprin') })
   const added = line({
     key: 'x',
     part: 'added',
     needs: false,
     heard: null,
     paper: null,
-    answer: given('typed', 'Clopidogrel'),
+    answer: gave('typed', 'Clopidogrel'),
   })
   let reply: (r: Reply) => void = () => undefined
   const { user, api } = open(visit({ lines: [row] }), (call) =>
@@ -2440,7 +2430,7 @@ test('R4 a tick that could not be taken away does not say it is left out', async
     paper: null,
     words: 'BP is 150 over 90',
     choices: [plain('keep')],
-    answer: given('keep'),
+    answer: gave('keep'),
   })
   const { user } = open(visit({ lines: [found] }), (call) =>
     call.method === 'PUT' ? sorry : undefined,
@@ -2465,7 +2455,7 @@ test('R5 a new medicine that was typed when another person saved the note', asyn
 test('R8 a stop question stays open after a name was typed and deleted', async () => {
   const { user, api } = open(visit({ lines: [unsettled()], left: 1 }), (call) =>
     call.method === 'PUT'
-      ? { body: visit({ seen: 's2', lines: [unsettled({ answer: given('nothing') })] }) }
+      ? { body: visit({ seen: 's2', lines: [unsettled({ answer: gave('nothing') })] }) }
       : undefined,
   )
   await screen.findByRole('button', { name: 'Save the note' })
@@ -2481,7 +2471,7 @@ test('R8 a stop question stays open after a name was typed and deleted', async (
 test('R9 for half a second after a new medicine appeared, nothing answers', async () => {
   let now = 0
   vi.spyOn(performance, 'now').mockImplementation(() => now)
-  const row = unsettled({ answer: given('nothing') }),
+  const row = unsettled({ answer: gave('nothing') }),
     kft = testLine()
   const added = line({
     key: 'x',
@@ -2489,7 +2479,7 @@ test('R9 for half a second after a new medicine appeared, nothing answers', asyn
     needs: false,
     heard: null,
     paper: null,
-    answer: given('typed', 'Aspirin'),
+    answer: gave('typed', 'Aspirin'),
   })
   const { user } = open(visit({ lines: [row, kft], left: 1 }), (call) =>
     call.path.endsWith('/lines')
@@ -2515,7 +2505,7 @@ test('R10 "Taking it" waits for the answer before it', async () => {
       heard: null,
       paper: null,
       choices: [plain('stopped')],
-      answer: given(choice, 'Aspirin'),
+      answer: gave(choice, 'Aspirin'),
     })
   let reply: (r: Reply) => void = () => undefined
   const { user, api } = open(visit({ lines: [added('typed')] }), (call) =>
@@ -2531,7 +2521,7 @@ test('R10 "Taking it" waits for the answer before it', async () => {
 })
 
 test.each(['Leave it out', 'Not stopped'])('R7 the focus is not lost after "%s"', async (tap) => {
-  const { user } = open(visit({ lines: [unsettled({ answer: given('nothing') })] }))
+  const { user } = open(visit({ lines: [unsettled({ answer: gave('nothing') })] }))
   await screen.findByRole('button', { name: 'Save the note' })
   await user.click(summaryOf('l'))
   await user.click(button(tap === 'Not stopped' ? 'A medicine to stop' : 'A medicine to take'))
@@ -2551,7 +2541,7 @@ const added = (key: string, text: string, dose: string | null = null) =>
     heard: null,
     paper: null,
     choices: [plain('typed'), plain('stopped')],
-    answer: { choice: 'typed', text, dose },
+    answer: gave('typed', text, dose),
   })
 const tick = (choice: 'keep' | null) =>
   line({
@@ -2563,7 +2553,7 @@ const tick = (choice: 'keep' | null) =>
     paper: null,
     words: 'BP is 150 over 90',
     choices: [plain('keep')],
-    answer: choice && given(choice),
+    answer: choice && gave(choice),
   })
 
 describe('an entry leads to the row that took the place of its own', () => {
@@ -2582,7 +2572,7 @@ describe('an entry leads to the row that took the place of its own', () => {
     why: [],
     needs: false,
     paper: printed({ name: 'Atorvas', dose: '10 mg' }),
-    answer: { choice: 'paper' as const, text: 'Atorvas', dose: '10 mg' },
+    answer: gave('paper', 'Atorvas', '10 mg'),
   }
 
   test('a stop without a name takes its question to a row that has settled', async () => {
@@ -2735,7 +2725,7 @@ describe('an entry leads to the row that took the place of its own', () => {
   })
 
   test('words typed at a line that holds another answer go to the row that has the name', async () => {
-    const lines = [settled, unsettled({ answer: given('nothing') })]
+    const lines = [settled, unsettled({ answer: gave('nothing') })]
     const { user } = open(visit({ lines }))
     await screen.findByRole('button', { name: 'Save the note' })
     await user.click(summaryOf('l'))
@@ -2751,7 +2741,7 @@ describe('an entry leads to the row that took the place of its own', () => {
 })
 
 describe('a strength typed after the reply of "Add" was lost', () => {
-  const row = unsettled({ answer: given('stopped', 'Ecosprin') })
+  const row = unsettled({ answer: gave('stopped', 'Ecosprin') })
   const toRow = {
     path: '/v1/visits/doc-visit/lines/x',
     body: { choice: 'typed', text: 'Clopidogrel', dose: '75' },
@@ -2962,7 +2952,7 @@ test('an answer that was seen in the visit before its reply was lost is not said
 })
 
 test('the visit an answer was sent on does not prove that it got through', async () => {
-  const nothing = unsettled({ answer: given('nothing') })
+  const nothing = unsettled({ answer: gave('nothing') })
   let away = false
   const { user, set } = open(visit({ lines: [nothing] }), () => (away ? sorry : undefined))
   await screen.findByRole('button', { name: 'Save the note' })
@@ -2973,7 +2963,7 @@ test('the visit an answer was sent on does not prove that it got through', async
   await act(() => new Promise((done) => setTimeout(done, 30)))
   expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
   away = false
-  set(visit({ seen: 's2', lines: [unsettled({ answer: given('typed', 'Clopidogrel') })] }))
+  set(visit({ seen: 's2', lines: [unsettled({ answer: gave('typed', 'Clopidogrel') })] }))
   await read()
   expect(screen.getAllByText(/was not saved: Nothing for the note\./).length).toBeGreaterThan(0)
   set(visit({ seen: 's3', lines: [nothing] }))
@@ -2985,7 +2975,7 @@ describe('only what says the same goes with an answer', () => {
   test('an open stop question stays when another answer got through', async () => {
     const { user, api } = open(visit({ lines: [unsettled()], left: 1 }), (call) =>
       call.method === 'PUT'
-        ? { body: visit({ seen: 's2', lines: [unsettled({ answer: given('nothing') })] }) }
+        ? { body: visit({ seen: 's2', lines: [unsettled({ answer: gave('nothing') })] }) }
         : undefined,
     )
     await screen.findByRole('button', { name: 'Save the note' })
@@ -3006,13 +2996,13 @@ describe('only what says the same goes with an answer', () => {
     await user.click(summaryOf('l'))
     await user.click(button('A medicine to stop'))
     expect(document.querySelector('.visit-waits')).toHaveTextContent('You tapped Stopped')
-    set(visit({ seen: 's2', lines: [unsettled({ answer: given('stopped', 'Ecosprin') })] }))
+    set(visit({ seen: 's2', lines: [unsettled({ answer: gave('stopped', 'Ecosprin') })] }))
     await read()
     expect(document.querySelector('.visit-waits')).toBeNull()
   })
 
   test('"Leave it out" drops one of two', async () => {
-    const { user } = open(visit({ lines: [unsettled({ answer: given('nothing') })] }))
+    const { user } = open(visit({ lines: [unsettled({ answer: gave('nothing') })] }))
     await screen.findByRole('button', { name: 'Save the note' })
     await user.click(summaryOf('l'))
     await user.click(button('A medicine to take'))
@@ -3029,7 +3019,7 @@ describe('only what says the same goes with an answer', () => {
   test('a strength without a name beside another answer opens in its form', async () => {
     const { user } = open(visit({ lines: [unsettled()], left: 1 }), (call) =>
       call.method === 'PUT'
-        ? { body: visit({ seen: 's2', lines: [unsettled({ answer: given('nothing') })] }) }
+        ? { body: visit({ seen: 's2', lines: [unsettled({ answer: gave('nothing') })] }) }
         : undefined,
     )
     await screen.findByRole('button', { name: 'Save the note' })
@@ -3056,7 +3046,7 @@ describe('only what says the same goes with an answer', () => {
     await user.click(button('A medicine to take'))
     await user.type(textbox('Name'), 'Ecosprin')
     await user.type(textbox('Strength'), '75')
-    set(visit({ seen: 's2', lines: [unsettled({ answer: given('typed', 'Ecosprin') })] }))
+    set(visit({ seen: 's2', lines: [unsettled({ answer: gave('typed', 'Ecosprin') })] }))
     await read()
     expect(textbox('Strength')).toHaveValue('75')
     expect(button('Save the note')).toHaveAccessibleDescription(
@@ -3081,7 +3071,7 @@ describe('only what says the same goes with an answer', () => {
 })
 
 test('beside Save stands everything that waits, in the order of the page', async () => {
-  const lines = [answered(strength(), 'paper'), unsettled({ answer: given('nothing') })]
+  const lines = [answered(strength(), 'paper'), unsettled({ answer: gave('nothing') })]
   const { user } = open(visit({ lines: [...lines, answered(testLine(), 'keep')] }), (call) =>
     call.method === 'PUT' ? sorry : undefined,
   )
@@ -3159,7 +3149,7 @@ describe('no other control answers while an answer is on its way', () => {
   })
 
   test('nor is a second medicine added', async () => {
-    const typedAt = (key: string) => unsettled({ key, answer: given('nothing') })
+    const typedAt = (key: string) => unsettled({ key, answer: gave('nothing') })
     const { user, api } = open(visit({ lines: [typedAt('l'), typedAt('m')] }), (call) =>
       call.path.endsWith('/lines') ? 'hang' : undefined,
     )
@@ -3196,7 +3186,7 @@ describe('the focus when its button goes', () => {
   const back = () => document.activeElement
 
   test('after "Leave it out" and "Not stopped" it is on the line of the row', async () => {
-    const { user } = open(visit({ lines: [unsettled({ answer: given('nothing') })] }))
+    const { user } = open(visit({ lines: [unsettled({ answer: gave('nothing') })] }))
     await screen.findByRole('button', { name: 'Save the note' })
     await user.click(summaryOf('l'))
     await user.click(button('A medicine to stop'))
@@ -3210,7 +3200,7 @@ describe('the focus when its button goes', () => {
   })
 
   test('after "Add" it is on the line of the row', async () => {
-    const row = unsettled({ answer: given('nothing') })
+    const row = unsettled({ answer: gave('nothing') })
     const { user } = open(visit({ lines: [row] }), (call) =>
       call.path.endsWith('/lines')
         ? { body: visit({ seen: 's2', lines: [added('x', 'Clopidogrel'), row] }) }
@@ -3255,7 +3245,7 @@ describe('what was tapped as "Stopped" stays a stop', () => {
   ] as const)(
     'sent as "%s", there as %s, a strength since, then "%s"',
     async (first, choice, tap) => {
-      const there = { ...added('x', 'Aspirin'), answer: { choice, text: 'Aspirin', dose: null } }
+      const there = { ...added('x', 'Aspirin'), answer: gave(choice, 'Aspirin') }
       const { user, api, set } = open(visit(), (call) =>
         call.path.endsWith('/lines') ? sorry : undefined,
       )
@@ -3281,7 +3271,7 @@ describe('what was tapped as "Stopped" stays a stop', () => {
 
   const aspirin = (choice: 'typed' | 'stopped') => ({
     ...added('x', 'Aspirin'),
-    answer: { choice, text: 'Aspirin', dose: null },
+    answer: gave(choice, 'Aspirin'),
   })
   const stopped75 = {
     path: '/v1/visits/doc-visit/lines/x',
@@ -3333,9 +3323,7 @@ describe('what was tapped as "Stopped" stays a stop', () => {
   test('emptying its strength is a change like any other', async () => {
     const { user } = open(
       visit({
-        lines: [
-          { ...aspirin('stopped'), answer: { choice: 'stopped', text: 'Aspirin', dose: '75' } },
-        ],
+        lines: [{ ...aspirin('stopped'), answer: gave('stopped', 'Aspirin', '75') }],
       }),
     )
     await screen.findByRole('button', { name: 'Save the note' })
@@ -3347,7 +3335,7 @@ describe('what was tapped as "Stopped" stays a stop', () => {
   })
 
   test('where another answer would end it, the button says "Taking it"', async () => {
-    const { user, api } = open(visit({ lines: [strength({ answer: given('stopped') })] }))
+    const { user, api } = open(visit({ lines: [strength({ answer: gave('stopped') })] }))
     await screen.findByRole('button', { name: 'Save the note' })
     await user.click(summaryOf('telma'))
     await user.click(button('Something else'))
@@ -3431,7 +3419,7 @@ describe('what a closed visit says is not said to be missing', () => {
       key: 'e',
       heard: null,
       paper: printed({ name: 'Ecosprin', dose: '75 mg' }),
-      answer: { choice: 'stopped', text: null, dose },
+      answer: gave('stopped', null, dose),
     })
   const locked = "This is Meera's recording. Only Meera or the Mac can change it."
 
@@ -3479,9 +3467,9 @@ describe('what a closed visit says is not said to be missing', () => {
   test.each(['locked', 'saved'])(
     'but a stop for one of two strengths is, on a visit %s',
     async (how) => {
-      const first = strength({ needs: false, state: 'same', answer: given('stopped', 'Telma') })
+      const first = strength({ needs: false, state: 'same', answer: gave('stopped', 'Telma') })
       const paper = printed({ dose: '80 mg' })
-      const second = { ...first, key: 'telma2', paper, answer: given('ask') }
+      const second = { ...first, key: 'telma2', paper, answer: gave('ask') }
       const { user, set } = open(visit({ lines: [first, second] }), (call) =>
         call.method === 'PUT' ? sorry : undefined,
       )
@@ -3541,7 +3529,7 @@ describe('a stop that was refused or begun ends only where the person says so', 
     strength({
       needs: false,
       state: 'same',
-      answer: { choice: 'paper', text: 'Telma', dose: '40 mg' },
+      answer: gave('paper', 'Telma', '40 mg'),
     })
   const refuse = (call: Call): Reply | undefined => (call.method === 'PUT' ? sorry : undefined)
   /** What waits beside Save, while Save waits. */
@@ -3571,7 +3559,7 @@ describe('a stop that was refused or begun ends only where the person says so', 
   })
 
   test('with its name and strength, on a medicine added by hand', async () => {
-    const row = { ...added('x', 'Aspirin'), answer: { ...given('typed', 'Aspirin'), dose: '75' } }
+    const row = { ...added('x', 'Aspirin'), answer: { ...gave('typed', 'Aspirin'), dose: '75' } }
     const { user, api } = open(visit({ lines: [row] }), refuse)
     await screen.findByRole('button', { name: 'Save the note' })
     await user.click(summaryOf('x'))
@@ -3585,7 +3573,7 @@ describe('a stop that was refused or begun ends only where the person says so', 
   })
 
   test('is said once where its words were emptied', async () => {
-    const row = { ...added('x', 'Aspirin'), answer: { ...given('typed', 'Aspirin'), dose: '75' } }
+    const row = { ...added('x', 'Aspirin'), answer: { ...gave('typed', 'Aspirin'), dose: '75' } }
     const { user } = open(visit({ lines: [row] }), refuse)
     await screen.findByRole('button', { name: 'Save the note' })
     await user.click(summaryOf('x'))
@@ -3598,7 +3586,7 @@ describe('a stop that was refused or begun ends only where the person says so', 
   })
 
   test('another form on a line of two medicines does not take its place', async () => {
-    const took = unsettled({ answer: given('typed', 'Clopidogrel') })
+    const took = unsettled({ answer: gave('typed', 'Clopidogrel') })
     const { user, api } = open(visit({ lines: [unsettled()], left: 1 }), (call) =>
       call.method === 'PUT' ? { body: visit({ seen: 's2', lines: [took] }) } : undefined,
     )
@@ -3669,7 +3657,7 @@ describe('a stop that was refused or begun ends only where the person says so', 
   })
 
   test('nor other words in the form it was added from', async () => {
-    const row = unsettled({ answer: given('nothing') })
+    const row = unsettled({ answer: gave('nothing') })
     const { user } = open(visit({ lines: [row] }), (call) =>
       call.method === 'POST' ? sorry : undefined,
     )
@@ -3719,7 +3707,7 @@ test('two stops on one line', async () => {
           : {
               body: visit({
                 seen: 's2',
-                lines: [{ ...row, answer: { ...given('stopped', 'Pan'), mark: null } }],
+                lines: [{ ...row, answer: { ...gave('stopped', 'Pan'), mark: null } }],
               }),
             },
   )

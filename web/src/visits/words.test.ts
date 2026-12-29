@@ -16,7 +16,7 @@ import {
 } from './words.ts'
 import served from '../../fixtures/visits.json'
 import type { VisitLineOut, VisitOut } from '../api/types.ts'
-import { line, printed, said, visit } from './testData.ts'
+import { gave, line, printed, said, visit } from './testData.ts'
 
 describe('the words of the check screen', () => {
   test('the head and the days', () => {
@@ -51,6 +51,33 @@ describe('the words of the check screen', () => {
     expect(whySentences(differs)).toEqual([WHY_SENTENCES.change, WHY_SENTENCES.strength])
   })
 
+  const SAME = 'It may be the same medicine under another name.'
+  test.each([
+    [
+      'heard',
+      { heard: said({ name: 'amlodipine', doses: ['5 mg'] }), paper: null },
+      ['Amlong 5 mg'],
+      `Amlong 5 mg is printed and was not heard. ${SAME}`,
+    ],
+    [
+      'printed',
+      { heard: null, paper: printed({ name: 'Amlong', dose: '5 mg' }), clips: [] },
+      ['amlodipine 5 mg'],
+      `amlodipine 5 mg was heard and is not printed. ${SAME}`,
+    ],
+    [
+      'heard, with two that are printed',
+      { heard: said({ name: 'amlodipine', doses: ['5 mg'] }), paper: null },
+      ['Amlong 5 mg', 'Concor 5 mg'],
+      'Amlong 5 mg or Concor 5 mg is printed and was not heard. One of them may be the same medicine under another name.',
+    ],
+  ])('one medicine under two names, on the row that was %s', (_, records, other_names, words) => {
+    const other = records.paper === null ? 'not_on_paper' : 'not_listed'
+    const row = line({ why: [other, 'other_name'], other_names, ...records })
+    expect(whySentences(row)).toEqual([words, WHY_SENTENCES[other]])
+    expect(rowState(row)).toEqual({ tone: 'ask', text: 'Same medicine?' })
+  })
+
   test.each([
     ['paper', 'As printed'],
     ['heard', 'As heard'],
@@ -60,7 +87,7 @@ describe('the words of the check screen', () => {
     ['not_medicine', 'Not a medicine'],
     ['ask', 'Ask the doctor'],
   ] as const)('an answered row: %s', (choice, text) => {
-    const row = line({ state: 'close', answer: { choice, text: null, dose: null } })
+    const row = line({ state: 'close', answer: gave(choice) })
     expect(rowState(row)).toEqual({ tone: 'done', text })
   })
 
@@ -68,7 +95,7 @@ describe('the words of the check screen', () => {
     const same = line({
       state: 'same',
       needs: false,
-      answer: { choice: 'paper', text: 'Telma', dose: '40 mg' },
+      answer: gave('paper', 'Telma', '40 mg'),
     })
     expect(rowState(same)).toEqual({ tone: 'done', text: 'Same in both' })
     expect(rowState(line({ state: 'only_paper', needs: false }))).toEqual({
@@ -104,9 +131,7 @@ describe('the words of the check screen', () => {
   test('the name of a row: as answered, else as printed, else as heard', () => {
     expect(rowName(line({ paper: printed(), heard: said({ doses: ['80'] }) }))).toBe('Telma 40 mg')
     expect(rowName(line({ paper: null, heard: said({ doses: ['80'] }) }))).toBe('Telma 80')
-    expect(rowName(line({ answer: { choice: 'typed', text: 'Telma H', dose: '40' } }))).toBe(
-      'Telma H 40',
-    )
+    expect(rowName(line({ answer: gave('typed', 'Telma H', '40') }))).toBe('Telma H 40')
   })
 
   test('an open stop is named as heard, never with the printed strength', () => {
@@ -126,7 +151,7 @@ describe('the words of the check screen', () => {
 
   test('a row answered without a strength shows none', () => {
     for (const choice of ['stopped', 'mentioned', 'ask', 'not_medicine'] as const) {
-      const answer = { choice, text: null, dose: null }
+      const answer = gave(choice)
       expect(rowName(line({ answer, heard: said({ name: 'Telma AM', doses: ['80'] }) }))).toBe(
         'Telma AM',
       )
@@ -158,11 +183,9 @@ describe('the words of the check screen', () => {
   })
 
   test('an answer from before is said as a fact', () => {
-    const typed = { choice: 'typed' as const, text: 'Telma H', dose: '40', name: 'Telma' }
+    const typed = { ...gave('typed', 'Telma H', '40'), name: 'Telma' }
     expect(beforeWords(typed, 'Telma')).toBe('Earlier answer: Telma H 40, typed in.')
-    expect(beforeWords({ ...typed, choice: 'heard', text: null, dose: null }, 'Telma')).toBe(
-      'Earlier answer: As heard.',
-    )
+    expect(beforeWords({ ...typed, ...gave('heard') }, 'Telma')).toBe('Earlier answer: As heard.')
   })
 
   test('what is left, three names at most', () => {
@@ -246,7 +269,9 @@ describe('a sentence is only said when it is true of the row', () => {
       expect(names || asked !== 'Which name?').toBe(true)
       expect(sentences.length).toBeLessThanOrEqual(2)
       expect(new Set(sentences).size).toBe(sentences.length)
-      expect(!why.includes('change') || sentences[0] === WHY_SENTENCES.change).toBe(true)
+      // Only that it may be another one here comes before a stop.
+      const first = why.includes('other_name') ? 1 : 0
+      expect(!why.includes('change') || sentences[first] === WHY_SENTENCES.change).toBe(true)
       const alone = why.length === 1 ? why[0] : undefined
       const unsaid = alone === 'strength' && !strengths
       const onlyPrinted = heard === null
@@ -268,7 +293,7 @@ describe('a sentence is only said when it is true of the row', () => {
 })
 
 test('a day in an answer from before is written as a day', () => {
-  const before = { choice: 'typed' as const, text: '2027-01-20', dose: null, name: null }
+  const before = { ...gave('typed', '2027-01-20'), name: null }
   expect(beforeWords(before, '')).toBe('Earlier answer: 20 January 2027, typed in.')
 })
 
@@ -346,13 +371,13 @@ describe('a line that is there only to keep an answer', () => {
   test('is called by its medicine', () => {
     expect(rowName(kept())).toBe('Ecosprin')
     expect(medicineOf(kept())).toBe('Ecosprin')
-    expect(rowName(kept({ answer: { choice: 'ask', text: null, dose: null } }))).toBe('Ecosprin')
+    expect(rowName(kept({ answer: gave('ask') }))).toBe('Ecosprin')
     expect(leftWords(visit({ lines: [kept(), kept({ about: 'Pan' })], left: 2 }))).toBe(
       '2 answers left: Ecosprin, Pan',
     )
   })
 
-  const stop = { choice: 'stopped' as const, text: null, dose: null, name: 'Telma' }
+  const stop = { ...gave('stopped'), name: 'Telma' }
 
   test('the earlier answer names the medicine only where the row is called otherwise', () => {
     expect(beforeWords(stop, 'Telma')).toBe('Earlier answer: Stopped.')
@@ -386,7 +411,7 @@ describe('a strength that agrees, on a paper with a second one', () => {
 })
 
 describe('an earlier answer with its strength', () => {
-  const stop = { choice: 'stopped' as const, text: null, dose: '75 mg', name: 'Ecosprin' }
+  const stop = { ...gave('stopped', null, '75 mg'), name: 'Ecosprin' }
 
   test('is said with the medicine and the strength', () => {
     expect(beforeWords(stop, 'Ecosprin 75 mg')).toBe('Earlier answer: Ecosprin 75 mg, stopped.')
