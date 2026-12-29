@@ -865,20 +865,24 @@ def lines_that_may_end(speech: Speech, names: Collection[str]) -> set[int]:
 
 # The words by which a line can be about a medicine without its name, for the last question of a
 # visit. A word missing here is a stop that nobody sees, one too many is a line more to look at.
-# "one" is none before a time, a number or a spoon ("one month", "one twenty"). "also", "too" and
-# "all" are none: alone they are mostly said of something else ("not at all").
-_NO_ONE = (
-    r"(?![ -](day|week|month|year|hour|minute|time)s?\b)"
+# "one" is none before a time, a number or a spoon ("one month", "one twenty"), nor in "1-0-1".
+# "also", "too" and "all" are none: alone they are mostly said of something else ("not at all").
+_BEFORE_NO_TIME = r"(?![ -](day|week|month|year|hour|minute|time)s?\b)"
+_ONE_OR_1 = (
+    rf"(one|(?<!\d[-./])1(?![-./,]?\d)){_BEFORE_NO_TIME}"
     r"(?![ -](ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|point"
     r"|tablet|capsule|spoon|puff|drop)\b)"
 )
+_MORE_THAN_ONE = (
+    r"(both|them|these|those|others?|each|everything|the (whole )?lot"
+    rf"|the (two|2){_BEFORE_NO_TIME})"
+)
 _POINTS = re.compile(
-    rf"\b(it|its|them|these|those|both|others?|(this|that|the \w+) one|one{_NO_ONE}"
-    r"|tablets?|pills?|capsules?|strips?|medicines?|medication|doses?|dosage|courses?|syrups?|drops"
-    r"|injections?|strengths?|combination)\b",
+    rf"\b(it|its|(this|that|the \w+) one|{_ONE_OR_1}|{_MORE_THAN_ONE}|(?!1\b){_A_MEDICINE}"
+    r"|courses?|dosage|strengths?|combination)\b",
     re.IGNORECASE,
 )
-_OF_SEVERAL = re.compile(r"\b(both|all|them|these|those|also|too|others?)\b", re.IGNORECASE)
+_POINTS_AT_MORE = re.compile(rf"\b({_MORE_THAN_ONE}|all|also|too)\b", re.IGNORECASE)
 
 
 def points_at_a_medicine(sentence: Sentence) -> bool:
@@ -890,7 +894,7 @@ def may_be_of_several(sentence: Sentence) -> bool:
     """Whether it can be about more than one, so that one question about it is not enough: "the
     sugar tablet also we stop", or two sentences in one line."""
     speech = Speech([sentence])
-    return bool(_OF_SEVERAL.search(sentence.text)) or (
+    return bool(_POINTS_AT_MORE.search(sentence.text)) or (
         len(speech.stream) > 0 and sentence_of(speech, 0).end < len(speech.stream)
     )
 

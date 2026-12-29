@@ -144,6 +144,13 @@ def listed_after(text: str) -> bool:
         "One of them is enough.",
         "I would not carry on with these.",
         "The dosage was high.",
+        # every word for a medicine that a question knows
+        "Insulin only at night from now.",
+        "The blood thinner can go.",
+        "The inhaler can go.",
+        "The antibiotic was only for five days.",
+        "The cream has done the work.",
+        "1 at night is enough.",  # as the listener may write it
     ],
 )
 def test_a_line_that_may_be_about_a_medicine_stands_beside_it(text):
@@ -162,6 +169,10 @@ def test_a_line_that_may_be_about_a_medicine_stands_beside_it(text):
         "Your sugar was one twenty.",
         "Your sugar was one-twenty.",
         "One puff at night.",
+        "See me after 1 month.",
+        "1-0-1, after food.",
+        "In the two weeks you slept badly.",
+        "Drink a lot of water.",
         "One spoon at night.",
         "No, not at all.",
         "Coconut water is also fine.",
@@ -208,6 +219,12 @@ def test_a_line_that_is_asked_already_is_not_there_again(text):
         "Stop that tablet too.",
         "Stop the other one.",
         "Stop the others.",
+        "Stop the two tablets.",
+        "Change the two tablets.",
+        "Stop each of the tablets.",
+        "Pause the lot for a week.",
+        "Combine the two and reduce.",
+        "Stop everything.",
         # each of two sentences may be about another medicine
         "Stop it. The white tablet is not needed.",
     ],
