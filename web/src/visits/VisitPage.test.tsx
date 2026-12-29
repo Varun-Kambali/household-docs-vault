@@ -4286,3 +4286,54 @@ test.each([
     expect(waitsText()).toContain('Pan, Stopped')
   },
 )
+
+describe('a medicine that was not saved, when the form went on with another one', () => {
+  /** Aspirin is a row that this form added; Dolo was sent after it and is not in the visit. */
+  const after = async () => {
+    let answer: (r: Reply) => void = () => undefined
+    const page = open(visit(), (call) =>
+      call.method === 'POST' ? new Promise<Reply>((done) => (answer = done)) : undefined,
+    )
+    const { user, set } = page
+    const there = visit({ seen: 's2', lines: [added('x', 'Aspirin')] })
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    const form = () => within(document.querySelector<HTMLElement>('.visit-add')!)
+    const name = () => form().getByRole('textbox', { name: 'Name' })
+    await user.type(name(), 'Aspirin')
+    await user.click(form().getByRole('button', { name: 'Taking it' }))
+    fireEvent.change(name(), { target: { value: 'Dolo' } })
+    set(there)
+    answer({ body: there })
+    await pause()
+    await user.click(form().getByRole('button', { name: 'Stopped' }))
+    answer(sorry)
+    await pause()
+    // Aspirin is a row, so these words go on there. Dolo is still not in the note.
+    fireEvent.change(name(), { target: { value: 'Aspirin' } })
+    await user.type(form().getByRole('textbox', { name: 'Strength' }), '75')
+    await user.click(button('Look again'))
+    return { ...page, form, name }
+  }
+
+  test('is said by its own name', async () => {
+    await after()
+    expect(waitsText()).toContain('Your answer for Dolo was not saved: Stopped.')
+  })
+
+  test('the form has let go of the words that went on', async () => {
+    const { form } = await after()
+    expect(form().queryByDisplayValue('Aspirin')).toBeNull()
+  })
+
+  test('and stands in the form again when it is looked at', async () => {
+    const { user, api, form, name } = await after()
+    await user.click(form().getByRole('button', { name: 'Look again' }))
+    expect(name()).toHaveValue('Dolo')
+    expect(waitsText()).toContain('You typed Dolo, stopped, but did not add it.')
+    await user.click(form().getByRole('button', { name: 'Stopped' }))
+    expect(writes(api.calls).at(-1)).toMatchObject({
+      method: 'POST',
+      body: { choice: 'stopped', text: 'Dolo' },
+    })
+  })
+})

@@ -91,12 +91,14 @@ export function useHeld(visit: string): Store {
   )
 }
 
-// How often the form for a new medicine was finished for the person, so that it starts again.
+// How often the page itself emptied or filled the form for a new medicine, so that it starts again.
 const rounds = new Map<string, number>()
 
 export function addRound(visit: string): number {
   return rounds.get(visit) ?? 0
 }
+
+const startAgain = (visit: string): unknown => rounds.set(visit, addRound(visit) + 1)
 
 // The code each form for a new medicine sends with every try, by visit and key: the Mac adds what
 // has the same one once, also when the first reply was lost.
@@ -324,12 +326,11 @@ function keep(
   const form =
     open !== undefined && (held.drafts?.[open] === undefined || drafts[open]) ? open : undefined
   const empty = form === undefined && Object.keys(drafts).length === 0 && held.sent === undefined
+  // Its words are done with, or went on elsewhere: the form for a new medicine starts again.
+  const gone = empty || Object.keys(drafts).length < draftsOf(held).length
+  if (key === 'add' && gone) startAgain(visit)
+  if (key === 'add' && empty) newOnce(visit, key)
   hold(visit, key, empty ? null : { ...held, form, drafts })
-  // Done with: the form for a new medicine starts again.
-  if (empty && key === 'add') {
-    rounds.set(visit, addRound(visit) + 1)
-    newOnce(visit, key)
-  }
 }
 
 // What ends an entry. All of it is here, and nothing else ends one: not a row that changes,
@@ -439,6 +440,16 @@ export function leaveOut(visit: string, key: string, form?: Form): void {
 export function unsend(visit: string, key: string): void {
   const held = heldNow(visit, key)
   if (held !== undefined) keep(visit, key, { ...held, sent: undefined }, () => true)
+}
+
+/** A new medicine that was not saved is in its form again, which can hold another one since. */
+export function writeAgain(visit: string): void {
+  const held = heldNow(visit, 'add')
+  if (held?.sent === undefined) return
+  const { body } = held.sent
+  if (draftsOf(held).some((at) => says(...at, body, true))) return unsend(visit, 'add')
+  startAgain(visit)
+  hold(visit, 'add', { ...held, label: body.text!, ...tapped(body as VisitAddIn), sent: undefined })
 }
 
 /** (c): "Not stopped" drops the question and what was typed in it. */

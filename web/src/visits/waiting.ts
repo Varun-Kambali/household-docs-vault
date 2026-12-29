@@ -28,6 +28,7 @@ import {
   type Store,
   tellsOf,
   unsend,
+  writeAgain,
 } from './held.ts'
 import {
   callIt,
@@ -250,6 +251,7 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
 /** A refused answer is given anew on its own row. A stop is not over by that: where no form holds
  * it, it becomes the question of the row, or its words stand in the form that asks for them. */
 export function goOn(visit: VisitOut, key: string): void {
+  if (key === 'add') return writeAgain(visit.id)
   const held = heldNow(visit.id, key)
   const row = rowKey(key)
   const line = visit.lines.find((l) => l.key === row)
@@ -264,7 +266,9 @@ export function goOn(visit: VisitOut, key: string): void {
 /** An entry in whole sentences, wherever it stands. */
 export function said(visit: VisitOut, entry: Entry): string {
   const { key, kind, form, held } = entry
-  const { label, part, sent } = held
+  const { part, sent } = held
+  // The form for a new medicine can be about another one since.
+  const label = key === 'add' && kind === 'sent' ? sent!.body.text! : held.label
   const { stop, name, dose } = meant(entry)
   const draft = kind === 'typed' ? held.drafts![form!]! : undefined
   // What the form shows, where nobody can look at it; nothing where a field was only emptied.
