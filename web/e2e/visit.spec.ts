@@ -297,6 +297,12 @@ test('a medicine whose reply was lost is added once, and a corrected one is said
   await expect(form.getByText('was not saved: Taking it, 75.')).toBeVisible()
   await settled(page)
   await form.getByRole('button', { name: 'Taking it' }).click()
+  // It is a row by now: the strength stands in the row's own form, and is sent from there.
+  const row = page.locator('details[open]')
+  await expect(row.locator('summary')).toContainText('Aspirin')
+  await expect(row.getByLabel('Strength')).toHaveValue('75')
+  await settled(page)
+  await row.getByRole('button', { name: 'Use this' }).click()
   await expect(page.locator('summary', { hasText: 'Aspirin 75' })).toHaveCount(1)
   await expect(page.locator('summary', { hasText: 'Aspirin' })).toHaveCount(1)
   await expect(page.getByText('was not saved')).toHaveCount(0)

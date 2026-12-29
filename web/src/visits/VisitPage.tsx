@@ -465,16 +465,13 @@ export function VisitPage({ id }: { id: string }) {
       hold(id, 'add', { ...heldNow(id, 'add')!, ...tapped(body) })
       return goTo(first)
     }
-    const line = visit!.lines.find((l) => l.key === newRow)
     const names = heldNow(id, 'add')?.names ?? []
-    if (line === undefined) return void addMedicine('add', body, { label: body.text, names })
+    if (newRow === undefined || newRow === 'add')
+      return void addMedicine('add', body, { label: body.text, names })
+    // This form only adds: a row that is there is answered at the row, where its answer is seen.
     const held = { ...typedNew!.held, ...tapped(body) }
     hold(id, 'add', held)
-    const entry: Entry = { ...typedNew!, kind: 'typed', form: held.form, held }
-    if (line.part !== 'added') return look(entry)
-    // They go to the row's own form first, so that a refused answer leaves them there.
-    carry(visit!, entry, line)
-    void answer(line, body)
+    look({ ...typedNew!, kind: 'typed', form: held.form, held })
   }
 
   const locked = visit?.locked != null
