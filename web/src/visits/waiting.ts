@@ -223,22 +223,24 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
     const into = !stop ? 'typed' : isUnplaced(to.part) ? 'stopped' : typed ? 'wrong' : 'which'
     // The Mac takes a strength with a stop only where the medicine was added by hand.
     const words = stop && to.part !== 'added' ? { ...typed, dose: undefined } : { ...typed }
-    // Words that stand there already are not written over: both stay.
-    const there = draftText(heldNow(visit.id, to.key)?.drafts?.[into] ?? {})
-    if (there !== '' && there !== draftText(words)) return
+    // Words that stand there already are not written over: both stay, and those are shown first.
+    const has = heldNow(visit.id, to.key)
+    const there = draftText(has?.drafts?.[into] ?? {})
+    if (there !== '' && there !== draftText(words))
+      return hold(visit.id, to.key, { ...has!, form: into })
     // They stand in place of what was sent for the same medicine and not taken.
     if (kind === 'typed' && isAdd(key) && alike(body?.text, typed?.name ?? ''))
       unsend(visit.id, key)
     leaveOut(visit.id, key, form)
     const at = heldNow(visit.id, to.key)
-    const has = to.answer !== null && typed !== undefined && says(into, words, to.answer)
+    const isIt = to.answer !== null && typed !== undefined && says(into, words, to.answer)
     const asked = stop && to.answer?.choice !== 'stopped'
     const draft: Draft = {
       ...words,
       ...(asked && { asked }),
       from: id,
     }
-    if (!has && !(typed === undefined && to.answer?.choice === 'stopped'))
+    if (!isIt && !(typed === undefined && to.answer?.choice === 'stopped'))
       hold(visit.id, to.key, {
         ...at,
         ...aboutOf(to),

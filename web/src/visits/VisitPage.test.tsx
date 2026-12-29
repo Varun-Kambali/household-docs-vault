@@ -4357,6 +4357,29 @@ describe('what was refused, and then', () => {
     expect(waitsText()).toContain('Atorvas')
   })
 
+  test('a stop with other words in its place leads to those words', async () => {
+    const row = strength({ answer: gave('stopped', 'Telma') })
+    const { user } = open(visit({ lines: [row] }), (call) =>
+      call.method === 'PUT' ? sorry : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button(SAY.wrongName))
+    fireEvent.change(textbox('Name'), { target: { value: 'Clopidogrel' } })
+    await user.click(button('Use this'))
+    await pause()
+    fireEvent.change(textbox('Name'), { target: { value: 'Atorvas' } })
+    await user.click(button('Something else'))
+    const lost = [...document.querySelectorAll<HTMLElement>('.visit-waits .visit-lost')]
+    const sent = lost.find((el) => el.textContent!.includes('Clopidogrel'))!
+    await user.click(within(sent).getByRole('button', { name: 'Look again' }))
+    expect(screen.getByRole('group', { name: SAY.whichStopped })).toBeVisible()
+    expect(textbox('Name')).toHaveValue('Atorvas')
+    // Neither of the two is lost by it.
+    expect(waitsText()).toContain('Clopidogrel')
+    expect(waitsText()).toContain('You typed Atorvas but did not use it.')
+  })
+
   test('taking a medicine out is not done while somebody else has an answer on it', async () => {
     const { user, set } = open(visit({ lines: [added('x', 'Telma')] }), (call) =>
       call.method === 'PUT' ? sorry : undefined,
