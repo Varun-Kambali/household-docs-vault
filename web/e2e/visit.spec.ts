@@ -212,6 +212,7 @@ test('a visit with no prescription and no day', async ({ page }) => {
 
 test('a failed part, doubted lines and two next visits', async ({ page }) => {
   await page.goto('/visits/doc-visit-failed')
+  await expect(page.getByText(/^Arca understood 3 of 5 lines of this visit\./)).toBeVisible()
   await expect(page.getByText('Not all could be read')).toBeVisible()
   await expect(
     page.getByRole('region', { name: 'Tests' }).getByText('Arca could not read this part.'),

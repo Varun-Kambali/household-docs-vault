@@ -4068,3 +4068,26 @@ describe('a form for a new medicine has one code for all its tries', () => {
     expect(again).toBe(first)
   })
 })
+
+describe('a visit of which little was understood', () => {
+  const words =
+    'Arca understood 3 of 9 lines of this visit. It understands English only, so medicines may be missing.'
+  const few = { lines_said: 9, lines_heard: 3, mostly_unheard: true, mostly_unheard_words: words }
+
+  test.each([
+    ['to check', () => visit({ ...few, lines: [strength()], left: 1 })],
+    ['saved', () => ({ ...savedWith({ name: 'Telma' }), ...few })],
+  ])('says so in the words of the Mac, before the medicines: %s', async (_, first) => {
+    open(first())
+    const sentence = await screen.findByText(words)
+    const paper = document.querySelector('.visit-against')!
+    for (const el of [paper, screen.getByRole('heading', { name: 'Medicines' })])
+      expect(sentence.compareDocumentPosition(el)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  test('and nothing of its own where the Mac has no sentence', async () => {
+    open(visit({ ...few, mostly_unheard_words: null, lines: [strength()], left: 1 }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    expect(document.body.textContent).not.toMatch(/understood|3 of 9/)
+  })
+})

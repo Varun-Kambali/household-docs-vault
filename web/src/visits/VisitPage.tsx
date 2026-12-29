@@ -658,6 +658,10 @@ export function VisitPage({ id }: { id: string }) {
                     : `${SAY.arrived} ${longDay(visit.day, true)}`}
                 </p>
                 {visit.locked !== null && <Locked why={visit.locked} />}
+                {/* The Mac's own sentence: how much of all that follows can be trusted. */}
+                {visit.mostly_unheard_words !== null && (
+                  <p className="visit-note">{visit.mostly_unheard_words}</p>
+                )}
                 {(visit.state === 'waiting' ||
                   visit.state === 'hearing' ||
                   visit.state === 'drafting') && (
