@@ -179,6 +179,7 @@ async function walk(seed: number) {
   const marks = new Set<string | null | undefined>() // of what this phone answered
   const stands = new Set<string>() // what was taken back and has an answer again
   let asAdded: { choice: string; text: string } | null = null // tapped in that form, not sent yet
+  const taps = new Set<string>() // rows with a tap of their own that may not be sent yet
   let sends = 0
   let signedOut = false
   let release: (() => void) | null = null // a reply that is on its way
@@ -327,6 +328,9 @@ async function walk(seed: number) {
     // What is typed is held against the visit when the page is told of it, not at every key.
     const isNew = view !== synced
     synced = view
+    // A medicine whose row was taken out again is none of the list any more.
+    const rows = view.lines.filter((l) => l.part === 'added').map((l) => l.answer?.text)
+    for (const name of landed) if (!rows.includes(name)) landed.delete(name)
     for (const [id, form] of forms) {
       const answer = isNew ? lineAt(form.row)?.answer : null
       if (answer != null && says(form, answer)) forms.delete(id)
@@ -398,10 +402,12 @@ async function walk(seed: number) {
       asAdded = null
     }
     // That form only adds. Words for a medicine that is a row by now go to the row's own form.
-    if (tap !== null && lineAt(row)?.part === 'added') {
-      const answer = now.lines.find((l) => l.key === row)?.answer
-      const whose = marks.has(answer?.mark) ? 'this phone' : 'somebody else'
-      fail(`the form for a new medicine writes over an answer of ${whose}`)
+    const isOwn = taps.delete(row)
+    if (tap !== null && key !== null && !isOwn) {
+      const mark = now.lines.find((l) => l.key === key)?.answer?.mark
+      const whose = marks.has(mark) ? 'this phone' : 'somebody else'
+      const over = mark == null ? 'answers a row' : `writes over an answer of ${whose}`
+      fail(`the form for a new medicine ${over}`)
       return dead()
     }
     const old = sent.get(`${row} sent`)
@@ -627,6 +633,7 @@ async function walk(seed: number) {
     log.push(`tap ${message?.dataset['id'] ?? row} "${what}"`)
     if (rowEl(item?.row ?? row)?.querySelector('.visit-working') == null)
       tapped.set(item?.row ?? row, { lines: view.lines, forms: [...forms.values()], label: what })
+    taps.add(item?.row ?? row)
     const before = kindIn(rowEl(row))
     const addTo = /^Add (.+?)(, stopped)?$/.exec(what)
     if (message !== null && addTo !== null) {
@@ -719,6 +726,9 @@ async function walk(seed: number) {
       asAdded = { choice, text: had.name }
     }
     tapped.set(key, { lines: view.lines, forms: [...forms.values()], label })
+    if (key !== 'add') taps.add(key)
+    // With no answer on its way, whatever was tapped before is sent.
+    else if (release === null) taps.clear()
     const item = items().find(({ row: of }) => of === 'add')
     const before = sends
     fireEvent.click(button)
@@ -856,8 +866,16 @@ async function walk(seed: number) {
     if (again === null || form === null) return
     if (rng.next() < 0.4) await fill(again, form.dose!, rng.of(DOSES))
     else if (rng.next() < 0.2) await fill(again, form.name, rng.of(NAMES))
+    // Or the visit is read, and then somebody else takes the new row out: what was typed since is
+    // for another row of that name, or for a new one.
+    if (line !== undefined && rng.next() < 0.3) {
+      await read()
+      log.push(`another person takes ${line.key} out`)
+      store(line.key, { choice: null })
+      await read()
+    }
     next = 'ok'
-    await submit(again)
+    await submit(rowEl('add')!)
     next = null
     // And once more, after it was refused.
     const third = rowEl('add')
