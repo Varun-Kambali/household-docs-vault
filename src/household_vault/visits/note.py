@@ -1299,31 +1299,23 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
 def nowhere(found: Sequence[Line]) -> list[str]:
     """The keys of the rows whose medicine the note would not have, in the order of the lines. Of
     two rows that may be one medicine under two names each can be answered as being the other one,
-    and then another row must have it.
+    and then the other one must have it: taken, stopped or to ask.
 
-    A printed medicine is on its own row, or on a heard one that may be it. A heard one that is
-    another is one of the printed ones. A row without an answer may still have its medicine."""
+    A row that says itself that it is another one does not count, although a third may have it: of
+    two that were heard and one that is printed, the third can be a medicine of its own. A row
+    without an answer may still have it."""
     rows = [(x, x.compared) for x in found if x.compared is not None and x.compared.other_names]
-
-    def by_itself(line: Line) -> bool:
-        return line.answer is None or line.answer.choice not in ("mentioned", "not_medicine")
-
-    def others(row: Compared) -> list[tuple[Line, Compared]]:
-        return [(line, other) for line, other in rows if may_be_one(row, other)]
-
-    def printed_has(line: Line, row: Compared) -> bool:
-        return by_itself(line) or any(by_itself(heard) for heard, _ in others(row))
-
+    may_have = [
+        row
+        for line, row in rows
+        if line.answer is None or line.answer.choice not in ("mentioned", "not_medicine")
+    ]
     return [
         line.key
         for line, row in rows
         if line.answer is not None
         and line.answer.choice == "mentioned"
-        and not (
-            printed_has(line, row)
-            if row.heard is None
-            else any(printed_has(*other) for other in others(row))
-        )
+        and not any(may_be_one(row, other) for other in may_have)
     ]
 
 

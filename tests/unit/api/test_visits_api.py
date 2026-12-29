@@ -1619,15 +1619,21 @@ def test_a_note_that_would_not_have_a_medicine_is_refused(world, printed, answer
     assert settled_of(confirmed.json(), "Ventol")["choice"] == "paper"
 
 
-def test_two_heard_and_one_printed_are_saved_with_one_that_is_kept(world):
+def test_two_heard_and_one_printed_are_saved_when_the_printed_row_has_it(world):
     two = [med("Quorvan", "5", 2), med("Quorvanil", "5", 2)]
     world.drafted(replace(DRAFT, medicines=two))
     world.prescription("rx", ("Ventol", "5 mg"))
     shown = world.get()
-    for name, choice in (("Quorvan", "heard"), ("Quorvanil", SAME), ("Ventol", SAME)):
-        dose = {"dose": "5"} if choice == "heard" else {}
-        assert world.answer(named(shown, name)["key"], choice, **dose).status_code == 200
+    keys = {name: named(shown, name)["key"] for name in ("Quorvan", "Quorvanil", "Ventol")}
+    assert world.answer(keys["Quorvan"], "heard", dose="5").status_code == 200
+    for name in ("Quorvanil", "Ventol"):
+        assert world.answer(keys[name], SAME).status_code == 200
     shown = world.settle()
+    # Ventol may be Quorvanil, and Quorvan another medicine
+    assert (shown["left"], shown["nowhere"]) == (0, [keys["Quorvanil"]])
+    refused = world.confirm(shown["seen"])
+    assert (refused.status_code, refused.json()) == LOST
+    shown = world.answer(keys["Ventol"], "paper").json()
     assert (shown["left"], shown["nowhere"]) == (0, [])
     assert world.confirm(shown["seen"]).status_code == 200
 
