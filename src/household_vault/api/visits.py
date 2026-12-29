@@ -60,8 +60,7 @@ ANSWERED = "This line was answered meanwhile."
 NOT_SAID_WHICH = "Say which lines were in sight."
 MORE_LINES = "More lines came up meanwhile."
 CHANGED = "Something changed since you looked. Look once more, then save the note."
-NOWHERE = "Both rows say that they are the other one. Keep one of them."
-NOWHERE_OF_MORE = "All of these rows say that they are another one. Keep one of them."
+NOWHERE = "A medicine would not be in the note. Look at its row once more."
 NOT_A_PRESCRIPTION = "Choose one of this person's prescriptions."
 DAY_KNOWN = "The recording itself carries its day."
 DAY_AHEAD = "The day of a visit cannot be in the future."
@@ -250,7 +249,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             lines=[_line_out(x, visit.answers, found) for x in found],
             settled=_settled_out(visit),
             left=sum(x.needs and x.answer is None for x in found),
-            nowhere=[key for rows in note.nowhere(found) for key in rows],
+            nowhere=note.nowhere(found),
             failed=list(visit.draft["failed"]) if checked else [],
             gaps=[GapOut(**asdict(g)) for g in note.gaps(view.sentences, visit.left_out)]
             if checked
@@ -471,8 +470,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 detail = f"{shown.left} left to settle."
                 return JSONResponse({"detail": detail, "left": shown.left}, 409)
             if shown.nowhere:
-                more = len(note.nowhere(found)[0]) > 2
-                raise HTTPException(409, NOWHERE_OF_MORE if more else NOWHERE)
+                raise HTTPException(409, NOWHERE)
             used = _in_use(view)
             settled = note.settle(found, view.visit.answers)
             answers: dict[str, Any] = {

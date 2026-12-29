@@ -1273,28 +1273,35 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
     return out
 
 
-def nowhere(found: Sequence[Line]) -> list[list[str]]:
-    """The medicines that the note would not have, each as the keys of its rows. Rows that may be
-    one medicine under two names can each be answered as only mentioned, because the other one has
-    it. When all of them are, none has."""
-    groups: list[list[tuple[int, Line, Compared]]] = []
-    for at, line in enumerate(found):
-        row = line.compared
-        if row is None or not row.other_names:
-            continue
-        apart, joined = [], [(at, line, row)]
-        for group in groups:
-            if any(may_be_one(other, row) for _, _, other in group):
-                joined += group
-            else:
-                apart.append(group)
-        groups = [*apart, joined]
-    lost = [
-        sorted((at, line.key) for at, line, _ in group)
-        for group in groups
-        if all(line.answer and line.answer.choice == "mentioned" for _, line, _ in group)
+def nowhere(found: Sequence[Line]) -> list[str]:
+    """The keys of the rows whose medicine the note would not have, in the order of the lines. Of
+    two rows that may be one medicine under two names each can be answered as being the other one,
+    and then another row must have it.
+
+    A printed medicine is on its own row, or on a heard one that may be it. A heard one that is
+    another is one of the printed ones. A row without an answer may still have its medicine."""
+    rows = [(x, x.compared) for x in found if x.compared is not None and x.compared.other_names]
+
+    def by_itself(line: Line) -> bool:
+        return line.answer is None or line.answer.choice not in ("mentioned", "not_medicine")
+
+    def others(row: Compared) -> list[tuple[Line, Compared]]:
+        return [(line, other) for line, other in rows if may_be_one(row, other)]
+
+    def printed_has(line: Line, row: Compared) -> bool:
+        return by_itself(line) or any(by_itself(heard) for heard, _ in others(row))
+
+    return [
+        line.key
+        for line, row in rows
+        if line.answer is not None
+        and line.answer.choice == "mentioned"
+        and not (
+            printed_has(line, row)
+            if row.heard is None
+            else any(printed_has(*other) for other in others(row))
+        )
     ]
-    return [[key for _, key in group] for group in sorted(lost)]
 
 
 # -- what a confirmed visit keeps ------------------------------------------------------------------
