@@ -1145,10 +1145,10 @@ describe('a second tap on a form that is open', () => {
     })
 
   test.each([
-    ['Something else', () => strength(), 'telma', 'Strength', '20'],
-    ['The name is wrong', stopped, 'telma', 'Name', 'Telmikind'],
-    ['A medicine to stop', loose, 'kft', 'Name', 'Aspirin'],
-  ])('%s keeps the text', async (name, made, key, field, typed) => {
+    ['Something else', () => strength(), 'telma', 'Strength', '20', '20'],
+    ['The name is wrong', stopped, 'telma', 'Name', 'Telmikind', 'Telmikind'],
+    ['A medicine to stop', loose, 'kft', 'Name', 'Aspirin', 'Aspirin, stopped,'],
+  ])('%s keeps the text', async (name, made, key, field, typed, says) => {
     const { user, api } = open(visit({ lines: [made()], left: 0 }))
     await screen.findByRole('button', { name: 'Save the note' })
     await user.click(summaryOf(key))
@@ -1157,7 +1157,7 @@ describe('a second tap on a form that is open', () => {
     await user.click(button(name))
     expect(textbox(field)).toHaveValue(typed)
     await user.click(button('Save the note'))
-    expect(screen.getByRole('alert')).toHaveTextContent(`You typed ${typed} but did not use it.`)
+    expect(screen.getByRole('alert')).toHaveTextContent(`You typed ${says} but did not use it.`)
     expect(writes(api.calls)).toHaveLength(0)
   })
 
@@ -1608,7 +1608,9 @@ describe('one row, two forms', () => {
     await user.type(textbox('Name'), 'Pan')
     await user.click(button('Save the note'))
     expect(textbox('Name')).toHaveValue('Pan')
-    expect(screen.getByRole('alert')).toHaveTextContent('You typed Pan but did not use it.')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'You typed Pan, stopped, but did not use it.',
+    )
   })
 })
 
@@ -3337,6 +3339,21 @@ describe('what was tapped as "Stopped" stays a stop', () => {
     expect(writes(api.calls)[0]).toMatchObject(stopped75)
   })
 
+  test('the strength that waits for it is said as part of a stop', async () => {
+    const { user } = open(visit({ lines: [aspirin('stopped')] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('x'))
+    await user.click(button('Something else'))
+    await user.type(textbox('Strength'), '75')
+    expect(waitsText()).toContain('You typed 75, stopped, for Aspirin but did not use it.')
+    await user.click(button('Save the note'))
+    // The question over the field says it already.
+    expect(within(rowOf('x')).getByText('Which one was stopped?')).toBeInTheDocument()
+    expect(within(rowOf('x')).getByRole('alert')).toHaveTextContent(
+      'You typed 75 but did not use it.',
+    )
+  })
+
   test('emptying its strength is a change like any other', async () => {
     const { user } = open(
       visit({
@@ -3674,7 +3691,7 @@ describe('a stop that was refused or begun ends only where the person says so', 
     await user.click(button('Take this answer back'))
     await pause()
     await user.click(screen.getAllByRole('button', { name: 'Look again' }).at(-1)!)
-    expect(waits()).toContain('You typed Telma H but did not use it.')
+    expect(waits()).toContain('You typed Telma H, stopped, but did not use it.')
     expect(waits()).not.toContain(stop)
   })
 
@@ -4235,6 +4252,52 @@ describe('the form for a new medicine never answers a row that is there', () => 
     expect(await isFree()).toBe(true)
   })
 
+  test.each([
+    ['75', 'You typed Aspirin 75, stopped, but did not use it.'],
+    ['', 'You typed Aspirin, stopped, but did not use it.'],
+  ])(
+    'words that wait for a stop there say so when another row is open: "%s"',
+    async (dose, says) => {
+      const { user, puts, add, isFree } = await lost([
+        row('Aspirin', 'typed'),
+        row('Telma', 'typed'),
+      ])
+      if (dose !== '') await user.type(textbox('Strength'), dose)
+      await add('Stopped')
+      await add('Stopped')
+      await user.click(summaryOf('row-Telma'))
+      expect(isOpen('row-Aspirin')).toBe(false)
+      expect(summaryOf('row-Aspirin')).toHaveTextContent('Taking it')
+      expect(waitsText()).toContain(says)
+      expect(button('Save the note')).toHaveAccessibleDescription(says)
+      expect(puts()).toEqual([])
+      expect(await isFree()).toBe(false)
+    },
+  )
+
+  test('they do not write over other words in the form of the row: one after the other', async () => {
+    const { user, puts, add, isFree } = await lost([row('Aspirin', 'typed')])
+    await user.type(textbox('Strength'), '75')
+    await read()
+    await user.click(summaryOf('row-Aspirin'))
+    await user.click(within(rowOf('row-Aspirin')).getByRole('button', { name: 'Something else' }))
+    await user.type(rowOf('row-Aspirin').querySelectorAll('input')[1]!, '150')
+    await add()
+    expect(formOf('row-Aspirin').fields).toEqual(['Aspirin', '150'])
+    expect(waitsText()).toContain('You typed 150 for Aspirin but did not use it.')
+    expect(waitsText()).toContain('You typed Aspirin 75 but did not add it.')
+    await user.click(formOf('row-Aspirin').send)
+    await pause()
+    expect(waitsText()).toContain('You typed Aspirin 75 but did not add it.')
+    expect(await isFree()).toBe(false)
+    await add()
+    expect(formOf('row-Aspirin').fields).toEqual(['Aspirin', '75'])
+    await user.click(formOf('row-Aspirin').send)
+    await pause()
+    expect(puts().map((c) => (c.body as { dose?: string }).dose)).toEqual(['150', '75'])
+    expect(await isFree()).toBe(true)
+  })
+
   test('where the row says just that by now, nothing waits and the form is empty', async () => {
     const { user, form, puts, add, isFree, there } = await lost([row('Aspirin', 'typed')])
     await user.type(textbox('Strength'), '75')
@@ -4533,7 +4596,7 @@ describe('what was refused, and then', () => {
     expect(textbox('Name')).toHaveValue('Atorvas')
     // Neither of the two is lost by it.
     expect(waitsText()).toContain('Clopidogrel')
-    expect(waitsText()).toContain('You typed Atorvas but did not use it.')
+    expect(waitsText()).toContain('You typed Atorvas, stopped, but did not use it.')
   })
 
   test('taking a medicine out is not done while somebody else has an answer on it', async () => {
@@ -4586,7 +4649,7 @@ describe('what was refused, and then', () => {
     // Somebody else said another name meanwhile: this page hears of it with its next answer.
     await user.click(screen.getByRole('checkbox'))
     await pause()
-    expect(waitsText()).toContain('You typed Atorvas but did not use it.')
+    expect(waitsText()).toContain('You typed Atorvas, stopped, but did not use it.')
   })
 
   test('a field for a stop that was only emptied has no name to say in a saved note', async () => {

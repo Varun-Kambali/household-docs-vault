@@ -512,9 +512,9 @@ export function addWords(name: string, stopped: boolean): string {
   return stopped ? `Add ${name}, stopped` : `Add ${name}`
 }
 
-export function didNotUse(text: string, medicine?: string): string {
+export function didNotUse(text: string, stopped: boolean, medicine?: string): string {
   const of = medicine === undefined ? '' : ` for ${callIt(medicine)}`
-  return `You typed ${written(text)}${of} but did not use it.`
+  return `You typed ${written(text)}${stopped ? ', stopped,' : ''}${of} but did not use it.`
 }
 
 export function didNotAdd(text: string, stopped: boolean): string {

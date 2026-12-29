@@ -314,7 +314,7 @@ export function said(visit: VisitOut, entry: Entry): string {
     if (text === '') return changedNotSent(label)
     // A strength alone does not say of which medicine.
     const ofWhat = name !== undefined && text === all ? undefined : (name ?? label)
-    return key === 'add' ? didNotAdd(text, stop) : didNotUse(text, ofWhat)
+    return key === 'add' ? didNotAdd(text, stop) : didNotUse(text, stop, ofWhat)
   }
   if (all !== '' && kind !== 'stop') return notSaved(label, all, true)
   return lineChanged(noStop || changedNotSent(label))
@@ -326,5 +326,6 @@ export function saidInForm({ key, kind, form, held }: Entry): string | undefined
   if (kind === 'stop') return onlyName(held) ? stopNotYet() : SAY.tappedStopped
   const text = draftText(held.drafts![form!]!)
   if (key === 'add') return didNotAdd(text, isStop(form!))
-  return text === '' ? SAY.changedNotUsed : didNotUse(text)
+  // Over the words of "wrong" stands "Which one was stopped?": once is enough.
+  return text === '' ? SAY.changedNotUsed : didNotUse(text, form === 'stopped')
 }
