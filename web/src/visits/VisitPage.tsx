@@ -376,7 +376,7 @@ export function VisitPage({ id }: { id: string }) {
   const entries = visit === null ? [] : waiting(visit, holds, busy)
   const waits = entries.filter((entry) => !entry.flying)
   useLayoutEffect(() => {
-    nowHeld.current = entries
+    nowHeld.current = entries.filter(({ kind }) => kind !== 'nowhere')
   })
 
   /** Where an entry is said: on its row, else beside Save. */
@@ -388,6 +388,7 @@ export function VisitPage({ id }: { id: string }) {
     const { key, kind, form, held } = entry
     const to = ways(visit!, entry).look
     if (to === undefined) return
+    if (kind === 'nowhere') return openAt(to)
     moved()
     const elsewhere = to !== rowKey(key)
     if (elsewhere)
@@ -410,17 +411,20 @@ export function VisitPage({ id }: { id: string }) {
     aimAt({ key: to, top: null, focus: true, field })
   }
 
+  /** Opens a row as it is, or the form for a new medicine. */
+  function openAt(key: string): void {
+    moved()
+    setUnfinished(null)
+    if (key !== 'add') setOpenKey(key)
+    aimAt({ key, top: null, focus: true, field: key === 'add' })
+  }
+
   /** From the last question to a row, or to the form for a new medicine: to the words that wait
    * there, if there are any. */
   function lookAt(key: string): void {
-    const entry = waits.find((e) => e.key === key && e.kind !== 'sent')
+    const entry = waits.find((e) => e.key === key && (e.kind === 'typed' || e.kind === 'stop'))
     if (entry !== undefined && ways(visit!, entry).look === key) look(entry)
-    else {
-      moved()
-      setUnfinished(null)
-      if (key !== 'add') setOpenKey(key)
-      aimAt({ key, top: null, focus: true, field: key === 'add' })
-    }
+    else openAt(key)
     if (key === 'add') setAddOpen(addRound(id))
   }
 
@@ -587,7 +591,7 @@ export function VisitPage({ id }: { id: string }) {
     const notes = of('reason', 'finding')
     const last = of('last')
     const failedPart = (...names: string[]) => names.some((n) => found.failed.includes(n))
-    const open = waits.map((entry) => rowKey(entry.key))
+    const open = [...waits.map((entry) => rowKey(entry.key)), ...found.nowhere]
     const couldNot = <p className="visit-note">{SAY.couldNotReadPart}</p>
     return (
       <>

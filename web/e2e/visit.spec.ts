@@ -209,6 +209,50 @@ test('of ten lines the three that matter show, and the answers are on the screen
   await expect(row.locator('q')).toHaveCount(3)
 })
 
+test('one medicine under two names is once in the note, and never nowhere', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 780 })
+  await page.goto('/visits/doc-visit-pair')
+  await expect(summary(page, 'a2')).toContainText('Same medicine?')
+  await summary(page, 'a3').click()
+  const [heard, onPaper] = [page.locator('[data-key="a2"]'), page.locator('[data-key="a3"]')]
+  await expect(onPaper.getByText(/^amlodipine 5 mg was heard and is not printed\./)).toBeVisible()
+  await expect(onPaper.locator('.visit-cut')).toBeVisible()
+  await expect(onPaper.getByRole('button', { name: /^Play/ })).toHaveCount(0)
+  expect(await smallControls(page)).toEqual([])
+  expect(await offTheSide(page)).toEqual([])
+  await settled(page)
+  await onPaper.getByRole('button', { name: 'Same as amlodipine 5 mg' }).click()
+  // The question goes on after it: the last one, and then round to the other row.
+  await expect(summary(page, 'l1')).toBeFocused()
+  await settled(page)
+  await summary(page, 'a2').click()
+  await settled(page)
+  await heard.getByRole('button', { name: 'Same as Amlong 5 mg' }).click()
+  await expect(summary(page, 'l1')).toBeFocused()
+  await settled(page)
+  await page.getByRole('button', { name: 'Nothing else was stopped or changed' }).click()
+  await expect(save(page)).toBeFocused()
+  await expect(save(page)).toHaveAttribute('aria-disabled', 'true')
+  await expect(page.getByText('2 to check')).toBeVisible()
+  await expect(
+    page.getByText(
+      'amlodipine 5 mg would not be in the note: its row says that it is another one.',
+    ),
+  ).toBeVisible()
+  expect(await smallControls(page)).toEqual([])
+  expect(await offTheSide(page)).toEqual([])
+  await settled(page)
+  await page.getByRole('button', { name: 'Look again' }).click()
+  await expect(summary(page, 'a2')).toBeFocused()
+  await settled(page)
+  await heard.getByRole('button', { name: 'amlodipine 5 mg', exact: true }).click()
+  await expect(save(page)).toBeFocused()
+  await expect(page.getByText(/would not be in the note/)).toHaveCount(0)
+  await settled(page)
+  await save(page).click()
+  await expect(page.getByText(/^Checked by Asha/)).toBeVisible()
+})
+
 test('sixteen lines beside the last question, five of them in sight', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 780 })
   await page.goto('/visits/doc-visit-sixteen')

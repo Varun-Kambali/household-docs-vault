@@ -166,7 +166,8 @@
   max-width: 55%;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
-  text-align: end;
+  /* In two lines it stays beside its mark, and "5 mg" is not left alone. */
+  text-wrap: balance;
 }
 
 .visit .visit-state[data-tone='ask'] {
@@ -380,6 +381,7 @@
   justify-content: center;
   height: auto;
   min-height: var(--hit-target);
+  text-wrap: balance;
 }
 
 .visit .visit-play {

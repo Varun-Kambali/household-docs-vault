@@ -19,8 +19,8 @@ const FIRST = Number(import.meta.env.VITE_RULE_FIRST ?? 1)
 const STEPS = 45
 const SERVED = served as unknown as Record<string, VisitOut>
 // With a line that may name two medicines, one that is there to keep an answer, two rows of one
-// medicine, and a row of two names.
-const VISITS = ['', '-failed', '-kept', '-twice', '-odd', '-lines', '-sixteen'].map(
+// medicine, a row of two names, folded lines, and one medicine under two names.
+const VISITS = ['', '-failed', '-kept', '-twice', '-odd', '-lines', '-sixteen', '-pair'].map(
   (name) => `doc-visit${name}`,
 )
 const FIRST_PAPER = SERVED['doc-visit']!.lines[0]!.paper!
@@ -86,7 +86,7 @@ type Told = Pick<VisitOut['settled'][number], 'choice' | 'name' | 'dose' | 'pape
   key?: string
 }
 /** One thing that is not in the note. */
-type Item = { id: string; row: string; sent?: Sent; form?: Form }
+type Item = { id: string; row: string; sent?: Sent; form?: Form; nowhere?: true }
 // The form for a new medicine is one, whichever of its buttons was tapped.
 const idOf = ({ row, kind }: Form): string => `${row} ${row === 'add' ? 'form' : kind}`
 const saidId = (el: HTMLElement | null | undefined): string | undefined =>
@@ -203,11 +203,18 @@ async function walk(seed: number) {
   const change = (lines: VisitLineOut[], more: Partial<VisitOut> = {}): void => {
     made += 1
     const left = lines.filter((l) => l.needs && l.answer === null).length
-    now = { ...now, ...more, lines, left, seen: `seen-${made}` }
+    now = { ...now, ...more, lines, left, seen: `seen-${made}`, nowhere: nowhereOf(lines) }
   }
 
   // The Mac.
 
+  /** The rows of one medicine under two names that both say they are not it. */
+  const nowhereOf = (lines: VisitLineOut[]): string[] => {
+    const pair = lines.filter((l) => l.other_names.length > 0)
+    const said = pair.map((l) => l.answer?.choice)
+    if (said.some((choice) => choice !== 'mentioned' && choice !== 'not_medicine')) return []
+    return pair.filter((l) => l.answer?.choice === 'mentioned').map((l) => l.key)
+  }
   const newLine = (answer: VisitAnswerOut): VisitLineOut => ({
     ...structuredClone(SERVED['doc-visit']!.lines[0]!),
     ...{ key: `added${made}`, part: 'added', state: null, why: [], heard: null, paper: null },
@@ -379,6 +386,8 @@ async function walk(seed: number) {
       // What the form for a new medicine says now stands in place of what was sent from it.
       if (one.id !== 'add sent' || !out.some(({ row }) => row === 'add'))
         out.push({ id: one.id, row: one.row, sent: one })
+    const [left] = isOpen() ? view.nowhere : []
+    if (left !== undefined) out.push({ id: `${left} nowhere`, row: left, nowhere: true })
     return out
   }
 
@@ -409,6 +418,7 @@ async function walk(seed: number) {
         return { status: 409, body: { detail: 'Something changed since you looked.' } }
       const open = now.lines.find((l) => l.needs && l.answer === null)
       if (open !== undefined) fail(`saved with a question open: ${open.part}`)
+      if (now.nowhere.length > 0) fail(`saved without the medicine of ${now.nowhere.join()}`)
       change([], { state: 'confirmed' })
       return give()
     }
@@ -696,6 +706,10 @@ async function walk(seed: number) {
     if (message !== null) {
       if (item === undefined && stands.has(saidId(message)!)) return
       if (item === undefined) return fail(`words about nothing: ${words(message)}`)
+      if (item.nowhere) {
+        if (openRow() !== rowEl(item.row)) fail(`"${what}" does not lead to ${item.row}`)
+        return
+      }
       if (what.startsWith('Leave it')) drop(item)
       if (what === 'Look again') {
         // Looked at on its own row, an answer is given anew there.
@@ -964,6 +978,18 @@ async function walk(seed: number) {
     const button = rowEl(key)!.querySelector<HTMLElement>('.visit-more button')
     if (button !== null && hidden() === null && rng.next() < 0.7) await press(button)
   }
+  /** A row that may be another one under a second name is said to be that one. */
+  const sameAs = async (): Promise<void> => {
+    const rows = view.lines.filter((l) => l.other_names.length > 0 && rowEl(l.key) !== null)
+    if (rows.length === 0) return
+    const { key } = rng.of(rows)
+    if (openRow() !== rowEl(key)) {
+      fireEvent.click(rowEl(key)!.querySelector('summary')!)
+      await settle()
+    }
+    const same = all('.visit-answers button', rowEl(key)!).find((b) => /^Same as/.test(words(b)))
+    if (same !== undefined) await press(same)
+  }
   /** While an answer is on its way, more is typed on the row it came from. */
   const typeMore = async (key: string): Promise<void> => {
     const row = rowEl(key)
@@ -982,6 +1008,7 @@ async function walk(seed: number) {
     if (extra < 0.09) return addTwice()
     if (extra < 0.15) return lastQuestion()
     if (extra < 0.19) return fold()
+    if (extra < 0.24) return sameAs()
     const roll = rng.next()
     const open = openRow()
     const rows = [open, rowEl('add')].filter((row) => formIn(row) !== null) as HTMLElement[]
@@ -1098,6 +1125,12 @@ async function walk(seed: number) {
       }
       if (said === undefined) return `not said: ${id}`
       const text = words(said.querySelector('p')!)
+      if (item.nowhere) {
+        const { paper, heard } = line!
+        const whose = text.startsWith(paper?.name ?? heard!.name)
+        if (!whose || !text.includes('would not be in the note')) return `not in words: ${id}`
+        continue
+      }
       const typed = form === undefined ? (one!.body.text ?? '') : textOf(form)
       const parts = (DAYS[typed] ?? typed).split(' ').filter(Boolean)
       if (/\w {2}/.test(text)) return `a gap in the words: ${text}`

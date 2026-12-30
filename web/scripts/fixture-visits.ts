@@ -72,11 +72,12 @@ function oneStrength({ heard, paper }: VisitLineOut, name: string | null): strin
 const cookie = (request: IncomingMessage, name: string): string | null =>
   new RegExp(`(?:^|;\\s*)${name}=([\\w-]+)`).exec(request.headers.cookie ?? '')?.[1] ?? null
 
-/** The rows that may be one medicine under two names, once each of them says that it is another
- * one. The made-up visits have one such pair at most. */
+/** The rows that say they are another one, while no row has the medicine. The made-up visits have
+ * one pair of such rows at most. */
 function nowhereOf(lines: VisitLineOut[]): string[] {
   const pair = lines.filter((l) => l.other_names.length > 0)
-  return pair.every((l) => l.answer?.choice === 'mentioned') ? pair.map((l) => l.key) : []
+  if (pair.some((l) => !['mentioned', 'not_medicine'].includes(l.answer?.choice ?? ''))) return []
+  return pair.filter((l) => l.answer?.choice === 'mentioned').map((l) => l.key)
 }
 
 function shown(base: VisitOut, state: State): VisitOut {
@@ -276,7 +277,7 @@ export async function answerVisits(
       })
     if (now.nowhere.length > 0)
       return send(409, {
-        detail: 'Both rows say that they are the other one. Keep one of them.',
+        detail: 'A medicine would not be in the note. Look at its row once more.',
       })
     state.confirmed = true
   }

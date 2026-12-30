@@ -45,6 +45,7 @@ import {
   SAY,
   stopNotSaid,
   stopNotYet,
+  wouldBeNowhere,
 } from './words.ts'
 
 type Part = VisitLineOut['part']
@@ -73,9 +74,10 @@ export function place(visit: VisitOut, key: string): string | undefined {
 export type Entry = {
   id: string
   key: string // of what is held
-  // An answer that was sent, a form with something typed or emptied, a stop without a name.
-  kind: 'sent' | 'typed' | 'stop'
-  form?: Form // of the last two
+  // An answer that was sent, a form with something typed or emptied, a stop without a name; or an
+  // answer that the visit has, and with which its medicine would be nowhere in the note.
+  kind: 'sent' | 'typed' | 'stop' | 'nowhere'
+  form?: Form // of a form and a stop
   held: Held
   flying: boolean // on its way to the Mac: nothing is to be said about it yet
 }
@@ -108,6 +110,13 @@ export function waiting(visit: VisitOut, store: Store, busy: string[]): Entry[] 
     for (const { form, by } of typed)
       if (by === undefined || busy.includes(by)) put('typed', by !== undefined, form)
   }
+  // Which these are the Mac says. One at a time: settling the first can settle the others.
+  const left = visit.lines.find((l) => l.key === visit.nowhere[0])
+  if (left !== undefined && place(visit, left.key) !== undefined)
+    out.push({
+      ...{ id: `${left.key} nowhere`, key: left.key, kind: 'nowhere' },
+      ...{ held: aboutOf(left), flying: false },
+    })
   const rows = inOrder(visit.lines)
   // The form for a new medicine stands after the medicines.
   const after = rows.findLastIndex((l) => ['missing', 'medicine', 'added'].includes(l.part)) + 1
@@ -185,6 +194,7 @@ function namedRow(visit: VisitOut, names: string[], own: string | undefined) {
 /** What can be done about an entry. */
 export function ways(visit: VisitOut, entry: Entry): Ways {
   const { key, kind, held } = entry
+  if (kind === 'nowhere') return { look: key }
   const { stop, name, dose } = meant(entry)
   const leave = kind === 'sent' && held.sent!.body.choice === null ? 'in' : 'out'
   const own = place(visit, key)
@@ -269,6 +279,7 @@ export function goOn(visit: VisitOut, key: string): void {
 /** An entry in whole sentences, wherever it stands. */
 export function said(visit: VisitOut, entry: Entry): string {
   const { key, kind, form, held } = entry
+  if (kind === 'nowhere') return wouldBeNowhere(visit.lines.find((l) => l.key === key)!)
   const { part, sent } = held
   // The form for a new medicine can be about another one since.
   const label = key === 'add' && kind === 'sent' ? sent!.body.text! : held.label
@@ -323,7 +334,7 @@ export function said(visit: VisitOut, entry: Entry): string {
 
 /** The same, short, inside the form it is about. */
 export function saidInForm({ key, kind, form, held }: Entry): string | undefined {
-  if (kind === 'sent') return undefined
+  if (kind === 'sent' || kind === 'nowhere') return undefined
   if (kind === 'stop') return onlyName(held) ? stopNotYet() : SAY.tappedStopped
   const text = draftText(held.drafts![form!]!)
   if (key === 'add') return didNotAdd(text, isStop(form!))

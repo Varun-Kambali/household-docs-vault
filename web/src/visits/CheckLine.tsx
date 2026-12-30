@@ -609,7 +609,11 @@ export function CheckLine({
           <div className="visit-body">
             {before !== null && (
               <p className="visit-before">
-                {beforeWords(before, line.about ?? line.paper?.name ?? line.heard?.name ?? name)}
+                {beforeWords(
+                  before,
+                  line.about ?? line.paper?.name ?? line.heard?.name ?? name,
+                  line.other_names,
+                )}
               </p>
             )}
             {why.map((sentence) => (

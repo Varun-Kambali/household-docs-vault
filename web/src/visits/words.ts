@@ -248,17 +248,20 @@ export function rowName(line: VisitLineOut): string {
     }
   }
   if (answer?.text != null && line.part !== 'next_visit') return factOf(answer.text, answer.dose)
-  if (line.part === 'medicine' || line.part === 'added') {
-    if (paper?.name != null) return factOf(paper.name, paper.dose)
-    if (heard !== null) return factOf(heard.name, heard.doses.length === 1 ? heard.doses[0]! : null)
-    // A printed row whose name could not be read.
-    return factOf(paper?.dose ?? null, null) || SAY.aMedicine
-  }
+  if (line.part === 'medicine' || line.part === 'added') return recordName(line)
   if (line.part === 'next_visit') {
     const day = answer?.choice === 'typed' ? answer.text : line.day
     if (day != null) return longDay(day, true)
   }
   return line.words ?? ''
+}
+
+/** A medicine as it was printed or heard, whatever was answered for it. */
+function recordName({ paper, heard }: VisitLineOut): string {
+  if (paper?.name != null) return factOf(paper.name, paper.dose)
+  if (heard !== null) return factOf(heard.name, heard.doses.length === 1 ? heard.doses[0]! : null)
+  // A printed row whose name could not be read.
+  return factOf(paper?.dose ?? null, null) || SAY.aMedicine
 }
 
 export const moreLines = (count: number): string =>
@@ -391,6 +394,12 @@ export function answeredWords(choice: Choice): string {
   return MEDICINE_ANSWERS[choice]
 }
 
+/** What "mentioned" says on a row that may be another one under a second name. */
+function mentionedAs(others: string[]): string {
+  if (others.length === 0) return answeredWords('mentioned')
+  return others.length === 1 ? `Same as ${others[0]}` : 'Same as one of these'
+}
+
 /** What stands at the right of a closed row. */
 export function rowState(
   line: VisitLineOut,
@@ -408,6 +417,7 @@ export function rowState(
         tone: 'done',
         text: answer.choice === 'stopped' ? SAY.stopped : SAY.takingIt,
       }
+    if (answer.choice === 'mentioned') return { tone: 'done', text: mentionedAs(line.other_names) }
     return { tone: 'done', text: answeredWords(answer.choice) }
   }
   // Its name is the thing missing; nothing here answers for it.
@@ -445,7 +455,7 @@ export function choiceLabel(line: VisitLineOut, given: VisitChoiceOut): string {
       if (part === 'next_visit') return 'Another day'
       return 'Something else'
     case 'mentioned':
-      return 'Only talked about'
+      return mentionedAs(line.other_names)
     case 'not_medicine':
       return 'Not a medicine'
     case 'ask':
@@ -503,6 +513,11 @@ export function notTicked(line: string, back: boolean): string {
   return `Your answer was not saved: ${quoted(line)} is ${back ? 'still' : 'not'} in the note.`
 }
 
+/** Its row says "Same as ...", and no row has the medicine. */
+export function wouldBeNowhere(line: VisitLineOut): string {
+  return `${recordName(line)} would not be in the note: its row says that it is another one.`
+}
+
 /** Something was only emptied. */
 export function changedNotSent(medicine: string): string {
   return `You changed ${callIt(medicine)} but did not use it.`
@@ -547,8 +562,9 @@ export function didNotAdd(text: string, stopped: boolean): string {
 
 /** The answer given when the row showed something else. It is only said, never applied, and no
  * reason is given that could be false. */
-export function beforeWords(before: VisitBeforeOut, row: string): string {
-  const answer = answeredWords(before.choice as Choice)
+export function beforeWords(before: VisitBeforeOut, row: string, others: string[] = []): string {
+  const answer =
+    before.choice === 'mentioned' ? mentionedAs(others) : answeredWords(before.choice as Choice)
   // A strength without words of the answer's own is that of the medicine it was about.
   const about = before.text ?? (before.dose === null ? null : before.name)
   if (about !== null) {
