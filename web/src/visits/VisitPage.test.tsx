@@ -4591,8 +4591,8 @@ describe('a new form with the name of a row that is there', () => {
   test.each([
     ['answered', spoken('forty')],
     ['open', { ...spoken('forty mg'), answer: null, needs: true }],
-  ])('a strength heard in words is the same strength: %s', async (_, line) => {
-    const { api, add } = await start([line], 'Telma', '40')
+  ])('a strength heard in words is the same strength: %s', async (_, telmaForty) => {
+    const { api, add } = await start([telmaForty], 'Telma', '40')
     await add('Taking it')
     expect(writes(api.calls)).toEqual([])
     expect(isOpen('a')).toBe(true)
