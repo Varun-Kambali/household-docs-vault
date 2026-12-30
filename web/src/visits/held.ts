@@ -261,7 +261,8 @@ function saved(visit: VisitOut, held: Held, name = held.label): Given[] {
 export const isClosed = (visit: VisitOut): boolean =>
   visit.state === 'confirmed' || visit.locked !== null
 
-const figures = (dose: string): string => dose.toLowerCase().replaceAll(' ', '').replace(/mg$/, '')
+export const figures = (dose: string): string =>
+  dose.toLowerCase().replaceAll(' ', '').replace(/mg$/, '')
 
 /** Whether a visit that is closed says of this medicine that it is taken, or stopped, on whatever
  * row: by its name, and with its strength where one is given. */

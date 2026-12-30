@@ -9,6 +9,7 @@ import {
   type Draft,
   draftsOf,
   draftText,
+  figures,
   type Form,
   type Held,
   heldNow,
@@ -191,6 +192,37 @@ function namedRow(visit: VisitOut, names: string[], own: string | undefined) {
   return undefined
 }
 
+const dosesOf = ({ answer, paper, heard }: VisitLineOut): string[] =>
+  (answer?.dose != null ? [answer.dose] : [paper?.dose, ...(heard?.doses ?? [])])
+    .filter((dose) => dose != null)
+    .map(figures)
+
+/** The row that a new medicine is already: one of its name, where no strength was typed or the
+ * same. With another strength it is another medicine: two of them can both be taken. A row with an
+ * answer is about what the answer says, else about all that was printed or heard. */
+export function rowOf(visit: VisitOut, body: VisitAddIn): VisitLineOut | undefined {
+  const isCalled = (line: VisitLineOut): boolean =>
+    line.answer?.text == null
+      ? isNamed(line, body.text)
+      : isMedicine(line.part) && alike(line.answer.text, body.text)
+  const rows = inOrder(visit.lines).filter((l) => place(visit, l.key) !== undefined && isCalled(l))
+  if (body.dose == null) return rows[0]
+  const dose = figures(body.dose)
+  // A row without any takes the strength too, unless its form for a stop has no field for one.
+  const takes = (l: VisitLineOut) => body.choice === 'typed' || l.part === 'added'
+  return (
+    rows.find((l) => dosesOf(l).includes(dose)) ??
+    rows.find((l) => dosesOf(l).length === 0 && takes(l))
+  )
+}
+
+/** Whether that row says so by its answer: then nothing is left to be done. */
+export function hasIt({ answer, ...row }: VisitLineOut, { choice, dose }: VisitAddIn): boolean {
+  const same = choice === 'stopped' ? ['stopped'] : ['paper', 'heard', 'typed']
+  if (answer === null || !same.includes(answer.choice)) return false
+  return dose == null || dosesOf({ ...row, answer }).includes(figures(dose))
+}
+
 /** What can be done about an entry. */
 export function ways(visit: VisitOut, entry: Entry): Ways {
   const { key, kind, held } = entry
@@ -324,8 +356,9 @@ export function said(visit: VisitOut, entry: Entry): string {
   if (own !== undefined) {
     if (noStop) return noStop
     if (text === '') return changedNotSent(label)
-    // A strength alone does not say of which medicine.
-    const ofWhat = name !== undefined && text === all ? undefined : (name ?? label)
+    // Of which row, where the name typed does not say it. A day has no name.
+    const isIt = part === 'next_visit' || (text === all && isAbout(label, name ?? ''))
+    const ofWhat = isIt ? undefined : text === all ? label : (name ?? label)
     return key === 'add' ? didNotAdd(text, stop) : didNotUse(text, stop, ofWhat)
   }
   if (all !== '' && kind !== 'stop') return notSaved(label, all, true)

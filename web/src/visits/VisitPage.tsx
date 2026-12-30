@@ -43,8 +43,10 @@ import {
   carry,
   type Entry,
   goOn,
+  hasIt,
   inOrder,
   place,
+  rowOf,
   saidInForm,
   waiting,
   ways,
@@ -187,6 +189,10 @@ function countWords(
   if (left.length === 0) return SAY.settled
   return leftToSettle(left.length, of ? lines.length : null)
 }
+
+/** Ticks are no questions: this card only says what holds Save. */
+const ticksWait = (lines: VisitLineOut[], waits: string[]): string | undefined =>
+  lines.some((l) => waits.includes(l.key)) ? countWords(lines, false, waits) : undefined
 
 export function VisitPage({ id }: { id: string }) {
   const { visit, error, reload, send, busy, problems, clearProblem } = useVisit(id)
@@ -384,11 +390,11 @@ export function VisitPage({ id }: { id: string }) {
     [...root.current!.querySelectorAll<HTMLElement>(kind)].find((el) => el.dataset['id'] === of)
 
   /** Opens the row an entry leads to, with its form or its question. */
-  function look(entry: Entry, open = false): void {
+  function look(entry: Entry, open = false, to = ways(visit!, entry).look): void {
     const { key, kind, form, held } = entry
-    const to = ways(visit!, entry).look
     if (to === undefined) return
     if (kind === 'nowhere') return openAt(to)
+    clearProblem(key) // what the Mac said of it is read by now
     moved()
     const elsewhere = to !== rowKey(key)
     if (elsewhere)
@@ -443,6 +449,12 @@ export function VisitPage({ id }: { id: string }) {
       const line = visit!.lines.find((l) => l.key === key)!
       return void answer(line, held.sent!.body)
     }
+    // Not a second time: the person is shown what the form for a new medicine sent. What it says by
+    // now stands in place of that, once a visit that was read since does not have it.
+    const first = entries.find(({ key: of }) => of === 'add')
+    const gone = first?.held.sent
+    if (way !== 'leave' && gone && alike(gone.body.text, way.text))
+      if (first.kind === 'sent' || gone.on === visit) return goTo(first)
     // Where its row is gone, what is sent takes the place of what was held.
     if (way === 'leave' || place(visit!, key) === undefined) leaveOut(id, key, form)
     if (way === 'leave') return clearProblem(key)
@@ -504,13 +516,20 @@ export function VisitPage({ id }: { id: string }) {
       hold(id, 'add', { ...heldNow(id, 'add')!, ...tapped(body) })
       return goTo(first)
     }
-    const names = heldNow(id, 'add')?.names ?? []
-    if (newRow === undefined || newRow === 'add')
-      return void addMedicine('add', body, { label: body.text, names })
     // This form only adds: a row that is there is answered at the row, where its answer is seen.
-    const held = { ...typedNew!.held, ...tapped(body) }
+    const own = newRow === 'add' ? undefined : newRow
+    const row = own === undefined ? rowOf(visit!, body) : undefined
+    const held = { ...heldNow(id, 'add')!, ...tapped(body) }
+    if (own === undefined && row === undefined)
+      return void addMedicine('add', body, { label: body.text, names: held.names })
     hold(id, 'add', held)
-    look({ ...typedNew!, kind: 'typed', form: held.form, held })
+    // The row says it already. What was sent and not seen in the visit is said there all the same.
+    const isSent = alike(held.sent?.body.text, body.text)
+    if (row !== undefined && !isSent && hasIt(row, body)) {
+      leaveOut(id, 'add', held.form)
+      return openAt(row.key)
+    }
+    look({ ...typedNew!, kind: 'typed', form: held.form, held }, false, own ?? row!.key)
   }
 
   const locked = visit?.locked != null
@@ -664,7 +683,7 @@ export function VisitPage({ id }: { id: string }) {
         )}
         {(notes.length > 0 || failedPart('reason', 'findings')) && (
           <>
-            <Sheet title={SAY.why}>
+            <Sheet title={SAY.why} count={ticksWait(notes, open)}>
               {failedPart('reason', 'findings') && couldNot}
               <ul>
                 {notes.map((line) => (

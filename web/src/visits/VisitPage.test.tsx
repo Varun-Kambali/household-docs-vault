@@ -3066,7 +3066,7 @@ describe('only what says the same goes with an answer', () => {
     await read()
     expect(textbox('Strength')).toHaveValue('75')
     expect(button('Save the note')).toHaveAccessibleDescription(
-      'You typed Ecosprin 75 but did not use it.',
+      'You typed Ecosprin 75 for “Stop the Ecosprin and start Clopidogrel.” but did not use it.',
     )
   })
 
@@ -3691,7 +3691,7 @@ describe('a stop that was refused or begun ends only where the person says so', 
     await user.click(button('Take this answer back'))
     await pause()
     await user.click(screen.getAllByRole('button', { name: 'Look again' }).at(-1)!)
-    expect(waits()).toContain('You typed Telma H, stopped, but did not use it.')
+    expect(waits()).toContain('You typed Telma H, stopped, for Telma but did not use it.')
     expect(waits()).not.toContain(stop)
   })
 
@@ -4038,11 +4038,11 @@ describe('a form for a new medicine has one code for all its tries', () => {
     mac.away = false
     await user.click(button('Taking it'))
     await pause()
-    await user.click(button('Taking it'))
-    expect(writes(api.calls)).toHaveLength(2)
+    expect(writes(api.calls)).toHaveLength(1)
     expect(summaryOf('x')).toHaveTextContent('Aspirin 150')
+    expect(waitsText()).toContain('You typed Aspirin but did not use it.')
     await user.click(within(rowOf('x')).getByRole('button', { name: 'Use this' }))
-    expect(codes(api.calls)).toHaveLength(2)
+    expect(codes(api.calls)).toHaveLength(1)
     expect(writes(api.calls).at(-1)).toMatchObject({ path: '/v1/visits/doc-visit/lines/x' })
   })
 
@@ -4413,12 +4413,287 @@ describe('the form for a new medicine waits for an "Add" on a line', () => {
     await user.click(form.getByRole('button', { name: 'Taking it' }))
     expect(posts()).toHaveLength(2)
   })
+
+  /** The other way round: the form's own was sent and lost, then "Add Clopidogrel" at the line. */
+  const formFirst = async (name = 'Clopidogrel', isRead = true) => {
+    const row = unsettled({ answer: gave('stopped', 'Ecosprin') })
+    let sent = false
+    const page = open(visit({ lines: [row] }), (call) => {
+      if (call.method === 'GET') return sent && !isRead ? sorry : undefined
+      sent = true
+      return sorry
+    })
+    const { user, api } = page
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('l'))
+    await user.click(button('A medicine to take'))
+    await user.type(textbox('Name'), 'Clopidogrel')
+    await user.click(summaryOf('l'))
+    await user.click(button('Add a medicine'))
+    const form = within(document.querySelector<HTMLElement>('.visit-add')!)
+    await user.type(form.getByRole('textbox', { name: 'Name' }), name)
+    await user.click(form.getByRole('button', { name: 'Stopped' }))
+    await pause()
+    const posts = () => writes(api.calls).filter((c) => c.method === 'POST')
+    return { ...page, form, posts }
+  }
+
+  test('and "Add" on a line leads to the form where the reply of that was lost', async () => {
+    const { user, posts } = await formFirst()
+    await user.click(button('Add Clopidogrel'))
+    await pause()
+    expect(posts()).toHaveLength(1)
+    expect(document.activeElement!.closest('.visit-lost')).toHaveTextContent(
+      'Your answer for Clopidogrel was not saved: Stopped.',
+    )
+    // What was typed at the line stays, with its button.
+    expect(waitsText()).toContain('You typed Clopidogrel')
+    expect(button('Add Clopidogrel')).toBeInTheDocument()
+  })
+
+  test('also where the form says something else by now and the visit was not read', async () => {
+    const { user, posts, form } = await formFirst('Clopidogrel', false)
+    fireEvent.change(form.getByRole('textbox', { name: 'Name' }), { target: { value: 'Dolo' } })
+    await user.click(button('Add Clopidogrel'))
+    await pause()
+    expect(posts()).toHaveLength(1)
+  })
+
+  test('but not where the form had sent another medicine', async () => {
+    const { user, posts } = await formFirst('Dolo')
+    await user.click(button('Add Clopidogrel'))
+    await pause()
+    expect(posts()).toHaveLength(2)
+  })
+})
+
+describe('a new form with the name of a row that is there', () => {
+  const telma = (key: string, dose: string, answer = gave('paper', 'Telma', `${dose} mg`)) =>
+    strength({
+      ...{ key, needs: false, state: 'same', why: [], answer },
+      ...{ paper: printed({ dose: `${dose} mg` }), heard: said({ doses: [dose] }) },
+    })
+  const start = async (lines: VisitLineOut[], name: string, dose = '') => {
+    const page = open(visit({ lines }), (call) =>
+      call.path.endsWith('/confirm')
+        ? { body: savedWith({}) }
+        : call.method === 'GET'
+          ? undefined
+          : { body: visit({ seen: 's2', lines: [...lines, added('new', name, dose || null)] }) },
+    )
+    const { user, api } = page
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    const form = within(document.querySelector<HTMLElement>('.visit-add')!)
+    const add = async (tap: string) => {
+      await user.click(form.getByRole('button', { name: tap }))
+      await pause()
+    }
+    await user.type(form.getByRole('textbox', { name: 'Name' }), name)
+    if (dose !== '') await user.type(form.getByRole('textbox', { name: 'Strength' }), dose)
+    const isFree = async () => {
+      await user.click(button('Save the note'))
+      await pause()
+      return confirms(api.calls).length === 1
+    }
+    return { ...page, form, add, isFree }
+  }
+  const fields = (key: string) =>
+    [...rowOf(key).querySelectorAll<HTMLInputElement>('.visit-form input')].map((i) => i.value)
+
+  test.each([
+    ['no strength', ''],
+    ['the strength of the row', '40'],
+  ])('a stop with %s is asked at the row', async (_, dose) => {
+    const { user, api, add, isFree } = await start([telma('a', '40')], 'telma', dose)
+    await add('Stopped')
+    expect(writes(api.calls)).toEqual([])
+    expect(isOpen('a')).toBe(true)
+    expect(fields('a')).toEqual(['telma'])
+    expect(rowOf('a')).toContainElement(document.activeElement as HTMLElement)
+    expect(await isFree()).toBe(false)
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
+    expect(writes(api.calls)[0]).toMatchObject({
+      path: '/v1/visits/doc-visit/lines/a',
+      body: { choice: 'stopped', text: 'telma' },
+    })
+  })
+
+  test('a row that says it already is shown, and nothing waits', async () => {
+    const { api, form, add, isFree } = await start([telma('a', '40')], 'Telma')
+    await add('Taking it')
+    expect(writes(api.calls)).toEqual([])
+    expect(isOpen('a')).toBe(true)
+    expect(summaryOf('a')).toHaveFocus()
+    expect(form.queryByRole('textbox', { name: 'Name' })).toBeNull()
+    expect(waitsText()).toBe('')
+    expect(await isFree()).toBe(true)
+  })
+
+  test('and only what was sent for another medicine is left to say', async () => {
+    const { user, form, add } = await start([telma('a', '40')], 'Dolo')
+    // The Mac does not take it.
+    stubApi((call) =>
+      call.method === 'GET' ? { body: visit({ lines: [telma('a', '40')] }) } : sorry,
+    )
+    await add('Taking it')
+    const name = form.getByRole('textbox', { name: 'Name' })
+    fireEvent.change(name, { target: { value: 'Telma' } })
+    expect(waitsText()).toContain('You typed Telma but did not add it.')
+    await add('Taking it')
+    expect(isOpen('a')).toBe(true)
+    expect(waitsText()).not.toContain('Telma')
+    expect(waitsText()).toContain('Your answer for Dolo was not saved: Taking it.')
+    await user.click(screen.getAllByRole('button', { name: 'Look again' })[0]!)
+    expect(textbox('Name')).toHaveValue('Dolo')
+  })
+
+  test('"Taking it" does not end a stop: its words wait at the row', async () => {
+    const stopped = telma('a', '40', gave('stopped', 'Telma', '40 mg'))
+    const { api, add, isFree } = await start([stopped], 'Telma')
+    await add('Taking it')
+    expect(writes(api.calls)).toEqual([])
+    expect(fields('a')).toEqual(['Telma', ''])
+    expect(waitsText()).toContain('You typed Telma but did not use it.')
+    expect(await isFree()).toBe(false)
+  })
+
+  test('another strength is another medicine', async () => {
+    const { api, add } = await start([telma('a', '40')], 'Telma', '80')
+    await add('Taking it')
+    expect(writes(api.calls)).toHaveLength(1)
+    expect(writes(api.calls)[0]).toMatchObject({
+      path: '/v1/visits/doc-visit/lines',
+      body: { choice: 'typed', text: 'Telma', dose: '80' },
+    })
+  })
+
+  test('a row with an answer has the strength of its answer, else any that was seen', async () => {
+    const both = { heard: said({ doses: ['80'] }), paper: printed() }
+    const taken = strength({ ...both, key: 'a', answer: gave('paper', 'Telma', '40 mg') })
+    const { api, add } = await start([taken], 'Telma', '80')
+    await add('Taking it')
+    expect(writes(api.calls)).toHaveLength(1)
+    clearHeld()
+    document.body.replaceChildren()
+    const next = await start([strength({ ...both, key: 'a' })], 'Telma', '80')
+    await next.add('Taking it')
+    expect(writes(next.api.calls)).toEqual([])
+    expect(fields('a')).toEqual(['Telma', '80'])
+  })
+
+  test.each([
+    ['the first of two', '', 'a'],
+    ['the one with its strength', '80', 'b'],
+  ])('it leads to %s', async (_, dose, to) => {
+    const { api, add } = await start([telma('a', '40'), telma('b', '80')], 'Telma', dose)
+    await add('Stopped')
+    expect(writes(api.calls)).toEqual([])
+    expect(isOpen(to)).toBe(true)
+    expect(fields(to)).toEqual(['Telma'])
+  })
+
+  test('a row without a strength takes the one that was typed', async () => {
+    const dolo = strength({
+      ...{ key: 'a', needs: false, paper: null, state: 'only_heard', why: [] },
+      ...{ heard: said({ name: 'Dolo' }), answer: gave('heard', 'Dolo') },
+    })
+    const { api, add } = await start([dolo], 'Dolo', '650')
+    await add('Taking it')
+    expect(writes(api.calls)).toEqual([])
+    expect(fields('a')).toEqual(['Dolo', '650'])
+  })
+
+  test('but where its stop has no place for one, it is a medicine of its own', async () => {
+    const dolo = strength({
+      ...{ key: 'a', needs: false, paper: null, state: 'only_heard', why: [] },
+      ...{ heard: said({ name: 'Dolo' }), answer: gave('heard', 'Dolo') },
+    })
+    const { api, add } = await start([dolo], 'Dolo', '650')
+    await add('Stopped')
+    expect(writes(api.calls)[0]).toMatchObject({ body: { choice: 'stopped', dose: '650' } })
+  })
+
+  test('a row whose answer is another medicine is not it', async () => {
+    const other = telma('a', '40', gave('typed', 'Telma H', '40'))
+    const { api, add } = await start([other], 'Telma')
+    await add('Stopped')
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('nor is a row that takes no answer', async () => {
+    const onPaper = telma('a', '40')
+    const { api, add } = await start([{ ...onPaper, choices: [], answer: null }], 'Telma')
+    await add('Stopped')
+    expect(writes(api.calls)).toHaveLength(1)
+  })
+
+  test('words in the form of the row are not written over, nor are these lost', async () => {
+    const stopped = telma('a', '40', gave('stopped', 'Telma', '40 mg'))
+    const { user, api, form, add, isFree } = await start([stopped], 'Telma', '40')
+    await user.click(summaryOf('a'))
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'Something else' }))
+    await user.type(rowOf('a').querySelectorAll('input')[1]!, '20')
+    await add('Taking it')
+    expect(writes(api.calls)).toEqual([])
+    expect(fields('a')).toEqual(['Telma', '20'])
+    expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('Telma')
+    expect(waitsText()).toContain('You typed 20 for Telma but did not use it.')
+    expect(waitsText()).toContain('You typed Telma 40 but did not add it.')
+    expect(await isFree()).toBe(false)
+  })
+})
+
+describe('words that wait name the row, where that is not the name typed', () => {
+  test.each([
+    ['Dolopar', '', 'You typed Dolopar for Dolo 650 but did not use it.'],
+    ['Dolopar', '500', 'You typed Dolopar 500 for Dolo 650 but did not use it.'],
+    ['dolo 650', '500', 'You typed dolo 650 500 but did not use it.'],
+  ])('"%s" "%s"', async (name, dose, says) => {
+    const dolo = strength({
+      ...{ needs: false, paper: null, why: [], answer: gave('heard', 'Dolo 650') },
+      heard: said({ name: 'Dolo 650' }),
+    })
+    const { user } = open(visit({ lines: [dolo, testLine({ answer: gave('keep') })] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('telma'))
+    await user.click(button('Something else'))
+    await user.clear(textbox('Name'))
+    await user.type(textbox('Name'), name)
+    if (dose !== '') await user.type(textbox('Strength'), dose)
+    await user.click(summaryOf('kft'))
+    expect(waitsText()).toContain(says)
+  })
+
+  test('a test too', async () => {
+    const { user } = open(visit({ lines: [testLine({ answer: gave('keep') })] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('kft'))
+    await user.click(button('Change the words'))
+    const field = rowOf('kft').querySelector('input')!
+    await user.clear(field)
+    await user.type(field, 'Lipid profile')
+    expect(waitsText()).toContain('You typed Lipid profile for KFT but did not use it.')
+  })
+})
+
+test('"Look again" ends what the Mac said about the answer that was refused', async () => {
+  const { user } = open(visit({ lines: [strength()], left: 1 }), (call) =>
+    call.method === 'PUT' ? meanwhile : undefined,
+  )
+  await screen.findByRole('button', { name: 'Save the note' })
+  await user.click(summaryOf('telma'))
+  await user.click(button('Telma 80 heard'))
+  await pause()
+  expect(screen.getByText('This line was answered meanwhile.')).toBeInTheDocument()
+  await user.click(screen.getAllByRole('button', { name: 'Look again' })[0]!)
+  expect(screen.queryByText('This line was answered meanwhile.')).toBeNull()
 })
 
 describe('the head of a card counts what holds Save', () => {
   const count = (title: string) =>
-    within(screen.getByRole('region', { name: title })).getByRole('heading', { level: 2 })
-      .nextElementSibling?.textContent
+    within(screen.getByRole('region', { name: new RegExp(`^${title}`) })).getByRole('heading', {
+      level: 2,
+    }).nextElementSibling?.textContent
   const settled = () => strength({ needs: false, state: 'same', answer: gave('paper', 'Telma') })
 
   test('an answer that was refused, until it is looked at', async () => {
@@ -4465,6 +4740,24 @@ describe('the head of a card counts what holds Save', () => {
     await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
     await user.type(textbox('Name'), 'Aspirin')
     expect(count('Medicines')).toBe('1 to check')
+  })
+
+  test('a tick that was refused; without one that card has no count', async () => {
+    const why = line({
+      ...{ key: 'r', part: 'reason', state: null, heard: null, paper: null, needs: false },
+      ...{ words: 'Knee pain.', choices: [{ choice: 'keep', name: null, dose: null }] },
+    })
+    const { user } = open(visit({ lines: [settled(), why] }), (call) =>
+      call.method === 'PUT' ? sorry : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    expect(count('Why the visit')).toBeUndefined()
+    await user.click(screen.getByRole('checkbox', { name: 'Knee pain.' }))
+    await pause()
+    expect(count('Why the visit')).toBe('1 to check')
+    expect(count('Medicines')).toBe('Settled')
+    await user.click(screen.getAllByRole('button', { name: 'Leave it out' })[0]!)
+    expect(count('Why the visit')).toBeUndefined()
   })
 
   test('nothing while an answer is on its way', async () => {
@@ -4596,7 +4889,7 @@ describe('what was refused, and then', () => {
     expect(textbox('Name')).toHaveValue('Atorvas')
     // Neither of the two is lost by it.
     expect(waitsText()).toContain('Clopidogrel')
-    expect(waitsText()).toContain('You typed Atorvas, stopped, but did not use it.')
+    expect(waitsText()).toContain('You typed Atorvas, stopped, for Telma but did not use it.')
   })
 
   test('taking a medicine out is not done while somebody else has an answer on it', async () => {
@@ -4649,7 +4942,7 @@ describe('what was refused, and then', () => {
     // Somebody else said another name meanwhile: this page hears of it with its next answer.
     await user.click(screen.getByRole('checkbox'))
     await pause()
-    expect(waitsText()).toContain('You typed Atorvas, stopped, but did not use it.')
+    expect(waitsText()).toContain('You typed Atorvas, stopped, for Telma but did not use it.')
   })
 
   test('a field for a stop that was only emptied has no name to say in a saved note', async () => {
