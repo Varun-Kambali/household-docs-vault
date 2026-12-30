@@ -26,6 +26,7 @@ from household_vault.visits.note import (
     take_back,
     without_words,
 )
+from household_vault.visits.strengths import points_at_a_medicine
 from tests.unit.visits.test_net import DAY, LOSAR, TELMA, visit, who_asks
 from tests.unit.visits.test_note import made, med, printed, said
 
@@ -150,6 +151,9 @@ def listed_after(text: str) -> bool:
         "The inhaler can go.",
         "The antibiotic was only for five days.",
         "The cream has done the work.",
+        "The spray is over.",
+        "The patch can come off.",
+        "The lotion is enough now.",
         "1 at night is enough.",  # as the listener may write it
     ],
 )
@@ -170,7 +174,6 @@ def test_a_line_that_may_be_about_a_medicine_stands_beside_it(text):
         "Your sugar was one-twenty.",
         "One puff at night.",
         "See me after 1 month.",
-        "1-0-1, after food.",
         "In the two weeks you slept badly.",
         "Drink a lot of water.",
         "One spoon at night.",
@@ -181,6 +184,12 @@ def test_a_line_that_may_be_about_a_medicine_stands_beside_it(text):
 )
 def test_a_line_that_points_at_nothing_does_not(text):
     assert not listed_after(text)
+
+
+def test_the_1_of_a_timing_is_no_medicine():
+    """Such a line can be asked on a row, and then it would not be listed whatever it holds."""
+    points = [points_at_a_medicine(line) for line in said("1-0-1, after food.", "1 is enough.")]
+    assert points == [False, True]
 
 
 @pytest.mark.parametrize(

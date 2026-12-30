@@ -220,7 +220,8 @@ _STAYS = re.compile(  # "no change in your current medicines", "do not stop the 
 _A_MEDICINE = (
     rf"({_ONE}|pills?|tabs?|syrups|strips|injections?|insulin|ointment|cream|medications?"
     r"|antibiotics?|painkillers?|doses?|drugs?|vitamins?|supplements?|antacids?|steroids?|thinners?"
-    r"|statins?|inhalers?|creams|ointments|sachets?|gels?|powders?|brands?)"
+    r"|statins?|inhalers?|creams|ointments|sachets?|gels?|powders?|sprays?|patch(es)?|lotions?"
+    r"|brands?)"
 )
 # "hold these papers" is of the papers. After "these" a thing ends in an s, and little else does
 _THESE = (
