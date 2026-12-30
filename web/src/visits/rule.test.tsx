@@ -123,10 +123,9 @@ const isAbout = (l: VisitLineOut, name: string): boolean =>
     (n) => n?.toLowerCase() === name.toLowerCase(),
   )
 const figure = (given: string | null | undefined) => /\d+/.exec(given ?? '')?.[0]
+/** What an answer says and nothing beside it, else all that was printed or heard. */
 const strengthsOf = ({ answer, paper, heard }: VisitLineOut) =>
-  (answer?.dose ? [answer.dose] : [paper?.dose, ...(heard?.doses ?? [])])
-    .map(figure)
-    .filter(Boolean)
+  (answer ? [answer.dose] : [paper?.dose, ...(heard?.doses ?? [])]).map(figure).filter(Boolean)
 /** The rows that a medicine typed in the form for a new one is already, in the order of the page. */
 const rowsOf = (lines: VisitLineOut[], { name, dose, kind }: Form): VisitLineOut[] => {
   const called = lines.filter(
@@ -1061,6 +1060,29 @@ async function walk(seed: number) {
     }
   }
 
+  /** A row is answered without a strength, and then one is typed for that medicine in the form for a
+   * new one: the row does not say it. */
+  const strengthLater = async (): Promise<void> => {
+    if (away > 0 || release !== null || !isOpen(now)) return
+    const rows = now.lines.filter((l) => l.part === 'medicine' && l.choices.length > 0)
+    const line = rows.length === 0 ? undefined : rng.of(rows)
+    const text = line?.heard?.name ?? line?.paper?.name
+    if (line === undefined || text == null) return
+    const choice = line.paper === null && rng.next() < 0.5 ? 'stopped' : 'typed'
+    log.push(`another person answers ${line.key} ${choice} ${text}, without a strength`)
+    store(line.key, { choice, text })
+    await read()
+    if (!isOpen() || rowEl('add') === null) return
+    if (formIn(rowEl('add')) === null)
+      await press(rowEl('add')!.querySelector<HTMLElement>('.visit-add-open')!)
+    const { name, dose } = formIn(rowEl('add')) ?? {}
+    if (name === undefined || name.readOnly) return
+    await fill(rowEl('add')!, name, text)
+    const known = [line.paper?.dose, ...(line.heard?.doses ?? [])].map(figure).filter(Boolean)
+    await fill(rowEl('add')!, dose!, known.length > 0 ? rng.of(known)! : rng.of(DOSES))
+    await submit(rowEl('add')!)
+  }
+
   /** The last question is opened, and something in it tapped: its answer, a name, or the way to the
    * form for a new medicine. */
   const lastQuestion = async (): Promise<void> => {
@@ -1123,6 +1145,7 @@ async function walk(seed: number) {
     if (extra < 0.19) return fold()
     if (extra < 0.24) return sameAs()
     if (extra < 0.27) return stopTwice()
+    if (extra < 0.3) return strengthLater()
     const roll = rng.next()
     const open = openRow()
     const rows = [open, rowEl('add')].filter((row) => formIn(row) !== null) as HTMLElement[]

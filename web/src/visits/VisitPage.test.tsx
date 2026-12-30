@@ -4604,6 +4604,32 @@ describe('a new form with the name of a row that is there', () => {
     expect(writes(api.calls)[0]).toMatchObject({ body: { choice: 'typed', dose: '80' } })
   })
 
+  // "Stop the forty or eighty", answered "Stopped": the row does not say which.
+  const unsaid = (choice: 'stopped' | 'typed') =>
+    strength({
+      ...{ key: 'a', needs: false, state: 'close', why: ['doses'], paper: printed() },
+      ...{ heard: said({ doses: ['40', '80'] }), answer: gave(choice, 'Telma') },
+    })
+
+  test('a stop with a strength is not said by a row that is stopped without one', async () => {
+    const { api, add } = await start([unsaid('stopped')], 'Telma', '40')
+    await add('Stopped')
+    expect(writes(api.calls)).toHaveLength(1)
+    expect(writes(api.calls)[0]).toMatchObject({
+      path: '/v1/visits/doc-visit/lines',
+      body: { choice: 'stopped', text: 'Telma', dose: '40' },
+    })
+  })
+
+  test('nor a strength that is taken: it goes on in the form of that row', async () => {
+    const { api, add, isFree } = await start([unsaid('typed')], 'Telma', '40')
+    await add('Taking it')
+    expect(writes(api.calls)).toEqual([])
+    expect(fields('a')).toEqual(['Telma', '40'])
+    expect(waitsText()).toContain('You typed Telma 40 but did not use it.')
+    expect(await isFree()).toBe(false)
+  })
+
   test.each([
     ['the first of two', '', 'a'],
     ['the one with its strength', '80', 'b'],

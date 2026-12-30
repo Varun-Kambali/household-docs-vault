@@ -194,8 +194,9 @@ function namedRow(visit: VisitOut, names: string[], own: string | undefined) {
   return undefined
 }
 
+/** An answer without a strength has none, whatever was printed or heard. */
 const dosesOf = ({ answer, paper, heard }: VisitLineOut): string[] =>
-  (answer?.dose != null ? [answer.dose] : [paper?.dose, ...(heard?.doses ?? [])])
+  (answer === null ? [paper?.dose, ...(heard?.doses ?? [])] : [answer.dose])
     .filter((dose) => dose != null)
     .map(figures)
 
