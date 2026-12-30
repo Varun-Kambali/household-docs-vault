@@ -1797,7 +1797,7 @@
             "main": false,
             "number": 2,
             "start": 8.0,
-            "words": "You take it after breakfast."
+            "words": "After breakfast is best."
           },
           {
             "end": 15.5,
@@ -1805,7 +1805,7 @@
             "main": false,
             "number": 3,
             "start": 12.0,
-            "words": "It is for the pressure."
+            "words": "The pressure is better now."
           },
           {
             "end": 19.5,
@@ -1837,7 +1837,7 @@
             "main": false,
             "number": 7,
             "start": 28.0,
-            "words": "Keep the strip in the box."
+            "words": "Walk in the evening."
           },
           {
             "end": 35.5,
@@ -1861,7 +1861,7 @@
             "main": false,
             "number": 10,
             "start": 40.0,
-            "words": "So it goes on."
+            "words": "Very good."
           }
         ],
         "day": null,
