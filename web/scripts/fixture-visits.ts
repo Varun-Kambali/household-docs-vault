@@ -72,12 +72,18 @@ function oneStrength({ heard, paper }: VisitLineOut, name: string | null): strin
 const cookie = (request: IncomingMessage, name: string): string | null =>
   new RegExp(`(?:^|;\\s*)${name}=([\\w-]+)`).exec(request.headers.cookie ?? '')?.[1] ?? null
 
-/** The rows that say they are another one, while no row has the medicine. The made-up visits have
- * one pair of such rows at most. */
+/** The rows that say they are another one, where that one says so too or is no medicine. The
+ * made-up visits have one pair of such rows at most. */
 function nowhereOf(lines: VisitLineOut[]): string[] {
-  const pair = lines.filter((l) => l.other_names.length > 0)
-  if (pair.some((l) => !['mentioned', 'not_medicine'].includes(l.answer?.choice ?? ''))) return []
-  return pair.filter((l) => l.answer?.choice === 'mentioned').map((l) => l.key)
+  const says = (choice: string) => (l: VisitLineOut) => l.answer?.choice === choice
+  const rows = lines.filter((l) => l.other_names.length > 0)
+  return rows
+    .filter((row) => {
+      const others = rows.filter((l) => l !== row)
+      const isNone = others.some(says('mentioned')) || others.every(says('not_medicine'))
+      return says('mentioned')(row) && isNone
+    })
+    .map((l) => l.key)
 }
 
 function shown(base: VisitOut, state: State): VisitOut {
@@ -277,7 +283,7 @@ export async function answerVisits(
       })
     if (now.nowhere.length > 0)
       return send(409, {
-        detail: 'A medicine would not be in the note. Look at its row once more.',
+        detail: 'A medicine may be missing from the note. Look at its row once more.',
       })
     state.confirmed = true
   }

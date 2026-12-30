@@ -236,18 +236,19 @@ test('one medicine under two names is once in the note, and never nowhere', asyn
   await expect(page.getByText('2 to check')).toBeVisible()
   await expect(
     page.getByText(
-      'amlodipine 5 mg would not be in the note: its row says that it is another one.',
+      'Amlong 5 mg may be missing from the note: its row says that it is another one. Keep it on one of the rows.',
     ),
   ).toBeVisible()
   expect(await smallControls(page)).toEqual([])
   expect(await offTheSide(page)).toEqual([])
   await settled(page)
   await page.getByRole('button', { name: 'Look again' }).click()
-  await expect(summary(page, 'a2')).toBeFocused()
+  // To the printed one: as printed is the way out that always works.
+  await expect(summary(page, 'a3')).toBeFocused()
   await settled(page)
-  await heard.getByRole('button', { name: 'amlodipine 5 mg', exact: true }).click()
+  await onPaper.getByRole('button', { name: 'Amlong 5 mg', exact: true }).click()
   await expect(save(page)).toBeFocused()
-  await expect(page.getByText(/would not be in the note/)).toHaveCount(0)
+  await expect(page.getByText(/may be missing from the note/)).toHaveCount(0)
   await settled(page)
   await save(page).click()
   await expect(page.getByText(/^Checked by Asha/)).toBeVisible()

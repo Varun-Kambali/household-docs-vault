@@ -50,6 +50,7 @@ export const SAY = {
   unreadMedicines: 'Medicines Arca could not read',
   checkTicket: 'Check what was heard against the prescription, then save the note.',
   couldNotReadPart: 'Arca could not read this part.',
+  keepOnOne: 'Keep it on one of the rows.',
   mayBeMissing: 'Some medicines may be missing from this list.',
   medicines: 'Medicines',
   unplaced: 'Heard, but not placed',
@@ -513,9 +514,10 @@ export function notTicked(line: string, back: boolean): string {
   return `Your answer was not saved: ${quoted(line)} is ${back ? 'still' : 'not'} in the note.`
 }
 
-/** Its row says "Same as ...", and no row has the medicine. */
-export function wouldBeNowhere(line: VisitLineOut): string {
-  return `${recordName(line)} would not be in the note: its row says that it is another one.`
+/** Its row says "Same as ...", and that one may say the same. */
+export function mayBeNowhere(line: VisitLineOut): string {
+  const why = 'its row says that it is another one'
+  return `${recordName(line)} may be missing from the note: ${why}. ${SAY.keepOnOne}`
 }
 
 /** Something was only emptied. */

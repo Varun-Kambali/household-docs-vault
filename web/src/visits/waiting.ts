@@ -39,6 +39,7 @@ import {
   didNotUse,
   factOf,
   lineChanged,
+  mayBeNowhere,
   medicineOf,
   notSaved,
   notTicked,
@@ -46,7 +47,6 @@ import {
   SAY,
   stopNotSaid,
   stopNotYet,
-  wouldBeNowhere,
 } from './words.ts'
 
 type Part = VisitLineOut['part']
@@ -76,7 +76,7 @@ export type Entry = {
   id: string
   key: string // of what is held
   // An answer that was sent, a form with something typed or emptied, a stop without a name; or an
-  // answer that the visit has, and with which its medicine would be nowhere in the note.
+  // answer that the visit has, and with which its medicine may be nowhere in the note.
   kind: 'sent' | 'typed' | 'stop' | 'nowhere'
   form?: Form // of a form and a stop
   held: Held
@@ -111,8 +111,10 @@ export function waiting(visit: VisitOut, store: Store, busy: string[]): Entry[] 
     for (const { form, by } of typed)
       if (by === undefined || busy.includes(by)) put('typed', by !== undefined, form)
   }
-  // Which these are the Mac says. One at a time: settling the first can settle the others.
-  const left = visit.lines.find((l) => l.key === visit.nowhere[0])
+  // Which these are the Mac says. One at a time: settling one mostly settles the others. A printed
+  // one before all: that it is taken as printed is a way out that always works.
+  const nowhere = visit.nowhere.flatMap((key) => visit.lines.find((l) => l.key === key) ?? [])
+  const left = nowhere.find((l) => l.paper !== null) ?? nowhere[0]
   if (left !== undefined && place(visit, left.key) !== undefined)
     out.push({
       ...{ id: `${left.key} nowhere`, key: left.key, kind: 'nowhere' },
@@ -311,7 +313,7 @@ export function goOn(visit: VisitOut, key: string): void {
 /** An entry in whole sentences, wherever it stands. */
 export function said(visit: VisitOut, entry: Entry): string {
   const { key, kind, form, held } = entry
-  if (kind === 'nowhere') return wouldBeNowhere(visit.lines.find((l) => l.key === key)!)
+  if (kind === 'nowhere') return mayBeNowhere(visit.lines.find((l) => l.key === key)!)
   const { part, sent } = held
   // The form for a new medicine can be about another one since.
   const label = key === 'add' && kind === 'sent' ? sent!.body.text! : held.label

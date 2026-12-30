@@ -122,49 +122,53 @@ describe('the rows', () => {
   })
 })
 
-describe('a medicine that would be nowhere in the note', () => {
+const SAID =
+  'may be missing from the note: its row says that it is another one. Keep it on one of the rows.'
+describe('a medicine that may be nowhere in the note', () => {
   const both = [heard({ answer: same }), onPaper({ answer: same })]
 
-  test('holds Save, by name, with the way to its row, the first one first', async () => {
+  test('holds Save, by name, with the way to its row, the printed one first', async () => {
     const { user, now, api } = open(both, ['heard', 'paper'])
     expect(await save()).toHaveAttribute('aria-disabled', 'true')
-    expect(sentences()).toEqual([
-      'amlodipine 5 mg would not be in the note: its row says that it is another one.',
-    ])
+    expect(sentences()).toEqual([`Amlong 5 mg ${SAID}`])
     const card = within(screen.getByRole('region', { name: 'Medicines' }))
     expect(card.getByText('2 to check')).toBeVisible()
     expect(within(waits()!).queryByRole('button', { name: /Leave|Add/ })).toBeNull()
 
     await user.click(await save())
     expect(confirms(api.calls)).toHaveLength(0)
-    expect(rowOf('heard').querySelector('details')!.open).toBe(true)
-    expect(summaryOf('heard')).toHaveFocus()
+    expect(rowOf('paper').querySelector('details')!.open).toBe(true)
+    expect(summaryOf('paper')).toHaveFocus()
     // Closed again, it still waits.
-    await user.click(summaryOf('heard'))
+    await user.click(summaryOf('paper'))
     expect(await save()).toHaveAttribute('aria-disabled', 'true')
     await user.click(within(waits()!).getByRole('button', { name: 'Look again' }))
-    expect(rowOf('heard').querySelector('details')!.open).toBe(true)
+    expect(rowOf('paper').querySelector('details')!.open).toBe(true)
 
-    const settled = both.with(0, heard({ answer: gave('heard', 'amlodipine', '5 mg') }))
+    // Kept there, the other row is in order as well.
+    const settled = both.with(1, onPaper({ answer: gave('paper', 'Amlong', '5 mg') }))
     now.visit = visit({ lines: settled, nowhere: [] })
-    await user.click(
-      within(rowOf('heard')).getByRole('button', { name: 'Not sure, ask the doctor' }),
-    )
+    await user.click(within(rowOf('paper')).getByRole('button', { name: 'Amlong 5 mg' }))
     await waitFor(() => expect(waits()).toBeNull())
     expect(await save()).not.toHaveAttribute('aria-disabled')
     expect(card.getByText('Settled')).toBeVisible()
   })
 
-  test('one alone is enough, and then the next one is said', async () => {
+  test('is said of the first one where none of them is printed', async () => {
+    const other = heard({ key: 'b', heard: said({ name: 'Stamlo' }), answer: same })
+    open([heard({ answer: same }), other], ['heard', 'b'])
+    await save()
+    expect(sentences()).toEqual([`amlodipine 5 mg ${SAID}`])
+  })
+
+  test('one alone is enough', async () => {
     const pantium = onPaper({
       ...{ key: 'pantium', paper: printed({ name: 'Pantium', dose: '40 mg' }) },
       ...{ other_names: ['pantoprazole'], answer: same },
     })
     const { now } = open([...both, pantium], ['pantium'])
     await save()
-    expect(sentences()).toEqual([
-      'Pantium 40 mg would not be in the note: its row says that it is another one.',
-    ])
+    expect(sentences()).toEqual([`Pantium 40 mg ${SAID}`])
     expect(screen.getByText('1 to check')).toBeVisible()
     expect(waiting(now.visit, {}, []).map(({ key, id }) => [key, id])).toEqual([
       ['pantium', 'pantium nowhere'],
@@ -196,7 +200,7 @@ describe('a medicine that would be nowhere in the note', () => {
 
   test('that only the Mac knows of is said like every refused save', async () => {
     const { user, now } = open([heard({ answer: gave('heard', 'amlodipine', '5 mg') })])
-    now.refuse = 'A medicine would not be in the note. Look at its row once more.'
+    now.refuse = 'A medicine may be missing from the note. Look at its row once more.'
     await user.click(await save())
     expect(await screen.findByRole('alert')).toHaveTextContent(now.refuse)
   })

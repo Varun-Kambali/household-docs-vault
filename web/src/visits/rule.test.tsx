@@ -229,12 +229,18 @@ async function walk(seed: number) {
 
   // The Mac.
 
-  /** The rows of one medicine under two names that both say they are not it. */
+  /** The rows that say they are another one, where that one says so too or is no medicine. The
+   * made-up visits have one pair of such rows at most. */
   const nowhereOf = (lines: VisitLineOut[]): string[] => {
-    const pair = lines.filter((l) => l.other_names.length > 0)
-    const said = pair.map((l) => l.answer?.choice)
-    if (said.some((choice) => choice !== 'mentioned' && choice !== 'not_medicine')) return []
-    return pair.filter((l) => l.answer?.choice === 'mentioned').map((l) => l.key)
+    const has = (choice: string) => (l: VisitLineOut) => l.answer?.choice === choice
+    const rows = lines.filter((l) => l.other_names.length > 0)
+    return rows
+      .filter((row) => {
+        const others = rows.filter((l) => l !== row)
+        const isNone = others.some(has('mentioned')) || others.every(has('not_medicine'))
+        return has('mentioned')(row) && isNone
+      })
+      .map((l) => l.key)
   }
   const newLine = (answer: VisitAnswerOut): VisitLineOut => ({
     ...structuredClone(SERVED['doc-visit']!.lines[0]!),
@@ -407,7 +413,8 @@ async function walk(seed: number) {
       // What the form for a new medicine says now stands in place of what was sent from it.
       if (one.id !== 'add sent' || !out.some(({ row }) => row === 'add'))
         out.push({ id: one.id, row: one.row, sent: one })
-    const [left] = isOpen() ? view.nowhere : []
+    const nowhere = isOpen() ? view.nowhere : []
+    const left = nowhere.find((key) => lineAt(key)?.paper != null) ?? nowhere[0]
     if (left !== undefined) out.push({ id: `${left} nowhere`, row: left, nowhere: true })
     return out
   }
@@ -1205,7 +1212,7 @@ async function walk(seed: number) {
       if (item.nowhere) {
         const { paper, heard } = line!
         const whose = text.startsWith(paper?.name ?? heard!.name)
-        if (!whose || !text.includes('would not be in the note')) return `not in words: ${id}`
+        if (!whose || !text.includes('may be missing from the note')) return `not in words: ${id}`
         continue
       }
       const typed = form === undefined ? (one!.body.text ?? '') : textOf(form)
