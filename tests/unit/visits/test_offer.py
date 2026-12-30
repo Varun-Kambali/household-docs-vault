@@ -1,11 +1,12 @@
-"""The spelling offered from a person's own medicines for a name that was heard oddly. It is only a
-question (ADR 0045). The visits are made up."""
+"""The name offered from a person's own medicines where a second listen wrote it and the first did
+not. It is only a question (ADR 0045). The visits are made up."""
 
 import random
 from dataclasses import replace
 
 import pytest
 
+from household_vault.visits.hear import Sentence
 from household_vault.visits.note import (
     Answer,
     Line,
@@ -26,9 +27,12 @@ from tests.unit.visits.test_note import DAY, left, made, med, printed, said
 def heard(*medicines, paper=None, stored=None, **more) -> list[Line]:
     """The answered lines of a visit in which each medicine is said on a line of its own."""
     meds = [med(name, "forty", at=(n,)) for n, name in enumerate(medicines, 1)]
-    talk = said(*(f"Take {name} forty." for name in medicines))
-    found = made(meds, paper, talk, stored=stored, **more)
+    found = made(meds, paper, talk(*medicines), stored=stored, **more)
     return answered(found, stored or {})
+
+
+def talk(*medicines):
+    return said(*(f"Take {name} forty." for name in medicines))
 
 
 def row(found: list[Line], name: str) -> Line:
@@ -36,22 +40,142 @@ def row(found: list[Line], name: str) -> Line:
     return one
 
 
-def offered(found: list[Line], own: list[str]) -> list[str]:
-    return list(offers(found, own).values())
+def again(*words, start=0.0, end=100.0) -> list[dict]:
+    """What a second listen wrote of one stretch."""
+    return [{"from": start, "to": end, "words": " ".join(words)}]
+
+
+def offered(found: list[Line], own: list[str], *second: str, first=None) -> list[str]:
+    """The names offered when the second listen wrote every own name, or else `second`."""
+    words = second or [f"Take {name} now." for name in own]
+    sentences = first or talk(
+        *(x.compared.heard.name for x in found if x.compared and x.compared.heard)
+    )
+    return list(offers(found, own, again(*words), sentences).values())
 
 
 def answering(found: list[Line], line: Line, choice: str, text: str | None = None) -> dict:
     return record(found, {}, line, answer_for(line, choice, text, None, DAY))
 
 
-def test_a_name_heard_oddly_is_offered_in_the_persons_own_spelling():
+def test_a_name_the_second_listen_wrote_is_offered_on_the_row():
     found = heard("Telmar")
-    assert offers(found, ["Telma"]) == {row(found, "Telmar").key: "Telma"}
+    given = offers(found, ["Telma"], again("Take Telma forty."), talk("Telmar"))
+    assert given == {row(found, "Telmar").key: "Telma"}
 
 
-@pytest.mark.parametrize("own", [[], ["Ecosprin"]])
-def test_nothing_near_is_no_offer(own):
+@pytest.mark.parametrize(
+    "second",
+    ["Take Telmar forty.", "Take Telmaa forty.", "Take Telmanorm forty.", "Tel. Ma."],
+)
+def test_only_a_name_that_stands_there_as_whole_words(second):
+    assert offered(heard("Telmar"), ["Telma AM"], second) == []
+    assert offered(heard("Telmar"), ["Ecosprin"], second) == []
+
+
+def test_a_name_of_two_words_or_one_written_apart_stands_there():
+    assert offered(heard("Clopitap"), ["Clopitab"], "The clopi tab, seventy five.") == ["Clopitab"]
+
+
+def test_without_a_second_listen_there_is_no_offer():
+    assert offers(heard("Telmar"), ["Telma"], [], talk("Telmar")) == {}
+
+
+def test_only_the_second_listen_of_the_rows_own_stretch_counts():
+    found = heard("Telmar")  # said from second 2 to second 4
+    elsewhere = again("Take Telma forty.", start=20.0, end=30.0)
+    assert offers(found, ["Telma"], elsewhere, talk("Telmar")) == {}
+    there = again("Take Telma forty.", start=0.0, end=6.0)
+    assert list(offers(found, ["Telma"], there, talk("Telmar")).values()) == ["Telma"]
+
+
+def test_a_name_the_first_listen_wrote_there_is_not_offered():
+    first = [*talk("Telmar"), *said("", "Telma was before.")[1:]]
+    assert offered(heard("Telmar"), ["Telma"], first=first) == []
+    far = [*talk("Telmar"), Sentence(2, 200.0, 202.0, "Telma was before.", True)]
+    found = heard("Telmar")
+    near = again("Take Telma forty.", start=0.0, end=6.0)
+    assert list(offers(found, ["Telma"], near, far).values()) == ["Telma"]
+
+
+@pytest.mark.parametrize("change", ["stopped", "mentioned"])
+def test_a_row_heard_as_stopped_or_only_talked_about_has_none(change):
+    found = [
+        replace(x, compared=replace(x.compared, heard=replace(x.compared.heard, change=change)))
+        if x.compared
+        else x
+        for x in heard("Telmar")
+    ]
+    assert offered(found, ["Telma"]) == []
+
+
+@pytest.mark.parametrize("why", ["change", "other_line"])
+def test_nor_one_that_is_asked_about_a_change(why):
+    found = [
+        replace(x, compared=replace(x.compared, why=(*x.compared.why, why))) if x.compared else x
+        for x in heard("Telmar")
+    ]
+    assert offered(found, ["Telma"]) == []
+
+
+@pytest.mark.parametrize(
+    ("heard_as", "own"),
+    [
+        ("Augmentin Duo", "Augmentin"),
+        ("Augmentin", "Augmentin Duo"),
+        ("Uprise D3", "Uprise"),
+        ("Pan", "Pan-D"),
+        ("Pan-D", "Pan"),
+        ("Telma AN", "Telma AM"),
+        ("Ecosprin", "Thyronorm"),
+    ],
+)
+def test_names_that_are_not_most_alike_whole_are_not_offered(heard_as, own):
+    assert offered(heard(heard_as), [own]) == []
+
+
+@pytest.mark.parametrize(
+    ("heard_as", "own"),
+    [("Atorvastatin", "Rosuvastatin"), ("Clopilet", "Clopitab")],
+)
+def test_a_look_alike_is_offered_only_where_the_second_listen_writes_it(heard_as, own):
+    assert offered(heard(heard_as), [own], f"Take {heard_as} forty.") == []
+    assert offered(heard(heard_as), [own], f"Take {own} forty.") == [own]
+
+
+@pytest.mark.parametrize("own", [["Telmar", "Telma"], ["Tab. Telmar", "Telma"]])
+def test_a_name_that_is_one_of_their_own_is_left_alone(own):
     assert offered(heard("Telmar"), own) == []
+
+
+def test_an_own_name_with_a_form_is_offered_as_it_is_written():
+    assert offered(heard("Telmar"), ["Tab. Telma"], "Take Telma forty.") == ["Tab. Telma"]
+
+
+def test_upper_and_lower_case_are_the_same_name():
+    assert offered(heard("telmar"), ["TELMA"]) == ["TELMA"]
+    assert offered(heard("TELMA"), ["telma"]) == []
+
+
+def test_of_two_names_left_for_one_row_neither_is_offered():
+    assert offered(heard("Telmar"), ["Telma", "Telmax"]) == []
+
+
+def test_one_name_owned_twice_is_offered_as_written_newest():
+    assert offered(heard("Telmar"), ["TELMA", "Telma"]) == ["TELMA"]
+
+
+@pytest.mark.parametrize(
+    ("heard_as", "written", "name"),
+    [
+        ("Telmar", "Telma 40", "Telma"),
+        ("Telmar", "Telma 40 mg", "Telma"),
+        ("Calcirole D3", "Calcirol D3 60k", "Calcirol D3"),
+        ("Mixtrad 30/70", "Mixtard 30/70", "Mixtard 30/70"),
+    ],
+)
+def test_an_own_name_is_offered_without_a_strength(heard_as, written, name):
+    assert offered(heard(heard_as), [written], f"Take {name} now.") == [name]
 
 
 def test_a_row_that_is_answered_has_none_and_has_it_again_when_taken_back():
@@ -81,28 +205,6 @@ def test_a_row_that_cannot_be_typed_on_has_none():
 def test_a_printed_medicine_that_was_not_heard_is_no_row_to_offer_on():
     found = answered(made(paper=[printed("Telmar", "40 mg")], sentences=said("Good.")), {})
     assert offered(found, ["Telma"]) == []
-
-
-@pytest.mark.parametrize("own", [["Telmar", "Telma"], ["Tab. Telmar", "Telma"]])
-def test_a_name_that_is_one_of_their_own_is_left_alone(own):
-    assert offered(heard("Telmar"), own) == []
-
-
-def test_an_own_name_with_a_form_is_offered_as_it_is_written():
-    assert offered(heard("Telmar"), ["Tab. Telma"]) == ["Tab. Telma"]
-
-
-def test_upper_and_lower_case_are_the_same_name():
-    assert offered(heard("telmar"), ["TELMA"]) == ["TELMA"]
-    assert offered(heard("TELMA"), ["telma"]) == []
-
-
-def test_of_two_that_are_too_near_each_other_neither_is_offered():
-    assert offered(heard("Telmar"), ["Telma", "Telmax"]) == []
-
-
-def test_the_newest_spelling_of_one_name_is_offered():
-    assert offered(heard("Telmar"), ["TELMA", "Telma"]) == ["TELMA"]
 
 
 @pytest.mark.parametrize(
@@ -196,19 +298,6 @@ def test_a_heard_medicine_of_a_confirmed_visit_is_not_named_by_what_was_heard():
     assert settled_names([line]) == ["Telma"]
 
 
-@pytest.mark.parametrize(
-    ("heard_as", "written", "name"),
-    [
-        ("Telmar", "Telma 40", "Telma"),
-        ("Telmar", "Telma 40 mg", "Telma"),
-        ("Calcirole D3", "Calcirol D3 60k", "Calcirol D3"),
-        ("Mixtrad 30/70", "Mixtard 30/70", "Mixtard 30/70"),
-    ],
-)
-def test_an_own_name_is_offered_without_a_strength(heard_as, written, name):
-    assert offered(heard(heard_as), [written]) == [name]
-
-
 OWN = ["Telma", "Ecosprin", "Thyronorm", "Atorva", "Glycomet", "Amlong"]
 ODD = ["Telmar", "Ecosprine", "Thyronom", "Atorvaa", "Glycomat", "Amlongh"]
 NAMES = [*OWN, *ODD]
@@ -241,13 +330,14 @@ def test_offers_change_nothing_and_name_no_row_that_is_there():
         meds, paper, stored, own = drawn(rng)
         found = heard(*meds, paper=paper, stored=stored)
         before = (found, [mark_of(x, stored, found) for x in found], left(found), nowhere(found))
-        given = offers(found, own)
-        again = heard(*meds, paper=paper, stored=stored)
+        second = again(*(f"Take {name} now." for name in rng.sample(OWN, rng.randint(1, 6))))
+        given = offers(found, own, second, talk(*meds))
+        after = heard(*meds, paper=paper, stored=stored)
         assert (
-            again,
-            [mark_of(x, stored, again) for x in again],
-            left(again),
-            nowhere(again),
+            after,
+            [mark_of(x, stored, after) for x in after],
+            left(after),
+            nowhere(after),
         ) == before
         rows = [x.compared for x in found if x.compared]
         there = [m.name for r in rows for m in (r.heard, r.paper) if m]

@@ -242,6 +242,29 @@ def offer(name: str, known: Sequence[str]) -> str | None:
     return ranked[0][1]
 
 
+def most_alike_whole(one: str, other: str, least: float) -> bool:
+    """Whether two names are `least` alike, and less alike with any last words taken off either:
+    "Augmentin Duo" is not most alike "Augmentin", nor "Pan" most alike "Pan D"."""
+    a, b = name_words(one), name_words(other)
+    whole = _alike("".join(a), "".join(b))
+    return whole >= least and all(
+        _alike("".join(a[:i]), "".join(b[:j])) < whole
+        for i in range(1, len(a) + 1)
+        for j in range(1, len(b) + 1)
+        if (i, j) != (len(a), len(b))
+    )
+
+
+def stands_in(name: str, text: str) -> bool:
+    """Whether the name is there as whole words that follow each other. Nothing near counts."""
+    key, words = name_key(name), [t.canon for t in tokens(_spoken(text))]
+    return any(
+        "".join(words[start:end]) == key
+        for start in range(len(words))
+        for end in range(start + 1, len(words) + 1)
+    )
+
+
 def _spoken(text: str) -> str:
     return text.replace("+", " plus ")
 

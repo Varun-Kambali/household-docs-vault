@@ -46,10 +46,10 @@ from household_vault.doctypes import DocType
 from household_vault.filing.decide import Overrides, decide
 from household_vault.periods import local_today
 from household_vault.reading.pipeline import Reading
-from household_vault.schemas.medical import Medicine
 from household_vault.visits import note
 from household_vault.visits.draft import VERSION
 from household_vault.visits.hear import Sentence
+from household_vault.visits.names import medicines_of, spellings
 from household_vault.visits.store import OpenVisit, Visit, Visits
 
 NOT_A_VISIT = "That recording is not in the vault."
@@ -92,10 +92,6 @@ class _View:
     spellings: Sequence[str] = ()  # the person's medicines to offer, newest first
 
 
-def _medicines(doc: DocumentRow) -> list[Medicine]:
-    return [Medicine.model_validate(m) for m in doc.fields.get("medicines") or []]
-
-
 def _in_use(view: _View) -> DocumentRow | None:
     """The prescription that was picked, else the only one of the day."""
     if _NO_PRESCRIPTION in view.visit.answers:
@@ -119,27 +115,13 @@ def _paper_out(doc: DocumentRow) -> VisitPaperOut:
     )
 
 
-def _spellings(papers: Sequence[DocumentRow], confirmed: Sequence[Visit]) -> list[str]:
-    """The names of a person's medicines, newest first. Of one day a paper's comes first: it is
-    printed."""
-    dated = [
-        ((d.doc_date, 1, d.created_at.isoformat(), d.id), [m.name for m in _medicines(d) if m.name])
-        for d in papers
-    ]
-    for visit in confirmed:
-        if note.SETTLED in visit.answers:
-            names = note.settled_names(note.settled_from(visit.answers[note.SETTLED]))
-            dated.append(((visit.day, 0, "", f"{visit.id:012}"), names))
-    return [name for _, names in sorted(dated, reverse=True) for name in names]
-
-
 def _lines(view: _View) -> list[note.Line]:
     visit, used = view.visit, _in_use(view)
     if visit.state != "to_check":
         return []
     found = note.lines(
         note.read_draft(visit.draft),
-        None if used is None else _medicines(used),
+        None if used is None else medicines_of(used),
         sentences=view.sentences,
         same_day=used is not None and used.doc_date == visit.day and used.date_source == "document",
         day=visit.day,
@@ -230,11 +212,11 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                     key=lambda d: (d.doc_date, d.created_at, d.id),
                     reverse=True,
                 ),
-                note.own_names(m for d in papers for m in _medicines(d)),
+                note.own_names(m for d in papers for m in medicines_of(d)),
             )
             if visit.state == "confirmed":
                 return view
-            view = replace(view, spellings=_spellings(papers, visits.confirmed_of(visit.owner)))
+            view = replace(view, spellings=spellings(state.store, visit.owner))
             used = _in_use(view)
             return view if used is None else replace(view, printed=state.store.lines_of(used.id))
 
@@ -247,7 +229,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
         checked = visit.state in _CHECKED
         people = {p.id: p.name for p in state.store.household().people}
         said = note.understood_of(visit.answers, view.sentences if checked else [])
-        offered = note.offers(found, view.spellings)
+        offered = note.offers(found, view.spellings, visit.draft.get("again", []), view.sentences)
         shown = VisitOut(
             id=view.recording.id,
             person=visit.owner,
@@ -501,6 +483,8 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 replace(
                     view.visit,
                     state="confirmed",
+                    # the words of the second listen were only for the lines
+                    draft={k: v for k, v in view.visit.draft.items() if k != "again"},
                     prescription=None if used is None else used.id,
                     answers=answers,
                     confirmed_by=None if who is None else who.name or who.device,

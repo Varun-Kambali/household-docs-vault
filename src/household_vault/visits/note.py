@@ -45,6 +45,7 @@ from household_vault.visits.medicines import (
     Why,
     compare,
     may_be_one,
+    most_alike_whole,
     name_key,
     name_places,
     name_words,
@@ -52,6 +53,7 @@ from household_vault.visits.medicines import (
     read_strength,
     same_strength,
     sentences_naming,
+    stands_in,
     word_stream,
 )
 from household_vault.visits.place import Place, places
@@ -1320,9 +1322,15 @@ def nowhere(found: Sequence[Line]) -> list[str]:
     return out
 
 
-# -- a spelling from the person's own medicines ----------------------------------------------------
+# -- a name from the person's own medicines --------------------------------------------------------
 
 _TAKEN: frozenset[ChoiceId] = frozenset({"paper", "heard", "typed"})
+_ALIKE = 0.5  # of the name heard and the name offered, by their keys
+
+
+def plain_name(name: str) -> str:
+    """A name without its strength."""
+    return " ".join(_bare(name).split())
 
 
 def settled_names(settled: Sequence[Settled]) -> list[str]:
@@ -1349,22 +1357,53 @@ def _rows_there(found: Sequence[Line]) -> set[str]:
     return {name_key(_bare(name)) for name in names if name}
 
 
-def offers(found: Sequence[Line], own: Sequence[str]) -> dict[str, str]:
-    """By the key of a row, the one name of the person's `own`, newest first, to offer for a name
-    that was heard oddly. It is only a question: it answers nothing. A name that the visit has
-    already is never offered, nor one to two rows: the note would hold it twice."""
-    known = [" ".join(_bare(name).split()) for name in own]
-    keys = {name_key(name) for name in known}
+def _may_be_offered(row: Compared, known: set[str]) -> bool:
+    """Not a row whose answer may be other than "taken": an accepted name is saved as typed."""
+    heard = row.heard
+    if heard is None or row.paper is not None or name_key(heard.name) in known:
+        return False
+    return heard.change not in ("stopped", "mentioned") and not {"change", "other_line"} & set(
+        row.why
+    )
+
+
+def offers(
+    found: Sequence[Line],
+    own: Sequence[str],
+    again: Sequence[Mapping[str, Any]],
+    sentences: Sequence[Sentence],
+) -> dict[str, str]:
+    """By the key of a row, the one name of the person's `own`, newest first, that the second
+    listen wrote where the first did not. `again` holds the seconds and words of each stretch
+    that was listened to again, `sentences` the first listen's. It is only a question: it answers
+    nothing. A name that the visit has already is never offered, nor one to two rows: the note
+    would hold it twice."""
+    names: dict[str, str] = {}
+    for name in map(plain_name, own):
+        names.setdefault(name_key(name), name)
     there = _rows_there(found)
+    by_number = {s.idx: s for s in sentences}
     would = []  # answered or not, so that answering one of two brings no offer to the other
     for line in found:
         row = line.compared
-        if row is None or row.heard is None or row.paper is not None:
+        if row is None or not _offers(line, "typed") or not _may_be_offered(row, set(names)):
             continue
-        if name_key(row.heard.name) in keys or not _offers(line, "typed"):
-            continue
-        if (name := offer(row.heard.name, known)) and name_key(name) not in there:
-            would.append((line, name))
+        assert row.heard is not None
+        said = [by_number[n] for n in row.heard.sentences if n in by_number]
+        near = [x for x in again if any(x["from"] <= s.start <= x["to"] for s in said)]
+        first = " ".join(
+            s.text for s in sentences if any(s.end > x["from"] and s.start < x["to"] for x in near)
+        )
+        first = _POSSESSIVE.sub("", first)
+        left = [
+            name
+            for name in names.values()
+            if any(stands_in(name, _POSSESSIVE.sub("", x["words"])) for x in near)
+            and not stands_in(name, first)
+            and most_alike_whole(row.heard.name, name, _ALIKE)
+        ]
+        if len(left) == 1 and name_key(left[0]) not in there:
+            would.append((line, left[0]))
     given = Counter(name_key(name) for _, name in would)
     return {
         line.key: name

@@ -1,6 +1,7 @@
-"""The spelling offered from a person's own medicines, over the API (ADR 0045). The visits and the
+"""The name offered from a person's own medicines, over the API (ADR 0045). The visits and the
 people are made up."""
 
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -16,9 +17,16 @@ BEFORE = date(2026, 9, 1)
 world = test_visits_api.world  # the fixture
 
 
+def listened_again(world: Visit, words: str) -> None:
+    visit = world.stored()
+    again = [{"from": 0.0, "to": 5.0, "words": words}]
+    world.visits.save(replace(visit, draft={**visit.draft, "again": again}))
+
+
 def heard(world: Visit, name: str = "Telmar", strength: str = "forty") -> dict[str, Any]:
     text = f"Take {name} {strength}."
     world.drafted(Draft([], [med(name, strength, 1)], []), [Sentence(1, 0.0, 3.0, text, True)])
+    listened_again(world, "Take Telma forty.")
     return named(world.get(), name)
 
 
@@ -131,3 +139,27 @@ def test_the_newest_spelling_is_the_one_offered(world):
     confirmed(world, "typed", text="TelMa", dose="forty")  # later than both papers
     world.use(first)
     assert heard(world)["offer"] == "TelMa"
+
+
+def test_without_a_second_listen_there_is_no_offer(world):
+    paper(world, "rx", ("Telma", "40 mg"))
+    heard(world)
+    visit = world.stored()
+    draft = {k: v for k, v in visit.draft.items() if k != "again"}
+    world.visits.save(replace(visit, draft=draft))
+    assert named(world.get(), "Telmar")["offer"] is None
+
+
+def test_a_paper_that_is_removed_takes_its_name_with_it(world):
+    paper(world, "rx", ("Telma", "40 mg"))
+    assert heard(world)["offer"] == "Telma"
+    world.state.store.remove_document("rx")
+    assert named(world.get(), "Telmar")["offer"] is None
+
+
+def test_confirming_drops_the_words_of_the_second_listen(world):
+    paper(world, "rx", ("Telma", "40 mg"))
+    heard(world)
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+    draft = world.stored().draft
+    assert "again" not in draft and draft["medicines"]
