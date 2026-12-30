@@ -9,7 +9,6 @@ import {
   type Draft,
   draftsOf,
   draftText,
-  figures,
   type Form,
   type Held,
   heldNow,
@@ -31,6 +30,7 @@ import {
   unsend,
   writeAgain,
 } from './held.ts'
+import { figures } from './strength.ts'
 import {
   callIt,
   changedNotSent,

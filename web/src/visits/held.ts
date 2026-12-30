@@ -12,6 +12,7 @@ import type {
   VisitOut,
   VisitSettledOut,
 } from '../api/types.ts'
+import { figures } from './strength.ts'
 
 export type Form = 'typed' | 'stopped' | 'which' | 'wrong' | 'day'
 
@@ -260,9 +261,6 @@ function saved(visit: VisitOut, held: Held, name = held.label): Given[] {
 /** Nothing of it can be changed here any more. */
 export const isClosed = (visit: VisitOut): boolean =>
   visit.state === 'confirmed' || visit.locked !== null
-
-export const figures = (dose: string): string =>
-  dose.toLowerCase().replaceAll(' ', '').replace(/mg$/, '')
 
 /** Whether a visit that is closed says of this medicine that it is taken, or stopped, on whatever
  * row: by its name, and with its strength where one is given. */

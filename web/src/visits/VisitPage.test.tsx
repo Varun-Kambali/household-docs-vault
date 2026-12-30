@@ -4581,6 +4581,29 @@ describe('a new form with the name of a row that is there', () => {
     expect(fields('a')).toEqual(['Telma', '80'])
   })
 
+  // The recording has a strength as it was said, in figures or in words.
+  const spoken = (dose: string, answer = gave('heard', 'Telma', dose)) =>
+    strength({
+      ...{ key: 'a', needs: false, state: 'only_heard', why: [], answer },
+      ...{ paper: null, heard: said({ doses: [dose] }) },
+    })
+
+  test.each([
+    ['answered', spoken('forty')],
+    ['open', { ...spoken('forty mg'), answer: null, needs: true }],
+  ])('a strength heard in words is the same strength: %s', async (_, line) => {
+    const { api, add } = await start([line], 'Telma', '40')
+    await add('Taking it')
+    expect(writes(api.calls)).toEqual([])
+    expect(isOpen('a')).toBe(true)
+  })
+
+  test('and beside it another strength is still another medicine', async () => {
+    const { api, add } = await start([spoken('forty')], 'Telma', '80')
+    await add('Taking it')
+    expect(writes(api.calls)[0]).toMatchObject({ body: { choice: 'typed', dose: '80' } })
+  })
+
   test.each([
     ['the first of two', '', 'a'],
     ['the one with its strength', '80', 'b'],
