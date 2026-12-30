@@ -737,8 +737,9 @@ async function walk(seed: number) {
       return
     }
     if (message === null && button.closest('.visit-read') !== null) {
-      const to = openRow()
-      const isIt = to?.querySelector('.visit-name')?.textContent?.startsWith(name(what)) === true
+      // To its row, or to what is said beside the answer of that row.
+      const to = document.activeElement?.closest<HTMLElement>('[data-key]')
+      const isIt = to?.querySelector('summary')?.textContent?.includes(name(what)) === true
       if (!isIt && !what.startsWith('“')) fail(`"${what}" leads to ${to?.dataset['key']}`)
       return
     }
