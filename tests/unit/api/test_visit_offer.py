@@ -163,3 +163,19 @@ def test_confirming_drops_the_words_of_the_second_listen(world):
     assert world.confirm(world.settle()["seen"]).status_code == 200
     draft = world.stored().draft
     assert "again" not in draft and draft["medicines"]
+
+
+def test_hearing_it_again_drops_the_words_of_the_second_listen(world):
+    heard(world)
+    assert world.mac.post(f"{world.url}/hear-again").status_code == 200
+    assert world.stored().draft == {}
+
+
+def test_the_words_of_the_second_listen_are_shown_nowhere(world):
+    paper(world, "rx", ("Telma", "40 mg"))
+    heard(world)
+    listened_again(world, "Take Telma forty, Quorvex.")
+    shown = world.mac.get(world.url)
+    assert named(shown.json(), "Telmar")["offer"] == "Telma" and "Quorvex" not in shown.text
+    done = world.confirm(world.settle()["seen"])
+    assert done.status_code == 200 and "Quorvex" not in done.text

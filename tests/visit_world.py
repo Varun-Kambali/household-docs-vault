@@ -28,6 +28,12 @@ with open({calls!r}, "a") as out:
     out.write(json.dumps([os.getpid(), request]) + "\\n")
 with open({mode!r}) as file:
     mode = file.read()
+noisy, left_out = True, [[8.5, 10.0]]
+again = None
+if request["between"] is not None and os.path.exists({again!r}):  # a second listen
+    with open({again!r}) as file:
+        again = json.load(file)
+    mode, noisy, left_out = again["mode"], False, []
 if mode == "hang":
     time.sleep(60)
 if mode == "crash":
@@ -37,15 +43,23 @@ if mode == "not_set_up":
     sys.exit()
 with open({lines!r}) as file:
     lines = json.load(file)
-print(json.dumps({{"lines": lines, "noisy": True, "left_out": [[8.5, 10.0]]}}))
+if again is not None:  # each line in the stretch of its place, the last one for any over
+    spans = request["between"]
+    lines = []
+    for n, text in enumerate(again["texts"]):
+        start, end = spans[min(n, len(spans) - 1)]
+        lines.append({{"start": start, "end": end, "text": text}})
+print(json.dumps({{"lines": lines, "noisy": noisy, "left_out": left_out}}))
 """
 
 
 class Listener:
     def __init__(self, folder: Path) -> None:
         self.calls, self.mode, self.lines = (folder / n for n in ("calls", "mode", "lines"))
+        self.again = folder / "again"
         self.program = folder / "stand_in.py"
-        text = _LISTENER.format(calls=str(self.calls), mode=str(self.mode), lines=str(self.lines))
+        files = {"calls": self.calls, "mode": self.mode, "lines": self.lines, "again": self.again}
+        text = _LISTENER.format(**{name: str(path) for name, path in files.items()})
         self.program.write_text(textwrap.dedent(text))
         self.answers("answer")
         self.says(WORDS, MORE)
@@ -60,6 +74,10 @@ class Listener:
             for n, t in enumerate(unsure)
         ]
         self.lines.write_text(json.dumps(lines))
+
+    def says_again(self, *texts: str, mode: str = "answer") -> None:
+        """What a second listen writes, a line a stretch."""
+        self.again.write_text(json.dumps({"mode": mode, "texts": texts}))
 
     def heard(self) -> list[tuple[int, dict]]:
         if not self.calls.exists():

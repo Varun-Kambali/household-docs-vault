@@ -433,7 +433,16 @@ class Worker:
                 self.engines.make_room,
             )
         else:
-            step = Drafting(self.store, self.engines.ask, self._stop.is_set, self.cards.reading_now)
+            step = Drafting(
+                self.store,
+                self.engines.ask,
+                self._stop.is_set,
+                self.cards.reading_now,
+                self.vault,
+                self.settings,
+                self._vault_present,
+                self.engines.make_room,
+            )
         later: Later | None = None
         # no `current`: a recording is not a paper on its way in
         self._step = "hearing" if job.kind == "hear" else "drafting"

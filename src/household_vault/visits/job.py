@@ -1,5 +1,6 @@
 """The `hear` job: a filed recording is heard, and its sentences are stored with its visit. Then
-the `draft` job reads them (see `visits.draft`).
+the `draft` job reads them (see `visits.draft`). Where a medicine was heard under a name that is
+none of the person's, that job has the listener hear those seconds once more, with their names.
 
 The paper stays filed whatever happens here. Nothing that was said goes anywhere but the database:
 the log and the activity rows name the paper only. A recording that goes while it waits or is heard
@@ -9,7 +10,7 @@ takes its visit with it, so every write looks for the visit again, in the same t
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -20,9 +21,20 @@ from household_vault.db import DocumentRow, Store
 from household_vault.intake.mp4 import recorded_day
 from household_vault.periods import local_today
 from household_vault.reading.ollama import Ask, ModelUnavailable
+from household_vault.schemas.parse import mask_card_numbers
 from household_vault.vaultroot import VaultRoot
 from household_vault.visits import hear as hearing
-from household_vault.visits.draft import FIELDS, Draft, Unfinished, draft, to_data
+from household_vault.visits.draft import (
+    FIELDS,
+    Draft,
+    SpokenMedicine,
+    Unfinished,
+    draft,
+    to_data,
+)
+from household_vault.visits.medicines import name_key
+from household_vault.visits.names import spellings
+from household_vault.visits.note import plain_name
 from household_vault.visits.store import Visit, Visits
 
 log = logging.getLogger(__name__)
@@ -32,6 +44,8 @@ TRIES = 8  # about half an hour of growing waits, counted apart for silence and 
 _FIRST_WAIT, _LONGEST_WAIT = 30, 600
 _SOON = timedelta(seconds=5)  # after a card, or a move, has had its turn
 _AWAY = timedelta(seconds=120)  # until Ollama is asked for again
+_AROUND = 2.0  # seconds heard again on each side of a line
+_MOST_STRETCHES, _MOST_NAMES = 8, 12  # of a second listen
 _WHY: dict[hearing.Why, str] = {
     "cannot_open": "Arca cannot open it",
     "too_long": "it is longer than two hours",
@@ -52,6 +66,29 @@ class Later:
 
 def wait_after(attempts: int) -> timedelta:
     return timedelta(seconds=min(_FIRST_WAIT * 2 ** min(attempts, 10), _LONGEST_WAIT))
+
+
+def _not_as_filed(vault: VaultRoot, doc: DocumentRow) -> str | None:
+    """Why the file at the paper's place is not the recording that was filed, or None.
+    Half a file, as a sync leaves it, often still opens."""
+    if not vault.exists(doc.rel_path):
+        return _MISSING
+    return None if vault.sha256(doc.rel_path) == doc.sha256 else _CHANGED
+
+
+def stretches_to_hear(
+    medicines: Sequence[SpokenMedicine], sentences: Sequence[hearing.Sentence]
+) -> list[tuple[float, float]]:
+    """The seconds of these medicines' lines, a little wider, joined where they meet."""
+    numbers = {n for m in medicines for n in m.sentences}
+    out: list[tuple[float, float]] = []
+    for start, end in sorted((s.start, s.end) for s in sentences if s.idx in numbers):
+        a, b = round(max(0.0, start - _AROUND), 2), round(end + _AROUND, 2)
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out[:_MOST_STRETCHES]
 
 
 @dataclass(frozen=True)
@@ -97,7 +134,7 @@ class Hearing:
             return self._again(visit.id, "not_made", _WHY["not_made"], attempts)
 
     def _hear(self, visit_id: int, doc: DocumentRow, attempts: int) -> Later | None:
-        if wrong := self._not_as_filed(doc):
+        if wrong := _not_as_filed(self.vault, doc):
             now = self.store.document(doc.id)
             if now is None or now.rel_path != doc.rel_path:  # moved or removed just now
                 return Later(_SOON, tried=False)
@@ -121,13 +158,6 @@ class Hearing:
         self._store(visit_id, heard)
         return None
 
-    def _not_as_filed(self, doc: DocumentRow) -> str | None:
-        """Why the file at the paper's place is not the recording that was filed, or None.
-        Half a file, as a sync leaves it, often still opens."""
-        if not self.vault.exists(doc.rel_path):
-            return _MISSING
-        return None if self.vault.sha256(doc.rel_path) == doc.sha256 else _CHANGED
-
     def _not_heard(
         self, visit_id: int, doc: DocumentRow, why: hearing.Why, attempts: int
     ) -> Later | None:
@@ -138,7 +168,7 @@ class Hearing:
             self._save(visit_id, state="waiting", trouble=why)
             return None
         # It may have been moved or half written over while it was converted.
-        if why == "cannot_open" and (wrong := self._not_as_filed(doc)):
+        if why == "cannot_open" and (wrong := _not_as_filed(self.vault, doc)):
             return self._again(visit_id, why, wrong, attempts)
         if why == "not_made":  # a full disk, or a conversion that ran out of time
             return self._again(visit_id, why, _WHY[why], attempts)
@@ -227,12 +257,16 @@ def _fuller(before: dict[str, Any] | None, latest: dict[str, Any]) -> dict[str, 
 class Drafting:
     """The `draft` job: the model is asked about a heard visit's sentences, and the answers that
     the sentences bear out are stored for a person to check. It runs after the listener has ended,
-    in the same queue. No error or log here holds a sentence."""
+    in the same queue, and may then run it once more. No error or log here holds a sentence."""
 
     store: Store
     ask: Ask | None  # None without a local model: the visit waits
     stopping: Callable[[], bool]
     card_waiting: Callable[[], bool]
+    vault: VaultRoot
+    settings: Settings
+    vault_present: Callable[[], bool]
+    make_room: Callable[[], None]  # unload the drafting model too: never beside the listener
 
     @property
     def visits(self) -> Visits:
@@ -285,11 +319,70 @@ class Drafting:
             trouble = "draft_failed"
         else:
             data = to_data(result)
+            if not result.failed:  # nor after a draft that is not whole
+                try:
+                    again = self._listen_again(
+                        item_id, visit.owner, sentences, result.medicines, still_wanted
+                    )
+                except hearing.Stopped:
+                    return Later(timedelta(0), tried=False) if still_wanted() else None
+                if again:
+                    data["again"] = again
         with self.store.transaction():
             now = self.visits.get(visit.id)
             if now is not None and still_wanted():
                 self.visits.save(replace(now, state="to_check", draft=data, trouble=trouble))
         return None
+
+    def _listen_again(
+        self,
+        item_id: int,
+        owner: str,
+        sentences: Sequence[hearing.Sentence],
+        medicines: Sequence[SpokenMedicine],
+        still_wanted: Callable[[], bool],
+    ) -> list[dict[str, Any]]:
+        """Hear once more, with the names of the owner's medicines, the seconds in which another
+        name was heard, for the name that may be offered there (see `note.offers`). Nothing that
+        goes wrong holds up the visit. `Stopped` only when this job should not go on."""
+        try:
+            own = spellings(self.store, owner)
+            known = set(map(name_key, own))
+            odd = [m for m in medicines if name_key(plain_name(m.name)) not in known]
+            spans = stretches_to_hear(odd, sentences)
+            item = self.store.item(item_id)
+            doc = self.store.document(item.document_id) if item.document_id else None
+            if not (own and spans and doc and hearing.set_up(self.settings)):
+                return []
+            if self.card_waiting() or item.state != "filed" or not self.vault_present():
+                return []
+            if _not_as_filed(self.vault, doc):
+                return []
+            self.make_room()
+            heard = hearing.hear(
+                self.vault.path(doc.rel_path),
+                own[:_MOST_NAMES],
+                spans,
+                settings=self.settings,
+                stop=lambda: self.stopping() or self.card_waiting() or not still_wanted(),
+            )
+        except hearing.Stopped:
+            if self.stopping() or not still_wanted():
+                raise
+            return []  # a card: the visit does not wait for this
+        except Exception as exc:  # the type is all that is logged
+            log.warning("second listen of item %s failed: %s", item_id, type(exc).__name__)
+            return []
+        return [
+            {
+                "from": a,
+                "to": b,
+                "words": mask_card_numbers(
+                    " ".join(s.text for s in heard.sentences if a <= s.start <= b)
+                ),
+            }
+            for a, b in spans
+        ]
 
     def _later(self, visit_id: int, count: str, runs: int, partial: Any) -> Later:
         """While a visit is still being drafted, its draft holds how often each thing went wrong
