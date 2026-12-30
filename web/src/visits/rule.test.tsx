@@ -636,9 +636,12 @@ async function walk(seed: number) {
     if (line === undefined || to === item.row || still) return
     log.push(`  ${item.id} goes on on ${to}`)
     drop(item)
-    if (item.row === 'add') instead(meant(item).name)
+    const { stop, name, dose } = meant(item)
+    if (item.row === 'add') instead(name)
     newForm()
-    const { stop, name } = meant(item)
+    // Only a medicine that was added by hand takes a strength with a stop.
+    const has = line.part === 'added' || strengthsOf(line).includes(figure(dose))
+    if (stop && dose !== '' && !has) fail(`${name} ${dose}, stopped, goes on without its strength`)
     // A field that was only emptied has no words to take along.
     if (!stop && (item.form ? textOf(item.form) : name) === '') return
     begin(line, item)
@@ -674,7 +677,8 @@ async function walk(seed: number) {
     // A stop that has no name yet is over where the row says that it is stopped.
     const as = { ...form, asked: asked || item.form?.asked === true }
     if (line.answer !== null && says(as, line.answer)) return true
-    if (asked || isChanged(form)) forms.set(idOf(form), form)
+    // A strength that the row has says nothing more there.
+    if (asked || textOf(form) !== '') forms.set(idOf(form), form)
     return true
   }
   /** A refused stop is not over when its row is tapped again: it stands there as the question, or
@@ -1083,6 +1087,35 @@ async function walk(seed: number) {
     await submit(rowEl('add')!)
   }
 
+  /** A strength is typed for a medicine that somebody else added as stopped, and then they take that
+   * row out again. */
+  const takenOut = async (): Promise<void> => {
+    const rows = now.lines.filter((l) => l.part === 'medicine' && l.choices.length > 0)
+    const line = rows.length === 0 ? undefined : rng.of(rows)
+    const text = line?.heard?.name ?? line?.paper?.name
+    if (text == null || away > 0 || release !== null || !isOpen(now)) return
+    log.push(`another person adds ${text} 150 as stopped`)
+    const key = store(null, { choice: 'stopped', text, dose: '150' })!
+    await read()
+    const row = rowEl(key)
+    if (row === null || !isOpen()) return
+    if (openRow() !== row) {
+      fireEvent.click(row.querySelector('summary')!)
+      await settle()
+    }
+    const other = all('button', row).find((b) => words(b) === 'Something else')
+    if (other !== undefined) await press(other)
+    const field = formIn(rowEl(key))?.dose
+    if (field === undefined || field.readOnly) return
+    await fill(rowEl(key)!, field, rng.of(DOSES.filter(Boolean)))
+    log.push(`another person takes ${key} out`)
+    store(key, { choice: null })
+    await read()
+    const said = messages().find((m) => saidId(m) === `${key} wrong`)
+    const again = said && all('button', said).find((b) => words(b) === 'Look again')
+    if (again !== undefined) await press(again)
+  }
+
   /** The last question is opened, and something in it tapped: its answer, a name, or the way to the
    * form for a new medicine. */
   const lastQuestion = async (): Promise<void> => {
@@ -1146,6 +1179,7 @@ async function walk(seed: number) {
     if (extra < 0.24) return sameAs()
     if (extra < 0.27) return stopTwice()
     if (extra < 0.3) return strengthLater()
+    if (extra < 0.33) return takenOut()
     const roll = rng.next()
     const open = openRow()
     const rows = [open, rowEl('add')].filter((row) => formIn(row) !== null) as HTMLElement[]

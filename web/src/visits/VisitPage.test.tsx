@@ -3354,6 +3354,37 @@ describe('what was tapped as "Stopped" stays a stop', () => {
     )
   })
 
+  /** 20 is typed for a Telma 80 that was added as stopped, and somebody else takes that row out.
+   * What is left is a printed Telma 40, stopped as well. */
+  const takenOut = async () => {
+    const telma = strength({
+      ...{ key: 'a', needs: false, state: 'close', why: ['change'], paper: printed() },
+      ...{ heard: said({ doses: ['40'] }), answer: gave('stopped', 'Telma', '40 mg') },
+    })
+    const added80 = { ...aspirin('stopped'), answer: gave('stopped', 'Telma', '80') }
+    const page = open(visit({ lines: [telma, added80] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await page.user.click(summaryOf('x'))
+    await page.user.click(button('Something else'))
+    await page.user.clear(textbox('Strength'))
+    await page.user.type(textbox('Strength'), '20')
+    page.set(visit({ seen: 's2', lines: [telma] }))
+    await read()
+    return page
+  }
+
+  test('a strength that the row does not have is not dropped by "Look again"', async () => {
+    const { user, api } = await takenOut()
+    expect(waitsText()).toContain('Telma 20')
+    await user.click(button('Look again'))
+    expect(isOpen('a')).toBe(true)
+    expect(waitsText()).toContain('Telma 20')
+    await user.click(button('Save the note'))
+    expect(writes(api.calls)).toEqual([])
+    await user.click(button('Leave it out'))
+    expect(waitsText()).toBe('')
+  })
+
   test('emptying its strength is a change like any other', async () => {
     const { user } = open(
       visit({

@@ -265,10 +265,14 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
       : kind === 'sent' && body!.text != null
         ? { name: body!.text, dose: body!.dose ?? '', filled: { name: '', dose: '' } }
         : undefined
+  // The Mac takes a strength with a stop only where the medicine was added by hand. One that the
+  // row does not have would be dropped there, so the words stay where they are, in sight.
+  const bare = stop && to.part !== 'added'
+  const dose = typed?.dose?.trim()
+  if (bare && dose && !dosesOf(to).includes(figures(dose))) return
   if (typed !== undefined || stop) {
     const into = !stop ? 'typed' : isUnplaced(to.part) ? 'stopped' : typed ? 'wrong' : 'which'
-    // The Mac takes a strength with a stop only where the medicine was added by hand.
-    const words = stop && to.part !== 'added' ? { ...typed, dose: undefined } : { ...typed }
+    const words = bare ? { ...typed, dose: undefined } : { ...typed }
     // Words that stand there already are not written over: both stay, and those are shown first.
     const has = heldNow(visit.id, to.key)
     const there = draftText(has?.drafts?.[into] ?? {})
