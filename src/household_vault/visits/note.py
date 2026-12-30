@@ -1320,6 +1320,59 @@ def nowhere(found: Sequence[Line]) -> list[str]:
     return out
 
 
+# -- a spelling from the person's own medicines ----------------------------------------------------
+
+_TAKEN: frozenset[ChoiceId] = frozenset({"paper", "heard", "typed"})
+
+
+def settled_names(settled: Sequence[Settled]) -> list[str]:
+    """The medicines that a confirmed visit says are taken or stopped. On another line than a
+    medicine's, typed words may be anything."""
+    out = []
+    for x in settled:
+        of_medicine = x.part in ("medicine", "added") or x.about is not None
+        if x.name and (x.choice == "stopped" or (x.choice in _TAKEN and of_medicine)):
+            out.append(x.name)
+    return out
+
+
+def _rows_there(found: Sequence[Line]) -> set[str]:
+    """The keys of the names that the visit already has, by a row or by an answer, an earlier one
+    too."""
+    names: list[str | None] = []
+    for line in found:
+        if (row := line.compared) is not None:
+            names += [x.name for x in (row.heard, row.paper) if x is not None]
+        if line.kept_for is not None and line.about is not None:
+            names.append(line.about.name)
+        names += [x.text for x in (line.answer, line.before) if x is not None]
+    return {name_key(_bare(name)) for name in names if name}
+
+
+def offers(found: Sequence[Line], own: Sequence[str]) -> dict[str, str]:
+    """By the key of a row, the one name of the person's `own`, newest first, to offer for a name
+    that was heard oddly. It is only a question: it answers nothing. A name that the visit has
+    already is never offered, nor one to two rows: the note would hold it twice."""
+    known = [" ".join(_bare(name).split()) for name in own]
+    keys = {name_key(name) for name in known}
+    there = _rows_there(found)
+    would = []  # answered or not, so that answering one of two brings no offer to the other
+    for line in found:
+        row = line.compared
+        if row is None or row.heard is None or row.paper is not None:
+            continue
+        if name_key(row.heard.name) in keys or not _offers(line, "typed"):
+            continue
+        if (name := offer(row.heard.name, known)) and name_key(name) not in there:
+            would.append((line, name))
+    given = Counter(name_key(name) for _, name in would)
+    return {
+        line.key: name
+        for line, name in would
+        if line.needs and line.answer is None and given[name_key(name)] == 1
+    }
+
+
 # -- what a confirmed visit keeps ------------------------------------------------------------------
 
 SETTLED = "settled"  # where a confirmed visit's answers keep its lines
