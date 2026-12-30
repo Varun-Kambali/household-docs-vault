@@ -832,6 +832,7 @@ async function walk(seed: number) {
     else if (release === null) taps.clear()
     const item = items().find(({ row: of }) => of === 'add')
     const before = sends
+    const written = at.name.value
     fireEvent.click(button)
     await settle()
     // Sent, or to be sent after the answer that is on its way.
@@ -840,7 +841,12 @@ async function walk(seed: number) {
     // The medicine is a row by now: what stands in the form goes on there, though it was sent and
     // refused before.
     if (key !== 'add' || item === undefined) return
-    const typed = forms.get('add form')!
+    const typed = forms.get('add form')
+    if (typed === undefined) {
+      // An empty form sends nothing, and what was sent from it before still stands.
+      if (written !== '') fail(`the form for a new medicine holds "${written}", typed by nobody`)
+      return
+    }
     // What a line sent for the same medicine comes first.
     const isSent = [...sent.values()].some((s) => isAdd(s.id) && s.body.text === typed.name)
     const isFresh = !landed.has(typed.name) && !isSent
