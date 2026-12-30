@@ -105,13 +105,13 @@ def test_the_names_are_not_on_the_command_line(
             json.dump({{"argv": sys.argv, "env": dict(os.environ), "request": request}}, out)
         print(json.dumps({{"lines": [], "noisy": False, "left_out": []}}))
     """)
-    hear(sound, ["Telma", "Dolo"], (2.0, 6.0), settings=settings)
+    hear(sound, ["Telma", "Dolo"], [(2.0, 4.0), (6.0, 7.0)], settings=settings)
     got = json.loads(seen.read_text())
     assert got["request"] == {
         "sound": str(converted[0]),
         "names": ["Telma", "Dolo"],
-        "between": [2.0, 6.0],
-        "limit": 155,  # the app's limit for ten seconds of sound, and half a minute more
+        "between": [[2.0, 4.0], [6.0, 7.0]],
+        "limit": 152,  # the app's limit for the three seconds asked for, and half a minute more
         "app": os.getpid(),
     }
     assert "Telma" not in json.dumps([got["argv"], got["env"]])

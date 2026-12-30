@@ -3,7 +3,7 @@
     python listener/listen.py            a request as JSON on standard input, the answer on output
     python listener/listen.py --fetch    fetch the speech model, if it is not on this Mac yet
 
-A request is {"sound": a 16 kHz mono WAV, "names": [...], "between": [from, to] or null,
+A request is {"sound": a 16 kHz mono WAV, "names": [...], "between": [[from, to], ...] or null,
 "limit": the seconds after which the program ends itself, "app": the process id of the program
 that started it}. It also ends when that program does, so that no listener is left running beside
 the app's next one. The
@@ -120,19 +120,20 @@ def whisper(names: Sequence[str]) -> Write:
 
 
 def hear_lines(
-    sound: Any, write: Write, between: Sequence[float] | None = None
+    sound: Any, write: Write, between: Sequence[Sequence[float]] | None = None
 ) -> tuple[list[dict[str, Any]], bool, list[tuple[float, float]]]:
     """Every line the model writes, timed from the start of the recording, whether the room was
     loud, and the parts the model did not hear, so that nothing is lost without a sign. `between`
-    asks for those seconds again, all of them, pauses included, unless the recording holds nothing
-    to hear; what was not heard is then about those seconds only."""
+    asks for those stretches again, all of each, pauses included, unless the recording holds
+    nothing to hear; what was not heard is then about those stretches only."""
     pieces, noisy = stretches(sound)
-    first, last = 0.0, len(sound) / RATE
+    end = len(sound) / RATE
+    spans = [(0.0, end)]
     if between is not None:
-        first, last = max(first, between[0]), min(last, between[1])
+        spans = [(max(0.0, a), min(end, b)) for a, b in between]
         if pieces:  # never anything from a recording with nothing to hear
-            pieces = cut(sound, first, last)
-    unheard = [(round(a, 2), round(b, 2)) for a, b in left_out(pieces, first, last)]
+            pieces = [piece for a, b in spans for piece in cut(sound, a, b)]
+    unheard = [(round(a, 2), round(b, 2)) for span in spans for a, b in left_out(pieces, *span)]
     lines = []
     for a, b in pieces:  # the model is loaded by the first piece, so none means it never starts
         for start, end, text, *sure in write(sound[round(a * RATE) : round(b * RATE)]):

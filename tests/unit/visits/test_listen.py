@@ -112,11 +112,31 @@ def test_between_hears_those_seconds_and_times_them_from_the_start() -> None:
         heard.append(len(piece) / RATE)
         return [(1.0, 99.0, " words ")]
 
-    lines, _, _ = listen.hear_lines(sound, write, between=(52.0, 58.0))
+    lines, _, _ = listen.hear_lines(sound, write, between=[(52.0, 58.0)])
     assert heard == [6.0]
     # A time past the end of what was heard is the model's own mistake and is cut back.
     assert lines == [{"start": 53.0, "end": 58.0, "text": "words"}]
-    assert listen.hear_lines(sound, write, between=(70.0, 80.0))[0] == []
+    assert listen.hear_lines(sound, write, between=[(70.0, 80.0)])[0] == []
+
+
+def test_several_stretches_are_heard_in_one_go_and_timed_from_the_start() -> None:
+    sound = _sound((5, 0.01), (4, 0.2), (45, 0.01), (4, 0.2), (3, 0.01))
+    heard: list[float] = []
+
+    def write(piece: np.ndarray) -> list[tuple[float, float, str]]:
+        heard.append(len(piece) / RATE)
+        return [(0.0, 1.0, "words")]
+
+    lines, _, unheard = listen.hear_lines(sound, write, between=[(4.0, 10.0), (52.0, 90.0)])
+    assert heard == [6.0, 9.0]  # the second one ends with the recording
+    assert [line["start"] for line in lines] == [4.0, 52.0]
+    assert unheard == []
+
+
+def test_each_stretch_of_a_silent_recording_is_left_out() -> None:
+    sound = np.zeros(30 * RATE, dtype="float32")
+    out = listen.hear_lines(sound, lambda piece: [], between=[(1.0, 4.0), (10.0, 12.0)])
+    assert out == ([], False, [(1.0, 4.0), (10.0, 12.0)])
 
 
 def test_empty_lines_are_dropped() -> None:
@@ -306,7 +326,7 @@ def test_a_room_with_nothing_but_noise_is_never_given_to_the_model(seconds: int)
     sound = _sound((seconds, 0.02))
     assert stretches.stretches(sound) == ([], True)
     assert listen.hear_lines(sound, _never) == ([], True, [(0.0, float(seconds))])
-    assert listen.hear_lines(sound, _never, between=(1.0, 4.0)) == ([], True, [(1.0, 4.0)])
+    assert listen.hear_lines(sound, _never, between=[(1.0, 4.0)]) == ([], True, [(1.0, 4.0)])
 
 
 def test_speech_5_db_under_the_noise_is_still_heard() -> None:
@@ -330,7 +350,7 @@ def test_true_silence_gives_nothing_and_is_not_called_loud(level: float) -> None
     sound = (rng.integers(-1, 2, size=30 * RATE) * level).astype("float32")
     with np.errstate(all="raise"):
         assert stretches.stretches(sound) == ([], False)
-        assert listen.hear_lines(sound, _never, between=(1.0, 4.0)) == ([], False, [(1.0, 4.0)])
+        assert listen.hear_lines(sound, _never, between=[(1.0, 4.0)]) == ([], False, [(1.0, 4.0)])
 
 
 def _is_covered(pieces: list[tuple[float, float]], start: float, end: float) -> bool:
@@ -536,7 +556,7 @@ def test_what_was_not_heard_is_listed_and_with_the_pieces_covers_the_recording()
     assert parts[0][0] == 0 and parts[-1][1] == pytest.approx(100, abs=0.01)
     for (_, end), (start, _) in pairwise(parts):
         assert start == pytest.approx(end, abs=0.01)
-    assert listen.hear_lines(sound, lambda piece: [], between=(30.0, 50.0))[2] == []
+    assert listen.hear_lines(sound, lambda piece: [], between=[(30.0, 50.0)])[2] == []
 
 
 @pytest.mark.parametrize("edge", [0.4, 1.5])

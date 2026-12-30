@@ -81,16 +81,17 @@ class Heard:
 def hear(
     sound: Path,
     names: Sequence[str] = (),
-    between: tuple[float, float] | None = None,
+    between: Sequence[tuple[float, float]] | None = None,
     *,
     settings: Settings,
     stop: Callable[[], bool] = lambda: False,
 ) -> Heard:
-    """What `sound` says. `names` is a word list for the model, `between` the seconds to hear.
+    """What `sound` says. `names` is a word list for the model, `between` the stretches to hear,
+    in seconds and in order.
     `stop` is asked while the listener runs; once it says yes, `Stopped` is raised."""
     script = program()
     python = settings.listener_python
-    if script is None or not script.is_file() or not python.is_file():
+    if script is None or not set_up(settings):
         raise HearingFailed("not_set_up")
     settings.staging_dir.mkdir(parents=True, exist_ok=True)
     # Under staging, so the sweep at start-up removes what a killed app leaves behind.
@@ -102,11 +103,12 @@ def hear(
         if seconds > LONGEST_SECONDS:
             raise HearingFailed("too_long")
         mix_to_mono(wav)
-        limit = time_limit(seconds)
+        asked = seconds if between is None else min(seconds, sum(b - a for a, b in between))
+        limit = time_limit(asked)
         request = {
             "sound": str(wav),
             "names": list(names),
-            "between": None if between is None else list(between),
+            "between": None if between is None else [list(x) for x in between],
             "limit": math.ceil(limit) + _OWN_LIMIT_SPARE,
             "app": os.getpid(),  # the listener ends itself when this is no longer its parent
         }
@@ -121,6 +123,12 @@ def program() -> Path | None:
     """The listener's program in this checkout. An installed wheel has none."""
     root = source_root()
     return None if root is None else root / "listener" / "listen.py"
+
+
+def set_up(settings: Settings) -> bool:
+    """Whether there is a listener to run."""
+    script = program()
+    return script is not None and script.is_file() and settings.listener_python.is_file()
 
 
 def time_limit(seconds: float) -> float:
