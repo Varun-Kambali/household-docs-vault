@@ -367,7 +367,15 @@
   overflow-wrap: anywhere;
 }
 
-/* The button for the other lines stands close to them, with what is said about them. */
+/* The button for the other lines stands close to them, with what is said about them. Its ring needs
+   the space between. */
+.visit .visit-more {
+  display: grid;
+  justify-items: start;
+  row-gap: var(--space-1);
+  margin-block: var(--space-1);
+}
+
 .visit .visit-more .visit-link {
   text-align: start;
 }
