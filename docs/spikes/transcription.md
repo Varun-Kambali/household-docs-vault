@@ -252,3 +252,20 @@ write medicines that were never mentioned. How the app uses this is in
 - 37 of 209 names are lost without a list, so a transcript alone is never enough for a medicine.
 - In visit 1 the computer voice says a word that is not in the script ("lowercase"), and both
   models write it down, which counts as their mistake.
+
+## Third count: how to offer a name that was heard oddly
+
+Counted on 2026-12-30 on the 160 clips of real voices above, with this app's listener (Whisper
+large-v3-turbo) at commit 44a369d7. The first listen wrote 100 of the 209 medicine names exactly.
+An offer takes a name from the person's own list of 12. Each cell is right / wrong offers.
+
+| Way | the right names on it | others on it | 12 look-alikes, the right one not on it | the right one and look-alikes |
+|---|---|---|---|---|
+| spelling alone, at least 0.75 alike | 72 / 0 | 0 / 3 | 0 / 33 | 57 / 0 |
+| spelling, 0.85, whole names, same first letter | 31 / 0 | 0 / 0 | 0 / 2 | 26 / 0 |
+| second listen with the list, whole names, 0.5 | 68 / 0 | 0 / 0 | 0 / 4 | 75 / 1 |
+| both | 74 / 0 | 0 / 0 | 0 / 6 | 78 / 0 |
+
+The offer comes from the second listen alone. The look-alike lists are the hardest case, made on
+purpose. A script matched the names here, not the drafting model, so the app's own numbers can
+differ.
