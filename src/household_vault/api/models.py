@@ -669,8 +669,9 @@ class VisitOut(BaseModel):
     lines: list[VisitLineOut]  # none once confirmed
     settled: list[VisitSettledOut]  # only once confirmed
     left: int  # lines that still need an answer
-    # the rows answered as being another one, where no row they may be one with has the medicine:
-    # the visit cannot be confirmed like that, because the note would not have it
+    # the rows answered as being another one, where a row they may be one with says so too, or none
+    # of those is a medicine: the visit cannot be confirmed like that, because the note may not
+    # have the medicine. Of two such rows both are named
     nowhere: list[str]
     failed: list[str]  # parts the model gave no usable answer for
     gaps: list[GapOut]

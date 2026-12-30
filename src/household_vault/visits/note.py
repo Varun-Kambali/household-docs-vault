@@ -1297,26 +1297,27 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
 
 
 def nowhere(found: Sequence[Line]) -> list[str]:
-    """The keys of the rows whose medicine the note would not have, in the order of the lines. Of
-    two rows that may be one medicine under two names each can be answered as being the other one,
-    and then the other one must have it: taken, stopped or to ask.
+    """The keys of the rows whose medicine may be missing from the note, in the order of the lines.
+    Of two rows that may be one medicine under two names each can be answered as being the other
+    one, and then the other one must have it.
 
-    A row that says itself that it is another one does not count, although a third may have it: of
-    two that were heard and one that is printed, the third can be a medicine of its own. A row
-    without an answer may still have it."""
+    A row does not say which one it is the same as, so a partner that is kept is not enough: that
+    can be another medicine. But when no partner says "the same" too, the one that is meant is
+    itself taken, stopped or to ask, whichever it is. So two partners never both say so, and not
+    every partner is "not a medicine". Of a partner without an answer nothing is said."""
     rows = [(x, x.compared) for x in found if x.compared is not None and x.compared.other_names]
-    may_have = [
-        row
-        for line, row in rows
-        if line.answer is None or line.answer.choice not in ("mentioned", "not_medicine")
-    ]
-    return [
-        line.key
-        for line, row in rows
-        if line.answer is not None
-        and line.answer.choice == "mentioned"
-        and not any(may_be_one(row, other) for other in may_have)
-    ]
+    out = []
+    for line, row in rows:
+        if line.answer is None or line.answer.choice != "mentioned":
+            continue
+        partners = {
+            None if other.answer is None else other.answer.choice
+            for other, its in rows
+            if may_be_one(row, its)
+        }
+        if "mentioned" in partners or partners <= {"not_medicine"}:
+            out.append(line.key)
+    return out
 
 
 # -- what a confirmed visit keeps ------------------------------------------------------------------
