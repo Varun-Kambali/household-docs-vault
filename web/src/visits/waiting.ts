@@ -368,7 +368,7 @@ export function said(visit: VisitOut, entry: Entry): string {
     const ofWhat = isIt ? undefined : text === all ? label : (name ?? label)
     return key === 'add' ? didNotAdd(text, stop) : didNotUse(text, stop, ofWhat)
   }
-  if (all !== '' && kind !== 'stop') return notSaved(label, all, true)
+  if (all !== '' && kind !== 'stop') return notSaved(label, stop ? `${all}, stopped` : all, true)
   return lineChanged(noStop || changedNotSent(label))
 }
 

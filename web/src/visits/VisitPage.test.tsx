@@ -3373,6 +3373,13 @@ describe('what was tapped as "Stopped" stays a stop', () => {
     return page
   }
 
+  test('where its row is gone, it is still said to be a stop', async () => {
+    await takenOut()
+    expect(waitsText()).toContain(
+      'Your answer for Telma 80 was not saved: Telma 20, stopped. The line has changed.',
+    )
+  })
+
   test('a strength that the row does not have is not dropped by "Look again"', async () => {
     const { user, api } = await takenOut()
     expect(waitsText()).toContain('Telma 20')

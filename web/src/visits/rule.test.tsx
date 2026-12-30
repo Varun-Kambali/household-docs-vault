@@ -1306,6 +1306,11 @@ async function walk(seed: number) {
       const parts = (DAYS[typed] ?? typed).split(' ').filter(Boolean)
       if (/\w {2}/.test(text)) return `a gap in the words: ${text}`
       if (text === '' || !parts.every((part) => text.includes(part))) return `not in words: ${id}`
+      // A field that was only emptied stops nothing.
+      const isStopped = form
+        ? isStop(form.kind) && (form.asked || typed !== '')
+        : one!.body.choice === 'stopped'
+      if (isStopped && !/stopped/i.test(text)) return `not said to be a stop: ${text}`
       const ways = all('button', said).map(words)
       if (ways.length === 0) return `nothing to do about ${id}`
       if (!isOpen() && ways.join() !== 'Leave it out' && ways.join() !== 'Leave it in')
