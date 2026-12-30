@@ -1,0 +1,133 @@
+"""The spelling offered from a person's own medicines, over the API (ADR 0045). The visits and the
+people are made up."""
+
+from datetime import date
+from typing import Any
+
+from household_vault.visits.draft import Draft
+from household_vault.visits.hear import Sentence
+from tests.unit.api import test_visits_api
+from tests.unit.api.test_own_papers import KAVITA, RAVI
+from tests.unit.api.test_visits_api import Visit, med, named
+from tests.visit_world import file_visit
+
+TALK = [Sentence(1, 0.0, 3.0, "Take Telmar forty.", True)]
+BEFORE = date(2026, 9, 1)
+world = test_visits_api.world  # the fixture
+
+
+def heard(world: Visit, name: str = "Telmar", strength: str = "forty") -> dict[str, Any]:
+    text = f"Take {name} {strength}."
+    world.drafted(Draft([], [med(name, strength, 1)], []), [Sentence(1, 0.0, 3.0, text, True)])
+    return named(world.get(), name)
+
+
+def paper(world: Visit, doc_id: str, *medicines: tuple[str, str], **more: Any) -> None:
+    world.prescription(doc_id, *medicines, **{"day": BEFORE, **more})
+
+
+def another(world: Visit, sound: bytes, owner: str = RAVI) -> str:
+    """A second recording, filed and in use from now on."""
+    doc_id = str(file_visit(world.world, owner=owner, sound=sound).document_id)
+    world.use(doc_id)
+    return doc_id
+
+
+def confirmed(world: Visit, choice: str, **more: Any) -> None:
+    """A visit of its own in which Telma is answered like this."""
+    key = heard(world, "Telma")["key"]
+    assert world.answer(key, choice, **more).status_code == 200
+    done = world.confirm(world.settle()["seen"])
+    assert done.status_code == 200, done.text
+
+
+def test_the_name_of_an_earlier_paper_is_offered(world):
+    paper(world, "rx", ("Telma", "40 mg"))
+    row = heard(world)
+    assert (row["offer"], row["needs"], row["answer"]) == ("Telma", True, None)
+    others = [x for x in world.get()["lines"] if x["key"] != row["key"]]
+    assert others and all(x["offer"] is None for x in others)
+
+
+def test_accepted_it_is_typed_and_stands_in_the_note_once(world):
+    paper(world, "rx", ("Telma 40", "40 mg"))
+    row = heard(world)
+    r = world.answer(row["key"], "typed", text=row["offer"], dose=row["heard"]["doses"][0])
+    assert r.status_code == 200, r.text
+    assert named(r.json(), "Telmar")["offer"] is None
+    back = world.answer(row["key"], None).json()
+    assert named(back, "Telmar")["offer"] == "Telma"
+    world.answer(row["key"], "typed", text="Telma", dose="forty")
+    done = world.confirm(world.settle()["seen"])
+    assert done.status_code == 200, done.text
+    taken = [(x["name"], x["dose"]) for x in done.json()["settled"] if x["name"] == "Telma"]
+    assert taken == [("Telma", "forty")]
+
+
+def test_the_papers_and_visits_of_another_person_give_none(world):
+    paper(world, "hers", ("Telma", "40 mg"), owner=KAVITA)
+    ravis = world.doc_id
+    another(world, b"two", KAVITA)
+    confirmed(world, "heard", dose="forty")
+    world.use(ravis)
+    assert heard(world)["offer"] is None
+
+
+def test_a_medicine_of_a_confirmed_visit_is_offered_at_the_next_one(world):
+    confirmed(world, "heard", dose="forty")
+    another(world, b"two")
+    assert heard(world)["offer"] == "Telma"
+
+
+def test_one_that_was_stopped_is_offered_too(world):
+    confirmed(world, "stopped")
+    another(world, b"two")
+    assert heard(world)["offer"] == "Telma"
+
+
+def test_one_to_ask_about_is_not(world):
+    confirmed(world, "ask")
+    another(world, b"two")
+    assert heard(world)["offer"] is None
+
+
+def test_a_confirmed_visit_counts_when_its_recording_is_gone(world):
+    confirmed(world, "heard", dose="forty")
+    gone = world.doc_id
+    another(world, b"two")
+    world.state.store.remove_document(gone)
+    assert heard(world)["offer"] == "Telma"
+
+
+def test_an_offer_changes_nothing_else_and_opens_no_answered_row(world):
+    without = heard(world)
+    key = named(world.get(), "Telmar")["key"]
+    first = world.get()
+    second = another(world, b"two")
+    confirmed(world, "heard", dose="forty")
+    world.use(first["id"])
+    assert second != first["id"]
+    after = world.get()
+    assert (without["offer"], named(after, "Telmar")["offer"]) == (None, "Telma")
+
+    def rest(shown: dict[str, Any]) -> Any:
+        lines = [{k: v for k, v in x.items() if k != "offer"} for x in shown["lines"]]
+        return lines, shown["left"], shown["nowhere"]
+
+    assert rest(after) == rest(first)
+    answered = world.answer(key, "ask").json()
+    paper(world, "rx", ("Telma", "40 mg"))
+    later = world.get()
+    assert named(later, "Telmar")["answer"] == named(answered, "Telmar")["answer"]
+    assert later["left"] == answered["left"]
+
+
+def test_the_newest_spelling_is_the_one_offered(world):
+    paper(world, "old", ("Telma", "40 mg"), day=date(2026, 3, 1))
+    paper(world, "new", ("TELMA", "40 mg"))
+    assert heard(world)["offer"] == "TELMA"
+    first = world.doc_id
+    another(world, b"two")
+    confirmed(world, "typed", text="TelMa", dose="forty")  # later than both papers
+    world.use(first)
+    assert heard(world)["offer"] == "TelMa"

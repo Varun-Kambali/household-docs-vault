@@ -89,6 +89,7 @@ class _View:
     prescriptions: Sequence[DocumentRow]  # the person's, newest first
     own: Sequence[str]  # the names of the person's medicines
     printed: Sequence[StoredLine] = ()  # of the prescription in use
+    spellings: Sequence[str] = ()  # the person's medicines to offer, newest first
 
 
 def _medicines(doc: DocumentRow) -> list[Medicine]:
@@ -116,6 +117,20 @@ def _paper_out(doc: DocumentRow) -> VisitPaperOut:
         day=doc.doc_date,
         day_printed=doc.date_source == "document",
     )
+
+
+def _spellings(papers: Sequence[DocumentRow], confirmed: Sequence[Visit]) -> list[str]:
+    """The names of a person's medicines, newest first. Of one day a paper's comes first: it is
+    printed."""
+    dated = [
+        ((d.doc_date, 1, d.created_at.isoformat(), d.id), [m.name for m in _medicines(d) if m.name])
+        for d in papers
+    ]
+    for visit in confirmed:
+        if note.SETTLED in visit.answers:
+            names = note.settled_names(note.settled_from(visit.answers[note.SETTLED]))
+            dated.append(((visit.day, 0, "", f"{visit.id:012}"), names))
+    return [name for _, names in sorted(dated, reverse=True) for name in names]
 
 
 def _lines(view: _View) -> list[note.Line]:
@@ -152,7 +167,7 @@ def _outdated(visit: OpenVisit) -> bool:
 
 
 def _line_out(
-    line: note.Line, stored: Mapping[str, Any], found: Sequence[note.Line]
+    line: note.Line, stored: Mapping[str, Any], found: Sequence[note.Line], offer: str | None
 ) -> VisitLineOut:
     row = line.compared
     heard = None if row is None else row.heard
@@ -167,6 +182,7 @@ def _line_out(
         state=None if row is None else row.state,
         why=[] if row is None else list(row.why),
         other_names=[] if row is None else list(row.other_names),
+        offer=offer,
         heard=None
         if heard is None
         else SaidMedicineOut(
@@ -218,6 +234,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             )
             if visit.state == "confirmed":
                 return view
+            view = replace(view, spellings=_spellings(papers, visits.confirmed_of(visit.owner)))
             used = _in_use(view)
             return view if used is None else replace(view, printed=state.store.lines_of(used.id))
 
@@ -230,6 +247,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
         checked = visit.state in _CHECKED
         people = {p.id: p.name for p in state.store.household().people}
         said = note.understood_of(visit.answers, view.sentences if checked else [])
+        offered = note.offers(found, view.spellings)
         shown = VisitOut(
             id=view.recording.id,
             person=visit.owner,
@@ -246,7 +264,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             others=[_paper_out(d) for d in view.prescriptions if d != used]
             if visit.state == "to_check"
             else [],
-            lines=[_line_out(x, visit.answers, found) for x in found],
+            lines=[_line_out(x, visit.answers, found, offered.get(x.key)) for x in found],
             settled=_settled_out(visit),
             left=sum(x.needs and x.answer is None for x in found),
             nowhere=note.nowhere(found),

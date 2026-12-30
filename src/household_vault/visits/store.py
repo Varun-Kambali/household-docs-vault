@@ -167,6 +167,15 @@ class Visits:
             for r in rows
         ]
 
+    def confirmed_of(self, owner: str) -> list[Visit]:
+        """The person's confirmed visits, also those whose recording has gone."""
+        rows = self._rows(
+            f"{_SELECT} where v.state = 'confirmed' and coalesce(d.owner, v.owner) = ?"
+            " order by v.id",
+            (owner,),
+        )
+        return [_visit(r) for r in rows]
+
     def start(self, doc_id: str) -> Visit:
         """The visit of a filed recording, made now if it has none. `KeyError` when there is no
         such document."""

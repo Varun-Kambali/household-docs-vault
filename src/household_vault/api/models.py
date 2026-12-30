@@ -595,6 +595,9 @@ class VisitLineOut(BaseModel):
     # with "other_name": the names of the other side it may be known by, each with its strength as
     # printed or as said. It is never said that they are one medicine.
     other_names: list[str]
+    # of a row that was only heard: the one name from the person's own papers and visits that it
+    # may be. A question only; accepted, it is answered as typed
+    offer: str | None
     heard: SaidMedicineOut | None
     paper: PrintedMedicineOut | None
     clips: list[ClipOut]
