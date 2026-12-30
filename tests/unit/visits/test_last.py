@@ -26,6 +26,7 @@ from household_vault.visits.note import (
     take_back,
     without_words,
 )
+from household_vault.visits.strengths import points_at_a_medicine
 from tests.unit.visits.test_net import DAY, LOSAR, TELMA, visit, who_asks
 from tests.unit.visits.test_note import made, med, printed, said
 
@@ -82,7 +83,7 @@ def test_it_is_not_asked_in_a_visit_without_a_medicine(unheard):
     assert "last" not in [x.part for x in answered(found, {})]
 
 
-def test_its_key_is_the_same_for_the_whole_visit():
+def test_its_key_is_the_same_under_every_paper_and_day():
     talk = said("Take Telma forty.", "Walk daily.")
     keys = {
         last(made([med("Telma", "forty")], paper, talk, day=day, last=True)).key
@@ -92,6 +93,26 @@ def test_its_key_is_the_same_for_the_whole_visit():
     assert len(keys) == 1
     found = made([med("Telma", "forty")], None, talk, last=True)
     assert last(found).key not in [x.key for x in found[:-1]]
+
+
+def test_its_key_is_another_when_the_visit_is_heard_again():
+    """A number says nothing then of the sentence that a page showed."""
+
+    def key(*talk, unheard=()) -> str:
+        return last(
+            made([], [printed("Telma", "40 mg")], said(*talk, unheard=unheard), last=True)
+        ).key
+
+    first = key("Walk daily.", "It is a good tablet.")
+    assert first == key("Walk daily.", "It is a good tablet.")
+    others = {
+        key("Walk daily.", "You have had enough of it."),
+        key("Walk daily, sir.", "It is a good tablet."),  # a line that is not beside it
+        key("Walk daily.", "It is a good tablet.", unheard=(2,)),
+        key("It is a good tablet.", "Walk daily."),
+        key("Walk daily.", "It is a good tablet.", "Come in."),
+    }
+    assert first not in others and len(others) == 5
 
 
 # -- which lines stand beside it -------------------------------------------------------------------
@@ -124,6 +145,16 @@ def listed_after(text: str) -> bool:
         "One of them is enough.",
         "I would not carry on with these.",
         "The dosage was high.",
+        # every word for a medicine that a question knows
+        "Insulin only at night from now.",
+        "The blood thinner can go.",
+        "The inhaler can go.",
+        "The antibiotic was only for five days.",
+        "The cream has done the work.",
+        "The spray is over.",
+        "The patch can come off.",
+        "The lotion is enough now.",
+        "1 at night is enough.",  # as the listener may write it
     ],
 )
 def test_a_line_that_may_be_about_a_medicine_stands_beside_it(text):
@@ -142,6 +173,9 @@ def test_a_line_that_may_be_about_a_medicine_stands_beside_it(text):
         "Your sugar was one twenty.",
         "Your sugar was one-twenty.",
         "One puff at night.",
+        "See me after 1 month.",
+        "In the two weeks you slept badly.",
+        "Drink a lot of water.",
         "One spoon at night.",
         "No, not at all.",
         "Coconut water is also fine.",
@@ -150,6 +184,12 @@ def test_a_line_that_may_be_about_a_medicine_stands_beside_it(text):
 )
 def test_a_line_that_points_at_nothing_does_not(text):
     assert not listed_after(text)
+
+
+def test_the_1_of_a_timing_is_no_medicine():
+    """Such a line can be asked on a row, and then it would not be listed whatever it holds."""
+    points = [points_at_a_medicine(line) for line in said("1-0-1, after food.", "1 is enough.")]
+    assert points == [False, True]
 
 
 @pytest.mark.parametrize(
@@ -188,6 +228,12 @@ def test_a_line_that_is_asked_already_is_not_there_again(text):
         "Stop that tablet too.",
         "Stop the other one.",
         "Stop the others.",
+        "Stop the two tablets.",
+        "Change the two tablets.",
+        "Stop each of the tablets.",
+        "Pause the lot for a week.",
+        "Combine the two and reduce.",
+        "Stop everything.",
         # each of two sentences may be about another medicine
         "Stop it. The white tablet is not needed.",
     ],
@@ -213,6 +259,50 @@ def test_a_line_on_a_row_that_asks_for_another_reason_is_there():
     assert listed(*talk, written={"Telma": "80 mg"}) == [2]
     mixed = "We leave it for now. Telma forty at night."
     assert listed(LOSAR, mixed) == [2]
+
+
+def telma_after(text: str, dose: str | None = None, *, stopped: bool = True) -> tuple[Line, Line]:
+    """Telma's row and the last question, when the draft puts line 4 on Telma."""
+    third = "Stop it tomorrow." if stopped else "Walk daily."
+    telma = med("Telma", "forty", at=(2, 3, 4), change="stopped" if stopped else "continued")
+    paper = None if dose is None else [printed("Losar", "50 mg"), printed("Telma", dose)]
+    talk = said(LOSAR, TELMA, third, text)
+    found = made([med("Losar", "fifty"), telma], paper, talk, last=True)
+    (row,) = [x for x in found if x.compared and x.about and x.about.name == "Telma"]
+    return row, last(found)
+
+
+def first_shown(row: Line) -> list[int]:
+    return [c.number for c in row.clips if c.main]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The night one can go.",
+        "You have had enough of it.",
+        "That will be the last strip.",
+        "Only one tablet now.",
+    ],
+)
+def test_a_line_that_may_be_about_a_medicine_is_not_folded_where_a_stop_is_asked(text):
+    """It has its question there, and so it is not beside the last one."""
+    row, end = telma_after(text)
+    assert row.needs and "change" in row.compared.why
+    assert first_shown(row) == [2, 3, 4]
+    assert end.clips == ()
+    # one that points at nothing is folded as before
+    assert first_shown(telma_after("Walk daily.")[0]) == [2, 3]
+
+
+def test_it_is_folded_on_a_row_that_asks_for_another_reason_or_is_settled():
+    text = "You have had enough of it."
+    strength, end = telma_after(text, "80 mg", stopped=False)
+    assert strength.needs and not {"change", "doubt", "other_line"} & set(strength.compared.why)
+    assert (first_shown(strength), [c.number for c in end.clips]) == ([2], [4])
+    settled, end = telma_after(text, "40 mg", stopped=False)
+    assert not settled.needs
+    assert (first_shown(settled), [c.number for c in end.clips]) == ([2], [4])
 
 
 def test_a_stop_that_was_said_long_after_the_medicine_is_there():

@@ -1521,10 +1521,10 @@ def test_the_last_question_is_only_answered_with_the_lines_that_were_in_sight(wo
         "Say which lines were in sight.",
     )
     assert world.answer(key, "nothing", shown=None, at=None).status_code == 422
-    for wrong in ([-1], ["x"], 3, list(range(501))):
+    for wrong in ([-1], ["x"], 3, list(range(5001))):
         assert world.answer(key, "nothing", shown=None, at=wrong).status_code == 422
     assert key not in world.stored().answers
-    assert world.answer(key, "nothing", at=list(range(500))).status_code == 200
+    assert world.answer(key, "nothing", at=list(range(5000))).status_code == 200
 
 
 def test_another_answer_that_came_meanwhile_is_told_before_the_lines(world, papers):
@@ -1552,6 +1552,21 @@ def test_a_lost_reply_to_the_last_question_is_sent_again(world, papers):
     assert last_of(world.get())["answer"]["choice"] == "nothing"
 
 
+def test_a_page_from_before_the_visit_was_heard_again_does_not_answer_the_last_question(
+    world, papers
+):
+    old = papers(0)
+    assert world.mac.post(f"{world.url}/hear-again").status_code == 200
+    again = "You have had enough of the night one."
+    world.drafted(CHANGED, [*CHANGED_SAID[:2], replace(CHANGED_SAID[2], text=again)])
+    now = last_of(world.get())
+    assert (at_of(now), now["clips"][0]["words"]) == (at_of(old), again)
+    stale = world.answer(old["key"], "nothing", shown=None, at=at_of(old))
+    assert (stale.status_code, stale.json()["detail"]) == (404, "That line is not there any more.")
+    assert last_of(world.get())["answer"] is None
+    assert world.answer(now["key"], "nothing", shown=None, at=at_of(now)).status_code == 200
+
+
 def test_every_other_line_takes_no_notice_of_the_lines_in_sight(world):
     key = named(world.get(), "Quorvan")["key"]
     assert world.answer(key, "stopped", shown=None, at=[]).status_code == 200
@@ -1563,34 +1578,115 @@ def test_every_other_line_takes_no_notice_of_the_lines_in_sight(world):
 # -- one medicine under two names, and nowhere in the note -----------------------------------------
 
 
+LOST = (409, {"detail": "A medicine may be missing from the note. Look at its row once more."})
+SAME = "mentioned"  # "Same as ..." on a row that has another name
+
+
 @pytest.mark.parametrize(
-    ("printed", "said"),
+    ("printed", "answers", "lost"),
     [
-        ([("Ventol", "5 mg")], "Both rows say that they are the other one. Keep one of them."),
+        # each says that it is the other one
+        (["Ventol"], {"Quorvan": SAME, "Ventol": SAME}, ["Quorvan", "Ventol"]),
+        # the other one is no medicine at all
+        (["Ventol"], {"Quorvan": "not_medicine", "Ventol": SAME}, ["Ventol"]),
+        # Quorvan and Ventol may be one medicine, and Amlong another
         (
-            [("Ventol", "5 mg"), ("Amlong", "5 mg")],
-            "All of these rows say that they are another one. Keep one of them.",
+            ["Ventol", "Amlong"],
+            {"Quorvan": SAME, "Ventol": SAME, "Amlong": "paper"},
+            ["Quorvan", "Ventol"],
+        ),
+        (
+            ["Ventol", "Amlong"],
+            {"Quorvan": SAME, "Ventol": SAME, "Amlong": SAME},
+            ["Quorvan", "Ventol", "Amlong"],
         ),
     ],
 )
-def test_a_note_without_a_medicine_that_two_rows_have_is_refused(world, printed, said):
-    world.prescription("rx", ("Zyxadrine", "80 mg"), *printed)
-    keys = [x["key"] for x in world.get()["lines"] if "other_name" in x["why"]]
-    assert len(keys) == len(printed) + 1
-    for key in keys:
-        assert world.get()["nowhere"] == []
-        assert world.answer(key, "mentioned").status_code == 200
-    assert sorted(world.get()["nowhere"]) == sorted(keys)  # said before the rest is answered
+def test_a_note_that_may_miss_a_medicine_is_refused(world, printed, answers, lost):
+    world.prescription("rx", ("Zyxadrine", "80 mg"), *((name, "5 mg") for name in printed))
+    keys = {name: named(world.get(), name)["key"] for name in answers}
+    for name, choice in answers.items():
+        assert world.answer(keys[name], choice).status_code == 200
+    assert world.get()["nowhere"] == [keys[name] for name in lost]  # before the rest is answered
     shown = world.settle()
-    assert (shown["left"], sorted(shown["nowhere"])) == (0, sorted(keys))
+    assert (shown["left"], shown["nowhere"]) == (0, [keys[name] for name in lost])
     refused = world.confirm(shown["seen"])
-    assert (refused.status_code, refused.json()) == (409, {"detail": said})
+    assert (refused.status_code, refused.json()) == LOST
     assert world.stored().state == "to_check"
-    kept = world.answer(named(shown, "Ventol")["key"], "paper").json()
+    kept = world.answer(keys["Ventol"], "paper").json()
+    if len(lost) == 3:  # Quorvan and Amlong still call each other the same
+        assert kept["nowhere"] == [keys["Quorvan"], keys["Amlong"]]
+        kept = world.answer(keys["Amlong"], "stopped").json()
     assert (kept["left"], kept["nowhere"]) == (0, [])
     confirmed = world.confirm(kept["seen"])
     assert (confirmed.status_code, confirmed.json()["nowhere"]) == (200, [])
     assert settled_of(confirmed.json(), "Ventol")["choice"] == "paper"
+
+
+def test_two_heard_and_one_printed_are_saved_when_the_printed_row_has_it(world):
+    two = [med("Quorvan", "5", 2), med("Quorvanil", "5", 2)]
+    world.drafted(replace(DRAFT, medicines=two))
+    world.prescription("rx", ("Ventol", "5 mg"))
+    shown = world.get()
+    keys = {name: named(shown, name)["key"] for name in ("Quorvan", "Quorvanil", "Ventol")}
+    assert world.answer(keys["Quorvan"], "heard", dose="5").status_code == 200
+    for name in ("Quorvanil", "Ventol"):
+        assert world.answer(keys[name], SAME).status_code == 200
+    shown = world.settle()
+    # Ventol may be Quorvanil, and Quorvan another medicine
+    assert (shown["left"], shown["nowhere"]) == (0, [keys["Quorvanil"], keys["Ventol"]])
+    refused = world.confirm(shown["seen"])
+    assert (refused.status_code, refused.json()) == LOST
+    shown = world.answer(keys["Ventol"], "paper").json()
+    assert (shown["left"], shown["nowhere"]) == (0, [])
+    assert world.confirm(shown["seen"]).status_code == 200
+
+
+@pytest.mark.parametrize("way_out", ["as printed", "to ask"])
+@pytest.mark.parametrize("on_paper", [("Ventol", "Amlong"), ("Ventol", "Amlong", "Cardivas")])
+def test_a_kept_row_can_be_the_other_medicine_when_two_were_heard(world, on_paper, way_out):
+    """Quorvan is Ventol and Bremolin is Amlong. Every answer is true, each row that says "Same as
+    ..." may be one with a row that is kept, and still Quorvan is on no row."""
+    two = [med("Quorvan", "5", 2), med("Bremolin", "5", 2)]
+    world.drafted(replace(DRAFT, medicines=two))
+    world.prescription("rx", *((name, "5 mg") for name in on_paper))
+    shown = world.get()
+    keys = {name: named(shown, name)["key"] for name in ("Quorvan", "Bremolin", *on_paper)}
+    answers = {"Quorvan": SAME, "Bremolin": "heard", "Ventol": SAME}
+    for name, key in keys.items():
+        choice = answers.get(name, "paper")
+        dose = {"dose": "5"} if choice == "heard" else {}
+        assert world.answer(key, choice, **dose).status_code == 200
+    shown = world.settle()
+    assert (shown["left"], shown["nowhere"]) == (0, [keys["Quorvan"], keys["Ventol"]])
+    refused = world.confirm(shown["seen"])
+    assert (refused.status_code, refused.json()) == LOST
+    if way_out == "as printed":
+        shown = world.answer(keys["Ventol"], "paper").json()
+    else:
+        shown = world.answer(keys["Quorvan"], "ask").json()
+    assert (shown["left"], shown["nowhere"]) == (0, [])
+    assert world.confirm(shown["seen"]).status_code == 200
+
+
+def test_another_prescription_after_both_were_answered_asks_again(world):
+    ids = [world.prescription(f"rx-{n}", ("Ventol", f"{n} mg")) for n in (5, 10)]
+
+    def pick(which: int) -> dict[str, Any]:
+        r = world.mac.put(f"{world.url}/prescription", json={"doc_id": ids[which]})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    pair = [named(pick(0), name)["key"] for name in ("Quorvan", "Ventol")]
+    for key in pair:
+        assert world.answer(key, SAME).status_code == 200
+    assert world.get()["nowhere"] == pair
+    other = pick(1)  # Ventol 10 is no other name of Quorvan 5
+    assert other["nowhere"] == []
+    assert named(other, "Quorvan")["answer"] is None
+    assert named(other, "Quorvan")["before"]["choice"] == SAME
+    assert pick(0)["nowhere"] == pair
+    assert world.confirm(world.settle()["seen"]).status_code == 409
 
 
 # -- two people and two next visits ----------------------------------------------------------------

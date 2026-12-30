@@ -669,8 +669,9 @@ class VisitOut(BaseModel):
     lines: list[VisitLineOut]  # none once confirmed
     settled: list[VisitSettledOut]  # only once confirmed
     left: int  # lines that still need an answer
-    # the rows of a medicine that each of them calls the other one: the visit cannot be confirmed
-    # like that, because the note would not have it
+    # the rows answered as being another one, where a row they may be one with says so too, or none
+    # of those is a medicine: the visit cannot be confirmed like that, because the note may not
+    # have the medicine. Of two such rows both are named
     nowhere: list[str]
     failed: list[str]  # parts the model gave no usable answer for
     gaps: list[GapOut]
@@ -694,7 +695,7 @@ class LineAnswerIn(Strict):
     # null for neither: another one that came meanwhile is not written over. Left out, it is.
     shown: Annotated[str, Field(max_length=40)] | None = None
     # for the last question only: the numbers of the clips that the page showed under it
-    at: Annotated[list[Annotated[int, Field(ge=0)]], Field(max_length=500)] | None = None
+    at: Annotated[list[Annotated[int, Field(ge=0)]], Field(max_length=5000)] | None = None
 
     @field_validator("text", "dose", mode="before")
     @classmethod

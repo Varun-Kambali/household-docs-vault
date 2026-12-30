@@ -3,7 +3,9 @@ be answered, and which must be (ADR 0045). Nothing here reads the database, and 
 as the likely answer.
 
 A line's key is a hash of what it shows, so an answer belongs to exactly that: a row that comes to
-show something else has a new key and is open again.
+show something else has a new key and is open again. Only the key of the last question is a hash of
+all sentences of the recording instead. Its answer holds the lines that stood beside it, and is open
+again when another one does.
 
 Nothing a person answered may be out of sight, whatever happens to the papers. An answer is the
 `answer` of the line with its own key, unless a later one was given about the same medicine on a
@@ -92,6 +94,9 @@ ChoiceId = Literal[
     "nothing",
     "not_heard",  # never offered: a settled medicine that is only on the paper
 ]
+
+# a next visit that is in the note: on the day that was heard, or on another one
+_KEPT_VISIT: frozenset[ChoiceId] = frozenset({"keep", "typed"})
 
 _AFTER_END = 0.5  # seconds played past a line's end, which falls a little early
 _GAP, _GAP_AFTER_QUESTION = 2.0, 1.0
@@ -474,6 +479,20 @@ def _main_lines(
     return tuple(_telling(by_number, row, held, may_end) for row in rows)
 
 
+def _asks_about_a_change(row: Compared) -> bool:
+    return row.ask and not _has_no_question(row) and bool(_ASKS_ABOUT_A_CHANGE & set(row.why))
+
+
+def _pointing(row: Compared, sentences: Mapping[int, Sentence]) -> frozenset[int]:
+    """The lines of a row that can be about a medicine without its name, when it asks about a stop
+    or a change. They have their question there and are not beside the last one, so they must be
+    seen there: "you have had enough of it" is a stop that no list knows."""
+    if not _asks_about_a_change(row):
+        return frozenset()
+    here = sentences.keys() & set(row.sentences)
+    return frozenset(n for n in here if points_at_a_medicine(sentences[n]))
+
+
 def _medicine_lines(
     rows: Sequence[Compared], sentences: Mapping[int, Sentence], may_end: frozenset[int]
 ) -> list[Line]:
@@ -499,8 +518,11 @@ def _medicine_lines(
                 ],
                 None if paper is None else [paper.name, paper.dose, paper.timing, paper.duration],
             ]
+            first_shown = main[at] | _pointing(row, sentences)
             clips = _clips(sentences, row.sentences)
-            clips = tuple(replace(c, main=len(clips) == 1 or c.number in main[at]) for c in clips)
+            clips = tuple(
+                replace(c, main=len(clips) == 1 or c.number in first_shown) for c in clips
+            )
             line = Line(
                 _key_of("medicine", shown, clips),
                 "medicine",
@@ -818,11 +840,13 @@ def _beside_last(draft: Draft, sentences: Sequence[Sentence], asked: Collection[
     ]
 
 
-def _last_line(beside: tuple[Clip, ...]) -> Line:
+def _last_line(sentences: Sequence[Sentence], beside: tuple[Clip, ...]) -> Line:
     """The question that is asked once, after all others: no list knows every way to end a
-    medicine. It is the one line whose key is not made of what it shows, so that an answer stands
-    when a line beside it goes. `_was_in_sight` opens it again when one comes up."""
-    return Line(_key_of("last", None, ()), "last", beside, _LAST, needs=True)
+    medicine. It is the one line whose key is not made of what it shows, but of the whole hearing,
+    so that an answer stands when a line beside it goes. `_was_in_sight` opens it again when one
+    comes up. Heard again it has another key: a number can be another sentence then."""
+    heard = [(s.idx, s.text, s.heard) for s in sentences]
+    return Line(_key_of("last", heard, ()), "last", beside, _LAST, needs=True)
 
 
 def lines(
@@ -897,7 +921,7 @@ def lines(
     has_question |= {
         c.number
         for x in out
-        if x.needs and x.compared is not None and _ASKS_ABOUT_A_CHANGE & set(x.compared.why)
+        if x.compared is not None and _asks_about_a_change(x.compared)
         for c in x.clips
     }
     seen_on_rows |= {i for entry in entries if "about" in entry for i in entry["at"]}
@@ -932,7 +956,8 @@ def lines(
         or _first_form(tuple(sentences)) is not None
         or any(entry.get("part") == "last" for entry in entries)
     ):
-        out.append(_last_line(_clips(by_number, _beside_last(draft, sentences, has_question))))
+        beside = _clips(by_number, _beside_last(draft, sentences, has_question))
+        out.append(_last_line(sentences, beside))
     seen: Counter[str] = Counter()
     for at, line in enumerate(out):  # lines that show the same still have a key each
         seen[line.key] += 1
@@ -1036,7 +1061,7 @@ def record(
     kept."""
     order = _next_order(stored)
     out = {k: v for k, v in stored.items() if k not in (line.key, line.from_key)}
-    if line.part == "next_visit" and answer.choice in ("keep", "typed"):
+    if line.part == "next_visit" and answer.choice in _KEPT_VISIT:
         for other in found:
             if other.part == "next_visit" and out.get(other.key, {}).get("choice") != "drop":
                 out.pop(other.key, None)
@@ -1094,7 +1119,7 @@ def mark_of(line: Line, stored: Mapping[str, Any], found: Sequence[Line]) -> str
     own: str | None = entry.get("mark") if isinstance(entry, dict) else None
     if line.part == "next_visit":
         for other in found:
-            if other.key != line.key and _is_kept(other) and other.key in stored:
+            if other.key != line.key and _is_kept(other):
                 return f"{own or ''}+{stored[other.key].get('mark') or ''}"
     return own
 
@@ -1102,16 +1127,14 @@ def mark_of(line: Line, stored: Mapping[str, Any], found: Sequence[Line]) -> str
 def mark_that_counts(mark: str | None, given: Answer | None) -> str | None:
     """What of a mark has to be the same for this answer. All of it for one that is kept or typed,
     and else the line's own part: leaving a next visit out ends no other."""
-    if mark is None or (given is not None and given.choice in ("keep", "typed")):
+    if mark is None or (given is not None and given.choice in _KEPT_VISIT):
         return mark
     return mark.partition("+")[0] or None
 
 
 def _is_kept(line: Line) -> bool:
     return (
-        line.part == "next_visit"
-        and line.answer is not None
-        and line.answer.choice in ("keep", "typed")
+        line.part == "next_visit" and line.answer is not None and line.answer.choice in _KEPT_VISIT
     )
 
 
@@ -1243,7 +1266,7 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
         if isinstance(entry, dict) and "about" in entry
     ]
     kept = any(
-        line.part == "next_visit" and given[line.key].choice in ("keep", "typed")
+        line.part == "next_visit" and given[line.key].choice in _KEPT_VISIT
         for line in found
         if line.key in given
     )
@@ -1273,28 +1296,28 @@ def answered(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
     return out
 
 
-def nowhere(found: Sequence[Line]) -> list[list[str]]:
-    """The medicines that the note would not have, each as the keys of its rows. Rows that may be
-    one medicine under two names can each be answered as only mentioned, because the other one has
-    it. When all of them are, none has."""
-    groups: list[list[tuple[int, Line, Compared]]] = []
-    for at, line in enumerate(found):
-        row = line.compared
-        if row is None or not row.other_names:
+def nowhere(found: Sequence[Line]) -> list[str]:
+    """The keys of the rows whose medicine may be missing from the note, in the order of the lines.
+    Of two rows that may be one medicine under two names each can be answered as being the other
+    one, and then the other one must have it.
+
+    A row does not say which one it is the same as, so a partner that is kept is not enough: that
+    can be another medicine. But when no partner says "the same" too, the one that is meant is
+    itself taken, stopped or to ask, whichever it is. So two partners never both say so, and not
+    every partner is "not a medicine". Of a partner without an answer nothing is said."""
+    rows = [(x, x.compared) for x in found if x.compared is not None and x.compared.other_names]
+    out = []
+    for line, row in rows:
+        if line.answer is None or line.answer.choice != "mentioned":
             continue
-        apart, joined = [], [(at, line, row)]
-        for group in groups:
-            if any(may_be_one(other, row) for _, _, other in group):
-                joined += group
-            else:
-                apart.append(group)
-        groups = [*apart, joined]
-    lost = [
-        sorted((at, line.key) for at, line, _ in group)
-        for group in groups
-        if all(line.answer and line.answer.choice == "mentioned" for _, line, _ in group)
-    ]
-    return [[key for _, key in group] for group in sorted(lost)]
+        partners = {
+            None if other.answer is None else other.answer.choice
+            for other, its in rows
+            if may_be_one(row, its)
+        }
+        if "mentioned" in partners or partners <= {"not_medicine"}:
+            out.append(line.key)
+    return out
 
 
 # -- what a confirmed visit keeps ------------------------------------------------------------------
