@@ -398,6 +398,16 @@ async function walk(seed: number) {
     }
     newForm()
   }
+  /** An answer was not taken, and the visit was read again, or could not be: what its row's forms
+   * hold is held against the row too, new or not. */
+  let returned: Sent | null = null
+  const cameBack = (): void => {
+    if (returned === null) return
+    const { id, row } = returned
+    returned = null
+    const answer = lineAt(row)?.answer
+    if (answer != null && id === `${row} sent`) forget(row, (form) => says(form, answer))
+  }
   /** What waits: one thing is listed once, though it was typed and then sent. */
   const items = (): Item[] => {
     const typed = [...forms.values()].filter((f) => isChanged(f) && !(f.asked && textOf(f) === ''))
@@ -406,9 +416,16 @@ async function walk(seed: number) {
     const out: Item[] = typed
       .filter((form) => by(form) === undefined)
       .map((form) => ({ id: idOf(form), row: form.row, form }))
-    for (const form of forms.values())
-      if (form.asked && textOf(form) === '' && by(form) === undefined)
-        out.push({ id: idOf(form), row: form.row, form })
+    // A stop without a name is one question of its row, in whichever of its forms it stands.
+    const asks = [...forms.values()].filter(
+      (form) => form.asked && textOf(form) === '' && by(form) === undefined,
+    )
+    const isSaid = (form: Form) => messages().some((m) => saidId(m) === idOf(form))
+    for (const row of new Set(asks.map((form) => form.row))) {
+      const those = asks.filter((form) => form.row === row)
+      const form = those.find(isSaid) ?? those[0]!
+      out.push({ id: idOf(form), row, form })
+    }
     for (const one of sent.values())
       // What the form for a new medicine says now stands in place of what was sent from it.
       if (one.id !== 'add sent' || !out.some(({ row }) => row === 'add'))
@@ -437,10 +454,11 @@ async function walk(seed: number) {
   }
   const handle = (call: Call): Reply | Promise<Reply> | undefined => {
     if (call.path === '/v1/visits/doc-visit') {
-      if (away > 0 || deaf) return dead()
-      const reply = give()
-      sync()
-      return reply
+      const isRead = away === 0 && !deaf
+      if (isRead) give()
+      if (isRead) sync()
+      cameBack()
+      return isRead ? { body: view } : dead()
     }
     const path = /^\/v1\/visits\/doc-visit\/(lines|confirm)(?:\/(.+))?$/.exec(call.path)
     if (path === null) return undefined
@@ -543,9 +561,9 @@ async function walk(seed: number) {
         if (row === 'add' && first !== undefined) landed.add(first.answer!.text!)
         tries.delete(one.id)
       }
+      if (no !== null) returned = one
       return no ?? give()
     }
-    if (outcome === 'no connection') return dead()
     if (outcome === 'ok') return take()
     if (outcome === 'slow')
       return new Promise<Reply>((answer) => {
@@ -557,12 +575,15 @@ async function walk(seed: number) {
           answer(take())
         }
       })
+    if (outcome === 'lost') done() // and nobody is told
+    returned = one
+    if (outcome === 'no connection') return dead()
     if (outcome === 'refused') return { status: 422, body: { detail: 'The Mac said no.' } }
     if (outcome === 'signed out') {
       signedOut = true
+      cameBack() // without reading it again
       return { status: 401, body: { detail: 'Sign in to use Arca.' } }
     }
-    done() // and nobody is told
     if (deaf) return dead()
     if (rng.next() < 0.5) away = 1 + Math.floor(rng.next() * 5)
     return dead()
@@ -651,7 +672,9 @@ async function walk(seed: number) {
     const form = { row: line.key, kind, name, dose: dosed ? dose : '', filled, asked, dosed }
     const there = forms.get(idOf(form))
     if (there !== undefined && ![textOf(form), ''].includes(textOf(there))) return false
-    if (line.answer !== null && says(form, line.answer)) return true
+    // A stop that has no name yet is over where the row says that it is stopped.
+    const as = { ...form, asked: asked || item.form?.asked === true }
+    if (line.answer !== null && says(as, line.answer)) return true
     if (asked || isChanged(form)) forms.set(idOf(form), form)
     return true
   }
