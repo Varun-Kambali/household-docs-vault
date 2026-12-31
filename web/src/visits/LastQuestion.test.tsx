@@ -129,6 +129,46 @@ describe('the note, read back', () => {
     ])
   })
 
+  test('names what is only on the paper, until its row has an answer', async () => {
+    const onPaper = (name: string | null, given: Partial<VisitLineOut> = {}) =>
+      medicine(name ?? 'none', '40', {
+        ...{ heard: null, state: 'only_paper', needs: false, paper: printed({ name }) },
+        choices: [{ choice: 'paper', name, dose: '40 mg' }, ...offers('stopped', 'ask')],
+        ...given,
+      })
+    const { user, api } = open(
+      counted([
+        taken('Telma', '40'),
+        onPaper('Pan'),
+        onPaper('Shelcal'),
+        onPaper(null, { why: ['no_name'], choices: [] }),
+        medicine('Dolo', '650', { answer: gave('ask') }),
+        medicine('Ecosprin', '75', { why: ['doubt'] }),
+        last(),
+      ]),
+    )
+    await sheet()
+    await user.click(summaryOf('last'))
+    expect(read()).toEqual([
+      'Taking: Telma 40 mg.',
+      'Stopped: none.',
+      'To ask the doctor: Dolo.',
+      'On the prescription, not heard: Pan 40 mg, Shelcal 40 mg, A medicine 40 mg.',
+      'Not answered yet: Ecosprin 75 mg.',
+    ])
+    await user.click(screen.getByRole('button', { name: 'Pan 40 mg, look again' }))
+    expect(isOpen('Pan')).toBe(true)
+    await user.click(within(rowOf('Pan')).getByRole('button', { name: 'Stopped' }))
+    await waitFor(() => expect(writes(api.calls)).toHaveLength(1))
+    expect(rowState(line({ ...onPaper('Pan'), answer: gave('stopped') })).text).toBe('Stopped')
+    if (!isOpen('last')) await user.click(summaryOf('last'))
+    expect(read().slice(1, 4)).toEqual([
+      'Stopped: Pan 40 mg.',
+      'To ask the doctor: Dolo.',
+      'On the prescription, not heard: Shelcal 40 mg, A medicine 40 mg.',
+    ])
+  })
+
   test('has what was typed for a line, what was added, and what could not be read', async () => {
     const lost = (key: string, given: Partial<VisitLineOut>) =>
       line({ key, part: 'unplaced', state: null, heard: null, paper: null, ...given })

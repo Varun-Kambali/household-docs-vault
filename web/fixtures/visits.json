@@ -554,7 +554,23 @@
         "answer": null,
         "before": null,
         "beside": null,
-        "choices": [],
+        "choices": [
+          {
+            "choice": "paper",
+            "dose": "40 mg",
+            "name": "Pan"
+          },
+          {
+            "choice": "stopped",
+            "dose": null,
+            "name": null
+          },
+          {
+            "choice": "ask",
+            "dose": null,
+            "name": null
+          }
+        ],
         "clips": [],
         "day": null,
         "heard": null,
@@ -2762,7 +2778,23 @@
         "answer": null,
         "before": null,
         "beside": null,
-        "choices": [],
+        "choices": [
+          {
+            "choice": "paper",
+            "dose": "40 mg",
+            "name": "Pan"
+          },
+          {
+            "choice": "stopped",
+            "dose": null,
+            "name": null
+          },
+          {
+            "choice": "ask",
+            "dose": null,
+            "name": null
+          }
+        ],
         "clips": [],
         "day": null,
         "heard": null,

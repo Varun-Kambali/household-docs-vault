@@ -274,7 +274,9 @@ def test_the_prescription_of_the_day_is_used(world):
         False,
         "paper",
     )
-    assert named(shown, "Ventol")["choices"] == []
+    ventol = named(shown, "Ventol")
+    assert [c["choice"] for c in ventol["choices"]] == ["paper", "stopped", "ask"]
+    assert (ventol["needs"], ventol["answer"]) == (False, None)
 
 
 def test_a_printed_medicine_comes_with_its_place(world):
@@ -1253,6 +1255,29 @@ def test_a_settled_line_holds_both_records_and_the_printed_only_ones(world):
     }
     unheard = settled_of(confirmed, "Ventol")
     assert (unheard["choice"], unheard["heard"], unheard["by_person"]) == ("not_heard", None, False)
+
+
+def test_a_medicine_only_on_the_paper_is_answered_like_any_other_and_holds_nothing_up(world):
+    world.prescription("rx", ("Zyxadrine", "80 mg"), ("Ventol", "10 mg"))
+    shown = world.settle()
+    assert (shown["left"], named(shown, "Ventol")["answer"]) == (0, None)
+    r = world.answer(named(shown, "Ventol")["key"], "stopped")
+    assert r.status_code == 200, r.text
+    assert r.json()["left"] == 0
+    answer = named(r.json(), "Ventol")["answer"]
+    assert (answer["choice"], answer["text"], answer["dose"]) == ("stopped", None, "10 mg")
+    # taken back, it is as it was: nothing waits for it
+    r = world.answer(named(shown, "Ventol")["key"], None, shown=answer["mark"])
+    assert (r.json()["left"], named(r.json(), "Ventol")["answer"]) == (0, None)
+    r = world.answer(named(shown, "Ventol")["key"], "ask")
+    kept = settled_of(world.confirm(r.json()["seen"]).json(), "Ventol")
+    assert (kept["choice"], kept["by_person"], kept["heard"]) == ("ask", True, None)
+
+
+def test_heard_again_it_is_answered_anew_like_any_other(world):
+    world.prescription("rx", ("Zyxadrine", "80 mg"), ("Ventol", "10 mg"))
+    assert world.answer(named(world.get(), "Ventol")["key"], "stopped").status_code == 200
+    assert world.mac.post(f"{world.url}/hear-again").json()["cleared_answers"] == 1
 
 
 def test_what_was_said_goes_with_the_recording_and_what_was_kept_stays(world):

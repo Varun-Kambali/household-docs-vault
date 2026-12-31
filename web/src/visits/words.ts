@@ -94,6 +94,7 @@ export const SAY = {
   notSaidHere: 'Was a medicine stopped or changed that is not said here?',
   taking: 'Taking',
   toAsk: 'To ask the doctor',
+  notHeardName: 'On the prescription, not heard',
   notAnswered: 'Not answered yet',
   anotherMedicine: 'Another medicine',
   mayBeAbout: 'These lines may be about one of them.',
@@ -265,7 +266,7 @@ function recordName({ paper, heard }: VisitLineOut): string {
   if (paper?.name != null) return factOf(paper.name, paper.dose)
   if (heard !== null) return factOf(heard.name, heard.doses.length === 1 ? heard.doses[0]! : null)
   // A printed row whose name could not be read.
-  return factOf(paper?.dose ?? null, null) || SAY.aMedicine
+  return factOf(SAY.aMedicine, paper?.dose ?? null)
 }
 
 export const moreLines = (count: number): string =>
@@ -391,7 +392,7 @@ const MEDICINE_ANSWERS: Record<Choice, string> = {
   keep: 'Kept',
   drop: 'Left out',
   nothing: 'Nothing for the note',
-  not_heard: 'On the prescription, not heard',
+  not_heard: SAY.notHeardName,
 }
 
 export function answeredWords(choice: Choice): string {

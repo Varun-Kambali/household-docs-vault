@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -163,10 +163,28 @@ describe('rows', () => {
   test('a row only on the paper says the name was not heard', async () => {
     open(
       visit({
-        lines: [strength({ state: 'only_paper', needs: false, heard: null, choices: [] })],
+        lines: [
+          strength({
+            ...{ state: 'only_paper', why: [], needs: false, heard: null },
+            choices: [
+              { choice: 'paper', name: 'Telma', dose: '40 mg' },
+              plain('stopped'),
+              plain('ask'),
+            ],
+          }),
+        ],
       }),
     )
     expect(await screen.findByText('Printed, name not heard')).toBeInTheDocument()
+    // It asks nothing, and a person can still say what the doctor did with it.
+    fireEvent.click(summaryOf('telma'))
+    const answers = [...rowOf('telma').querySelectorAll('.visit-answers button')]
+    expect(answers.map((b) => b.textContent)).toEqual([
+      'Telma 40 mg',
+      'Stopped',
+      'Not sure, ask the doctor',
+    ])
+    expect(screen.queryByText(/answers? left/)).toBeNull()
   })
 
   test('a stop stands beside what replaces it', async () => {
@@ -4771,9 +4789,134 @@ describe('a new form with the name of a row that is there', () => {
     expect(writes(api.calls)).toHaveLength(1)
   })
 
-  test('nor is a row that takes no answer', async () => {
-    const onPaper = telma('a', '40')
-    const { api, add } = await start([{ ...onPaper, choices: [], answer: null }], 'Telma')
+  /** Pan 40 mg is only on the prescription: it asks nothing and takes three answers. */
+  const onPaper = (answer: VisitLineOut['answer'] = null, dose: string | null = '40 mg') =>
+    strength({
+      ...{ key: 'a', needs: false, state: 'only_paper', why: [], heard: null, answer },
+      ...{ paper: printed({ name: 'Pan', dose }) },
+      choices: [{ choice: 'paper', name: 'Pan', dose }, plain('stopped'), plain('ask')],
+    })
+
+  test('a medicine that is only on the paper is stopped at its row', async () => {
+    const { user, api, add, isFree } = await start([onPaper()], 'pan', '40')
+    await add('Stopped')
+    expect(writes(api.calls)).toEqual([])
+    expect(isOpen('a')).toBe(true)
+    expect(within(rowOf('a')).getByText('Which one was stopped?')).toBeInTheDocument()
+    expect(fields('a')).toEqual(['pan'])
+    expect(await isFree()).toBe(false)
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
+    expect(writes(api.calls)).toMatchObject([
+      { path: '/v1/visits/doc-visit/lines/a', body: { choice: 'stopped', text: 'pan' } },
+    ])
+  })
+
+  test.each([
+    ['no strength', '', 'Pan'],
+    ['the strength of the row', '40', 'Pan 40'],
+  ])('one that is taken, with %s, waits at its row, which has no form', async (_, dose, words) => {
+    const { user, api, add, isFree } = await start([onPaper()], 'Pan', dose)
+    await add('Taking it')
+    expect(writes(api.calls)).toEqual([])
+    expect(isOpen('a')).toBe(true)
+    expect(summaryOf('a')).toHaveFocus()
+    expect(fields('a')).toEqual([])
+    const row = within(rowOf('a'))
+    expect(row.getByText(`You typed ${words} but did not use it.`)).toBeInTheDocument()
+    expect(waitsText()).toContain(`You typed ${words} but did not use it.`)
+    expect(await isFree()).toBe(false)
+    // From beside Save too the way is the row, and there is one thing to tap beside its answers.
+    await user.click(summaryOf('a'))
+    await user.click(button('Look again'))
+    expect(isOpen('a')).toBe(true)
+    const beside = within(rowOf('a').querySelector<HTMLElement>('.visit-also')!)
+    expect(beside.getAllByRole('button').map((b) => b.textContent)).toEqual(['Leave it out'])
+    await user.click(row.getByRole('button', { name: 'Pan 40 mg' }))
+    expect(writes(api.calls)).toMatchObject([
+      { path: '/v1/visits/doc-visit/lines/a', body: { choice: 'paper' } },
+    ])
+    await pause()
+    expect(waitsText()).toBe('')
+  })
+
+  test('and those words can be left out', async () => {
+    const { user, api, add, isFree } = await start([onPaper()], 'Pan')
+    await add('Taking it')
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'Leave it out' }))
+    expect(waitsText()).toBe('')
+    expect(rowOf('a').querySelector('.visit-also')).toBeNull()
+    expect(await isFree()).toBe(true)
+    expect(writes(api.calls)).toHaveLength(1) // Save alone
+  })
+
+  test('nor are these written over by the next ones, and both have a way out', async () => {
+    const { user, add } = await start([onPaper()], 'Pan')
+    await add('Taking it')
+    await user.click(button('Add a medicine'))
+    const form = within(document.querySelector<HTMLElement>('.visit-add')!)
+    await user.type(form.getByRole('textbox', { name: 'Name' }), 'Pan')
+    await user.type(form.getByRole('textbox', { name: 'Strength' }), '40')
+    await user.click(form.getByRole('button', { name: 'Taking it' }))
+    expect(waitsText()).toContain('You typed Pan but did not use it.')
+    expect(waitsText()).toContain('You typed Pan 40 but did not add it.')
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'Leave it out' }))
+    expect(waitsText()).not.toContain('You typed Pan but')
+    expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('Pan')
+  })
+
+  test.each([
+    ['paper', 'Taking it'],
+    ['stopped', 'Stopped'],
+  ] as const)('where its answer is %s, that row says it', async (choice, tap) => {
+    const row = onPaper(gave(choice, choice === 'paper' ? 'Pan' : null, '40 mg'))
+    const { api, add, isFree } = await start([row], 'Pan', '40')
+    await add(tap)
+    expect(writes(api.calls)).toEqual([])
+    expect(isOpen('a')).toBe(true)
+    expect(waitsText()).toBe('')
+    expect(await isFree()).toBe(true)
+  })
+
+  test.each([
+    ['with another strength', '40 mg'],
+    ['with a strength where none is printed', null],
+  ])('%s it is another medicine', async (_, dose) => {
+    for (const tap of ['Taking it', 'Stopped']) {
+      const { api, add } = await start([onPaper(null, dose)], 'Pan', '20')
+      await add(tap)
+      expect(writes(api.calls)).toMatchObject([
+        { path: '/v1/visits/doc-visit/lines', body: { text: 'Pan', dose: '20' } },
+      ])
+      cleanup()
+      clearHeld()
+    }
+  })
+
+  test('words of a row that is gone, with another strength, stay beside Save', async () => {
+    const page = open(visit({ lines: [strength({ key: 'b', paper: null })] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await page.user.click(summaryOf('b'))
+    await page.user.click(button('Something else'))
+    await page.user.clear(textbox('Name'))
+    await page.user.type(textbox('Name'), 'Pan')
+    await page.user.type(textbox('Strength'), '20')
+    page.set(visit({ seen: 's2', lines: [onPaper()] }))
+    await read()
+    await page.user.click(button('Look again'))
+    expect(isOpen('a')).toBe(true)
+    expect(rowOf('a').querySelector('.visit-also')).toBeNull()
+    expect(waitsText()).toContain('Pan 20')
+    await page.user.click(button('Leave it out'))
+    expect(waitsText()).toBe('')
+  })
+
+  test('a printed row whose name could not be read takes no answer and is not it', async () => {
+    const nameless = { ...onPaper(), why: ['no_name' as const], choices: [] }
+    const { api, add } = await start(
+      [{ ...nameless, paper: printed({ name: null, dose: '40 mg' }) }],
+      'Pan',
+      '40',
+    )
     await add('Stopped')
     expect(writes(api.calls)).toHaveLength(1)
   })

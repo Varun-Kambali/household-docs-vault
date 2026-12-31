@@ -16,6 +16,11 @@ const SAID: [string, (line: VisitLineOut) => boolean][] = [
   [SAY.taking, ({ answer }) => ['paper', 'heard', 'typed'].includes(answer?.choice ?? '')],
   [SAY.stopped, ({ answer }) => answer?.choice === 'stopped'],
   [SAY.toAsk, ({ answer }) => answer?.choice === 'ask'],
+  [
+    SAY.notHeardName,
+    ({ part, answer, needs, heard }) =>
+      part === 'medicine' && answer === null && !needs && heard === null,
+  ],
   [SAY.notAnswered, ({ answer, needs }) => answer === null && needs],
 ]
 

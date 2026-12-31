@@ -43,6 +43,7 @@ import {
   carry,
   type Entry,
   goOn,
+  hasForm,
   hasIt,
   inOrder,
   place,
@@ -404,6 +405,9 @@ export function VisitPage({ id }: { id: string }) {
         visit!.lines.find((l) => l.key === to)!,
       )
     else if (kind === 'sent') goOn(visit!, key)
+    // Its words are said at the row, which has no form for them.
+    else if (key !== 'add' && form === 'typed' && !hasForm(visit!.lines.find((l) => l.key === to)!))
+      return openAt(to)
     else {
       // Said at its line already, with what can be done about it.
       const beside = messageOf(entry, '.visit-also')

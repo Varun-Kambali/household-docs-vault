@@ -173,10 +173,17 @@ type Ways = {
   leave?: 'out' | 'in' // dropping it leaves it out of the note, or in it
 }
 
-/** Whether a line holds its one answer already, and this was typed there beside it. */
-export function isSpare(visit: VisitOut, { key, kind }: Entry): boolean {
+/** Whether a row has a form for a medicine that is taken. One that is only on the prescription has
+ * none: it is taken as it is printed. */
+export const hasForm = (line: VisitLineOut): boolean =>
+  line.choices.some(({ choice }) => choice === 'typed')
+
+/** Whether what was typed stands at its line, and no form there shows it: the line holds its one
+ * answer already, or has no form for it. */
+export function isSpare(visit: VisitOut, { key, kind, form }: Entry): boolean {
   const line = visit.lines.find((l) => l.key === place(visit, key))
-  return kind === 'typed' && line !== undefined && line.answer !== null && loose(line)
+  if (kind !== 'typed' || line === undefined) return false
+  return (line.answer !== null && loose(line)) || (form === 'typed' && !hasForm(line))
 }
 
 /** The row that goes by the first of these names that has one: `own`, one still asked, any. */
@@ -213,8 +220,8 @@ export function rowOf(visit: VisitOut, body: VisitAddIn): VisitLineOut | undefin
   const rows = inOrder(visit.lines).filter((l) => place(visit, l.key) !== undefined && isCalled(l))
   if (body.dose == null) return rows[0]
   const { dose } = body
-  // A row without any takes the strength too, unless its form for a stop has no field for one.
-  const takes = (l: VisitLineOut) => body.choice === 'typed' || l.part === 'added'
+  // A row without any takes the strength too, where the form for it has a field for one.
+  const takes = (l: VisitLineOut) => (body.choice === 'typed' ? hasForm(l) : l.part === 'added')
   return rows.find((l) => hasDose(l, dose)) ?? rows.find((l) => dosesOf(l).length === 0 && takes(l))
 }
 
@@ -264,11 +271,14 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
       : kind === 'sent' && body!.text != null
         ? { name: body!.text, dose: body!.dose ?? '', filled: { name: '', dose: '' } }
         : undefined
-  // The Mac takes a strength with a stop only where the medicine was added by hand. One that the
-  // row does not have would be dropped there, so the words stay where they are, in sight.
+  // The Mac takes a strength with a stop only where the medicine was added by hand, and a row that
+  // is only printed takes neither name nor strength. What it does not have would be dropped or
+  // never answered there, so the words stay where they are, in sight.
   const bare = stop && to.part !== 'added'
+  const formless = !stop && !hasForm(to)
   const dose = typed?.dose?.trim()
-  if (bare && dose && !hasDose(to, dose)) return
+  if ((bare || formless) && dose && !hasDose(to, dose)) return
+  if (formless && typed !== undefined && !isNamed(to, typed.name?.trim() ?? '')) return
   if (typed !== undefined || stop) {
     const into = !stop ? 'typed' : isUnplaced(to.part) ? 'stopped' : typed ? 'wrong' : 'which'
     const words = bare ? { ...typed, dose: undefined } : { ...typed }
@@ -276,7 +286,7 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
     const has = heldNow(visit.id, to.key)
     const there = draftText(has?.drafts?.[into] ?? {})
     if (there !== '' && there !== draftText(words))
-      return hold(visit.id, to.key, { ...has!, form: into })
+      return hold(visit.id, to.key, { ...has!, form: formless ? has!.form : into })
     // They stand in place of what was sent for the same medicine and not taken.
     if (kind === 'typed' && isAdd(key) && alike(body?.text, typed?.name ?? ''))
       unsend(visit.id, key)
@@ -293,7 +303,7 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
       hold(visit.id, to.key, {
         ...at,
         ...aboutOf(to),
-        form: into,
+        form: formless ? at?.form : into,
         drafts: { ...at?.drafts, [into]: draft },
       })
   } else leaveOut(visit.id, key, form)

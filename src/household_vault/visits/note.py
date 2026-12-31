@@ -92,7 +92,7 @@ ChoiceId = Literal[
     "keep",
     "drop",
     "nothing",
-    "not_heard",  # never offered: a settled medicine that is only on the paper
+    "not_heard",  # never offered: a settled medicine only on the paper, that nobody answered
 ]
 
 # a next visit that is in the note: on the day that was heard, or on another one
@@ -328,9 +328,11 @@ def _has_no_question(row: Compared) -> bool:
 
 def _medicine_choices(row: Compared) -> tuple[Choice, ...]:
     heard, paper = row.heard, row.paper
-    if _has_no_question(row):
-        return ()
     printed = [] if paper is None else [Choice("paper", paper.name, paper.dose)]
+    if "no_name" in row.why:  # it is put right on the paper, and an answer would name nothing
+        return ()
+    if _has_no_question(row):  # and still a person can say what the doctor did with it
+        return (*printed, Choice("stopped"), Choice("ask"))
     as_heard: list[Choice] = []
     if heard is not None:
         doses: list[str | None] = [d.words for d in heard.doses]
@@ -1088,14 +1090,19 @@ def take_back(found: Sequence[Line], stored: Mapping[str, Any], line: Line) -> d
 
     When it ended nothing, a line that could go with the papers, or settle itself again, keeps a
     mark that it was answered: it stays, and is open. The mark comes last in the order, so an
-    answer given before it does not stand for it."""
+    answer given before it does not stand for it. A row without a question asks nothing again."""
     out = {k: v for k, v in stored.items() if k != line.key}
     entry = stored.get(line.key)
     if entry is not None and "ended" in entry:
         for key, earlier in entry["ended"].items():
             if key not in out or out[key]["choice"] is None:  # a mark is no answer
                 out[key] = earlier
-    elif entry is not None and line.part != "added" and ("about" in entry or "part" in entry):
+    elif (
+        entry is not None
+        and line.part != "added"
+        and ("about" in entry or "part" in entry)
+        and (line.compared is None or _asks(line))
+    ):
         mark = {"choice": None, "text": None, "dose": None, "order": _next_order(stored)}
         out[line.key] = entry | mark
     return out
@@ -1169,6 +1176,11 @@ def _with_added(found: Sequence[Line], stored: Mapping[str, Any]) -> list[Line]:
     return [*found[:at], *added, *found[at:]]
 
 
+def _asks(line: Line) -> bool:
+    """Whether a medicine row has a question, though it can be settled or answered by now."""
+    return line.compared is not None and not _has_no_question(line.compared)
+
+
 def _offers(line: Line, choice: str | None) -> bool:
     return any(c.choice == choice for c in line.choices)
 
@@ -1221,11 +1233,6 @@ def _place_answers(
     pending.sort(key=lambda one: one[1]["order"] if one[1]["own"] else 0)
     for key, entry, about, replaced in pending:
         if entry["choice"] is None:
-            # no line where an open row asks about that medicine, or it was answered since
-            asked = [r.about for r in rows.values() if r.about and r.choices and r.key not in given]
-            asked += [a for _, e, a in entries if e["choice"] and e["order"] > entry["order"]]
-            if not any(_overlaps(about, other) for other in asked):
-                own[key] = (None, None)
             continue
         answer = _answer(entry)
         dose = answer.dose
@@ -1233,12 +1240,21 @@ def _place_answers(
             dose = about.one_strength
         before = Before(answer.choice, answer.text, dose, about.name or answer.text)
         same = [r for r in rows.values() if r.about and _same_medicine(r.about, about)]
-        if len(same) == 1 and same[0].choices and same[0].key not in (*given, *shown):
+        takes = len(same) == 1 and (_asks(same[0]) or _offers(same[0], entry["choice"]))
+        if takes and same[0].key not in (*given, *shown):
             shown[same[0].key] = (key, before)
         elif entry["own"] and not replaced:
             own[key] = (answer, None)
         else:
             own[key] = (None, before)
+    for key, entry, about, _ in pending:
+        if entry["choice"] is None:
+            # no line where an open row asks about that medicine, or it was answered since
+            open_rows = [r for r in rows.values() if r.key in shown or _asks(r)]
+            asked = [r.about for r in open_rows if r.about and r.key not in given]
+            asked += [a for _, e, a in entries if e["choice"] and e["order"] > entry["order"]]
+            if not any(_overlaps(about, other) for other in asked):
+                own[key] = (None, None)
     return given, shown, own
 
 

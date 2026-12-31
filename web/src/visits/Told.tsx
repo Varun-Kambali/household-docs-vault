@@ -4,7 +4,7 @@ import { useId } from 'react'
 
 import type { VisitAddIn, VisitOut } from '../api/types.ts'
 import { draftText } from './held.ts'
-import { type Entry, place, said, ways } from './waiting.ts'
+import { type Entry, hasForm, place, said, ways } from './waiting.ts'
 import { addWords, alsoTyped, SAY } from './words.ts'
 
 // "look" shows where an entry stands, "open" its form.
@@ -22,7 +22,7 @@ export function Told({
 }: {
   visit: VisitOut
   entry: Entry
-  also?: boolean // at the line that holds another answer
+  also?: boolean // at the line that holds another answer, or has no form for it
   wait: boolean
   adding: boolean // a medicine is on its way: another one could be the same
   id?: string // of the sentence
@@ -35,13 +35,17 @@ export function Told({
   const way = ways(visit, entry)
   // On its own row an entry is looked at; what to do with it is asked there.
   const here = also || way.again || place(visit, entry.key) === undefined
-  const words = also ? alsoTyped(draftText(entry.held.drafts![entry.form!]!)) : said(visit, entry)
+  const line = visit.lines.find((l) => l.key === entry.key)
+  const formless = also && line !== undefined && !hasForm(line)
+  const words =
+    also && !formless ? alsoTyped(draftText(entry.held.drafts![entry.form!]!)) : said(visit, entry)
   const buttons: [string, Parameters<Act>[1]][] = []
   if (way.again) buttons.push([SAY.tryAgain, 'again'])
   else if (here && way.add) {
     const stopped = way.add.choice === 'stopped'
     buttons.push([addWords(way.add.text, stopped), way.add])
-  } else if (way.look !== undefined) buttons.push([SAY.lookAgain, also ? 'open' : 'look'])
+  } else if (way.look !== undefined && !formless)
+    buttons.push([SAY.lookAgain, also ? 'open' : 'look'])
   if (here && way.leave) buttons.push([way.leave === 'in' ? SAY.leaveIn : SAY.leaveOut, 'leave'])
   return (
     <div
