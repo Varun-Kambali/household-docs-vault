@@ -4901,7 +4901,11 @@ describe('the form for a new medicine waits for an "Add" on a line', () => {
 })
 
 describe('a new form with the name of a row that is there', () => {
-  const telma = (key: string, dose: string, answer = gave('paper', 'Telma', `${dose} mg`)) =>
+  const telma = (
+    key: string,
+    dose: string,
+    answer: VisitLineOut['answer'] = gave('paper', 'Telma', `${dose} mg`),
+  ) =>
     strength({
       ...{ key, needs: false, state: 'same', why: [], answer },
       ...{ paper: printed({ dose: `${dose} mg` }), heard: said({ doses: [dose] }) },
@@ -5311,6 +5315,31 @@ describe('a new form with the name of a row that is there', () => {
     expect(isOpen('a')).toBe(true)
     expect(fields('a')).toEqual([])
     expect(waitsText()).toContain('Telma 40, stopped')
+  })
+
+  test('a stop whose prescription changed under it goes on where its strength is', async () => {
+    const page = open(visit({ lines: [telma('a', '40', gave('stopped', null, '40 mg'))] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await page.user.click(summaryOf('a'))
+    await page.user.click(within(rowOf('a')).getByRole('button', { name: 'The name is wrong' }))
+    const [name, dose] = rowOf('a').querySelectorAll<HTMLInputElement>('.visit-form input')
+    await page.user.type(name!, 'Telma')
+    await page.user.type(dose!, '20')
+    // The Mac has it, the reply is lost, and another strip of Telma is this visit's by now: its row
+    // asks, and the stop has a line of its own.
+    const kept = unsettled({ key: 'k', words: null, clips: [], about: 'Telma 20' })
+    const lines = [telma('b', '80', null), kept]
+    stubApi((call) =>
+      call.method === 'GET' ? { body: visit({ seen: 's2', lines, left: 2 }) } : sorry,
+    )
+    await page.user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
+    await pause()
+    await read()
+    expect(waitsText()).toContain('Your answer for Telma was not saved: Telma 20, Stopped.')
+    await page.user.click(button('Look again'))
+    expect(isOpen('k')).toBe(true)
+    expect(fields('k')).toEqual(['Telma', '20'])
+    expect(waitsText()).toContain('Telma 20, stopped')
   })
 
   test('"75" and "75 mg" are one strength in a stop, whoever gave it', async () => {

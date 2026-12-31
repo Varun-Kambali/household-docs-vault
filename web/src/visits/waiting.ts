@@ -192,11 +192,14 @@ export function isSpare(visit: VisitOut, { key, kind, form }: Entry): boolean {
   return (line.answer !== null && loose(line)) || (form === 'typed' && !hasForm(line))
 }
 
-/** The row that goes by the first of these names that has one: `own`, one still asked, any. */
-function namedRow(visit: VisitOut, names: string[], own: string | undefined) {
+/** The row that goes by the first of these names that has one: `own`, one still asked, any. For the
+ * stop of one strength those that can take it come first. */
+function namedRow(visit: VisitOut, names: string[], own: string | undefined, stopped = '') {
   const rows = inOrder(visit.lines).filter((l) => place(visit, l.key) !== undefined)
   for (const name of names) {
-    const found = rows.filter((l) => isNamed(l, name))
+    const called = rows.filter((l) => isNamed(l, name))
+    const takes = called.filter((l) => stopped !== '' && takesStop(l, name, stopped))
+    const found = takes.length > 0 ? takes : called
     if (found.length > 0)
       return (
         found.find((l) => l.key === own) ??
@@ -275,7 +278,7 @@ export function ways(visit: VisitOut, entry: Entry): Ways {
   if (place(visit, 'add') === undefined || !isMedicine(held.part)) return { leave }
   // The row that took its place, settled or not. What was typed itself is looked for first.
   const names = [...(name === undefined ? [] : [name]), ...held.names]
-  const took = namedRow(visit, names, line ? line.key : own)
+  const took = namedRow(visit, names, line ? line.key : own, stop ? dose : undefined)
   if (took !== undefined) return { look: took.key, leave }
   // A new medicine only where no row has the name: a note never says two things about one.
   if (name === undefined || visit.lines.some((l) => names.some((n) => isNamed(l, n))))
