@@ -3709,6 +3709,32 @@ describe('a stop that was refused or begun ends only where the person says so', 
     })
   })
 
+  test('and is one again in the form for a new medicine, though "Taking it" was tapped there since', async () => {
+    const taken = same()
+    const row = { ...taken, answer: { ...gave('typed', 'Telma'), dose: null } }
+    const { user } = open(visit({ lines: [row] }), (call) =>
+      call.method === 'POST' ? sorry : undefined,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    // Other words stand in the form of its row, so what is typed for it stays in this one.
+    await user.click(summaryOf('telma'))
+    await user.click(within(rowOf('telma')).getByRole('button', { name: 'Something else' }))
+    await user.type(within(rowOf('telma')).getByRole('textbox', { name: 'Strength' }), '20')
+    const form = within(document.querySelector<HTMLElement>('.visit-add')!)
+    await user.type(form.getByRole('textbox', { name: 'Name' }), 'Telma')
+    await user.type(form.getByRole('textbox', { name: 'Strength' }), '40')
+    await user.click(form.getByRole('button', { name: 'Stopped' }))
+    expect(waitsText()).toContain('Your answer for Telma was not saved: Stopped, 40.')
+    await user.click(form.getByRole('button', { name: 'Taking it' }))
+    expect(waitsText()).toContain('Your answer for Telma was not saved: Stopped, 40.')
+    const lost = [...document.querySelectorAll<HTMLElement>('.visit-waits .visit-lost')].find(
+      (el) => el.textContent.includes('Stopped, 40.'),
+    )!
+    await user.click(within(lost).getByRole('button', { name: 'Look again' }))
+    expect(waitsText()).toContain('You typed Telma 40, stopped, but did not add it.')
+    expect(waitsText()).not.toContain('was not saved')
+  })
+
   test('is said once where its words were emptied', async () => {
     const row = { ...added('x', 'Aspirin'), answer: { ...gave('typed', 'Aspirin'), dose: '75' } }
     const { user } = open(visit({ lines: [row] }), refuse)

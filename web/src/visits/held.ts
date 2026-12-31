@@ -485,14 +485,18 @@ export function unsend(visit: string, key: string): void {
   if (held !== undefined) keep(visit, key, { ...held, sent: undefined }, () => true)
 }
 
-/** A new medicine that was not saved is in its form again, which can hold another one since. */
+/** A new medicine that was not saved is in its form again, which can hold another one since. A stop
+ * is one there too, whatever was tapped for the same words since. */
 export function writeAgain(visit: string): void {
   const held = heldNow(visit, 'add')
   if (held?.sent === undefined) return
-  const { body } = held.sent
-  if (draftsOf(held).some((at) => says(...at, body, true))) return unsend(visit, 'add')
+  const body = held.sent.body as VisitAddIn
+  if (draftsOf(held).some((at) => says(...at, body, true))) {
+    if (body.choice === 'stopped') hold(visit, 'add', { ...held, ...tapped(body) })
+    return unsend(visit, 'add')
+  }
   startAgain(visit)
-  hold(visit, 'add', { ...held, label: body.text!, ...tapped(body as VisitAddIn), sent: undefined })
+  hold(visit, 'add', { ...held, label: body.text, ...tapped(body), sent: undefined })
 }
 
 /** (c): "Not stopped" drops the question and what was typed in it. */
