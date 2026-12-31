@@ -14,6 +14,7 @@ import {
   type Form,
   type Held,
   hold,
+  isOther,
   isStop,
   notStopped,
 } from './held.ts'
@@ -203,8 +204,11 @@ function Answers({
     // opened last; the words in each form stay.
     const drafts = { ...held?.drafts }
     if (isStop(next)) {
-      for (const [at, { asked: _, ...rest }] of draftsOf(held)) if (isStop(at)) drafts[at] = rest
-      if (line.answer?.choice !== 'stopped') drafts[next] = { ...drafts[next], asked: true }
+      const stops = draftsOf(held).filter(([at]) => isStop(at))
+      for (const [at, { asked: _, ...rest }] of stops) drafts[at] = rest
+      const isOpen = stops.some(([, { asked }]) => asked) && isOther(about, line.answer?.text)
+      if (line.answer?.choice !== 'stopped' || isOpen)
+        drafts[next] = { ...drafts[next], asked: true }
     }
     hold(visit.id, line.key, { ...held, ...about, form: next, drafts })
   }

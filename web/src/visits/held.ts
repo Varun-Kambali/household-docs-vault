@@ -177,6 +177,9 @@ export function draftText(draft: Draft): string {
   return dose !== undefined && dose !== (draft.filled?.dose ?? '') ? dose : ''
 }
 
+/** A stop that was tapped, and which one is not said yet. */
+export const asks = (draft: Draft): boolean => draft.asked === true && draftText(draft) === ''
+
 export function draftsOf(held: Held | undefined): [Form, Draft][] {
   return Object.entries(held?.drafts ?? {}) as [Form, Draft][]
 }
@@ -205,7 +208,7 @@ export function tapped(body: VisitAddIn): { form: Form; drafts: Drafts } {
 /** Whether a form says what an answer says: its choice, name and strength; a stop without a name
  * is said by any stop. The form for a new medicine has a button for each choice. */
 export function says(form: Form, draft: Draft, given: Given, either = false): boolean {
-  if (draft.asked && draftText(draft) === '') return given.choice === 'stopped'
+  if (asks(draft)) return given.choice === 'stopped'
   return (
     (either || given.choice === (isStop(form) ? 'stopped' : 'typed')) &&
     given.text != null &&
@@ -491,7 +494,7 @@ export function settleHeld(visit: VisitOut, busy: string[], only?: string[]): st
     const answersIt = (form: Form, draft: Draft, at: OnRow): boolean =>
       says(form, draft, named(at, draft.name?.trim())) &&
       // Which one was stopped is not answered by a medicine that the row does not have.
-      !(draft.asked && draftText(draft) === '' && isOther(held, at.text))
+      !(asks(draft) && isOther(held, at.text))
     const same = (form: Form, draft: Draft): boolean =>
       answers.some((at) => at !== null && answersIt(form, draft, at)) ||
       (!(isStop(form) && isOwn(held, draft.name?.trim()) && hasRow(visit, key, held)) &&
@@ -512,7 +515,11 @@ export function refuse(visit: string, key: string): void {
 export function leaveOut(visit: string, key: string, form?: Form): void {
   const held = heldNow(visit, key)
   if (held === undefined) return
-  if (form !== undefined) return keep(visit, key, held, (at) => at !== form)
+  if (form !== undefined) {
+    // A stop without a name is one question, in whichever forms of the row it stands.
+    const isAll = asks(held.drafts?.[form] ?? {})
+    return keep(visit, key, held, (at, draft) => at !== form && !(isAll && asks(draft)))
+  }
   const body = held.sent?.body
   const row = rowKey(key)
   const stays = (at: Form, draft: Draft): boolean =>

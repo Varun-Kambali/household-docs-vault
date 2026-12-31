@@ -33,8 +33,10 @@ export function Told({
   const own = useId()
   const id = given ?? own
   const way = ways(visit, entry)
-  // On its own row an entry is looked at; what to do with it is asked there.
-  const here = also || way.again || place(visit, entry.key) === undefined
+  // On its own row an entry is looked at; what to do with it is asked there. A question that no
+  // button of the row can end is left out here.
+  const isHere = also || way.again || place(visit, entry.key) === undefined
+  const here = isHere || (entry.kind === 'stop' && way.leave !== undefined)
   const line = visit.lines.find((l) => l.key === entry.key)
   const formless = also && line !== undefined && !hasForm(line)
   const words =

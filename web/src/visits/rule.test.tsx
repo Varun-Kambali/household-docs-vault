@@ -728,6 +728,9 @@ async function walk(seed: number) {
   }
   /** The person drops one form, or what was sent and what says the same. */
   const drop = ({ row, form, sent: one }: Item): void => {
+    // A stop without a name is one question, in whichever forms of its row it stands.
+    const asks = (at: Form): boolean => at.asked && textOf(at) === ''
+    if (form !== undefined && asks(form)) return forget(row, asks)
     if (form !== undefined) return void forms.delete(idOf(form))
     sent.delete(one!.id)
     forget(row, (at) => says(at, one!.body))
@@ -902,7 +905,9 @@ async function walk(seed: number) {
     // form leaves it where it is.
     const kind = kindIn(rowEl(row))
     if (kind === null || kind === before || row === 'add' || !isStop(kind)) return
-    const asked = lineAt(row)?.answer?.choice !== 'stopped'
+    const stood = lineAt(row)
+    const wasAsked = [...forms.values()].some((form) => form.row === row && form.asked)
+    const asked = stood?.answer?.choice !== 'stopped' || (wasAsked && isOther(stood))
     for (const [id, form] of forms) {
       if (form.row !== row || !form.asked) continue
       if (isChanged(form)) forms.set(id, { ...form, asked: false })

@@ -4297,6 +4297,60 @@ describe('an answer says which one it was given over', () => {
       expect(waitsText()).toBe('')
     },
   )
+
+  describe('such a question, where the row says that a third medicine was stopped', () => {
+    const both = (answer: VisitLineOut['answer'] = null) =>
+      metformin({ paper: printed({ name: 'Glycomet', dose: '500 mg' }), answer })
+    const asked = async () => {
+      const page = open(visit({ lines: [both()] }))
+      await screen.findByRole('button', { name: 'Save the note' })
+      await page.user.click(summaryOf('met'))
+      await page.user.click(button('Stopped'))
+      page.set(visit({ seen: 's2', lines: [both(gave('stopped', 'Telma'))], left: 0 }))
+      await read()
+      return page
+    }
+
+    test('can be left out, and their answer stays', async () => {
+      const { user, api } = await asked()
+      expect(waitsText()).toContain('You tapped Stopped')
+      expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
+      await user.click(button('Leave it out'))
+      expect(waitsText()).toBe('')
+      expect(button('Save the note')).not.toHaveAttribute('aria-disabled', 'true')
+      expect(writes(api.calls)).toEqual([])
+      expect(summaryOf('met')).toHaveTextContent('Telma')
+    })
+
+    test('is not over when another name is to be typed', async () => {
+      const { user } = await asked()
+      await user.click(within(rowOf('met')).getByRole('button', { name: 'Another name' }))
+      expect(waitsText()).toContain('You tapped Stopped')
+      expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    test('takes one tap, in whichever of its forms it stands', async () => {
+      const page = open(visit({ lines: [metformin()] }), (call) =>
+        call.method === 'PUT' ? meanwhile : undefined,
+      )
+      const { user, set } = page
+      await screen.findByRole('button', { name: 'Save the note' })
+      await user.click(summaryOf('met'))
+      await user.click(button('Stopped'))
+      await pause()
+      await user.click(within(rowOf('met')).getByRole('button', { name: 'Look again' }))
+      await user.click(button('Add a medicine'))
+      const add = document.querySelector<HTMLElement>('.visit-add')!
+      await user.type(within(add).getByRole('textbox', { name: 'Name' }), 'Metformin')
+      await user.click(within(add).getByRole('button', { name: 'Stopped' }))
+      await user.clear(within(rowOf('met')).getByRole('textbox', { name: 'Name' }))
+      set(visit({ seen: 's2', lines: [metformin({ answer: gave('stopped', 'Telma') })], left: 0 }))
+      await read()
+      expect(waitsText()).toContain('You tapped Stopped for Metformin')
+      await user.click(button('Leave it out'))
+      expect(waitsText()).toBe('')
+    })
+  })
 })
 
 describe('a form for a new medicine has one code for all its tries', () => {
@@ -5328,7 +5382,7 @@ describe('a new form with the name of a row that is there', () => {
     // The Mac has it, the reply is lost, and another strip of Telma is this visit's by now: its row
     // asks, and the stop has a line of its own.
     const kept = unsettled({ key: 'k', words: null, clips: [], about: 'Telma 20' })
-    const lines = [telma('b', '80', null), kept]
+    const lines = [{ ...telma('b', '80', null), needs: true }, kept]
     stubApi((call) =>
       call.method === 'GET' ? { body: visit({ seen: 's2', lines, left: 2 }) } : sorry,
     )

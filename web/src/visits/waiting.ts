@@ -5,6 +5,7 @@ import type { VisitAddIn, VisitLineOut, VisitOut } from '../api/types.ts'
 import {
   type About,
   aboutDoses,
+  asks,
   alike,
   changed,
   type Draft,
@@ -102,7 +103,6 @@ export function waiting(visit: VisitOut, store: Store, busy: string[]): Entry[] 
       from.find(([, of]) => says(form, draft, of.sent!.body, key === 'add'))?.[0]
     // The open form first.
     const drafts = draftsOf(held).sort(([a], [b]) => +(b === held.form) - +(a === held.form))
-    const asks = (draft: Draft): boolean => draft.asked === true && draftText(draft) === ''
     const typed = drafts
       .filter(([, draft]) => changed(draft) && !asks(draft))
       .map(([form, draft]) => ({ form, by: sentAs(form, draft) }))
@@ -274,7 +274,10 @@ export function ways(visit: VisitOut, entry: Entry): Ways {
   const isIts = key === 'add' && since && held.names.some((n) => alike(n, name ?? ''))
   const line = isIts && visit.lines.find((l) => l.part === 'added' && isNamed(l, name!))
   const there = isIts && line
-  if (own !== undefined && !there && !isSpare(visit, entry)) return { look: own }
+  // On a row that says another medicine was stopped, no button of the row ends the question.
+  const isAnswered = visit.lines.find((l) => l.key === own)?.answer?.choice === 'stopped'
+  if (own !== undefined && !there && !isSpare(visit, entry))
+    return { look: own, ...(kind === 'stop' && isAnswered && { leave }) }
   if (place(visit, 'add') === undefined || !isMedicine(held.part)) return { leave }
   // The row that took its place, settled or not. What was typed itself is looked for first.
   const names = [...(name === undefined ? [] : [name]), ...held.names]
