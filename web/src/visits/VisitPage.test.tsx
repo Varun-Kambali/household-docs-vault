@@ -4211,6 +4211,71 @@ describe('a form for a new medicine has one code for all its tries', () => {
     })
   })
 
+  /** "Dolo 500" was sent and landed, its reply was lost, and "Dolo 650" was refused. What stands in the
+   * form then is about Dolo, and about no other medicine that was added by hand. */
+  const refusedAdd = async (first: VisitLineOut[]) => {
+    let now = visit({ lines: first })
+    const replies: Reply[] = [sorry, meanwhile]
+    const page = open(now, (call) => {
+      if (call.method === 'GET') return { body: now }
+      const reply = replies.shift() ?? sorry
+      if (reply === meanwhile)
+        now = visit({ seen: 's2', lines: [...first, added('dolo', 'Dolo', '500')] })
+      return reply
+    })
+    const { user, api } = page
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    const form = within(document.querySelector<HTMLElement>('.visit-add')!)
+    const add = async (name: string, dose: string, tap: string) => {
+      for (const [label, value] of Object.entries({ Name: name, Strength: dose }))
+        fireEvent.change(form.getByRole('textbox', { name: label }), { target: { value } })
+      await user.click(form.getByRole('button', { name: tap }))
+      await pause()
+    }
+    await add('Dolo', '500', 'Taking it')
+    await add('Dolo', '650', 'Taking it')
+    expect(writes(api.calls)).toHaveLength(2)
+    const comes = async (more: VisitLineOut) => {
+      now = visit({ seen: 's3', lines: [...now.lines, more] })
+      await read()
+    }
+    return { ...page, add, comes, sent: () => writes(api.calls).slice(2) }
+  }
+  const rosuvas = () => ({ ...added('r', 'Rosuvas'), answer: gave('stopped', 'Rosuvas', '10') })
+
+  test.each(['before', 'after'])(
+    'a stop that was added by hand %s the refusal is not the medicine of the form',
+    async (when) => {
+      const { add, comes, sent } = await refusedAdd(when === 'before' ? [rosuvas()] : [strength()])
+      if (when === 'after') await comes(rosuvas())
+      // Led to that row, "Rosuvas 20" would be one tap from ending its stop.
+      await add('Rosuvas', '20', 'Taking it')
+      expect(rowOf('r').querySelector('details')).not.toHaveAttribute('open')
+      expect(sent()).toMatchObject([
+        {
+          path: '/v1/visits/doc-visit/lines',
+          body: { choice: 'typed', text: 'Rosuvas', dose: '20' },
+        },
+      ])
+    },
+  )
+
+  test('nor is one that has a row of its own already: the first row is shown', async () => {
+    const taken = strength({ answer: { ...gave('typed', 'Telma'), dose: null } })
+    const { add, sent } = await refusedAdd([taken, added('t', 'Telma')])
+    await add('Telma', '40', 'Taking it')
+    expect(sent()).toEqual([])
+    expect(rowOf('telma').querySelector('details')).toHaveAttribute('open')
+    expect(within(rowOf('telma')).getByRole('textbox', { name: 'Strength' })).toHaveValue('40')
+  })
+
+  test('but Dolo is: the other strength of it goes to its row', async () => {
+    const { add, sent } = await refusedAdd([strength()])
+    await add('Dolo', '650', 'Taking it')
+    expect(sent()).toEqual([])
+    expect(within(rowOf('dolo')).getByRole('textbox', { name: 'Strength' })).toHaveValue('650')
+  })
+
   test('another medicine in the same form is refused once, then sent as its own', async () => {
     const { user, api } = await corrected('', 'Dolo')
     expect(waitsText()).toContain('Your answer for Dolo was not saved: Taking it.')

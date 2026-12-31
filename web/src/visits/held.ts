@@ -438,11 +438,14 @@ export function settleHeld(visit: VisitOut, busy: string[], only?: string[]): st
       if (matches(held.sent.was, held.sent.body)) hold(visit.id, key, { ...held, sent: undefined })
       else gotThrough(visit.id, key, line, hasRow(visit, key, held))
     }
-    // Its form had added a medicine already, and what was sent now said something else. The first
-    // one stands, and words for a medicine that was added are about that one.
+    // Its form had added this medicine already, and what was sent now said something else of it.
+    // The first one stands, and more words for it are about that one. What somebody else added is
+    // never the form's, whenever it came.
     else if (held.sent?.refused && held.sent.on !== visit && isAdd(key)) {
-      const there = visit.lines.filter((l) => l.part === 'added')
-      const names = there.flatMap((l) => l.answer?.text ?? [])
+      const { had, body } = held.sent
+      const isIts = (l: VisitLineOut): boolean =>
+        l.part === 'added' && !had.includes(l.key) && alike(l.answer?.text, body.text ?? '')
+      const names = visit.lines.some(isIts) ? [...new Set([body.text!, ...held.names])] : held.names
       newOnce(visit.id, key)
       if (key === 'add') hold(visit.id, key, { ...held, names })
     }
