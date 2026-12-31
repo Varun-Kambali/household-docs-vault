@@ -190,11 +190,11 @@ function says(form: Form, given: Body | VisitAnswerOut): boolean {
   return (
     (form.row === 'add' || given.choice === (stop ? 'stopped' : 'typed')) &&
     given.text === form.name &&
-    (stop && form.dose === ''
-      ? !form.dosed || !form.filled.split('|')[1] || given.dose == null
-      : stop
-        ? figure(given.dose) === figure(form.dose)
-        : (given.dose ?? '') === form.dose)
+    (!stop || form.row === 'add'
+      ? (given.dose ?? '') === form.dose
+      : form.dose === ''
+        ? !form.dosed || !form.filled.split('|')[1] || given.dose == null
+        : figure(given.dose) === figure(form.dose))
   )
 }
 /** The answer of a row. A stop without a name is about the one medicine of the row. */
@@ -225,7 +225,9 @@ const isAnswer = (answer: VisitAnswerOut | null | undefined, { choice, text, dos
   // A stop sent without a strength can come back with the row's own.
   (dose === undefined
     ? text === undefined || choice === 'stopped' || answer.dose === null
-    : answer.dose === dose)
+    : choice === 'stopped'
+      ? figure(answer.dose) === figure(dose)
+      : answer.dose === dose)
 
 const isSame = (a: VisitAnswerOut | null, b: VisitAnswerOut | null): boolean =>
   JSON.stringify([a?.choice, a?.text, a?.dose]) === JSON.stringify([b?.choice, b?.text, b?.dose])

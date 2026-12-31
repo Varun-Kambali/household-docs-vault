@@ -207,12 +207,14 @@ export function says(form: Form, draft: Draft, given: Given, either = false): bo
     (either || given.choice === (isStop(form) ? 'stopped' : 'typed')) &&
     given.text != null &&
     draft.name?.trim() === given.text &&
-    (isStop(form) ? saysDose(draft, given) : (draft.dose?.trim() ?? '') === (given.dose ?? ''))
+    (isStop(form) && !either
+      ? saysDose(draft, given)
+      : (draft.dose?.trim() ?? '') === (given.dose ?? ''))
   )
 }
 
-/** A stop without a strength is said by one that has the row's own, but not where a strength that
- * stood in the form was emptied. */
+/** On a row a stop without a strength is said by one that has the row's own, but not where a
+ * strength that stood in the form was emptied. */
 const saysDose = ({ dose, filled }: Draft, given: Given): boolean =>
   dose?.trim() ? sameStrength(dose, given.dose ?? '') : !filled?.dose || given.dose == null
 

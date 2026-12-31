@@ -5088,6 +5088,19 @@ describe('a new form with the name of a row that is there', () => {
     expect(row.getAllByRole('textbox')).toHaveLength(2)
   })
 
+  test('in the form for a new medicine a stop whose strength was emptied is another one', async () => {
+    const { user, add } = await start([telma('a', '40')], 'Pan', '20')
+    stubApi((call) =>
+      call.method === 'POST' ? sorry : { body: visit({ lines: [telma('a', '40')] }) },
+    )
+    await add('Stopped')
+    await pause()
+    await user.clear(textbox('Strength'))
+    // What the form says now stands in place of what was sent from it.
+    expect(waitsText()).toContain('You typed Pan, stopped, but did not add it.')
+    expect(waitsText()).not.toContain('20')
+  })
+
   test('a line that was not understood takes a stop with its strength, too', async () => {
     const stopIt = unsettled({ key: 'a', words: 'Stop the Ecosprin.', about: null })
     const { user, api } = await start([stopIt], 'Dolo')
