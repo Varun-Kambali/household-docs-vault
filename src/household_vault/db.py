@@ -822,6 +822,11 @@ class Store:
                 self.empty_log()
 
     @_locked
+    def words_removed(self) -> None:
+        """What a transaction is taking out must not stay in the log: it is emptied after it."""
+        self._words_removed = True
+
+    @_locked
     def empty_log(self) -> None:
         """Write the write-ahead log back into the database and cut it to nothing: until then it
         holds the words of what has just been removed. Skipped while another reader is on the
@@ -1050,7 +1055,11 @@ class Store:
     ) -> None:
         """Write a filed document again under its id, in place, so its notes and reminders stay.
         With new pages the old lines go, and so do the vectors made from them."""
+        from household_vault.visits.store import forget_second_listen
+
         with self.transaction():
+            if forget_second_listen(self.conn, row.id, row.owner):
+                self.words_removed()
             self.conn.execute(
                 "update documents set doc_type = ?, owner = ?, area = ?, rel_path = ?,"
                 " doc_date = ?, date_source = ?, description = ?, fields = ?, issues = ?"

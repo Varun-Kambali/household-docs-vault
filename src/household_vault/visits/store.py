@@ -102,6 +102,17 @@ class OpenVisit:
     version: int | None  # of the stored draft, None when there is none
 
 
+def forget_second_listen(conn: sqlite3.Connection, doc_id: str, owner: str) -> bool:
+    """For a recording that is given to `owner`, inside the same transaction: what a second listen
+    wrote with the names of another person's medicines is taken out. True when there was some."""
+    done = conn.execute(
+        "update visits set draft = json_remove(draft, '$.again', '$.again_for')"
+        " where recording = ? and json_extract(draft, '$.again_for') != ?",
+        (doc_id, owner),
+    )
+    return done.rowcount > 0
+
+
 def forget_recording(conn: sqlite3.Connection, doc_id: str) -> None:
     """For a document that is about to be deleted, inside the same transaction. A visit of it that
     nobody confirmed goes, with its sentences. A confirmed one stays, with whose it was and when,

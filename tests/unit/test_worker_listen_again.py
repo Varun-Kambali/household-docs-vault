@@ -17,7 +17,7 @@ from tests import visit_world
 from tests.conftest import drop, everything_written, item_id, row
 from tests.draft_answers import medicine
 from tests.sound import mp4
-from tests.visit_world import MORE, RECORDED, Uploading, file_visit, ready, visit_of
+from tests.visit_world import MORE, RECORDED, Uploading, file_visit, give, ready, visit_of
 
 listener = visit_world.listener  # the stand-in listener, a fixture here too
 
@@ -314,3 +314,61 @@ def test_at_most_eight_stretches_the_first_of_the_visit():
     sentences = said(*((n * 10.0, n * 10.0 + 1) for n in range(1, 11)))
     spans = stretches_to_hear([found(*range(10, 0, -1))], sentences)
     assert len(spans) == 8 and spans[0] == (8.0, 13.0) and spans[-1] == (78.0, 83.0)
+
+
+def filed_but_not_drafted(world):
+    drop(world.vault, "visit.m4a", mp4(b"M4A ", created=RECORDED))
+    world.drain()
+    (item,) = world.store.items(["asked"])
+    world.actions.answer(item.id, "person", "p1")
+    return item
+
+
+def give_away(world, item):
+    give(world, world.store.item(item.id).document_id, "p2")
+
+
+def both_own(world):
+    owns(world, "Telma")
+    owns(world, "Glycomet", owner="p2", doc_id="hers")
+
+
+def test_given_away_while_the_draft_is_made_the_new_owners_names_are_sent(world, listener, model):
+    both_own(world)
+    item = filed_but_not_drafted(world)
+    model.during = lambda: len(model.asked) == 2 and give_away(world, item)
+    world.drain()
+    (request,) = asked_again(listener)
+    assert request["names"] == ["Glycomet"]
+    visit = visit_of(world, world.store.item(item.id))
+    assert (visit.owner, visit.draft["again_for"]) == ("p2", "p2")
+
+
+def test_given_away_while_it_listens_nothing_is_kept(world, listener, monkeypatch):
+    both_own(world)
+    item = filed_but_not_drafted(world)
+    real = hearing.hear
+
+    def hear(sound, names=(), between=None, **more):
+        heard = real(sound, names, between, **more)
+        if between is not None:  # the recording is given away as the listener ends
+            give_away(world, item)
+        return heard
+
+    monkeypatch.setattr(hearing, "hear", hear)
+    world.drain()
+    visit = visit_of(world, world.store.item(item.id))
+    assert (visit.state, visit.owner) == ("to_check", "p2")
+    assert not {"again", "again_for"} & set(visit.draft)
+
+
+def test_given_away_when_the_draft_is_ready_the_words_go(world):
+    both_own(world)
+    item = file_visit(world)
+    assert visit_of(world, item).draft["again_for"] == "p1"
+    give_away(world, item)
+    visit = visit_of(world, world.store.item(item.id))
+    assert visit.owner == "p2" and not {"again", "again_for"} & set(visit.draft)
+    assert visit.draft["medicines"]  # the draft itself stays
+    world.store.empty_log()
+    assert b"Quorvex" not in everything_written(world)

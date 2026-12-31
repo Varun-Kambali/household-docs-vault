@@ -321,31 +321,39 @@ class Drafting:
             data = to_data(result)
             if not result.failed:  # nor after a draft that is not whole
                 try:
-                    again = self._listen_again(
-                        item_id, visit.owner, sentences, result.medicines, still_wanted
+                    listener_for, again = self._listen_again(
+                        item_id, visit.id, sentences, result.medicines, still_wanted
                     )
                 except hearing.Stopped:
                     return Later(timedelta(0), tried=False) if still_wanted() else None
                 if again:
-                    data["again"] = again
+                    data |= {"again": again, "again_for": listener_for}
         with self.store.transaction():
             now = self.visits.get(visit.id)
             if now is not None and still_wanted():
+                # heard with the names of one person: not for a visit that is another's by now
+                if data.get("again_for", now.owner) != now.owner:
+                    del data["again"], data["again_for"]
                 self.visits.save(replace(now, state="to_check", draft=data, trouble=trouble))
         return None
 
     def _listen_again(
         self,
         item_id: int,
-        owner: str,
+        visit_id: int,
         sentences: Sequence[hearing.Sentence],
         medicines: Sequence[SpokenMedicine],
         still_wanted: Callable[[], bool],
-    ) -> list[dict[str, Any]]:
+    ) -> tuple[str, list[dict[str, Any]]]:
         """Hear once more, with the names of the owner's medicines, the seconds in which another
         name was heard, for the name that may be offered there (see `note.offers`). Nothing that
-        goes wrong holds up the visit. `Stopped` only when this job should not go on."""
+        goes wrong holds up the visit. `Stopped` only when this job should not go on. Gives back
+        whose names the listener was given, and what it wrote."""
+        nothing: tuple[str, list[dict[str, Any]]] = "", []
         try:
+            if (visit := self.visits.get(visit_id)) is None:
+                return nothing
+            owner = visit.owner  # of now: it may have been given away while it was drafted
             own = spellings(self.store, owner)
             known = set(map(name_key, own))
             odd = [m for m in medicines if name_key(plain_name(m.name)) not in known]
@@ -353,11 +361,11 @@ class Drafting:
             item = self.store.item(item_id)
             doc = self.store.document(item.document_id) if item.document_id else None
             if not (own and spans and doc and hearing.set_up(self.settings)):
-                return []
+                return nothing
             if self.card_waiting() or item.state != "filed" or not self.vault_present():
-                return []
+                return nothing
             if _not_as_filed(self.vault, doc):
-                return []
+                return nothing
             self.make_room()
             heard = hearing.hear(
                 self.vault.path(doc.rel_path),
@@ -369,11 +377,11 @@ class Drafting:
         except hearing.Stopped:
             if self.stopping() or not still_wanted():
                 raise
-            return []  # a card: the visit does not wait for this
+            return nothing  # a card: the visit does not wait for this
         except Exception as exc:  # the type is all that is logged
             log.warning("second listen of item %s failed: %s", item_id, type(exc).__name__)
-            return []
-        return [
+            return nothing
+        return owner, [
             {
                 "from": a,
                 "to": b,

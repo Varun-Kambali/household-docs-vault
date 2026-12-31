@@ -229,7 +229,9 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
         checked = visit.state in _CHECKED
         people = {p.id: p.name for p in state.store.household().people}
         said = note.understood_of(visit.answers, view.sentences if checked else [])
-        offered = note.offers(found, view.spellings, visit.draft.get("again", []), view.sentences)
+        # listened to with another person's names, the words are not used
+        again = visit.draft.get("again", []) if visit.draft.get("again_for") == visit.owner else []
+        offered = note.offers(found, view.spellings, again, view.sentences)
         shown = VisitOut(
             id=view.recording.id,
             person=visit.owner,
@@ -484,7 +486,9 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                     view.visit,
                     state="confirmed",
                     # the words of the second listen were only for the lines
-                    draft={k: v for k, v in view.visit.draft.items() if k != "again"},
+                    draft={
+                        k: v for k, v in view.visit.draft.items() if k not in ("again", "again_for")
+                    },
                     prescription=None if used is None else used.id,
                     answers=answers,
                     confirmed_by=None if who is None else who.name or who.device,

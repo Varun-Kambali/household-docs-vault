@@ -20,7 +20,8 @@ world = test_visits_api.world  # the fixture
 def listened_again(world: Visit, words: str) -> None:
     visit = world.stored()
     again = [{"from": 0.0, "to": 5.0, "words": words}]
-    world.visits.save(replace(visit, draft={**visit.draft, "again": again}))
+    kept = {**visit.draft, "again": again, "again_for": visit.owner}
+    world.visits.save(replace(visit, draft=kept))
 
 
 def heard(world: Visit, name: str = "Telmar", strength: str = "forty") -> dict[str, Any]:
@@ -179,3 +180,11 @@ def test_the_words_of_the_second_listen_are_shown_nowhere(world):
     assert named(shown.json(), "Telmar")["offer"] == "Telma" and "Quorvex" not in shown.text
     done = world.confirm(world.settle()["seen"])
     assert done.status_code == 200 and "Quorvex" not in done.text
+
+
+def test_words_listened_to_for_somebody_else_offer_nothing(world):
+    paper(world, "rx", ("Telma", "40 mg"))
+    assert heard(world)["offer"] == "Telma"
+    visit = world.stored()
+    world.visits.save(replace(visit, draft={**visit.draft, "again_for": KAVITA}))
+    assert named(world.get(), "Telmar")["offer"] is None
