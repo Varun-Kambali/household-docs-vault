@@ -125,20 +125,40 @@ const isAbout = (l: VisitLineOut, name: string): boolean =>
 const figure = (given: string | null | undefined) => /\d+/.exec(given ?? '')?.[0]
 /** What an answer says and nothing beside it, else all that was printed or heard. */
 const strengthsOf = ({ answer, paper, heard }: VisitLineOut) =>
-  (answer ? [answer.dose] : [paper?.dose, ...(heard?.doses ?? [])]).map(figure).filter(Boolean)
+  (answer && !['ask', 'mentioned', 'not_medicine'].includes(answer.choice)
+    ? [answer.dose]
+    : [paper?.dose, ...(heard?.doses ?? [])]
+  )
+    .map(figure)
+    .filter(Boolean)
+/** The strengths that a row shows: a line that keeps an older answer has them in its name. */
+const shownOn = (l: VisitLineOut): (string | undefined)[] =>
+  l.answer === null && l.about !== null
+    ? [...l.about.matchAll(/ (\d+)/g)].map(([, of]) => of)
+    : strengthsOf(l)
 /** Only a printed medicine that nobody asks about has no form for other words. */
 const hasForm = (l: VisitLineOut): boolean => l.choices.some((c) => c.choice === 'typed')
-/** The rows that a medicine typed in the form for a new one is already, in the order of the page. */
+/** The rows that a medicine typed in the form for a new one is already, in the order of the page.
+ * This repeats a rule of the page (`rowOf` in waiting.ts), so a walk cannot find a mistake in the
+ * rule itself: that is what the tests of the form for a new medicine are for, and the two checks in
+ * `follow`, which look only at what was typed and at what the row shows. */
 const rowsOf = (lines: VisitLineOut[], { name, dose, kind }: Form): VisitLineOut[] => {
   const called = lines.filter(
     (l) =>
       l.choices.length > 0 &&
       isAbout(l.answer?.text ? { ...l, paper: null, heard: null, about: null } : l, name),
   )
-  const same = called.filter((l) => dose === '' || strengthsOf(l).includes(figure(dose)))
-  // A row without a strength takes the one that was typed, where its form has a field for it.
+  // A stop of one strength is no answer for another one on the same row.
+  const same = called.filter((l) => {
+    if (dose === '' || kind !== 'stopped')
+      return dose === '' || strengthsOf(l).includes(figure(dose))
+    return strengthsOf(l).length > 0 && shownOn(l).every((of) => of === figure(dose))
+  })
+  // A row without a strength takes the one that was typed, where it has a form for it.
   const none = called.filter(
-    (l) => strengthsOf(l).length === 0 && (kind === 'stopped' ? l.part === 'added' : hasForm(l)),
+    (l) =>
+      strengthsOf(l).length === 0 &&
+      (kind === 'stopped' ? shownOn(l).every((of) => of === figure(dose)) : hasForm(l)),
   )
   const rows = same.length > 0 ? same : none
   return [...rows.filter((l) => !unplaced(l)), ...rows.filter(unplaced)]
@@ -170,7 +190,11 @@ function says(form: Form, given: Body | VisitAnswerOut): boolean {
   return (
     (form.row === 'add' || given.choice === (stop ? 'stopped' : 'typed')) &&
     given.text === form.name &&
-    ((stop && !form.dosed) || (given.dose ?? '') === form.dose)
+    (stop && form.dose === ''
+      ? !form.dosed || !form.filled.split('|')[1] || given.dose == null
+      : stop
+        ? figure(given.dose) === figure(form.dose)
+        : (given.dose ?? '') === form.dose)
   )
 }
 /** The answer of a row. A stop without a name is about the one medicine of the row. */
@@ -180,6 +204,19 @@ const answerOn = (line: VisitLineOut | undefined, name = ''): VisitAnswerOut | n
   const names = [line.paper?.name, line.heard?.name].filter((n) => n != null)
   const isIt = names.length > 0 && names.every((n) => n.toLowerCase() === name.toLowerCase())
   return isIt ? { ...line.answer, text: name } : line.answer
+}
+/** Whether the row says that another medicine than its own was stopped. That is no answer to a stop
+ * without a name. */
+const isOther = (line: VisitLineOut | undefined): boolean =>
+  line?.part === 'medicine' &&
+  line.answer?.choice === 'stopped' &&
+  line.answer.text !== null &&
+  !isAbout({ ...line, answer: null }, line.answer.text)
+/** Whether the answer of a row says what a form holds. */
+const saysNow = (line: VisitLineOut | undefined, form: Form): boolean => {
+  const answer = answerOn(line, form.name)
+  if (answer === null || (form.asked && textOf(form) === '' && isOther(line))) return false
+  return says(form, answer)
 }
 const isAnswer = (answer: VisitAnswerOut | null | undefined, { choice, text, dose }: Body) =>
   answer != null &&
@@ -261,6 +298,20 @@ async function walk(seed: number) {
     ],
   })
   const codes = new Map<string, string>() // of a form, with the line it added
+  // On half of the visits one medicine was heard with another strength than the printed one.
+  const two = now.lines.find(
+    (l) => l.part === 'medicine' && l.paper?.dose != null && l.heard?.name === l.paper.name,
+  )
+  if (two !== undefined && seed % 2 === 0) {
+    two.heard = { ...two.heard!, doses: ['85'] }
+    const { name, dose } = two.paper!
+    two.choices = [
+      { choice: 'paper', name, dose },
+      { choice: 'heard', name, dose: '85' },
+      ...two.choices.filter((c) => !['paper', 'heard'].includes(c.choice)),
+    ]
+    Object.assign(two, { needs: true, answer: null })
+  }
   /** The answer as the Mac writes it down. */
   const answerOf = (line: VisitLineOut | undefined, body: Body): VisitAnswerOut | null => {
     const { choice, text, dose } = body
@@ -273,7 +324,14 @@ async function walk(seed: number) {
     } as VisitAnswerOut
     // A stop about the row's own medicine has the strength of the row.
     const own = [null, line?.paper?.name, line?.heard?.name].includes(answer.text)
-    if (choice === 'stopped' && own) answer.dose ??= line?.paper?.dose ?? null
+    const known = [line?.paper?.dose, ...(line?.heard?.doses ?? [])].filter((of) => of != null)
+    const was = line?.answer
+    const isIts =
+      ['typed', 'stopped'].includes(was?.choice ?? '') &&
+      [null, answer.text ?? line?.heard?.name ?? line?.paper?.name].includes(was!.text)
+    if (choice === 'stopped' && isIts) answer.dose ??= was!.dose
+    if (choice === 'stopped' && own && known.every((of) => figure(of) === figure(known[0])))
+      answer.dose ??= known[0] ?? null
     return answer
   }
   const store = (key: string | null, body: Body): string | null => {
@@ -378,9 +436,7 @@ async function walk(seed: number) {
       // added is taken out with its row.
       return answer == null || (!refused && line!.part !== 'added' && !isSame(answer, was))
     // Nor is the stop of another medicine this one.
-    const isTheirs =
-      refused && body.choice === 'stopped' && body.text === undefined && answer?.text != null
-    if (isTheirs && !isAbout({ ...line!, answer: null }, answer.text!)) return false
+    if (body.choice === 'stopped' && body.text === undefined && isOther(line)) return false
     return isAnswer(answerOn(line, body.text), body)
   }
   /** What the Mac has by now, whoever told it, is over. */
@@ -402,8 +458,7 @@ async function walk(seed: number) {
     const rows = view.lines.filter((l) => l.part === 'added').map((l) => l.answer?.text)
     for (const name of landed) if (!rows.includes(name)) landed.delete(name)
     for (const [id, form] of forms) {
-      const answer = isNew ? answerOn(lineAt(form.row), form.name) : null
-      if (answer !== null && says(form, answer)) forms.delete(id)
+      if (isNew && saysNow(lineAt(form.row), form)) forms.delete(id)
     }
     newForm()
   }
@@ -415,8 +470,7 @@ async function walk(seed: number) {
     const { id, row } = returned
     returned = null
     const line = lineAt(row)
-    if (line?.answer != null && id === `${row} sent`)
-      forget(row, (form) => says(form, answerOn(line, form.name)!))
+    if (line?.answer != null && id === `${row} sent`) forget(row, (form) => saysNow(line, form))
   }
   /** What waits: one thing is listed once, though it was typed and then sent. */
   const items = (): Item[] => {
@@ -619,10 +673,9 @@ async function walk(seed: number) {
     if (row == null || form == null) return null
     const [name, dose] = all<HTMLInputElement>('input', form)
     const key = keyOf(row)
-    let kind = 'stopped'
-    if (form.closest('.visit-which') !== null) kind = 'wrong'
-    else if (name!.type === 'date') kind = 'day'
-    else if (dose !== undefined || lineAt(key)?.part === 'test') kind = 'typed'
+    let kind = name!.type === 'date' ? 'day' : 'typed'
+    // A form for a stop says so, on the row of a medicine and on a line that was not understood.
+    if (form.closest('.visit-which') !== null) kind = unplaced(lineAt(key)!) ? 'stopped' : 'wrong'
     return { form, key, kind, name: name!, dose }
   }
   const kindIn = (row: HTMLElement | null): string | null =>
@@ -650,9 +703,16 @@ async function walk(seed: number) {
     const { stop, name, dose } = meant(item)
     if (item.row === 'add') instead(name)
     newForm()
-    // Only a medicine that was added by hand takes a strength with a stop.
-    const has = line.part === 'added' || strengthsOf(line).includes(figure(dose))
-    if (stop && dose !== '' && !has) fail(`${name} ${dose}, stopped, goes on without its strength`)
+    const has = strengthsOf(line).includes(figure(dose))
+    // What stands in the form now is what was typed, or the row says it.
+    const at = formIn(rowEl(line.key))
+    const shown = at?.dose?.value ?? ''
+    const saysIt = line.answer?.choice === 'stopped' && figure(line.answer.dose) === figure(dose)
+    if (stop && dose !== '' && !saysIt && figure(shown) !== figure(dose))
+      fail(`${name} ${dose}, stopped, goes on without its strength`)
+    const others = isAbout(line, name) ? shownOn(line).filter((of) => of !== figure(dose)) : []
+    if (stop && dose !== '' && line.part !== 'added' && others.length > 0)
+      fail(`${name} ${dose}, stopped, goes on where ${others.join()} has no other answer`)
     // A field that was only emptied has no words to take along.
     if (!stop && (item.form ? textOf(item.form) : name) === '') return
     if (!stop && !hasForm(line) && !(isAbout(line, name) && (dose === '' || has)))
@@ -681,15 +741,16 @@ async function walk(seed: number) {
     const none = (item.form ? textOf(item.form) : name) === ''
     const kind = !stop ? 'typed' : unplaced(line) ? 'stopped' : none ? 'which' : 'wrong'
     // Words of a form that asks for no strength say nothing about one.
-    const dosed = !stop || (line.part === 'added' && (item.form?.dosed ?? true))
-    const asked = stop && line.answer?.choice !== 'stopped'
+    const dosed = kind !== 'which'
+    const isStopped = line.answer?.choice === 'stopped' && !(none && isOther(line))
+    const asked = stop && !isStopped
     const filled = item.form?.filled ?? '|'
     const form = { row: line.key, kind, name, dose: dosed ? dose : '', filled, asked, dosed }
     const there = forms.get(idOf(form))
     if (there !== undefined && ![textOf(form), ''].includes(textOf(there))) return false
     // A stop that has no name yet is over where the row says that it is stopped.
     const as = { ...form, asked: asked || item.form?.asked === true }
-    if (line.answer !== null && says(as, line.answer)) return true
+    if (line.answer !== null && !(none && isOther(line)) && says(as, line.answer)) return true
     // A strength that the row has says nothing more there.
     if (asked || textOf(form) !== '') forms.set(idOf(form), form)
     return true
@@ -717,9 +778,24 @@ async function walk(seed: number) {
     // It is done wherever the visit says it: on the line, or as a medicine of its own.
     sent.set(id, { ...one, id, lines: [] })
   }
+  /** What a stop without a name was tapped for: the row's one name, and its strength if it had one. */
+  const stopOf = ({ row, form, sent: one }: Item): { name: string; dose: string } | undefined => {
+    if (form || one?.body.choice !== 'stopped' || one.body.text !== undefined) return undefined
+    const line = one.lines.find((l) => l.key === row)
+    if (line?.part !== 'medicine' || line.about !== null) return undefined
+    const [name, other] = new Set(
+      [line.paper?.name, line.heard?.name].filter((n) => n != null).map((n) => n.toLowerCase()),
+    )
+    return name === undefined || other ? undefined : { name, dose: oneOf(line) ?? '' }
+  }
+  const oneOf = ({ paper, heard }: Pick<VisitLineOut, 'paper' | 'heard'>): string | undefined => {
+    const doses = new Set([paper?.dose, ...(heard?.doses ?? [])].map(figure).filter(Boolean))
+    return doses.size === 1 ? [...doses][0] : undefined
+  }
   /** Whether a closed visit says of this medicine what the person meant, on whatever row. */
   const tells = (item: Item): boolean => {
-    const { stop, name, dose } = meant(item)
+    const its = stopOf(item)
+    const { stop, name, dose } = { ...meant(item), ...its }
     const { row, form, sent: one } = item
     const part = one?.lines.find((l) => l.key === one.row)?.part ?? 'medicine'
     if (name === '' || ['test', 'next_visit'].includes(part)) return false
@@ -743,7 +819,10 @@ async function walk(seed: number) {
       (l) =>
         (stop ? ['stopped'] : ['paper', 'heard', 'typed']).includes(l.choice) &&
         (l.name ?? l.heard?.name ?? l.paper?.name)?.toLowerCase() === name.toLowerCase() &&
-        (dose === '' || figure(l.dose) === figure(dose)),
+        // On its own row a stop needs no strength; on another it is the one of that row.
+        (dose === '' ||
+          (its !== undefined && own && rows.some(isRow)) ||
+          (figure(l.dose) ?? (l.name === null ? oneOf(l) : undefined)) === figure(dose)),
     )
   }
 
@@ -852,11 +931,11 @@ async function walk(seed: number) {
     }
   }
 
-  const submit = async (row: HTMLElement): Promise<void> => {
+  const submit = async (row: HTMLElement, by?: HTMLElement): Promise<void> => {
     const at = formIn(row)
     if (at === null || at.name.readOnly) return
     const { key, kind, form } = at
-    const button = rng.of(all('button[type=submit]', form))
+    const button = by ?? rng.of(all('button[type=submit]', form))
     const label = words(button)
     log.push(`submit ${key} ${kind} "${label}"`)
     const had = forms.get('add form')
@@ -1116,6 +1195,22 @@ async function walk(seed: number) {
     await submit(rowEl('add')!)
   }
 
+  /** The form for a new medicine stops one strength of a medicine that is a row. */
+  const stopOfOne = async (): Promise<void> => {
+    const rows = now.lines.filter((l) => l.part === 'medicine' && l.paper?.name && l.heard?.name)
+    if (away > 0 || release !== null || !isOpen(now) || rows.length === 0) return
+    if (rowEl('add') === null) return
+    if (formIn(rowEl('add')) === null)
+      await press(rowEl('add')!.querySelector<HTMLElement>('.visit-add-open')!)
+    const { paper, heard } = rng.of(rows)
+    const { name, dose } = formIn(rowEl('add')) ?? {}
+    if (name === undefined || name.readOnly) return
+    await fill(rowEl('add')!, name, paper!.name!)
+    await fill(rowEl('add')!, dose!, rng.of([figure(paper!.dose) ?? '', ...heard!.doses, '20']))
+    const stop = all('button', rowEl('add')!).find((b) => words(b) === 'Stopped')
+    if (stop !== undefined) await submit(rowEl('add')!, stop)
+  }
+
   /** A strength is typed for a medicine that somebody else added as stopped, and then they take that
    * row out again. */
   const takenOut = async (): Promise<void> => {
@@ -1209,6 +1304,7 @@ async function walk(seed: number) {
     if (extra < 0.27) return stopTwice()
     if (extra < 0.3) return strengthLater()
     if (extra < 0.33) return takenOut()
+    if (extra < 0.36) return stopOfOne()
     if (extra < 0.36) return onPaper()
     const roll = rng.next()
     const open = openRow()
@@ -1324,7 +1420,7 @@ async function walk(seed: number) {
       const line = lineAt(row)
       // The note was saved with the same from somebody else.
       const name = form?.name || one?.body.text
-      if (view.state === 'confirmed' && !name && !isLost(item)) continue
+      if (view.state === 'confirmed' && !name && !isLost(item) && !stopOf(item)) continue
       const said = messages().find((m) => saidId(m) === id)
       // What a closed visit says is over, or at least not said to be missing.
       if (!isOpen() && tells(item)) {
