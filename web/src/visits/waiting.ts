@@ -289,7 +289,7 @@ export function ways(visit: VisitOut, entry: Entry): Ways {
  * emptied has no words to take along. */
 export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
   const { id, key, kind, form, held } = entry
-  const { stop, name } = meant(entry)
+  const { stop, name, dose: told } = meant(entry)
   const body = held.sent?.body
   const typed: Draft | undefined =
     kind === 'typed' && draftText(held.drafts![form!]!) !== ''
@@ -297,11 +297,13 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
       : kind === 'sent' && body!.text != null
         ? { name: body!.text, dose: body!.dose ?? '', filled: { name: '', dose: '' } }
         : undefined
-  // A row that is only printed takes neither name nor strength for what is taken, and a stop of one
-  // strength is no answer for another. Such words stay where they are, in sight.
+  // A row that is only printed takes neither name nor strength for what is taken, and another row
+  // no stop of a strength that is not its own. Such words stay where they are, in sight.
   const formless = !stop && !hasForm(to)
+  const asksName = typed === undefined && isUnplaced(to.part)
+  const isFree = !stop || !told || to.part === 'added' || asksName || to.key === rowKey(key)
+  if (!isFree && !takesStop(to, name ?? '', told)) return
   const dose = typed?.dose?.trim()
-  if (dose && stop && to.part !== 'added' && !takesStop(to, name ?? '', dose)) return
   if (dose && formless && !hasDose(to, dose)) return
   if (formless && typed !== undefined && !isNamed(to, typed.name?.trim() ?? '')) return
   if (typed !== undefined || stop) {
@@ -374,7 +376,7 @@ export function said(visit: VisitOut, entry: Entry): string {
       visit.settled.some((l) => isIn(l, name)) ||
       visit.lines.some((l) => name !== undefined && isNamed(l, name))
     // A strength alone does not say of which medicine it is.
-    const isBare = kind === 'typed' && name === undefined && all !== '' && !isAdd(key)
+    const isBare = kind === 'typed' && name === undefined && all !== ''
     const rest = back
       ? CLOSED.still(what)
       : stop && name !== undefined && all !== ''
@@ -386,7 +388,10 @@ export function said(visit: VisitOut, entry: Entry): string {
           : isTick(part)
             ? CLOSED.not(what)
             : isBare && isMedicine(part)
-              ? CLOSED.notAs(typedFor(label), stop ? `${all}, stopped` : all)
+              ? CLOSED.notAs(
+                  isAdd(key) ? 'What you typed' : typedFor(label),
+                  stop ? `${all}, stopped` : all,
+                )
               : kind === 'sent' && sent!.body.text == null
                 ? CLOSED.notAs(what, sent!.words)
                 : all === ''
@@ -400,7 +405,15 @@ export function said(visit: VisitOut, entry: Entry): string {
   const own = place(visit, key)
   const noStop = kind === 'stop' && (name === undefined ? stopNotSaid(label) : stopNotYet(label))
   if (isTick(part) && own !== undefined) return notTicked(label, back)
-  if (kind === 'sent') return notSaved(label, sent!.words, own === undefined && !isAdd(key))
+  if (kind === 'sent') {
+    const isGone = own === undefined && !isAdd(key)
+    // Of which strength a stop without a name was, no row shows when its own is gone and none that
+    // is there can take it.
+    const to = visit.lines.find((l) => l.key === ways(visit, entry).look)
+    const isBare = isGone && stop && sent!.body.text == null && dose !== undefined
+    const isUnsaid = isBare && !(to && takesStop(to, name ?? '', dose))
+    return notSaved(label, isUnsaid ? `${all}, stopped` : sent!.words, isGone)
+  }
   const text = kind === 'stop' ? '' : draftText(draft!)
   if (own !== undefined) {
     if (noStop) return noStop

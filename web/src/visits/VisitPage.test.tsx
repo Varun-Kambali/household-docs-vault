@@ -3607,6 +3607,19 @@ describe('what a closed visit says is not said to be missing', () => {
       )
     })
 
+    test('and in the form for a new medicine', async () => {
+      const { user, set } = open(visit(), (call) => (call.method === 'POST' ? sorry : undefined))
+      await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+      await user.type(textbox('Name'), 'Telma')
+      await user.type(textbox('Strength'), '20')
+      await user.click(button('Stopped'))
+      await pause()
+      await user.clear(textbox('Name'))
+      set(closed(how, []))
+      await read()
+      expect(waitsText()).toContain('What you typed is not in it: 20, stopped.')
+    })
+
     test('with the name of the row, where it has one', async () => {
       const row = strength({ answer: gave('stopped') })
       await type([row], ['The name is wrong'])
@@ -3714,6 +3727,46 @@ describe('what a closed visit says is not said to be missing', () => {
       })
     },
   )
+
+  /** "Stopped" was tapped on the row of Telma 80 and not saved, and that row is gone. */
+  const stopAndGone = async (lines: VisitLineOut[], given: VisitLineOut['answer'] = null) => {
+    const paper = printed({ dose: '80 mg' })
+    const own = strength({ key: 'b', needs: false, heard: null, paper, answer: given })
+    const page = open(visit({ lines: [own] }), (call) =>
+      call.method === 'PUT' ? sorry : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await page.user.click(summaryOf('b'))
+    await page.user.click(button('Stopped'))
+    await pause()
+    page.set(visit({ seen: 's2', lines }))
+    await read()
+    return page
+  }
+
+  test('on an open visit it is said with that strength, too', async () => {
+    await stopAndGone([])
+    expect(waitsText()).toContain(
+      'Your answer for Telma was not saved: Telma 80 mg, stopped. The line has changed.',
+    )
+  })
+
+  test('and it is not asked on the row of another strength', async () => {
+    const row = strength({ key: 'a', needs: false, heard: null, paper: printed({ dose: '40 mg' }) })
+    const { user } = await stopAndGone([row])
+    await user.click(button('Look again'))
+    expect(isOpen('a')).toBe(true)
+    expect(rowOf('a').querySelector('.visit-which')).toBeNull()
+    expect(waitsText()).toContain('Telma 80 mg, stopped')
+    expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  test('where another strength was typed on the row before, the stop is about that one', async () => {
+    const { user, api } = await stopAndGone([], gave('typed', 'Telma', '20'))
+    expect(waitsText()).toContain('Telma 20, stopped')
+    await user.click(button('Add Telma, stopped'))
+    expect(writes(api.calls)[1]!.body).toMatchObject({ text: 'Telma', dose: '20' })
+  })
 
   test('and on an open visit it can be added with that strength', async () => {
     const rows = ['40 mg', '80 mg'].map((dose) =>

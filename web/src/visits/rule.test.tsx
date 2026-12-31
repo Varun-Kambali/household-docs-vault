@@ -782,7 +782,8 @@ async function walk(seed: number) {
     // It is done wherever the visit says it: on the line, or as a medicine of its own.
     sent.set(id, { ...one, id, lines: [] })
   }
-  /** What a stop without a name was tapped for: the row's one name, and its strength if it had one. */
+  /** What a stop without a name was tapped for: the row's one name, and the strength that a person
+   * had given for it there, else the row's own if it had one. */
   const stopOf = ({ row, form, sent: one }: Item): { name: string; dose: string } | undefined => {
     if (form || one?.body.choice !== 'stopped' || one.body.text !== undefined) return undefined
     const line = one.lines.find((l) => l.key === row)
@@ -790,7 +791,12 @@ async function walk(seed: number) {
     const [name, other] = new Set(
       [line.paper?.name, line.heard?.name].filter((n) => n != null).map((n) => n.toLowerCase()),
     )
-    return name === undefined || other ? undefined : { name, dose: oneOf(line) ?? '' }
+    if (name === undefined || other) return undefined
+    const { was } = one
+    const isGiven =
+      ['typed', 'stopped'].includes(was?.choice ?? '') &&
+      (was!.text === null || was!.text.toLowerCase() === name)
+    return { name, dose: (isGiven ? figure(was!.dose) : undefined) ?? oneOf(line) ?? '' }
   }
   const oneOf = ({ paper, heard }: Pick<VisitLineOut, 'paper' | 'heard'>): string | undefined => {
     const doses = new Set([paper?.dose, ...(heard?.doses ?? [])].map(figure).filter(Boolean))

@@ -318,15 +318,19 @@ export function tellsOf(
 export const onlyName = ({ names }: Held): string | undefined =>
   names.every((n) => alike(n, names[0]!)) ? names[0] : undefined
 
-/** The one strength a row had, if it had one: such a stop is about that one of two. */
-export const onlyDose = ({ paper, heard }: Held): string | undefined => {
-  const doses = [paper?.dose, ...(heard?.doses ?? [])].filter((dose) => dose != null)
-  return doses.every((dose) => sameStrength(dose, doses[0]!)) ? doses[0] : undefined
-}
-
 /** Whether a stop with this name is about the row it stands on. */
 const isOwn = ({ part, names }: Held, name?: string | null): boolean =>
   part === 'medicine' && names.some((n) => alike(name, n))
+
+/** The strength that such a stop is about: the one that a person gave for this medicine on the row
+ * before, as the Mac has it, else the one strength the row had, if it had one. */
+export const onlyDose = (held: Held): string | undefined => {
+  const was = held.sent?.was
+  const isGiven = was != null && ['typed', 'stopped'].includes(was.choice) && was.dose !== null
+  if (isGiven && (was.text === null || isOwn(held, was.text))) return was.dose!
+  const doses = [held.paper?.dose, ...(held.heard?.doses ?? [])].filter((dose) => dose != null)
+  return doses.every((dose) => sameStrength(dose, doses[0]!)) ? doses[0] : undefined
+}
 
 /** Whether the row of a stop without a name says that another medicine than its own was stopped:
  * that is not this stop, whoever gave it and whatever became of this one. */
