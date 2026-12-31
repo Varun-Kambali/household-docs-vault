@@ -118,9 +118,7 @@ describe('the note, read back', () => {
     await sheet()
     expect(read()).toEqual([]) // closed it is one line, like every other
     await user.click(summaryOf('last'))
-    expect(
-      screen.getByText('Was a medicine stopped or changed that is not said here?'),
-    ).toBeVisible()
+    expect(screen.getByText('So far, the note says:')).toBeVisible()
     expect(read()).toEqual([
       'Taking: Telma 40 mg, Glycomet 500 mg.',
       'Stopped: none.',

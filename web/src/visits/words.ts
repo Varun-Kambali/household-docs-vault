@@ -91,7 +91,7 @@ export const SAY = {
   // The last question before that.
   beforeYouSave: 'Before you save',
   wasAnother: 'Was another medicine stopped or changed?',
-  notSaidHere: 'Was a medicine stopped or changed that is not said here?',
+  soFar: 'So far, the note says:',
   taking: 'Taking',
   toAsk: 'To ask the doctor',
   notHeardName: 'On the prescription, not heard',

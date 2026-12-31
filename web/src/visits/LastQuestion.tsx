@@ -74,7 +74,7 @@ export function LastQuestion({
   const rows = inOrder(visit.lines).filter((l) => isMedicine(l.part) || l.part === 'missing')
   return (
     <>
-      <p>{SAY.notSaidHere}</p>
+      <p>{SAY.soFar}</p>
       <div className="visit-read">
         {SAID.map(([label, is]) => (
           <Said key={label} label={label} rows={rows.filter(is)} onLook={onLook} />
