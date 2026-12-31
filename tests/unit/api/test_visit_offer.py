@@ -3,9 +3,10 @@ people are made up."""
 
 from dataclasses import replace
 from datetime import date
+from pathlib import Path
 from typing import Any
 
-from household_vault.visits.draft import Draft
+from household_vault.visits.draft import Draft, Pick
 from household_vault.visits.hear import Sentence
 from tests.unit.api import test_visits_api
 from tests.unit.api.test_own_papers import KAVITA, RAVI
@@ -188,3 +189,30 @@ def test_words_listened_to_for_somebody_else_offer_nothing(world):
     visit = world.stored()
     world.visits.save(replace(visit, draft={**visit.draft, "again_for": KAVITA}))
     assert named(world.get(), "Telmar")["offer"] is None
+
+
+def on_disk(world: Visit, word: str) -> int:
+    """How often the word stands in the database and its write-ahead log, as they are now."""
+    path = Path(world.state.store.conn.execute("pragma database_list").fetchone()[2])
+    files = (path, path.with_name(path.name + "-wal"))
+    return sum(f.read_bytes().count(word.encode()) for f in files if f.exists())
+
+
+def test_confirming_leaves_no_word_of_the_second_listen_on_disk(world):
+    paper(world, "rx", ("Telma", "40 mg"))
+    heard(world)
+    listened_again(world, "Take Telma forty, Quorvex.")
+    assert on_disk(world, "Quorvex")
+    assert world.confirm(world.settle()["seen"]).status_code == 200
+    assert on_disk(world, "Quorvex") == 0
+
+
+def test_nor_does_hearing_it_again_of_either_listen(world):
+    # a word of the first listen that only the draft holds: the sentences stay until the new one
+    pick = Pick("findings", (1,), "Vexquor")
+    world.drafted(Draft([pick], [], []), TALK)
+    world.state.store.empty_log()  # it stands in the database file itself
+    listened_again(world, "Take Telma forty, Quorvex.")
+    assert on_disk(world, "Quorvex") and on_disk(world, "Vexquor")
+    assert world.mac.post(f"{world.url}/hear-again").status_code == 200
+    assert (on_disk(world, "Quorvex"), on_disk(world, "Vexquor")) == (0, 0)

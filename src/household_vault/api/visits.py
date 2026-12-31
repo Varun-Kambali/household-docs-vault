@@ -440,6 +440,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
                 isinstance(v, dict) and v.get("choice") is not None
                 for v in view.visit.answers.values()
             )
+            state.store.words_removed()
             visits.save(
                 replace(
                     view.visit,
@@ -481,6 +482,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             }
             if shown.no_prescription:
                 answers[_NO_PRESCRIPTION] = True
+            state.store.words_removed()
             visits.save(
                 replace(
                     view.visit,
