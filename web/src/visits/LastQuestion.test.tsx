@@ -222,11 +222,11 @@ describe('the note, read back', () => {
     )
   })
 
-  test('"Another medicine" goes to the form for a new one, and the way back is the question', async () => {
+  test('"Add another medicine" goes to the form for a new one, and the way back is the question', async () => {
     const { user, api } = open(counted([taken('Telma', '40'), last()]))
     await sheet()
     await user.click(summaryOf('last'))
-    await user.click(screen.getByRole('button', { name: 'Another medicine' }))
+    await user.click(screen.getByRole('button', { name: 'Add another medicine' }))
     const name = screen.getByRole('textbox', { name: 'Name' })
     expect(name).toHaveFocus()
     expect(writes(api.calls)).toHaveLength(0)
@@ -242,13 +242,13 @@ describe('the note, read back', () => {
     expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
   })
 
-  test('"Another medicine" shows the words that are in that form already', async () => {
+  test('"Add another medicine" shows the words that are in that form already', async () => {
     const { user } = open(counted([taken('Telma', '40'), last()]))
     await sheet()
     await user.click(screen.getByRole('button', { name: 'Add a medicine' }))
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Pan')
     await user.click(summaryOf('last'))
-    await user.click(screen.getByRole('button', { name: 'Another medicine' }))
+    await user.click(screen.getByRole('button', { name: 'Add another medicine' }))
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Pan')
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
     expect(
@@ -428,7 +428,7 @@ describe('where it is not asked', () => {
     await sheet()
     await user.click(summaryOf('last'))
     expect(read()).toEqual(['Taking: Telma 40 mg.', 'Stopped: none.'])
-    expect(screen.queryByRole('button', { name: 'Another medicine' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add another medicine' })).toBeNull()
     expect(rowOf('last').querySelector('.visit-answers')).toBeNull()
   })
 

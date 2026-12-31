@@ -1,6 +1,6 @@
 // The last question before Save. No list knows every way a doctor ends a medicine, so the page reads
 // the note back: a sentence that is wrong is noticed, a line that is missing is not. A name in it is
-// a way to its row and "Another medicine" the way to the form for a new one, neither is an answer.
+// a way to its row, "Add another medicine" the way to the form for a new one. Neither is an answer.
 import { Fragment } from 'react'
 
 import type { VisitLineOut, VisitOut } from '../api/types.ts'

@@ -96,7 +96,7 @@ export const SAY = {
   toAsk: 'To ask the doctor',
   notHeardName: 'On the prescription, not heard',
   notAnswered: 'Not answered yet',
-  anotherMedicine: 'Another medicine',
+  anotherMedicine: 'Add another medicine',
   mayBeAbout: 'These lines may be about one of them.',
   nothingElse: 'Nothing else',
   nothingElseWas: 'Nothing else was stopped or changed',
