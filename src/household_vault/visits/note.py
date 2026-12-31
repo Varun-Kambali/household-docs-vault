@@ -54,6 +54,7 @@ from household_vault.visits.medicines import (
     same_strength,
     sentences_naming,
     sentences_round,
+    stands_alone,
     stands_in,
     word_stream,
 )
@@ -1413,7 +1414,8 @@ def offers(
         left = [
             (name, around)
             for name in names.values()
-            if (around := [one for line_ in second for one in sentences_round(name, [line_])])
+            if any(stands_alone(name, line_.text, names.values()) for line_ in second)
+            and (around := [one for line_ in second for one in sentences_round(name, [line_])])
             and not stands_in(name, first)
             and most_alike_whole(row.heard.name, name, _ALIKE)
         ]

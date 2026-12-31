@@ -268,6 +268,36 @@ def _places_of(name: str, said: list[Token]) -> list[range]:
     return out
 
 
+def _goes_into_capitals(place: range, said: list[Token], line: str) -> bool:
+    """A few capitals with no mark before them: "Pan D", "Telma AM"."""
+    if place.stop == len(said):
+        return False
+    after = said[place.stop]
+    word = line[after.start : after.end]
+    return (
+        not line[said[place.stop - 1].end : after.start].strip(" -")
+        and len(word) <= 3
+        and word.isalpha()
+        and word.isupper()
+        and after.canon not in _PLAIN_CAPITALS
+        and word.lower() not in _UNITS
+    )
+
+
+def stands_alone(name: str, text: str, own: Collection[str]) -> bool:
+    """Whether the name is there somewhere as itself, and not as the beginning of a longer one:
+    of one that goes on in capitals, or of another of the person's own names."""
+    line = _spoken(text)
+    said, length = tokens(line), len(name_key(name))
+    longer = [other for other in own if len(name_key(other)) > length]
+    taken = {(p.start, p.stop) for other in longer for p in _places_of(other, said)}
+    return any(
+        not _goes_into_capitals(place, said, line)
+        and not any(start == place.start and stop > place.stop for start, stop in taken)
+        for place in _places_of(name, said)
+    )
+
+
 def stands_in(name: str, text: str) -> bool:
     return bool(_places_of(name, tokens(_spoken(text))))
 

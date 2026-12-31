@@ -301,6 +301,36 @@ def test_a_stop_in_the_next_sentence_about_another_medicine_keeps_the_offer():
     assert offered(heard("Telmar"), ["Telma"], second, first=sentences) == ["Telma"]
 
 
+@pytest.mark.parametrize(
+    ("heard_as", "own", "second"),
+    [
+        # a few capitals that follow are part of another medicine's name
+        ("Pen", ["Pan"], "Take Pan D forty."),
+        ("Telmar", ["Telma"], "Take Telma AM forty."),
+        ("Pen", ["Pan"], "Take Pan-D forty."),
+        # so is the rest of a longer name of the person's own
+        ("Telmar", ["Telma", "Telma Yam"], "Take Telma yam forty."),
+        ("Pen", ["Pan", "Pan-D"], "Take Pan D forty."),
+    ],
+)
+def test_the_beginning_of_a_longer_name_is_not_that_name(heard_as, own, second):
+    assert offered(heard(heard_as), own, second) in ([], own[1:])
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        "Take Telma, AM and night.",
+        "Take Telma MG forty.",
+        "Take Telma OK.",
+        "Take Telma now.",
+        "Take Telma AM forty. Then Telma forty at night.",
+    ],
+)
+def test_a_name_followed_by_something_else_is_still_that_name(second):
+    assert offered(heard("Telmar"), ["Telma"], second) == ["Telma"]
+
+
 def settled(choice, name, part="medicine", about=None) -> Settled:
     return Settled(
         part, choice, name, None, about, None, None, None, None, None, None, (), True, 1, ()
