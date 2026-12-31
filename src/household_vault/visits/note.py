@@ -1415,9 +1415,9 @@ def offers(
         left = [
             name
             for name in names.values()
-            if any(stands_alone(name, words, names.values()) for words in second)
+            if most_alike_whole(row.heard.name, name, _ALIKE)  # the cheap test first
+            and any(stands_alone(name, words, names.values()) for words in second)
             and not stands_in(name, first)
-            and most_alike_whole(row.heard.name, name, _ALIKE)
         ]
         if len(left) == 1 and name_key(left[0]) not in there:
             name = left[0]
