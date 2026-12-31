@@ -319,7 +319,8 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
     const isIt = to.answer !== null && typed !== undefined && says(into, words, to.answer)
     // Of this medicine, or of the one that was typed: another one's stop leaves the question open.
     const isStopped =
-      to.answer?.choice === 'stopped' && (typed !== undefined || !isOther(held, to.answer.text))
+      to.answer?.choice === 'stopped' &&
+      (typed !== undefined || !isOther(aboutOf(to), to.answer.text))
     const asked = stop && !isStopped
     const draft: Draft = {
       ...words,

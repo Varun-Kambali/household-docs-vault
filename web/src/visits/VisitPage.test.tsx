@@ -4207,6 +4207,21 @@ describe('an answer says which one it was given over', () => {
     })
   })
 
+  test('nor is a stop that was added by hand, with its strength emptied since', async () => {
+    const mine = { ...added('x', 'Metformin'), answer: gave('stopped', 'Metformin', '20') }
+    const theirs = metformin({ answer: gave('stopped', 'Glycomet') })
+    const { user, set } = open(visit({ lines: [theirs, mine] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('x'))
+    await user.click(within(rowOf('x')).getByRole('button', { name: 'Something else' }))
+    await user.clear(textbox('Strength'))
+    set(visit({ seen: 's2', lines: [theirs] }))
+    await read()
+    await user.click(button('Look again'))
+    expect(waitsText()).toContain('You tapped Stopped for Metformin')
+    expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
+  })
+
   test.each(['open', 'locked', 'saved'])(
     'an open question which one was stopped is not answered by a third medicine, on a visit %s',
     async (how) => {

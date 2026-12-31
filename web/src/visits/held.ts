@@ -328,7 +328,7 @@ const isOwn = ({ part, names }: Held, name?: string | null): boolean =>
 
 /** Whether the row of a stop without a name says that another medicine than its own was stopped:
  * that is not this stop, whoever gave it and whatever became of this one. */
-export const isOther = ({ part, names }: Held, name?: string | null): boolean =>
+export const isOther = ({ part, names }: About, name?: string | null): boolean =>
   part === 'medicine' && name != null && !names.some((n) => alike(name, n))
 
 /** Whether the visit has what was sent. */
