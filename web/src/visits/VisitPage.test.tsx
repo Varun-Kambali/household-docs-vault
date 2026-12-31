@@ -4985,6 +4985,20 @@ describe('a new form with the name of a row that is there', () => {
     })
   })
 
+  test('a form for a stop says that it is one, a form for what is taken does not', async () => {
+    const heard = unsettled({ key: 'a', words: 'Stop the Ecosprin.', about: null })
+    const { user } = await start([heard], 'Dolo')
+    await user.click(summaryOf('a'))
+    const row = within(rowOf('a'))
+    await user.click(row.getByRole('button', { name: 'A medicine to stop' }))
+    const which = row.getByRole('group', { name: 'Which one was stopped?' })
+    expect(within(which).getAllByRole('textbox')).toHaveLength(2)
+    expect(within(which).getByRole('button', { name: 'Use this' })).toBeVisible()
+    await user.click(row.getByRole('button', { name: 'A medicine to take' }))
+    expect(row.queryByRole('group', { name: 'Which one was stopped?' })).toBeNull()
+    expect(row.getAllByRole('textbox')).toHaveLength(2)
+  })
+
   test('a line that was not understood takes a stop with its strength, too', async () => {
     const stopIt = unsettled({ key: 'a', words: 'Stop the Ecosprin.', about: null })
     const { user, api } = await start([stopIt], 'Dolo')

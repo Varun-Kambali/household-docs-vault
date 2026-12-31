@@ -394,18 +394,7 @@ function Answers({
           onUse={(name, dose) => give(name, dose, 'typed')}
         />
       )}
-      {form === 'stopped' && (
-        <NameForm
-          key={draft?.from}
-          name={draft?.name}
-          dose={draft?.dose}
-          busy={busy}
-          note={note}
-          onType={typing()}
-          onUse={(name, dose) => give(name, dose, 'stopped')}
-        />
-      )}
-      {form === 'wrong' && (
+      {(form === 'stopped' || form === 'wrong') && (
         <fieldset className="visit-which">
           <legend>{SAY.whichStopped}</legend>
           <NameForm

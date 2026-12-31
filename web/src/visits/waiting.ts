@@ -413,6 +413,7 @@ export function saidInForm({ key, kind, form, held }: Entry): string | undefined
   if (kind === 'stop') return onlyName(held) ? stopNotYet() : SAY.tappedStopped
   const text = draftText(held.drafts![form!]!)
   if (key === 'add') return didNotAdd(text, isStop(form!))
-  // Over the words of "wrong" stands "Which one was stopped?": once is enough.
+  // Over both forms for a stop stands "Which one was stopped?". That is enough on the row of a
+  // medicine; on a line without one the words say it too.
   return text === '' ? SAY.changedNotUsed : didNotUse(text, form === 'stopped')
 }
