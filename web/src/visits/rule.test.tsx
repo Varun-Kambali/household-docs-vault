@@ -1304,8 +1304,8 @@ async function walk(seed: number) {
     if (extra < 0.27) return stopTwice()
     if (extra < 0.3) return strengthLater()
     if (extra < 0.33) return takenOut()
-    if (extra < 0.36) return stopOfOne()
     if (extra < 0.36) return onPaper()
+    if (extra < 0.39) return stopOfOne()
     const roll = rng.next()
     const open = openRow()
     const rows = [open, rowEl('add')].filter((row) => formIn(row) !== null) as HTMLElement[]
