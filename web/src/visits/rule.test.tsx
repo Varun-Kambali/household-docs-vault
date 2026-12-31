@@ -171,6 +171,14 @@ function says(form: Form, given: Body | VisitAnswerOut): boolean {
     ((stop && !form.dosed) || (given.dose ?? '') === form.dose)
   )
 }
+/** The answer of a row. A stop without a name is about the one medicine of the row. */
+const answerOn = (line: VisitLineOut | undefined, name = ''): VisitAnswerOut | null => {
+  if (!line?.answer || line.answer.choice !== 'stopped' || line.answer.text !== null)
+    return line?.answer ?? null
+  const names = [line.paper?.name, line.heard?.name].filter((n) => n != null)
+  const isIt = names.length > 0 && names.every((n) => n.toLowerCase() === name.toLowerCase())
+  return isIt ? { ...line.answer, text: name } : line.answer
+}
 const isAnswer = (answer: VisitAnswerOut | null | undefined, { choice, text, dose }: Body) =>
   answer != null &&
   answer.choice === choice &&
@@ -371,7 +379,7 @@ async function walk(seed: number) {
     const isTheirs =
       refused && body.choice === 'stopped' && body.text === undefined && answer?.text != null
     if (isTheirs && !isAbout({ ...line!, answer: null }, answer.text!)) return false
-    return isAnswer(answer, body)
+    return isAnswer(answerOn(line, body.text), body)
   }
   /** What the Mac has by now, whoever told it, is over. */
   let synced: VisitOut | null = null
@@ -392,8 +400,8 @@ async function walk(seed: number) {
     const rows = view.lines.filter((l) => l.part === 'added').map((l) => l.answer?.text)
     for (const name of landed) if (!rows.includes(name)) landed.delete(name)
     for (const [id, form] of forms) {
-      const answer = isNew ? lineAt(form.row)?.answer : null
-      if (answer != null && says(form, answer)) forms.delete(id)
+      const answer = isNew ? answerOn(lineAt(form.row), form.name) : null
+      if (answer !== null && says(form, answer)) forms.delete(id)
     }
     newForm()
   }
@@ -404,8 +412,9 @@ async function walk(seed: number) {
     if (returned === null) return
     const { id, row } = returned
     returned = null
-    const answer = lineAt(row)?.answer
-    if (answer != null && id === `${row} sent`) forget(row, (form) => says(form, answer))
+    const line = lineAt(row)
+    if (line?.answer != null && id === `${row} sent`)
+      forget(row, (form) => says(form, answerOn(line, form.name)!))
   }
   /** What waits: one thing is listed once, though it was typed and then sent. */
   const items = (): Item[] => {

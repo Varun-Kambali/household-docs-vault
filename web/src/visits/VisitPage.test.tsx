@@ -3536,6 +3536,48 @@ describe('what a closed visit says is not said to be missing', () => {
     expect(waitsText()).toBe('')
   })
 
+  /** A name is typed at the question which one was stopped, and the visit is read again: its row is
+   * stopped, and the answer has no name. */
+  const typedOnStopped = async (name: string, how: string, heardAs: string | null = null) => {
+    const heard = heardAs === null ? null : said({ name: heardAs, doses: [] })
+    const row = { ...ecosprin(null), heard }
+    const { user, set } = open(visit({ lines: [row] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('e'))
+    await user.click(button('The name is wrong'))
+    await user.type(textbox('Name'), name)
+    expect(waitsText()).toContain(name)
+    set({
+      ...(how === 'saved' ? savedWith({ paper: row.paper, heard }) : visit({ lines: [row] })),
+      ...{ seen: 's2', locked: how === 'locked' ? locked : null },
+    })
+    await read()
+  }
+
+  test.each(['open', 'locked', 'saved'])(
+    'a stop without a name is about the medicine of its row, on a visit %s',
+    async (how) => {
+      await typedOnStopped('ecosprin', how)
+      expect(waitsText()).toBe('')
+    },
+  )
+
+  test.each(['open', 'locked', 'saved'])(
+    'but not about another one, on a visit %s',
+    async (how) => {
+      await typedOnStopped('Telma', how)
+      expect(waitsText()).toMatch(/Telma,? (was )?stopped/)
+    },
+  )
+
+  test.each(['open', 'locked', 'saved'])(
+    'nor does it say which of two names, on a visit %s',
+    async (how) => {
+      await typedOnStopped('Ecosprin', how, 'Ecospirin AV')
+      expect(waitsText()).toMatch(/Ecosprin,? (was )?stopped/)
+    },
+  )
+
   test.each(['locked', 'saved'])(
     'but a stop for one of two strengths is, on a visit %s',
     async (how) => {

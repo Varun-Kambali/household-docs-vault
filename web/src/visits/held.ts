@@ -240,12 +240,23 @@ const hasRow = (visit: VisitOut, key: string, held: Held): boolean =>
   )
 
 type Records = Pick<VisitSettledOut, 'heard' | 'paper'>
+type OnRow = Given & Partial<Records>
 const recordsOf = ({ heard, paper }: Partial<Records>): string =>
   JSON.stringify([paper?.name, paper?.dose, heard?.name, heard?.doses])
 
+/** A stop without a name is about the medicine of its row, where that has no other name. */
+function named(given: OnRow, name: string | null | undefined): Given {
+  if (given.choice !== 'stopped' || given.text != null) return given
+  const names = [given.heard?.name, given.paper?.name].filter((n) => n != null)
+  return names.length > 0 && names.every((n) => alike(name, n)) ? { ...given, text: name } : given
+}
+
+const answerOn = (line: VisitLineOut | undefined): OnRow | null =>
+  line?.answer ? { ...line.answer, heard: line.heard, paper: line.paper } : null
+
 /** The answers of a saved note about what is held here. Its lines have no keys any more: the row
  * itself is the one with the same records, or else any that has the name. */
-function saved(visit: VisitOut, held: Held, name = held.label): Given[] {
+function saved(visit: VisitOut, held: Held, name = held.label): OnRow[] {
   const about = visit.settled.filter(
     (l) =>
       (held.part === 'last' && l.part === 'last') ||
@@ -255,7 +266,7 @@ function saved(visit: VisitOut, held: Held, name = held.label): Given[] {
   )
   const own = about.filter((l) => recordsOf(l) === recordsOf(held))
   const rows = own.length > 0 ? own : about
-  return rows.map((l) => ({ choice: l.choice, text: l.name ?? l.day, dose: l.dose }))
+  return rows.map((l) => ({ ...l, text: l.name ?? l.day }))
 }
 
 /** Nothing of it can be changed here any more. */
@@ -309,7 +320,7 @@ function inVisit(visit: VisitOut, key: string, held: Held, sent: Sent): boolean 
     const taken = was === null ? undefined : { ...was, dose: was.dose ?? undefined }
     return body.choice === null
       ? taken === undefined || !now.some((given) => matches(given, taken))
-      : now.some((given) => matches(given, body))
+      : now.some((given) => matches(named(given, body.text), body))
   }
   if (isAdd(key))
     return visit.lines.some(
@@ -319,12 +330,13 @@ function inVisit(visit: VisitOut, key: string, held: Held, sent: Sent): boolean 
           l.key === rowKey(key)) &&
         matches(l.answer, body),
     )
-  const answer = visit.lines.find((l) => l.key === key)?.answer
+  const answer = answerOn(visit.lines.find((l) => l.key === key))
   if (body.choice !== null)
     return (
-      matches(answer, body) &&
+      answer !== null &&
+      matches(named(answer, body.text), body) &&
       // A stop of another medicine on the row is not the one that was refused.
-      !(refused && stop && body.text == null && answer!.text !== null && !isOwn(held, answer!.text))
+      !(refused && stop && body.text == null && answer.text != null && !isOwn(held, answer.text))
     )
   // Taken back: the line holds what it did not hold before, or is gone, as one that was added is
   // then. Where somebody else was faster, that is their answer, and this one was not taken back.
@@ -436,9 +448,9 @@ export function settleHeld(visit: VisitOut, busy: string[], only?: string[]): st
     }
     // The same given by somebody else.
     const now = heldNow(visit.id, key)
-    const answers = visit.state === 'confirmed' ? saved(visit, held) : [line?.answer]
+    const answers = visit.state === 'confirmed' ? saved(visit, held) : [answerOn(line)]
     const same = (form: Form, draft: Draft): boolean =>
-      answers.some((given) => given != null && says(form, draft, given)) ||
+      answers.some((at) => at !== null && says(form, draft, named(at, draft.name?.trim()))) ||
       (!(isStop(form) && isOwn(held, draft.name?.trim()) && hasRow(visit, key, held)) &&
         tellsOf(visit, held, isStop(form), draft.name?.trim(), draft.dose?.trim()))
     if (now !== undefined && draftsOf(now).some((at) => same(...at)))
