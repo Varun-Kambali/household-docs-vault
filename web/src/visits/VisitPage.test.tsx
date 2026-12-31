@@ -3778,9 +3778,8 @@ describe('a stop that was refused or begun ends only where the person says so', 
   })
 
   test('and is one again in the form for a new medicine, though "Taking it" was tapped there since', async () => {
-    const taken = same()
-    const row = { ...taken, answer: { ...gave('typed', 'Telma'), dose: null } }
-    const { user } = open(visit({ lines: [row] }), (call) =>
+    // A row of two strengths: what is taken goes there, a stop of one of them does not.
+    const { user } = open(visit({ lines: [strength()] }), (call) =>
       call.method === 'POST' ? sorry : undefined,
     )
     await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
@@ -4793,21 +4792,20 @@ describe('a new form with the name of a row that is there', () => {
     [...rowOf(key).querySelectorAll<HTMLInputElement>('.visit-form input')].map((i) => i.value)
 
   test.each([
-    ['no strength', ''],
-    ['the strength of the row', '40'],
-  ])('a stop with %s is asked at the row', async (_, dose) => {
+    ['no strength', '', {}],
+    ['the strength of the row', '40', { dose: '40' }],
+  ])('a stop with %s is asked at the row', async (_, dose, sent) => {
     const { user, api, add, isFree } = await start([telma('a', '40')], 'telma', dose)
     await add('Stopped')
     expect(writes(api.calls)).toEqual([])
     expect(isOpen('a')).toBe(true)
-    expect(fields('a')).toEqual(['telma'])
+    expect(fields('a')).toEqual(['telma', dose])
     expect(rowOf('a')).toContainElement(document.activeElement as HTMLElement)
     expect(await isFree()).toBe(false)
     await user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
-    expect(writes(api.calls)[0]).toMatchObject({
-      path: '/v1/visits/doc-visit/lines/a',
-      body: { choice: 'stopped', text: 'telma' },
-    })
+    const { path, body } = writes(api.calls)[0]!
+    expect(path).toBe('/v1/visits/doc-visit/lines/a')
+    expect(body).toEqual({ choice: 'stopped', text: 'telma', ...sent, shown: expect.anything() })
   })
 
   test('a row that says it already is shown, and nothing waits', async () => {
@@ -4926,13 +4924,18 @@ describe('a new form with the name of a row that is there', () => {
     })
 
   test('a stop with a strength is not said by a row that is stopped without one', async () => {
-    const { api, add } = await start([unsaid('stopped')], 'Telma', '40')
+    const { user, api, add, isFree } = await start([unsaid('stopped')], 'Telma', '40')
     await add('Stopped')
-    expect(writes(api.calls)).toHaveLength(1)
-    expect(writes(api.calls)[0]).toMatchObject({
-      path: '/v1/visits/doc-visit/lines',
-      body: { choice: 'stopped', text: 'Telma', dose: '40' },
-    })
+    expect(fields('a')).toEqual(['Telma', '40'])
+    expect(waitsText()).toContain('You typed Telma 40, stopped, but did not use it.')
+    expect(await isFree()).toBe(false)
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
+    expect(writes(api.calls)).toMatchObject([
+      {
+        path: '/v1/visits/doc-visit/lines/a',
+        body: { choice: 'stopped', text: 'Telma', dose: '40' },
+      },
+    ])
   })
 
   test('nor a strength that is taken: it goes on in the form of that row', async () => {
@@ -4952,7 +4955,7 @@ describe('a new form with the name of a row that is there', () => {
     await add('Stopped')
     expect(writes(api.calls)).toEqual([])
     expect(isOpen(to)).toBe(true)
-    expect(fields(to)).toEqual(['Telma'])
+    expect(fields(to)).toEqual(['Telma', dose])
   })
 
   test('a row without a strength takes the one that was typed', async () => {
@@ -4966,14 +4969,181 @@ describe('a new form with the name of a row that is there', () => {
     expect(fields('a')).toEqual(['Dolo', '650'])
   })
 
-  test('but where its stop has no place for one, it is a medicine of its own', async () => {
+  test('and so it does with a stop', async () => {
     const dolo = strength({
       ...{ key: 'a', needs: false, paper: null, state: 'only_heard', why: [] },
       ...{ heard: said({ name: 'Dolo' }), answer: gave('heard', 'Dolo') },
     })
-    const { api, add } = await start([dolo], 'Dolo', '650')
+    const { user, api, add } = await start([dolo], 'Dolo', '650')
     await add('Stopped')
-    expect(writes(api.calls)[0]).toMatchObject({ body: { choice: 'stopped', dose: '650' } })
+    expect(writes(api.calls)).toEqual([])
+    expect(fields('a')).toEqual(['Dolo', '650'])
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
+    expect(writes(api.calls)[0]).toMatchObject({
+      path: '/v1/visits/doc-visit/lines/a',
+      body: { choice: 'stopped', text: 'Dolo', dose: '650' },
+    })
+  })
+
+  test('a line that was not understood takes a stop with its strength, too', async () => {
+    const stopIt = unsettled({ key: 'a', words: 'Stop the Ecosprin.', about: null })
+    const { user, api } = await start([stopIt], 'Dolo')
+    await user.click(summaryOf('a'))
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'A medicine to stop' }))
+    expect(fields('a')).toEqual(['', ''])
+    await user.type(rowOf('a').querySelectorAll('.visit-form input')[0]!, 'Ecosprin')
+    await user.type(rowOf('a').querySelectorAll('.visit-form input')[1]!, '75')
+    expect(waitsText()).toContain('Ecosprin 75, stopped')
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
+    expect(writes(api.calls)[0]).toMatchObject({
+      path: '/v1/visits/doc-visit/lines/a',
+      body: { choice: 'stopped', text: 'Ecosprin', dose: '75' },
+    })
+  })
+
+  // One row, one answer: on it "Telma 40, stopped" would leave the printed 80 without any.
+  const split = (given: Partial<VisitLineOut> = {}) =>
+    strength({
+      ...{ key: 'a', heard: said({ doses: ['40'], change: 'stopped' }) },
+      ...{ paper: printed({ dose: '80 mg' }), ...given },
+    })
+
+  test.each(['40', '80', '80 mg'])(
+    'a stop of %s, one of the two strengths of a row, is a medicine of its own',
+    async (dose) => {
+      const { api, add } = await start([split()], 'Telma', dose)
+      await add('Stopped')
+      expect(isOpen('a')).toBe(false)
+      expect(writes(api.calls)).toMatchObject([
+        { path: '/v1/visits/doc-visit/lines', body: { choice: 'stopped', text: 'Telma', dose } },
+      ])
+    },
+  )
+
+  test('a stop of the strength that was typed on the row goes there, with that strength', async () => {
+    const typed = telma('a', '40', gave('typed', 'Telma', '20'))
+    const { user, api, add } = await start([typed], 'Telma', '20')
+    await add('Stopped')
+    expect(fields('a')).toEqual(['Telma', '20'])
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
+    expect(writes(api.calls)).toMatchObject([
+      {
+        path: '/v1/visits/doc-visit/lines/a',
+        body: { choice: 'stopped', text: 'Telma', dose: '20' },
+      },
+    ])
+  })
+
+  test('a stop is said where somebody else stopped another strength meanwhile', async () => {
+    const page = await start([telma('a', '40', gave('typed', 'Telma', '20'))], 'Telma', '20')
+    await page.add('Stopped')
+    const theirs = telma('a', '40', { ...gave('stopped', 'Telma', '40'), mark: 'theirs' })
+    stubApi((call) =>
+      call.method === 'GET' ? { body: visit({ seen: 's2', lines: [theirs] }) } : meanwhile,
+    )
+    await page.user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
+    await pause()
+    expect(waitsText()).toContain('Your answer for Telma was not saved: Telma 20, Stopped.')
+    expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  test('nor does a line that was about another strength take it', async () => {
+    const kept = unsettled({ key: 'a', words: null, clips: [], about: 'Telma 40 mg' })
+    const { api, add } = await start([kept], 'Telma', '80')
+    await add('Stopped')
+    expect(writes(api.calls)[0]).toMatchObject({ body: { choice: 'stopped', dose: '80' } })
+    cleanup()
+    clearHeld()
+    const next = await start([kept], 'Telma', '40')
+    await next.add('Stopped')
+    expect(writes(next.api.calls)).toEqual([])
+    expect(fields('a')).toEqual(['Telma', '40'])
+  })
+
+  test('after "Look again" such a stop stays beside Save, with its strength', async () => {
+    const stopped = { ...added('x', 'Telma'), answer: gave('stopped', 'Telma', '75') }
+    const page = open(visit({ lines: [stopped] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await page.user.click(summaryOf('x'))
+    await page.user.click(within(rowOf('x')).getByRole('button', { name: 'Something else' }))
+    fireEvent.change(rowOf('x').querySelectorAll('.visit-form input')[1]!, {
+      target: { value: '40' },
+    })
+    page.set(visit({ seen: 's2', lines: [split()] }))
+    await read()
+    await page.user.click(button('Look again'))
+    expect(isOpen('a')).toBe(true)
+    expect(waitsText()).toContain('Telma 40, stopped')
+    expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  test('and so does a strength that was typed alone: it is one of the medicine of its row', async () => {
+    const page = open(visit({ lines: [telma('x', '75', gave('stopped', null, '75 mg'))] }))
+    await screen.findByRole('button', { name: 'Save the note' })
+    await page.user.click(summaryOf('x'))
+    await page.user.click(within(rowOf('x')).getByRole('button', { name: 'The name is wrong' }))
+    await page.user.type(rowOf('x').querySelectorAll('.visit-form input')[1]!, '40')
+    page.set(visit({ seen: 's2', lines: [split()] }))
+    await read()
+    await page.user.click(button('Look again'))
+    expect(isOpen('a')).toBe(true)
+    expect(fields('a')).toEqual([])
+    expect(waitsText()).toContain('Telma 40, stopped')
+  })
+
+  test('"75" and "75 mg" are one strength in a stop, whoever gave it', async () => {
+    const ecosprin = (answer: VisitLineOut['answer'] = null) =>
+      strength({
+        ...{ key: 'a', needs: false, state: 'same', answer },
+        ...{
+          heard: said({ name: 'Ecosprin' }),
+          paper: printed({ name: 'Ecosprin', dose: '75 mg' }),
+        },
+      })
+    const page = await start([ecosprin()], 'Ecosprin', '75')
+    await page.add('Stopped')
+    expect(waitsText()).toContain('You typed Ecosprin 75, stopped, but did not use it.')
+    const theirs = ecosprin({ ...gave('stopped', null, '75 mg'), mark: 'theirs' })
+    page.set(visit({ seen: 's2', lines: [theirs] }))
+    await read()
+    expect(waitsText()).toBe('')
+  })
+
+  test('also where it was sent and its reply was lost', async () => {
+    const ecosprin = (answer: VisitLineOut['answer'] = null) =>
+      strength({
+        ...{ key: 'a', needs: false, state: 'same', answer },
+        ...{
+          heard: said({ name: 'Ecosprin' }),
+          paper: printed({ name: 'Ecosprin', dose: '75 mg' }),
+        },
+      })
+    const page = await start([ecosprin()], 'Ecosprin', '75')
+    await page.add('Stopped')
+    stubApi((call) => (call.method === 'GET' ? { body: visit({ lines: [ecosprin()] }) } : sorry))
+    await page.user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
+    await pause()
+    expect(waitsText()).toContain('Your answer for Ecosprin was not saved')
+    stubApi(() => ({
+      body: visit({ seen: 's3', lines: [ecosprin(gave('stopped', 'Ecosprin', '75 mg'))] }),
+    }))
+    await read()
+    expect(waitsText()).toBe('')
+  })
+
+  test('the form for the name of a stop has an empty strength: nothing is filled in', async () => {
+    const stopped = telma('a', '40', gave('stopped', null, '40 mg'))
+    const { user, api } = await start([stopped], 'Dolo')
+    await user.click(summaryOf('a'))
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'The name is wrong' }))
+    expect(fields('a')).toEqual(['', ''])
+    await user.type(rowOf('a').querySelectorAll('.visit-form input')[0]!, 'Ecosprin')
+    await user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
+    expect(writes(api.calls)[0]!.body).toEqual({
+      choice: 'stopped',
+      text: 'Ecosprin',
+      shown: expect.anything(),
+    })
   })
 
   test('a row whose answer is another medicine is not it', async () => {
@@ -4997,11 +5167,14 @@ describe('a new form with the name of a row that is there', () => {
     expect(writes(api.calls)).toEqual([])
     expect(isOpen('a')).toBe(true)
     expect(within(rowOf('a')).getByText('Which one was stopped?')).toBeInTheDocument()
-    expect(fields('a')).toEqual(['pan'])
+    expect(fields('a')).toEqual(['pan', '40'])
     expect(await isFree()).toBe(false)
     await user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
     expect(writes(api.calls)).toMatchObject([
-      { path: '/v1/visits/doc-visit/lines/a', body: { choice: 'stopped', text: 'pan' } },
+      {
+        path: '/v1/visits/doc-visit/lines/a',
+        body: { choice: 'stopped', text: 'pan', dose: '40' },
+      },
     ])
   })
 
@@ -5072,18 +5245,22 @@ describe('a new form with the name of a row that is there', () => {
   })
 
   test.each([
-    ['with another strength', '40 mg'],
-    ['with a strength where none is printed', null],
-  ])('%s it is another medicine', async (_, dose) => {
-    for (const tap of ['Taking it', 'Stopped']) {
-      const { api, add } = await start([onPaper(null, dose)], 'Pan', '20')
-      await add(tap)
-      expect(writes(api.calls)).toMatchObject([
-        { path: '/v1/visits/doc-visit/lines', body: { text: 'Pan', dose: '20' } },
-      ])
-      cleanup()
-      clearHeld()
-    }
+    ['with another strength', '40 mg', 'Taking it'],
+    ['with another strength', '40 mg', 'Stopped'],
+    ['with a strength where none is printed', null, 'Taking it'],
+  ])('%s it is another medicine', async (_, dose, tap) => {
+    const { api, add } = await start([onPaper(null, dose)], 'Pan', '20')
+    await add(tap)
+    expect(writes(api.calls)).toMatchObject([
+      { path: '/v1/visits/doc-visit/lines', body: { text: 'Pan', dose: '20' } },
+    ])
+  })
+
+  test('but its stop has a place for a strength that is not printed', async () => {
+    const { api, add } = await start([onPaper(null, null)], 'Pan', '20')
+    await add('Stopped')
+    expect(writes(api.calls)).toEqual([])
+    expect(fields('a')).toEqual(['Pan', '20'])
   })
 
   test('words of a row that is gone, with another strength, stay beside Save', async () => {

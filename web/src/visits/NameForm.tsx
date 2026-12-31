@@ -6,7 +6,6 @@ import { SAY } from './words.ts'
 export function NameForm({
   name: first = '',
   dose: firstDose = '',
-  strength = true,
   busy,
   submit,
   note,
@@ -15,7 +14,6 @@ export function NameForm({
 }: {
   name?: string
   dose?: string
-  strength?: boolean
   busy: boolean
   // The buttons, each with the answer it gives; one "Use this" without.
   submit?: { value: string; label: string }[]
@@ -35,7 +33,7 @@ export function NameForm({
     event.preventDefault()
     if (busy || name.trim() === '') return
     const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
-    onUse(name.trim(), strength && dose.trim() !== '' ? dose.trim() : null, button?.value ?? '')
+    onUse(name.trim(), dose.trim() !== '' ? dose.trim() : null, button?.value ?? '')
   }
 
   // With two answers to give, the keyboard's Enter (Go on a phone) may not choose one.
@@ -62,23 +60,21 @@ export function NameForm({
           }}
         />
       </p>
-      {strength && (
-        <p className="visit-field">
-          <label htmlFor={`${id}-dose`}>{SAY.strength}</label>
-          <input
-            id={`${id}-dose`}
-            value={dose}
-            maxLength={40}
-            readOnly={busy}
-            onKeyDown={noEnter}
-            autoComplete="off"
-            onChange={(event) => {
-              setDose(event.target.value)
-              onType?.(name, event.target.value)
-            }}
-          />
-        </p>
-      )}
+      <p className="visit-field">
+        <label htmlFor={`${id}-dose`}>{SAY.strength}</label>
+        <input
+          id={`${id}-dose`}
+          value={dose}
+          maxLength={40}
+          readOnly={busy}
+          onKeyDown={noEnter}
+          autoComplete="off"
+          onChange={(event) => {
+            setDose(event.target.value)
+            onType?.(name, event.target.value)
+          }}
+        />
+      </p>
       {note !== undefined && (
         <p className="region-error visit-said" role="alert">
           {note}

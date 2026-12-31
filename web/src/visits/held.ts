@@ -184,7 +184,10 @@ type Given = { choice: string | null; text?: string | null; dose?: string | null
 function matches(answer: Given | null | undefined, body: Sent['body']): boolean {
   if (answer == null || answer.choice !== body.choice) return false
   if (body.text != null && answer.text !== body.text) return false
-  if (body.dose != null) return answer.dose === body.dose
+  if (body.dose != null)
+    return body.choice === 'stopped'
+      ? sameStrength(answer.dose ?? '', body.dose)
+      : answer.dose === body.dose
   // A stop sent without a strength can come back with the row's own.
   return body.text == null || body.choice === 'stopped' || answer.dose === null
 }
@@ -204,11 +207,14 @@ export function says(form: Form, draft: Draft, given: Given, either = false): bo
     (either || given.choice === (isStop(form) ? 'stopped' : 'typed')) &&
     given.text != null &&
     draft.name?.trim() === given.text &&
-    // Most forms for a stop ask for no strength.
-    ((isStop(form) && draft.dose === undefined) ||
-      (draft.dose?.trim() ?? '') === (given.dose ?? ''))
+    (isStop(form) ? saysDose(draft, given) : (draft.dose?.trim() ?? '') === (given.dose ?? ''))
   )
 }
+
+/** A stop without a strength is said by one that has the row's own, but not where a strength that
+ * stood in the form was emptied. */
+const saysDose = ({ dose, filled }: Draft, given: Given): boolean =>
+  dose?.trim() ? sameStrength(dose, given.dose ?? '') : !filled?.dose || given.dose == null
 
 export const alike = (a: string | null | undefined, b: string): boolean =>
   a?.toLowerCase() === b.toLowerCase()
@@ -224,6 +230,15 @@ export function isAbout(about: string | null, name: string): boolean {
   const rest = about.slice(name.length)
   return rest === '' || STRENGTH.test(rest)
 }
+
+/** The strengths that such a line was about. */
+export const aboutDoses = (about: string, name: string): string[] =>
+  isAbout(about, name)
+    ? about
+        .slice(name.length)
+        .split(' / ')
+        .flatMap((dose) => dose.trim() || [])
+    : []
 
 /** Whether a line of a saved note is about this medicine. */
 export const isIn = (l: VisitSettledOut, name = ''): boolean =>

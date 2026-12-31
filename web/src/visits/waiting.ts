@@ -4,6 +4,7 @@
 import type { VisitAddIn, VisitLineOut, VisitOut } from '../api/types.ts'
 import {
   type About,
+  aboutDoses,
   alike,
   changed,
   type Draft,
@@ -213,6 +214,15 @@ const dosesOf = ({ answer, paper, heard }: VisitLineOut): string[] =>
 const hasDose = (line: VisitLineOut, dose: string): boolean =>
   dosesOf(line).some((of) => sameStrength(of, dose))
 
+/** Whether a row can take the stop of one strength: it shows no other one of that medicine. A row
+ * holds one answer, so on a row of two strengths the other one would be left without any. */
+function takesStop(line: VisitLineOut, name: string, dose: string): boolean {
+  if (!isNamed(line, name)) return true
+  const { answer, about } = line
+  const its = answer === null && about !== null ? aboutDoses(about, name) : dosesOf(line)
+  return its.every((of) => sameStrength(of, dose))
+}
+
 /** The row that a new medicine is already: one of its name, where no strength was typed or the
  * same. With another strength it is another medicine: two of them can both be taken. A row with an
  * answer is about what the answer says, else about all that was printed or heard. */
@@ -224,9 +234,14 @@ export function rowOf(visit: VisitOut, body: VisitAddIn): VisitLineOut | undefin
   const rows = inOrder(visit.lines).filter((l) => place(visit, l.key) !== undefined && isCalled(l))
   if (body.dose == null) return rows[0]
   const { dose } = body
-  // A row without any takes the strength too, where the form for it has a field for one.
-  const takes = (l: VisitLineOut) => (body.choice === 'typed' ? hasForm(l) : l.part === 'added')
-  return rows.find((l) => hasDose(l, dose)) ?? rows.find((l) => dosesOf(l).length === 0 && takes(l))
+  // A row without any strength takes this one too, where it has a form for it.
+  if (body.choice === 'stopped') {
+    const takes = rows.filter((l) => takesStop(l, body.text, dose))
+    return takes.find((l) => hasDose(l, dose)) ?? takes[0]
+  }
+  return (
+    rows.find((l) => hasDose(l, dose)) ?? rows.find((l) => dosesOf(l).length === 0 && hasForm(l))
+  )
 }
 
 /** Whether that row says so by its answer: then nothing is left to be done. */
@@ -267,7 +282,7 @@ export function ways(visit: VisitOut, entry: Entry): Ways {
  * emptied has no words to take along. */
 export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
   const { id, key, kind, form, held } = entry
-  const { stop } = meant(entry)
+  const { stop, name } = meant(entry)
   const body = held.sent?.body
   const typed: Draft | undefined =
     kind === 'typed' && draftText(held.drafts![form!]!) !== ''
@@ -275,17 +290,16 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
       : kind === 'sent' && body!.text != null
         ? { name: body!.text, dose: body!.dose ?? '', filled: { name: '', dose: '' } }
         : undefined
-  // The Mac takes a strength with a stop only where the medicine was added by hand, and a row that
-  // is only printed takes neither name nor strength. What it does not have would be dropped or
-  // never answered there, so the words stay where they are, in sight.
-  const bare = stop && to.part !== 'added'
+  // A row that is only printed takes neither name nor strength for what is taken, and a stop of one
+  // strength is no answer for another. Such words stay where they are, in sight.
   const formless = !stop && !hasForm(to)
   const dose = typed?.dose?.trim()
-  if ((bare || formless) && dose && !hasDose(to, dose)) return
+  if (dose && stop && to.part !== 'added' && !takesStop(to, name ?? '', dose)) return
+  if (dose && formless && !hasDose(to, dose)) return
   if (formless && typed !== undefined && !isNamed(to, typed.name?.trim() ?? '')) return
   if (typed !== undefined || stop) {
     const into = !stop ? 'typed' : isUnplaced(to.part) ? 'stopped' : typed ? 'wrong' : 'which'
-    const words = bare ? { ...typed, dose: undefined } : { ...typed }
+    const words = { ...typed }
     // Words that stand there already are not written over: both stay, and those are shown first.
     const has = heldNow(visit.id, to.key)
     const there = draftText(has?.drafts?.[into] ?? {})

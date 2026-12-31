@@ -397,12 +397,12 @@ function Answers({
       {form === 'stopped' && (
         <NameForm
           key={draft?.from}
-          strength={false}
           name={draft?.name}
+          dose={draft?.dose}
           busy={busy}
           note={note}
-          onType={(name) => typing()(name)}
-          onUse={(name) => give(name, null, 'stopped')}
+          onType={typing()}
+          onUse={(name, dose) => give(name, dose, 'stopped')}
         />
       )}
       {form === 'wrong' && (
@@ -410,12 +410,12 @@ function Answers({
           <legend>{SAY.whichStopped}</legend>
           <NameForm
             key={draft?.from}
-            strength={added}
+            // Nothing is filled in on a row: the name that is typed can be another medicine.
             name={draft?.name ?? (added ? filledName : undefined)}
-            dose={draft?.dose ?? filledDose}
+            dose={draft?.dose ?? (added ? filledDose : undefined)}
             busy={busy}
             note={note}
-            onType={added ? typing(filledName, filledDose) : (name) => typing()(name)}
+            onType={added ? typing(filledName, filledDose) : typing()}
             onUse={(name, dose) => give(name, dose, 'stopped')}
           />
         </fieldset>
