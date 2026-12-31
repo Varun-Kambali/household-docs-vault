@@ -5168,6 +5168,32 @@ describe('a new form with the name of a row that is there', () => {
     })
   })
 
+  test('more words for a medicine that the form had added go to its row, also after a refusal', async () => {
+    const calls: Call[] = []
+    const { user, set } = open(visit({ lines: [] }), (call) => {
+      if (call.method === 'GET') return undefined
+      calls.push(call)
+      return calls.length === 1 ? sorry : meanwhile
+    })
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Telma')
+    await user.type(textbox('Strength'), '20')
+    await user.click(button('Taking it'))
+    await pause()
+    // The reply was lost, though the Mac has it. The person goes on in the form.
+    await user.click(screen.getAllByRole('button', { name: 'Look again' })[0]!)
+    set(visit({ seen: 's2', lines: [added('new', 'Telma', '20')] }))
+    await read()
+    fireEvent.change(textbox('Strength'), { target: { value: '75' } })
+    await user.click(button('Taking it'))
+    await pause()
+    await user.click(button('Stopped'))
+    await pause()
+    expect(calls).toHaveLength(2)
+    expect(isOpen('new')).toBe(true)
+    expect(fields('new')).toEqual(['Telma', '75'])
+  })
+
   test('in the form for a new medicine a stop whose strength was emptied is another one', async () => {
     const { user, add } = await start([telma('a', '40')], 'Pan', '20')
     stubApi((call) =>

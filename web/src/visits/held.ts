@@ -119,15 +119,18 @@ export function addRound(visit: string): number {
 
 const startAgain = (visit: string): unknown => rounds.set(visit, addRound(visit) + 1)
 
-// The code each form for a new medicine sends with every try, by visit and key: the Mac adds what
-// has the same one once, also when the first reply was lost.
-const codes = new Map<string, Record<string, string>>()
+type Once = { once: string; had: string[] }
 
-export function onceFor(visit: string, key: string): string {
+// The code each form for a new medicine sends with every try, by visit and key: the Mac adds what
+// has the same one once, also when the first reply was lost. With it the added lines that there
+// were at the first try: one that came since can be the form's own.
+const codes = new Map<string, Record<string, Once>>()
+
+export function onceFor(visit: string, key: string, had: string[]): Once {
   const of = codes.get(visit) ?? {}
-  const code = of[key] ?? crypto.randomUUID()
-  codes.set(visit, { ...of, [key]: code })
-  return code
+  const one = of[key] ?? { once: crypto.randomUUID(), had }
+  codes.set(visit, { ...of, [key]: one })
+  return one
 }
 
 /** The form is done with: the next medicine gets a code of its own. */

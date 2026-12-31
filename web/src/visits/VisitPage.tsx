@@ -343,7 +343,8 @@ export function VisitPage({ id }: { id: string }) {
   async function addMedicine(key: string, body: VisitAddIn, about: About): Promise<void> {
     const choice = body.choice === 'stopped' ? SAY.stopped : SAY.takingIt
     const words = [choice, body.dose].filter(Boolean).join(', ')
-    const had = visit!.lines.filter((l) => l.part === 'added').map((l) => l.key)
+    const there = visit!.lines.filter((l) => l.part === 'added').map((l) => l.key)
+    const { once, had } = onceFor(id, key, there)
     const row = visit!.lines.find((l) => l.key === rowKey(key))
     hold(id, key, {
       ...heldNow(id, key),
@@ -354,7 +355,7 @@ export function VisitPage({ id }: { id: string }) {
     setUnfinished(null)
     const found = await send(
       key,
-      { method: 'POST', path: '/lines', body: { ...body, once: onceFor(id, key) } },
+      { method: 'POST', path: '/lines', body: { ...body, once } },
       () => {
         refuse(id, key)
         clearProblem(key) // no line was answered: what was not saved is said in full
