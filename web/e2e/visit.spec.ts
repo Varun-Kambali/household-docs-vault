@@ -424,6 +424,23 @@ test('a failed part, doubted lines and two next visits', async ({ page }) => {
   expect(await offTheSide(page)).toEqual([])
 })
 
+test('one strength of a row that has two is stopped as a line of its own', async ({ page }) => {
+  await page.goto('/visits/doc-visit-again')
+  await expect(summary(page, 'a1')).toContainText('Telma')
+  await page.getByRole('button', { name: 'Add a medicine' }).click()
+  await settled(page)
+  const form = page.locator('.visit-add')
+  await form.getByLabel('Name').fill('Telma')
+  await form.getByLabel('Strength').fill('40')
+  await form.getByRole('button', { name: 'Stopped' }).click()
+  const added = page.locator('[data-key^="added"] summary')
+  await expect(added).toContainText('Telma 40')
+  await expect(added).toContainText('Stopped')
+  // The row still asks.
+  await expect(summary(page, 'a1')).toContainText('Stopped?')
+  expect(await offTheSide(page)).toEqual([])
+})
+
 test('a save refused because the visit changed reads it again', async ({ page }) => {
   await page.route('**/v1/visits/doc-visit-plain/confirm', (route) =>
     route.fulfill({

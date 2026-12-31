@@ -69,6 +69,13 @@ function oneStrength({ heard, paper }: VisitLineOut, name: string | null): strin
   return alike ? (known[0] ?? null) : null
 }
 
+/** As the Mac: before that, the one a person gave for the same medicine on the row. */
+function saidStrength({ answer, heard, paper }: VisitLineOut, name: string | null): string | null {
+  if (answer === null || !['typed', 'stopped'].includes(answer.choice)) return null
+  const own = heard?.name ?? paper?.name ?? null
+  return (answer.text ?? own) === (name ?? own) ? answer.dose : null
+}
+
 const cookie = (request: IncomingMessage, name: string): string | null =>
   new RegExp(`(?:^|;\\s*)${name}=([\\w-]+)`).exec(request.headers.cookie ?? '')?.[1] ?? null
 
@@ -256,7 +263,7 @@ export async function answerVisits(
         dose:
           body.dose ??
           (body.choice === 'stopped' && now !== undefined
-            ? oneStrength(now, body.text ?? null)
+            ? (saidStrength(now, body.text ?? null) ?? oneStrength(now, body.text ?? null))
             : (offered?.dose ?? null)),
         mark: randomUUID(),
       }
