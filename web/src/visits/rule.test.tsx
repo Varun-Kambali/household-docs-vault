@@ -1350,8 +1350,9 @@ async function walk(seed: number) {
         : one!.body.choice === 'stopped'
       if (isStopped && !/stopped/i.test(text)) return `not said to be a stop: ${text}`
       // Words that no form of the row shows are said at the row, with a way to end them.
-      if (isOpen() && form?.kind === 'typed' && line !== undefined && !hasForm(line)) {
-        const beside = all('.visit-also', rowEl(row)!).find((m) => saidId(m) === id)
+      const at = rowEl(row) // a line that asks nothing any more can be off the page
+      if (isOpen() && at && form?.kind === 'typed' && line !== undefined && !hasForm(line)) {
+        const beside = all('.visit-also', at).find((m) => saidId(m) === id)
         const has = beside === undefined ? '' : all('button', beside).map(words).join()
         if (has !== 'Leave it out') return `no way out of ${id} at its row: "${has}"`
       }
