@@ -268,12 +268,13 @@ export function ways(visit: VisitOut, entry: Entry): Ways {
     return { again: true, ...(leave === 'out' && { leave }) }
   // What was sent from the form is a line by now, without what was typed or refused since.
   const since = kind === 'typed' || held.sent?.refused
-  const there = key === 'add' && since && held.names.some((n) => alike(n, name ?? ''))
+  const isIts = key === 'add' && since && held.names.some((n) => alike(n, name ?? ''))
+  const line = isIts && visit.lines.find((l) => l.part === 'added' && isNamed(l, name!))
+  const there = isIts && line
   if (own !== undefined && !there && !isSpare(visit, entry)) return { look: own }
   if (place(visit, 'add') === undefined || !isMedicine(held.part)) return { leave }
   // The row that took its place, settled or not. What was typed itself is looked for first.
   const names = [...(name === undefined ? [] : [name]), ...held.names]
-  const line = there && visit.lines.find((l) => l.part === 'added' && isNamed(l, name!))
   const took = namedRow(visit, names, line ? line.key : own)
   if (took !== undefined) return { look: took.key, leave }
   // A new medicine only where no row has the name: a note never says two things about one.

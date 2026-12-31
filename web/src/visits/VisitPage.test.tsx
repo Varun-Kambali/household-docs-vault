@@ -5088,6 +5088,33 @@ describe('a new form with the name of a row that is there', () => {
     expect(row.getAllByRole('textbox')).toHaveLength(2)
   })
 
+  test('once the added row is taken out, the next strength is not led to another row', async () => {
+    const lines = [telma('a', '40')]
+    const calls: Call[] = []
+    const { user, set } = open(visit({ lines }), (call) => {
+      if (call.method === 'GET') return undefined
+      calls.push(call)
+      return calls.length === 1 ? sorry : { body: visit({ seen: 's4', lines }) }
+    })
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Telma')
+    await user.type(textbox('Strength'), '20')
+    await user.click(button('Taking it'))
+    await pause()
+    // The reply was lost, and more was typed before the visit showed the row.
+    fireEvent.change(textbox('Strength'), { target: { value: '80' } })
+    set(visit({ seen: 's2', lines: [...lines, added('new', 'Telma', '20')] }))
+    await read()
+    set(visit({ seen: 's3', lines }))
+    await read()
+    await user.click(button('Taking it'))
+    await pause()
+    expect(calls[1]).toMatchObject({
+      path: '/v1/visits/doc-visit/lines',
+      body: { text: 'Telma', dose: '80' },
+    })
+  })
+
   test('in the form for a new medicine a stop whose strength was emptied is another one', async () => {
     const { user, add } = await start([telma('a', '40')], 'Pan', '20')
     stubApi((call) =>
