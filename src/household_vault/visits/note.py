@@ -53,6 +53,7 @@ from household_vault.visits.medicines import (
     read_strength,
     same_strength,
     sentences_naming,
+    sentences_round,
     stands_in,
     word_stream,
 )
@@ -1367,6 +1368,16 @@ def _may_be_offered(row: Compared, known: set[str]) -> bool:
     )
 
 
+def _heard_with_a_stop(heard: SpokenMedicine, sentences: Sequence[Sentence]) -> bool:
+    """Whether the sentence around the heard name speaks of a stop. Where the name is not found
+    as it is, all the row's lines are asked."""
+    rows = set(heard.sentences)
+    around = sentences_round(heard.name, sentences, rows) or [
+        word_stream([s for s in sentences if s.idx in rows])
+    ]
+    return any(map(speaks_of_a_stop, around))
+
+
 def offers(
     found: Sequence[Line],
     own: Sequence[str],
@@ -1383,6 +1394,7 @@ def offers(
         names.setdefault(name_key(name), name)
     there = _rows_there(found)
     by_number = {s.idx: s for s in sentences}
+    plain = [replace(s, text=_POSSESSIVE.sub("", s.text)) for s in sentences]
     would = []  # answered or not, so that answering one of two brings no offer to the other
     for line in found:
         row = line.compared
@@ -1392,23 +1404,29 @@ def offers(
         said = [by_number[n] for n in row.heard.sentences if n in by_number]
         near = [x for x in again if any(x["from"] <= s.start <= x["to"] for s in said)]
         first = " ".join(
-            s.text for s in sentences if any(s.end > x["from"] and s.start < x["to"] for x in near)
+            s.text for s in plain if any(s.end > x["from"] and s.start < x["to"] for x in near)
         )
-        first = _POSSESSIVE.sub("", first)
+        # a stretch of the second listen as one line
+        second = [
+            Sentence(0, x["from"], x["to"], _POSSESSIVE.sub("", x["words"]), True) for x in near
+        ]
         left = [
-            name
+            (name, around)
             for name in names.values()
-            if any(stands_in(name, _POSSESSIVE.sub("", x["words"])) for x in near)
+            if (around := [one for line_ in second for one in sentences_round(name, [line_])])
             and not stands_in(name, first)
             and most_alike_whole(row.heard.name, name, _ALIKE)
         ]
-        if len(left) == 1 and name_key(left[0]) not in there:
-            would.append((line, left[0]))
-    given = Counter(name_key(name) for _, name in would)
+        if len(left) == 1 and name_key(left[0][0]) not in there:
+            name, around = left[0]
+            # an accepted offer is saved as taken: never where one of the two speaks of a stop
+            stop = any(map(speaks_of_a_stop, around)) or _heard_with_a_stop(row.heard, plain)
+            would.append((line, name, stop))
+    given = Counter(name_key(name) for _, name, _ in would)
     return {
         line.key: name
-        for line, name in would
-        if line.needs and line.answer is None and given[name_key(name)] == 1
+        for line, name, stop in would
+        if not stop and line.needs and line.answer is None and given[name_key(name)] == 1
     }
 
 

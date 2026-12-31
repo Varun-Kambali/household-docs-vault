@@ -11,7 +11,7 @@ from __future__ import annotations
 import functools
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from difflib import SequenceMatcher
@@ -255,17 +255,35 @@ def most_alike_whole(one: str, other: str, least: float) -> bool:
     )
 
 
-def stands_in(name: str, text: str) -> bool:
-    """Whether the name is there as whole words that follow each other. Nothing near counts."""
-    key, words = name_key(name), [t.canon for t in tokens(_spoken(text))]
-    for start in range(len(words)):
+def _places_of(name: str, said: list[Token]) -> list[range]:
+    """Where the name is there as whole words that follow each other. Nothing near counts."""
+    key, out = name_key(name), []
+    for start in range(len(said)):
         joined, end = "", start
-        while end < len(words) and len(joined) < len(key):  # no longer run can be the name
-            joined += words[end]
+        while end < len(said) and len(joined) < len(key):  # no longer run can be the name
+            joined += said[end].canon
             end += 1
         if key and joined == key:
-            return True
-    return False
+            out.append(range(start, end))
+    return out
+
+
+def stands_in(name: str, text: str) -> bool:
+    return bool(_places_of(name, tokens(_spoken(text))))
+
+
+def sentences_round(
+    name: str, sentences: Sequence[Sentence], among: Collection[int] | None = None
+) -> list[list[Token]]:
+    """Of each place where the name is, the words from the full stop before it to the one after
+    it. With `among`, only of places in those lines."""
+    said = word_stream(sentences)
+    lines = {s.idx: _spoken(s.text) for s in sentences}
+    return [
+        _sentence_around(place, said, lines)
+        for place in _places_of(name, said)
+        if among is None or all(said[n].idx in among for n in place)
+    ]
 
 
 def _spoken(text: str) -> str:

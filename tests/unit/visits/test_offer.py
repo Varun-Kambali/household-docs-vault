@@ -276,6 +276,31 @@ def test_a_long_stretch_takes_no_time_to_read():
     assert list(given.values()) == ["Telma"]
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("Telmar forty is not needed now.", "Telma forty is not needed now."),
+        ("And top Telmar forty from today.", "And stop Telma forty from today."),
+        ("And stop Telmar forty from today.", "And top Telma forty from today."),
+        ("Telmar forty we stop from today.", "Telma forty we stop from today."),
+        # said twice by the second listen, once with a stop
+        ("Take Telmar forty.", "Take Telma forty. No, stop the Telma."),
+        # the name cannot be found in the first listen's words, so all the row's lines are asked
+        ("Stop the Tel mar ji.", "Take Telma forty."),
+    ],
+)
+def test_no_offer_where_the_sentence_around_the_name_speaks_of_a_stop(first, second):
+    sentences = [Sentence(1, 2.0, 4.0, first, True)]
+    found = heard("Telmar")
+    assert offered(found, ["Telma"], second, first=sentences) == []
+
+
+def test_a_stop_in_the_next_sentence_about_another_medicine_keeps_the_offer():
+    sentences = [Sentence(1, 2.0, 4.0, "Take Telmar forty. Stop the Glycomet.", True)]
+    second = "Take Telma forty. Stop the Glycomet."
+    assert offered(heard("Telmar"), ["Telma"], second, first=sentences) == ["Telma"]
+
+
 def settled(choice, name, part="medicine", about=None) -> Settled:
     return Settled(
         part, choice, name, None, about, None, None, None, None, None, None, (), True, 1, ()
