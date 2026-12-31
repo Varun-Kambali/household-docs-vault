@@ -263,7 +263,11 @@ An offer takes a name from the person's own list of 12. Each cell is right / wro
 |---|---|---|---|---|
 | spelling alone, at least 0.75 alike | 72 / 0 | 0 / 3 | 0 / 33 | 57 / 0 |
 | spelling, 0.85, whole names, same first letter | 31 / 0 | 0 / 0 | 0 / 2 | 26 / 0 |
-| second listen with the list, whole names, 0.5 | 67 / 0 | 0 / 0 | 0 / 4 | 73 / 1 |
+| second listen with the list, whole names, 0.5 | 65 / 0 | 0 / 0 | 0 / 4 | 71 / 1 |
+| the same, without the two rules below | 67 / 0 | 0 / 0 | 0 / 4 | 73 / 1 |
+
+The second listen row was counted on 2026-12-31 with the finished rule: no offer near a word of
+stopping, and none for the beginning of a longer name. The row under it leaves those two out.
 
 The offer comes from the second listen alone. The look-alike lists are the hardest case, made on
 purpose. A script matched the names here, not the drafting model, so the app's own numbers can
