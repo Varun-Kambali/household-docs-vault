@@ -3636,9 +3636,61 @@ describe('what a closed visit says is not said to be missing', () => {
           : visit({ locked, seen: 's2', lines: [first, second] }),
       )
       await read()
-      expect(waitsText()).toContain('Your answer for Telma is not in it: Telma, stopped.')
+      expect(waitsText()).toContain('Your answer for Telma is not in it: Telma 80 mg, stopped.')
     },
   )
+
+  describe.each(['locked', 'saved'])(
+    'a stop of Telma 80 whose row is gone, on a visit %s',
+    (how) => {
+      const row = (key: string, dose: string, answer: VisitLineOut['answer'] = null) =>
+        strength({ key, needs: false, heard: null, paper: printed({ dose }), answer })
+      test.each([
+        [
+          'is said where Telma 40 was stopped on its row',
+          gave('stopped', null, '40 mg'),
+          null,
+          /Telma 80 mg/,
+        ],
+        ['is said where Telma 40 was added as stopped', gave('ask'), '40', /Telma 80 mg/],
+        ['is there where Telma 80 was added as stopped', gave('ask'), '80', /^$/],
+      ])('%s', async (_, first, byHand, words) => {
+        const { user, set } = open(
+          visit({ lines: [row('a', '40 mg'), row('b', '80 mg')] }),
+          (call) => (call.method === 'PUT' ? sorry : undefined),
+        )
+        await screen.findByRole('button', { name: 'Save the note' })
+        await user.click(summaryOf('b'))
+        await user.click(within(rowOf('b')).getByRole('button', { name: 'Stopped' }))
+        await pause()
+        const stop = { ...added('n', 'Telma'), answer: gave('stopped', 'Telma', byHand) }
+        set(closed(how, [row('a', '40 mg', first), ...(byHand === null ? [] : [stop])]))
+        await read()
+        expect(waitsText()).toMatch(words)
+      })
+    },
+  )
+
+  test('and on an open visit it can be added with that strength', async () => {
+    const rows = ['40 mg', '80 mg'].map((dose) =>
+      strength({ key: dose, needs: false, heard: null, paper: printed({ dose }) }),
+    )
+    const { user, api, set } = open(visit({ lines: rows }), (call) =>
+      call.method === 'PUT' ? sorry : undefined,
+    )
+    await screen.findByRole('button', { name: 'Save the note' })
+    await user.click(summaryOf('80 mg'))
+    await user.click(within(rowOf('80 mg')).getByRole('button', { name: 'Stopped' }))
+    await pause()
+    set(visit({ seen: 's2', lines: [] }))
+    await read()
+    await user.click(button('Add Telma, stopped'))
+    expect(writes(api.calls)[1]!.body).toMatchObject({
+      choice: 'stopped',
+      text: 'Telma',
+      dose: '80 mg',
+    })
+  })
 
   test('nor a next visit that was left out, though the line is called by its day', async () => {
     const next = testLine({

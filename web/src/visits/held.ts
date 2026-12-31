@@ -301,6 +301,12 @@ export function tellsOf(
 export const onlyName = ({ names }: Held): string | undefined =>
   names.every((n) => alike(n, names[0]!)) ? names[0] : undefined
 
+/** The one strength a row had, if it had one: such a stop is about that one of two. */
+export const onlyDose = ({ paper, heard }: Held): string | undefined => {
+  const doses = [paper?.dose, ...(heard?.doses ?? [])].filter((dose) => dose != null)
+  return doses.every((dose) => sameStrength(dose, doses[0]!)) ? doses[0] : undefined
+}
+
 /** Whether a stop with this name is about the row it stands on. */
 const isOwn = ({ part, names }: Held, name?: string | null): boolean =>
   part === 'medicine' && names.some((n) => alike(name, n))
@@ -319,7 +325,10 @@ function inVisit(visit: VisitOut, key: string, held: Held, sent: Sent): boolean 
   const name = body.text ?? (stop && !isThere ? onlyName(held) : undefined)
   // A stop with the name of its own row is about that row, not about the other strength.
   const own = stop && isThere && isOwn(held, body.text)
-  if (!own && tellsOf(visit, held, stop, name, body.dose ?? '')) return true
+  const dose = body.text == null ? onlyDose(held) : body.dose
+  if (!own && tellsOf(visit, held, stop, name, dose ?? '')) return true
+  // Any other stop there is one of another strength.
+  if (body.text == null && name !== undefined) return false
   const isIt = (given: OnRow | null): boolean =>
     given !== null &&
     matches(named(given, body.text), body) &&

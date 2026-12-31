@@ -23,6 +23,7 @@ import {
   isUnplaced,
   leaveOut,
   loose,
+  onlyDose,
   onlyName,
   rowKey,
   says,
@@ -164,7 +165,9 @@ function meant({ kind, form, held }: Entry): { stop: boolean; name?: string; dos
           dose: held.drafts![form!]!.dose?.trim(),
         }
   const stop = choice === 'stopped'
-  return { stop, name: text || (stop ? onlyName(held) : undefined), dose: dose || undefined }
+  // Without a name a stop is about the medicine of its row, with the strength it has there.
+  const its = stop && !text ? { name: onlyName(held), dose: onlyDose(held) } : undefined
+  return { stop, name: text || its?.name, dose: dose || its?.dose }
 }
 
 type Ways = {
