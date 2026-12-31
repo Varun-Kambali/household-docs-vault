@@ -5123,6 +5123,18 @@ describe('a new form with the name of a row that is there', () => {
       ...{ heard: said({ doses: ['40', '80'] }), answer: gave(choice, 'Telma') },
     })
 
+  test('words that go to a row a second time stand in its form, though they were emptied there', async () => {
+    const page = await start([{ ...unsaid('stopped'), answer: null }], 'Telma')
+    await page.add('Stopped')
+    for (const field of rowOf('a').querySelectorAll<HTMLInputElement>('.visit-form input'))
+      await page.user.clear(field)
+    await page.user.click(button('Add a medicine'))
+    const add = document.querySelector<HTMLElement>('.visit-add')!
+    await page.user.type(within(add).getByRole('textbox', { name: 'Name' }), 'Telma')
+    await page.user.click(within(add).getByRole('button', { name: 'Stopped' }))
+    expect(fields('a')).toEqual(['Telma', ''])
+  })
+
   test('a stop with a strength is not said by a row that is stopped without one', async () => {
     const { user, api, add, isFree } = await start([unsaid('stopped')], 'Telma', '40')
     await add('Stopped')

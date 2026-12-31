@@ -294,7 +294,7 @@ export function ways(visit: VisitOut, entry: Entry): Ways {
  * in the form that takes them. Any other answer is given anew there, and a field that was only
  * emptied has no words to take along. */
 export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
-  const { id, key, kind, form, held } = entry
+  const { key, kind, form, held } = entry
   const { stop, name, dose: told } = meant(entry)
   const body = held.sent?.body
   const typed: Draft | undefined =
@@ -334,7 +334,7 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
     const draft: Draft = {
       ...words,
       ...(asked && { asked }),
-      from: id,
+      from: crypto.randomUUID(),
     }
     if (!isIt && !(typed === undefined && isStopped))
       hold(visit.id, to.key, {

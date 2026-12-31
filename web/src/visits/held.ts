@@ -24,7 +24,7 @@ export type Draft = {
   filled?: { name: string; dose: string }
   // "Stopped" was tapped, and the note had no stop: which one is still to be said.
   asked?: true
-  // The entry it was, where it was begun on a row that is gone.
+  // Where it was begun elsewhere: new each time, or a form that is open would not show it.
   from?: string
 }
 type Drafts = Partial<Record<Form, Draft>>
