@@ -54,7 +54,7 @@ class Models(Protocol):
 class Engines:
     pages: PageReader
     models: Models
-    make_room: Callable[[], None] = lambda: None  # unload the models the listener cannot share with
+    make_room: Callable[[], bool] = lambda: True  # unload the models the listener cannot share with
     ask: Ask | None = None  # one question to the model that drafts a visit
 
 
@@ -162,12 +162,14 @@ class OllamaModels:
     def _model(self) -> str:
         return self.vision_model if self._has_vision() else self.fallback_model
 
-    def unload(self) -> None:
+    def unload(self) -> bool:
         """Give back the memory of the model that reads pages, if it is loaded. Best effort:
-        nothing that goes wrong here may stop what waits for the memory."""
+        nothing that goes wrong here may stop what waits for the memory. False where it is not known
+        to have left."""
         with suppress(Exception):  # which model is the one asks Ollama too
             vision = self._has_vision(UNLOAD_SECONDS)
-            self.client.unload(self.vision_model if vision else self.fallback_model)
+            return self.client.unload(self.vision_model if vision else self.fallback_model)
+        return False
 
     def classify(self, ocr_text: str, sha256: str) -> str:
         model = self._model
@@ -217,9 +219,9 @@ def make_engines(settings: Settings) -> Engines:
             )
             return answer
 
-        def make_room() -> None:
-            models.unload()
-            client.unload(settings.draft_model)
+        def make_room() -> bool:
+            left = [models.unload(), client.unload(settings.draft_model)]  # both are asked
+            return all(left)
 
         return Engines(VisionPageReader(AppleVisionOcr()), models, make_room, ask)
     if settings.reader == "stand-in":

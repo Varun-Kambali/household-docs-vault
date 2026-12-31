@@ -1,14 +1,20 @@
 """The second listen of a drafted visit (ADR 0045): a stand-in listens, with the names of the
 owner's medicines, to the stretches in which another name was heard. The people are made up."""
 
+import json
 import logging
 import threading
+import time
 from dataclasses import replace
 from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from household_vault.config import load_settings
 from household_vault.doctypes import DocType
+from household_vault.reading import engines as reading_engines
+from household_vault.reading import ollama
 from household_vault.visits import hear as hearing
 from household_vault.visits.hear import Sentence
 from household_vault.visits.job import stretches_to_hear
@@ -165,7 +171,7 @@ def test_the_newest_twelve_names_are_given_each_once_without_a_strength(world, l
 def test_the_drafting_model_leaves_before_the_speech_model_comes(world, listener, model):
     owns(world, "Telma")
     calls = []
-    room = lambda: calls.append((len(model.asked), len(listener.heard())))  # noqa: E731
+    room = lambda: not calls.append((len(model.asked), len(listener.heard())))  # noqa: E731
     world.worker.engines = replace(world.worker.engines, make_room=room)
     file_visit(world)
     # before the first listen, and after the last question and before the second one
@@ -372,3 +378,55 @@ def test_given_away_when_the_draft_is_ready_the_words_go(world):
     assert visit.draft["medicines"]  # the draft itself stays
     world.store.empty_log()
     assert b"Quorvex" not in everything_written(world)
+
+
+class Ollama(BaseHTTPRequestHandler):
+    """Answers what is asked when a model is to leave the memory: `status`, after `wait`."""
+
+    status, wait = 200, 0.0
+
+    def do_GET(self):
+        self._answer(200, {"models": [{"name": "qwen3-vl:4b-instruct"}, {"name": "qwen3:4b"}]})
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["content-length"]))
+        time.sleep(self.wait)
+        self._answer(self.status, {})
+
+    def _answer(self, status, data):
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.mark.parametrize("answer", ["in time", "too late", "refused", "an error"])
+def test_the_speech_model_comes_only_when_the_other_has_left(world, listener, monkeypatch, answer):
+    owns(world, "Telma")
+    handler = type("Answer", (Ollama,), {})
+    handler.status = 500 if answer == "an error" else 200
+    handler.wait = 0.5 if answer == "too late" else 0.0
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    if answer == "refused":
+        server.shutdown()
+        server.server_close()
+    monkeypatch.setattr(ollama, "UNLOAD_SECONDS", 0.2)
+    monkeypatch.setattr(reading_engines, "AppleVisionOcr", lambda: None)
+    real = reading_engines.make_engines(
+        load_settings(env={}).model_copy(update={"reader": "mac", "ollama_url": url})
+    )
+    world.worker.engines = replace(world.worker.engines, make_room=real.make_room)
+    try:
+        visit = visit_of(world, file_visit(world))
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert (visit.state, visit.trouble) == ("to_check", None)
+    assert len(asked_again(listener)) == ("again" in visit.draft) == (answer == "in time")
+    assert len(listener.heard()) == 1 + (answer == "in time")  # the first listen goes on

@@ -88,12 +88,15 @@ class OllamaClient:
         except (ValueError, KeyError, TypeError) as exc:
             raise ModelError("Ollama answered with something unreadable") from exc
 
-    def unload(self, model: str) -> None:
+    def unload(self, model: str) -> bool:
         """Ask Ollama to give a model's memory back now (`keep_alive` 0 with no prompt). A model
-        that is not loaded stays unloaded. Best effort: every failure is ignored."""
+        that is not loaded stays unloaded. No failure is raised: the answer says whether Ollama
+        did it."""
         body = {"model": model, "keep_alive": 0, "stream": False}
         with suppress(httpx.HTTPError):
-            self._http.post("/api/generate", json=body, timeout=UNLOAD_SECONDS)
+            r = self._http.post("/api/generate", json=body, timeout=UNLOAD_SECONDS)
+            return r.status_code == 200
+        return False
 
     def embed(self, model: str, texts: list[str]) -> list[list[float]]:
         """One vector per text, from `/api/embed`."""

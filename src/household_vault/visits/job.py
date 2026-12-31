@@ -101,7 +101,7 @@ class Hearing:
     stopping: Callable[[], bool]  # the app is being stopped
     vault_present: Callable[[], bool]
     card_waiting: Callable[[], bool]  # the page reader is wanted: it never runs beside this
-    make_room: Callable[[], None]  # unload the page reading model, if it is loaded
+    make_room: Callable[[], object]  # unload the page reading model, if it is loaded
 
     @property
     def visits(self) -> Visits:
@@ -266,7 +266,7 @@ class Drafting:
     vault: VaultRoot
     settings: Settings
     vault_present: Callable[[], bool]
-    make_room: Callable[[], None]  # unload the drafting model too: never beside the listener
+    make_room: Callable[[], bool]  # unload the drafting model too: never beside the listener
 
     @property
     def visits(self) -> Visits:
@@ -366,7 +366,8 @@ class Drafting:
                 return nothing
             if _not_as_filed(self.vault, doc):
                 return nothing
-            self.make_room()
+            if not self.make_room():
+                return nothing  # a model may still be in the memory, and this is only an extra
             heard = hearing.hear(
                 self.vault.path(doc.rel_path),
                 own[:_MOST_NAMES],
