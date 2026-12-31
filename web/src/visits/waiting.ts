@@ -206,11 +206,16 @@ function namedRow(visit: VisitOut, names: string[], own: string | undefined) {
   return undefined
 }
 
-/** The strengths of a row. An answer without one has none, whatever was printed or heard. */
+// Answers that never have a strength of their own.
+const WITHOUT = ['ask', 'mentioned', 'not_medicine']
+
+/** The strengths of a row. A medicine that is taken or stopped without one has none, whatever was
+ * printed or heard. */
 const dosesOf = ({ answer, paper, heard }: VisitLineOut): string[] =>
-  (answer === null ? [paper?.dose, ...(heard?.doses ?? [])] : [answer.dose]).filter(
-    (dose) => dose != null,
-  )
+  (answer === null || WITHOUT.includes(answer.choice)
+    ? [paper?.dose, ...(heard?.doses ?? [])]
+    : [answer.dose]
+  ).filter((dose) => dose != null)
 const hasDose = (line: VisitLineOut, dose: string): boolean =>
   dosesOf(line).some((of) => sameStrength(of, dose))
 

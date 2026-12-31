@@ -5256,6 +5256,32 @@ describe('a new form with the name of a row that is there', () => {
     ])
   })
 
+  // These answers never have a strength, so the row still has the one that was printed or heard.
+  describe.each(['ask', 'mentioned', 'not_medicine'] as const)('a row answered "%s"', (choice) => {
+    test.each(['Taking it', 'Stopped'])('is the one with its strength: %s', async (tap) => {
+      const { api, add, isFree } = await start([telma('a', '40', gave(choice))], 'Telma', '40')
+      await add(tap)
+      expect(writes(api.calls)).toEqual([])
+      expect(isOpen('a')).toBe(true)
+      expect(fields('a')).toEqual(['Telma', '40'])
+      expect(await isFree()).toBe(false)
+    })
+
+    test.each(['Taking it', 'Stopped'])('is not the one with another: %s', async (tap) => {
+      const { api, add } = await start([telma('a', '40', gave(choice))], 'Telma', '80')
+      await add(tap)
+      expect(writes(api.calls)[0]).toMatchObject({ path: '/v1/visits/doc-visit/lines' })
+    })
+  })
+
+  test('nor does a medicine that is only on the paper get a second row', async () => {
+    const { api, add } = await start([onPaper(gave('ask'))], 'Pan', '40')
+    await add('Taking it')
+    expect(writes(api.calls)).toEqual([])
+    expect(isOpen('a')).toBe(true)
+    expect(waitsText()).toContain('You typed Pan 40 but did not use it.')
+  })
+
   test('but its stop has a place for a strength that is not printed', async () => {
     const { api, add } = await start([onPaper(null, null)], 'Pan', '20')
     await add('Stopped')
