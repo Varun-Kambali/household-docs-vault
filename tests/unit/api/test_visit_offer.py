@@ -216,3 +216,33 @@ def test_nor_does_hearing_it_again_of_either_listen(world):
     assert on_disk(world, "Quorvex") and on_disk(world, "Vexquor")
     assert world.mac.post(f"{world.url}/hear-again").status_code == 200
     assert (on_disk(world, "Quorvex"), on_disk(world, "Vexquor")) == (0, 0)
+
+
+def two_stretches(world: Visit, other: str, second: str) -> dict[str, Any]:
+    """Telmar is heard at 10 seconds and `other`, a stopped medicine, five minutes later.
+    `second` is what the second listen wrote there."""
+    paper(world, "rx", ("Telma", "40 mg"))
+    talk = [
+        Sentence(1, 10.0, 13.0, "You are taking the Telmar forty.", True),
+        Sentence(2, 300.0, 303.0, other, True),
+    ]
+    meds = [med("Telmar", "forty", 1), med("Tilmor", "forty", 2, "stopped")]
+    world.drafted(Draft([], meds, []), talk)
+    visit = world.stored()
+    again = [
+        {"from": 8.0, "to": 15.0, "words": "You are taking the Telma forty."},
+        {"from": 298.0, "to": 305.0, "words": second},
+    ]
+    kept = {**visit.draft, "again": again, "again_for": visit.owner}
+    world.visits.save(replace(visit, draft=kept))
+    return named(world.get(), "Telmar")
+
+
+def test_a_stop_of_the_offered_name_in_any_stretch_takes_the_offer_away(world):
+    row = two_stretches(world, "From today we stop the Tilmor.", "From today we stop the Telma.")
+    assert row["offer"] is None
+
+
+def test_a_stop_of_another_medicine_in_another_stretch_keeps_the_offer(world):
+    row = two_stretches(world, "From today we stop the Tilmor.", "From today we stop the Glycomet.")
+    assert row["offer"] == "Telma"

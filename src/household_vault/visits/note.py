@@ -1396,6 +1396,10 @@ def offers(
     there = _rows_there(found)
     by_number = {s.idx: s for s in sentences}
     plain = [replace(s, text=_POSSESSIVE.sub("", s.text)) for s in sentences]
+    # each stretch of the second listen as one line
+    heard_again = [
+        Sentence(0, x["from"], x["to"], _POSSESSIVE.sub("", x["words"]), True) for x in again
+    ]
     would = []  # answered or not, so that answering one of two brings no offer to the other
     for line in found:
         row = line.compared
@@ -1407,21 +1411,19 @@ def offers(
         first = " ".join(
             s.text for s in plain if any(s.end > x["from"] and s.start < x["to"] for x in near)
         )
-        # a stretch of the second listen as one line
-        second = [
-            Sentence(0, x["from"], x["to"], _POSSESSIVE.sub("", x["words"]), True) for x in near
-        ]
+        second = [_POSSESSIVE.sub("", x["words"]) for x in near]
         left = [
-            (name, around)
+            name
             for name in names.values()
-            if any(stands_alone(name, line_.text, names.values()) for line_ in second)
-            and (around := [one for line_ in second for one in sentences_round(name, [line_])])
+            if any(stands_alone(name, words, names.values()) for words in second)
             and not stands_in(name, first)
             and most_alike_whole(row.heard.name, name, _ALIKE)
         ]
-        if len(left) == 1 and name_key(left[0][0]) not in there:
-            name, around = left[0]
-            # an accepted offer is saved as taken: never where one of the two speaks of a stop
+        if len(left) == 1 and name_key(left[0]) not in there:
+            name = left[0]
+            # an accepted offer is saved as taken: never where the first listen's sentence round
+            # the heard name, or any that the second wrote round the offered one, speaks of a stop
+            around = [one for words in heard_again for one in sentences_round(name, [words])]
             stop = any(map(speaks_of_a_stop, around)) or _heard_with_a_stop(row.heard, plain)
             would.append((line, name, stop))
     given = Counter(name_key(name) for _, name, _ in would)
