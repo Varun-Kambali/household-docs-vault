@@ -3450,6 +3450,22 @@ const savedWith = (over: Partial<VisitOut['settled'][number]>) =>
     ],
   })
 
+/** The visit as it is when another person has saved the note, or taken it over, with these rows. */
+const closed = (how: string, rows: VisitLineOut[]): VisitOut =>
+  how === 'locked'
+    ? visit({ seen: 'closed', lines: rows, locked: "This is Meera's recording." })
+    : {
+        ...savedWith({}),
+        settled: rows.flatMap(({ part, heard, paper, answer }) =>
+          answer === null
+            ? []
+            : savedWith({
+                ...{ part, heard, paper, choice: answer.choice, dose: answer.dose },
+                name: answer.text ?? heard?.name ?? paper?.name ?? null,
+              }).settled,
+        ),
+      }
+
 test('words typed beside a lost answer, when another person saved the note', async () => {
   let away = false
   const { user, set } = open(visit({ lines: [unsettled()], left: 1 }), (call) => {
@@ -4052,6 +4068,41 @@ describe('an answer says which one it was given over', () => {
   test('and it is where this one was', async () => {
     await crossed(metformin(), metformin({ answer: gave('stopped') }), 'Stopped')
     expect(waitsText()).toBe('')
+  })
+
+  describe.each([
+    ['refused', meanwhile],
+    ['lost', sorry],
+  ])('a stop that was %s, where another medicine is stopped on its row', (_, reply) => {
+    const theirs = metformin({ answer: { ...gave('stopped', 'Glycomet'), mark: 'theirs' } })
+    const stop = async () => {
+      const page = open(visit({ lines: [metformin()] }), (call) =>
+        call.method === 'PUT' ? reply : undefined,
+      )
+      await screen.findByRole('button', { name: 'Save the note' })
+      await page.user.click(summaryOf('met'))
+      page.set(visit({ seen: 's2', lines: [theirs] }))
+      await page.user.click(button('Stopped'))
+      await pause()
+      return page
+    }
+
+    test.each(['locked', 'saved'])('is said on a visit that is %s', async (how) => {
+      const { set } = await stop()
+      set(closed(how, [theirs]))
+      await read()
+      expect(waitsText()).toContain('It does not say that Metformin was stopped.')
+    })
+
+    test('holds Save, and is still to be answered after "Look again"', async () => {
+      const { user } = await stop()
+      await read()
+      expect(waitsText()).toContain('Your answer for Metformin was not saved: Stopped.')
+      await user.click(within(rowOf('met')).getByRole('button', { name: 'Look again' }))
+      expect(waitsText()).toContain('You tapped Stopped for Metformin')
+      expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
+      expect(rowOf('met').querySelector('.visit-which')).not.toBeNull()
+    })
   })
 })
 

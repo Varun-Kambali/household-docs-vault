@@ -305,6 +305,11 @@ export const onlyName = ({ names }: Held): string | undefined =>
 const isOwn = ({ part, names }: Held, name?: string | null): boolean =>
   part === 'medicine' && names.some((n) => alike(name, n))
 
+/** Whether the row of a stop without a name says that another medicine than its own was stopped:
+ * that is not this stop, whoever gave it and whatever became of this one. */
+export const isOther = ({ part, names }: Held, name?: string | null): boolean =>
+  part === 'medicine' && name != null && !names.some((n) => alike(name, n))
+
 /** Whether the visit has what was sent. */
 function inVisit(visit: VisitOut, key: string, held: Held, sent: Sent): boolean {
   const { body, was, had, refused } = sent
@@ -315,12 +320,16 @@ function inVisit(visit: VisitOut, key: string, held: Held, sent: Sent): boolean 
   // A stop with the name of its own row is about that row, not about the other strength.
   const own = stop && isThere && isOwn(held, body.text)
   if (!own && tellsOf(visit, held, stop, name, body.dose ?? '')) return true
+  const isIt = (given: OnRow | null): boolean =>
+    given !== null &&
+    matches(named(given, body.text), body) &&
+    !(stop && body.text == null && isOther(held, given.text))
   if (visit.state === 'confirmed') {
     const now = saved(visit, held, body.text ?? held.label)
     const taken = was === null ? undefined : { ...was, dose: was.dose ?? undefined }
     return body.choice === null
       ? taken === undefined || !now.some((given) => matches(given, taken))
-      : now.some((given) => matches(named(given, body.text), body))
+      : now.some(isIt)
   }
   if (isAdd(key))
     return visit.lines.some(
@@ -331,13 +340,7 @@ function inVisit(visit: VisitOut, key: string, held: Held, sent: Sent): boolean 
         matches(l.answer, body),
     )
   const answer = answerOn(visit.lines.find((l) => l.key === key))
-  if (body.choice !== null)
-    return (
-      answer !== null &&
-      matches(named(answer, body.text), body) &&
-      // A stop of another medicine on the row is not the one that was refused.
-      !(refused && stop && body.text == null && answer.text != null && !isOwn(held, answer.text))
-    )
+  if (body.choice !== null) return isIt(answer)
   // Taken back: the line holds what it did not hold before, or is gone, as one that was added is
   // then. Where somebody else was faster, that is their answer, and this one was not taken back.
   if (refused || held.part === 'added') return answer == null

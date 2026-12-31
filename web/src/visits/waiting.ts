@@ -18,6 +18,7 @@ import {
   isClosed,
   isIn,
   isMedicine,
+  isOther,
   isStop,
   isUnplaced,
   leaveOut,
@@ -293,13 +294,16 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
     leaveOut(visit.id, key, form)
     const at = heldNow(visit.id, to.key)
     const isIt = to.answer !== null && typed !== undefined && says(into, words, to.answer)
-    const asked = stop && to.answer?.choice !== 'stopped'
+    // Of this medicine, or of the one that was typed: another one's stop leaves the question open.
+    const isStopped =
+      to.answer?.choice === 'stopped' && (typed !== undefined || !isOther(held, to.answer.text))
+    const asked = stop && !isStopped
     const draft: Draft = {
       ...words,
       ...(asked && { asked }),
       from: id,
     }
-    if (!isIt && !(typed === undefined && to.answer?.choice === 'stopped'))
+    if (!isIt && !(typed === undefined && isStopped))
       hold(visit.id, to.key, {
         ...at,
         ...aboutOf(to),
