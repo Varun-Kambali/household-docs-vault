@@ -24,7 +24,7 @@ const SAID: [string, (line: VisitLineOut) => boolean][] = [
   [SAY.notAnswered, ({ answer, needs }) => answer === null && needs],
 ]
 
-/** One sentence of the note as it is now. Whether a medicine was stopped is always said. */
+/** One part of the note as it is now. Whether a medicine was stopped is always said. */
 function Said({
   label,
   rows,
@@ -34,31 +34,32 @@ function Said({
   rows: VisitLineOut[]
   onLook: (key: string) => void
 }) {
-  if (rows.length === 0) return label === SAY.stopped ? <p>{`${label}: none.`}</p> : null
+  if (rows.length === 0 && label !== SAY.stopped) return null
   const names = rows.map((row) => callIt(rowName(row) || medicineOf(row)))
-  // What follows a name wraps with it. A line that is quoted has its own full stop.
-  const after = (name: string, at: number): string =>
-    at < names.length - 1 ? ',' : name.endsWith('”') ? '' : '.'
   return (
-    <p>
-      {`${label}: `}
-      {names.map((name, at) => (
-        <Fragment key={rows[at]!.key}>
-          {at > 0 && ' '}
-          <button
-            type="button"
-            className="visit-link"
-            aria-label={`${name}, look again`}
-            onClick={() => onLook(rows[at]!.key)}
-          >
-            <span>
-              <u>{name}</u>
-              {after(name, at)}
-            </span>
-          </button>
-        </Fragment>
-      ))}
-    </p>
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        {rows.length === 0 && SAY.none}
+        {names.map((name, at) => (
+          <Fragment key={rows[at]!.key}>
+            {at > 0 && ' '}
+            <button
+              type="button"
+              className="visit-link"
+              aria-label={`${name}, look again`}
+              onClick={() => onLook(rows[at]!.key)}
+            >
+              {/* The comma wraps with its name. */}
+              <span>
+                <u>{name}</u>
+                {at < names.length - 1 && ','}
+              </span>
+            </button>
+          </Fragment>
+        ))}
+      </dd>
+    </div>
   )
 }
 
@@ -75,11 +76,11 @@ export function LastQuestion({
   return (
     <>
       <p>{SAY.soFar}</p>
-      <div className="visit-read">
+      <dl className="visit-read">
         {SAID.map(([label, is]) => (
           <Said key={label} label={label} rows={rows.filter(is)} onLook={onLook} />
         ))}
-      </div>
+      </dl>
       {visit.locked === null && (
         <button type="button" className="visit-link" onClick={() => onLook('add')}>
           {SAY.anotherMedicine}
@@ -87,7 +88,7 @@ export function LastQuestion({
       )}
       {line.clips.length > 0 && (
         <div>
-          <p>{SAY.mayBeAbout}</p>
+          <h3>{SAY.mayBeAbout}</h3>
           <Clips visit={visit.id} owner={line.key} clips={line.clips} most={IN_SIGHT} />
         </div>
       )}

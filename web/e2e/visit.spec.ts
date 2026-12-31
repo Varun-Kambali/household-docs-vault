@@ -109,7 +109,7 @@ test('a whole visit by keyboard only', async ({ page, browserName }) => {
   await to(page.locator('[data-key="a2"]').getByRole('button', { name: 'Stopped', exact: true }))
   await page.keyboard.press('Enter')
   await expect(summary(page, 'l1')).toBeFocused()
-  await expect(last.getByText(/^Stopped: /)).toContainText('Telma 80')
+  await expect(last.locator('dl > div', { hasText: /^Stopped/ })).toContainText('Telma 80')
   await to(last.getByRole('button', { name: 'Nothing else was stopped or changed' }))
   await page.keyboard.press('Enter')
   await expect(save(page)).toBeFocused()
@@ -303,6 +303,41 @@ test('the last question reads back a name of 40 letters, also with twice the tex
   })
   expect(await offTheSide(page)).toEqual([])
   expect(await smallControls(page)).toEqual([])
+})
+
+test('the parts of the note read back stand further apart than the lines of one', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/visits/doc-visit')
+  await expect(save(page)).toBeVisible()
+  for (const name of ['Rosuvas', 'Dytor', 'Thyronorm']) {
+    await page.getByRole('button', { name: 'Add a medicine' }).click()
+    await page.locator('.visit-add').getByLabel('Name').fill(name)
+    await settled(page)
+    await page.locator('.visit-add').getByRole('button', { name: 'Taking it' }).click()
+    await expect(page.locator('summary', { hasText: name })).toBeVisible()
+    await settled(page)
+  }
+  await summary(page, 'l1').click()
+  await expect(page.getByRole('button', { name: 'Dytor, look again' })).toBeVisible()
+  // The white between two lines of names, and from the last of them to the next label.
+  const [inside, between, indent] = await page.locator('.visit-read').evaluate((list) => {
+    const boxes = (el: Element) => Array.from(el.getClientRects())
+    const parts = Array.from(list.children).map((part) => ({
+      label: part.querySelector('dt')!.getBoundingClientRect(),
+      names: Array.from(part.querySelectorAll('u')).flatMap(boxes),
+    }))
+    const at = parts.findIndex(({ names }) => names.some(({ top }) => top >= names[0]!.bottom))
+    const { names } = parts[at]!
+    const second = names.find(({ top }) => top >= names[0]!.bottom)!
+    const end = Math.max(...names.map(({ bottom }) => bottom))
+    const { label } = parts[at + 1]!
+    return [second.top - names[0]!.bottom, label.top - end, names[0]!.left - label.left]
+  })
+  expect(inside).toBeGreaterThan(0)
+  expect(between).toBeGreaterThan(1.3 * inside!)
+  expect(indent).toBeCloseTo(0, 0)
 })
 
 test('the printed row can be read', async ({ page }) => {

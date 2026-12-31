@@ -303,7 +303,8 @@
   }
 }
 
-.visit h3 {
+.visit h3,
+.visit .visit-read dt {
   margin-block-end: var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
@@ -485,13 +486,16 @@
   cursor: pointer;
 }
 
-/* The note, read back: the names in its sentences are links, each a thumb high. */
+/* The note, read back. Its names are links, each a thumb high, so a line of them brings its own
+   space along: from one part to the next there is clearly more. */
 .visit .visit-read {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
 }
 
-.visit .visit-read p {
+.visit .visit-read dd {
+  margin: 0;
   min-height: var(--hit-target);
   align-content: center;
   overflow-wrap: anywhere;

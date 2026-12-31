@@ -92,6 +92,7 @@ export const SAY = {
   beforeYouSave: 'Before you save',
   wasAnother: 'Was another medicine stopped or changed?',
   soFar: 'So far, the note says:',
+  none: 'None',
   taking: 'Taking',
   toAsk: 'To ask the doctor',
   notHeardName: 'On the prescription, not heard',

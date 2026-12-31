@@ -117,8 +117,8 @@ describe('the rows', () => {
     })
     await waitFor(() => expect(summaryOf('last')).toHaveFocus())
     expect(summaryOf('heard')).toHaveTextContent('Same as Amlong 5 mg')
-    const read = [...document.querySelectorAll('.visit-read p')].map((p) => p.textContent)
-    expect(read).toEqual(['Taking: Amlong 5 mg.', 'Stopped: none.'])
+    const read = [...document.querySelectorAll('.visit-read dd')].map((dd) => dd.textContent)
+    expect(read).toEqual(['Amlong 5 mg', 'None'])
   })
 })
 

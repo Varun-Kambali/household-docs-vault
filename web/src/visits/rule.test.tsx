@@ -653,10 +653,10 @@ async function walk(seed: number) {
     // Only a medicine that was added by hand takes a strength with a stop.
     const has = line.part === 'added' || strengthsOf(line).includes(figure(dose))
     if (stop && dose !== '' && !has) fail(`${name} ${dose}, stopped, goes on without its strength`)
-    if (!stop && !hasForm(line) && !(isAbout(line, name) && (dose === '' || has)))
-      fail(`${name} ${dose} goes on where no form takes it`)
     // A field that was only emptied has no words to take along.
     if (!stop && (item.form ? textOf(item.form) : name) === '') return
+    if (!stop && !hasForm(line) && !(isAbout(line, name) && (dose === '' || has)))
+      fail(`${name} ${dose} goes on where no form takes it`)
     begin(line, item)
     const kind = kindIn(rowEl(line.key))
     const isSaid = line.answer?.choice === 'stopped' // by the row itself: it needs no form
@@ -1264,7 +1264,10 @@ async function walk(seed: number) {
     if (view.left > 0 && byWords('Save the note')?.disabled === false)
       return 'Save is free with a question open'
     if (openRow() !== row) return null
-    const said = all('.visit-read p', row).map((p) => [words(p).split(':')[0]!, p] as const)
+    const said = all('.visit-read > div', row).map(
+      (p) => [words(p.querySelector('dt')!), p] as const,
+    )
+    if (said[0] === undefined) return 'the note is not read back'
     const parts = ['medicine', 'added', 'unplaced', 'doubted', 'missing']
     const rows = view.lines.filter((l) => parts.includes(l.part))
     const of = (...choices: string[]) =>

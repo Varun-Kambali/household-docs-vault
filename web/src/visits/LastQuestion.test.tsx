@@ -81,7 +81,11 @@ const rowOf = (key: string) => document.querySelector<HTMLElement>(`[data-key="$
 const summaryOf = (key: string) => rowOf(key).querySelector('summary')!
 const isOpen = (key: string) => rowOf(key).querySelector('details')!.open
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET')
-const read = () => [...document.querySelectorAll('.visit-read p')].map((p) => p.textContent)
+/** The note as it is read back: each label with what stands under it. */
+const read = () =>
+  [...document.querySelectorAll('.visit-read > div')].map((group) =>
+    ['dt', 'dd'].map((part) => group.querySelector(part)?.textContent).join(': '),
+  )
 const nothing = () => screen.getByRole('button', { name: 'Nothing else was stopped or changed' })
 const save = () => screen.getByRole('button', { name: 'Save the note' })
 const comeBack = () => act(() => void document.dispatchEvent(new Event('visibilitychange')))
@@ -120,11 +124,16 @@ describe('the note, read back', () => {
     await user.click(summaryOf('last'))
     expect(screen.getByText('So far, the note says:')).toBeVisible()
     expect(read()).toEqual([
-      'Taking: Telma 40 mg, Glycomet 500 mg.',
-      'Stopped: none.',
-      'To ask the doctor: Pan D.',
-      'Not answered yet: Ecosprin 75 mg.',
+      'Taking: Telma 40 mg, Glycomet 500 mg',
+      'Stopped: None',
+      'To ask the doctor: Pan D',
+      'Not answered yet: Ecosprin 75 mg',
     ])
+    // Read aloud, what stands under a label belongs to it.
+    const [taking, stopped] = document.querySelectorAll('.visit-read > div')
+    expect(taking!.parentElement!.tagName).toBe('DL')
+    expect(within(taking as HTMLElement).getAllByRole('button')).toHaveLength(2)
+    expect(within(stopped as HTMLElement).queryByRole('button')).toBeNull()
   })
 
   test('names what is only on the paper, until its row has an answer', async () => {
@@ -148,11 +157,11 @@ describe('the note, read back', () => {
     await sheet()
     await user.click(summaryOf('last'))
     expect(read()).toEqual([
-      'Taking: Telma 40 mg.',
-      'Stopped: none.',
-      'To ask the doctor: Dolo.',
-      'On the prescription, not heard: Pan 40 mg, Shelcal 40 mg, A medicine 40 mg.',
-      'Not answered yet: Ecosprin 75 mg.',
+      'Taking: Telma 40 mg',
+      'Stopped: None',
+      'To ask the doctor: Dolo',
+      'On the prescription, not heard: Pan 40 mg, Shelcal 40 mg, A medicine 40 mg',
+      'Not answered yet: Ecosprin 75 mg',
     ])
     await user.click(screen.getByRole('button', { name: 'Pan 40 mg, look again' }))
     expect(isOpen('Pan')).toBe(true)
@@ -161,9 +170,9 @@ describe('the note, read back', () => {
     expect(rowState(line({ ...onPaper('Pan'), answer: gave('stopped') })).text).toBe('Stopped')
     if (!isOpen('last')) await user.click(summaryOf('last'))
     expect(read().slice(1, 4)).toEqual([
-      'Stopped: Pan 40 mg.',
-      'To ask the doctor: Dolo.',
-      'On the prescription, not heard: Shelcal 40 mg, A medicine 40 mg.',
+      'Stopped: Pan 40 mg',
+      'To ask the doctor: Dolo',
+      'On the prescription, not heard: Shelcal 40 mg, A medicine 40 mg',
     ])
   })
 
@@ -187,7 +196,7 @@ describe('the note, read back', () => {
     await sheet()
     await user.click(summaryOf('last'))
     expect(read()).toEqual([
-      'Stopped: Pan 40, Clopidogrel.',
+      'Stopped: Pan 40, Clopidogrel',
       'Not answered yet: the missing medicines, “Telma, 40 mg or 80?”, “Leave that tablet.”',
     ])
   })
@@ -204,7 +213,7 @@ describe('the note, read back', () => {
     await user.click(within(rowOf('Glycomet')).getByRole('button', { name: 'Stopped' }))
     await waitFor(() => expect(isOpen('last')).toBe(true))
     expect(summaryOf('last')).toHaveFocus()
-    expect(read()).toEqual(['Taking: Telma 40 mg.', 'Stopped: Glycomet 500 mg.'])
+    expect(read()).toEqual(['Taking: Telma 40 mg', 'Stopped: Glycomet 500 mg'])
   })
 
   test('a name whose row holds words leads to those words', async () => {
@@ -238,7 +247,7 @@ describe('the note, read back', () => {
     )
     await waitFor(() => expect(summaryOf('last')).toHaveFocus())
     expect(isOpen('last')).toBe(true)
-    expect(read()).toEqual(['Taking: Telma 40 mg.', 'Stopped: Pan.'])
+    expect(read()).toEqual(['Taking: Telma 40 mg', 'Stopped: Pan'])
     expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
   })
 
@@ -266,7 +275,8 @@ describe('its answer', () => {
     expect(save()).toBeDisabled()
     expect(within(await sheet()).getByText('1 left')).toBeVisible()
     await user.click(summaryOf('last'))
-    expect(screen.getByText('These lines may be about one of them.')).toBeVisible()
+    const label = { name: 'These lines may be about one of them.' }
+    expect(screen.getByRole('heading', label)).toBeVisible()
     expect([...rowOf('last').querySelectorAll('q')].map((q) => q.textContent)).toEqual(LINES)
     const answers = rowOf('last').querySelectorAll('.visit-answers button')
     expect(answers).toHaveLength(1)
@@ -427,7 +437,7 @@ describe('where it is not asked', () => {
     )
     await sheet()
     await user.click(summaryOf('last'))
-    expect(read()).toEqual(['Taking: Telma 40 mg.', 'Stopped: none.'])
+    expect(read()).toEqual(['Taking: Telma 40 mg', 'Stopped: None'])
     expect(screen.queryByRole('button', { name: 'Add another medicine' })).toBeNull()
     expect(rowOf('last').querySelector('.visit-answers')).toBeNull()
   })
