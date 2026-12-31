@@ -3461,6 +3461,7 @@ const closed = (how: string, rows: VisitLineOut[]): VisitOut =>
             ? []
             : savedWith({
                 ...{ part, heard, paper, choice: answer.choice, dose: answer.dose },
+                // The Mac says a stop without a name with the name that was heard, else printed.
                 name: answer.text ?? heard?.name ?? paper?.name ?? null,
               }).settled,
         ),
@@ -4189,15 +4190,45 @@ describe('an answer says which one it was given over', () => {
     })
 
     test('holds Save, and is still to be answered after "Look again"', async () => {
-      const { user } = await stop()
+      const { user, set } = await stop()
       await read()
       expect(waitsText()).toContain('Your answer for Metformin was not saved: Stopped.')
       await user.click(within(rowOf('met')).getByRole('button', { name: 'Look again' }))
       expect(waitsText()).toContain('You tapped Stopped for Metformin')
       expect(button('Save the note')).toHaveAttribute('aria-disabled', 'true')
       expect(rowOf('met').querySelector('.visit-which')).not.toBeNull()
+      // Reading the visit again does not answer the question, a stop of this medicine does.
+      set(visit({ seen: 's3', lines: [theirs] }))
+      await read()
+      expect(waitsText()).toContain('You tapped Stopped for Metformin')
+      set(visit({ seen: 's4', lines: [metformin({ answer: gave('stopped') })] }))
+      await read()
+      expect(waitsText()).toBe('')
     })
   })
+
+  test.each(['open', 'locked', 'saved'])(
+    'an open question which one was stopped is not answered by a third medicine, on a visit %s',
+    async (how) => {
+      const both = (answer: VisitLineOut['answer'] = null) =>
+        metformin({ paper: printed({ name: 'Glycomet', dose: '500 mg' }), answer })
+      const { user, set } = open(visit({ lines: [both()] }))
+      await screen.findByRole('button', { name: 'Save the note' })
+      await user.click(summaryOf('met'))
+      await user.click(button('Stopped'))
+      const now = (text: string) => {
+        const lines = [both(gave('stopped', text))]
+        return how === 'open' ? visit({ lines }) : closed(how, lines)
+      }
+      set({ ...now('Telma'), seen: 's2' })
+      await read()
+      expect(waitsText()).toMatch(/tapped Stopped|was stopped/)
+      if (how !== 'open') return
+      set({ ...now('Glycomet'), seen: 's3' })
+      await read()
+      expect(waitsText()).toBe('')
+    },
+  )
 })
 
 describe('a form for a new medicine has one code for all its tries', () => {

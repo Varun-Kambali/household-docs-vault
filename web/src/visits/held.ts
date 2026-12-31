@@ -479,8 +479,12 @@ export function settleHeld(visit: VisitOut, busy: string[], only?: string[]): st
     // The same given by somebody else.
     const now = heldNow(visit.id, key)
     const answers = visit.state === 'confirmed' ? saved(visit, held) : [answerOn(line)]
+    const answersIt = (form: Form, draft: Draft, at: OnRow): boolean =>
+      says(form, draft, named(at, draft.name?.trim())) &&
+      // Which one was stopped is not answered by a medicine that the row does not have.
+      !(draft.asked && draftText(draft) === '' && isOther(held, at.text))
     const same = (form: Form, draft: Draft): boolean =>
-      answers.some((at) => at !== null && says(form, draft, named(at, draft.name?.trim()))) ||
+      answers.some((at) => at !== null && answersIt(form, draft, at)) ||
       (!(isStop(form) && isOwn(held, draft.name?.trim()) && hasRow(visit, key, held)) &&
         tellsOf(visit, held, isStop(form), draft.name?.trim(), draft.dose?.trim()))
     if (now !== undefined && draftsOf(now).some((at) => same(...at)))
