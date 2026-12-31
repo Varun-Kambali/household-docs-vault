@@ -37,6 +37,8 @@ export type Sent = {
   // What the line's answer was, and the added lines there were, when it was sent.
   was: VisitAnswerOut | null
   had: string[]
+  // From the form for a new medicine: the names that were tried with one code, this one last.
+  tried?: string[]
   // What the row's forms held when it was sent.
   drafts?: Drafts
   // The Mac did not take it: somebody else was faster. What is there now is not from this.
@@ -119,16 +121,18 @@ export function addRound(visit: string): number {
 
 const startAgain = (visit: string): unknown => rounds.set(visit, addRound(visit) + 1)
 
-type Once = { once: string; had: string[] }
+type Once = { once: string; had: string[]; tried: string[] }
 
 // The code each form for a new medicine sends with every try, by visit and key: the Mac adds what
 // has the same one once, also when the first reply was lost. With it the added lines that there
-// were at the first try: one that came since can be the form's own.
+// were at the first try, and the names it was tried with: one of them that came since can be the
+// form's own.
 const codes = new Map<string, Record<string, Once>>()
 
-export function onceFor(visit: string, key: string, had: string[]): Once {
+export function onceFor(visit: string, key: string, name: string, had: string[]): Once {
   const of = codes.get(visit) ?? {}
-  const one = of[key] ?? { once: crypto.randomUUID(), had }
+  const { tried, ...first } = of[key] ?? { once: crypto.randomUUID(), had, tried: [] }
+  const one = { ...first, tried: [...tried.filter((n) => !alike(n, name)), name] }
   codes.set(visit, { ...of, [key]: one })
   return one
 }
@@ -481,10 +485,10 @@ export function settleHeld(visit: VisitOut, busy: string[], only?: string[]): st
     // The first one stands, and more words for it are about that one. What somebody else added is
     // never the form's, whenever it came.
     else if (held.sent?.refused && held.sent.on !== visit && isAdd(key)) {
-      const { had, body } = held.sent
-      const isIts = (l: VisitLineOut): boolean =>
-        l.part === 'added' && !had.includes(l.key) && alike(l.answer?.text, body.text ?? '')
-      const names = visit.lines.some(isIts) ? [...new Set([body.text!, ...held.names])] : held.names
+      const { had, tried = [] } = held.sent
+      const came = visit.lines.filter((l) => l.part === 'added' && !had.includes(l.key))
+      const its = tried.filter((name) => came.some((l) => alike(l.answer?.text, name)))
+      const names = [...new Set([...its, ...held.names])]
       newOnce(visit.id, key)
       if (key === 'add') hold(visit.id, key, { ...held, names })
     }

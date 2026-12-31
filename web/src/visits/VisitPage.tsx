@@ -344,13 +344,13 @@ export function VisitPage({ id }: { id: string }) {
     const choice = body.choice === 'stopped' ? SAY.stopped : SAY.takingIt
     const words = [choice, body.dose].filter(Boolean).join(', ')
     const there = visit!.lines.filter((l) => l.part === 'added').map((l) => l.key)
-    const { once, had } = onceFor(id, key, there)
+    const { once, had, tried } = onceFor(id, key, body.text, there)
     const row = visit!.lines.find((l) => l.key === rowKey(key))
     hold(id, key, {
       ...heldNow(id, key),
       ...(key === 'add' && tapped(body)),
       ...about,
-      sent: { body, words, on: visit!, was: null, had },
+      sent: { body, words, on: visit!, was: null, had, tried },
     })
     setUnfinished(null)
     const found = await send(

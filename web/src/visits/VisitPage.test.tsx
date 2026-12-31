@@ -5226,6 +5226,35 @@ describe('a new form with the name of a row that is there', () => {
     })
   })
 
+  test('they do so after a try for another medicine, too', async () => {
+    const calls: Call[] = []
+    const { user, set } = open(visit({ lines: [] }), (call) => {
+      if (call.method === 'GET') return undefined
+      calls.push(call)
+      return calls.length === 1 ? sorry : meanwhile
+    })
+    const type = (name: string, dose: string) => {
+      fireEvent.change(textbox('Name'), { target: { value: name } })
+      fireEvent.change(textbox('Strength'), { target: { value: dose } })
+    }
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    type('Telma', '85')
+    await user.click(button('Stopped'))
+    await pause()
+    // The Mac has it, and the reply was lost. Its code is used up, so the next one is refused.
+    const mine = { ...added('new', 'Telma'), answer: gave('stopped', 'Telma', '85') }
+    set(visit({ seen: 's2', lines: [mine] }))
+    type('Clopidogrel', '')
+    await user.click(button('Taking it'))
+    await pause()
+    type('Telma', '20')
+    await user.click(button('Stopped'))
+    await pause()
+    expect(calls).toHaveLength(2)
+    expect(isOpen('new')).toBe(true)
+    expect(fields('new')).toEqual(['Telma', '20'])
+  })
+
   test('more words for a medicine that the form had added go to its row, also after a refusal', async () => {
     const calls: Call[] = []
     const { user, set } = open(visit({ lines: [] }), (call) => {
