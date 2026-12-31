@@ -264,6 +264,7 @@ async function walk(seed: number) {
   }
   let view = now // the visit as the page was given it last
   let last = now.lines // before another person saved the note
+  const everyRow = new Map(now.lines.map((l) => [l.key, l])) // every row the page ever had
   let away = 0 // for so many steps the phone has no connection
   let deaf = false // what is read does not arrive
   let next: 'ok' | 'lost' | 'refused' | null = null // how the next answer ends, else at random
@@ -511,6 +512,7 @@ async function walk(seed: number) {
 
   const give = (): Reply => {
     view = { ...now }
+    for (const l of now.lines) everyRow.set(l.key, l)
     return { body: now }
   }
   const dead = (): Promise<Reply> => {
@@ -806,7 +808,10 @@ async function walk(seed: number) {
       l.answer ? [{ ...l, ...l.answer, name: l.answer.text }] : [],
     )
     // A stop with the name of its own row is about that row, for as long as the row is there.
-    const mine = [...(one?.lines ?? []), ...last, ...view.lines].find((l) => l.key === row)
+    // One with another key and the same records is that row in a saved note, which has no keys.
+    const mine = [...(one?.lines ?? []), ...last, ...view.lines, ...everyRow.values()].find(
+      (l) => l.key === row,
+    )
     const own =
       stop &&
       mine?.part === 'medicine' &&
