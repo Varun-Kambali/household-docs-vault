@@ -554,6 +554,8 @@ export function alsoTyped(text: string): string {
   return `You also typed ${written(text)}. A line holds one answer.`
 }
 
+export const typedFor = (medicine: string): string => `What you typed for ${callIt(medicine)}`
+
 export function addWords(name: string, stopped: boolean): string {
   return stopped ? `Add ${name}, stopped` : `Add ${name}`
 }

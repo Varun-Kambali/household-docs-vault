@@ -50,6 +50,7 @@ import {
   SAY,
   stopNotSaid,
   stopNotYet,
+  typedFor,
 } from './words.ts'
 
 type Part = VisitLineOut['part']
@@ -370,6 +371,8 @@ export function said(visit: VisitOut, entry: Entry): string {
     const there =
       visit.settled.some((l) => isIn(l, name)) ||
       visit.lines.some((l) => name !== undefined && isNamed(l, name))
+    // A strength alone does not say of which medicine it is.
+    const isBare = kind === 'typed' && name === undefined && all !== '' && !isAdd(key)
     const rest = back
       ? CLOSED.still(what)
       : stop && name !== undefined && all !== ''
@@ -380,13 +383,15 @@ export function said(visit: VisitOut, entry: Entry): string {
           ? stopNotSaid(label)
           : isTick(part)
             ? CLOSED.not(what)
-            : kind === 'sent' && sent!.body.text == null
-              ? CLOSED.notAs(what, sent!.words)
-              : all === ''
-                ? CLOSED.not(`Your change to ${callIt(label)}`)
-                : there || !isMedicine(part)
-                  ? CLOSED.notAs('What you typed', all)
-                  : CLOSED.not(all)
+            : isBare && isMedicine(part)
+              ? CLOSED.notAs(typedFor(label), stop ? `${all}, stopped` : all)
+              : kind === 'sent' && sent!.body.text == null
+                ? CLOSED.notAs(what, sent!.words)
+                : all === ''
+                  ? CLOSED.not(`Your change to ${callIt(label)}`)
+                  : there || !isMedicine(part)
+                    ? CLOSED.notAs('What you typed', all)
+                    : CLOSED.not(all)
     return `${visit.state === 'confirmed' ? CLOSED.saved : CLOSED.locked} ${rest}`
   }
 

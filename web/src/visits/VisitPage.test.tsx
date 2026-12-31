@@ -3570,6 +3570,49 @@ describe('what a closed visit says is not said to be missing', () => {
     expect(waitsText()).toBe('')
   })
 
+  describe.each(['locked', 'saved'])('a strength that was typed alone, on a visit %s', (how) => {
+    const names = {
+      heard: said({ name: 'Telmisartan', doses: [] }),
+      paper: printed({ dose: null }),
+    }
+    const type = async (lines: VisitLineOut[], taps: string[]) => {
+      const { user, set } = open(visit({ lines }), (call) =>
+        call.method === 'PUT' ? sorry : undefined,
+      )
+      await screen.findByRole('button', { name: 'Save the note' })
+      await user.click(summaryOf(lines[0]!.key))
+      for (const tap of taps) await user.click(button(tap))
+      await user.type(textbox('Strength'), '40')
+      set(closed(how, []))
+      await read()
+    }
+
+    test('is said with its row and as a stop, where the row has two names', async () => {
+      await type([strength({ ...names, answer: gave('stopped', 'Telma') })], ['The name is wrong'])
+      expect(waitsText()).toContain('What you typed for Telma is not in it: 40, stopped.')
+    })
+
+    test('and on a line that was not understood', async () => {
+      await type([unsettled()], ['A medicine to stop'])
+      expect(waitsText()).toContain(
+        'What you typed for “Stop the Ecosprin and start Clopidogrel.” is not in it: 40, stopped.',
+      )
+    })
+
+    test('and for what is taken, without that word', async () => {
+      await type([unsettled()], ['A medicine to take'])
+      expect(waitsText()).toContain(
+        'What you typed for “Stop the Ecosprin and start Clopidogrel.” is not in it: 40.',
+      )
+    })
+
+    test('with the name of the row, where it has one', async () => {
+      const row = strength({ answer: gave('stopped') })
+      await type([row], ['The name is wrong'])
+      expect(waitsText()).toContain('It does not say that Telma 40 was stopped.')
+    })
+  })
+
   /** A name is typed at the question which one was stopped, and the visit is read again: its row is
    * stopped, and the answer has no name. */
   const typedOnStopped = async (name: string, how: string, heardAs: string | null = null) => {
