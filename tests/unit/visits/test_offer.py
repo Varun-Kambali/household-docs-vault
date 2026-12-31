@@ -2,6 +2,7 @@
 not. It is only a question (ADR 0045). The visits are made up."""
 
 import random
+import time
 from dataclasses import replace
 
 import pytest
@@ -259,6 +260,20 @@ def test_nor_when_one_of_the_two_is_answered():
     found = heard("Telmar", "Telmaa")
     stored = answering(found, row(found, "Telmaa"), "ask")
     assert offered(heard("Telmar", "Telmaa", stored=stored), ["Telma"]) == []
+
+
+def test_a_long_stretch_takes_no_time_to_read():
+    rows = ["Telmar", "Glycomat", "Rosavel", "Ecosprine", "Pantosid"]
+    own = [*OWN, "Rozavel", "Pantocid", "Shelcal", "Cilacar", "Metolar", "Febutaz", "Zyloric"]
+    own += ["Dytor", "Losar"]
+    found = heard(*rows)
+    chat = "so you walk every morning and then come back to me in two weeks and we will see "
+    second = again(chat * 60, "Take Telma forty.")
+    assert len(own) == 15 and len(second[0]["words"].split()) >= 1000
+    began = time.perf_counter()
+    given = offers(found, own, second, talk(*rows))
+    assert time.perf_counter() - began < 2
+    assert list(given.values()) == ["Telma"]
 
 
 def settled(choice, name, part="medicine", about=None) -> Settled:

@@ -258,11 +258,14 @@ def most_alike_whole(one: str, other: str, least: float) -> bool:
 def stands_in(name: str, text: str) -> bool:
     """Whether the name is there as whole words that follow each other. Nothing near counts."""
     key, words = name_key(name), [t.canon for t in tokens(_spoken(text))]
-    return any(
-        "".join(words[start:end]) == key
-        for start in range(len(words))
-        for end in range(start + 1, len(words) + 1)
-    )
+    for start in range(len(words)):
+        joined, end = "", start
+        while end < len(words) and len(joined) < len(key):  # no longer run can be the name
+            joined += words[end]
+            end += 1
+        if key and joined == key:
+            return True
+    return False
 
 
 def _spoken(text: str) -> str:
