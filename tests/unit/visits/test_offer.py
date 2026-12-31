@@ -285,7 +285,7 @@ def test_a_long_stretch_takes_no_time_to_read():
         ("Telmar forty we stop from today.", "Telma forty we stop from today."),
         # said twice by the second listen, once with a stop
         ("Take Telmar forty.", "Take Telma forty. No, stop the Telma."),
-        # the name cannot be found in the first listen's words, so all the row's lines are asked
+        # the name written in pieces
         ("Stop the Tel mar ji.", "Take Telma forty."),
     ],
 )
@@ -293,6 +293,15 @@ def test_no_offer_where_the_sentence_around_the_name_speaks_of_a_stop(first, sec
     sentences = [Sentence(1, 2.0, 4.0, first, True)]
     found = heard("Telmar")
     assert offered(found, ["Telma"], second, first=sentences) == []
+
+
+@pytest.mark.parametrize(
+    ("first", "names"),
+    [("Stop the Tilmor forty.", []), ("Take the Tilmor forty.", ["Telma"])],
+)
+def test_where_the_heard_name_is_not_found_all_the_rows_lines_are_asked(first, names):
+    sentences = [Sentence(1, 2.0, 4.0, first, True)]
+    assert offered(heard("Telmar"), ["Telma"], "Take Telma forty.", first=sentences) == names
 
 
 def test_a_stop_in_the_next_sentence_about_another_medicine_keeps_the_offer():
