@@ -4619,6 +4619,28 @@ describe('a new form with the name of a row that is there', () => {
     expect(fields('a')).toEqual(['Telma', '80'])
   })
 
+  test.each([
+    ['50 mcg', '50'],
+    ['40 mg/12.5 mg', '40/12.5'],
+    ['1000 mg', '1 g'],
+    ['60000 IU', '60000'],
+  ])('printed %s and typed %s are one strength', async (dose, typed) => {
+    const row = { ...telma('a', ''), paper: printed({ dose }), heard: null }
+    const taken = { ...row, answer: gave('paper', 'Telma', dose) }
+    const { api, add } = await start([taken], 'Telma', typed)
+    await add('Stopped')
+    expect(writes(api.calls)).toEqual([])
+    expect(isOpen('a')).toBe(true)
+  })
+
+  test('in another unit it is another strength', async () => {
+    const row = { ...telma('a', ''), paper: printed({ dose: '50 mcg' }), heard: null }
+    const taken = { ...row, answer: gave('paper', 'Telma', '50 mcg') }
+    const { api, add } = await start([taken], 'Telma', '50 mg')
+    await add('Stopped')
+    expect(writes(api.calls)[0]).toMatchObject({ body: { choice: 'stopped', dose: '50 mg' } })
+  })
+
   // The recording has a strength as it was said, in figures or in words.
   const spoken = (dose: string, answer = gave('heard', 'Telma', dose)) =>
     strength({

@@ -30,7 +30,7 @@ import {
   unsend,
   writeAgain,
 } from './held.ts'
-import { figures } from './strength.ts'
+import { sameStrength } from './strength.ts'
 import {
   callIt,
   changedNotSent,
@@ -194,11 +194,13 @@ function namedRow(visit: VisitOut, names: string[], own: string | undefined) {
   return undefined
 }
 
-/** An answer without a strength has none, whatever was printed or heard. */
+/** The strengths of a row. An answer without one has none, whatever was printed or heard. */
 const dosesOf = ({ answer, paper, heard }: VisitLineOut): string[] =>
-  (answer === null ? [paper?.dose, ...(heard?.doses ?? [])] : [answer.dose])
-    .filter((dose) => dose != null)
-    .map(figures)
+  (answer === null ? [paper?.dose, ...(heard?.doses ?? [])] : [answer.dose]).filter(
+    (dose) => dose != null,
+  )
+const hasDose = (line: VisitLineOut, dose: string): boolean =>
+  dosesOf(line).some((of) => sameStrength(of, dose))
 
 /** The row that a new medicine is already: one of its name, where no strength was typed or the
  * same. With another strength it is another medicine: two of them can both be taken. A row with an
@@ -210,20 +212,17 @@ export function rowOf(visit: VisitOut, body: VisitAddIn): VisitLineOut | undefin
       : isMedicine(line.part) && alike(line.answer.text, body.text)
   const rows = inOrder(visit.lines).filter((l) => place(visit, l.key) !== undefined && isCalled(l))
   if (body.dose == null) return rows[0]
-  const dose = figures(body.dose)
+  const { dose } = body
   // A row without any takes the strength too, unless its form for a stop has no field for one.
   const takes = (l: VisitLineOut) => body.choice === 'typed' || l.part === 'added'
-  return (
-    rows.find((l) => dosesOf(l).includes(dose)) ??
-    rows.find((l) => dosesOf(l).length === 0 && takes(l))
-  )
+  return rows.find((l) => hasDose(l, dose)) ?? rows.find((l) => dosesOf(l).length === 0 && takes(l))
 }
 
 /** Whether that row says so by its answer: then nothing is left to be done. */
 export function hasIt({ answer, ...row }: VisitLineOut, { choice, dose }: VisitAddIn): boolean {
   const same = choice === 'stopped' ? ['stopped'] : ['paper', 'heard', 'typed']
   if (answer === null || !same.includes(answer.choice)) return false
-  return dose == null || dosesOf({ ...row, answer }).includes(figures(dose))
+  return dose == null || hasDose({ ...row, answer }, dose)
 }
 
 /** What can be done about an entry. */
@@ -269,7 +268,7 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
   // row does not have would be dropped there, so the words stay where they are, in sight.
   const bare = stop && to.part !== 'added'
   const dose = typed?.dose?.trim()
-  if (bare && dose && !dosesOf(to).includes(figures(dose))) return
+  if (bare && dose && !hasDose(to, dose)) return
   if (typed !== undefined || stop) {
     const into = !stop ? 'typed' : isUnplaced(to.part) ? 'stopped' : typed ? 'wrong' : 'which'
     const words = bare ? { ...typed, dose: undefined } : { ...typed }

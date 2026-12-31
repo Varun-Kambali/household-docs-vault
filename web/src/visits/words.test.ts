@@ -148,6 +148,7 @@ describe('the words of the check screen', () => {
     // The same number with and without its unit is one strength.
     expect(rowName(two(['40']))).toBe('Telma 40 mg')
     expect(rowName(two(['forty']))).toBe('Telma 40 mg')
+    expect(rowName(two(['0.04 g']))).toBe('Telma 40 mg')
   })
 
   test('a row answered without a strength shows none', () => {

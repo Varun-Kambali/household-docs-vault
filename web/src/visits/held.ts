@@ -12,7 +12,7 @@ import type {
   VisitOut,
   VisitSettledOut,
 } from '../api/types.ts'
-import { figures } from './strength.ts'
+import { sameStrength } from './strength.ts'
 
 export type Form = 'typed' | 'stopped' | 'which' | 'wrong' | 'day'
 
@@ -282,7 +282,7 @@ export function tellsOf(
     (l) =>
       (stop ? ['stopped'] : ['paper', 'heard', 'typed']).includes(l.choice) &&
       alike(l.name ?? l.heard?.name ?? l.paper?.name, name) &&
-      (dose === '' || figures(l.dose ?? '') === figures(dose)),
+      (dose === '' || sameStrength(l.dose ?? '', dose)),
   )
 }
 

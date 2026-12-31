@@ -8,7 +8,7 @@ import type {
   VisitOut,
   VisitSettledOut,
 } from '../api/types.ts'
-import { figures } from './strength.ts'
+import { sameStrength } from './strength.ts'
 
 export type Choice = VisitChoiceOut['choice']
 type Why = VisitLineOut['why'][number]
@@ -216,10 +216,14 @@ export function timingWords(timing: string | null, duration: string | null): str
 // Answers that hold no strength of their own, so that none is shown beside them.
 const NO_STRENGTH = new Set<Choice>(['stopped', 'mentioned', 'ask', 'not_medicine'])
 
-/** Every strength a row has, once each. */
+/** Each strength once. */
+function once(doses: string[]): string[] {
+  return doses.filter((dose, at) => doses.findIndex((other) => sameStrength(other, dose)) === at)
+}
+
+/** Every strength a row has. */
 function strengths({ paper, heard }: VisitLineOut): string[] {
-  const all = [paper?.dose, ...(heard?.doses ?? [])].filter((d): d is string => d != null)
-  return all.filter((dose, at) => all.findIndex((other) => figures(other) === figures(dose)) === at)
+  return once([paper?.dose, ...(heard?.doses ?? [])].filter((d): d is string => d != null))
 }
 
 /** A button says the fact; a row's line must never say more than is known or was answered. */
@@ -291,7 +295,7 @@ function printedStrengths({ paper }: VisitLineOut, all: VisitLineOut[]): number 
   if (name == null || dose == null) return 0
   const same = all.filter((other) => other.paper?.name?.toLowerCase() === name.toLowerCase())
   const doses = same.flatMap((other) => other.paper!.dose ?? [])
-  return new Set([dose, ...doses].map(figures)).size
+  return once([dose, ...doses]).length
 }
 
 /** Whether a row of this medicine was heard with a strength. */
@@ -333,7 +337,7 @@ function sentence(
       return paper !== null && heard.doses.length > 0
         ? 'The prescription prints no strength.'
         : null
-    if (!heard.doses.some((d) => figures(d) !== figures(printed)))
+    if (!heard.doses.some((d) => !sameStrength(d, printed)))
       return count > 1 ? 'The prescription also prints another strength of this medicine.' : null
   }
   return WHY_SENTENCES[why]
