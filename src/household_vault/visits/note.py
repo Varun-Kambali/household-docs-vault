@@ -1007,15 +1007,28 @@ def answer_for(
         if dose is None and line.about and name_key(text) == name_key(line.about.name):
             dose = line.about.one_strength
         return Answer("stopped", text, dose)
-    if choice == "stopped" and row is not None and dose is None:
+    if choice == "stopped" and row is not None:
         heard, paper = row.heard, row.paper
         two = heard and paper and paper.name and name_key(heard.name) != name_key(paper.name)
         if two and text is None:
             raise NotAChoice("Say which medicine was stopped.")
-        return Answer("stopped", text, _one_strength(row, text))  # a name, when heard wrong
+        # A name, when it was heard wrong. The strength as it is given, else the known one.
+        dose = dose or _said_strength(line, row, text) or _one_strength(row, text)
+        return Answer("stopped", text, dose)
     if text is not None or dose is not None:
         raise NotAChoice("That answer takes no words.")
     return Answer(offered[0].choice)
+
+
+def _said_strength(line: Line, row: Compared, name: str | None) -> str | None:
+    """The strength a person gave for this very medicine on this row, typed or with a stop:
+    "Stopped" tapped after "Telma 20" was typed is about Telma 20, whatever is printed. One that
+    was only picked, as printed or as heard, does not say which of the two was stopped."""
+    given = line.answer
+    if given is None or given.choice not in ("typed", "stopped"):
+        return None
+    own = (row.heard and row.heard.name) or (row.paper and row.paper.name) or ""
+    return given.dose if name_key(given.text or own) == name_key(name or own) else None
 
 
 def _one_strength(row: Compared, name: str | None) -> str | None:

@@ -1009,6 +1009,52 @@ def test_a_stop_of_another_medicine_does_not_take_the_strength_of_the_row(world)
     assert (stop["choice"], stop["dose"]) == ("stopped", None)
 
 
+def test_a_stop_after_a_typed_strength_is_about_that_one_also_when_it_is_sent_again(world):
+    world.prescription("rx", ("Zyxadrine", "80 mg"))
+    key = named(world.get(), "Zyxadrine")["key"]
+    typed = world.answer(key, "typed", text="Zyxadrine", dose="20", shown=None)
+    mark = mark_of(typed.json(), key)
+    first = world.answer(key, "stopped", shown=mark)
+    assert first.status_code == 200, first.text
+    # the reply was lost, and the same is tapped again on the old page
+    again = world.answer(key, "stopped", shown=mark)
+    assert (again.status_code, again.json()) == (200, first.json())
+    said_ = {"choice": "stopped", "text": None, "dose": "20"}
+    assert unmarked(named(again.json(), "Zyxadrine")["answer"]) == said_
+    stop = settled_of(world.confirm(world.settle()["seen"]).json(), "Zyxadrine")
+    assert (stop["choice"], stop["dose"]) == ("stopped", "20")
+
+
+def test_a_stop_with_a_strength_is_not_written_over_by_another_person(world):
+    world.prescription("rx", ("Zyxadrine", "40 mg"))  # eighty was heard
+    key = named(world.get(), "Zyxadrine")["key"]
+    mine = {"text": "Zyxadrine", "dose": "80", "shown": None}
+    first = world.answer(key, "stopped", **mine)
+    assert first.status_code == 200, first.text
+    # another person, who has not seen it: with the other strength, and without any
+    for theirs in (mine | {"dose": "40"}, {"shown": None}, mine | {"text": "Ecosprin"}):
+        r = world.answer(key, "stopped", **theirs)
+        assert (r.status_code, r.json()["detail"]) == (409, "This line was answered meanwhile.")
+    assert world.answer(key, "stopped", **mine).json() == first.json()  # their own again
+    said_ = {"choice": "stopped", "text": "Zyxadrine", "dose": "80"}
+    assert unmarked(named(world.get(), "Zyxadrine")["answer"]) == said_
+
+
+def test_a_stop_with_its_strength_stays_in_sight_when_another_prescription_is_used(world):
+    world.prescription("rx", ("Zyxadrine", "40 mg"))
+    key = named(world.get(), "Zyxadrine")["key"]
+    r = world.answer(key, "stopped", text="Zyxadrine", dose="80")
+    assert r.status_code == 200, r.text
+    world.prescription("new", ("Zyxadrine", "80 mg"))
+    url = f"{world.url}/prescription"
+    shown = world.mac.put(url, json={"doc_id": "new"}).json()
+    row_ = named(shown, "Zyxadrine")
+    assert (row_["needs"], row_["answer"], row_["before"]["dose"]) == (True, None, "80")
+    assert world.confirm(shown["seen"]).status_code == 409
+    back = named(world.mac.put(url, json={"doc_id": "rx"}).json(), "Zyxadrine")
+    assert (back["answer"]["choice"], back["answer"]["dose"]) == ("stopped", "80")
+
+
 def test_a_visit_whose_medicines_could_not_be_read_is_not_confirmed_unasked(world):
     world.drafted(Draft([], [], [], ("medicines", "names")), SENTENCES[:2])
     shown = world.get()

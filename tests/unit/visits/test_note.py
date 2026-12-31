@@ -484,7 +484,7 @@ def test_a_typed_answer_needs_a_name_and_masks_a_card_number():
     for wrong in (
         ("keep", None, None),
         ("paper", None, None),
-        ("stopped", "Dolo", "650"),
+        ("ask", None, "650"),
         ("mentioned", "Dolo", None),
     ):
         with pytest.raises(NotAChoice):
@@ -814,8 +814,7 @@ def test_a_stopped_row_can_say_what_the_name_really_was():
     stored = record(found, {}, row, given)
     (kept,) = settle(answered(found, stored), stored)
     assert (kept.choice, kept.name, kept.heard and kept.heard.doses) == ("stopped", "Ecosprin", ())
-    with pytest.raises(NotAChoice):
-        answer_for(row, "stopped", "Ecosprin", "75", DAY)
+    assert answer_for(row, "stopped", "Ecosprin", "75", DAY) == Answer("stopped", "Ecosprin", "75")
 
 
 # -- when the medicines could not be read ----------------------------------------------------------
@@ -2352,6 +2351,65 @@ def test_a_stop_on_a_row_of_two_names_takes_the_strength_of_the_one_typed(heard,
     assert row.compared and row.compared.paper  # one row with both
     given = {name: answer_for(row, "stopped", name, None, DAY).dose for name in strengths}
     assert given == strengths
+
+
+@pytest.mark.parametrize("name", [None, "Telma", "telma"])
+@pytest.mark.parametrize("paper", ["40 mg", "80 mg", None])
+def test_a_stop_keeps_the_strength_it_is_given(name, paper):
+    spoken = [med("Telma", "forty")]
+    found = made(spoken, paper and [printed("Telma", paper)], said("The Telma forty."))
+    given = answer_for(found[0], "stopped", name, " 20 ", DAY)
+    assert given == Answer("stopped", name, "20")
+    stored = record(found, {}, found[0], given)
+    kept = settle(answered(found, stored), stored)[0]
+    assert (kept.choice, (kept.name or "").lower(), kept.dose) == ("stopped", "telma", "20")
+
+
+@pytest.mark.parametrize(
+    ("earlier", "name", "dose"),
+    [
+        (("typed", "Telma", "20"), None, "20"),  # not the 40 that is printed
+        (("typed", "telma", "20"), "Telma", "20"),
+        (("stopped", None, "20"), None, "20"),  # the same tap again, its reply was lost
+        (("stopped", "Telma", "20"), None, "20"),
+        (("typed", "Telma", None), None, "40 mg"),
+        (("typed", "Ecosprin", "75"), None, "40 mg"),  # the 75 is another medicine's
+        (("typed", "Telma", "20"), "Ecosprin", None),
+        (("typed", "Ecosprin", "75"), "Ecosprin", "75"),
+        (("ask", None, None), None, "40 mg"),
+    ],
+)
+def test_a_stop_without_a_strength_has_the_one_a_person_gave_for_that_name(earlier, name, dose):
+    paper = [printed("Telma", "40 mg")]
+    found = made([med("Telma", "forty")], paper, said("The Telma forty."))
+    stored = _answer(found, {}, found[0], *earlier)
+    (row, *_) = answered(found, stored)
+    assert answer_for(row, "stopped", name, None, DAY) == Answer("stopped", name, dose)
+
+
+@pytest.mark.parametrize(("choice", "dose"), [("paper", "80 mg"), ("heard", "forty")])
+def test_a_strength_that_was_only_picked_is_not_the_one_that_was_stopped(choice, dose):
+    """Two strengths are on the row: nobody knows which one a later "Stopped" is about."""
+    paper = [printed("Telma", "80 mg")]
+    found = made([med("Telma", "forty")], paper, said("The Telma forty."))
+    stored = _answer(found, {}, found[0], choice, None, dose)
+    (row, *_) = answered(found, stored)
+    assert row.answer == Answer(choice, "Telma", dose)
+    assert answer_for(row, "stopped", None, None, DAY) == Answer("stopped", None, None)
+
+
+def test_a_stop_with_its_strength_is_shown_when_the_paper_changes():
+    """Of another strength, or without the medicine: the earlier stop says what it was about."""
+    talk, spoken = said("The Telma forty."), [med("Telma", "forty")]
+    first = made(spoken, [printed("Telma", "80 mg")], talk)
+    stored = _answer(first, {}, first[0], "stopped", None, "40")
+    for paper in ([printed("Telma", "40 mg")], [printed("Pan", "40 mg")], None):
+        found = answered(made(spoken, paper, talk, stored=stored), stored)
+        (row,) = [x for x in found if x.compared and x.compared.heard]
+        assert (row.needs, row.answer) == (True, None)
+        assert row.before == Before("stopped", None, "40", "Telma")
+    back = answered(made(spoken, [printed("Telma", "80 mg")], talk, stored=stored), stored)
+    assert back[0].answer == Answer("stopped", None, "40")
 
 
 def test_a_line_about_two_strengths_names_both_and_guesses_none():
