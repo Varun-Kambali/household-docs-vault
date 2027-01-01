@@ -472,8 +472,10 @@ export function gotThrough(
  * is typed elsewhere is held against the next visit. Says which keys are over. */
 export function settleHeld(visit: VisitOut, busy: string[], only?: string[]): string[] {
   const over: string[] = []
-  for (const [key, held] of Object.entries(visits.get(visit.id) ?? EMPTY)) {
-    if (busy.includes(key) || only?.includes(key) === false) continue
+  for (const key of Object.keys(visits.get(visit.id) ?? EMPTY)) {
+    // As it is by now: what one of them ends can end words of another.
+    const held = heldNow(visit.id, key)
+    if (held === undefined || busy.includes(key) || only?.includes(key) === false) continue
     const line = visit.lines.find((l) => l.key === rowKey(key))
     if (held.sent && held.sent.on !== visit && inVisit(visit, key, held, held.sent)) {
       over.push(key)

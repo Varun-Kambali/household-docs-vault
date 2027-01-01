@@ -4353,6 +4353,41 @@ describe('an answer says which one it was given over', () => {
   })
 })
 
+test('words that are in the visit by a line are over in the form for a new medicine, too', async () => {
+  const c1 = (answer: VisitLineOut['answer'] = null) =>
+    line({
+      ...{ key: 'c1', part: 'unplaced', state: null, heard: null, paper: null, answer },
+      choices: [plain('nothing'), plain('typed'), plain('stopped'), plain('ask')],
+    })
+  let reply: Reply = sorry
+  const { user } = open(visit({ lines: [c1()] }), ({ method }) =>
+    method === 'GET' ? undefined : reply,
+  )
+  const stop = async (name: string) => {
+    const [field] = rowOf('c1').querySelectorAll<HTMLInputElement>('.visit-form input')
+    fireEvent.change(field!, { target: { value: name } })
+    await user.click(within(rowOf('c1')).getByRole('button', { name: 'Use this' }))
+    await pause()
+  }
+  await screen.findByRole('button', { name: 'Save the note' })
+  await user.click(summaryOf('c1'))
+  await user.click(button('A medicine to stop'))
+  await stop('Atorvas')
+  await user.click(button('Add a medicine'))
+  const add = within(document.querySelector<HTMLElement>('.visit-add')!)
+  fireEvent.change(add.getByRole('textbox', { name: 'Name' }), { target: { value: 'Atorvas' } })
+  reply = meanwhile
+  await user.click(add.getByRole('button', { name: 'Stopped' }))
+  await pause()
+  if (!isOpen('c1')) await user.click(summaryOf('c1'))
+  reply = sorry
+  await stop('Dolo')
+  reply = { body: visit({ seen: 's2', lines: [c1(gave('stopped', 'Atorvas'))], left: 0 }) }
+  await stop('Atorvas')
+  const left = [...document.querySelectorAll<HTMLInputElement>('.visit-add input')]
+  expect(left.map(({ value }) => value)).not.toContain('Atorvas')
+})
+
 describe('a form for a new medicine has one code for all its tries', () => {
   const codes = (calls: Call[]) =>
     calls
