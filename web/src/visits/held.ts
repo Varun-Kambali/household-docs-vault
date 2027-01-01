@@ -508,6 +508,14 @@ export function settleHeld(visit: VisitOut, busy: string[], only?: string[]): st
     if (now !== undefined && draftsOf(now).some((at) => same(...at)))
       keep(visit.id, key, now, (form, draft) => !same(form, draft))
   }
+  // The form's own medicine was taken out again: one of that name that comes later is not its own.
+  const form = heldNow(visit.id, 'add')
+  if (form !== undefined && !busy.includes('add') && !isClosed(visit)) {
+    const names = form.names.filter((name) =>
+      visit.lines.some((l) => l.part === 'added' && alike(l.answer?.text, name)),
+    )
+    if (names.length < form.names.length) hold(visit.id, 'add', { ...form, names })
+  }
   return over
 }
 

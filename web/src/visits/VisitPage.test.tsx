@@ -5293,6 +5293,29 @@ describe('a new form with the name of a row that is there', () => {
     })
   })
 
+  test('nor to one that somebody else added after it', async () => {
+    const lines = [telma('a', '80')]
+    const { user, set } = open(visit({ lines }), ({ method }) =>
+      method === 'GET' ? undefined : sorry,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Telma')
+    await user.type(textbox('Strength'), '20')
+    await user.click(button('Taking it'))
+    await pause()
+    fireEvent.change(textbox('Strength'), { target: { value: '80' } })
+    set(visit({ seen: 's2', lines: [...lines, added('new', 'Telma', '20')] }))
+    await read()
+    set(visit({ seen: 's3', lines }))
+    await read()
+    set(visit({ seen: 's4', lines: [...lines, added('other', 'Telma')] }))
+    await read()
+    await user.click(button('Taking it'))
+    await pause()
+    // The prescription has Telma 80.
+    expect([isOpen('a'), isOpen('other')]).toEqual([true, false])
+  })
+
   test('they do so after a try for another medicine, too', async () => {
     const calls: Call[] = []
     const { user, set } = open(visit({ lines: [] }), (call) => {
