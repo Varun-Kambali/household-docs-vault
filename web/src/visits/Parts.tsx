@@ -108,8 +108,9 @@ export function AddMedicine({
         onClick={() => {
           // With text in it the form stays; an empty one is closed by this button.
           if (text !== '') return
-          if (open) newOnce(visit, 'add')
-          else onMoved()
+          // What it sent and the visit does not have keeps its code: the same words are that one.
+          if (open && held?.sent === undefined) newOnce(visit, 'add')
+          if (!open) onMoved()
           onOpen(!open)
         }}
       >

@@ -4428,6 +4428,26 @@ describe('a form for a new medicine has one code for all its tries', () => {
     expect(next).not.toBe(first)
   })
 
+  test('the same when the empty form was closed while its medicine was not in the visit', async () => {
+    const { user, api } = away(visit({ lines: [strength()] }))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await type(user, 'Dolo')
+    await user.click(button('Taking it'))
+    await pause()
+    // The next words go to the row that they are, and the form is empty.
+    fireEvent.change(textbox('Name'), { target: { value: 'Telma' } })
+    await user.click(button('Taking it'))
+    const opener = button('Add a medicine')
+    expect(opener).toHaveAttribute('aria-expanded', 'false')
+    for (let n = 0; n < 3; n += 1) await user.click(opener)
+    const form = within(document.querySelector<HTMLElement>('.visit-add')!)
+    await user.type(form.getByRole('textbox', { name: 'Name' }), 'Dolo')
+    await user.click(form.getByRole('button', { name: 'Stopped' }))
+    await pause()
+    const [first, again] = codes(api.calls)
+    expect(again).toBe(first)
+  })
+
   /** Aspirin was added and its reply lost; the visit could not be read since. */
   const corrected = async (dose: string, name = 'Aspirin') => {
     let first = true
