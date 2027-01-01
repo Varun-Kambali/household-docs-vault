@@ -585,6 +585,15 @@ async function walk(seed: number) {
       const line = lineAt(row)
       if (line?.answer?.choice === 'stopped' && !loose(line)) fail('"Use this" ends a stop')
     }
+    // A form is sent as it stood, its strength too; any other button has words of its own.
+    const isForm = row === 'add' || mine.label === 'Use this'
+    const typed = mine.forms.filter(
+      (f) =>
+        f.row === row && f.name === body.text && isStop(f.kind) === (body.choice === 'stopped'),
+    )
+    const dose = body.dose ?? ''
+    if (isForm && typed.length > 0 && !typed.some((f) => !f.dosed || f.dose === dose))
+      fail(`sends "${body.text} ${dose}" where "${body.text} ${typed[0]!.dose}" was typed`)
     // What the line said when it was tapped: another answer can have come before this one's turn.
     const seen = tapped.get(row)!
     const was = seen.lines.find((l) => l.key === row)?.answer ?? null
