@@ -24,6 +24,7 @@ import {
   hold,
   heldNow,
   isAdd,
+  isOwnRow,
   leaveOut,
   loose,
   onceFor,
@@ -344,13 +345,13 @@ export function VisitPage({ id }: { id: string }) {
     const choice = body.choice === 'stopped' ? SAY.stopped : SAY.takingIt
     const words = [choice, body.dose].filter(Boolean).join(', ')
     const there = visit!.lines.filter((l) => l.part === 'added').map((l) => l.key)
-    const { once, had, tried } = onceFor(id, key, body.text, there)
+    const { once, had } = onceFor(id, key, there)
     const row = visit!.lines.find((l) => l.key === rowKey(key))
     hold(id, key, {
       ...heldNow(id, key),
       ...(key === 'add' && tapped(body)),
       ...about,
-      sent: { body, words, on: visit!, was: null, had, tried },
+      sent: { body, words, on: visit!, was: null, had, once },
     })
     setUnfinished(null)
     const found = await send(
@@ -509,24 +510,26 @@ export function VisitPage({ id }: { id: string }) {
     aimAt({ key: null, top: null, focus: true, heading: true })
   }
 
-  // Words typed for a medicine that is a row by now belong to that row, with the button tapped.
-  const typedNew = waits.find(({ key }) => key === 'add')
-  const newRow = typedNew && ways(visit!, typedNew).look
   // What a line's own "Add" sent, on its way or not seen in the visit.
   const fromLines = entries.filter((e) => e.kind === 'sent' && isAdd(e.key) && e.key !== 'add')
   function add(body: VisitAddIn): void {
+    const held = { ...heldNow(id, 'add')!, ...tapped(body) }
     // Not a second time: the person is shown the first, and what was tapped here is kept.
-    const first = fromLines.find(({ held }) => alike(held.sent!.body.text, body.text))
+    const first = fromLines.find((entry) => alike(entry.held.sent!.body.text, body.text))
     if (first !== undefined) {
-      hold(id, 'add', { ...heldNow(id, 'add')!, ...tapped(body) })
+      hold(id, 'add', held)
       return goTo(first)
     }
     // This form only adds: a row that is there is answered at the row, where its answer is seen.
-    const own = newRow === 'add' ? undefined : newRow
+    const { form } = held
+    const typed: Entry = { id: `add ${form}`, key: 'add', kind: 'typed', form, held, flying: false }
+    // What was sent and had no reply is sent again as it is: it can be the one that is there.
+    const isAgain = waits.some((e) => e.key === 'add' && e.kind === 'sent' && !e.held.sent!.refused)
+    const to = isAgain ? 'add' : ways(visit!, typed).look
+    const own = to === 'add' ? undefined : to
     const row = own === undefined ? rowOf(visit!, body) : undefined
-    const held = { ...heldNow(id, 'add')!, ...tapped(body) }
     if (own === undefined && row === undefined)
-      return void addMedicine('add', body, { label: body.text, names: held.names })
+      return void addMedicine('add', body, { label: body.text, names: [] })
     hold(id, 'add', held)
     // The row says it already. What was sent and not seen in the visit is said there all the same.
     const isSent = alike(held.sent?.body.text, body.text)
@@ -534,7 +537,7 @@ export function VisitPage({ id }: { id: string }) {
       leaveOut(id, 'add', held.form)
       return openAt(row.key)
     }
-    look({ ...typedNew!, kind: 'typed', form: held.form, held }, false, own ?? row!.key)
+    look(typed, false, own ?? row!.key)
   }
 
   const locked = visit?.locked != null
@@ -657,7 +660,8 @@ export function VisitPage({ id }: { id: string }) {
                 unfinished={noteFor('add')}
                 busy={
                   moving ||
-                  busy.some((tag) => tag === 'add' || tag === newRow) ||
+                  busy.includes('add') ||
+                  found.lines.some((l) => busy.includes(l.key) && isOwnRow(holds.add, l)) ||
                   fromLines.some((e) => e.flying)
                 }
                 problem={problems.add}

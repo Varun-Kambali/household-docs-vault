@@ -21,6 +21,7 @@ import {
   isIn,
   isMedicine,
   isOther,
+  isOwnRow,
   isStop,
   isUnplaced,
   leaveOut,
@@ -156,8 +157,10 @@ function isNamed(line: VisitLineOut, name: string): boolean {
   )
 }
 
+type Meant = { stop: boolean; name?: string; dose?: string }
+
 /** What an entry would put in the note. */
-function meant({ kind, form, held }: Entry): { stop: boolean; name?: string; dose?: string } {
+function meant({ kind, form, held }: Entry): Meant {
   const { choice, text, dose } =
     kind === 'sent'
       ? held.sent!.body
@@ -260,6 +263,19 @@ export function hasIt({ answer, ...row }: VisitLineOut, { choice, dose }: VisitA
   return dose == null || hasDose({ ...row, answer }, dose)
 }
 
+/** The row that the form for a new medicine added itself, where its words are about that one: a row
+ * with a code of this form and the name that was typed, the last one added. They correct it. But
+ * "Telma 80", taken, after its "Telma 40", stopped, is a change of dose: both are meant. */
+function ownRow(visit: VisitOut, form: Held, { stop, name, dose }: Meant) {
+  const its = (form.own ?? [])
+    .map((code) => visit.lines.find((l) => l.once === code && isNamed(l, name ?? '')))
+    .findLast((l) => l !== undefined)
+  const isOtherChoice = (its?.answer?.choice === 'stopped') !== stop
+  const given = its?.answer?.dose
+  const isOtherDose = given != null && dose !== undefined && !sameStrength(given, dose)
+  return isOtherChoice && isOtherDose ? undefined : its
+}
+
 /** What can be done about an entry. */
 export function ways(visit: VisitOut, entry: Entry): Ways {
   const { key, kind, held } = entry
@@ -269,19 +285,18 @@ export function ways(visit: VisitOut, entry: Entry): Ways {
   const own = place(visit, key)
   if (own !== undefined && isTick(held.part))
     return { again: true, ...(leave === 'out' && { leave }) }
-  // What was sent from the form is a line by now, without what was typed or refused since.
-  const since = kind === 'typed' || held.sent?.refused
-  const isIts = key === 'add' && since && held.names.some((n) => alike(n, name ?? ''))
-  const line = isIts && visit.lines.find((l) => l.part === 'added' && isNamed(l, name!))
-  const there = isIts && line
+  // What was typed or refused since the form added its medicine.
+  const isLater = key === 'add' && (kind === 'typed' || held.sent?.refused)
+  const its = own !== undefined && isLater ? ownRow(visit, held, { stop, name, dose }) : undefined
+  if (its !== undefined) return { look: its.key, leave }
   // On a row that says another medicine was stopped, no button of the row ends the question.
   const isAnswered = visit.lines.find((l) => l.key === own)?.answer?.choice === 'stopped'
-  if (own !== undefined && !there && !isSpare(visit, entry))
+  if (own !== undefined && !isSpare(visit, entry))
     return { look: own, ...(kind === 'stop' && isAnswered && { leave }) }
   if (place(visit, 'add') === undefined || !isMedicine(held.part)) return { leave }
   // The row that took its place, settled or not. What was typed itself is looked for first.
   const names = [...(name === undefined ? [] : [name]), ...held.names]
-  const took = namedRow(visit, names, line ? line.key : own, stop ? dose : undefined)
+  const took = namedRow(visit, names, own, stop ? dose : undefined)
   if (took !== undefined) return { look: took.key, leave }
   // A new medicine only where no row has the name: a note never says two things about one.
   if (name === undefined || visit.lines.some((l) => names.some((n) => isNamed(l, n))))
@@ -307,7 +322,8 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
   // no stop of a strength that is not its own. Such words stay where they are, in sight.
   const formless = !stop && !hasForm(to)
   const asksName = typed === undefined && isUnplaced(to.part)
-  const isFree = !stop || !told || to.part === 'added' || asksName || to.key === rowKey(key)
+  const isHere = to.key === rowKey(key) || (key === 'add' && isOwnRow(held, to))
+  const isFree = !stop || !told || to.part === 'added' || asksName || isHere
   if (!isFree && !takesStop(to, name ?? '', told)) return
   const dose = typed?.dose?.trim()
   if (dose && formless && !hasDose(to, dose)) return

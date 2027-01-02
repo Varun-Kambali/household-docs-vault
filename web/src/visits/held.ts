@@ -37,8 +37,8 @@ export type Sent = {
   // What the line's answer was, and the added lines there were, when it was sent.
   was: VisitAnswerOut | null
   had: string[]
-  // From the form for a new medicine: the names that were tried with one code, this one last.
-  tried?: string[]
+  // Of a new medicine: the code it was sent with.
+  once?: string
   // What the row's forms held when it was sent.
   drafts?: Drafts
   // The Mac did not take it: somebody else was faster. What is there now is not from this.
@@ -57,6 +57,9 @@ export type About = {
 }
 
 export type Held = About & {
+  // Of the form for a new medicine: the codes of what it has added, the last one last. By them it
+  // knows its own rows, whatever they say by now and whoever else added one of that name.
+  own?: string[]
   form?: Form // the one that is open
   // What each form of the row holds: going to another does not drop it.
   drafts?: Drafts
@@ -121,18 +124,17 @@ export function addRound(visit: string): number {
 
 const startAgain = (visit: string): unknown => rounds.set(visit, addRound(visit) + 1)
 
-type Once = { once: string; had: string[]; tried: string[] }
+type Once = { once: string; had: string[] }
 
 // The code each form for a new medicine sends with every try, by visit and key: the Mac adds what
-// has the same one once, also when the first reply was lost. With it the added lines that there
-// were at the first try, and the names it was tried with: one of them that came since can be the
-// form's own.
+// has the same one once, also when the first reply was lost, and shows it on the row. With it the
+// added lines that there were at the first try: the same that came since is not missing, whoever
+// gave it.
 const codes = new Map<string, Record<string, Once>>()
 
-export function onceFor(visit: string, key: string, name: string, had: string[]): Once {
+export function onceFor(visit: string, key: string, had: string[]): Once {
   const of = codes.get(visit) ?? {}
-  const { tried, ...first } = of[key] ?? { once: crypto.randomUUID(), had, tried: [] }
-  const one = { ...first, tried: [...tried.filter((n) => !alike(n, name)), name] }
+  const one = of[key] ?? { once: crypto.randomUUID(), had }
   codes.set(visit, { ...of, [key]: one })
   return one
 }
@@ -162,6 +164,15 @@ export const addKey = (row: string, form: Form, name: string): string =>
   `add|${row}|${form}|${name}`
 /** The row a key belongs to. */
 export const rowKey = (key: string): string => (key.startsWith('add|') ? key.split('|')[1]! : key)
+
+/** Whether the form for a new medicine added this row itself. */
+export const isOwnRow = (form: Held | undefined, { once }: VisitLineOut): boolean =>
+  once !== null && form?.own?.includes(once) === true
+
+const withOwn = (form: Held, once: string): Held => ({
+  ...form,
+  own: [...(form.own ?? []).filter((code) => code !== once), once],
+})
 
 /** Whether a form holds anything but what it filled in by itself: an emptied field counts. */
 export function changed({ name, dose, filled }: Draft): boolean {
@@ -436,13 +447,11 @@ export function gotThrough(
   const held = heldNow(visit, key)
   if (isAdd(key)) newOnce(visit, key)
   if (held?.sent === undefined) return
-  const { body, drafts: then } = held.sent
+  const { body, drafts: then, once } = held.sent
   const rest = { ...held, sent: undefined }
   if (key === 'add') {
-    // A strength typed in the form since belongs to the medicine that is there now, as it does
-    // for those that went from this form before it.
-    const names = [body.text!, ...rest.names]
-    keep(visit, key, { ...rest, names }, (...at) => !says(...at, body, true))
+    // Words typed in the form since can be about the medicine that is there now.
+    keep(visit, key, withOwn(rest, once!), (...at) => !says(...at, body, true))
   } else if (isAdd(key)) {
     hold(visit, key, null)
     const later = (...at: [Form, Draft]): boolean => !says(...at, body)
@@ -451,7 +460,7 @@ export function gotThrough(
     // So do words for the same medicine in the form for a new one.
     const form = heldNow(visit, 'add')
     if (draftsOf(form).some(([, { name }]) => alike(name?.trim(), body.text!)))
-      keep(visit, 'add', { ...form!, names: [body.text!, ...form!.names] }, later)
+      keep(visit, 'add', withOwn(form!, once!), later)
   } else if (body.choice === null) {
     keep(visit, key, rest, () => true) // taking back says nothing about what was typed
   } else {
@@ -483,16 +492,11 @@ export function settleHeld(visit: VisitOut, busy: string[], only?: string[]): st
       if (matches(held.sent.was, held.sent.body)) hold(visit.id, key, { ...held, sent: undefined })
       else gotThrough(visit.id, key, line, hasRow(visit, key, held))
     }
-    // Its form had added this medicine already, and what was sent now said something else of it.
-    // The first one stands, and more words for it are about that one. What somebody else added is
-    // never the form's, whenever it came.
+    // Its code is used up: the form had added a medicine with it, and no reply came. That one
+    // stands.
     else if (held.sent?.refused && held.sent.on !== visit && isAdd(key)) {
-      const { had, tried = [] } = held.sent
-      const came = visit.lines.filter((l) => l.part === 'added' && !had.includes(l.key))
-      const its = tried.filter((name) => came.some((l) => alike(l.answer?.text, name)))
-      const names = [...new Set([...its, ...held.names])]
       newOnce(visit.id, key)
-      if (key === 'add') hold(visit.id, key, { ...held, names })
+      if (key === 'add') hold(visit.id, key, withOwn(held, held.sent.once!))
     }
     // The same given by somebody else.
     const now = heldNow(visit.id, key)
@@ -507,14 +511,6 @@ export function settleHeld(visit: VisitOut, busy: string[], only?: string[]): st
         tellsOf(visit, held, isStop(form), draft.name?.trim(), draft.dose?.trim()))
     if (now !== undefined && draftsOf(now).some((at) => same(...at)))
       keep(visit.id, key, now, (form, draft) => !same(form, draft))
-  }
-  // The form's own medicine was taken out again: one of that name that comes later is not its own.
-  const form = heldNow(visit.id, 'add')
-  if (form !== undefined && !busy.includes('add') && !isClosed(visit)) {
-    const names = form.names.filter((name) =>
-      visit.lines.some((l) => l.part === 'added' && alike(l.answer?.text, name)),
-    )
-    if (names.length < form.names.length) hold(visit.id, 'add', { ...form, names })
   }
   return over
 }

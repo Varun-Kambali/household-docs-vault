@@ -128,10 +128,10 @@ export function AddMedicine({
               // What was sent stays with it until the form is empty: it may have got through, or
               // be a row by now that this belongs to.
               const empty = `${name}${dose}`.trim() === ''
-              const { sent, names } = empty || held === undefined ? { names: [] } : held
+              const { sent, own } = empty || held === undefined ? {} : held
               const as = empty ? 'typed' : form
               const drafts = { [as]: { name, dose } }
-              hold(visit, 'add', { label: name, names, form: as, drafts, sent })
+              hold(visit, 'add', { label: name, names: [], own, form: as, drafts, sent })
             }}
             submit={[
               { value: 'typed', label: SAY.takingIt },

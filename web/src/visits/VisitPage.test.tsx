@@ -2571,6 +2571,11 @@ const added = (key: string, text: string, dose: string | null = null) =>
     choices: [plain('typed'), plain('stopped')],
     answer: gave('typed', text, dose),
   })
+/** A row that the page added itself: it shows the code that was sent first. */
+const byForm = (calls: Call[], row: VisitLineOut): VisitLineOut => {
+  const post = calls.find((c) => c.method === 'POST' && c.path.endsWith('/lines'))!
+  return { ...row, once: (post.body as { once: string }).once }
+}
 const tick = (choice: 'keep' | null) =>
   line({
     key: 'f',
@@ -2789,7 +2794,7 @@ describe('a strength typed after the reply of "Add" was lost', () => {
     await user.click(summaryOf('l'))
     await user.click(button('A medicine to take'))
     await user.type(textbox('Strength'), '75')
-    set(visit({ seen: 's2', lines: [added('x', 'Clopidogrel'), row] }))
+    set(visit({ seen: 's2', lines: [byForm(api.calls, added('x', 'Clopidogrel')), row] }))
     await read()
     expect(textbox('Strength')).toHaveValue('75')
     await user.click(summaryOf('l'))
@@ -2812,7 +2817,7 @@ describe('a strength typed after the reply of "Add" was lost', () => {
     await screen.findAllByText(/was not saved/)
     await user.type(textbox('Strength'), '75')
     expect(screen.queryByText(/was not saved/)).toBeNull()
-    set(visit({ seen: 's2', lines: [added('x', 'Clopidogrel')] }))
+    set(visit({ seen: 's2', lines: [byForm(api.calls, added('x', 'Clopidogrel'))] }))
     await read()
     expect(textbox('Strength')).toHaveValue('75')
     await user.click(button('Look again'))
@@ -2832,7 +2837,7 @@ test('a strength corrected after the medicine came is still that medicine', asyn
   await user.click(button('Taking it'))
   await screen.findAllByText(/was not saved/)
   await user.type(textbox('Strength'), '7')
-  set(visit({ seen: 's2', lines: [added('x', 'Clopidogrel')] }))
+  set(visit({ seen: 's2', lines: [byForm(api.calls, added('x', 'Clopidogrel'))] }))
   await read()
   await user.type(textbox('Strength'), '5')
   await user.click(button('Taking it'))
@@ -3289,7 +3294,7 @@ describe('what was tapped as "Stopped" stays a stop', () => {
       await user.click(form.getByRole('button', { name: first }))
       await screen.findAllByText(/was not saved/)
       await user.type(textbox('Strength'), '75')
-      set(visit({ seen: 's2', lines: [there] }))
+      set(visit({ seen: 's2', lines: [byForm(api.calls, there)] }))
       await read()
       await user.click(tap === 'Stopped' ? form.getByRole('button', { name: tap }) : button(tap))
       const use = screen.queryByRole('button', { name: 'Use this' })
@@ -3319,7 +3324,7 @@ describe('what was tapped as "Stopped" stays a stop', () => {
     await page.user.click(button(first))
     await screen.findAllByText(/was not saved/)
     await page.user.type(textbox('Strength'), '75')
-    page.set(visit({ seen: 's2', lines: [aspirin(choice)] }))
+    page.set(visit({ seen: 's2', lines: [byForm(page.api.calls, aspirin(choice))] }))
     await read()
     return page
   }
@@ -4026,7 +4031,7 @@ test('a strength from the form for a new medicine, not saved on its row, stays i
   await user.click(button('Taking it'))
   await screen.findAllByText(/was not saved/)
   await user.type(textbox('Strength'), '75')
-  set(visit({ seen: 's2', lines: [added('x', 'Aspirin')] }))
+  set(visit({ seen: 's2', lines: [byForm(api.calls, added('x', 'Aspirin'))] }))
   await read()
   await user.click(button('Taking it'))
   await user.click(within(rowOf('x')).getByRole('button', { name: 'Use this' }))
@@ -4467,11 +4472,12 @@ describe('a form for a new medicine has one code for all its tries', () => {
   const corrected = async (dose: string, name = 'Aspirin') => {
     let first = true
     const page = open(visit(), (call) => {
-      if (call.method === 'GET') return first ? undefined : { body: there }
+      if (call.method === 'GET') return first ? undefined : { body: there() }
       if (call.method === 'POST' && first) return sorry
       return call.method === 'POST' ? meanwhile : undefined
     })
-    const there = visit({ seen: 's2', lines: [added('x', 'Aspirin')] })
+    const there = () =>
+      visit({ seen: 's2', lines: [byForm(page.api.calls, added('x', 'Aspirin'))] })
     await page.user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
     await type(page.user, 'Aspirin')
     await page.user.click(button('Taking it'))
@@ -4519,13 +4525,12 @@ describe('a form for a new medicine has one code for all its tries', () => {
   })
 
   test('nor beside it where somebody else had changed its strength by then', async () => {
-    const theirs = visit({ seen: 's2', lines: [added('x', 'Aspirin', '150')] })
     const { user, api, set, mac } = away(visit(), () => meanwhile)
     await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
     await type(user, 'Aspirin')
     await user.click(button('Taking it'))
     await screen.findAllByText(/was not saved/)
-    set(theirs)
+    set(visit({ seen: 's2', lines: [byForm(api.calls, added('x', 'Aspirin', '150'))] }))
     await read()
     mac.away = false
     await user.click(button('Taking it'))
@@ -4553,7 +4558,8 @@ describe('a form for a new medicine has one code for all its tries', () => {
       call.method === 'POST' ? new Promise<Reply>((done) => (answer = done)) : undefined,
     )
     const land = async (...names: string[]) => {
-      answer({ body: visit({ seen: names.join(), lines: names.map((n) => added(n, n)) }) })
+      const lines = names.map((n, at) => ({ ...added(n, n), once: codes(api.calls)[at]! }))
+      answer({ body: visit({ seen: names.join(), lines }) })
       await pause()
     }
     await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
@@ -4588,7 +4594,10 @@ describe('a form for a new medicine has one code for all its tries', () => {
       if (call.method === 'GET') return { body: now }
       const reply = replies.shift() ?? sorry
       if (reply === meanwhile)
-        now = visit({ seen: 's2', lines: [...first, added('dolo', 'Dolo', '500')] })
+        now = visit({
+          seen: 's2',
+          lines: [...first, byForm(page.api.calls, added('dolo', 'Dolo', '500'))],
+        })
       return reply
     })
     const { user, api } = page
@@ -4697,17 +4706,28 @@ describe('the form for a new medicine never answers a row that is there', () => 
   /** Aspirin was sent and its reply lost; the Mac has it, and by now `lines` stand there. */
   const lost = async (lines: VisitLineOut[], tap = 'Taking it') => {
     let first = true
-    let now = visit({ seen: 's2', lines })
+    // The one that was sent shows its code, whatever it says by now.
+    const own = (of: VisitLineOut[]) =>
+      of.map((l) => (l.answer!.text === 'Aspirin' ? byForm(page.api.calls, l) : l))
+    let now = visit()
     const page = open(visit(), (call) => {
       if (first) return call.method === 'GET' ? undefined : sorry
       if (call.path.endsWith('/confirm')) return { body: savedWith({}) }
-      if (call.method === 'POST') return meanwhile
+      if (call.method === 'POST') {
+        // The code of the first one is used up.
+        const { choice, text, dose, once } = call.body as Record<string, string>
+        if (once === byForm(page.api.calls, line()).once) return meanwhile
+        const more = { ...row(text!, choice as 'typed', dose ?? null), key: 'new', once: once! }
+        now = visit({ seen: 's3', lines: [...now.lines, more] })
+      }
       if (call.method === 'PUT') {
         const body = call.body as { choice: 'typed' | 'stopped'; text: string; dose?: string }
         const put = row(body.text, body.choice, body.dose ?? null)
         now = visit({
           seen: 's3',
-          lines: now.lines.map((l) => (call.path.endsWith(`/${l.key}`) ? put : l)),
+          lines: now.lines.map((l) =>
+            call.path.endsWith(`/${l.key}`) ? { ...put, once: l.once } : l,
+          ),
         })
       }
       return { body: now }
@@ -4718,6 +4738,7 @@ describe('the form for a new medicine never answers a row that is there', () => 
     await user.type(textbox('Name'), 'Aspirin')
     await user.click(button(tap))
     await screen.findAllByText(/was not saved/)
+    now = visit({ seen: 's2', lines: own(lines) })
     first = false
     const puts = () => writes(api.calls).filter((c) => c.method === 'PUT')
     /** Taps in the form for a new medicine. */
@@ -4731,7 +4752,7 @@ describe('the form for a new medicine never answers a row that is there', () => 
       return confirms(api.calls).length === 1
     }
     const there = async (then: VisitLineOut[]) => {
-      now = visit({ seen: 's2b', lines: then })
+      now = visit({ seen: 's2b', lines: own(then) })
       await read()
     }
     return { ...page, form, puts, add, isFree, there }
@@ -4758,19 +4779,25 @@ describe('the form for a new medicine never answers a row that is there', () => 
     expect(await isFree()).toBe(false)
   })
 
-  test('somebody else added and stopped the medicine that is in the form by now', async () => {
-    const telma = row('Telma', 'stopped', '40')
-    const { user, puts, add, isFree } = await lost([row('Aspirin', 'typed'), telma])
+  test('what somebody else added is never its row: another strength of it is a line', async () => {
+    const theirs = row('Telma', 'stopped', '40')
+    const { user, api, puts, add, isFree } = await lost([row('Aspirin', 'typed'), theirs])
     await user.clear(textbox('Name'))
     await user.type(textbox('Name'), 'Telma')
     await user.type(textbox('Strength'), '80')
     await add()
+    expect(waitsText()).toContain('Your answer for Telma was not saved: Taking it, 80.')
     await add()
     expect(puts()).toEqual([])
+    expect(writes(api.calls).at(-1)).toMatchObject({
+      path: '/v1/visits/doc-visit/lines',
+      body: { choice: 'typed', text: 'Telma', dose: '80' },
+    })
+    expect(isOpen('row-Telma')).toBe(false)
     expect(summaryOf('row-Telma')).toHaveTextContent('Stopped')
-    expect(formOf('row-Telma').fields).toEqual(['Telma', '80'])
-    expect(waitsText()).toContain('You typed Telma 80 but did not use it.')
-    expect(await isFree()).toBe(false)
+    expect(summaryOf('new')).toHaveTextContent('Telma 80')
+    expect(waitsText()).toBe('')
+    expect(await isFree()).toBe(true)
   })
 
   test('somebody else stopped it, and that was on the page', async () => {
@@ -4912,7 +4939,8 @@ describe('the form for a new medicine waits for an "Add" on a line', () => {
     await user.click(button('Add Clopidogrel'))
     await pause()
     const posts = () => writes(page.api.calls).filter((c) => c.method === 'POST')
-    const after = (seen: string) => visit({ seen, lines: [added('x', 'Clopidogrel'), row] })
+    const after = (seen: string) =>
+      visit({ seen, lines: [byForm(page.api.calls, added('x', 'Clopidogrel')), row] })
     return { ...page, form, posts, after }
   }
   const slow = () => {
@@ -5296,7 +5324,7 @@ describe('a new form with the name of a row that is there', () => {
     await pause()
     // The reply was lost, and more was typed before the visit showed the row.
     fireEvent.change(textbox('Strength'), { target: { value: '80' } })
-    set(visit({ seen: 's2', lines: [...lines, added('new', 'Telma', '20')] }))
+    set(visit({ seen: 's2', lines: [...lines, byForm(calls, added('new', 'Telma', '20'))] }))
     await read()
     set(visit({ seen: 's3', lines }))
     await read()
@@ -5310,7 +5338,7 @@ describe('a new form with the name of a row that is there', () => {
 
   test('nor to one that somebody else added after it', async () => {
     const lines = [telma('a', '80')]
-    const { user, set } = open(visit({ lines }), ({ method }) =>
+    const { user, api, set } = open(visit({ lines }), ({ method }) =>
       method === 'GET' ? undefined : sorry,
     )
     await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
@@ -5319,7 +5347,7 @@ describe('a new form with the name of a row that is there', () => {
     await user.click(button('Taking it'))
     await pause()
     fireEvent.change(textbox('Strength'), { target: { value: '80' } })
-    set(visit({ seen: 's2', lines: [...lines, added('new', 'Telma', '20')] }))
+    set(visit({ seen: 's2', lines: [...lines, byForm(api.calls, added('new', 'Telma', '20'))] }))
     await read()
     set(visit({ seen: 's3', lines }))
     await read()
@@ -5348,7 +5376,7 @@ describe('a new form with the name of a row that is there', () => {
     await pause()
     // The Mac has it, and the reply was lost. Its code is used up, so the next one is refused.
     const mine = { ...added('new', 'Telma'), answer: gave('stopped', 'Telma', '85') }
-    set(visit({ seen: 's2', lines: [mine] }))
+    set(visit({ seen: 's2', lines: [byForm(calls, mine)] }))
     type('Clopidogrel', '')
     await user.click(button('Taking it'))
     await pause()
@@ -5374,12 +5402,12 @@ describe('a new form with the name of a row that is there', () => {
     await pause()
     // The reply was lost, though the Mac has it. The person goes on in the form.
     await user.click(screen.getAllByRole('button', { name: 'Look again' })[0]!)
-    set(visit({ seen: 's2', lines: [added('new', 'Telma', '20')] }))
+    set(visit({ seen: 's2', lines: [byForm(calls, added('new', 'Telma', '20'))] }))
     await read()
     fireEvent.change(textbox('Strength'), { target: { value: '75' } })
     await user.click(button('Taking it'))
     await pause()
-    await user.click(button('Stopped'))
+    await user.click(button('Taking it'))
     await pause()
     expect(calls).toHaveLength(2)
     expect(isOpen('new')).toBe(true)
@@ -5937,13 +5965,13 @@ describe('a medicine that was not saved, when the form went on with another one'
       call.method === 'POST' ? new Promise<Reply>((done) => (answer = done)) : undefined,
     )
     const { user, set } = page
-    const there = visit({ seen: 's2', lines: [added('x', 'Aspirin')] })
     await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
     const form = () => within(document.querySelector<HTMLElement>('.visit-add')!)
     const name = () => form().getByRole('textbox', { name: 'Name' })
     await user.type(name(), 'Aspirin')
     await user.click(form().getByRole('button', { name: 'Taking it' }))
     fireEvent.change(name(), { target: { value: 'Dolo' } })
+    const there = visit({ seen: 's2', lines: [byForm(page.api.calls, added('x', 'Aspirin'))] })
     set(there)
     answer({ body: there })
     await pause()
