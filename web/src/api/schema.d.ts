@@ -2672,6 +2672,8 @@ export interface components {
       key: string
       /** Needs */
       needs: boolean
+      /** Once */
+      once: string | null
       /** Other Names */
       other_names: string[]
       paper: components['schemas']['PrintedMedicineOut'] | null

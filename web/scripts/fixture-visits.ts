@@ -38,6 +38,7 @@ function line(key: string, given: Partial<VisitLineOut>): VisitLineOut {
     beside: null,
     answer: null,
     before: null,
+    once: null,
     ...given,
   }
 }
@@ -95,9 +96,11 @@ function nowhereOf(lines: VisitLineOut[]): string[] {
 
 function shown(base: VisitOut, state: State): VisitOut {
   const lines = base.lines.map((l) => ({ ...l, answer: state.answers.get(l.key) ?? l.answer }))
-  const added = [...state.added].map(([key, answer]) =>
-    line(key, { part: 'added', needs: false, answer, choices: [offer('typed'), offer('stopped')] }),
-  )
+  const choices = [offer('typed'), offer('stopped')]
+  const added = [...state.added].map(([key, answer]) => {
+    const once = [...state.codes].find(([, of]) => of === key)?.[0] ?? null
+    return line(key, { part: 'added', needs: false, answer, choices, once })
+  })
   const at = lines.filter((l) => l.part === 'medicine').length
   lines.splice(at, 0, ...added)
   const out: VisitOut = {

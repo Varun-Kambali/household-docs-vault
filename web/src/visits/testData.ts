@@ -45,6 +45,7 @@ export function line(given: Partial<VisitLineOut> = {}): VisitLineOut {
     beside: null,
     answer: null,
     before: null,
+    once: null,
     ...given,
   }
 }

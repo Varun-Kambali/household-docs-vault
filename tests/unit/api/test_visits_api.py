@@ -1142,6 +1142,33 @@ def test_an_added_line_that_was_answered_anew_is_still_the_one_that_was_sent(wor
     assert len(added(add_once(world, "form-1").json())) == 1
 
 
+def test_an_added_line_shows_the_code_of_the_form_that_added_it(world):
+    """A form whose reply was lost knows its own line by it, whatever the line says by then."""
+    shown = add_once(world, "form-1").json()
+    (line,) = added(shown)
+    assert line["once"] == "form-1"
+    assert {x["once"] for x in shown["lines"] if x["part"] != "added"} == {None}
+    world.answer(line["key"], "stopped", client=world.phone(RAVI, "a@x"), text="Dolo")
+    (line,) = added(world.get())
+    assert (line["once"], line["answer"]["text"]) == ("form-1", "Dolo")
+    assert world.answer(line["key"], None).status_code == 200
+    assert "form-1" not in json.dumps(world.get())
+    add(world, "typed", "Ecosprin")  # by a page that says no code
+    assert [x["once"] for x in added(world.get())] == [None]
+
+
+def test_the_code_of_a_form_is_no_part_of_what_was_seen(world):
+    seen = add_once(world, "form-1").json()["seen"]
+    stored = world.stored()
+    answers = {
+        k: {n: x for n, x in v.items() if n != "once"} if isinstance(v, dict) else v
+        for k, v in stored.answers.items()
+    }
+    world.visits.save(replace(stored, answers=answers))
+    (line,) = added(world.get())
+    assert (line["once"], world.get()["seen"]) == (None, seen)
+
+
 def test_the_last_add_that_fits_can_be_sent_again(world):
     for n in range(30):
         assert add_once(world, f"form-{n}", f"Medicine {n}").status_code == 200

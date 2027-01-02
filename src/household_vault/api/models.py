@@ -603,6 +603,8 @@ class VisitLineOut(BaseModel):
     beside: str | None
     answer: VisitAnswerOut | None
     before: VisitBeforeOut | None  # answered when the row showed something else; never applied
+    # of a medicine that a person added: the random code its form sent, so that the form knows it
+    once: str | None
 
 
 class VisitPaperOut(BaseModel):

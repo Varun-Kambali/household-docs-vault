@@ -188,6 +188,7 @@ def _line_out(
         beside=line.beside,
         answer=None if line.answer is None else VisitAnswerOut(**asdict(line.answer), mark=mark),
         before=None if line.before is None else VisitBeforeOut(**asdict(line.before), mark=mark),
+        once=stored[line.key].get("once") if line.part == "added" else None,
     )
 
 
@@ -267,7 +268,7 @@ def add_visit_routes(app: FastAPI, state: AppState) -> None:
             exclude={
                 "seen": True,
                 "locked": True,
-                "lines": {"__all__": {"answer": {"mark"}, "before": {"mark"}}},
+                "lines": {"__all__": {"once": True, "answer": {"mark"}, "before": {"mark"}}},
             },
         )
         seen = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
