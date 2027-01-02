@@ -310,7 +310,9 @@ function Answers({
   return (
     <>
       <div className="visit-answers">
-        {part === 'added' && (
+        {/* Where the form has a button of that name, it is the only one: this one would not send
+            what is typed there. */}
+        {part === 'added' && !(stops && form === 'typed') && (
           <button
             type="button"
             className="b s"

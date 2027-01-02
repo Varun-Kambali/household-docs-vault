@@ -3434,6 +3434,21 @@ describe('what was tapped as "Stopped" stays a stop', () => {
     await user.click(button('Taking it'))
     expect(writes(api.calls)[0]!.body).toMatchObject({ choice: 'typed', dose: '20' })
   })
+
+  test('and on a medicine that was added by hand no other button says so', async () => {
+    const { user, api } = open(visit({ lines: [aspirin('stopped')] }))
+    await user.click(await screen.findByRole('button', { name: 'Add a medicine' }))
+    await user.type(textbox('Name'), 'Aspirin')
+    await user.type(textbox('Strength'), '75')
+    await user.click(
+      within(document.querySelector<HTMLElement>('.visit-add')!).getByRole('button', {
+        name: 'Taking it',
+      }),
+    )
+    // The row's own would have sent Aspirin without the 75, which was then gone.
+    await user.click(within(rowOf('x')).getByRole('button', { name: 'Taking it' }))
+    expect(writes(api.calls)[0]!.body).toMatchObject({ choice: 'typed', dose: '75' })
+  })
 })
 
 const savedWith = (over: Partial<VisitOut['settled'][number]>) =>
