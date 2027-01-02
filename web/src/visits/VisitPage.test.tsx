@@ -5234,18 +5234,13 @@ describe('a new form with the name of a row that is there', () => {
   })
 
   test('a stop with a strength is not said by a row that is stopped without one', async () => {
-    const { user, api, add, isFree } = await start([unsaid('stopped')], 'Telma', '40')
+    const { api, add } = await start([unsaid('stopped')], 'Telma', '40')
     await add('Stopped')
-    expect(fields('a')).toEqual(['Telma', '40'])
-    expect(waitsText()).toContain('You typed Telma 40, stopped, but did not use it.')
-    expect(await isFree()).toBe(false)
-    await user.click(within(rowOf('a')).getByRole('button', { name: 'Use this' }))
-    expect(writes(api.calls)).toMatchObject([
-      {
-        path: '/v1/visits/doc-visit/lines/a',
-        body: { choice: 'stopped', text: 'Telma', dose: '40' },
-      },
-    ])
+    expect(writes(api.calls)).toHaveLength(1)
+    expect(writes(api.calls)[0]).toMatchObject({
+      path: '/v1/visits/doc-visit/lines',
+      body: { choice: 'stopped', text: 'Telma', dose: '40' },
+    })
   })
 
   test('nor a strength that is taken: it goes on in the form of that row', async () => {

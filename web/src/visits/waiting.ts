@@ -226,13 +226,18 @@ const dosesOf = ({ answer, paper, heard }: VisitLineOut): string[] =>
 const hasDose = (line: VisitLineOut, dose: string): boolean =>
   dosesOf(line).some((of) => sameStrength(of, dose))
 
+/** The strengths a row shows for this name: of its answer, where that has one, else all that was
+ * printed and heard. "Telma", stopped, over 40 and 80 leaves both of them to read there. */
+function shownOn(line: VisitLineOut, name: string): string[] {
+  const given = dosesOf(line)
+  if (given.length > 0) return given
+  return line.about === null ? dosesOf({ ...line, answer: null }) : aboutDoses(line.about, name)
+}
+
 /** Whether a row can take the stop of one strength: it shows no other one of that medicine. A row
  * holds one answer, so on a row of two strengths the other one would be left without any. */
 function takesStop(line: VisitLineOut, name: string, dose: string): boolean {
-  if (!isNamed(line, name)) return true
-  const { answer, about } = line
-  const its = answer === null && about !== null ? aboutDoses(about, name) : dosesOf(line)
-  return its.every((of) => sameStrength(of, dose))
+  return !isNamed(line, name) || shownOn(line, name).every((of) => sameStrength(of, dose))
 }
 
 /** The row that a new medicine is already: one of its name, where no strength was typed or the
@@ -249,7 +254,7 @@ export function rowOf(visit: VisitOut, body: VisitAddIn): VisitLineOut | undefin
   // A row without any strength takes this one too, where it has a form for it.
   if (body.choice === 'stopped') {
     const takes = rows.filter((l) => takesStop(l, body.text, dose))
-    return takes.find((l) => hasDose(l, dose)) ?? takes[0]
+    return takes.find((l) => shownOn(l, body.text).length > 0) ?? takes[0]
   }
   return (
     rows.find((l) => hasDose(l, dose)) ?? rows.find((l) => dosesOf(l).length === 0 && hasForm(l))

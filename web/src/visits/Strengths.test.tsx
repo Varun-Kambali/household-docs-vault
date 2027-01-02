@@ -1,8 +1,9 @@
 // Two strengths of one medicine: which row an answer goes to, from the first tap to the saved note.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { openVisit } from '../test/visitMac.tsx'
+import { openVisit, telma } from '../test/visitMac.tsx'
 import { clearHeld } from './held.ts'
+import { gave } from './testData.ts'
 
 beforeEach(() => {
   // A person is slower than the half second a moved page holds its buttons for.
@@ -119,5 +120,71 @@ describe('which row is the form’s own', () => {
     await page.add('Stopped')
     await page.tap(page.openKey()!, 'Use this')
     expect([page.note(), page.waits()]).toEqual(['S 85, T 40', ''])
+  })
+})
+
+// Down: the strengths printed and heard. Across: the answer of the row. In the cell: what the note
+// says after "Telma 40", stopped, was typed in the form for a new medicine and sent.
+const ANSWERS = ['open', '?', 'T', 'S', 'T 40', 'S 40', 'T 80', 'S 80'] as const
+const ONE_LINE = ['S 40', 'S 40', 'S 40', 'S 40', 'S 40', 'S 40', 'T 80, S 40', 'S 80, S 40']
+const TWO_LINES = ANSWERS.map((of) => (/ 40$/.test(of) ? 'S 40' : `${of}, S 40`))
+const SHOWN: [string, string | null, string[] | null, string[]][] = [
+  ['no strength', null, [], ONE_LINE],
+  ['40 printed', '40 mg', [], ONE_LINE],
+  ['40 heard', null, ['40'], ONE_LINE],
+  ['80 printed', '80 mg', [], TWO_LINES],
+  ['80 heard', null, ['eighty'], TWO_LINES],
+  ['40 heard, 80 printed', '80 mg', ['40'], TWO_LINES],
+  ['80 heard, 40 printed', '40 mg', ['80'], TWO_LINES],
+  ['both heard', null, ['40', 'eighty'], TWO_LINES],
+]
+
+describe('"Telma 40, stopped" goes to a row that shows no other strength', () => {
+  const cells = SHOWN.flatMap(([shown, paper, heard, notes]) =>
+    ANSWERS.map((given, at) => [shown, given, notes[at]!, paper, heard] as const),
+  )
+  test.each(cells)('%s, answered "%s": %s', async (_, given, note, paper, heard) => {
+    const choice = given === '?' ? 'ask' : given.startsWith('S') ? 'stopped' : 'typed'
+    const text = given === '?' ? null : 'Telma'
+    const answer = given === 'open' ? null : gave(choice, text, doseOf(given) || null)
+    const page = await openVisit([telma('a', paper, heard, answer)])
+    await page.type('Telma', '40')
+    await page.add('Stopped')
+    expect(page.typed()).toEqual([])
+    if (page.waits() !== '') await page.tap('a', 'Use this')
+    expect([page.note(), page.waits()]).toEqual([note, ''])
+    await page.save()
+    // With its question open the note cannot be saved.
+    const lines = note.startsWith('open') ? 0 : note.split(', ').length
+    expect(page.settled()).toHaveLength(lines)
+  })
+})
+
+describe('a row answered without a strength shows what was printed and heard', () => {
+  /** The row is answered by its own buttons, then a stop is typed in the form for a new medicine. */
+  const then = async (paper: string, heard: string, first: 'T' | 'S', dose: string) => {
+    const page = await openVisit([telma('a', paper, [heard])])
+    await page.toggle('a')
+    if (first === 'S') await page.tap('a', 'Stopped')
+    else {
+      await page.tap('a', 'Something else')
+      page.fill('a', 'Telma', '')
+      await page.tap('a', 'Use this')
+    }
+    await page.type('Telma', dose)
+    await page.add('Stopped')
+    expect(page.waits()).toBe('')
+    await page.save()
+    return page
+  }
+
+  test.each([
+    ['taken', '80 mg', '40', 'T', '40', 'T, S 40'],
+    ['stopped, and then the stop of a third strength', '40 mg', '85', 'S', '80', 'S, S 80'],
+    ['stopped, and then the stop of one of them', '80 mg', '40', 'S', '40', 'S, S 40'],
+  ] as const)('%s: both are in the note', async (_, paper, heard, first, dose, note) => {
+    const page = await then(paper, heard, first, dose)
+    const said = page.settled().map((l) => [l.choice === 'stopped' ? 'S' : 'T', l.dose])
+    expect(said.map((of) => of.filter(Boolean).join(' ')).join(', ')).toBe(note)
   })
 })
