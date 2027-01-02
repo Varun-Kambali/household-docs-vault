@@ -188,3 +188,87 @@ describe('a row answered without a strength shows what was printed and heard', (
     expect(said.map((of) => of.filter(Boolean).join(' ')).join(', ')).toBe(note)
   })
 })
+
+describe('"Stopped" on a row of Telma 40 mg is about that strength', () => {
+  const one = () => telma('a', '40 mg', ['40'])
+
+  test('what is sent says so, and comes back as it is printed', async () => {
+    const page = await openVisit([one()])
+    await page.toggle('a')
+    await page.tap('a', 'Stopped')
+    expect(page.api.calls.find((c) => c.method === 'PUT')!.body).toMatchObject({
+      choice: 'stopped',
+      dose: '40 mg',
+    })
+    expect(page.lines()[0]!.answer).toMatchObject({ choice: 'stopped', text: null, dose: '40 mg' })
+    expect(page.waits()).toBe('')
+    await page.save()
+    expect(page.settled()).toHaveLength(1)
+  })
+
+  test('the one that was typed on the row before is meant, as the row says by then', async () => {
+    const page = await openVisit([telma('a', '40 mg', ['40'], gave('typed', 'Telma', '20'))])
+    await page.toggle('a')
+    await page.tap('a', 'Stopped')
+    expect([page.note(), page.waits()]).toEqual(['S 20', ''])
+  })
+
+  test('of two strengths none is sent: nobody said which', async () => {
+    const page = await openVisit([telma('a', '40 mg', ['80'])])
+    await page.toggle('a')
+    await page.tap('a', 'Stopped')
+    expect(page.api.calls.find((c) => c.method === 'PUT')!.body).not.toHaveProperty('dose')
+    expect([page.note(), page.waits()]).toEqual(['S', ''])
+  })
+
+  const SAID = 'Your answer for Telma was not saved: Telma 40 mg, stopped.'
+
+  test('somebody else has stopped Telma 20 there by now', async () => {
+    const page = await openVisit([one()])
+    await page.toggle('a')
+    page.theirs('a', 'stopped', 'Telma', '20')
+    await page.tap('a', 'Stopped')
+    expect(page.note()).toBe('S 20')
+    expect(page.waits()).toContain(SAID)
+    await page.save()
+    expect(page.settled()).toEqual([])
+    // Looked at, it stands on the row as the question, and ends only by a tap that says so.
+    await page.beside('Look again')
+    expect(page.waits()).toContain('You tapped Stopped for Telma 40 mg, but the note does not say')
+    await page.tap('a', 'Telma')
+    expect([page.note(), page.waits()]).toEqual(['S 40', ''])
+  })
+
+  test('or has typed Telma 20 and tapped "Stopped" then', async () => {
+    const page = await openVisit([one()])
+    await page.toggle('a')
+    page.theirs('a', 'typed', 'Telma', '20')
+    page.theirs('a', 'stopped')
+    expect(page.note()).toBe('S 20')
+    await page.tap('a', 'Stopped')
+    expect(page.waits()).toContain(SAID)
+    await page.beside('Look again')
+    await page.beside('Leave it out')
+    expect([page.note(), page.waits()]).toEqual(['S 20', ''])
+  })
+
+  test('or the tap was lost first, and the note is saved by then', async () => {
+    const page = await openVisit([one()])
+    await page.toggle('a')
+    await page.away(() => page.tap('a', 'Stopped'))
+    page.theirs('a', 'stopped', 'Telma', '20')
+    await page.read()
+    expect(page.waits()).toContain(SAID)
+    page.confirm()
+    await page.read()
+    expect(page.waits()).toContain('Your answer for Telma is not in it: Telma 40 mg, stopped.')
+  })
+
+  test('a stop of the same strength is that answer, whoever gave it', async () => {
+    const page = await openVisit([one()])
+    await page.toggle('a')
+    page.theirs('a', 'stopped', 'Telma', '40 mg')
+    await page.tap('a', 'Stopped')
+    expect([page.note(), page.waits()]).toEqual(['S 40', ''])
+  })
+})

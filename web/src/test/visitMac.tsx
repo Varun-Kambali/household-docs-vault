@@ -106,18 +106,19 @@ export async function openVisit(first: VisitLineOut[]) {
     put(now.lines.flatMap((l) => (l !== row ? [l] : isOut ? [] : [{ ...l, answer: given }])))
     return { body: now }
   }
+  const confirm = (): VisitOut => {
+    const settled = now.lines.map((l, order) => ({
+      ...{ order, part: l.part, choice: l.answer!.choice, name: l.answer!.text },
+      ...{ dose: l.answer!.dose, heard: l.heard, paper: l.paper, about: l.about, words: l.words },
+      ...{ day: null, timing: null, duration: null, by_person: true, clips: [], why: [] },
+    })) as VisitOut['settled']
+    put([], { state: 'confirmed', settled })
+    return now
+  }
   const api = stubApi((call) => {
     if (call.method === 'GET') return isAway || isLost ? sorry : { body: now }
     if (isAway) return sorry
-    if (call.path.endsWith('/confirm')) {
-      const settled = now.lines.map((l, order) => ({
-        ...{ order, part: l.part, choice: l.answer!.choice, name: l.answer!.text },
-        ...{ dose: l.answer!.dose, heard: l.heard, paper: l.paper, about: l.about, words: l.words },
-        ...{ day: null, timing: null, duration: null, by_person: true, clips: [], why: [] },
-      })) as VisitOut['settled']
-      put([], { state: 'confirmed', settled })
-      return { body: now }
-    }
+    if (call.path.endsWith('/confirm')) return { body: confirm() }
     const key = /\/lines\/(.+)$/.exec(call.path)?.[1] ?? null
     const reply = write(key, call.body as Body)
     return isLost ? sorry : reply
@@ -145,6 +146,8 @@ export async function openVisit(first: VisitLineOut[]) {
     /** Somebody else gives an answer, and this page does not hear of it. */
     theirs: (key: string | null, choice: Body['choice'], text?: string, dose?: string) =>
       void write(key, { choice, ...(text && { text }), ...(dose && { dose }) }),
+    /** Somebody else saves the note. */
+    confirm,
     /** For as long as `during` takes, answers are written down and no reply comes. */
     async lost(during: () => Promise<void>) {
       isLost = true
@@ -193,9 +196,9 @@ export async function openVisit(first: VisitLineOut[]) {
     typed: () => fieldsOf(addRow()).map((input) => input.value),
     waits: () => document.querySelector('.visit-waits')?.textContent ?? '',
     /** A button beside Save. */
-    async beside(name: string) {
+    async beside(name: string, at = 0) {
       const of = within(document.querySelector<HTMLElement>('.visit-waits')!)
-      await click(of.getAllByRole('button', { name })[0]!)
+      await click(of.getAllByRole('button', { name })[at]!)
     },
     async save() {
       await click(screen.getByRole('button', { name: 'Save the note' }))

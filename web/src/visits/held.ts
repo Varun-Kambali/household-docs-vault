@@ -24,6 +24,8 @@ export type Draft = {
   filled?: { name: string; dose: string }
   // "Stopped" was tapped, and the note had no stop: which one is still to be said.
   asked?: true
+  // What that tap was about, where its row had one medicine: it is the same wherever it is asked.
+  of?: { name: string; dose?: string }
   // Where it was begun elsewhere: new each time, or a form that is open would not show it.
   from?: string
 }
@@ -221,9 +223,10 @@ export function tapped(body: VisitAddIn): { form: Form; drafts: Drafts } {
 }
 
 /** Whether a form says what an answer says: its choice, name and strength; a stop without a name
- * is said by any stop. The form for a new medicine has a button for each choice. */
+ * is said by any stop, but for one of another strength than it was about. The form for a new
+ * medicine has a button for each choice. */
 export function says(form: Form, draft: Draft, given: Given, either = false): boolean {
-  if (asks(draft)) return given.choice === 'stopped'
+  if (asks(draft)) return given.choice === 'stopped' && isSameDose(draft.of?.dose, given.dose)
   return (
     (either || given.choice === (isStop(form) ? 'stopped' : 'typed')) &&
     given.text != null &&
@@ -233,6 +236,10 @@ export function says(form: Form, draft: Draft, given: Given, either = false): bo
       : (draft.dose?.trim() ?? '') === (given.dose ?? ''))
   )
 }
+
+/** Whether a stop has the strength that was asked for, if one was. */
+export const isSameDose = (asked: string | undefined, dose: string | null | undefined): boolean =>
+  asked === undefined || sameStrength(asked, dose ?? '')
 
 /** On a row a stop without a strength is said by one that has the row's own, but not where a
  * strength that stood in the form was emptied. */
@@ -343,15 +350,29 @@ export const onlyName = ({ names }: Held): string | undefined =>
 const isOwn = ({ part, names }: Held, name?: string | null): boolean =>
   part === 'medicine' && names.some((n) => alike(name, n))
 
-/** The strength that such a stop is about: the one that a person gave for this medicine on the row
- * before, as the Mac has it, else the one strength the row had, if it had one. */
-export const onlyDose = (held: Held): string | undefined => {
-  const was = held.sent?.was
-  const isGiven = was != null && ['typed', 'stopped'].includes(was.choice) && was.dose !== null
-  if (isGiven && (was.text === null || isOwn(held, was.text))) return was.dose!
-  const doses = [held.paper?.dose, ...(held.heard?.doses ?? [])].filter((dose) => dose != null)
-  return doses.every((dose) => sameStrength(dose, doses[0]!)) ? doses[0] : undefined
+/** The one strength that was printed and heard, under this name where one is given. None where there
+ * are two: nobody knows which of them is meant. */
+export function onlyDose({ paper, heard }: Partial<Records>, name?: string): string | undefined {
+  const of = [paper, heard].map((its) => name === undefined || alike(its?.name, name))
+  const doses = [of[0] ? paper?.dose : null, ...((of[1] && heard?.doses) || [])]
+  const [first, ...rest] = doses.filter((dose) => dose != null)
+  return rest.every((dose) => sameStrength(dose, first!)) ? first : undefined
 }
+
+/** The strength that a stop tapped on this row is about, as the person sees it there: the one that
+ * was given for this medicine on the row before, else the only one it shows. The Mac finds the same
+ * one; said with the tap it cannot become that of an answer the person has not seen. */
+export function seenDose(line: VisitLineOut, name?: string): string | undefined {
+  const { answer, paper, heard } = line
+  const own = heard?.name ?? paper?.name ?? answer?.text ?? ''
+  const isGiven = answer !== null && ['typed', 'stopped'].includes(answer.choice)
+  const isIts = isGiven && alike(answer.text ?? own, name ?? own)
+  return (isIts ? answer.dose : null) ?? onlyDose(line, name)
+}
+
+/** The stop without a name that is still asked here, if one is, and the form it is asked in. */
+export const questionOf = (held: Held | undefined): [Form, Draft] | undefined =>
+  draftsOf(held).find(([, draft]) => asks(draft))
 
 /** Whether the row of a stop without a name says that another medicine than its own was stopped:
  * that is not this stop, whoever gave it and whatever became of this one. */
@@ -367,13 +388,13 @@ function inVisit(visit: VisitOut, key: string, held: Held, sent: Sent): boolean 
   const name = body.text ?? (stop && !isThere ? onlyName(held) : undefined)
   // A stop with the name of its own row is about that row, not about the other strength.
   const own = stop && isThere && isOwn(held, body.text)
-  const dose = body.text == null ? onlyDose(held) : body.dose
+  const dose = body.dose ?? (stop && body.text == null ? onlyDose(held) : undefined)
   if (!own && tellsOf(visit, held, stop, name, dose ?? '')) return true
   // Any other stop there is one of another strength.
   if (body.text == null && name !== undefined) return false
   const isIt = (given: OnRow | null): boolean =>
     given !== null &&
-    matches(named(given, body.text), body) &&
+    matches(named(given, body.text), { ...body, dose }) &&
     !(stop && body.text == null && isOther(held, given.text))
   if (visit.state === 'confirmed') {
     const now = saved(visit, held, body.text ?? held.label)

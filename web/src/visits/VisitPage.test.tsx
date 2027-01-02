@@ -548,7 +548,10 @@ describe('a stop beside two names', () => {
         .map((b) => b.textContent),
     ).toEqual(['Telma', 'Telma AM', 'Another name'])
     await user.click(within(asked).getByRole('button', { name: 'Telma AM' }))
-    expect(writes(api.calls)[0]!.body).toEqual({ choice: 'stopped', text: 'Telma AM', shown: null })
+    // With the strength that stands there under this name.
+    expect(writes(api.calls)[0]!.body).toEqual({
+      ...{ choice: 'stopped', text: 'Telma AM', dose: '40', shown: null },
+    })
   })
 
   test('another name is typed', async () => {

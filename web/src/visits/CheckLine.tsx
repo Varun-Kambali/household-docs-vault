@@ -17,6 +17,9 @@ import {
   isOther,
   isStop,
   notStopped,
+  onlyName,
+  questionOf,
+  seenDose,
 } from './held.ts'
 import { LastQuestion } from './LastQuestion.tsx'
 import { NameForm } from './NameForm.tsx'
@@ -205,14 +208,27 @@ function Answers({
     const drafts = { ...held?.drafts }
     if (isStop(next)) {
       const stops = draftsOf(held).filter(([at]) => isStop(at))
-      for (const [at, { asked: _, ...rest }] of stops) drafts[at] = rest
-      const isOpen = stops.some(([, { asked }]) => asked) && isOther(about, line.answer?.text)
-      if (line.answer?.choice !== 'stopped' || isOpen)
-        drafts[next] = { ...drafts[next], asked: true }
+      for (const [at, { asked: _, of: __, ...rest }] of stops) drafts[at] = rest
+      const open = stops.find(([, { asked }]) => asked)?.[1]
+      const name = onlyName(about)
+      const sent = held?.sent?.body
+      const told = sent?.choice === 'stopped' && sent.text == null ? sent.dose : undefined
+      const own = name === undefined ? undefined : { name, dose: told ?? seenDose(line) }
+      if (line.answer?.choice !== 'stopped' || (open && isOther(about, line.answer.text)))
+        drafts[next] = { ...drafts[next], asked: true, of: open?.of ?? own }
     }
     hold(visit.id, line.key, { ...held, ...about, form: next, drafts })
   }
   const draft = form === null ? undefined : held?.drafts?.[form]
+  // What the stop that is asked here is about: as it was where it was tapped, whatever stands on
+  // this row by now.
+  const asked = questionOf(held)?.[1].of
+  const strengthOf = (name?: string): string | null => {
+    const its = asked !== undefined && alike(asked.name, name ?? asked.name) ? asked.dose : null
+    const dose = its ?? seenDose(line, name) ?? null
+    // The Mac takes none that is longer than 40 letters, and finds that one itself.
+    return dose !== null && dose.length <= 40 ? dose : null
+  }
   // `filled` is what the form had by itself; only a difference from it is typed.
   const typing =
     (name = '', dose = '') =>
@@ -292,8 +308,11 @@ function Answers({
     if (given.choice === 'stopped' && part === 'medicine' && namesDiffer(line))
       return setForm('which')
     // The forms stay until the answer is in the visit.
-    if (given.choice === 'stopped' && part === 'added')
-      return onAnswer({ choice: 'stopped', text: answer?.text, dose: answer?.dose })
+    if (given.choice === 'stopped') {
+      const text = part === 'added' ? answer?.text : null
+      const dose = strengthOf()
+      return onAnswer({ choice: 'stopped', ...(text && { text }), ...(dose !== null && { dose }) })
+    }
     if (given.choice === 'paper' || given.choice === 'heard') {
       // The Mac takes no strength longer than 40 letters; one offer needs none to be told apart.
       const dose = given.dose !== null && given.dose.length <= 40 ? given.dose : null
@@ -361,7 +380,7 @@ function Answers({
           note={note}
           names={namesOf(line)}
           busy={busy}
-          onName={(name) => give(name, null, 'stopped')}
+          onName={(name) => give(name, strengthOf(name), 'stopped')}
           onAnother={() => setForm('wrong')}
         />
       )}
