@@ -29,6 +29,7 @@ import {
   loose,
   onlyDose,
   onlyName,
+  ownCodes,
   questionOf,
   rowKey,
   says,
@@ -276,7 +277,7 @@ export function hasIt({ answer, ...row }: VisitLineOut, { choice, dose }: VisitA
  * with a code of this form and the name that was typed, the last one added. They correct it. But
  * "Telma 80", taken, after its "Telma 40", stopped, is a change of dose: both are meant. */
 function ownRow(visit: VisitOut, form: Held, { stop, name, dose }: Meant) {
-  const its = (form.own ?? [])
+  const its = ownCodes(form)
     .map((code) => visit.lines.find((l) => l.once === code && isNamed(l, name ?? '')))
     .findLast((l) => l !== undefined)
   const isOtherChoice = (its?.answer?.choice === 'stopped') !== stop

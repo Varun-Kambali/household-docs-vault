@@ -167,9 +167,13 @@ export const addKey = (row: string, form: Form, name: string): string =>
 /** The row a key belongs to. */
 export const rowKey = (key: string): string => (key.startsWith('add|') ? key.split('|')[1]! : key)
 
+/** The codes of what the form for a new medicine added itself, the last one last. What it sent
+ * without a reply is one of them as soon as a row shows its code. */
+export const ownCodes = ({ own = [], sent }: Held): (string | undefined)[] => [...own, sent?.once]
+
 /** Whether the form for a new medicine added this row itself. */
 export const isOwnRow = (form: Held | undefined, { once }: VisitLineOut): boolean =>
-  once !== null && form?.own?.includes(once) === true
+  once !== null && form !== undefined && ownCodes(form).includes(once)
 
 const withOwn = (form: Held, once: string): Held => ({
   ...form,

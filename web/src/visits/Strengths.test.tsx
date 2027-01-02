@@ -106,6 +106,54 @@ describe('which row is the form’s own', () => {
     expect([page.note(), page.waits()]).toEqual([note, ''])
   })
 
+  test('it is so while a later try has no reply, whatever somebody else added', async () => {
+    const page = await openVisit([])
+    await page.type('Telma', '80')
+    await page.lost(() => page.add('Taking it'))
+    await page.type('Telma', '20')
+    await page.add('Stopped')
+    // A change of dose: a line of its own, and it does not reach the Mac.
+    await page.away(() => page.add('Stopped'))
+    page.theirs(null, 'stopped', 'Telma')
+    await page.read()
+    await page.add('Taking it')
+    expect(page.openKey()).toBe(page.lines()[0]!.key)
+    await page.tap(page.openKey()!, 'Use this')
+    // The words in the form stand in place of what was sent from it.
+    expect([page.note(), page.waits()]).toEqual(['T 20, S', ''])
+  })
+
+  test('what was sent and has no reply is its own by the code, as soon as it is there', async () => {
+    const page = await openVisit([])
+    await page.type('Telma', '40')
+    await page.add('Stopped')
+    await page.type('Telma', '80')
+    await page.lost(() => page.add('Taking it'))
+    await page.type('Telma', '80')
+    await page.away(() => page.add('Stopped'))
+    await page.read()
+    await page.add('Stopped')
+    expect(page.openKey()).toBe(page.lines()[1]!.key)
+    await page.tap(page.openKey()!, 'Use this')
+    expect([page.note(), page.waits()]).toEqual(['S 40, S 80', ''])
+  })
+
+  test('other words after that are no second try, though a stop of any strength says them', async () => {
+    const page = await openVisit([])
+    await page.type('Telma', '40')
+    await page.add('Taking it')
+    await page.type('Telma', '20')
+    await page.lost(() => page.add('Stopped'))
+    await page.type('Telma', '75')
+    await page.away(() => page.add('Stopped'))
+    await page.read()
+    await page.type('Telma', '')
+    await page.add('Stopped')
+    // Its row says it: a stop of Telma.
+    expect(page.openKey()).toBe(page.lines()[1]!.key)
+    expect([page.note(), page.waits()]).toEqual(['T 40, S 20', ''])
+  })
+
   test('of two with the name it is the one added last, in whatever order they stand', async () => {
     const page = await openVisit([])
     await page.type('Telma', '40')

@@ -529,8 +529,10 @@ export function VisitPage({ id }: { id: string }) {
     // This form only adds: a row that is there is answered at the row, where its answer is seen.
     const { form } = held
     const typed: Entry = { id: `add ${form}`, key: 'add', kind: 'typed', form, held, flying: false }
-    // What was sent and had no reply is sent again as it is: it can be the one that is there.
-    const isAgain = waits.some((e) => e.key === 'add' && e.kind === 'sent' && !e.held.sent!.refused)
+    // What had no reply is sent again as it was: it can be there, and the Mac knows it by its code.
+    const { sent } = held
+    const isSame = (['choice', 'text', 'dose'] as const).every((of) => sent?.body[of] === body[of])
+    const isAgain = isSame && !sent?.refused
     const to = isAgain ? 'add' : ways(visit!, typed).look
     const own = to === 'add' ? undefined : to
     const row = own === undefined ? rowOf(visit!, body) : undefined
