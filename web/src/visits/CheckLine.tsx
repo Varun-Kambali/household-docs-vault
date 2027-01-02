@@ -212,10 +212,10 @@ function Answers({
       const open = stops.find(([, { asked }]) => asked)?.[1]
       const name = onlyName(about)
       const sent = held?.sent?.body
-      const told = sent?.choice === 'stopped' && sent.text == null ? sent.dose : undefined
-      const own = name === undefined ? undefined : { name, dose: told ?? seenDose(line) }
+      const isSent = sent?.choice === 'stopped' && sent.text == null
+      const own = name && { name, dose: isSent ? (sent.dose ?? undefined) : seenDose(line) }
       if (line.answer?.choice !== 'stopped' || (open && isOther(about, line.answer.text)))
-        drafts[next] = { ...drafts[next], asked: true, of: open?.of ?? own }
+        drafts[next] = { ...drafts[next], asked: true, of: open?.of ?? (own || undefined) }
     }
     hold(visit.id, line.key, { ...held, ...about, form: next, drafts })
   }
@@ -290,6 +290,9 @@ function Answers({
   const added = part === 'added'
   const filledName = typed || added ? (answer?.text ?? '') : sameName(line)
   const filledDose = typed || added ? (answer?.dose ?? '') : ''
+  // In the form for a stop: on a row nothing, as the name that is typed can be another medicine. On
+  // a line without one what the stop is about that came there.
+  const its = added ? { name: filledName, dose: filledDose } : unplaced ? draft?.of : undefined
   // What takes the place of a stop on a row of one medicine says so.
   const stops = !unplaced && answer?.choice === 'stopped'
 
@@ -424,12 +427,11 @@ function Answers({
           <legend>{SAY.whichStopped}</legend>
           <NameForm
             key={draft?.from}
-            // Nothing is filled in on a row: the name that is typed can be another medicine.
-            name={draft?.name ?? (added ? filledName : undefined)}
-            dose={draft?.dose ?? (added ? filledDose : undefined)}
+            name={draft?.name ?? its?.name}
+            dose={draft?.dose ?? its?.dose}
             busy={busy}
             note={note}
-            onType={added ? typing(filledName, filledDose) : typing()}
+            onType={typing(its?.name, its?.dose)}
             onUse={(name, dose) => give(name, dose, 'stopped')}
           />
         </fieldset>

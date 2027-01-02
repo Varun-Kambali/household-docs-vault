@@ -1,9 +1,9 @@
 // Two strengths of one medicine: which row an answer goes to, from the first tap to the saved note.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { openVisit, telma } from '../test/visitMac.tsx'
+import { byHand, openVisit, telma } from '../test/visitMac.tsx'
 import { clearHeld } from './held.ts'
-import { gave } from './testData.ts'
+import { gave, line } from './testData.ts'
 
 beforeEach(() => {
   // A person is slower than the half second a moved page holds its buttons for.
@@ -270,5 +270,119 @@ describe('"Stopped" on a row of Telma 40 mg is about that strength', () => {
     page.theirs('a', 'stopped', 'Telma', '40 mg')
     await page.tap('a', 'Stopped')
     expect([page.note(), page.waits()]).toEqual(['S 40', ''])
+  })
+})
+
+describe('a stop without a name keeps the strength of its row on every way', () => {
+  /** "Stopped" on Telma 40 mg is not saved, and by then `lines` stand in place of its row. */
+  const moved = async (...lines: Parameters<typeof openVisit>[0]) => {
+    const page = await openVisit([telma('a', '40 mg', ['40'])])
+    await page.toggle('a')
+    await page.away(() => page.tap('a', 'Stopped'))
+    page.set(lines)
+    await page.read()
+    expect(page.waits()).toContain('Telma')
+    await page.beside('Look again')
+    return page
+  }
+
+  test('not to another strength that somebody else added', async () => {
+    const page = await moved(byHand('x', gave('typed', 'Telma', '20')))
+    expect(page.openKey()).toBe('x')
+    expect(page.waits()).toContain('Your answer for Telma was not saved: Telma 40 mg, stopped.')
+    await page.save()
+    expect(page.settled()).toEqual([])
+    await page.beside('Leave it out')
+    expect([page.note(), page.waits()]).toEqual(['T 20', ''])
+  })
+
+  test.each([
+    ['of that strength', byHand('x', gave('typed', 'Telma', '40'))],
+    ['without one', byHand('x', gave('typed', 'Telma'))],
+    ['on the paper, without one', telma('x', null, [])],
+  ])('with it to a row %s, by the name', async (_, row) => {
+    const page = await moved(row)
+    await page.tap('x', 'Telma')
+    expect([page.note(), page.waits()]).toEqual(['S 40', ''])
+  })
+
+  test.each([
+    ['of that strength', byHand('x', gave('typed', 'Telma', '40'))],
+    ['without one', byHand('x', gave('typed', 'Telma'))],
+    ['on the paper, without one', telma('x', null, [])],
+  ])('and to a row %s, by "Stopped" there', async (_, row) => {
+    const page = await moved(row)
+    await page.tap('x', 'Stopped')
+    expect([page.note(), page.waits()]).toEqual(['S 40', ''])
+  })
+
+  const kept = (about: string) =>
+    line({
+      ...{ key: 'k', part: 'unplaced', state: null, heard: null, paper: null, about },
+      choices: telma('k', null, null).choices,
+    })
+
+  test('not to a line that keeps an answer about another strength', async () => {
+    const page = await moved(kept('Telma 80 mg'))
+    expect(page.openKey()).toBe('k')
+    expect(page.waits()).toContain('Your answer for Telma was not saved: Telma 40 mg, stopped.')
+  })
+
+  test.each(['Telma 40 mg', 'Telma 40 mg / 80 mg', 'Telma'])(
+    'with its name to a line that is kept for %s',
+    async (about) => {
+      const page = await moved(kept(about))
+      expect(page.waits()).toContain('You tapped Stopped for Telma 40 mg, but the note does not')
+      expect(page.fields('k')).toEqual(['Telma', '40 mg'])
+      await page.tap('k', 'Use this')
+      expect([page.note(), page.waits()]).toEqual(['S 40', ''])
+    },
+  )
+
+  test('in a visit that is closed by then it is looked for with that strength', async () => {
+    const page = await moved(byHand('x', gave('typed', 'Telma', '40')))
+    const other = (dose: string) => byHand('y', gave('stopped', 'Telma', dose))
+    page.set([...page.lines(), other('20')], { locked: 'This is Meera’s recording.' })
+    await page.read()
+    expect(page.waits()).toContain('Your answer for Telma 40 is not in it: Telma 40 mg, stopped.')
+    page.set([page.lines()[0]!, other('40')])
+    await page.read()
+    expect(page.waits()).toBe('')
+  })
+
+  test('nor is one lost under the answer to another on its own row', async () => {
+    const page = await openVisit([telma('a', '40 mg', ['40']), telma('b', '80 mg', ['80'])])
+    await page.toggle('a')
+    await page.away(() => page.tap('a', 'Stopped'))
+    await page.toggle('b')
+    await page.away(() => page.tap('b', 'Stopped'))
+    page.theirs('a', 'typed', 'Telma', '80')
+    page.set(page.lines().slice(0, 1))
+    await page.read()
+    const SAID = 'Your answer for Telma was not saved: Telma 40 mg, stopped.'
+    expect(page.waits()).toContain(SAID)
+    await page.beside('Look again', 1)
+    expect(page.waits()).toContain('You tapped Stopped for Telma 80 mg, but the note does not say')
+    await page.tap('a', 'Telma')
+    expect(page.note()).toBe('S 80')
+    expect(page.waits()).toContain('Your answer for Telma was not saved: Telma 40 mg, Stopped.')
+  })
+
+  test('two of them do not take each other’s place', async () => {
+    const page = await openVisit([telma('a', '40 mg', ['40']), telma('b', '80 mg', ['80'])])
+    await page.toggle('a')
+    await page.away(() => page.tap('a', 'Stopped'))
+    await page.toggle('b')
+    await page.away(() => page.tap('b', 'Stopped'))
+    page.set([byHand('x', gave('typed', 'Telma'))])
+    await page.read()
+    await page.beside('Look again')
+    await page.beside('Look again', 1)
+    expect(page.waits()).toContain('You tapped Stopped for Telma 40 mg, but the note does not say')
+    expect(page.waits()).toContain('Your answer for Telma was not saved: Telma 80 mg, stopped.')
+    await page.tap('x', 'Telma')
+    await page.beside('Look again')
+    expect(page.note()).toBe('S 40')
+    expect(page.waits()).toContain('Your answer for Telma was not saved: Telma 80 mg, stopped.')
   })
 })

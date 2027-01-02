@@ -331,20 +331,28 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
   // no stop of a strength that is not its own. Such words stay where they are, in sight.
   const formless = !stop && !hasForm(to)
   const isHere = to.key === rowKey(key) || (key === 'add' && isOwnRow(held, to))
-  const asksName = typed === undefined && isUnplaced(to.part)
-  const isFree = !stop || !told || to.part === 'added' || asksName || isHere
-  if (!isFree && !takesStop(to, name ?? '', told)) return
+  const isFree = !stop || !told || isHere || (to.part === 'added' && typed !== undefined)
+  // A line that keeps an answer about two strengths asks which one, where this is one of them.
+  const isOne =
+    typed === undefined &&
+    aboutDoses(to.about ?? '', name ?? '').some((of) => sameStrength(of, told ?? ''))
+  if (!isFree && !isOne && !takesStop(to, name ?? '', told)) return
   const dose = typed?.dose?.trim()
   if (dose && formless && !hasDose(to, dose)) return
   if (formless && typed !== undefined && !isNamed(to, typed.name?.trim() ?? '')) return
   if (typed !== undefined || stop) {
     const into = !stop ? 'typed' : isUnplaced(to.part) ? 'stopped' : typed ? 'wrong' : 'which'
     const words = { ...typed }
-    // Words that stand there already are not written over: both stay, and those are shown first.
+    // Words that stand there already are not written over, nor is the question of another stop:
+    // both stay, and those are shown first.
     const has = heldNow(visit.id, to.key)
     const there = draftText(has?.drafts?.[into] ?? {})
-    if (there !== '' && there !== draftText(words))
-      return hold(visit.id, to.key, { ...has!, form: formless ? has!.form : into })
+    const [askedIn, { of } = {}] = (typed === undefined && questionOf(has)) || []
+    const isAnother =
+      askedIn !== undefined &&
+      !(alike(of?.name ?? '', name ?? '') && isSameDose(of?.dose, told ?? of?.dose))
+    if (isAnother || (there !== '' && there !== draftText(words)))
+      return hold(visit.id, to.key, { ...has!, form: formless ? has!.form : (askedIn ?? into) })
     // They stand in place of what was sent for the same medicine and not taken.
     if (kind === 'typed' && isAdd(key) && alike(body?.text, typed?.name ?? ''))
       unsend(visit.id, key)
@@ -360,7 +368,7 @@ export function carry(visit: VisitOut, entry: Entry, to: VisitLineOut): void {
     const draft: Draft = {
       ...words,
       ...(asked && { asked }),
-      ...(typed === undefined && name !== undefined && { of: { name, dose: told } }),
+      ...(typed === undefined && name !== undefined && { of: { name, dose: told ?? of?.dose } }),
       from: crypto.randomUUID(),
     }
     if (!isIt && !(typed === undefined && isStopped))
@@ -384,7 +392,7 @@ export function goOn(visit: VisitOut, key: string): void {
   const { body } = held.sent
   const isSaid = ([form, draft]: [Form, Draft]): boolean =>
     body.text == null
-      ? draft.asked === true && isSameDose(draft.of?.dose, body.dose)
+      ? draft.asked === true && isSameDose(body.dose, draft.of?.dose)
       : draftText(draft) !== '' && says(form, draft, body)
   if (draftsOf(heldNow(visit.id, row)).some(isSaid)) unsend(visit.id, key)
   else carry(visit, { id: key, key, kind: 'sent', held, flying: false }, line)

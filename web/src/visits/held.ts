@@ -238,8 +238,8 @@ export function says(form: Form, draft: Draft, given: Given, either = false): bo
 }
 
 /** Whether a stop has the strength that was asked for, if one was. */
-export const isSameDose = (asked: string | undefined, dose: string | null | undefined): boolean =>
-  asked === undefined || sameStrength(asked, dose ?? '')
+export const isSameDose = (asked: string | null | undefined, dose?: string | null): boolean =>
+  asked == null || sameStrength(asked, dose ?? '')
 
 /** On a row a stop without a strength is said by one that has the row's own, but not where a
  * strength that stood in the form was emptied. */
@@ -526,10 +526,14 @@ export function settleHeld(visit: VisitOut, busy: string[], only?: string[]): st
       says(form, draft, named(at, draft.name?.trim())) &&
       // Which one was stopped is not answered by a medicine that the row does not have.
       !(asks(draft) && isOther(held, at.text))
-    const same = (form: Form, draft: Draft): boolean =>
-      answers.some((at) => at !== null && answersIt(form, draft, at)) ||
-      (!(isStop(form) && isOwn(held, draft.name?.trim()) && hasRow(visit, key, held)) &&
-        tellsOf(visit, held, isStop(form), draft.name?.trim(), draft.dose?.trim()))
+    const same = (form: Form, draft: Draft): boolean => {
+      const { name, dose } = (asks(draft) ? draft.of : draft) ?? {}
+      return (
+        answers.some((at) => at !== null && answersIt(form, draft, at)) ||
+        (!(isStop(form) && isOwn(held, name?.trim()) && hasRow(visit, key, held)) &&
+          tellsOf(visit, held, isStop(form), name?.trim(), dose?.trim()))
+      )
+    }
     if (now !== undefined && draftsOf(now).some((at) => same(...at)))
       keep(visit.id, key, now, (form, draft) => !same(form, draft))
   }
